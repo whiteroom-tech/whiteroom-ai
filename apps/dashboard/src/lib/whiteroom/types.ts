@@ -890,6 +890,8 @@ export interface RouteNetArm {
   /** From newer engines: over the runs reported as having worked, how many, the calls they made, and for those with times on record how many and how long they took. */
   completed?: { runs: number; calls: number; timedRuns: number; seconds: number };
 }
+/** One pair of models compared on sampled calls: how their actions matched, and what the comparison cost. */
+export interface RouteAgreement { fromModel: string; toModel: string; sameCalls: number; sameTools: number; differentTools: number; oneText: number; bothText: number; costMicros: number }
 export interface RouteNet {
   routed: RouteNetArm; control: RouteNetArm; unpricedPeriods: number; savedMicros: number | null;
   /** From newer engines: how many parts of the fleet are in the figure, how many still need more runs, and how many have calls with missing usage that could tip the figure either way. */
@@ -1059,6 +1061,8 @@ export interface AuditSummaryResult {
    * of the figures above. Left out when its read failed; absent on older engines.
    */
   routeNet?: RouteNet;
+  /** From newer engines, when a rule compares models: how often two models chose the same action on sampled calls, by pair. */
+  routeAgreement?: RouteAgreement[];
   governance: { blocks: number; wouldBlocks: number; byAgent: Record<string, { blocks: number; wouldBlocks: number }>; byRule: Record<string, { blocks: number; wouldBlocks: number }> };
 }
 
