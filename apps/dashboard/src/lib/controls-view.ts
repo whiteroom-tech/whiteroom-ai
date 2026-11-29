@@ -8,7 +8,7 @@ import type {
 } from '@/lib/whiteroom/types';
 import { convertSpendCap, engineTakes, RULE_CATEGORY, UNKNOWN_RULE, unhandledType } from '@/lib/governance';
 import { MODE_LABEL, NOTIFY } from '@/lib/vocab';
-import { DAY_MS, fmtCount, ordinal, plural } from '@/lib/format';
+import { DAY_MS, fmtCount, fmtDay, ordinal, plural } from '@/lib/format';
 
 // ── Sentences ───────────────────────────────────────────────────────
 
@@ -258,6 +258,15 @@ export function offAllowlistNote(r: Pick<GovernanceRule, 'ruleType' | 'mode' | '
   if (models.length === 0) return null;
   const named = models.length === 1 ? `${models[0]} isn’t` : `${models.slice(0, -1).join(', ')} and ${models[models.length - 1]} aren’t`;
   return `${named} on your Model allowlist, so calls stay on the model they asked for. Add ${models.length === 1 ? 'it' : 'them'} to the allowlist rule.`;
+}
+
+/** The agents a Model routing rule isn't routing for now, each with what to say; none when the rule is off or routes them all. */
+export function heldNotes(r: Pick<GovernanceRule, 'ruleType' | 'mode' | 'held'>, now: number = Date.now()): Array<{ agentId: string; text: string }> {
+  if (!routes(r) || r.mode === 'off') return [];
+  return (r.held ?? []).map((h) => {
+    const by = fmtDay(h.until, now);
+    return { agentId: h.agentId, text: `Not routing ${h.agentId} after a problem.${by ? ` Tries again by ${by}.` : ''}` };
+  });
 }
 
 /** A Model routing rule's model list, strongest first. One read for every use: a rule that came in with none has an empty list, not a missing one. */

@@ -26,7 +26,7 @@ import {
   canAddSeen, COMMAND_TOOLS_MAX, DELETION_DOCS_URL, domainEntry, domainProblem, domainsHidden, domainTotal, FLOW_TOOLS_MAX, FLOW_WHEN, looksLikeCommandRunner, looksLikeReader, looksLikeSender, SEEN_RESERVED_TEXT, seenFullLine, seenNotOnList, SEND_DOMAINS_MAX, SEND_TOOLS_MAX, toolsFull, toolsWithNoDomain, trims,
   CAREFUL_TOOL_MAX_CHARS, carefulOf, takesCareful,
 } from '@/lib/controls-view';
-import { AGENT_NOTE, offAllowlistNote, isMarker, KEYWORD_MAX, KEYWORD_MAX_CHARS, KEYWORD_WHERE, keywordFits, looksLikeDeleteOrChange, newMarker, agentGets, loopActs, changeUnit, chooseAction, chooseMode, draftParams, emptyPick, ladderIds, ladderOf, modeChoices, suspended, SUSPENDED_TAG, responseChoices, routes, sendsAlert, whatHappensLine, whenSentence, type RuleDraft } from '@/lib/controls-view';
+import { AGENT_NOTE, heldNotes, offAllowlistNote, isMarker, KEYWORD_MAX, KEYWORD_MAX_CHARS, KEYWORD_WHERE, keywordFits, looksLikeDeleteOrChange, newMarker, agentGets, loopActs, changeUnit, chooseAction, chooseMode, draftParams, emptyPick, ladderIds, ladderOf, modeChoices, suspended, SUSPENDED_TAG, responseChoices, routes, sendsAlert, whatHappensLine, whenSentence, type RuleDraft } from '@/lib/controls-view';
 import { Chip, DeploymentModels, field, GroupPicker, InlineSelect, MarkerChip, MODEL_GROUPS, NumberField, ScopeField, ToolPicker } from './pickers';
 import { ReplayEstimate } from './ReplayEstimate';
 
@@ -90,7 +90,7 @@ export function toolEstimateBlocker(p: ToolListParams & { targets?: unknown }): 
   return p.blockedTools.length === 0 ? 'Add a tool first.' : null;
 }
 
-export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, fleetTools, onToolPicker, govV1, routeEnforce = false, onResume, alertChannel, history, ruleHistory, actors, undoOf, onUndo, fleetDailySpend = null, agentSpend = [], status, startOpen = false, dirty, error, saving, onSave, onDiscard, onClose, onRemove, seen, onSeenRetry, onStaged }: {
+export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, fleetTools, onToolPicker, govV1, routeEnforce = false, onResume, onTryAgain, alertChannel, history, ruleHistory, actors, undoOf, onUndo, fleetDailySpend = null, agentSpend = [], status, startOpen = false, dirty, error, saving, onSave, onDiscard, onClose, onRemove, seen, onSeenRetry, onStaged }: {
   /** The fleet, for the Estimate under the rule's settings; without it there is none. */
   fleetId?: string;
   authKey?: string;
@@ -113,6 +113,8 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, fle
   routeEnforce?: boolean;
   /** Turn a Model routing rule that suspended itself back on. */
   onResume?: () => void;
+  /** Model routing: route an agent the rule is holding back again now. */
+  onTryAgain?: (agentId: string) => void;
   /** Whether the fleet has somewhere to send alerts (Slack or Teams); null while unknown. */
   alertChannel: boolean | null;
   /** This rule's own history, newest first. */
@@ -258,6 +260,13 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, fle
         </div>
       )}
       {allowlistNote && <div className="ctl-warnbox"><p style={{ margin: 0 }}>{allowlistNote}</p></div>}
+      {/* An agent the rule has stopped routing for now: who, until when at the latest, and the one way to route it sooner. */}
+      {heldNotes(rule).map((h) => (
+        <div className="ctl-warnbox" key={h.agentId}>
+          <p style={{ margin: onTryAgain ? '0 0 8px' : 0 }}>{h.text}</p>
+          {onTryAgain && <Button size={28} disabled={saving || dirty} onClick={() => onTryAgain(h.agentId)}>Try again now</Button>}
+        </div>
+      ))}
       {rule.sourceRecommendationId && (
         <p style={{ margin: '-12px 0 0', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
           From a Diagnosis suggestion · <Link href={ROUTES.performance} style={{ color: 'var(--brand)', fontWeight: 600 }}>see it in Performance</Link>

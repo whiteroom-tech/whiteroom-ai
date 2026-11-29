@@ -772,6 +772,8 @@ export interface ModelRouteParams {
   carefulTools?: string[];
   /** The rule stopped changing calls on its own and acts as Watch, until it is set to Enforce again. Read only. */
   suspended?: true;
+  /** Sent on a save only, never read back: route this agent again now. */
+  tryAgain?: string;
 }
 export type GovernanceParams = SpendCapParams | LoopBreakerParams | ModelAllowlistParams | ToolListParams | CallRateParams | KeywordParams | SendLimitParams | OutsideThenSendParams | BlockStreakParams | TrimResultsParams | DataDeletionParams | ModelRouteParams;
 
@@ -793,6 +795,8 @@ export interface GovernanceRule {
   sourceRecommendationId?: string;
   /** Model routing only: the rule's cheaper models that an enforcing Model allowlist rule excludes for its agents. Absent when there are none. */
   offAllowlist?: string[];
+  /** Model routing only: agents the rule isn't routing for now after a problem, and the latest each will be routed again. Absent when there are none. */
+  held?: Array<{ agentId: string; since: string; until: string }>;
 }
 
 /** What a rule was set to (engine 0058): enough to show old → new and to put it back. */

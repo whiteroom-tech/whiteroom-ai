@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  offAllowlistNote, agentGets, appliesNow, changeResponse, changeUnit, draftChanges, draftParams, typedNumber, draftFrom, draftProblem, isDirty, ruleSentence, rulesFor, ruleSentenceText, spendOverlap,
+  heldNotes, offAllowlistNote, agentGets, appliesNow, changeResponse, changeUnit, draftChanges, draftParams, typedNumber, draftFrom, draftProblem, isDirty, ruleSentence, rulesFor, ruleSentenceText, spendOverlap,
   blocksWhen, duplicateRules, keywordGaps, keywordsShort, leadCounts, modeCount, ruleCondition, ruleConditionText, ruleGroups, rowCount, ruleStatus, whoFor,
   CATEGORY_ORDER, RULE_ROW_ORDER, RULE_TEMPLATES, modeChoices, responseChoices, whatHappensLine, suspended, alertOnly, sendsAlert, readRules,
   carefulEntryBad, carefulOf, takesCareful, CAREFUL_TOOLS_MAX,
@@ -597,6 +597,14 @@ describe('Model routing', () => {
     });
 
     it('says which cheaper models the allowlist leaves out, for a rule that is on', () => {
+      // Agents the rule has stopped routing for now: one line each, with the latest date; none when it is off.
+      const held = [{ agentId: 'lead-agent', since: '2026-11-27T10:00:00.000Z', until: '2026-12-04T10:00:00.000Z' }];
+      const at = Date.parse('2026-11-29T12:00:00.000Z');
+      expect(heldNotes({ ...enforcing(), held }, at)).toEqual([{ agentId: 'lead-agent', text: 'Not routing lead-agent after a problem. Tries again by Dec 4.' }]);
+      expect(heldNotes({ ...enforcing(), held: [{ ...held[0], until: 'not a date' }] }, at)[0].text).toBe('Not routing lead-agent after a problem.');
+      expect(heldNotes(enforcing(), at)).toEqual([]);
+      expect(heldNotes({ ...route({ mode: 'off' }), held }, at)).toEqual([]);
+      expect(heldNotes({ ruleType: 'spend_cap', mode: 'enforce', held }, at)).toEqual([]);
       expect(offAllowlistNote(enforcing())).toBeNull();
       expect(offAllowlistNote({ ...enforcing(), offAllowlist: [] })).toBeNull();
       expect(offAllowlistNote({ ...enforcing(), offAllowlist: ['claude-haiku-5-5'] }))

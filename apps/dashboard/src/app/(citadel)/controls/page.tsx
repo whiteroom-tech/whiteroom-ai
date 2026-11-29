@@ -26,7 +26,7 @@ import {
 } from "@/lib/whiteroom/client";
 import { wouldActsFor } from "@/lib/batched-reads";
 import type {
-  BlockStreakParams, GovernanceHistoryEntry, GovernanceListResult, GovernanceResponse, GovernanceRule, GovernanceRuleType, KeywordParams, ModelAllowlistParams, RuleActionCounts, RuleActionsResult, RuleWouldActResult, SpendCapParams, UnknownGovernanceRule,
+  BlockStreakParams, GovernanceHistoryEntry, GovernanceListResult, GovernanceResponse, GovernanceRule, GovernanceRuleType, KeywordParams, ModelAllowlistParams, ModelRouteParams, RuleActionCounts, RuleActionsResult, RuleWouldActResult, SpendCapParams, UnknownGovernanceRule,
 } from "@/lib/whiteroom/types";
 import { computeSuggestions, RESPONSE_EFFECT, RESPONSE_LABEL, RULE_LABELS, isKnownRuleType, tallyFromRuleActions, tallyTotal, UNKNOWN_RULE, type GovernanceSuggestions } from "@/lib/governance";
 import { FleetLogin } from "@/components/citadel/FleetLogin";
@@ -498,6 +498,27 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     } catch (e) {
       if (e instanceof WhiteRoomApiError && e.status === 409) setError("This rule changed somewhere else. It’s been reloaded: try again.");
       else handleError(e, "turn the rule back on");
+      void fetchData();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  /** Routes an agent again that a Model routing rule had stopped routing after a problem: a save of the rule as it is, naming the agent. */
+  const tryAgain = async (rule: GovernanceRule, agentId: string) => {
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const { suspended: _suspended, ...params } = rule.params as ModelRouteParams;
+      const { rule: saved } = await governanceUpdateRule(fleetId, rule.id, { params: { ...params, tryAgain: agentId }, ifVersion: rule.version }, authKey);
+      setRules((rs) => rs.map((r) => (r.id === saved.id && saved.version >= r.version ? saved : r)));
+      if (selectedRef.current === saved.id) setDraft(draftFrom(saved));
+      showToast(`${RULE_LABELS[saved.ruleType]} will route ${agentId} again.`);
+      void fetchData();
+    } catch (e) {
+      if (e instanceof WhiteRoomApiError && e.status === 409) setError("This rule changed somewhere else. It’s been reloaded: try again.");
+      else handleError(e, "route the agent again");
       void fetchData();
     } finally {
       setSaving(false);
@@ -1169,6 +1190,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                   govV1={govV1}
                   routeEnforce={routeEnforce}
                   onResume={() => void resume(edited)}
+                  onTryAgain={(agentId) => void tryAgain(edited, agentId)}
                   alertChannel={alertChannel}
                   history={history.filter((h) => h.ruleId === edited.id)}
                   actors={actors}
