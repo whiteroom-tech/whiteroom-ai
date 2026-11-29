@@ -171,6 +171,7 @@ describe('POST /api/sandbox/runs', () => {
     mockAuth.mockResolvedValue({ user: { id: 'u1' } });
     mockHeaders.mockResolvedValue(new Map([['origin', 'https://app.example.test'], ['host', 'app.example.test']]));
   });
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
   it("doesn't follow a redirect from the engine: the key and service secret stay with it", async () => {
     // What fetch does with redirect: "error" when the engine answers 3xx.
@@ -188,7 +189,6 @@ describe('POST /api/sandbox/runs', () => {
     expect(res.status).toBe(413);
     expect(fetchMock).not.toHaveBeenCalled();
   });
-  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
   it('Anthropic/OpenAI with no provider named: the engine request is exactly as before (no provider, no endpoint)', async () => {
     for (const apiKey of ['sk-ant-placeholder', 'sk-proj-placeholder']) {

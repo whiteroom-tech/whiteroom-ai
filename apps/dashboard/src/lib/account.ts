@@ -238,8 +238,6 @@ export async function requestEmailChange(newEmailRaw: string): Promise<ActionRes
     return { ok: false, error: 'That is already your email address.' };
   }
 
-  if (!takeEmailChange(userId)) return { ok: false, error: 'Too many email changes. Try again in a few minutes.' };
-
   // An address another account uses gets the same answer as any other, so
   // this form can't be used to find out who has an account. Its link is
   // stored but never sent (confirmEmailChange would refuse it anyway); the
@@ -253,18 +251,26 @@ export async function requestEmailChange(newEmailRaw: string): Promise<ActionRes
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + EMAIL_CHANGE_TTL_MS);
 
+  // Counted here, after the reads: from this point a failure gives the try back.
+  if (!takeEmailChange(userId)) return { ok: false, error: 'Too many email changes. Try again in a few minutes.' };
+
   // One pending request per user (unique index on user_id), so asking again
   // replaces the previous one and invalidates its link.
-  await db().query(
-    `INSERT INTO email_change_requests (user_id, new_email, token_hash, expires_at)
-     VALUES ($1, $2, $3, $4)
-     ON CONFLICT (user_id) DO UPDATE SET
-       new_email = EXCLUDED.new_email,
-       token_hash = EXCLUDED.token_hash,
-       expires_at = EXCLUDED.expires_at,
-       created_at = now()`,
-    [userId, newEmail, hashToken(token), expiresAt],
-  );
+  try {
+    await db().query(
+      `INSERT INTO email_change_requests (user_id, new_email, token_hash, expires_at)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (user_id) DO UPDATE SET
+         new_email = EXCLUDED.new_email,
+         token_hash = EXCLUDED.token_hash,
+         expires_at = EXCLUDED.expires_at,
+         created_at = now()`,
+      [userId, newEmail, hashToken(token), expiresAt],
+    );
+  } catch (err) {
+    returnEmailChange(userId);
+    throw err;
+  }
 
   const url = `${appOrigin()}/settings/confirm-email?token=${encodeURIComponent(token)}`;
   const { html, text } = emailChangeEmail(url, currentEmail ?? 'your current address');

@@ -169,6 +169,14 @@ describe('requestEmailChange', () => {
     }
   });
 
+  it("doesn't count a request the database couldn't store", async () => {
+    for (let i = 0; i < EMAIL_CHANGES_PER_WINDOW + 2; i++) {
+      query.mockResolvedValueOnce({ rows: [{ email: USER.email }] }).mockResolvedValueOnce({ rows: [] }).mockRejectedValueOnce(new Error('db down'));
+      await expect(requestEmailChange('new@example.com')).rejects.toThrow('db down');
+    }
+    expect(await request(false)).toEqual({ ok: true });
+  });
+
   it("doesn't count a request whose email couldn't be sent", async () => {
     for (let i = 0; i < EMAIL_CHANGES_PER_WINDOW + 2; i++) {
       vi.mocked(sendEmail).mockRejectedValueOnce(new Error('down'));
