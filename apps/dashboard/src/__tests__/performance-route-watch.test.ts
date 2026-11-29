@@ -94,6 +94,9 @@ describe('Model routing on Performance', () => {
       expect(text(render(withRange(-2_000_000, -3_000_000, -1_000_000)))).toContain('$2.00 more spent (could be $1.00 to $3.00 more spent)');
       expect(text(render(withRange(2_000_000, -1_000_000, 14_000_000)))).toContain('$2.00 saved (could be $1.00 more spent to $14.00 saved)');
       expect(text(render(withRange(2_000_000, -1_000_000, 14_000_000)))).not.toContain('−');
+      // An end at nothing is "up to" the other, not "$0.00 saved".
+      expect(text(render(withRange(-500_000, -1_000_000, 0)))).toContain('(could be up to $1.00 more spent)');
+      expect(text(render(withRange(2_000_000, 0, 14_000_000)))).toContain('(could be up to $14.00 saved)');
     });
 
     it('says when calls with missing usage leave part of the fleet, or all of it, unmeasured', () => {

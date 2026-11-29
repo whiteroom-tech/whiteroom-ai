@@ -77,10 +77,11 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
 /** The two ends of what a figure could be, in the figure's own words; null when they read the same. A loss reads as a loss. */
 export function rangeSaid(lowMicros: number, highMicros: number): string | null {
   const low = fmtCost(Math.abs(lowMicros)), high = fmtCost(Math.abs(highMicros));
-  if (lowMicros >= 0 && highMicros >= 0) return low === high ? null : `${low} to ${high} saved`;
+  // An end at nothing is said as "up to" the other.
+  if (lowMicros >= 0 && highMicros >= 0) return low === high ? null : lowMicros === 0 ? `up to ${high} saved` : `${low} to ${high} saved`;
   // Both a loss: the smaller loss first.
   if (lowMicros < 0 && highMicros < 0) return low === high ? null : `${high} to ${low} more spent`;
-  return `${low} more spent to ${high} saved`;
+  return highMicros === 0 ? `up to ${low} more spent` : `${low} more spent to ${high} saved`;
 }
 
 /**
