@@ -1,7 +1,7 @@
 // Controls › the Model routing switch (lib/route-switch.ts): the fleet's mode
 // as one value, and the rule saves that put it in another.
 import { describe, it, expect } from 'vitest';
-import { agentsAdded, agentsCovered, planSaid, switchMode, switchSteps } from '@/lib/route-switch';
+import { agentsAdded, agentsCovered, canTurnOn, planSaid, switchMode, switchSteps } from '@/lib/route-switch';
 import type { GovernanceRule, RoutePlan } from '@/lib/whiteroom/types';
 
 const base = { fleetId: 'f1', version: 3, changedBy: 't', changedAt: '2026-11-29T00:00:00Z', response: 'notify' as const };
@@ -67,6 +67,20 @@ describe('the saves for a mode', () => {
     const on = route('on', 'watch', ['x'], ['gpt-5.4', 'gpt-5.4-mini']);
     expect(switchSteps('watch', undefined, [on, custom])).toEqual([{ kind: 'update', rule: custom, mode: 'watch', agents: ['y'] }]);
     expect(switchSteps('watch', undefined, [route('on2', 'watch', ['x', 'y'], ['gpt-5.4', 'gpt-5.4-mini']), custom])).toEqual([]);
+  });
+
+  it('a rule set for every agent is moved as it is: its agents are never rewritten, and nothing is added beside it', () => {
+    const wideOn: GovernanceRule = { ...route('wide', 'watch', []), appliesTo: 'all' };
+    expect(switchSteps('enforce', plan, [wideOn])).toEqual([{ kind: 'update', rule: wideOn, mode: 'enforce' }]);
+    expect(switchSteps('watch', plan, [wideOn])).toEqual([]);
+    expect(switchSteps('off', plan, [wideOn])).toEqual([{ kind: 'update', rule: wideOn, mode: 'off' }]);
+    // Off, it comes back whole: Off then Watch is a round trip for it too.
+    const wideOff: GovernanceRule = { ...wideOn, mode: 'off' };
+    expect(switchSteps('watch', plan, [wideOff])).toEqual([{ kind: 'update', rule: wideOff, mode: 'watch' }]);
+    expect(canTurnOn(undefined, [wideOff])).toBe(true);
+    expect(canTurnOn(undefined, [])).toBe(false);
+    expect(canTurnOn({ pairs: [], noCheaper: [], paired: [], idle: ['a'] }, [])).toBe(false);
+    expect(canTurnOn(plan, [])).toBe(true);
   });
 
   it('already in the mode with every agent covered: nothing to save', () => {

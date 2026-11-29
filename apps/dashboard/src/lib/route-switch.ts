@@ -12,6 +12,8 @@ const routing = (rules: readonly GovernanceRule[]) => rules.filter((r) => r.rule
 const family = (id: string) => id.toLowerCase().replace(/-(\d{8}|latest)$/, '');
 const ids = (r: GovernanceRule) => ((r.params as ModelRouteParams).ladder ?? []).map((e) => family(typeof e === 'string' ? e : e.id));
 const named = (r: GovernanceRule): string[] => (Array.isArray(r.appliesTo) ? r.appliesTo : []);
+/** A rule set for every agent. The engine has a routing rule name its agents, so one like this is from before that: it is moved between modes as it is, and its agents are never rewritten. */
+const everyone = (r: GovernanceRule) => r.appliesTo === 'all';
 
 /** The fleet's mode as the switch shows it: off with no routing rule on, a mode when every rule that is on shares it, null when they differ. */
 export function switchMode(rules: readonly GovernanceRule[]): GovernanceMode | null {
@@ -47,6 +49,11 @@ export function switchSteps(to: GovernanceMode, plan: RoutePlan | undefined, rul
     take(named(rule));
     if (rule.mode !== to) updates.set(rule.id, { rule, mode: to });
   }
+  const moved = () => [...updates.values()].map((u) => ({ kind: 'update' as const, ...u }));
+  // A rule for every agent that is on, or coming back, already covers them all: nothing is added beside it.
+  if (all.some((r) => r.mode !== 'off' && everyone(r))) return moved();
+  const wide = all.find((r) => r.mode === 'off' && everyone(r));
+  if (wide && taken.size === 0) { updates.set(wide.id, { rule: wide, mode: to }); return moved(); }
   const back = new Set<string>();
   for (const pair of plan?.pairs ?? []) {
     const agents = free(pair.agents);
@@ -73,7 +80,7 @@ export function switchSteps(to: GovernanceMode, plan: RoutePlan | undefined, rul
     updates.set(rule.id, { rule, mode: to, ...(own.length !== named(rule).length && { agents: own }) });
     take(own);
   }
-  return [...[...updates.values()].map((u) => ({ kind: 'update' as const, ...u })), ...creates];
+  return [...moved(), ...creates];
 }
 
 /** The agents a set of saves would start routing for: named on a step, and on no rule that is on today. */
@@ -82,6 +89,11 @@ export function agentsAdded(steps: readonly SwitchStep[], rules: readonly Govern
   const out = new Set<string>();
   for (const s of steps) for (const a of s.kind === 'create' ? s.agents : s.agents ?? (s.rule.mode === 'off' ? named(s.rule) : [])) if (!on.has(a)) out.add(a);
   return [...out];
+}
+
+/** Whether there is anything for Watch or Enforce to turn on: a rule of the owner's, on or off, or an agent the engine found a pair for. */
+export function canTurnOn(plan: RoutePlan | undefined, rules: readonly GovernanceRule[]): boolean {
+  return routing(rules).length > 0 || (plan?.pairs ?? []).some((p) => p.agents.length > 0);
 }
 
 /** How many agents the fleet would have on routing once it is turned on: those on a rule that is on, and those the saves would add. */

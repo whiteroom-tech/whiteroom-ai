@@ -12,7 +12,7 @@ import type { GovernanceMode, GovernanceRule, RoutePlan } from '@/lib/whiteroom/
 import { RULE_LABELS } from '@/lib/governance';
 import { MODE_LABEL } from '@/lib/vocab';
 import { plural } from '@/lib/format';
-import { agentsAdded, agentsCovered, planSaid, switchMode, switchSteps, SWITCH_KEPT, SWITCH_MIXED, SWITCH_SAYS } from '@/lib/route-switch';
+import { agentsAdded, agentsCovered, canTurnOn, planSaid, switchMode, switchSteps, SWITCH_KEPT, SWITCH_MIXED, SWITCH_SAYS } from '@/lib/route-switch';
 
 export function RouteSwitch({ rules, plan, routeEnforce, busy, onSwitch, onChoose }: {
   rules: GovernanceRule[];
@@ -33,7 +33,9 @@ export function RouteSwitch({ rules, plan, routeEnforce, busy, onSwitch, onChoos
   useEffect(() => { if (confirming !== null) confirm.current?.focus(); }, [confirming]);
   const covered = agentsCovered(plan, rules);
   // Nothing to turn on: no rule of the owner's and no agent with a cheaper model.
-  const nothing = covered === 0;
+  const nothing = !canTurnOn(plan, rules);
+  // A rule for every agent has no list to count.
+  const forAll = rules.some((r) => r.ruleType === 'model_route' && r.appliesTo === 'all');
   const hasRules = rules.some((r) => r.ruleType === 'model_route');
   // In a mode already, with agents the saves would still add: ones that showed up since, or a save that didn't finish.
   const more = mode && mode !== 'off' ? agentsAdded(switchSteps(mode, plan, rules), rules).length : 0;
@@ -62,7 +64,7 @@ export function RouteSwitch({ rules, plan, routeEnforce, busy, onSwitch, onChoos
       <div className="ctl-card__body">
         {confirming !== null && (
           <div className="ctl-warnbox" role="alert">
-            <p style={{ margin: '0 0 8px' }}>Send calls to a cheaper model for {confirming} {plural(confirming, 'agent')}? Some of their jobs stay on the model they asked for, so the saving can be measured. A call goes back to that model if the cheaper one can’t take it.</p>
+            <p style={{ margin: '0 0 8px' }}>Send calls to a cheaper model for {forAll ? 'your agents' : `${confirming} ${plural(confirming, 'agent')}`}? Some of their jobs stay on the model they asked for, so the saving can be measured. A call goes back to that model if the cheaper one can’t take it.</p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Button ref={confirm} variant="primary" size={28} disabled={busy} onClick={() => { setConfirming(null); onSwitch('enforce'); }}>Turn on Enforce</Button>
               <Button variant="ghost" size={28} onClick={() => setConfirming(null)}>Cancel</Button>
