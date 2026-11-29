@@ -32,53 +32,54 @@ export type SwitchStep =
  * Off: every routing rule that is on is turned off. None is removed.
  * Watch or Enforce, in this order, never putting an agent on two rules:
  * 1. Rules that are on move to the mode and keep their agents.
- * 2. For each pair the engine found, the agents no rule covers yet join a
- *    rule for that pair: one that is on, else one that was off (which keeps
- *    its own agents too), else a new one.
- * 3. Every other rule that was off comes back, for its agents no rule covers.
+ * 2. Every rule that was off comes back with its own agents (less any a rule
+ *    before it covers), so each agent returns to the rule, and the settings,
+ *    it had. Off then Watch or Enforce puts the fleet back as it was.
+ * 3. For each pair the engine found, the agents still on no rule join a rule
+ *    for that pair: one from the steps above, else a new one.
  */
 export function switchSteps(to: GovernanceMode, plan: RoutePlan | undefined, rules: readonly GovernanceRule[]): SwitchStep[] {
   const all = routing(rules);
   if (to === 'off') return all.filter((r) => r.mode !== 'off').map((rule) => ({ kind: 'update' as const, rule, mode: 'off' as const }));
   const creates: SwitchStep[] = [];
   const updates = new Map<string, { rule: GovernanceRule; mode?: GovernanceMode; agents?: string[] }>();
+  // The agents each rule will have once the steps are saved, for the rules that will be on.
+  const live = new Map<string, string[]>();
   const taken = new Set<string>();
   const take = (agents: readonly string[]) => agents.forEach((a) => taken.add(a));
   const free = (agents: readonly string[]) => agents.filter((a) => !taken.has(a));
+  const moved = () => [...updates.values()].map((u) => ({ kind: 'update' as const, ...u }));
   for (const rule of all.filter((r) => r.mode !== 'off')) {
     take(named(rule));
+    live.set(rule.id, named(rule));
     if (rule.mode !== to) updates.set(rule.id, { rule, mode: to });
   }
-  const moved = () => [...updates.values()].map((u) => ({ kind: 'update' as const, ...u }));
   // A rule for every agent that is on, or coming back, already covers them all: nothing is added beside it.
   if (all.some((r) => r.mode !== 'off' && everyone(r))) return moved();
   const wide = all.find((r) => r.mode === 'off' && everyone(r));
   if (wide && taken.size === 0) { updates.set(wide.id, { rule: wide, mode: to }); return moved(); }
-  const back = new Set<string>();
+  for (const rule of all.filter((r) => r.mode === 'off' && !everyone(r))) {
+    const own = free(named(rule));
+    if (own.length === 0) continue;
+    updates.set(rule.id, { rule, mode: to, ...(own.length !== named(rule).length && { agents: own }) });
+    live.set(rule.id, own);
+    take(own);
+  }
   for (const pair of plan?.pairs ?? []) {
     const agents = free(pair.agents);
     if (agents.length === 0) continue;
     const ladder = [family(pair.requested), family(pair.target)];
     const same = (r: GovernanceRule) => { const l = ids(r); return l.length === 2 && l[0] === ladder[0] && l[1] === ladder[1]; };
-    const live = all.find((r) => r.mode !== 'off' && same(r));
-    const idle = all.find((r) => r.mode === 'off' && same(r) && !back.has(r.id));
-    if (live) {
-      updates.set(live.id, { ...updates.get(live.id), rule: live, agents: [...(updates.get(live.id)?.agents ?? named(live)), ...agents] });
-    } else if (idle) {
-      back.add(idle.id);
-      const own = free(named(idle)).filter((a) => !agents.includes(a));
-      updates.set(idle.id, { rule: idle, mode: to, agents: [...own, ...agents] });
-      take(own);
+    const home = all.find((r) => live.has(r.id) && same(r)) ?? all.find((r) => !everyone(r) && same(r));
+    if (home) {
+      const joined = [...(live.get(home.id) ?? []), ...agents];
+      // A rule that had no agent of its own left is turned on for these; one already coming back or on only gains them.
+      updates.set(home.id, { ...(updates.get(home.id) ?? (home.mode === to ? { rule: home } : { rule: home, mode: to })), agents: joined });
+      live.set(home.id, joined);
     } else {
       creates.push({ kind: 'create', mode: to, ladder: [pair.requested, pair.target], agents });
     }
     take(agents);
-  }
-  for (const rule of all.filter((r) => r.mode === 'off' && !back.has(r.id))) {
-    const own = free(named(rule));
-    if (own.length === 0) continue;
-    updates.set(rule.id, { rule, mode: to, ...(own.length !== named(rule).length && { agents: own }) });
-    take(own);
   }
   return [...moved(), ...creates];
 }
