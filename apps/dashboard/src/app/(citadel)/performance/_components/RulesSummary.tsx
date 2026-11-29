@@ -98,6 +98,9 @@ function RouteNetRow({ net }: { net: RouteNet }) {
   const unsaid = groups?.inconclusive ?? 0;
   // No figure, and nothing waiting on more runs: missing usage is why, not the number of runs.
   const onlyUnsaid = savedMicros === null && unsaid > 0 && (groups?.waiting ?? 0) === 0;
+  // Agents whose jobs aren't each sent as one run can't be compared run against run, whatever their number.
+  const leftOut = groups?.ineligible ?? 0;
+  const onlyLeftOut = savedMicros === null && leftOut > 0 && (groups?.waiting ?? 0) === 0 && unsaid === 0;
   const reported = (arm: RouteNet['routed']) => (arm.succeededRuns ?? 0) + (arm.failedRuns ?? 0);
   const worked = [
     reported(routed) > 0 && `${fmtCount(routed.succeededRuns ?? 0)} of ${fmtCount(reported(routed))} routed runs worked`,
@@ -112,7 +115,7 @@ function RouteNetRow({ net }: { net: RouteNet }) {
         <span className="wr-ctrl__name">{RULE_LABELS.model_route} · measured</span>
         <span className="wr-cap">
           {savedMicros === null
-            ? onlyUnsaid ? <>Too many calls with missing usage to measure yet · {runs}</> : <>Not enough runs to measure yet · {runs} · more of each needed</>
+            ? onlyLeftOut ? <>Not measured: jobs aren’t each sent as one run · {runs}</> : onlyUnsaid ? <>Too many calls with missing usage to measure yet · {runs}</> : <>Not enough runs to measure yet · {runs} · more of each needed</>
             : <><strong className="wr-strong">{fmtCost(Math.abs(savedMicros))}</strong> {savedMicros >= 0 ? 'saved' : 'more spent'}{span && <> (could be {span})</>} · {runs}</>}
           {waiting > 0 && <> · covers part of your fleet so far</>}
           {unsaid > 0 && savedMicros !== null && <> · some of it has too many calls with missing usage to measure</>}
@@ -127,6 +130,7 @@ function RouteNetRow({ net }: { net: RouteNet }) {
           {overQuota > 0 && `${failedCalls > 0 ? ' ' : ''}${fmtCount(overQuota)} ${plural(overQuota, 'call')} over quota.`}
         </p>
       )}
+      {leftOut > 0 && <p className="wr-cap" style={{ margin: 0, padding: '0 0 4px' }}>{savedMicros !== null ? 'Left out: agents whose jobs aren’t each sent as one run. ' : ''}Give every job its own x-whiteroom-run value to compare it.</p>}
       <p className="wr-cap" style={{ margin: 0, padding: '0 0 10px' }}>What routed runs cost against runs left on the model asked for.{savedMicros !== null && ' It is in Saved in total, under Cost, and not in Saved by WhiteRoom.'}</p>
     </div>
   );
