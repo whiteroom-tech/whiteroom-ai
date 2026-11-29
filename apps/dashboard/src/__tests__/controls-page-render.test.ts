@@ -90,6 +90,8 @@ const api = vi.hoisted(() => ({
   ruleTypes: undefined as string[] | undefined,
   /** governance_list's routeEnforce: whether a Model routing rule can be set to Enforce. */
   routeEnforce: false,
+  /** governance_list's routePlan: what Model routing can do for the fleet's agents (undefined: the engine doesn't say). */
+  routePlan: undefined as GovernanceListResult['routePlan'],
   /** governance_list's skippedRules: rules an older engine isn't running. */
   skipped: undefined as Array<{ id: string; ruleType: string; mode: string }> | undefined,
   /** send_seen_list fails (an engine blip). */
@@ -107,7 +109,7 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({
   // Read as the real governanceList reads the engine's reply (knownRulesOnly).
   governanceList: async () => {
     api.lists++; if (api.listFail) throw new Error('down'); if (api.listGate) await api.listGate;
-    return knownRulesOnly({ fleetId: 'f1', rules: api.empty ? [] : [...RULES.map((r) => api.saved[r.id] ?? r), ...api.created, ...(api.unknown as unknown as GovernanceRule[])], history: api.history as GovernanceListResult['history'], agents: ['lead-agent', 'market-researcher'], govV1: api.govV1, ...(api.routeEnforce && { routeEnforce: true }), ...(api.ruleTypes && { ruleTypes: api.ruleTypes }), ...(api.skipped && { skippedRules: api.skipped }) });
+    return knownRulesOnly({ fleetId: 'f1', rules: api.empty ? [] : [...RULES.map((r) => api.saved[r.id] ?? r), ...api.created, ...(api.unknown as unknown as GovernanceRule[])], history: api.history as GovernanceListResult['history'], agents: ['lead-agent', 'market-researcher'], govV1: api.govV1, ...(api.routeEnforce && { routeEnforce: true }), ...(api.routePlan && { routePlan: api.routePlan }), ...(api.ruleTypes && { ruleTypes: api.ruleTypes }), ...(api.skipped && { skippedRules: api.skipped }) });
   },
   performanceRecommendationGet: () => new Promise(() => {}),
   alertsGet: async () => api.alerts,
@@ -176,7 +178,7 @@ beforeEach(() => {
   sessionStorage.clear();
   nav.params = new URLSearchParams(); nav.replace.mockClear(); nav.push.mockClear();
   api.update.mockReset(); api.remove.mockClear(); api.create.mockReset(); api.created = []; api.saved = {}; api.lists = 0; api.alerts = { slack: null, teams: null }; api.govV1 = false; api.models = null; api.hourly = []; api.listGate = null; api.listFail = false; api.empty = false; api.would = {}; api.agentCalls = {}; api.history = []; api.totals = null; api.byRule = {}; api.unknown = []; api.tools = []; api.toolsAsked = 0; api.toolsFail = false; api.toolsHang = false; api.toolsReplies = null; api.replayStarts = []; session.key = 'k';
-  api.ruleTypes = undefined; api.routeEnforce = false; api.skipped = undefined; api.seenRows = {}; api.seenFull = false; api.seenAsked = []; api.seenFail = false;
+  api.ruleTypes = undefined; api.routeEnforce = false; api.routePlan = undefined; api.skipped = undefined; api.seenRows = {}; api.seenFull = false; api.seenAsked = []; api.seenFail = false;
   api.oldEngine = false; api.wouldBatches = []; api.wouldSingle = 0; resetBatchSupport();
   document.body.innerHTML = '';
 });
@@ -2898,6 +2900,73 @@ describe('Controls: Repeated blocks and Old tool results', () => {
     // Back on, it reads as what Enforce does.
     expect(editor()).toContain('Enforce: a call that can use a cheaper model on the list is sent to it.');
     m.root.unmount();
+  });
+
+  describe('the Model routing switch', () => {
+    const TYPES = [...RULE_TEMPLATES.map((t) => t.type)];
+    const card = (m: Awaited<ReturnType<typeof mount>>) => m.el.querySelector('section[aria-label="Model routing"]');
+    const seg = (m: Awaited<ReturnType<typeof mount>>, label: string) => [...card(m)!.querySelectorAll('[role="radiogroup"] button')].find((b) => b.textContent === label) as HTMLButtonElement;
+    const plan = { pairs: [{ requested: 'claude-sonnet-4-6', target: 'claude-haiku-4-5', agents: ['lead-agent'] }], noCheaper: [{ agentId: 'market-researcher', model: 'claude-haiku-4-5' }], paired: [], idle: [] };
+
+    it('is shown only where the engine offers routing, and starts at Off with what it could do', async () => {
+      const none = await mount();
+      expect(card(none)).toBeNull();
+      none.root.unmount();
+      api.ruleTypes = TYPES; api.routePlan = plan;
+      const m = await mount();
+      expect(card(m)!.textContent).toContain('Every call uses the model the agent asks for.');
+      expect(card(m)!.textContent).toContain('1 agent asking for claude-sonnet-4-6 can use claude-haiku-4-5. 1 agent has no cheaper model available yet.');
+      // Enforce isn't offered to this fleet: Off and Watch only.
+      expect([...card(m)!.querySelectorAll('[role="radiogroup"] button')].map((b) => b.textContent)).toEqual(['Off', 'Watch']);
+      expect(seg(m, 'Off').getAttribute('aria-checked')).toBe('true');
+      m.root.unmount();
+    });
+
+    it('Watch makes the rule for each agent that has a cheaper model, with no model list to type', async () => {
+      api.ruleTypes = TYPES; api.routePlan = plan;
+      api.create.mockImplementation(async (_f: string, r: Partial<GovernanceRule>) => {
+        const created = { ...base, id: 'mr-new', response: 'notify' as const, ...r } as GovernanceRule;
+        api.created = [created];
+        return { rule: created };
+      });
+      const m = await mount();
+      await m.click(seg(m, 'Watch'));
+      expect(api.create).toHaveBeenCalledWith('f1', expect.objectContaining({ ruleType: 'model_route', mode: 'watch', params: { ladder: ['claude-sonnet-4-6', 'claude-haiku-4-5'] }, appliesTo: ['lead-agent'] }), 'k');
+      expect(seg(m, 'Watch').getAttribute('aria-checked')).toBe('true');
+      expect(card(m)!.textContent).toContain('Shows what a cheaper model would save. No call changes.');
+      m.root.unmount();
+    });
+
+    it('Enforce asks once more, then moves the rule that is on; Off turns it off', async () => {
+      api.ruleTypes = TYPES; api.routePlan = plan; api.routeEnforce = true;
+      const rule = { ...base, id: 'mr-sw', ruleType: 'model_route' as const, mode: 'watch' as const, response: 'notify' as const, appliesTo: ['lead-agent'], params: { ladder: ['claude-sonnet-4-6', 'claude-haiku-4-5'], carefulTools: [] as string[] } };
+      api.created.push(rule);
+      api.update.mockImplementation(async (_f: string, id: string, ch: Partial<GovernanceRule>) => {
+        const saved = { ...(api.created[0] as typeof rule), ...ch, id, version: (api.created[0] as typeof rule).version + 1 };
+        api.created = [saved];
+        return { rule: saved };
+      });
+      const m = await mount();
+      await m.click(seg(m, 'Enforce'));
+      // Nothing saved yet: it says what will happen and waits.
+      expect(api.update).not.toHaveBeenCalled();
+      expect(card(m)!.textContent).toContain('Send calls to a cheaper model for 1 agent?');
+      await m.click(m.button('Turn on Enforce'));
+      expect(api.update).toHaveBeenCalledWith('f1', 'mr-sw', { mode: 'enforce', ifVersion: 1 }, 'k');
+      expect(seg(m, 'Enforce').getAttribute('aria-checked')).toBe('true');
+      await m.click(seg(m, 'Off'));
+      expect(api.update).toHaveBeenLastCalledWith('f1', 'mr-sw', { mode: 'off', ifVersion: 2 }, 'k');
+      expect(seg(m, 'Off').getAttribute('aria-checked')).toBe('true');
+      m.root.unmount();
+    });
+
+    it('with nothing to route, Watch can’t be chosen and it says why', async () => {
+      api.ruleTypes = TYPES; api.routePlan = { pairs: [], noCheaper: [{ agentId: 'lead-agent', model: 'claude-haiku-4-5' }], paired: [], idle: ['market-researcher'] };
+      const m = await mount();
+      expect(seg(m, 'Watch').disabled).toBe(true);
+      expect(card(m)!.textContent).toContain('1 agent has no cheaper model available yet. 1 hasn’t made a call lately, so there’s nothing to go on.');
+      m.root.unmount();
+    });
   });
 
   it('a Model routing rule names an agent it has stopped routing for now, and routes it again on request', async () => {
