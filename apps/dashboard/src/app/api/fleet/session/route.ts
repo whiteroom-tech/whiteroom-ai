@@ -19,17 +19,25 @@ import {
   setFleetAuthCookie,
 } from '@/lib/fleet-session';
 import { linkedFleet, resolveFleetId } from '@/lib/fleet-session-lookup';
+import { readCapped } from '@/lib/read-capped';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+/** The body is one fleet token. */
+const MAX_BODY_BYTES = 4096;
 
 export async function POST(req: Request) {
   const originError = await checkSameOrigin();
   if (originError) return originError;
 
+  // No sign-in is needed to reach this, so the read stops at the limit.
+  const raw = await readCapped(req, MAX_BODY_BYTES);
+  if (raw === 'too_large') return Response.json({ error: 'Request too large.' }, { status: 413 });
+
   let token: unknown;
   try {
-    token = (await req.json())?.token;
+    token = raw === 'unreadable' ? undefined : JSON.parse(new TextDecoder().decode(raw))?.token;
   } catch {
     /* non-JSON body falls through to the 400 below */
   }

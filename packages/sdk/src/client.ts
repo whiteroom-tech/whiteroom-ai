@@ -48,11 +48,18 @@ export class WhiteRoomClient {
       method: "POST",
       headers,
       body: JSON.stringify(body),
+      // The API key goes to baseUrl only, never on to wherever a redirect points.
+      redirect: "error",
       signal: AbortSignal.timeout(this.timeoutMs),
     });
 
-    const data = await res.json();
-    if (!res.ok) throw new WhiteRoomError(res.status, data as ApiError);
+    // A gateway in between can answer with HTML or plain text (a 502, a 429): still a WhiteRoomError.
+    const data: unknown = await res.json().catch(() => undefined);
+    if (!res.ok) {
+      const body = data as ApiError | null | undefined;
+      throw new WhiteRoomError(res.status, body && typeof body.error === "string" ? body : { error: `Request failed (${res.status})` });
+    }
+    if (data === undefined) throw new WhiteRoomError(res.status, { error: "The response wasn't JSON." });
     return data as T;
   }
 

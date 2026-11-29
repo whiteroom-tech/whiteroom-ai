@@ -23,7 +23,7 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/fail-open.test.mjs"
+    "test": "node --test test/fail-open.test.mjs test/client.test.mjs"
   },
   "license": "Apache-2.0",
   "devDependencies": {

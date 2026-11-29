@@ -1,3 +1,4 @@
+import { readCapped } from "@/lib/read-capped";
 import { requireSandboxUser, requireSandboxMutation, SANDBOX_ID_RE } from "@/lib/sandbox/auth";
 import { createRun, destroyRun, getStatus, toResponse, extractFleetToken } from "@/lib/sandbox/client";
 import {
@@ -21,14 +22,14 @@ export async function POST(req: Request) {
   const user = await requireSandboxMutation();
   if ("error" in user) return user.error;
 
-  const cl = req.headers.get("content-length");
-  if (cl && parseInt(cl, 10) > MAX_BODY_BYTES) {
-    return Response.json({ error: "Request too large." }, { status: 413 });
-  }
+  // Counted while reading: content-length can be absent (chunked) or wrong.
+  const raw = await readCapped(req, MAX_BODY_BYTES);
+  if (raw === "too_large") return Response.json({ error: "Request too large." }, { status: 413 });
+  if (raw === "unreadable") return Response.json({ error: "Invalid request." }, { status: 400 });
 
   let body: Record<string, unknown>;
   try {
-    body = await req.json();
+    body = JSON.parse(new TextDecoder().decode(raw));
   } catch {
     return Response.json({ error: "Invalid request." }, { status: 400 });
   }

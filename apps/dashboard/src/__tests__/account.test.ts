@@ -18,7 +18,9 @@ vi.mock('@/lib/db', () => ({ db: () => ({ query, connect: async () => ({ query, 
 vi.mock('@/lib/email', () => ({ sendEmail: vi.fn(async () => {}), EMAIL_FROM: 'x' }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ host: 'app.whiteroom.tech' }) }));
 
-const { deleteAccount, getAccountOverview, unlinkProvider } = await import('@/lib/account');
+const { deleteAccount, getAccountOverview, requestEmailChange, unlinkProvider } = await import('@/lib/account');
+const { sendEmail } = await import('@/lib/email');
+const { EMAIL_CHANGES_PER_WINDOW, resetEmailChangeLimit } = await import('@/lib/email-change-limit');
 
 const USER = { id: 'u1', email: 'nyan@whiteroom.tech', name: 'N', image: null, timezone: null, emailVerified: new Date() };
 
@@ -134,5 +136,40 @@ describe('deleteAccount safeguards', () => {
     expect(await deleteAccount(USER.email)).toEqual({ ok: true });
     expect(query.mock.calls.some((c) => String(c[0]).startsWith('UPDATE users SET closes_at = now()'))).toBe(true);
     expect(deletedUser()).toBe(false);
+  });
+});
+
+describe('requestEmailChange', () => {
+  /** The queries of one request, in order: own email, is the new one taken, the stored request. */
+  function request(taken: boolean) {
+    query.mockResolvedValueOnce({ rows: [{ email: USER.email }] })
+         .mockResolvedValueOnce({ rows: taken ? [{}] : [] })
+         .mockResolvedValue({ rows: [], rowCount: 1 });
+    return requestEmailChange('new@example.com');
+  }
+  const sentTo = () => vi.mocked(sendEmail).mock.calls.map(([m]) => m.to);
+
+  beforeEach(() => {
+    vi.stubEnv('AUTH_SECRET', 'placeholder-secret');
+    vi.mocked(sendEmail).mockClear();
+    resetEmailChangeLimit();
+  });
+
+  it('sends the link to the new address and a notice to the current one', async () => {
+    expect(await request(false)).toEqual({ ok: true });
+    expect(sentTo()).toEqual(['new@example.com', USER.email]);
+  });
+
+  it("answers the same for an address another account uses, and doesn't mail it", async () => {
+    expect(await request(true)).toEqual({ ok: true });
+    expect(sentTo()).toEqual([USER.email]);
+    expect(query.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO email_change_requests'))).toBe(true);
+  });
+
+  it('refuses once the account is at its limit, before any email', async () => {
+    for (let i = 0; i < EMAIL_CHANGES_PER_WINDOW; i++) expect((await request(false)).ok).toBe(true);
+    vi.mocked(sendEmail).mockClear();
+    expect(await request(false)).toEqual({ ok: false, error: 'Too many email changes. Try again in a few minutes.' });
+    expect(sentTo()).toEqual([]);
   });
 });

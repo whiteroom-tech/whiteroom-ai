@@ -81,7 +81,7 @@ const SEALED_COLUMNS: [CredColumn, string][] = [
 export async function plainColumnsNullable(): Promise<boolean | null> {
   try {
     const { rows } = await db().query(
-      `SELECT is_nullable FROM information_schema.columns WHERE table_name = 'user_fleets' AND column_name = 'fleet_token'`,
+      `SELECT is_nullable FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'user_fleets' AND column_name = 'fleet_token'`,
     );
     return rows[0] ? rows[0].is_nullable === 'YES' : null;
   } catch {

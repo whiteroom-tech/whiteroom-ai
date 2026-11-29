@@ -171,6 +171,14 @@ describe('POST /api/sandbox/runs', () => {
     mockAuth.mockResolvedValue({ user: { id: 'u1' } });
     mockHeaders.mockResolvedValue(new Map([['origin', 'https://app.example.test'], ['host', 'app.example.test']]));
   });
+
+  it('refuses a body over the limit, however it is sent (no content-length)', async () => {
+    const big = new TextEncoder().encode(JSON.stringify({ customControls: ['x'.repeat(70_000)] }));
+    const body = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(big); c.close(); } });
+    const res = await POST(new Request('https://app.example.test/api/sandbox/runs', { method: 'POST', body, duplex: 'half' } as RequestInit));
+    expect(res.status).toBe(413);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
   it('Anthropic/OpenAI with no provider named: the engine request is exactly as before (no provider, no endpoint)', async () => {
