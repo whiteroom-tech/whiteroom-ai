@@ -6,7 +6,7 @@
  * activity is on Home's agents table.
  */
 import Link from 'next/link';
-import type { GovernanceRule, RouteNet, RuleActionCounts, UnknownGovernanceRule } from '@/lib/whiteroom/types';
+import type { GovernanceRule, RouteNet, RouteNetArm, RuleActionCounts, UnknownGovernanceRule } from '@/lib/whiteroom/types';
 import { RULE_LABELS, type GovernanceCounts } from '@/lib/governance';
 import type { RouteTotals, RouteWatch } from '@/lib/analytics-metrics';
 import { topCaught } from '@/lib/performance-overview';
@@ -84,6 +84,25 @@ export function rangeSaid(lowMicros: number, highMicros: number): string | null 
   return highMicros === 0 ? `up to ${low} more spent` : `${low} more spent to ${high} saved`;
 }
 
+/** A length of time in a few characters: 45s, 2m 10s, 1h 5m. */
+export function fmtSpan(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return s % 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s / 60}m`;
+  const m = Math.round(s / 60);
+  return m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m / 60}h`;
+}
+
+/** What a job that worked took on one side, on average: its calls, and its time where that is on record. Null with no such job. */
+export function jobSize(arm: RouteNetArm): string | null {
+  const done = arm.completed;
+  if (!done || done.runs <= 0) return null;
+  // Rounded first: the word follows the number that is shown.
+  const each = done.calls / done.runs, calls = each < 10 ? Math.round(each * 10) / 10 : Math.round(each);
+  const said = `${fmtCount(calls)} ${plural(calls, 'call')}`;
+  return done.timedRuns > 0 ? `${said}, ${fmtSpan(done.seconds / done.timedRuns)}` : said;
+}
+
 /**
  * Model routing, measured: what the runs it routed cost against the runs it
  * left on the model asked for. Signed: a loss is said as a loss. Until there
@@ -106,6 +125,8 @@ function RouteNetRow({ net }: { net: RouteNet }) {
     reported(routed) > 0 && `${fmtCount(routed.succeededRuns ?? 0)} of ${fmtCount(reported(routed))} routed runs worked`,
     reported(control) > 0 && `${fmtCount(control.succeededRuns ?? 0)} of ${fmtCount(reported(control))} left on the model asked for`,
   ].filter(Boolean);
+  // Beside whether the work got done: how much work it was, on each side.
+  const size = [jobSize(routed) && `${jobSize(routed)} routed`, jobSize(control) && `${jobSize(control)} on the model asked for`].filter(Boolean);
   const failedCalls = (routed.armFailedCalls ?? 0) + (control.armFailedCalls ?? 0);
   const overQuota = (routed.armThrottledCalls ?? 0) + (control.armThrottledCalls ?? 0);
   const runs = <>{fmtCount(routed.periods)} routed {plural(routed.periods, 'run')}, {fmtCount(control.periods)} left on the model asked for</>;
@@ -124,6 +145,7 @@ function RouteNetRow({ net }: { net: RouteNet }) {
       </div>
       {/* Beside the cost: whether the work got done, and whether calls failed, on each side. Shown once there is something to say. */}
       {worked.length > 0 && <p className="wr-cap" style={{ margin: 0, padding: '0 0 4px' }}>Reported jobs: {worked.join(' · ')}.</p>}
+      {size.length > 0 && <p className="wr-cap" style={{ margin: 0, padding: '0 0 4px' }}>A job that worked took: {size.join(' · ')}.</p>}
       {failedCalls + overQuota > 0 && (
         <p className="wr-cap" style={{ margin: 0, padding: '0 0 4px' }}>
           {failedCalls > 0 && `Failed calls: ${fmtCount(routed.armFailedCalls ?? 0)} of ${fmtCount(routed.calls)} in routed runs, ${fmtCount(control.armFailedCalls ?? 0)} of ${fmtCount(control.calls)} in runs left on the model asked for.`}

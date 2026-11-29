@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { RulesSummary } from '@/app/(citadel)/performance/_components/RulesSummary';
+import { fmtSpan, RulesSummary } from '@/app/(citadel)/performance/_components/RulesSummary';
 import { SavedInTotal } from '@/components/performance/SavingsPanels';
 import { routeSaved, type RouteWatch } from '@/lib/analytics-metrics';
 import { governanceCounts } from '@/lib/governance';
@@ -108,6 +108,19 @@ describe('Model routing on Performance', () => {
       expect(all).not.toContain('Not enough runs');
       // Some still short of runs: more runs are what it needs first.
       expect(text(render(groups(null, { measured: 0, waiting: 1, inconclusive: 1 })))).toContain('Not enough runs to measure yet');
+    });
+
+    it('says what a job that worked took on each side, in calls and time', () => {
+      const withJobs = (routed?: object, control?: object) => ({ ...net(40, 30, 12_400_000), net: { ...net(40, 30, 12_400_000).net, routed: { ...net(40, 30, 1).net.routed, completed: routed }, control: { ...net(40, 30, 1).net.control, completed: control } } });
+      const both = text(render(withJobs({ runs: 4, calls: 50, timedRuns: 4, seconds: 520 }, { runs: 2, calls: 17, timedRuns: 2, seconds: 220 }) as never));
+      expect(both).toContain('A job that worked took: 13 calls, 2m 10s routed · 8.5 calls, 1m 50s on the model asked for.');
+      // No times on record: the calls alone. One side with no such job is left unsaid.
+      expect(text(render(withJobs({ runs: 2, calls: 2, timedRuns: 0, seconds: 0 }, { runs: 0, calls: 0, timedRuns: 0, seconds: 0 }) as never))).toContain('A job that worked took: 1 call routed.');
+      // The word follows the number shown: 1.04 calls reads as 1 call.
+      expect(text(render(withJobs({ runs: 25, calls: 26, timedRuns: 0, seconds: 0 }) as never))).toContain('A job that worked took: 1 call routed.');
+      // An older engine, or no job reported yet: no line.
+      expect(text(render(net(40, 30, 12_400_000)))).not.toContain('A job that worked');
+      expect([fmtSpan(45), fmtSpan(120), fmtSpan(3900), fmtSpan(7200)]).toEqual(['45s', '2m', '1h 5m', '2h']);
     });
 
     it('says when agents are left out because their jobs aren’t each sent as one run', () => {
