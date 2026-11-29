@@ -15,6 +15,8 @@ import { Banner, Button, FONT_MONO, Icon, Toast } from "@whiteroom/ui";
 import { LiveStatus, PageHeader } from "@/components/citadel/PageChrome";
 import { SuggestionDraft } from "./_components/SuggestionDraft";
 import { RuleEditor, type SeenState } from "./_components/RuleEditor";
+import { RouteSwitch } from "./_components/RouteSwitch";
+import { switchSteps } from "@/lib/route-switch";
 import { AddRuleDialog } from "./_components/AddRuleDialog";
 import { RuleCategory } from "./_components/RuleCategory";
 import { ChoiceDialog } from "./_components/ChoiceDialog";
@@ -26,7 +28,7 @@ import {
 } from "@/lib/whiteroom/client";
 import { wouldActsFor } from "@/lib/batched-reads";
 import type {
-  BlockStreakParams, GovernanceHistoryEntry, GovernanceListResult, GovernanceResponse, GovernanceRule, GovernanceRuleType, KeywordParams, ModelAllowlistParams, ModelRouteParams, RuleActionCounts, RuleActionsResult, RuleWouldActResult, SpendCapParams, UnknownGovernanceRule,
+  BlockStreakParams, GovernanceHistoryEntry, GovernanceListResult, GovernanceMode, GovernanceResponse, GovernanceRule, GovernanceRuleType, KeywordParams, ModelAllowlistParams, ModelRouteParams, RoutePlan, RuleActionCounts, RuleActionsResult, RuleWouldActResult, SpendCapParams, UnknownGovernanceRule,
 } from "@/lib/whiteroom/types";
 import { computeSuggestions, RESPONSE_EFFECT, RESPONSE_LABEL, RULE_LABELS, isKnownRuleType, tallyFromRuleActions, tallyTotal, UNKNOWN_RULE, type GovernanceSuggestions } from "@/lib/governance";
 import { FleetLogin } from "@/components/citadel/FleetLogin";
@@ -111,6 +113,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const [routeEnforce, setRouteEnforce] = useState(false);
   /** The rule types the engine takes (governance_list ruleTypes); undefined from an older engine. */
   const [ruleTypes, setRuleTypes] = useState<string[] | undefined>(undefined);
+  /** What Model routing can do for the fleet's agents (governance_list routePlan); undefined where the engine doesn't say. */
+  const [routePlan, setRoutePlan] = useState<RoutePlan | undefined>(undefined);
   const [actors, setActors] = useState<ControlActor[]>([]);
   const [loaded, setLoaded] = useState(false);
   // True once the rules have actually been read (a failed read sets `loaded` too, with no rules).
@@ -260,6 +264,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       setGovV1(!!d.govV1);
       setRouteEnforce(d.routeEnforce === true);
       setRuleTypes(Array.isArray(d.ruleTypes) ? d.ruleTypes : undefined);
+      // Taken only when it has the shape the switch reads: anything else leaves the switch with the rules alone.
+      setRoutePlan(d.routePlan && Array.isArray(d.routePlan.pairs) && Array.isArray(d.routePlan.noCheaper) && Array.isArray(d.routePlan.paired) && Array.isArray(d.routePlan.idle) ? d.routePlan : undefined);
       setLoaded(true);
       setListed(true);
       setListedAt(Date.now());
@@ -523,6 +529,45 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     } finally {
       setSaving(false);
     }
+  };
+
+  /** The Model routing switch: puts the whole fleet in a mode, one rule save after another. A save that fails stops the rest; the reload shows what took. */
+  const switchRouting = async (mode: GovernanceMode) => {
+    const steps = switchSteps(mode, routePlan, rules);
+    if (steps.length === 0) return;
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      for (const step of steps) {
+        if (step.kind === "create") {
+          const { rule: created } = await governanceCreateRule(fleetId, {
+            ruleType: "model_route", mode: step.mode, params: { ladder: step.ladder }, appliesTo: step.agents,
+            description: `${RULE_LABELS.model_route} turned on for ${step.agents.join(", ")}`.slice(0, 200),
+          }, authKey);
+          setRules((rs) => [...rs, created]);
+        } else {
+          // Only what changes is sent: a rule already in the mode isn't sent its mode again (for a rule that stopped itself, that would turn it back on).
+          const { rule: saved } = await governanceUpdateRule(fleetId, step.rule.id, { ...(step.mode && { mode: step.mode }), ...(step.agents && { appliesTo: step.agents }), ifVersion: step.rule.version }, authKey);
+          setRules((rs) => rs.map((r) => (r.id === saved.id && saved.version >= r.version ? saved : r)));
+        }
+      }
+      showToast(mode === "off" ? `${RULE_LABELS.model_route} is off.` : `${RULE_LABELS.model_route} is in ${MODE_LABEL[mode]}.`);
+      void fetchData();
+    } catch (e) {
+      if (e instanceof WhiteRoomApiError && e.status === 409) setError("A rule changed somewhere else. Your rules have been reloaded: try again.");
+      else handleError(e, "change Model routing");
+      void fetchData();
+    } finally {
+      setSaving(false);
+    }
+  };
+  /** Routing set agent by agent: the fleet's routing rule if it has one, else a new rule. */
+  const chooseRouting = () => {
+    const own = rules.find((r) => r.ruleType === "model_route");
+    if (!own) { setAdding("open"); return; }
+    setSelectedId(own.id);
+    setDraft(draftFrom(own));
   };
 
   // ── Undo (lib/rule-history) ─────────────────────────────────────
@@ -1106,6 +1151,12 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                       </p>
                     )}
                   </div>
+                )}
+
+                {/* One switch for the fleet, where the engine offers routing. Not while the list is narrowed to one agent: it sets every agent. */}
+                {!agentFilter && ruleTypes?.includes("model_route") && (
+                  <RouteSwitch rules={rules} plan={routePlan} routeEnforce={routeEnforce} busy={saving}
+                    onSwitch={(m) => guard(() => void switchRouting(m))} onChoose={() => guard(chooseRouting)} />
                 )}
 
                 {suggestionCount > 0 && (

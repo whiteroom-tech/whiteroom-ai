@@ -823,6 +823,13 @@ export interface GovernanceHistoryEntry {
 /** A rule of a type this build doesn't know (a newer engine's): shown as a plain row, never edited or counted. */
 export interface UnknownGovernanceRule { id: string; mode: GovernanceMode; appliesTo: GovernanceScope }
 
+/** For each cheaper model the fleet's agents can use: the model asked for, the cheaper one, and the agents. And the agents with none. */
+export interface RoutePlan {
+  pairs: Array<{ requested: string; target: string; agents: string[] }>;
+  noCheaper: Array<{ agentId: string; model: string }>;
+  paired: string[];
+  idle: string[];
+}
 export interface GovernanceListResult {
   fleetId: string;
   /** Only the rule types this build knows; governanceList moves the rest to unknownRules. */
@@ -838,6 +845,8 @@ export interface GovernanceListResult {
   ruleTypes?: string[];
   /** Whether a Model routing rule can be set to Enforce on this fleet. Absent from older engines: read as no. */
   routeEnforce?: boolean;
+  /** What Model routing can do for the fleet's agents, where it is offered: the pairs it can use and the agents it can't place. Absent from older engines. */
+  routePlan?: RoutePlan;
   /** Stored rules the engine isn't running because it is an older version than the one that added their type. */
   skippedRules?: Array<{ id: string; ruleType: string; mode: string }>;
 }
