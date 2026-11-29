@@ -97,8 +97,9 @@ export function fmtSpan(seconds: number): string {
 export function jobSize(arm: RouteNetArm): string | null {
   const done = arm.completed;
   if (!done || done.runs <= 0) return null;
-  const calls = done.calls / done.runs;
-  const said = `${calls < 10 ? Math.round(calls * 10) / 10 : fmtCount(Math.round(calls))} ${calls === 1 ? 'call' : 'calls'}`;
+  // Rounded first: the word follows the number that is shown.
+  const each = done.calls / done.runs, calls = each < 10 ? Math.round(each * 10) / 10 : Math.round(each);
+  const said = `${fmtCount(calls)} ${plural(calls, 'call')}`;
   return done.timedRuns > 0 ? `${said}, ${fmtSpan(done.seconds / done.timedRuns)}` : said;
 }
 

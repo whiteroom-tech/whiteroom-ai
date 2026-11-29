@@ -116,6 +116,8 @@ describe('Model routing on Performance', () => {
       expect(both).toContain('A job that worked took: 13 calls, 2m 10s routed · 8.5 calls, 1m 50s on the model asked for.');
       // No times on record: the calls alone. One side with no such job is left unsaid.
       expect(text(render(withJobs({ runs: 2, calls: 2, timedRuns: 0, seconds: 0 }, { runs: 0, calls: 0, timedRuns: 0, seconds: 0 }) as never))).toContain('A job that worked took: 1 call routed.');
+      // The word follows the number shown: 1.04 calls reads as 1 call.
+      expect(text(render(withJobs({ runs: 25, calls: 26, timedRuns: 0, seconds: 0 }) as never))).toContain('A job that worked took: 1 call routed.');
       // An older engine, or no job reported yet: no line.
       expect(text(render(net(40, 30, 12_400_000)))).not.toContain('A job that worked');
       expect([fmtSpan(45), fmtSpan(120), fmtSpan(3900), fmtSpan(7200)]).toEqual(['45s', '2m', '1h 5m', '2h']);
