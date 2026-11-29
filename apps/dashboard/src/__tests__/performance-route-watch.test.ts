@@ -110,6 +110,30 @@ describe('Model routing on Performance', () => {
       expect(text(render(groups(null, { measured: 0, waiting: 1, inconclusive: 1 })))).toContain('Not enough runs to measure yet');
     });
 
+    it('says when agents are left out because their jobs aren’t each sent as one run', () => {
+      const groups = (saved: number | null, g: { measured: number; waiting: number; inconclusive: number; ineligible?: number }) => ({ ...net(40, 30, saved), net: { ...net(40, 30, saved).net, groups: g } });
+      // Beside a figure: who is left out of it, and what to do.
+      const part = text(render(groups(12_400_000, { measured: 1, waiting: 0, inconclusive: 0, ineligible: 1 })));
+      expect(part).toContain('Left out: agents whose jobs aren’t each sent as one run. Give every job its own x-whiteroom-run value to compare it.');
+      // With no figure and nothing else in the way, that is the reason given, not "more runs needed".
+      const all = text(render(groups(null, { measured: 0, waiting: 0, inconclusive: 0, ineligible: 2 })));
+      expect(all).toContain('Not measured: jobs aren’t each sent as one run · 40 routed runs');
+      expect(all).toContain('Give every job its own x-whiteroom-run value to compare it.');
+      expect(all).not.toContain('Not enough runs');
+      expect(all).not.toContain('Left out:');
+      // Others still short of runs: that comes first, and the hint is still there.
+      const mixed = text(render(groups(null, { measured: 0, waiting: 1, inconclusive: 0, ineligible: 1 })));
+      expect(mixed).toContain('Not enough runs to measure yet');
+      expect(mixed).toContain('Give every job its own x-whiteroom-run value to compare it.');
+      // With missing usage in the way as well, that is the reason given, and the hint is still there.
+      const both = text(render(groups(null, { measured: 0, waiting: 0, inconclusive: 1, ineligible: 1 })));
+      expect(both).toContain('Too many calls with missing usage to measure yet');
+      expect(both).not.toContain('Not measured: jobs');
+      expect(both).toContain('Give every job its own x-whiteroom-run value to compare it.');
+      // An older engine sends no count: nothing is said.
+      expect(text(render(groups(12_400_000, { measured: 1, waiting: 0, inconclusive: 0 })))).not.toContain('x-whiteroom-run');
+    });
+
     it('shows whether the work got done and whether calls failed, once there is something to say', () => {
       const base = net(40, 30, 12_400_000);
       expect(text(render(base))).not.toContain('Reported jobs');

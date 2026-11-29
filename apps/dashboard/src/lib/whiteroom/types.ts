@@ -887,7 +887,7 @@ export interface RouteNetArm {
 export interface RouteNet {
   routed: RouteNetArm; control: RouteNetArm; unpricedPeriods: number; savedMicros: number | null;
   /** From newer engines: how many parts of the fleet are in the figure, how many still need more runs, and how many have calls with missing usage that could tip the figure either way. */
-  groups?: { measured: number; waiting: number; inconclusive?: number };
+  groups?: { measured: number; waiting: number; inconclusive?: number; ineligible?: number };
   /** From newer engines: the figure if every call with missing usage cost the most it could, against routing and for it. Null with savedMicros. */
   savedRange?: { lowMicros: number; highMicros: number } | null;
 }
