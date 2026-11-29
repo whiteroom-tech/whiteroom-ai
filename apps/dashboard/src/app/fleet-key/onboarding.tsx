@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { setByok } from '@/lib/users';
-import { EMPTY_KEY_FORM, PROVIDER_LABELS, agentNamingFor, canSubmitKey, issuedEnvHint, keyFormReducer, keyFormRequest, keyPrefix, maskProxyUrl, providerTab, proxyUrlState, savedPrefixFor, withProxyUrl } from '@/lib/provider-key-form';
+import { EMPTY_KEY_FORM, PROVIDER_LABELS, agentNamingFor, canSubmitKey, issuedEnvHint, keyFormReducer, keyFormRequest, keyPrefix, maskProxyUrl, providerTab, proxyUrlNote, proxyUrlState, savedPrefixFor, withProxyUrl } from '@/lib/provider-key-form';
 import { dropProxyKey, rememberProxyKey, revealProxyKey, revealableProxyKeys } from '@/lib/proxy-keys';
 import { KeyScopeNote } from '@/components/citadel/StopNotes';
 import type { IssuedUrl, ProviderKeyRequest, ProviderTab, ProxyUrlState } from '@/lib/provider-key-form';
@@ -260,6 +260,7 @@ function ProxyUrlLine({ k, savedPrefix, preview }: { k: ProviderKey; savedPrefix
     }
   }
   const url = proxyKey ? `${PROXY_ORIGIN}/${proxyKey}` : '';
+  const note = proxyUrlNote(k.provider);
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 8 }}>
       <div className="wr-key-url">
@@ -269,6 +270,7 @@ function ProxyUrlLine({ k, savedPrefix, preview }: { k: ProviderKey; savedPrefix
         {/* Reveal first, as with the fleet key: copying a secret you can't see is easy to do by accident. */}
         <CopyValueButton text={url} what={`the proxy URL for the ${what}`} disabled={!proxyKey} title={proxyKey ? undefined : 'Reveal the URL to copy it'} />
       </div>
+      {note && <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{note}</p>}
       {proxyKey && <CopyChip text={issuedEnvHint(k.provider, url)} label={`Copy the setup line for the ${what}`} />}
       {error && <p role="alert" style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>{error}</p>}
     </div>
