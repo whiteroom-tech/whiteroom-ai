@@ -38,6 +38,8 @@ describe('handover health labels', () => {
     // Suspended for the rule's calls as a whole: no agent to name.
     const whole = at({ type: 'route_suspended', agentId: undefined, reason: 'routed_failures' });
     expect([whole.who, whole.said]).toEqual(['Controls', 'Model routing suspended itself: too many calls on the cheaper models were failing']);
+    // Another reason is not given this one's cause.
+    expect(at({ type: 'route_suspended', agentId: undefined, reason: 'something_else' }).said).toBe('Model routing suspended itself');
   });
 
   it('handover loop names the new limit from the payload', () => {
@@ -122,5 +124,17 @@ describe('handover health labels', () => {
     const settings = at({ type: 'data_settings_changed', agentId: undefined });
     expect(settings.who).toBe('WhiteRoom');
     expect(settings.said).toBe('data and privacy settings were changed for this fleet');
+  });
+});
+
+describe('a Model routing rule that suspended itself, on the Home feed', () => {
+  it('names Controls when it was for the rule as a whole, and the agent when it was for an agent', async () => {
+    const { activityRow } = await import('@/lib/home');
+    const whole = { id: 'e1', timestamp: '2026-11-29T10:00:00.000Z', type: 'route_suspended', reason: 'routed_failures' } as unknown as AuditEntry;
+    expect(activityRow(whole).text).toBe('Controls: Model routing suspended itself: too many calls on the cheaper models were failing');
+    // On an agent's own page it is not that agent's event: it keeps its subject.
+    expect(activityRow(whole, undefined, { agentShown: true }).text.startsWith('Controls:')).toBe(true);
+    const one = { ...whole, agentId: 'lead-agent', reason: undefined } as unknown as AuditEntry;
+    expect(activityRow(one).text).toBe('lead-agent had its Model routing rule suspend itself');
   });
 });

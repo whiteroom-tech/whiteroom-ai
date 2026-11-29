@@ -96,7 +96,7 @@ const EVENT_COPY: Record<string, EventCopy> = {
   route_skipped: { icon: '↘', tone: 'idle', code: 'RTE', say: (e) => `made a call that kept the model it asked for${keptWhy(e.reason)}` },
   route_target_unavailable: { icon: '↘', tone: 'wouldBlock', code: 'RTE', say: () => 'had a cheaper model refuse a call, which its own model then took' },
   // Suspended for one agent's runs, or (no agent on the event) for the rule's calls as a whole.
-  route_suspended: { icon: '↘', tone: 'wouldBlock', code: 'RTE', who: (e) => (e.agentId ? undefined : 'Controls'), say: (e) => (e.agentId ? 'had its Model routing rule suspend itself' : 'Model routing suspended itself: too many calls on the cheaper models were failing') },
+  route_suspended: { icon: '↘', tone: 'wouldBlock', code: 'RTE', who: (e) => (e.agentId ? undefined : 'Controls'), say: (e) => (e.agentId ? 'had its Model routing rule suspend itself' : `Model routing suspended itself${e.reason === 'routed_failures' ? ': too many calls on the cheaper models were failing' : ''}`) },
   governance_rule_changed: { icon: '⚙', tone: 'idle', code: 'GOV', who: 'Controls', say: (e) => String(e.message ?? `${ruleLabel(e.ruleType)} changed`) },
   // Calls WhiteRoom couldn't tie to an agent while the fleet has Pause/Stop or
   // an Enforce rule on. Fleet-level: there's no agent to name.
