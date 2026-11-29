@@ -70,6 +70,14 @@ export function issuedEnvHint(provider: string, url: string): string {
   return `export ANTHROPIC_BASE_URL=${url}`;
 }
 
+/**
+ * A note under a connected key's proxy URL, or null. The OpenAI SDKs don't add
+ * /v1 to a base URL (the Anthropic SDK does), so the bare URL 404s there.
+ */
+export function proxyUrlNote(provider: string): string | null {
+  return provider === 'openai' ? 'For OpenAI SDKs, add /v1 to the end.' : null;
+}
+
 /** The Fleet key tab a connected key's recipe is on. */
 export function providerTab(provider: string): ProviderTab {
   if (provider === 'azure' || provider === 'azure-openai') return 'azure';
