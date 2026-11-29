@@ -252,6 +252,14 @@ export const SUSPENDED_TAG = 'Suspended';
 /** A Model routing rule that stopped changing calls on its own: it acts as Watch until someone turns it back on. */
 export const suspended = (r: Pick<GovernanceRule, 'ruleType' | 'params' | 'mode'>) => routes(r) && r.mode === 'enforce' && (r.params as ModelRouteParams).suspended === true;
 
+/** Says which of a Model routing rule's cheaper models the fleet's allowlist leaves out; null when there are none or the rule is off. */
+export function offAllowlistNote(r: Pick<GovernanceRule, 'ruleType' | 'mode' | 'offAllowlist'>): string | null {
+  const models = routes(r) && r.mode !== 'off' ? r.offAllowlist ?? [] : [];
+  if (models.length === 0) return null;
+  const named = models.length === 1 ? `${models[0]} isn’t` : `${models.slice(0, -1).join(', ')} and ${models[models.length - 1]} aren’t`;
+  return `${named} on your Model allowlist, so calls stay on the model they asked for. Add ${models.length === 1 ? 'it' : 'them'} to the allowlist rule.`;
+}
+
 /** A Model routing rule's model list, strongest first. One read for every use: a rule that came in with none has an empty list, not a missing one. */
 export const ladderOf = (p: ModelRouteParams): LadderEntry[] => p.ladder ?? [];
 /** Whether the engine takes a careful list for this rule: it sends one, empty or not, when it does. */
