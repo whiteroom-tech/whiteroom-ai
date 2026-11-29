@@ -33,6 +33,8 @@ async function proxyCall<T = Record<string, unknown>>(
     // The Test-run page polls status every few seconds: counted per user, not per dashboard IP.
     headers: { ...authHeaders(key), ...rateLimitHeaders(userOfOwnerSubject(body.user_id)) },
     body: JSON.stringify(body),
+    // The key and the service secret go to the engine only, never on to wherever a redirect points.
+    redirect: "error",
     signal: AbortSignal.timeout(15_000),
   }).catch(() => null);
   if (!res) return { data: { error: "Test service unavailable. Check your connection and try again." } as T, status: 502 };

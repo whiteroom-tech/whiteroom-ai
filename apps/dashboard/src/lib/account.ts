@@ -6,7 +6,8 @@ import { auth, signOut } from '@/auth';
 import { db } from '@/lib/db';
 import { forgetSessionCheck } from '@/lib/session-check';
 import { sendEmail } from '@/lib/email';
-import { emailChangedNotice, emailChangeEmail, emailChangeRequestedNotice } from '@/lib/magic-link-email';
+import { returnEmailChange, takeEmailChange } from '@/lib/email-change-limit';
+import { emailChangedNotice, emailChangeEmail, emailChangeInUseNotice, emailChangeRequestedNotice } from '@/lib/magic-link-email';
 import {
   cancelClosing,
   endedToDeletion,
@@ -237,37 +238,52 @@ export async function requestEmailChange(newEmailRaw: string): Promise<ActionRes
     return { ok: false, error: 'That is already your email address.' };
   }
 
+  // An address another account uses gets the same answer as any other, so
+  // this form can't be used to find out who has an account. Its link is
+  // stored but never sent (confirmEmailChange would refuse it anyway); the
+  // address gets a notice instead, so both cases send the same emails.
   const { rows: taken } = await db().query(
     `SELECT 1 FROM users WHERE lower(email) = $1 AND id <> $2`,
     [newEmail, userId],
   );
-  if (taken.length > 0) return { ok: false, error: 'That email is already in use on another account.' };
+  const inUse = taken.length > 0;
 
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + EMAIL_CHANGE_TTL_MS);
 
+  // Counted here, after the reads: from this point a failure gives the try back.
+  if (!takeEmailChange(userId)) return { ok: false, error: 'Too many email changes. Try again in a few minutes.' };
+
   // One pending request per user (unique index on user_id), so asking again
   // replaces the previous one and invalidates its link.
-  await db().query(
-    `INSERT INTO email_change_requests (user_id, new_email, token_hash, expires_at)
-     VALUES ($1, $2, $3, $4)
-     ON CONFLICT (user_id) DO UPDATE SET
-       new_email = EXCLUDED.new_email,
-       token_hash = EXCLUDED.token_hash,
-       expires_at = EXCLUDED.expires_at,
-       created_at = now()`,
-    [userId, newEmail, hashToken(token), expiresAt],
-  );
+  try {
+    await db().query(
+      `INSERT INTO email_change_requests (user_id, new_email, token_hash, expires_at)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (user_id) DO UPDATE SET
+         new_email = EXCLUDED.new_email,
+         token_hash = EXCLUDED.token_hash,
+         expires_at = EXCLUDED.expires_at,
+         created_at = now()`,
+      [userId, newEmail, hashToken(token), expiresAt],
+    );
+  } catch (err) {
+    returnEmailChange(userId);
+    throw err;
+  }
 
   const url = `${appOrigin()}/settings/confirm-email?token=${encodeURIComponent(token)}`;
   const { html, text } = emailChangeEmail(url, currentEmail ?? 'your current address');
 
   try {
-    await sendEmail({ to: newEmail, subject: 'Confirm your new WhiteRoom email', html, text });
+    await sendEmail(inUse
+      ? { to: newEmail, ...emailChangeInUseNotice(`${appOrigin()}/settings`) }
+      : { to: newEmail, subject: 'Confirm your new WhiteRoom email', html, text });
   } catch (err) {
     // Leaving the row behind would show a pending change for a link nobody
     // ever received.
     await db().query(`DELETE FROM email_change_requests WHERE user_id = $1 AND token_hash = $2`, [userId, hashToken(token)]);
+    returnEmailChange(userId);
     return { ok: false, error: 'Could not send the confirmation email.' };
   }
   // The current address hears about it too, so a borrowed session can't move

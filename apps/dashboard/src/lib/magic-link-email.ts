@@ -106,6 +106,24 @@ export function emailChangeRequestedNotice(newEmail: string, settingsUrl: string
   };
 }
 
+/**
+ * To an address that already has an account, when another account asks to
+ * move to it. Sent where the confirmation link would have gone, so the
+ * request takes as long and fails the same way whoever owns the address.
+ */
+export function emailChangeInUseNotice(settingsUrl: string): { subject: string; html: string; text: string } {
+  return {
+    subject: 'Someone tried to use this email on WhiteRoom',
+    ...transactionalEmail({
+      heading: 'This email already has a WhiteRoom account',
+      body: 'Someone asked to move another WhiteRoom account to this address. It already has an account, so nothing changed.',
+      cta: 'Open Settings',
+      url: settingsUrl,
+      footer: "If this wasn't you, you can ignore this email.",
+    }),
+  };
+}
+
 /** To the old address once the change is confirmed. */
 export function emailChangedNotice(newEmail: string, settingsUrl: string): { subject: string; html: string; text: string } {
   return {

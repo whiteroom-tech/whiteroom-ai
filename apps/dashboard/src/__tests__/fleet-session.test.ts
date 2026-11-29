@@ -87,6 +87,14 @@ describe('POST /api/fleet/session', () => {
     expect(setCalls).toHaveLength(0);
   });
 
+  it('refuses a body over the limit, however it is sent (no content-length)', async () => {
+    const big = new TextEncoder().encode(JSON.stringify({ token: 'x'.repeat(8192) }));
+    const body = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(big); c.close(); } });
+    const res = await POST(new Request(`https://${HOST}/api/fleet/session`, { method: 'POST', body, duplex: 'half' } as RequestInit));
+    expect(res.status).toBe(413);
+    expect(mockTokenLogin).not.toHaveBeenCalled();
+  });
+
   it('rejects a missing origin header', async () => {
     fakeHeaders(null);
     const res = await POST(postReq({ token: 'ft-123' }));

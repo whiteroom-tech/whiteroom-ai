@@ -14,6 +14,7 @@
 // above are forwarded; the engine validates them strictly.
 
 import { checkSameOrigin } from '@/lib/origin-check';
+import { readCapped } from '@/lib/read-capped';
 import { PROXY_KEY_PREFIX_RE, RUN_ID_RE } from '@/lib/sandbox/practice/model';
 import { practiceEngine, practiceOwner } from '@/lib/sandbox/practice/server';
 
@@ -24,23 +25,6 @@ type Params = { params: Promise<{ path?: string[] }> };
 const MAX_BODY_BYTES = 16 * 1024;
 const notFound = () => Response.json({ error: 'Not found.' }, { status: 404 });
 const invalid = () => Response.json({ error: 'Invalid request.' }, { status: 400 });
-
-/** The body as text, or null past `max` bytes: refused by Content-Length first, then counted while reading (chunked bodies). */
-async function readCapped(req: Request, max: number): Promise<string | null> {
-  if (Number(req.headers.get('content-length') ?? 0) > max) return null;
-  const reader = req.body?.getReader();
-  if (!reader) return '';
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > max) { await reader.cancel(); return null; }
-    chunks.push(value);
-  }
-  return new TextDecoder().decode(Buffer.concat(chunks));
-}
 
 export async function GET(req: Request, { params }: Params) {
   const path = (await params).path ?? [];
@@ -67,10 +51,11 @@ export async function POST(req: Request, { params }: Params) {
   if (originError) return originError;
   const path = (await params).path ?? [];
   const raw = await readCapped(req, MAX_BODY_BYTES);
-  if (raw === null) return Response.json({ error: 'Request too large.' }, { status: 413 });
+  if (raw === 'too_large') return Response.json({ error: 'Request too large.' }, { status: 413 });
+  if (raw === 'unreadable') return invalid();
   let body: Record<string, unknown>;
   try {
-    body = JSON.parse(raw);
+    body = JSON.parse(new TextDecoder().decode(raw));
   } catch {
     return invalid();
   }

@@ -173,6 +173,23 @@ describe('POST /api/sandbox/runs', () => {
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
+  it("doesn't follow a redirect from the engine: the key and service secret stay with it", async () => {
+    // What fetch does with redirect: "error" when the engine answers 3xx.
+    fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
+    const res = await post({ mode: 'connected', apiKey: 'sk-placeholder' });
+    expect(fetchMock.mock.calls[0][1].redirect).toBe('error');
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toMatch(/^Test service unavailable/);
+  });
+
+  it('refuses a body over the limit, however it is sent (no content-length)', async () => {
+    const big = new TextEncoder().encode(JSON.stringify({ customControls: ['x'.repeat(70_000)] }));
+    const body = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(big); c.close(); } });
+    const res = await POST(new Request('https://app.example.test/api/sandbox/runs', { method: 'POST', body, duplex: 'half' } as RequestInit));
+    expect(res.status).toBe(413);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('Anthropic/OpenAI with no provider named: the engine request is exactly as before (no provider, no endpoint)', async () => {
     for (const apiKey of ['sk-ant-placeholder', 'sk-proj-placeholder']) {
       fetchMock.mockReset();

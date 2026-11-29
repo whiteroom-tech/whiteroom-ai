@@ -48,11 +48,23 @@ export class WhiteRoomClient {
       method: "POST",
       headers,
       body: JSON.stringify(body),
+      // The API key goes to baseUrl only, never on to wherever a redirect points.
+      redirect: "manual",
       signal: AbortSignal.timeout(this.timeoutMs),
     });
 
-    const data = await res.json();
-    if (!res.ok) throw new WhiteRoomError(res.status, data as ApiError);
+    // A gateway in between can answer with HTML or plain text (a 502, a 429): still a WhiteRoomError.
+    // A browser hides a redirect it didn't follow: status 0, type "opaqueredirect".
+    if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
+      throw new WhiteRoomError(res.status, { error: "baseUrl answered with a redirect. Set baseUrl to the address it redirects to." });
+    }
+    const data: unknown = await res.json().catch(() => undefined);
+    if (!res.ok) {
+      // Any JSON object is kept whole: callers read more of it than `error`.
+      const sent = typeof data === "object" && data !== null && !Array.isArray(data);
+      throw new WhiteRoomError(res.status, sent ? (data as ApiError) : { error: `Request failed (${res.status})` });
+    }
+    if (data === undefined) throw new WhiteRoomError(res.status, { error: "The response wasn't JSON." });
     return data as T;
   }
 
@@ -240,7 +252,7 @@ export class WhiteRoomError extends Error {
   status: number;
   body: ApiError;
   constructor(status: number, body: ApiError) {
-    super(body.error);
+    super(typeof body.error === "string" ? body.error : `Request failed (${status})`);
     this.name = "WhiteRoomError";
     this.status = status;
     this.body = body;
