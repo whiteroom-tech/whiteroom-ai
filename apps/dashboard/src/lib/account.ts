@@ -7,7 +7,7 @@ import { db } from '@/lib/db';
 import { forgetSessionCheck } from '@/lib/session-check';
 import { sendEmail } from '@/lib/email';
 import { takeEmailChange } from '@/lib/email-change-limit';
-import { emailChangedNotice, emailChangeEmail, emailChangeRequestedNotice } from '@/lib/magic-link-email';
+import { emailChangedNotice, emailChangeEmail, emailChangeInUseNotice, emailChangeRequestedNotice } from '@/lib/magic-link-email';
 import {
   cancelClosing,
   endedToDeletion,
@@ -242,7 +242,8 @@ export async function requestEmailChange(newEmailRaw: string): Promise<ActionRes
 
   // An address another account uses gets the same answer as any other, so
   // this form can't be used to find out who has an account. Its link is
-  // stored but never sent, and confirmEmailChange would refuse it anyway.
+  // stored but never sent (confirmEmailChange would refuse it anyway); the
+  // address gets a notice instead, so both cases send the same emails.
   const { rows: taken } = await db().query(
     `SELECT 1 FROM users WHERE lower(email) = $1 AND id <> $2`,
     [newEmail, userId],
@@ -269,7 +270,9 @@ export async function requestEmailChange(newEmailRaw: string): Promise<ActionRes
   const { html, text } = emailChangeEmail(url, currentEmail ?? 'your current address');
 
   try {
-    if (!inUse) await sendEmail({ to: newEmail, subject: 'Confirm your new WhiteRoom email', html, text });
+    await sendEmail(inUse
+      ? { to: newEmail, ...emailChangeInUseNotice(`${appOrigin()}/settings`) }
+      : { to: newEmail, subject: 'Confirm your new WhiteRoom email', html, text });
   } catch (err) {
     // Leaving the row behind would show a pending change for a link nobody
     // ever received.

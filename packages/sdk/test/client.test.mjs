@@ -28,9 +28,20 @@ test("a 200 that isn't JSON is a WhiteRoomError too", async () => {
   await assert.rejects(c.tokenLogin("placeholder"), (err) => err instanceof WhiteRoomError && err.status === 200);
 });
 
-test("the API key isn't sent on to a redirect", async () => {
-  const { c, calls } = client(() => new Response(JSON.stringify({ fleetId: "f1" }), { status: 200 }));
-  await c.tokenLogin("placeholder");
-  assert.equal(calls[0].init.redirect, "error");
-  assert.equal(calls[0].init.headers["x-api-key"], "sk-placeholder");
+test("a JSON error without a text message keeps its whole body", async () => {
+  const sent = { error: { message: "Over the limit" }, whiteroom: { reason: "quota", resetAt: "2030-01-01T00:00:00.000Z" } };
+  const { c } = client(() => new Response(JSON.stringify(sent), { status: 429 }));
+  await assert.rejects(c.tokenLogin("placeholder"), (err) => {
+    assert.ok(err instanceof WhiteRoomError);
+    assert.deepEqual(err.body, sent);
+    assert.equal(err.message, "Request failed (429)");
+    return true;
+  });
+});
+
+test("a redirect isn't followed (the API key stays with baseUrl) and says what to fix", async () => {
+  const { c, calls } = client(() => new Response(null, { status: 307, headers: { location: "https://elsewhere.example.test/" } }));
+  await assert.rejects(c.tokenLogin("placeholder"), (err) => err instanceof WhiteRoomError && err.status === 307 && /redirect/.test(err.message));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].init.redirect, "manual");
 });

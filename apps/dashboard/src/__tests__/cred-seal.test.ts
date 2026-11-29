@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const query = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/db', () => ({ db: () => ({ query }) }));
 
-import { openCred, readCred, sealCred, sealStoredCreds } from '@/lib/cred-seal';
+import { openCred, plainColumnsNullable, readCred, sealCred, sealStoredCreds } from '@/lib/cred-seal';
 
 beforeEach(() => { vi.stubEnv('WR_CRED_ENCRYPTION_KEY', randomBytes(32).toString('base64')); query.mockReset(); });
 afterEach(() => vi.unstubAllEnvs());
@@ -193,5 +193,14 @@ describe('instrumentation register', () => {
     expect(query).toHaveBeenCalledTimes(3);
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+});
+
+describe('plainColumnsNullable', () => {
+  it('reads the column in this schema only', async () => {
+    query.mockReset();
+    query.mockResolvedValueOnce({ rows: [{ is_nullable: 'YES' }] });
+    expect(await plainColumnsNullable()).toBe(true);
+    expect(String(query.mock.calls[0][0])).toContain('table_schema = current_schema()');
   });
 });

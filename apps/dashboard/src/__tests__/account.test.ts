@@ -148,6 +148,7 @@ describe('requestEmailChange', () => {
     return requestEmailChange('new@example.com');
   }
   const sentTo = () => vi.mocked(sendEmail).mock.calls.map(([m]) => m.to);
+  const subjects = () => vi.mocked(sendEmail).mock.calls.map(([m]) => m.subject);
 
   beforeEach(() => {
     vi.stubEnv('AUTH_SECRET', 'placeholder-secret');
@@ -158,11 +159,22 @@ describe('requestEmailChange', () => {
   it('sends the link to the new address and a notice to the current one', async () => {
     expect(await request(false)).toEqual({ ok: true });
     expect(sentTo()).toEqual(['new@example.com', USER.email]);
+    expect(subjects()[0]).toBe('Confirm your new WhiteRoom email');
   });
 
-  it("answers the same for an address another account uses, and doesn't mail it", async () => {
+  it('fails the same way for either kind of address when the email can\'t be sent', async () => {
+    for (const taken of [false, true]) {
+      vi.mocked(sendEmail).mockRejectedValueOnce(new Error('down'));
+      expect(await request(taken)).toEqual({ ok: false, error: 'Could not send the confirmation email.' });
+    }
+  });
+
+  it('answers the same for an address another account uses, and sends it a notice, not the link', async () => {
     expect(await request(true)).toEqual({ ok: true });
-    expect(sentTo()).toEqual([USER.email]);
+    // The same two sends as a free address, so the two can't be told apart by how long they take.
+    expect(sentTo()).toEqual(['new@example.com', USER.email]);
+    expect(subjects()[0]).toBe('Someone tried to use this email on WhiteRoom');
+    expect(JSON.stringify(vi.mocked(sendEmail).mock.calls[0])).not.toContain('confirm-email');
     expect(query.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO email_change_requests'))).toBe(true);
   });
 
