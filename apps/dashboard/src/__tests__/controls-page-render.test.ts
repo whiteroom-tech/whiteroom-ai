@@ -2900,6 +2900,29 @@ describe('Controls: Repeated blocks and Old tool results', () => {
     m.root.unmount();
   });
 
+  it('a Model routing rule names an agent it has stopped routing for now, and routes it again on request', async () => {
+    api.routeEnforce = true;
+    const rule = { ...base, id: 'mr-held', ruleType: 'model_route' as const, mode: 'enforce' as const, response: 'notify' as const, appliesTo: ['lead-agent', 'other-agent'], params: { ladder: ['claude-opus-5-5', 'claude-sonnet-5-5'], carefulTools: [] as string[] }, held: [{ agentId: 'lead-agent', since: '2026-12-01T10:00:00.000Z', until: '2026-12-04T10:00:00.000Z' }, { agentId: 'other-agent', since: '2026-12-02T10:00:00.000Z', until: '2026-12-06T10:00:00.000Z' }] };
+    api.created.push(rule);
+    // The engine reads the rule back without the agent once it is routed again, at the version it had.
+    api.update.mockImplementation(async (_f: string, id: string) => {
+      const saved = { ...rule, id, held: rule.held.slice(1) };
+      api.created = [saved];
+      return { rule: saved };
+    });
+    const m = await mount();
+    await m.click([...m.el.querySelectorAll('button.ctl-row')].find((r) => r.querySelector('.ctl-row__main .ctl-cap')?.textContent === 'Model routing')!);
+    const box = m.el.querySelector('[aria-label="Edit rule"] .ctl-warnbox')!;
+    expect(box.querySelector('p')?.textContent).toMatch(/^Not routing lead-agent after a problem\. Tries again by Dec 4(, 2026)?\.$/);
+    // One button an agent, each named for its agent.
+    expect([...m.el.querySelectorAll('[aria-label="Edit rule"] .ctl-warnbox button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Try again now for lead-agent', 'Try again now for other-agent']);
+    await m.click(m.el.querySelector('button[aria-label="Try again now for lead-agent"]')!);
+    expect(api.update).toHaveBeenCalledWith('f1', 'mr-held', { params: { ladder: rule.params.ladder, carefulTools: [], tryAgain: 'lead-agent' }, ifVersion: rule.version }, 'k');
+    expect(m.text()).not.toContain('Not routing lead-agent');
+    expect(m.text()).toContain('Not routing other-agent');
+    m.root.unmount();
+  });
+
   it('a Model routing rule says which of its cheaper models the allowlist leaves out, and nothing when there are none', async () => {
     api.routeEnforce = true;
     const rule = { ...base, id: 'mr-off', ruleType: 'model_route' as const, mode: 'enforce' as const, response: 'notify' as const, appliesTo: ['lead-agent'], params: { ladder: ['claude-opus-5-5', 'claude-sonnet-5-5'] }, offAllowlist: ['claude-sonnet-5-5'] };
