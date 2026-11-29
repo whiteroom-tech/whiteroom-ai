@@ -883,6 +883,8 @@ export interface RouteNetArm {
   armFailedCalls?: number; armThrottledCalls?: number;
   /** From newer engines: runs whose job was reported as having worked, and as not. */
   succeededRuns?: number; failedRuns?: number;
+  /** From newer engines: over the runs reported as having worked, how many, the calls they made, and for those with times on record how many and how long they took. */
+  completed?: { runs: number; calls: number; timedRuns: number; seconds: number };
 }
 export interface RouteNet {
   routed: RouteNetArm; control: RouteNetArm; unpricedPeriods: number; savedMicros: number | null;
