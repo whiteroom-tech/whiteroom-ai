@@ -2,7 +2,7 @@
 // tests guard the real implementation instead of a hand-mirrored copy that
 // can silently drift out of sync with the dashboard.
 
-import type { RouteNet, CacheSummary, SavingsTotals } from './whiteroom/types';
+import type { RouteAgreement, RouteNet, CacheSummary, SavingsTotals } from './whiteroom/types';
 import { addDays, dayKey } from './zone-time';
 
 /** The viewer's last `days` calendar days ending today, oldest first (calendar days, so DST can't skip one). */
@@ -59,13 +59,14 @@ export interface RouteTotals {
  * Model routing in a range: the calls that could use a cheaper model (Watch), under `routed` the ones that went
  * to one (Enforce), and under `net` what that saved, measured against runs left on the model asked for.
  */
-export interface RouteWatch extends RouteTotals { routed?: RouteTotals; net?: RouteNet }
+export interface RouteWatch extends RouteTotals { routed?: RouteTotals; net?: RouteNet; /** How two models' actions compared on sampled calls, by pair; only when a rule compares them. */ agreement?: RouteAgreement[] }
 
 /** The range's figures summed from the engine's per-day rows, Watch and routed apart, with the measured comparison when there is one; null when the engine sends neither. */
-export function routeWatchTotal(days: Array<{ applied: boolean; calls: number; unpricedCalls: number; baselineMicros: number; costMicros: number; failedCalls?: number; refusedCalls?: number }> | undefined, net?: RouteNet): RouteWatch | null {
+export function routeWatchTotal(days: Array<{ applied: boolean; calls: number; unpricedCalls: number; baselineMicros: number; costMicros: number; failedCalls?: number; refusedCalls?: number }> | undefined, net?: RouteNet, agreement?: RouteAgreement[]): RouteWatch | null {
   const zero = (): RouteTotals => ({ calls: 0, unpricedCalls: 0, baselineMicros: 0, costMicros: 0 });
   // The two are read apart: the measured comparison still shows when the per-day rows couldn't be read.
-  if (!days) return net ? { ...zero(), net } : null;
+  const compared = agreement && agreement.length > 0 ? { agreement } : {};
+  if (!days) return net || agreement?.length ? { ...zero(), ...(net && { net }), ...compared } : null;
   const watch = zero(), routed = zero();
   for (const d of days) {
     const to = d.applied ? routed : watch;
@@ -74,7 +75,7 @@ export function routeWatchTotal(days: Array<{ applied: boolean; calls: number; u
     if (d.applied && d.failedCalls) to.failedCalls = (to.failedCalls ?? 0) + d.failedCalls;
     if (d.applied && d.refusedCalls) to.refusedCalls = (to.refusedCalls ?? 0) + d.refusedCalls;
   }
-  return { ...watch, routed, ...(net && { net }) };
+  return { ...watch, routed, ...(net && { net }), ...compared };
 }
 
 /** What Model routing saved in a range, for the total beside Saved by WhiteRoom. */

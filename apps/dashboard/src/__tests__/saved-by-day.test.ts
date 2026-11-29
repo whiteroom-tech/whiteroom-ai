@@ -60,6 +60,14 @@ describe('Performance › Saved by WhiteRoom', async () => {
 
 describe('routeWatchTotal', () => {
   const day = (over: Partial<{ applied: boolean; calls: number; unpricedCalls: number; baselineMicros: number; costMicros: number; failedCalls: number; refusedCalls: number }>) => ({ day: '2026-11-20', applied: false, calls: 0, unpricedCalls: 0, baselineMicros: 0, costMicros: 0, ...over });
+  it('carries the comparison of models when there is one, also when the per-day rows couldn’t be read', () => {
+    const agreement = [{ fromModel: 'a', toModel: 'b', sameCalls: 3, sameTools: 0, differentTools: 1, oneText: 0, bothText: 0, costMicros: 10 }];
+    expect(routeWatchTotal(undefined, undefined, agreement)).toMatchObject({ calls: 0, agreement });
+    expect(routeWatchTotal([], undefined, agreement)).toMatchObject({ agreement });
+    expect(routeWatchTotal(undefined, undefined, [])).toBeNull();
+    expect(routeWatchTotal([], undefined, [])).not.toHaveProperty('agreement');
+  });
+
   it('adds up the range’s Watch days, and the routed ones apart', () => {
     expect(routeWatchTotal([
       day({ calls: 30, unpricedCalls: 2, baselineMicros: 9_000_000, costMicros: 4_500_000 }),

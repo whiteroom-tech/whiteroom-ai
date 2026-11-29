@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { fmtSpan, RulesSummary } from '@/app/(citadel)/performance/_components/RulesSummary';
+import { agreementSaid, fmtSpan, RulesSummary } from '@/app/(citadel)/performance/_components/RulesSummary';
 import { SavedInTotal } from '@/components/performance/SavingsPanels';
 import { routeSaved, type RouteWatch } from '@/lib/analytics-metrics';
 import { governanceCounts } from '@/lib/governance';
@@ -108,6 +108,19 @@ describe('Model routing on Performance', () => {
       expect(all).not.toContain('Not enough runs');
       // Some still short of runs: more runs are what it needs first.
       expect(text(render(groups(null, { measured: 0, waiting: 1, inconclusive: 1 })))).toContain('Not enough runs to measure yet');
+    });
+
+    it('says how often two models chose the same action on sampled calls, and what comparing cost', () => {
+      const pair = (extra: object) => ({ fromModel: 'claude-sonnet-4-6', toModel: 'claude-haiku-4-5', sameCalls: 0, sameTools: 0, differentTools: 0, oneText: 0, bothText: 0, costMicros: 0, ...extra });
+      const html = text(render({ ...none, agreement: [pair({ sameCalls: 90, sameTools: 6, differentTools: 2, oneText: 2, bothText: 40, costMicros: 1_200_000 }), pair({ fromModel: 'gpt-5.4', toModel: 'gpt-5.4-mini', sameCalls: 20 })] }));
+      // Calls where neither model took an action are not comparisons: 110 of 120.
+      expect(html).toContain('Model routing · compared');
+      expect(html).toContain('On 120 sampled calls, both models chose the same action 92% of the time · $1.20 spent comparing');
+      expect(agreementSaid([pair({ sameCalls: 1 })])).toBe('On 1 sampled call, both models chose the same action 100% of the time');
+      // Nothing compared: no row.
+      expect(agreementSaid([pair({ bothText: 12 })])).toBeNull();
+      expect(text(render({ ...none, agreement: [] }))).not.toContain('compared');
+      expect(text(render(none))).not.toContain('compared');
     });
 
     it('says what a job that worked took on each side, in calls and time', () => {

@@ -6,7 +6,7 @@
  * activity is on Home's agents table.
  */
 import Link from 'next/link';
-import type { GovernanceRule, RouteNet, RouteNetArm, RuleActionCounts, UnknownGovernanceRule } from '@/lib/whiteroom/types';
+import type { GovernanceRule, RouteAgreement, RouteNet, RouteNetArm, RuleActionCounts, UnknownGovernanceRule } from '@/lib/whiteroom/types';
 import { RULE_LABELS, type GovernanceCounts } from '@/lib/governance';
 import type { RouteTotals, RouteWatch } from '@/lib/analytics-metrics';
 import { topCaught } from '@/lib/performance-overview';
@@ -69,6 +69,15 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
       )}
       {routeWatch && routeWatch.calls > 0 && <RouteRow totals={routeWatch} mode="watch" rules={rules} />}
       {routeWatch?.routed && routeWatch.routed.calls + (routeWatch.routed.failedCalls ?? 0) + (routeWatch.routed.refusedCalls ?? 0) > 0 && <RouteRow totals={routeWatch.routed} mode="enforce" rules={rules} measured={typeof routeWatch.net?.savedMicros === 'number'} />}
+      {agreementSaid(routeWatch?.agreement) && (
+        <div className="wr-rules-route">
+          <div className="wr-ctrl__row">
+            <span className="wr-ctrl__name">{RULE_LABELS.model_route} · compared</span>
+            <span className="wr-cap">{agreementSaid(routeWatch?.agreement)}</span>
+          </div>
+          <p className="wr-cap" style={{ margin: 0, padding: '0 0 10px' }}>The same request sent to two models on your list. Two models can agree and both be wrong.</p>
+        </div>
+      )}
       {routeWatch?.net && routeWatch.net.routed.periods + routeWatch.net.control.periods + routeWatch.net.unpricedPeriods > 0 && <RouteNetRow net={routeWatch.net} />}
     </div>
   );
@@ -82,6 +91,22 @@ export function rangeSaid(lowMicros: number, highMicros: number): string | null 
   // Both a loss: the smaller loss first.
   if (lowMicros < 0 && highMicros < 0) return low === high ? null : `${high} to ${low} more spent`;
   return highMicros === 0 ? `up to ${low} more spent` : `${low} more spent to ${high} saved`;
+}
+
+/**
+ * How two models' actions compared on sampled calls, all pairs together: how many were compared, how often both
+ * chose the same action, and what the comparison cost. Null when nothing was compared. A call where neither model
+ * took an action is not a comparison.
+ */
+export function agreementSaid(rows: RouteAgreement[] | undefined): string | null {
+  let same = 0, compared = 0, cost = 0;
+  for (const r of rows ?? []) {
+    same += r.sameCalls;
+    compared += r.sameCalls + r.sameTools + r.differentTools + r.oneText;
+    cost += r.costMicros;
+  }
+  if (compared === 0) return null;
+  return `On ${fmtCount(compared)} sampled ${plural(compared, 'call')}, both models chose the same action ${Math.round((same / compared) * 100)}% of the time${cost > 0 ? ` · ${fmtCost(cost)} spent comparing` : ''}`;
 }
 
 /** A length of time in a few characters: 45s, 2m 10s, 1h 5m. */
