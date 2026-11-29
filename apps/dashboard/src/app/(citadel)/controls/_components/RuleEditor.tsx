@@ -197,6 +197,7 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, fle
   const [whenOpen, setWhenOpen] = useState(() => startOpen || !!emptyPick(rule) || 'error' in draftParams(draft));
   const when = whenSentence({ ruleType: rule.ruleType, params: asRule.params });
   const where = rule.ruleType === 'keyword' ? (p as KeywordParams).where : null;
+  const allowlistNote = offAllowlistNote(rule);
   const timing = draft.mode === 'off' ? '' : rule.ruleType === 'keyword' ? KEYWORD_ACTS[where!] : rule.ruleType === 'loop_breaker' ? loopActs(draft.number, (p as LoopBreakerParams).threshold) : rule.ruleType === 'model_route' && (draft.mode !== 'enforce' || suspended(rule)) ? 'It changes no call.' : ACTS[rule.ruleType];
   // What the fleet spends a day, to set a dollars-a-day cap by: behind When's ⓘ with the fine print.
   const dailyCap = rule.ruleType === 'spend_cap' && (p as SpendCapParams).unit === 'dollars' && (p as SpendCapParams).scope === 'day';
@@ -256,7 +257,7 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, fle
           <Button size={28} disabled={saving || dirty} onClick={onResume}>Turn back on</Button>
         </div>
       )}
-      {offAllowlistNote(rule) && <div className="ctl-warnbox"><p style={{ margin: 0 }}>{offAllowlistNote(rule)}</p></div>}
+      {allowlistNote && <div className="ctl-warnbox"><p style={{ margin: 0 }}>{allowlistNote}</p></div>}
       {rule.sourceRecommendationId && (
         <p style={{ margin: '-12px 0 0', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
           From a Diagnosis suggestion · <Link href={ROUTES.performance} style={{ color: 'var(--brand)', fontWeight: 600 }}>see it in Performance</Link>

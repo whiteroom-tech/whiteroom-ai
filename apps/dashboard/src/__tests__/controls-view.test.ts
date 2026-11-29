@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { offAllowlistNote,
-  agentGets, appliesNow, changeResponse, changeUnit, draftChanges, draftParams, typedNumber, draftFrom, draftProblem, isDirty, ruleSentence, rulesFor, ruleSentenceText, spendOverlap,
+import {
+  offAllowlistNote, agentGets, appliesNow, changeResponse, changeUnit, draftChanges, draftParams, typedNumber, draftFrom, draftProblem, isDirty, ruleSentence, rulesFor, ruleSentenceText, spendOverlap,
   blocksWhen, duplicateRules, keywordGaps, keywordsShort, leadCounts, modeCount, ruleCondition, ruleConditionText, ruleGroups, rowCount, ruleStatus, whoFor,
   CATEGORY_ORDER, RULE_ROW_ORDER, RULE_TEMPLATES, modeChoices, responseChoices, whatHappensLine, suspended, alertOnly, sendsAlert, readRules,
   carefulEntryBad, carefulOf, takesCareful, CAREFUL_TOOLS_MAX,

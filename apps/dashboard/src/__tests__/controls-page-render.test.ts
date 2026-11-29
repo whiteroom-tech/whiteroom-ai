@@ -2900,6 +2900,24 @@ describe('Controls: Repeated blocks and Old tool results', () => {
     m.root.unmount();
   });
 
+  it('a Model routing rule says which of its cheaper models the allowlist leaves out, and nothing when there are none', async () => {
+    api.routeEnforce = true;
+    const rule = { ...base, id: 'mr-off', ruleType: 'model_route' as const, mode: 'enforce' as const, response: 'notify' as const, appliesTo: ['lead-agent'], params: { ladder: ['claude-opus-5-5', 'claude-sonnet-5-5'] }, offAllowlist: ['claude-sonnet-5-5'] };
+    api.created.push(rule);
+    const m = await mount();
+    const row = () => [...m.el.querySelectorAll('button.ctl-row')].find((r) => r.querySelector('.ctl-row__main .ctl-cap')?.textContent === 'Model routing')!;
+    await m.click(row());
+    const note = 'claude-sonnet-5-5 isn’t on your Model allowlist, so calls stay on the model they asked for. Add it to the allowlist rule.';
+    expect(m.el.querySelector('[aria-label="Edit rule"] .ctl-warnbox')?.textContent).toBe(note);
+    m.root.unmount();
+    api.created = [{ ...rule, offAllowlist: undefined }];
+    const clear = await mount();
+    await clear.click([...clear.el.querySelectorAll('button.ctl-row')].find((r) => r.querySelector('.ctl-row__main .ctl-cap')?.textContent === 'Model routing')!);
+    expect(clear.el.querySelector('[aria-label="Edit rule"]')!.textContent).toContain('Model routing');
+    expect(clear.text()).not.toContain('Model allowlist, so calls stay');
+    clear.root.unmount();
+  });
+
   describe('Model routing where the engine offers Enforce', () => {
     const routeRule = (over: Partial<GovernanceRule> = {}): GovernanceRule => ({ ...base, id: 'mr1', ruleType: 'model_route', mode: 'watch', response: 'notify', appliesTo: ['lead-agent'], params: { ladder: ['claude-opus-5-5', 'claude-sonnet-5-5'] }, ...over });
     const open = async (rule: GovernanceRule) => {
