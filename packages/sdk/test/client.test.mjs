@@ -45,3 +45,9 @@ test("a redirect isn't followed (the API key stays with baseUrl) and says what t
   assert.equal(calls.length, 1);
   assert.equal(calls[0].init.redirect, "manual");
 });
+
+test("a browser's hidden redirect (status 0, opaqueredirect) says the same", async () => {
+  const hidden = Object.defineProperties(new Response(null), { type: { value: "opaqueredirect" }, status: { value: 0 }, ok: { value: false } });
+  const { c } = client(() => hidden);
+  await assert.rejects(c.tokenLogin("placeholder"), (err) => err instanceof WhiteRoomError && /redirect/.test(err.message));
+});

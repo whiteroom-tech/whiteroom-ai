@@ -54,7 +54,8 @@ export class WhiteRoomClient {
     });
 
     // A gateway in between can answer with HTML or plain text (a 502, a 429): still a WhiteRoomError.
-    if (res.status >= 300 && res.status < 400) {
+    // A browser hides a redirect it didn't follow: status 0, type "opaqueredirect".
+    if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
       throw new WhiteRoomError(res.status, { error: "baseUrl answered with a redirect. Set baseUrl to the address it redirects to." });
     }
     const data: unknown = await res.json().catch(() => undefined);
