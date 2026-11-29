@@ -6,7 +6,7 @@ import { auth, signOut } from '@/auth';
 import { db } from '@/lib/db';
 import { forgetSessionCheck } from '@/lib/session-check';
 import { sendEmail } from '@/lib/email';
-import { takeEmailChange } from '@/lib/email-change-limit';
+import { returnEmailChange, takeEmailChange } from '@/lib/email-change-limit';
 import { emailChangedNotice, emailChangeEmail, emailChangeInUseNotice, emailChangeRequestedNotice } from '@/lib/magic-link-email';
 import {
   cancelClosing,
@@ -277,6 +277,7 @@ export async function requestEmailChange(newEmailRaw: string): Promise<ActionRes
     // Leaving the row behind would show a pending change for a link nobody
     // ever received.
     await db().query(`DELETE FROM email_change_requests WHERE user_id = $1 AND token_hash = $2`, [userId, hashToken(token)]);
+    returnEmailChange(userId);
     return { ok: false, error: 'Could not send the confirmation email.' };
   }
   // The current address hears about it too, so a borrowed session can't move

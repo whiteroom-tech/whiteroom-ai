@@ -172,6 +172,15 @@ describe('POST /api/sandbox/runs', () => {
     mockHeaders.mockResolvedValue(new Map([['origin', 'https://app.example.test'], ['host', 'app.example.test']]));
   });
 
+  it("doesn't follow a redirect from the engine: the key and service secret stay with it", async () => {
+    // What fetch does with redirect: "error" when the engine answers 3xx.
+    fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
+    const res = await post({ mode: 'connected', apiKey: 'sk-placeholder' });
+    expect(fetchMock.mock.calls[0][1].redirect).toBe('error');
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toMatch(/^Test service unavailable/);
+  });
+
   it('refuses a body over the limit, however it is sent (no content-length)', async () => {
     const big = new TextEncoder().encode(JSON.stringify({ customControls: ['x'.repeat(70_000)] }));
     const body = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(big); c.close(); } });

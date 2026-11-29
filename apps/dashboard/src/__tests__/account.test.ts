@@ -169,6 +169,14 @@ describe('requestEmailChange', () => {
     }
   });
 
+  it("doesn't count a request whose email couldn't be sent", async () => {
+    for (let i = 0; i < EMAIL_CHANGES_PER_WINDOW + 2; i++) {
+      vi.mocked(sendEmail).mockRejectedValueOnce(new Error('down'));
+      expect(await request(false)).toEqual({ ok: false, error: 'Could not send the confirmation email.' });
+    }
+    expect(await request(false)).toEqual({ ok: true });
+  });
+
   it('answers the same for an address another account uses, and sends it a notice, not the link', async () => {
     expect(await request(true)).toEqual({ ok: true });
     // The same two sends as a free address, so the two can't be told apart by how long they take.

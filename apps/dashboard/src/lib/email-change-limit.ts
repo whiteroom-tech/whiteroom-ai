@@ -5,7 +5,7 @@
  *
  * Counts live in this process, like the per-address limit (ip-rate-limit.ts):
  * with several instances each counts on its own. Cancelling a request
- * doesn't give the try back.
+ * doesn't give the try back; a request whose email couldn't be sent does.
  */
 export const EMAIL_CHANGES_PER_WINDOW = 3;
 const WINDOW_MS = 10 * 60_000;
@@ -26,6 +26,14 @@ export function takeEmailChange(userId: string, now = Date.now()): boolean {
     asked.set(userId, recent);
   }
   return ok;
+}
+
+/** Gives back the account's latest try: its email couldn't be sent, so nothing went out. */
+export function returnEmailChange(userId: string): void {
+  const recent = asked.get(userId);
+  if (!recent) return;
+  recent.pop();
+  if (recent.length === 0) asked.delete(userId);
 }
 
 /** For tests. */
