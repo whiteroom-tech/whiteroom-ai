@@ -264,7 +264,7 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, fle
       {heldNotes(rule).map((h) => (
         <div className="ctl-warnbox" key={h.agentId}>
           <p style={{ margin: onTryAgain ? '0 0 8px' : 0 }}>{h.text}</p>
-          {onTryAgain && <Button size={28} disabled={saving || dirty} onClick={() => onTryAgain(h.agentId)}>Try again now</Button>}
+          {onTryAgain && <Button size={28} disabled={saving || dirty} aria-label={`Try again now for ${h.agentId}`} onClick={() => onTryAgain(h.agentId)}>Try again now</Button>}
         </div>
       ))}
       {rule.sourceRecommendationId && (
