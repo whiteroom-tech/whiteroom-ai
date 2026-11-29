@@ -2905,7 +2905,7 @@ describe('Controls: Repeated blocks and Old tool results', () => {
   describe('the Model routing switch', () => {
     const TYPES = [...RULE_TEMPLATES.map((t) => t.type)];
     const card = (m: Awaited<ReturnType<typeof mount>>) => m.el.querySelector('section[aria-label="Model routing"]');
-    const seg = (m: Awaited<ReturnType<typeof mount>>, label: string) => [...card(m)!.querySelectorAll('[role="radiogroup"] button')].find((b) => b.textContent === label) as HTMLButtonElement;
+    const seg = (m: Awaited<ReturnType<typeof mount>>, label: string) => [...card(m)!.querySelectorAll('button[data-route-mode]')].find((b) => b.textContent === label) as HTMLButtonElement;
     const plan = { pairs: [{ requested: 'claude-sonnet-4-6', target: 'claude-haiku-4-5', agents: ['lead-agent'] }], noCheaper: [{ agentId: 'market-researcher', model: 'claude-haiku-4-5' }], paired: [], idle: [] };
 
     it('is shown only where the engine offers routing, and starts at Off with what it could do', async () => {
@@ -2917,8 +2917,8 @@ describe('Controls: Repeated blocks and Old tool results', () => {
       expect(card(m)!.textContent).toContain('Every call uses the model the agent asks for.');
       expect(card(m)!.textContent).toContain('1 agent asking for claude-sonnet-4-6 can use claude-haiku-4-5. 1 agent has no cheaper model available yet.');
       // Enforce isn't offered to this fleet: Off and Watch only.
-      expect([...card(m)!.querySelectorAll('[role="radiogroup"] button')].map((b) => b.textContent)).toEqual(['Off', 'Watch']);
-      expect(seg(m, 'Off').getAttribute('aria-checked')).toBe('true');
+      expect([...card(m)!.querySelectorAll('button[data-route-mode]')].map((b) => b.textContent)).toEqual(['Off', 'Watch']);
+      expect(seg(m, 'Off').getAttribute('aria-pressed')).toBe('true');
       m.root.unmount();
     });
 
@@ -2932,7 +2932,7 @@ describe('Controls: Repeated blocks and Old tool results', () => {
       const m = await mount();
       await m.click(seg(m, 'Watch'));
       expect(api.create).toHaveBeenCalledWith('f1', expect.objectContaining({ ruleType: 'model_route', mode: 'watch', params: { ladder: ['claude-sonnet-4-6', 'claude-haiku-4-5'] }, appliesTo: ['lead-agent'] }), 'k');
-      expect(seg(m, 'Watch').getAttribute('aria-checked')).toBe('true');
+      expect(seg(m, 'Watch').getAttribute('aria-pressed')).toBe('true');
       expect(card(m)!.textContent).toContain('Shows what a cheaper model would save. No call changes.');
       m.root.unmount();
     });
@@ -2953,10 +2953,30 @@ describe('Controls: Repeated blocks and Old tool results', () => {
       expect(card(m)!.textContent).toContain('Send calls to a cheaper model for 1 agent?');
       await m.click(m.button('Turn on Enforce'));
       expect(api.update).toHaveBeenCalledWith('f1', 'mr-sw', { mode: 'enforce', ifVersion: 1 }, 'k');
-      expect(seg(m, 'Enforce').getAttribute('aria-checked')).toBe('true');
+      expect(seg(m, 'Enforce').getAttribute('aria-pressed')).toBe('true');
       await m.click(seg(m, 'Off'));
       expect(api.update).toHaveBeenLastCalledWith('f1', 'mr-sw', { mode: 'off', ifVersion: 2 }, 'k');
-      expect(seg(m, 'Off').getAttribute('aria-checked')).toBe('true');
+      expect(seg(m, 'Off').getAttribute('aria-pressed')).toBe('true');
+      // Off removed nothing, and says so.
+      expect(card(m)!.textContent).toContain('Your Model routing rules are kept, turned off.');
+      m.root.unmount();
+    });
+
+    it('in a mode already, an agent that can now be routed is offered, and added to the rule without sending its mode again', async () => {
+      api.ruleTypes = TYPES;
+      api.routePlan = { pairs: [{ requested: 'claude-sonnet-4-6', target: 'claude-haiku-4-5', agents: ['lead-agent', 'market-researcher'] }], noCheaper: [], paired: [], idle: [] };
+      const rule = { ...base, id: 'mr-more', ruleType: 'model_route' as const, mode: 'watch' as const, response: 'notify' as const, appliesTo: ['lead-agent'], params: { ladder: ['claude-sonnet-4-6', 'claude-haiku-4-5'], carefulTools: [] as string[] } };
+      api.created.push(rule);
+      api.update.mockImplementation(async (_f: string, id: string, ch: Partial<GovernanceRule>) => {
+        const saved = { ...rule, ...ch, id, version: 2 };
+        api.created = [saved];
+        return { rule: saved };
+      });
+      const m = await mount();
+      expect(card(m)!.textContent).toContain('1 more agent can be added.');
+      await m.click(m.button('Add it in Watch'));
+      expect(api.update).toHaveBeenCalledWith('f1', 'mr-more', { appliesTo: ['lead-agent', 'market-researcher'], ifVersion: 1 }, 'k');
+      expect(card(m)!.textContent).not.toContain('more agent');
       m.root.unmount();
     });
 

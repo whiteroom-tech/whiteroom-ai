@@ -1,7 +1,7 @@
 // Controls › the Model routing switch (lib/route-switch.ts): the fleet's mode
 // as one value, and the rule saves that put it in another.
 import { describe, it, expect } from 'vitest';
-import { agentsCovered, planSaid, switchMode, switchSteps } from '@/lib/route-switch';
+import { agentsAdded, agentsCovered, planSaid, switchMode, switchSteps } from '@/lib/route-switch';
 import type { GovernanceRule, RoutePlan } from '@/lib/whiteroom/types';
 
 const base = { fleetId: 'f1', version: 3, changedBy: 't', changedAt: '2026-11-29T00:00:00Z', response: 'notify' as const };
@@ -33,26 +33,40 @@ describe('the saves for a mode', () => {
 
   it('moves rules that are on, keeps their agents, and adds only agents no rule covers', () => {
     const mine = route('r1', 'watch', ['a']);
-    const steps = switchSteps('enforce', plan, [mine, other]);
     // The rule for the same pair takes agent b as well; a is not added twice. The other pair is new.
-    expect(steps).toEqual([
+    expect(switchSteps('enforce', plan, [mine, other])).toEqual([
       { kind: 'update', rule: mine, mode: 'enforce', agents: ['a', 'b'] },
       { kind: 'create', mode: 'enforce', ladder: ['gpt-5.4', 'gpt-5.4-mini'], agents: ['c'] },
     ]);
   });
 
-  it('never puts an agent on two rules: one on a rule of the owner’s own stays there', () => {
-    const own = route('custom', 'watch', ['a', 'c'], ['claude-opus-4-8', 'claude-sonnet-4-6']);
-    const steps = switchSteps('watch', plan, [own]);
-    expect(steps).toEqual([{ kind: 'create', mode: 'watch', ladder: ['claude-sonnet-4-6', 'claude-haiku-4-5'], agents: ['b'] }]);
-    const agents = steps.flatMap((s) => (s.kind === 'create' ? s.agents : s.agents ?? []));
-    expect(agents).not.toContain('a');
-    expect(agents).not.toContain('c');
+  it('a rule already in the mode that gains agents is not sent its mode again', () => {
+    const mine = route('r1', 'enforce', ['a']);
+    // Sending Enforce to a rule that stopped itself would turn it back on: only the agents go.
+    expect(switchSteps('enforce', { ...plan, pairs: [plan.pairs[0]] }, [mine])).toEqual([{ kind: 'update', rule: mine, agents: ['a', 'b'] }]);
   });
 
-  it('brings back a rule for the pair that was off, with the agents the engine found', () => {
-    const was = route('old', 'off', ['a', 'gone'], ['Claude-Sonnet-4-6', 'claude-haiku-4-5']);
-    expect(switchSteps('watch', { ...plan, pairs: [plan.pairs[0]] }, [was])).toEqual([{ kind: 'update', rule: was, mode: 'watch', agents: ['a', 'b'] }]);
+  it('never puts an agent on two rules: one on a rule of the owner’s own stays there', () => {
+    const own = route('custom', 'watch', ['a', 'c'], ['claude-opus-4-8', 'claude-sonnet-4-6']);
+    expect(switchSteps('watch', plan, [own])).toEqual([{ kind: 'create', mode: 'watch', ladder: ['claude-sonnet-4-6', 'claude-haiku-4-5'], agents: ['b'] }]);
+  });
+
+  it('brings back a rule for the pair that was off, keeping its own agents, whatever the spelling of its models', () => {
+    const was = route('old', 'off', ['a', 'kept'], ['Claude-Sonnet-4-6-20260115', 'claude-haiku-4-5-latest']);
+    expect(switchSteps('watch', { ...plan, pairs: [plan.pairs[0]] }, [was])).toEqual([{ kind: 'update', rule: was, mode: 'watch', agents: ['kept', 'a', 'b'] }]);
+  });
+
+  it('brings back every other rule that was off, for its agents no rule covers: Off then Watch is a round trip', () => {
+    const custom = route('custom', 'off', ['x', 'y'], ['claude-opus-4-8', 'claude-sonnet-4-6', 'claude-haiku-4-5']);
+    const pairRule = route('pair', 'off', ['a', 'b']);
+    expect(switchSteps('watch', { ...plan, pairs: [plan.pairs[0]] }, [pairRule, custom])).toEqual([
+      { kind: 'update', rule: pairRule, mode: 'watch', agents: ['a', 'b'] },
+      { kind: 'update', rule: custom, mode: 'watch' },
+    ]);
+    // An agent a rule that is on already covers is left off the returning rule; a rule with no agent left stays off.
+    const on = route('on', 'watch', ['x'], ['gpt-5.4', 'gpt-5.4-mini']);
+    expect(switchSteps('watch', undefined, [on, custom])).toEqual([{ kind: 'update', rule: custom, mode: 'watch', agents: ['y'] }]);
+    expect(switchSteps('watch', undefined, [route('on2', 'watch', ['x', 'y'], ['gpt-5.4', 'gpt-5.4-mini']), custom])).toEqual([]);
   });
 
   it('already in the mode with every agent covered: nothing to save', () => {
@@ -72,9 +86,17 @@ describe('the saves for a mode', () => {
 });
 
 describe('what it says', () => {
-  it('counts the agents the switch would cover, each once', () => {
+  it('counts the agents the fleet would have on routing, each once, with the ones a rule that was off brings back', () => {
     expect(agentsCovered(plan, [route('r1', 'watch', ['a', 'z'])])).toBe(4);
-    expect(agentsCovered(undefined, [route('r1', 'off', ['a'])])).toBe(0);
+    expect(agentsCovered(undefined, [route('r1', 'off', ['a'])])).toBe(1);
+    expect(agentsCovered(undefined, [])).toBe(0);
+  });
+
+  it('says which agents a set of saves would start routing for', () => {
+    const mine = route('r1', 'watch', ['a']);
+    expect(agentsAdded(switchSteps('watch', plan, [mine]), [mine]).sort()).toEqual(['b', 'c']);
+    // In the mode with nothing to add: none.
+    expect(agentsAdded(switchSteps('watch', { ...plan, pairs: [plan.pairs[0]] }, [route('r1', 'watch', ['a', 'b'])]), [])).toEqual([]);
   });
 
   it('says what each pair can do and which agents it can’t place', () => {

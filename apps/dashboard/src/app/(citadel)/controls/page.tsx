@@ -547,7 +547,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
           }, authKey);
           setRules((rs) => [...rs, created]);
         } else {
-          const { rule: saved } = await governanceUpdateRule(fleetId, step.rule.id, { mode: step.mode, ...(step.agents && { appliesTo: step.agents }), ifVersion: step.rule.version }, authKey);
+          // Only what changes is sent: a rule already in the mode isn't sent its mode again (for a rule that stopped itself, that would turn it back on).
+          const { rule: saved } = await governanceUpdateRule(fleetId, step.rule.id, { ...(step.mode && { mode: step.mode }), ...(step.agents && { appliesTo: step.agents }), ifVersion: step.rule.version }, authKey);
           setRules((rs) => rs.map((r) => (r.id === saved.id && saved.version >= r.version ? saved : r)));
         }
       }
