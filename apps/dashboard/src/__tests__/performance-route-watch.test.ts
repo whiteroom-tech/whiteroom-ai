@@ -125,6 +125,11 @@ describe('Model routing on Performance', () => {
       const mixed = text(render(groups(null, { measured: 0, waiting: 1, inconclusive: 0, ineligible: 1 })));
       expect(mixed).toContain('Not enough runs to measure yet');
       expect(mixed).toContain('Give every job its own x-whiteroom-run value to compare it.');
+      // With missing usage in the way as well, that is the reason given, and the hint is still there.
+      const both = text(render(groups(null, { measured: 0, waiting: 0, inconclusive: 1, ineligible: 1 })));
+      expect(both).toContain('Too many calls with missing usage to measure yet');
+      expect(both).not.toContain('Not measured: jobs');
+      expect(both).toContain('Give every job its own x-whiteroom-run value to compare it.');
       // An older engine sends no count: nothing is said.
       expect(text(render(groups(12_400_000, { measured: 1, waiting: 0, inconclusive: 0 })))).not.toContain('x-whiteroom-run');
     });
