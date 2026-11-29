@@ -791,6 +791,8 @@ export interface GovernanceRule {
   changedAt: string;
   /** Set when the rule came from a Diagnosis suggestion. */
   sourceRecommendationId?: string;
+  /** Model routing only: the rule's cheaper models that an enforcing Model allowlist rule excludes for its agents. Absent when there are none. */
+  offAllowlist?: string[];
 }
 
 /** What a rule was set to (engine 0058): enough to show old → new and to put it back. */

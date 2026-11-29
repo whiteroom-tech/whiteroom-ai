@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
+import { offAllowlistNote,
   agentGets, appliesNow, changeResponse, changeUnit, draftChanges, draftParams, typedNumber, draftFrom, draftProblem, isDirty, ruleSentence, rulesFor, ruleSentenceText, spendOverlap,
   blocksWhen, duplicateRules, keywordGaps, keywordsShort, leadCounts, modeCount, ruleCondition, ruleConditionText, ruleGroups, rowCount, ruleStatus, whoFor,
   CATEGORY_ORDER, RULE_ROW_ORDER, RULE_TEMPLATES, modeChoices, responseChoices, whatHappensLine, suspended, alertOnly, sendsAlert, readRules,
@@ -594,6 +594,18 @@ describe('Model routing', () => {
       expect(ruleStatus(r, { week: counts(0) })).toBe('Routing for support-agent · none yet in 7 days');
       // An older engine sends no such count: read as none.
       expect(rowCount(r, { byRuleId: { [r.id]: week(0) }, onlyOfItsType: true }).text).toBe('None yet · 7 days');
+    });
+
+    it('says which cheaper models the allowlist leaves out, for a rule that is on', () => {
+      expect(offAllowlistNote(enforcing())).toBeNull();
+      expect(offAllowlistNote({ ...enforcing(), offAllowlist: [] })).toBeNull();
+      expect(offAllowlistNote({ ...enforcing(), offAllowlist: ['claude-haiku-5-5'] }))
+        .toBe('claude-haiku-5-5 isn’t on your Model allowlist, so calls stay on the model they asked for. Add it to the allowlist rule.');
+      expect(offAllowlistNote({ ...route({ mode: 'watch' }), offAllowlist: ['a', 'b', 'c'] }))
+        .toBe('a, b and c aren’t on your Model allowlist, so calls stay on the model they asked for. Add them to the allowlist rule.');
+      expect(offAllowlistNote({ ...route({ mode: 'off' }), offAllowlist: ['a'] })).toBeNull();
+      // Only a Model routing rule carries it.
+      expect(offAllowlistNote({ ruleType: 'spend_cap', mode: 'enforce', offAllowlist: ['a'] })).toBeNull();
     });
 
     it('a rule that suspended itself says so, in its row and its status', () => {
