@@ -875,11 +875,19 @@ export interface RuleActionCounts {
   routed?: number;
 }
 /** One side of Model routing's measured comparison: how many runs, their calls and what they cost. */
-export interface RouteNetArm { periods: number; calls: number; costMicros: number }
+export interface RouteNetArm {
+  periods: number; calls: number; costMicros: number;
+  /** From newer engines: calls that failed (no answer, a server error, a reply cut short) and calls the provider turned away as over quota. */
+  armFailedCalls?: number; armThrottledCalls?: number;
+  /** From newer engines: runs whose job was reported as having worked, and as not. */
+  succeededRuns?: number; failedRuns?: number;
+}
 export interface RouteNet {
   routed: RouteNetArm; control: RouteNetArm; unpricedPeriods: number; savedMicros: number | null;
-  /** From newer engines: how many parts of the fleet are in the figure, and how many still need more runs before they are. */
-  groups?: { measured: number; waiting: number };
+  /** From newer engines: how many parts of the fleet are in the figure, how many still need more runs, and how many have calls with missing usage that could tip the figure either way. */
+  groups?: { measured: number; waiting: number; inconclusive?: number };
+  /** From newer engines: the figure if every call with missing usage cost the most it could, against routing and for it. Null with savedMicros. */
+  savedRange?: { lowMicros: number; highMicros: number } | null;
 }
 export interface RuleActionsResult { fleetId: string; totals: RuleActionCounts; byAgent: Record<string, RuleActionCounts>; /** Per rule type, from the same rows as totals (newer engines). */ byRule?: Record<string, RuleActionCounts>; /** Per rule id (gr_…), from the same rows (engine E1a). */ byRuleId?: Record<string, RuleActionCounts> }
 export interface RunRuleAction {

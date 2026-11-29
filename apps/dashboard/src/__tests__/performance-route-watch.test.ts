@@ -84,6 +84,50 @@ describe('Model routing on Performance', () => {
       expect(t).toContain('What routed runs cost against runs left on the model asked for. It is in Saved in total, under Cost, and not in Saved by WhiteRoom.');
     });
 
+    it('says how far calls with missing usage could move the figure, in the figure\'s own words', () => {
+      const withRange = (saved: number, low: number, high: number) => ({ ...net(40, 30, saved), net: { ...net(40, 30, saved).net, savedRange: { lowMicros: low, highMicros: high } } });
+      expect(text(render(withRange(12_400_000, 9_000_000, 14_000_000)))).toContain('$12.40 saved (could be $9.00 to $14.00 saved) · 40 routed runs');
+      // Every call priced, or a difference too small to show: the range isn't said.
+      expect(text(render(withRange(12_400_000, 12_400_000, 12_400_000)))).not.toContain('could be');
+      expect(text(render(withRange(12_400_000, 12_400_001, 12_400_002)))).not.toContain('could be');
+      // A loss reads as a loss, never as a minus sign: the smaller loss first.
+      expect(text(render(withRange(-2_000_000, -3_000_000, -1_000_000)))).toContain('$2.00 more spent (could be $1.00 to $3.00 more spent)');
+      expect(text(render(withRange(2_000_000, -1_000_000, 14_000_000)))).toContain('$2.00 saved (could be $1.00 more spent to $14.00 saved)');
+      expect(text(render(withRange(2_000_000, -1_000_000, 14_000_000)))).not.toContain('−');
+      // An end at nothing is "up to" the other, not "$0.00 saved".
+      expect(text(render(withRange(-500_000, -1_000_000, 0)))).toContain('(could be up to $1.00 more spent)');
+      expect(text(render(withRange(2_000_000, 0, 14_000_000)))).toContain('(could be up to $14.00 saved)');
+    });
+
+    it('says when calls with missing usage leave part of the fleet, or all of it, unmeasured', () => {
+      const groups = (saved: number | null, g: { measured: number; waiting: number; inconclusive: number }) => ({ ...net(40, 30, saved), net: { ...net(40, 30, saved).net, groups: g } });
+      expect(text(render(groups(12_400_000, { measured: 1, waiting: 0, inconclusive: 1 })))).toContain('some of it has too many calls with missing usage to measure');
+      // No figure and nothing short of runs: missing usage is the reason, and the row says that, not "more runs needed".
+      const all = text(render(groups(null, { measured: 0, waiting: 0, inconclusive: 2 })));
+      expect(all).toContain('Too many calls with missing usage to measure yet · 40 routed runs');
+      expect(all).not.toContain('Not enough runs');
+      // Some still short of runs: more runs are what it needs first.
+      expect(text(render(groups(null, { measured: 0, waiting: 1, inconclusive: 1 })))).toContain('Not enough runs to measure yet');
+    });
+
+    it('shows whether the work got done and whether calls failed, once there is something to say', () => {
+      const base = net(40, 30, 12_400_000);
+      expect(text(render(base))).not.toContain('Reported jobs');
+      expect(text(render(base))).not.toContain('Failed calls');
+      const arms = (routed: Record<string, number>, control: Record<string, number>) => ({ ...base, net: { ...base.net, routed: { ...base.net.routed, ...routed }, control: { ...base.net.control, ...control } } });
+      const t = text(render(arms({ succeededRuns: 11, failedRuns: 1, armFailedCalls: 4, armThrottledCalls: 2 }, { succeededRuns: 3, failedRuns: 0, armFailedCalls: 0, armThrottledCalls: 1 })));
+      expect(t).toContain('Reported jobs: 11 of 12 routed runs worked · 3 of 3 left on the model asked for.');
+      expect(t).toContain('Failed calls: 4 of 400 in routed runs, 0 of 300 in runs left on the model asked for. 3 calls over quota.');
+      // A side with nothing reported is left out, not shown as "0 of 0".
+      const one = text(render(arms({ succeededRuns: 2, failedRuns: 0 }, {})));
+      expect(one).toContain('Reported jobs: 2 of 2 routed runs worked.');
+      expect(one).not.toContain('0 of 0');
+      // Over quota alone is said alone.
+      const quota = text(render(arms({ armThrottledCalls: 1 }, {})));
+      expect(quota).toContain('1 call over quota.');
+      expect(quota).not.toContain('Failed calls');
+    });
+
     it('says when the figure covers only part of the fleet: what is still short of runs is counted beside it', () => {
       const some = { ...net(40, 30, 12_400_000), net: { ...net(40, 30, 12_400_000).net, groups: { measured: 1, waiting: 2 } } };
       expect(text(render(some))).toContain('$12.40 saved · 40 routed runs, 30 left on the model asked for · covers part of your fleet so far');

@@ -229,7 +229,7 @@ function epochMs(ts: unknown): number {
 export function activityRow(e: AuditEntry, now: number = Date.now(), opts: { agentShown?: boolean } = {}): ActivityRow {
   const m = eventModel(e, now);
   // Fleet-level events (WhiteRoom itself) name no agent.
-  const subject = m.type === 'governance_rule_changed' ? 'Controls:' : m.who === 'WhiteRoom' ? 'WhiteRoom' : eventAgent(e) || 'An agent';
+  const subject = m.type === 'governance_rule_changed' || m.who === 'Controls' ? 'Controls:' : m.who === 'WhiteRoom' ? 'WhiteRoom' : eventAgent(e) || 'An agent';
   // On a page already about one agent (its page, one of its runs), its own events skip its name: "Finished "fetch_page"".
   const own = opts.agentShown && subject !== 'Controls:' && subject !== 'WhiteRoom';
   const text = own ? m.said.charAt(0).toUpperCase() + m.said.slice(1) : `${subject} ${m.said}`;
