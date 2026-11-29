@@ -80,9 +80,16 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
  * are enough runs of each kind there is no figure, only the counts.
  */
 function RouteNetRow({ net }: { net: RouteNet }) {
-  const { routed, control, savedMicros, unpricedPeriods, groups } = net;
+  const { routed, control, savedMicros, unpricedPeriods, groups, savedRange } = net;
   // The figure can cover part of the fleet: the rest still needs more runs.
   const waiting = savedMicros !== null ? groups?.waiting ?? 0 : 0;
+  // Calls with missing usage: how far they could move the figure, and whether they leave part of the fleet unsaid.
+  const range = savedMicros !== null && savedRange && savedRange.lowMicros !== savedRange.highMicros ? savedRange : null;
+  const unsaid = groups?.inconclusive ?? 0;
+  const signed = (micros: number) => `${micros < 0 ? '−' : ''}${fmtCost(Math.abs(micros))}`;
+  const reported = (arm: RouteNet['routed']) => (arm.succeededRuns ?? 0) + (arm.failedRuns ?? 0);
+  const failed = (arm: RouteNet['routed']) => arm.armFailedCalls ?? 0;
+  const overQuota = (routed.armThrottledCalls ?? 0) + (control.armThrottledCalls ?? 0);
   const runs = <>{fmtCount(routed.periods)} routed {plural(routed.periods, 'run')}, {fmtCount(control.periods)} left on the model asked for</>;
   return (
     <div className="wr-rules-route">
@@ -92,10 +99,23 @@ function RouteNetRow({ net }: { net: RouteNet }) {
           {savedMicros === null
             ? <>Not enough runs to measure yet · {runs} · more of each needed</>
             : <><strong className="wr-strong">{fmtCost(Math.abs(savedMicros))}</strong> {savedMicros >= 0 ? 'saved' : 'more spent'} · {runs}</>}
+          {range && <> · {signed(range.lowMicros)} to {signed(range.highMicros)} once calls with missing usage are counted</>}
           {waiting > 0 && <> · covers part of your fleet so far</>}
+          {unsaid > 0 && <> · {savedMicros === null ? 'too many calls with missing usage to say' : 'part of your fleet has too many calls with missing usage to say'}</>}
           {unpricedPeriods > 0 && <> · {fmtCount(unpricedPeriods)} not priced</>}
         </span>
       </div>
+      {/* Beside the cost: whether the work got done, and whether calls failed, on each side. Shown once there is something to say. */}
+      {reported(routed) + reported(control) > 0 && (
+        <p className="wr-cap" style={{ margin: 0, padding: '0 0 4px' }}>
+          Jobs your system reported: {fmtCount(routed.succeededRuns ?? 0)} of {fmtCount(reported(routed))} routed runs worked, {fmtCount(control.succeededRuns ?? 0)} of {fmtCount(reported(control))} left on the model asked for.
+        </p>
+      )}
+      {failed(routed) + failed(control) + overQuota > 0 && (
+        <p className="wr-cap" style={{ margin: 0, padding: '0 0 4px' }}>
+          Calls that failed: {fmtCount(failed(routed))} of {fmtCount(routed.calls)} in routed runs, {fmtCount(failed(control))} of {fmtCount(control.calls)} in runs left on the model asked for.{overQuota > 0 && ` ${fmtCount(overQuota)} more were turned away as over quota.`}
+        </p>
+      )}
       <p className="wr-cap" style={{ margin: 0, padding: '0 0 10px' }}>What routed runs cost against runs left on the model asked for.{savedMicros !== null && ' It is in Saved in total, under Cost, and not in Saved by WhiteRoom.'}</p>
     </div>
   );

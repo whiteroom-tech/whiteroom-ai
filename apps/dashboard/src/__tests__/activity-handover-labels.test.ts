@@ -35,6 +35,9 @@ describe('handover health labels', () => {
     expect(at({ type: 'route_target_unavailable' }).said).toBe('had a cheaper model refuse a call, which its own model then took');
     const stopped = at({ type: 'route_suspended' });
     expect([stopped.said, stopped.tone]).toEqual(['had its Model routing rule suspend itself', 'wouldBlock']);
+    // Suspended for the rule's calls as a whole: no agent to name.
+    const whole = at({ type: 'route_suspended', agentId: undefined, reason: 'routed_failures' });
+    expect([whole.who, whole.said]).toEqual(['Controls', 'Model routing suspended itself: too many calls on the cheaper models were failing']);
   });
 
   it('handover loop names the new limit from the payload', () => {

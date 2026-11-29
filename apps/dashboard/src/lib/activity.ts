@@ -48,8 +48,8 @@ interface EventCopy {
   /** Three-letter manifest code. */
   code: string;
   say: (e: AuditEntry) => string;
-  /** Headline subject when the event isn't about one agent. */
-  who?: string;
+  /** Headline subject when the event isn't about one agent. A function answers per event; undefined from it means the agent. */
+  who?: string | ((e: AuditEntry) => string | undefined);
   /** Where to fix it, shown after the headline. */
   link?: { href: string; label: string };
 }
@@ -95,7 +95,8 @@ const EVENT_COPY: Record<string, EventCopy> = {
   route_decided: { icon: '↘', tone: 'idle', code: 'RTE', say: (e) => (keptWhy(e.reason) ? `kept the model it asked for${keptWhy(e.reason)}` : 'had its run checked by Model routing') },
   route_skipped: { icon: '↘', tone: 'idle', code: 'RTE', say: (e) => `made a call that kept the model it asked for${keptWhy(e.reason)}` },
   route_target_unavailable: { icon: '↘', tone: 'wouldBlock', code: 'RTE', say: () => 'had a cheaper model refuse a call, which its own model then took' },
-  route_suspended: { icon: '↘', tone: 'wouldBlock', code: 'RTE', say: () => 'had its Model routing rule suspend itself' },
+  // Suspended for one agent's runs, or (no agent on the event) for the rule's calls as a whole.
+  route_suspended: { icon: '↘', tone: 'wouldBlock', code: 'RTE', who: (e) => (e.agentId ? undefined : 'Controls'), say: (e) => (e.agentId ? 'had its Model routing rule suspend itself' : 'Model routing suspended itself: too many calls on the cheaper models were failing') },
   governance_rule_changed: { icon: '⚙', tone: 'idle', code: 'GOV', who: 'Controls', say: (e) => String(e.message ?? `${ruleLabel(e.ruleType)} changed`) },
   // Calls WhiteRoom couldn't tie to an agent while the fleet has Pause/Stop or
   // an Enforce rule on. Fleet-level: there's no agent to name.
@@ -367,7 +368,7 @@ export function eventModel(e: AuditEntry, now: number = Date.now()): EventModel 
     key: eventKey(e),
     details,
     canExpand: details.length > 0,
-    who: copy?.who ?? agentName(e.agentId),
+    who: (typeof copy?.who === 'function' ? copy.who(e) : copy?.who) ?? agentName(e.agentId),
     said: copy ? copy.say(e) : humanizeType(type),
     icon: copy ? copy.icon : '•',
     code: copy ? copy.code : 'LOG',

@@ -84,6 +84,30 @@ describe('Model routing on Performance', () => {
       expect(t).toContain('What routed runs cost against runs left on the model asked for. It is in Saved in total, under Cost, and not in Saved by WhiteRoom.');
     });
 
+    it('says how far calls with missing usage could move the figure, and when they leave it unsaid', () => {
+      const withRange = (low: number, high: number, extra: Record<string, unknown> = {}) => ({ ...net(40, 30, 12_400_000), net: { ...net(40, 30, 12_400_000).net, savedRange: { lowMicros: low, highMicros: high }, ...extra } });
+      expect(text(render(withRange(9_000_000, 14_000_000)))).toContain('$12.40 saved · 40 routed runs, 30 left on the model asked for · $9.00 to $14.00 once calls with missing usage are counted');
+      // Every call priced: the range is the figure, and isn't said twice.
+      expect(text(render(withRange(12_400_000, 12_400_000)))).not.toContain('once calls with missing usage');
+      // A range that reaches a loss says so with its sign.
+      expect(text(render(withRange(-1_000_000, 14_000_000)))).toContain('−$1.00 to $14.00');
+      const partUnsaid = withRange(12_400_000, 12_400_000, { groups: { measured: 1, waiting: 0, inconclusive: 1 } });
+      expect(text(render(partUnsaid))).toContain('part of your fleet has too many calls with missing usage to say');
+      const allUnsaid = { ...net(40, 30, null), net: { ...net(40, 30, null).net, groups: { measured: 0, waiting: 0, inconclusive: 2 } } };
+      expect(text(render(allUnsaid))).toContain('too many calls with missing usage to say');
+      expect(text(render(allUnsaid))).not.toContain('part of your fleet has');
+    });
+
+    it('shows whether the work got done and whether calls failed, on each side, once there is something to say', () => {
+      const base = net(40, 30, 12_400_000);
+      expect(text(render(base))).not.toContain('Jobs your system reported');
+      expect(text(render(base))).not.toContain('Calls that failed');
+      const full = { ...base, net: { ...base.net, routed: { ...base.net.routed, succeededRuns: 11, failedRuns: 1, armFailedCalls: 4, armThrottledCalls: 2 }, control: { ...base.net.control, succeededRuns: 3, failedRuns: 0, armFailedCalls: 0, armThrottledCalls: 1 } } };
+      const t = text(render(full));
+      expect(t).toContain('Jobs your system reported: 11 of 12 routed runs worked, 3 of 3 left on the model asked for.');
+      expect(t).toContain('Calls that failed: 4 of 400 in routed runs, 0 of 300 in runs left on the model asked for. 3 more were turned away as over quota.');
+    });
+
     it('says when the figure covers only part of the fleet: what is still short of runs is counted beside it', () => {
       const some = { ...net(40, 30, 12_400_000), net: { ...net(40, 30, 12_400_000).net, groups: { measured: 1, waiting: 2 } } };
       expect(text(render(some))).toContain('$12.40 saved · 40 routed runs, 30 left on the model asked for · covers part of your fleet so far');
