@@ -14,7 +14,7 @@ const ageLabel = (h: number) => MAX_AGE_OPTIONS.find((o) => o.hours === h)?.labe
 
 type Pending = { patch: Partial<DataSettings>; title: string; body: string; confirm: string; cancel: string; tone: 'danger' | 'neutral' };
 
-const CONFIRM: Record<'notesOff' | 'feedOff' | 'removePersonal', Omit<Pending, 'patch'>> = {
+const CONFIRM: Record<'notesOff' | 'feedOff' | 'removePersonal' | 'namedOnlyOn', Omit<Pending, 'patch'>> = {
   notesOff: {
     title: 'Stop saving agents’ progress?',
     body: 'Progress is kept in memory only, and what’s saved now is deleted. After a restart, agents start their next run from the beginning.',
@@ -29,6 +29,11 @@ const CONFIRM: Record<'notesOff' | 'feedOff' | 'removePersonal', Omit<Pending, '
     title: 'Remove personal details from saved progress and the live feed?',
     body: 'Email addresses and phone numbers are removed from saved progress and the live feed, including what’s already saved. Lead, sales and support agents may not finish their tasks.',
     confirm: 'Remove them', cancel: 'Keep them', tone: 'neutral',
+  },
+  namedOnlyOn: {
+    title: 'Keep progress only for named agents?',
+    body: 'What agents without a name of their own have saved is deleted now. They keep working, and start each run from the beginning.',
+    confirm: 'Turn on', cancel: 'Cancel', tone: 'neutral',
   },
 };
 
@@ -155,6 +160,18 @@ export function DataPrivacySection({ preview }: { preview?: DataSettings } = {})
           </p>
         )}
       </Row>
+      {settings.named_only_notes !== undefined && (
+        <Row
+          title="Progress only for named agents"
+          text={namedOnlyText(settings)}
+          control={<Toggle label="Progress only for named agents" checked={settings.named_only_notes === true} disabled={busy}
+            onChange={(on) => change({ named_only_notes: on })} />}
+        >
+          <p style={{ margin: '6px 0 0', fontSize: 'var(--fs-sm)', color: 'var(--tx2)', maxWidth: '58ch' }}>
+            Name an agent with the <code>x-whiteroom-agent</code> header, or set each request&rsquo;s <code>user</code> field to <code>wr-agent:&lt;name&gt;</code>.
+          </p>
+        </Row>
+      )}
       <Row
         title="Live feed"
         text={settings.content_capture
@@ -207,6 +224,14 @@ export function DataPrivacySection({ preview }: { preview?: DataSettings } = {})
 export const liveFeedLocked = (s: DataSettings) => !s.content_capture && s.personal_data === 'exclude';
 /** Saved progress carries from one job to the next only within a labeled run (P0 #3a). */
 export const carriesOnlyInLabeledRuns = (s: DataSettings) => s.handover_carry_forward_effective === 'explicit_run';
+
+/** The named-agents row's text: on, off by choice, or not chosen yet (turns on by itself). */
+export function namedOnlyText(s: DataSettings): string {
+  if (s.named_only_notes === true) return 'Only agents with a name of their own keep their place between calls. Unnamed agents keep working and start each run from the beginning.';
+  const why = 'Turn this on when many people’s calls share one key, as with Llama Stack or a model gateway, so one person’s work never reaches another person’s agent.';
+  if (s.named_only_notes === false) return `Off: every agent keeps its place, including agents WhiteRoom named from their instructions. ${why}`;
+  return `Off for now: every agent keeps its place. ${why} It turns on by itself the first time an agent is named with wr-agent:<name>.`;
+}
 
 function Row({ title, text, control, last, children }: { title: string; text: string; control: React.ReactNode; last?: boolean; children?: React.ReactNode }) {
   return (

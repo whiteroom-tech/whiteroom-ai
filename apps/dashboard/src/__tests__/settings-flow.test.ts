@@ -57,6 +57,11 @@ describe('which data setting changes ask first', () => {
     expect(confirmKind({ content_capture: true })).toBeNull();
     expect(confirmKind({ personal_data: 'keep' })).toBeNull();
   });
+
+  it('asks before keeping progress only for named agents, not when turning that off', () => {
+    expect(confirmKind({ named_only_notes: true })).toBe('namedOnlyOn');
+    expect(confirmKind({ named_only_notes: false })).toBeNull();
+  });
 });
 
 describe('mergeSettingsReply', () => {
