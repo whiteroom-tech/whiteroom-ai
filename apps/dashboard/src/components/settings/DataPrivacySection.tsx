@@ -160,7 +160,7 @@ export function DataPrivacySection({ preview }: { preview?: DataSettings } = {})
           </p>
         )}
       </Row>
-      {settings.named_only_notes !== undefined && (
+      {namedOnlyShown(settings) && (
         <Row
           title="Progress only for named agents"
           text={namedOnlyText(settings)}
@@ -225,12 +225,17 @@ export const liveFeedLocked = (s: DataSettings) => !s.content_capture && s.perso
 /** Saved progress carries from one job to the next only within a labeled run (P0 #3a). */
 export const carriesOnlyInLabeledRuns = (s: DataSettings) => s.handover_carry_forward_effective === 'explicit_run';
 
-/** The named-agents row's text: on, off by choice, or not chosen yet (turns on by itself). */
+/**
+ * The named-agents row shows only once the setting is on or off: the engine
+ * turns it on for fleets that name agents with wr-agent:<name> (Llama Stack,
+ * model gateways). Other fleets never chose it and don't see it.
+ */
+export const namedOnlyShown = (s: DataSettings) => s.named_only_notes === true || s.named_only_notes === false;
+
+/** The named-agents row's text, on or off. */
 export function namedOnlyText(s: DataSettings): string {
   if (s.named_only_notes === true) return 'Only agents with a name of their own keep their place between calls. Unnamed agents keep working and start each run from the beginning.';
-  const why = 'Turn this on when many people’s calls share one key, as with Llama Stack or a model gateway, so one person’s work never reaches another person’s agent.';
-  if (s.named_only_notes === false) return `Off: every agent keeps its place, including agents WhiteRoom named from their instructions. ${why}`;
-  return `Off for now: every agent keeps its place. ${why} It turns on by itself the first time an agent is named with wr-agent:<name>.`;
+  return 'Off: every agent keeps its place, including agents WhiteRoom named from their instructions. Turn this on when many people’s calls share one key, as with Llama Stack or a model gateway, so one person’s work never reaches another person’s agent.';
 }
 
 function Row({ title, text, control, last, children }: { title: string; text: string; control: React.ReactNode; last?: boolean; children?: React.ReactNode }) {

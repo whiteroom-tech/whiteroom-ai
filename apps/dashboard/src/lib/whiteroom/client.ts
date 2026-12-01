@@ -1256,7 +1256,7 @@ export interface DataSettings {
    * Saved progress only for agents the caller names (key, x-whiteroom-agent,
    * or user field wr-agent:<name>). Null: not chosen yet; the engine turns it
    * on the first time a call names an agent in the user field (engine PR 561).
-   * Absent on older engines, which hides the row.
+   * The row shows only when it's true or false (Llama Stack / gateway fleets).
    */
   named_only_notes?: boolean | null;
 }

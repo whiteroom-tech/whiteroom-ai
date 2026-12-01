@@ -25,7 +25,7 @@ const STATE_OF: Record<string, AgentState> = {
 export function inferredNameNote(agents: Pick<AgentInfo, 'nameInferred'>[]): string | null {
   const n = agents.filter((a) => a.nameInferred).length;
   if (n === 0) return null;
-  return `${n === 1 ? '1 agent has' : `${n} agents have`} no name set, so WhiteRoom named ${plural(n, 'it', 'them')} from ${plural(n, 'its', 'their')} instructions. Agents with the same instructions count as one. Give each agent its own name with the x-whiteroom-agent header, or set the request’s user field to wr-agent:<name> (for Llama Stack and model gateways).`;
+  return `${n === 1 ? '1 agent has' : `${n} agents have`} no name set, so WhiteRoom named ${plural(n, 'it', 'them')} from ${plural(n, 'its', 'their')} instructions. Agents with the same instructions count as one. Give each agent its own name with the x-whiteroom-agent header.`;
 }
 
 export function agentState(a: Pick<AgentInfo, 'status' | 'minutesRemaining' | 'hold'> & { stale?: boolean; disconnected?: boolean }): AgentState {
