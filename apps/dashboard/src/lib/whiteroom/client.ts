@@ -1252,6 +1252,13 @@ export interface DataSettings {
   handover_max_age_hours?: number;
   /** What carries from one job to the next (P0 #3a): explicit_run means only within a labeled run. */
   handover_carry_forward_effective?: 'same_run' | 'explicit_run' | 'off';
+  /**
+   * Saved progress only for agents the caller names (key, x-whiteroom-agent,
+   * or user field wr-agent:<name>). Null: not chosen yet; the engine turns it
+   * on the first time a call names an agent in the user field (engine PR 561).
+   * The row shows only when it's true or false (Llama Stack / gateway fleets).
+   */
+  named_only_notes?: boolean | null;
 }
 // Same refusal handling as alerts; an engine without the action hides the section.
 export const dataSettingsGet = (fleetId: string) => alertsAction<DataSettings>({ action: 'fleet_data_settings_get', fleet_id: fleetId });

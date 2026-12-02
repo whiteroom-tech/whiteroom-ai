@@ -46,7 +46,7 @@ export async function applyChange<T>(
   }
 }
 
-export type ConfirmKind = 'notesOff' | 'feedOff' | 'removePersonal' | 'shorterRetention';
+export type ConfirmKind = 'notesOff' | 'feedOff' | 'removePersonal' | 'namedOnlyOn' | 'shorterRetention';
 
 /**
  * Whether a data setting change asks first (compression spec §14.2):
@@ -57,6 +57,8 @@ export function confirmKind(patch: Partial<DataSettings>, current?: Partial<Data
   if (patch.handover_persistence === false) return 'notesOff';
   if (patch.content_capture === false) return 'feedOff';
   if (patch.personal_data === 'exclude') return 'removePersonal';
+  // Turning it on deletes what unnamed agents saved.
+  if (patch.named_only_notes === true) return 'namedOnlyOn';
   // A shorter retention deletes older saved notes; a longer one deletes nothing.
   const was = current?.handover_max_age_hours;
   if (patch.handover_max_age_hours !== undefined && was != null && patch.handover_max_age_hours < was) return 'shorterRetention';

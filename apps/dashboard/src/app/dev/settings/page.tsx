@@ -51,7 +51,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       purchasablePlans={['starter', 'pro']}
       billingResult={null}
       samples={{
-        data: { handover_persistence: true, content_capture: true, personal_data: 'keep', handover_max_age_hours: 72, handover_carry_forward_effective: 'same_run' },
+        data: { handover_persistence: true, content_capture: true, personal_data: 'keep', handover_max_age_hours: 72, handover_carry_forward_effective: 'same_run', named_only_notes: true },
         smaller: { compression_mode: 'dry_run', days: 14, cleared: [], items: { C1: { observed: 681, wouldChange: 0 }, C2: { observed: 0, wouldChange: 0 } } },
         alerts: { slack: { ending: 'x9Qa' }, teams: null, health: { frequency: 'daily', tz: 'UTC' } },
         goLive,
