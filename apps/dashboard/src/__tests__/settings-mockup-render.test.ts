@@ -95,9 +95,9 @@ describe('Settings plan: savings share and soft agent counts', () => {
 
   it('says when the free period ends instead of a share, once, with the real days left', () => {
     const t = view(1);
-    expect(t).toMatch(/free until [A-Z][a-z]{2} \d+ · 30 days left/);
+    expect(t).toMatch(/free until [A-Z][a-z]{2} \d+(?:, \d{4})? · 30 days left/);
     // Said once as the badge (the Subscribe button's own "(free until …)" is the button's).
-    expect(t.match(/free until [A-Z][a-z]{2} \d+ · /g)).toHaveLength(1);
+    expect(t.match(/free until [A-Z][a-z]{2} \d+(?:, \d{4})? · /g)).toHaveLength(1);
     expect(t).not.toMatch(/Free until [A-Z][a-z]{2} \d+(?! ·)/);
     expect(t).not.toContain('This month:');
     // An older account's longer free period counts its real days, not 30.
@@ -108,7 +108,7 @@ describe('Settings plan: savings share and soft agent counts', () => {
     zone = null;
     try {
       const t = view(1);
-      expect(t).toMatch(/free until [A-Z][a-z]{2} \d+ /);
+      expect(t).toMatch(/free until [A-Z][a-z]{2} \d+(?:, \d{4})? /);
       expect(t).not.toContain('days left');
     } finally { zone = 'UTC'; }
   });
