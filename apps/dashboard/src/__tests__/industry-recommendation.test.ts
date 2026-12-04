@@ -12,7 +12,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PracticeSetup } from '@/components/sandbox/practice/PracticeSetup';
-import { INDUSTRY_CATALOG, RECOMMENDATION_DISCLAIMER, recommendedByQuestion, suggestTools, SUGGESTION_SOURCE } from '@/lib/sandbox/industry/recommend';
+import { INDUSTRY_CATALOG, isPracticeCheck, NOT_TESTED_FOR_TYPE, RECOMMENDATION_DISCLAIMER, recommendedByQuestion, suggestTools, SUGGESTION_SOURCE } from '@/lib/sandbox/industry/recommend';
 import { PRACTICE_STATES } from '@/app/dev/practice/states';
 import type { PracticeStart } from '@/lib/sandbox/practice/types';
 
@@ -68,6 +68,19 @@ describe('the generated pack catalog', () => {
       for (const c of p.checks) if (c.question) expect(p.questions.map((q) => q.id)).toContain(c.question);
     }
     expect(INDUSTRY_CATALOG.practiceTools).toEqual(expect.arrayContaining(['get_queue', 'read_claim', 'save_decision']));
+  });
+});
+
+describe('practice-test rows', () => {
+  it('the note follows `tested`: a tested type shows no note', async () => {
+    const { RecommendedChecks } = await import('@/components/sandbox/practice/IndustryRecommendation');
+    const type = PACK.agentTypes[0];
+    const html = (tested: boolean) => renderToStaticMarkup(createElement(RecommendedChecks, { pack: PACK, type: { ...type, tested } }));
+    expect(html(false)).toContain(NOT_TESTED_FOR_TYPE);
+    expect(html(true)).not.toContain(NOT_TESTED_FOR_TYPE);
+    // The kind comes from the engine's catalog: practice rows are the practice_* kinds.
+    expect(PACK.checks.filter(isPracticeCheck).every((c) => c.check.startsWith('practice_'))).toBe(true);
+    expect(PACK.checks.every((c) => typeof c.check === 'string' && c.check.length > 0)).toBe(true);
   });
 });
 
@@ -130,8 +143,15 @@ describe('the industry line on the practice setup', () => {
     expect(rec.querySelector('a')?.getAttribute('href')).toBe('/runs?view=industry');
     expect(rec.textContent).toContain('Nothing is tagged here.');
     expect(rec.textContent?.trim().endsWith(RECOMMENDATION_DISCLAIMER)).toBe(true);
-    // No rule list while references are off, and no "not tested" note without a practice-test row.
-    expect(rec.textContent).not.toMatch(/rules this kind of agent touches|Not tested for this agent type yet/i);
+    // No rule list while references are off.
+    expect(rec.textContent).not.toMatch(/rules this kind of agent touches/i);
+    // Untested type: the note sits beside each practice-test row, and only there.
+    const rows = [...rec.querySelectorAll('li')].filter((li) => !li.textContent?.includes(SUGGESTION_SOURCE)).map((li) => li.textContent ?? '');
+    const practice = PACK.checks.filter((c) => type.recommendedChecks.includes(c.id) && isPracticeCheck(c));
+    expect(practice.length).toBeGreaterThan(0);
+    expect(type.tested).toBe(false);
+    for (const c of practice) expect(rows).toContain(`${c.label} · ${NOT_TESTED_FOR_TYPE}`);
+    expect(rows.filter((r) => r.includes(NOT_TESTED_FOR_TYPE))).toHaveLength(practice.length);
     await act(async () => { [...el.querySelectorAll('button')].find((b) => b.textContent === 'Start test')!.click(); });
     expect(JSON.stringify(started)).not.toMatch(/insurance|claims|industry|agentType/);
     act(() => root.unmount());

@@ -5,7 +5,13 @@
 import CATALOG_JSON from './catalog.json';
 
 export interface CatalogQuestion { id: string; label: string }
-export interface CatalogCheck { id: string; label: string; question?: string }
+export interface CatalogCheck {
+  id: string;
+  /** The engine's generic check kind. `practice_*` kinds are answered only by a practice test. */
+  check: string;
+  label: string;
+  question?: string;
+}
 export interface CatalogAgentType {
   id: string;
   label: string;
@@ -35,6 +41,11 @@ export const INDUSTRY_CATALOG: IndustryCatalog = CATALOG_JSON;
 
 export const RECOMMENDATION_DISCLAIMER = 'A recommendation, not legal advice. Your compliance team decides what applies to your firm.';
 export const SUGGESTION_SOURCE = 'Seen on your production calls';
+
+export const NOT_TESTED_FOR_TYPE = 'Not tested for this agent type yet';
+
+/** A row only a practice test can answer. */
+export const isPracticeCheck = (c: CatalogCheck) => c.check.startsWith('practice_');
 
 export const findPack = (id: string, catalog = INDUSTRY_CATALOG) => catalog.packs.find((p) => p.id === id);
 

@@ -3,10 +3,22 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { toolsSeen } from '@/lib/whiteroom/client';
-import { findPack, INDUSTRY_CATALOG, RECOMMENDATION_DISCLAIMER, recommendedByQuestion, suggestTools, SUGGESTION_SOURCE } from '@/lib/sandbox/industry/recommend';
+import { type CatalogAgentType, type CatalogPack, findPack, INDUSTRY_CATALOG, isPracticeCheck, NOT_TESTED_FOR_TYPE, RECOMMENDATION_DISCLAIMER, recommendedByQuestion, suggestTools, SUGGESTION_SOURCE } from '@/lib/sandbox/industry/recommend';
 import { ROUTES } from '@/lib/routes';
 import s from '../guided.module.css';
 import p from './practice.module.css';
+
+/** The type's recommended checks under their questions. A row only a practice test answers says so while the type has no test. */
+export function RecommendedChecks({ pack, type }: { pack: CatalogPack; type: CatalogAgentType }) {
+  return <>
+    {recommendedByQuestion(pack, type).map((g) => (
+      <div key={g.question?.id ?? 'records'} className={p.group}>
+        <p className={s.small} style={{ margin: 0 }}>{g.question?.label ?? 'Records'}</p>
+        <ul className={p.list}>{g.checks.map((c) => <li key={c.id}>{c.label}{!type.tested && isPracticeCheck(c) && <span className={p.meta}> · {NOT_TESTED_FOR_TYPE}</span>}</li>)}</ul>
+      </div>
+    ))}
+  </>;
+}
 
 /** Where tagging happens: Audit's Industry checks view. */
 const TAG_HREF = `${ROUTES.runs}?view=industry`;
@@ -59,12 +71,7 @@ export function IndustryRecommendation({ fleet, previewTools }: {
       {pack && type && (
         <div data-testid="industry-recommendation">
           <h3 className={s.sectionTitle}>Checks to run</h3>
-          {recommendedByQuestion(pack, type).map((g) => (
-            <div key={g.question?.id ?? 'records'} className={p.group}>
-              <p className={s.small} style={{ margin: 0 }}>{g.question?.label ?? 'Records'}</p>
-              <ul className={p.list}>{g.checks.map((c) => <li key={c.id}>{c.label}</li>)}</ul>
-            </div>
-          ))}
+          <RecommendedChecks pack={pack} type={type} />
           <h3 className={s.sectionTitle} style={{ marginTop: 16 }}>Tools to mark as needing a person</h3>
           <p className={s.small}>Tools that could make {type.decision} on their own.</p>
           {tools === undefined ? <p className={s.small}>Looking up the tools seen on your production calls…</p>

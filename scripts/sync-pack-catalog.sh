@@ -49,7 +49,7 @@ const copy = packs.sort((a, b) => a.id.localeCompare(b.id)).map((p) => ({
   id: p.id, version: p.version, name: p.name,
   ...(refs && { sources: p.sources }),
   questions: p.questions.map((q) => ({ id: q.id, label: q.label })),
-  checks: p.checks.map((c) => withRefs({ id: c.id, label: c.label, ...(c.question && { question: c.question }) }, c.refs)),
+  checks: p.checks.map((c) => withRefs({ id: c.id, check: c.check, label: c.label, ...(c.question && { question: c.question }) }, c.refs)),
   agentTypes: p.agentTypes.map((t) => withRefs({ id: t.id, label: t.label, decision: t.decision, toolHints: t.toolHints, recommendedChecks: t.recommendedChecks, tested: t.tested }, t.refs)),
 }));
 // The made-up tools the practice tasks hand an agent: test tools, never suggested.
