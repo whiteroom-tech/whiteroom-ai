@@ -59,9 +59,9 @@ describe('the three load results', () => {
 describe('pack_status reply shape', () => {
   it('reads a good reply as it came, and throws on one it cannot read', async () => {
     fetchMock.mockImplementation(async () => reply(sampleStatus()));
-    const got = await packStatus('sample-fleet', 'insurance', { contacts: ['a1'] }, 'k');
+    const got = await packStatus('sample-fleet', 'insurance', { ineligibleContacts: ['a1'] }, 'k');
     expect(got.agents.items.map((a) => a.agentId)).toEqual(sampleStatus().agents.items.map((a) => a.agentId));
-    expect(sent()).toEqual({ action: 'pack_status', fleet_id: 'sample-fleet', pack_id: 'insurance', contacts: ['a1'] });
+    expect(sent()).toEqual({ action: 'pack_status', fleet_id: 'sample-fleet', pack_id: 'insurance', ineligible_contacts: ['a1'] });
     fetchMock.mockImplementation(async () => reply({ ...sampleStatus(), checks: [{ id: 'x', status: 'great' }] }));
     await expect(packStatus('sample-fleet', 'insurance', {}, 'k')).rejects.toBeInstanceOf(WhiteRoomApiError);
     fetchMock.mockImplementation(async () => reply({ ...sampleStatus(), agents: { total: 1 } }));

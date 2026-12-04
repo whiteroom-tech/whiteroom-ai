@@ -117,6 +117,11 @@ describe('the view and its switch', () => {
     expect(text()).toContain('5 of 8 settings');
     expect(text()).not.toMatch(/of 14|signed off|Sign-off|changed since/i);
     expect(text()).toContain('A passed row does not mean a rule is met.');
+    // An agent with no stored contact has the owner, as the agent page says; none reads "None set".
+    expect(text()).toContain('You, the owner');
+    expect(text()).not.toContain('None set');
+    // Tile references: each source once, its sections deduplicated.
+    expect(text()).toContain('23 NYCRR Part 500: 500.7(a), 500.13(a) · NAIC Model Bulletin: §3 3.5, 3.3(a), 2.3');
     // The engine's order, as it came: the agent with a row that didn't pass first.
     const ids = [...el.querySelectorAll('a[href*="view=review"]')].map((a) => a.getAttribute('href'));
     expect(ids[0]).toBe('/agents/agent-7f3?view=review&pack=insurance');
@@ -233,5 +238,21 @@ describe('the review', () => {
     expect(t).not.toMatch(/\bmeets\b|compliant|certif|Sign off/i);
     // The record row (no question) isn't one of the rows.
     expect(t).not.toContain('Go-live was signed off');
+  });
+});
+
+describe('contact and reference words', () => {
+  it('names a contact who no longer counts, and the owner by default', async () => {
+    const { contactText } = await import('@/components/audit/IndustryChecks');
+    await mount(h('div', null, contactText(undefined), ' | ', contactText({ label: 'Former Member', eligible: false })));
+    expect(text()).toBe('You, the owner | Former Member, no longer eligible');
+  });
+
+  it('groups references by source, each section once', async () => {
+    const { refsShort } = await import('@/lib/packs');
+    const sources = { a: { name: 'Bulletin: long title' }, b: { name: 'Part 500' }, c: { name: 'Act' } };
+    expect(refsShort(sources, [
+      { source: 'a', cite: '§3 3.1 controls' }, { source: 'a', cite: '§3 3.1 and 3.4' }, { source: 'b', cite: '500.7(a) access' }, { source: 'c', cite: 'review on request' },
+    ])).toBe('Bulletin: §3 3.1, 3.4 · Part 500: 500.7(a) · Act');
   });
 });

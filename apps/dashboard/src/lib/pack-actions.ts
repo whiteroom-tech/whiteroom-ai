@@ -2,25 +2,26 @@
 
 // Industry checks (build spec Rev 9): pack_status, from the dashboard's
 // server. Only the fleet's owner gets it. Contacts live in the dashboard's
-// database, so the server reads the fleet's eligible ones in one query and
-// sends their agent ids to the engine, which judges the contact row. Nothing
-// about contacts or ownership is taken from the browser.
+// database: every agent has one, the owner by default. The server reads the
+// fleet's stored contacts in one query and sends the agents whose contact is
+// no longer eligible (ineligible_contacts); the engine judges the contact row.
+// Nothing about contacts or ownership is taken from the browser.
 
 import { auth } from '@/auth';
 import { CONTROL_SECRET_HEADER, CONTROL_USER_HEADER, controlAccessError } from '@/lib/control-auth';
 import { getFleetAuthCookie } from '@/lib/fleet-session';
-import { AGENT_ID, eligibleContacts } from '@/lib/agent-contacts';
+import { AGENT_ID, fleetContacts } from '@/lib/agent-contacts';
 import { isUnknownAction, packStatus, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import type { PackStatusResult } from '@/lib/whiteroom/types';
 
 /**
- * - `ok`: the engine's reply, with each eligible contact's name for the agent table.
+ * - `ok`: the engine's reply, with each stored contact's name for the agent table (an agent with none has the owner).
  * - `hidden`: not this fleet's owner, an engine without packs, or the pack is off. The view hides.
  * - `not_found`: no such agent on this fleet (the review says "Agent not found").
  * - `error`: anything else. The view says it couldn't load, with a retry.
  */
 export type PackStatusView =
-  | { ok: true; status: PackStatusResult; contacts: Record<string, string> }
+  | { ok: true; status: PackStatusResult; contacts: Record<string, { label: string; eligible: boolean }> }
   | { ok: false; kind: 'hidden' | 'not_found' | 'error'; error: string };
 
 const PACK_ID = /^[a-z0-9_-]{1,40}$/;
@@ -40,9 +41,9 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
   const denied = await controlAccessError(fleetId, token, session);
   if (denied) return { ok: false, kind: denied.status === 503 ? 'error' : 'hidden', error: denied.error };
 
-  let contacts: Array<{ agentId: string; label: string }>;
+  let contacts: Array<{ agentId: string; label: string; eligible: boolean }>;
   try {
-    contacts = await eligibleContacts(fleetId, userId);
+    contacts = await fleetContacts(fleetId, userId);
   } catch {
     return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
   }
@@ -54,10 +55,10 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
     headers[CONTROL_USER_HEADER] = userId;
   }
   try {
-    const status = await packStatus(fleetId, packId, { agentId, contacts: contacts.map((c) => c.agentId) }, token, { headers });
+    const status = await packStatus(fleetId, packId, { agentId, ineligibleContacts: contacts.filter((c) => !c.eligible).map((c) => c.agentId) }, token, { headers });
     // A reply for another fleet is never shown.
     if (status.fleetId !== fleetId) return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
-    return { ok: true, status, contacts: Object.fromEntries(contacts.map((c) => [c.agentId, c.label])) };
+    return { ok: true, status, contacts: Object.fromEntries(contacts.map((c) => [c.agentId, { label: c.label, eligible: c.eligible }])) };
   } catch (e) {
     if (isUnknownAction(e)) return { ok: false, kind: 'hidden', error: 'This engine has no industry checks yet.' };
     if (e instanceof WhiteRoomApiError && e.status === 404 && agentId !== undefined && /agent not found/i.test(e.reason ?? '')) return { ok: false, kind: 'not_found', error: 'Agent not found.' };

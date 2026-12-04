@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // Industry checks › pack_status from the dashboard's server (build spec
 // Rev 9): the fleet's owner only, checked on the server; the eligible
 // contacts read in one query and sent as agent ids; nothing taken from the
-// browser.
+// browser. Every agent has a contact, the owner by default; only those whose
+// stored contact no longer counts are sent.
 const m = vi.hoisted(() => ({
   session: { user: { id: 'owner' } } as { user: { id: string } } | null,
   token: 'tok-f1' as string | null,
@@ -23,7 +24,7 @@ vi.mock('@/lib/control-auth', () => ({
     return null;
   },
 }));
-vi.mock('@/lib/agent-contacts', async (orig) => ({ ...(await orig<typeof import('@/lib/agent-contacts')>()), eligibleContacts: m.contacts }));
+vi.mock('@/lib/agent-contacts', async (orig) => ({ ...(await orig<typeof import('@/lib/agent-contacts')>()), fleetContacts: m.contacts }));
 vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), packStatus: m.status }));
 
 import { loadPackStatus } from '@/lib/pack-actions';
@@ -33,25 +34,25 @@ import { sampleStatus } from '@/app/dev/industry/sample';
 beforeEach(() => {
   m.session = { user: { id: 'owner' } };
   m.token = 'tok-f1';
-  m.contacts.mockReset().mockResolvedValue([{ agentId: 'claims-intake', label: 'Sample Person' }]);
+  m.contacts.mockReset().mockResolvedValue([{ agentId: 'claims-intake', label: 'Sample Person', eligible: true }, { agentId: 'renewals', label: 'Former Member', eligible: false }]);
   m.status.mockReset().mockImplementation(async (fleetId: string) => sampleStatus({ fleetId }));
   process.env.WR_DASHBOARD_SERVICE_SECRET = 'test-secret';
 });
 
 describe('loadPackStatus', () => {
-  it('sends the eligible contacts’ agent ids, the secret and the owner, and returns the engine’s reply as it came', async () => {
+  it('sends the agents whose contact no longer counts, the secret and the owner, and returns the engine’s reply as it came', async () => {
     const got = await loadPackStatus('f1', 'insurance');
-    expect(got).toMatchObject({ ok: true, contacts: { 'claims-intake': 'Sample Person' } });
+    expect(got).toMatchObject({ ok: true, contacts: { 'claims-intake': { label: 'Sample Person', eligible: true }, renewals: { label: 'Former Member', eligible: false } } });
     expect(m.contacts).toHaveBeenCalledWith('f1', 'owner');
-    expect(m.status).toHaveBeenCalledWith('f1', 'insurance', { agentId: undefined, contacts: ['claims-intake'] }, 'tok-f1',
+    expect(m.status).toHaveBeenCalledWith('f1', 'insurance', { agentId: undefined, ineligibleContacts: ['renewals'] }, 'tok-f1',
       { headers: { 'x-wr-dashboard-secret': 'test-secret', 'x-wr-dashboard-user': 'owner' } });
   });
 
-  it('does not count a departed contact: only what the eligible-contacts read returns is sent', async () => {
-    // The read leaves out a contact who left the organization (agent-contacts.db.test.ts covers the query).
+  it('sends a departed contact’s agent, and never an agent on the default (the owner) or with an eligible contact', async () => {
+    // No stored rows: every agent has the owner, so nothing is sent (agent-contacts.db.test.ts covers the query).
     m.contacts.mockResolvedValue([]);
     await loadPackStatus('f1', 'insurance');
-    expect(m.status.mock.calls[0][2]).toEqual({ agentId: undefined, contacts: [] });
+    expect(m.status.mock.calls[0][2]).toEqual({ agentId: undefined, ineligibleContacts: [] });
   });
 
   it('refuses a user who does not own this fleet', async () => {

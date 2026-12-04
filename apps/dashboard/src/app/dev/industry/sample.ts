@@ -95,8 +95,10 @@ export function sampleStatus(x: Partial<PackStatusResult> = {}): PackStatusResul
   };
 }
 
-export const SAMPLE_CONTACTS: Record<string, string> = {
-  'agent-7f3': 'Dana Okafor', 'claims-intake': 'Dana Okafor', 'policy-service': 'Priya Raman', 'quote-assist': 'Marcus Lee', renewals: 'Marcus Lee', 'underwriting-notes': 'Priya Raman',
+/** Stored contacts; an agent without one has the owner. */
+export const SAMPLE_CONTACTS: Record<string, { label: string; eligible: boolean }> = {
+  'claims-intake': { label: 'Dana Okafor', eligible: true }, 'policy-service': { label: 'Priya Raman', eligible: true },
+  'quote-assist': { label: 'Marcus Lee', eligible: true }, renewals: { label: 'Marcus Lee', eligible: true }, 'underwriting-notes': { label: 'Priya Raman', eligible: true },
 };
 
 export function sampleView(x: Partial<PackStatusResult> = {}): Extract<PackStatusView, { ok: true }> {

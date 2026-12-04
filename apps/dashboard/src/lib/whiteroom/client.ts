@@ -1404,15 +1404,15 @@ export function readPackStatus(r: unknown): PackStatusResult | null {
 /**
  * pack_status: the engine's answer for every evaluated agent, or one
  * (`agentId`). Called from the dashboard's server only (lib/pack-actions.ts),
- * which sends the fleet's eligible contacts and the service secret. An
+ * which sends the agents whose contact is no longer eligible and the service secret. An
  * unreadable reply throws.
  */
 export async function packStatus(
-  fleetId: string, packId: string, opts: { agentId?: string; contacts?: string[] }, key?: string, post?: PostOptions,
+  fleetId: string, packId: string, opts: { agentId?: string; ineligibleContacts?: string[] }, key?: string, post?: PostOptions,
 ): Promise<PackStatusResult> {
   const res = await apiCall<unknown>({
     action: 'pack_status', fleet_id: fleetId, pack_id: packId,
-    ...(opts.agentId !== undefined && { agent_id: opts.agentId }), ...(opts.contacts && { contacts: opts.contacts }),
+    ...(opts.agentId !== undefined && { agent_id: opts.agentId }), ...(opts.ineligibleContacts && { ineligible_contacts: opts.ineligibleContacts }),
   }, key, post);
   const read = readPackStatus(res);
   if (!read) throw unreadable('pack_status');

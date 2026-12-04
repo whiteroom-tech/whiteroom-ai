@@ -13,7 +13,7 @@ import Link from 'next/link';
 import { Banner, Button, FONT_MONO, Panel } from '@whiteroom/ui';
 import { PageHeader } from '@/components/citadel/PageChrome';
 import { AgentTitle } from '@/components/agent/AgentTitle';
-import { NotLiveTag, StatusBadge } from '@/components/audit/IndustryChecks';
+import { contactText, NotLiveTag, StatusBadge } from '@/components/audit/IndustryChecks';
 import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
 import { EVIDENCE_LABEL, groupByQuestion, INDUSTRY_HREF, notLiveYet, PASSED_ROW_NOTE, refText, scoreGap, scoreLine } from '@/lib/packs';
 import { ROUTES } from '@/lib/routes';
@@ -91,7 +91,7 @@ export function ReviewBody({ agentId, view }: { agentId: string; view: Extract<P
             {scoreLine(item)} passed{scoreGap(item) ? ` · ${scoreGap(item)}` : ''}{later ? ` · ${later} not checked yet` : ''}
           </div>
         )}
-        {contacts[agentId] && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Contact: {contacts[agentId]}</div>}
+        <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Contact: {contactText(contacts[agentId])}</div>
         <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Shows which controls are configured, each beside the rule it relates to. {PASSED_ROW_NOTE}</div>
       </section>
 

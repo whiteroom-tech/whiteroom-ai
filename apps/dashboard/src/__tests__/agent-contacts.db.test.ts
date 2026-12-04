@@ -122,15 +122,18 @@ suite('agent contacts against Postgres', () => {
     expect(await contacts.noticeRecipient('f1', 'a1')).toEqual({ userId: 'owner', via: 'owner' });
   });
 
-  it('sends only eligible contacts to Industry checks: a departed contact is not counted, in one query', async () => {
+  it('reads the fleet’s stored contacts for Industry checks in one query: a departed contact is marked, an agent on the default has no row', async () => {
     await contacts.writeContact('f1', 'a1', 'mate', 'owner');
     await contacts.writeContact('f1', 'a2', 'owner', 'owner');
     await contacts.writeContact('f1', 'a3', 'stranger', 'owner');
     await contacts.writeContact('f2', 'a4', 'mate', 'owner');
-    expect(await contacts.eligibleContacts('f1', 'owner')).toEqual([{ agentId: 'a1', label: 'Mate' }, { agentId: 'a2', label: 'Owner' }]);
+    await contacts.writeContact('f1', 'a5', null, 'owner'); // the default: the owner, no row
+    expect(await contacts.fleetContacts('f1', 'owner')).toEqual([
+      { agentId: 'a1', label: 'Mate', eligible: true }, { agentId: 'a2', label: 'Owner', eligible: true }, { agentId: 'a3', label: 'stranger@example.com', eligible: false },
+    ]);
     // Mate leaves the organization: a1 no longer counts, and nothing is written.
     await q(`UPDATE organization_members SET status = 'removed' WHERE user_id = 'mate'`);
-    expect((await contacts.eligibleContacts('f1', 'owner')).map((c) => c.agentId)).toEqual(['a2']);
+    expect((await contacts.fleetContacts('f1', 'owner')).filter((c) => !c.eligible).map((c) => c.agentId)).toEqual(['a1', 'a3']);
     expect(await contacts.storedContact('f1', 'a1')).toBe('mate');
   });
 

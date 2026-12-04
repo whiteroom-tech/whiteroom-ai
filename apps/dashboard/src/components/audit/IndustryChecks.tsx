@@ -36,6 +36,12 @@ export function StatusBadge({ status }: { status: PackCheckStatus }) {
   );
 }
 
+/** An agent's contact as the agent page's Contact panel names it: the owner by default, or a contact who no longer counts. */
+export function contactText(c: { label: string; eligible: boolean } | undefined): React.ReactNode {
+  if (!c) return 'You, the owner';
+  return c.eligible ? c.label : <span style={{ color: 'var(--warn-tx)' }}>{c.label}, no longer eligible</span>;
+}
+
 /** "Not live yet": shown only while WhiteRoom found no gap in recording. */
 export function NotLiveTag() {
   return <span style={{ padding: '0 8px', borderRadius: 99, border: '1px solid var(--warn)', color: 'var(--warn-tx)', fontSize: 'var(--fs-sm)', fontWeight: 600, whiteSpace: 'nowrap' }}>Not live yet</span>;
@@ -176,7 +182,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
         </span>
       ),
     },
-    { key: 'contact', header: 'Contact', width: 'minmax(140px, 1fr)', render: (a) => contacts[a.agentId] ?? <span style={{ color: 'var(--tx2)' }}>None set</span> },
+    { key: 'contact', header: 'Contact', width: 'minmax(140px, 1fr)', render: (a) => contactText(contacts[a.agentId]) },
     {
       key: 'review', header: 'Review', width: 'minmax(220px, 1.4fr)', render: (a) => (
         <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '2px 10px' }}>

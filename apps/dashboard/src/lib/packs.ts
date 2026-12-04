@@ -75,29 +75,39 @@ export function refText(sources: Record<string, PackSource>, ref: PackRef): stri
   return `${sourceShort(sources, ref.source)} ${ref.cite}`;
 }
 
-/** A cite's section only ("§3 3.5 non-public information" reads "§3 3.5"); empty when it has none. */
-function citeShort(cite: string): string {
+/** A cite's sections: "§3 3.1 and 3.4 testing" reads { lead: "§3", sections: ["3.1", "3.4"] }; words after them are left out. */
+function citeSections(cite: string): { lead: string | null; sections: string[] } {
   const out: string[] = [];
   for (const w of cite.split(/\s+/)) {
-    if (/[\d§]/.test(w) || (out.length && w === 'and')) out.push(w); else break;
+    if (w === 'and' && out.length) continue;
+    if (/[\d§]/.test(w)) out.push(w); else break;
   }
-  if (out[out.length - 1] === 'and') out.pop();
-  return out.join(' ');
+  const lead = out[0]?.startsWith('§') ? out.shift()! : null;
+  return { lead, sections: out };
 }
 
-/** A question tile's references in short form: each source once, its sections after it. */
+/**
+ * A question tile's references in short form: each source once, by name,
+ * with its sections deduplicated. "NAIC Model Bulletin: §3 3.1, 3.4 ·
+ * 23 NYCRR Part 500: 500.7(a)". A cite under the same leading section as an
+ * earlier one adds only its own sections.
+ */
 export function refsShort(sources: Record<string, PackSource>, refs: PackRef[]): string {
-  const by = new Map<string, string[]>();
+  const by = new Map<string, { lead: string | null; sections: string[] }>();
   for (const r of refs) {
-    const cites = by.get(r.source) ?? [];
-    let c = citeShort(r.cite);
-    // "§3 3.5" after "§3 3.1" reads "3.5": the shared part once.
-    const lead = cites[0]?.split(' ')[0];
-    if (lead && c.startsWith(`${lead} `) && /§/.test(lead)) c = c.slice(lead.length + 1);
-    if (c && !cites.includes(c)) cites.push(c);
-    by.set(r.source, cites);
+    const got = by.get(r.source) ?? { lead: null, sections: [] };
+    const c = citeSections(r.cite);
+    got.lead ??= c.lead;
+    // A different leading section keeps its own prefix.
+    const own = c.lead && c.lead !== got.lead ? c.sections.map((x) => `${c.lead} ${x}`) : c.sections;
+    for (const x of own) if (!got.sections.includes(x)) got.sections.push(x);
+    by.set(r.source, got);
   }
-  return [...by].map(([src, cites]) => [sourceShort(sources, src), ...cites].join(' ')).join(' · ');
+  return [...by].map(([src, g]) => {
+    const name = sourceShort(sources, src);
+    if (!g.sections.length) return name;
+    return `${name}: ${g.lead ? `${g.lead} ` : ''}${g.sections.join(', ')}`;
+  }).join(' · ');
 }
 
 export interface QuestionGroup {
