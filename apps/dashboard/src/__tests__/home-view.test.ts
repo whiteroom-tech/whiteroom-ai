@@ -79,6 +79,7 @@ describe("Home (mockup parity)", () => {
   it("closes with Open Audit and Check audit trail, and says nothing about how WhiteRoom works", () => {
     const t = text(home());
     expect(t).toContain("Calls through WhiteRoom are recorded · Open Audit → · Check audit trail →");
+    expect(home()).toContain('href="/runs?view=trail"');
     // The all-time figure is plain text: Performance opens on 7 days and would show a different number.
     expect(t).toContain("$12.31 saved all time, est.");
     expect(t).not.toContain("saved all time, est. →");

@@ -22,6 +22,7 @@ import {
 import { LiveFeedPanel } from './LiveFeedPanel';
 import { fmtCount, fmtTokens, partialMark, plural } from '@/lib/format';
 import { RULE_ACTIVITY } from '@/lib/vocab';
+import { auditViewUrl } from '@/lib/audit-view';
 import { SectionHeader } from '@/components/citadel/PageChrome';
 import { AgentActions, type PageToast, type PageToasts } from '@/components/home/AgentActions';
 import { HomeFacts } from '@/components/home/HomeFacts';
@@ -478,7 +479,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
         {liveFeed}
 
         <p className="wr-home-close">
-          Calls through WhiteRoom are recorded · <Link prefetch={false} href={ROUTES.runs} className="wr-link">Open Audit &rarr;</Link> · <Link prefetch={false} href={`${ROUTES.runs}?view=trail`} className="wr-link">Check audit trail &rarr;</Link>
+          Calls through WhiteRoom are recorded · <Link prefetch={false} href={ROUTES.runs} className="wr-link">Open Audit &rarr;</Link> · <Link prefetch={false} href={auditViewUrl(ROUTES.runs, '', 'trail')} className="wr-link">Check audit trail &rarr;</Link>
         </p>
       </div>
     </div>

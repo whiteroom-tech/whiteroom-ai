@@ -141,6 +141,18 @@ describe('Audit trail view', () => {
     m.root.unmount();
   });
 
+  it('drops the last report when a re-check starts, so a failed one can’t hand out the old result', async () => {
+    const m = await mount(h(AuditTrailView));
+    api.verify.mockResolvedValueOnce({ valid: true, complete: true, eventsVerified: 2045, message: '' });
+    await m.click('Run check now');
+    expect(m.button('Download check report')!.disabled).toBe(false);
+    api.verify.mockRejectedValueOnce(new Error('503'));
+    await m.click('Run check now');
+    expect(m.el.textContent).toContain('The check didn’t run. Try again.');
+    expect(m.button('Download check report')!.disabled).toBe(true);
+    m.root.unmount();
+  });
+
   it('signs out on a rejected session during the signed export', async () => {
     const m = await mount(h(AuditTrailView));
     api.build.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 401', 401));

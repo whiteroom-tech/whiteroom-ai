@@ -115,6 +115,8 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
     const current = () => fleetRef.current === id;
     setBusy('check');
     setNote(null);
+    // A new check replaces the last one's report, so a failed re-check can't hand out the old result.
+    setReport(null);
     setReportSaved(false);
     try {
       const r = await verifyAudit(id);
