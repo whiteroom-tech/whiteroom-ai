@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 // Audit (the nav's `runs` page, still at /runs): no view, or any older /runs
 // query, opens Runs; ?view=trail opens the Audit trail. The trail is Settings'
-// audit card with a separate check-report download; Settings' own card is
-// unchanged.
+// audit card with a separate check-report download. Settings keeps its
+// layout, its anchor and how it treats a rejected session or an older engine;
+// the check's wording fixes apply to both.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement as h, isValidElement, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -129,6 +130,26 @@ describe('Audit trail view', () => {
     m.root.unmount();
   });
 
+  it('keeps the check’s note when its report is downloaded, and confirms the download on its own line', async () => {
+    const m = await mount(h(AuditTrailView));
+    api.verify.mockResolvedValueOnce({ valid: false, eventsVerified: 12, message: 'Event 13 does not match its recorded hash.' });
+    await m.click('Run check now');
+    await m.click('Download check report');
+    expect(api.save).toHaveBeenCalledTimes(1);
+    const lines = [...m.el.querySelectorAll('[role="status"]')].map((e) => e.textContent);
+    expect(lines).toEqual(['A problem was found: Event 13 does not match its recorded hash.', 'Downloaded the audit check report.']);
+    m.root.unmount();
+  });
+
+  it('signs out on a rejected session during the signed export', async () => {
+    const m = await mount(h(AuditTrailView));
+    api.build.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 401', 401));
+    await m.click('Download signed export');
+    expect(auth.resetSession).toHaveBeenCalled();
+    expect(m.el.textContent).not.toContain('The export didn’t download.');
+    m.root.unmount();
+  });
+
   it('signs out on a rejected session instead of saying the check failed', async () => {
     const m = await mount(h(AuditTrailView));
     api.verify.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 401', 401));
@@ -214,7 +235,7 @@ describe('Audit trail view', () => {
   });
 });
 
-describe('Settings’ audit card is unchanged', () => {
+describe('Settings’ audit card', () => {
   it('has no check-report download and treats a rejected session as a failed try', async () => {
     const m = await mount(h(AuditIntegritySection));
     expect(m.button('Download check report')).toBeUndefined();
@@ -223,6 +244,25 @@ describe('Settings’ audit card is unchanged', () => {
     api.verify.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 401', 401));
     await m.click('Run check now');
     expect(m.el.textContent).toContain('The check didn’t run. Try again.');
+    expect(auth.resetSession).not.toHaveBeenCalled();
+    m.root.unmount();
+  });
+
+  it('never reads green when the engine says the check is not complete', async () => {
+    const m = await mount(h(AuditIntegritySection));
+    api.verify.mockResolvedValueOnce({ valid: true, complete: false, eventsVerified: 939, message: '' });
+    await m.click('Run check now');
+    const note = m.el.querySelector('[role="status"]') as HTMLElement;
+    expect(note.textContent).toBe('939 events checked so far. Run the check again to continue.');
+    expect(note.style.color).toBe('var(--tx2)');
+    m.root.unmount();
+  });
+
+  it('keeps its own message for a rejected signed export: no sign-out', async () => {
+    const m = await mount(h(AuditIntegritySection));
+    api.build.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 401', 401));
+    await m.click('Download signed export');
+    expect(m.el.textContent).toContain('The export didn’t download. Try again.');
     expect(auth.resetSession).not.toHaveBeenCalled();
     m.root.unmount();
   });

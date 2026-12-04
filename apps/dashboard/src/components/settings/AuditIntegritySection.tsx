@@ -17,8 +17,10 @@ import { AUDIT_KEPT } from '@/lib/plans';
  * audit trail has been checked, any recorded gaps, a check on demand and the
  * signed export of the whole history. Always shown, so a link to
  * #audit-integrity lands on it: without a fleet session it says to sign in.
- * Audit › Audit trail renders it too, with `checkReport` and `onAuthError`;
- * Settings passes neither, so its card is as it was.
+ * Audit › Audit trail renders it too, with `checkReport`, `onAuthError` and
+ * `unsupportedLine`. Settings passes none of them, so it has no report
+ * download, a rejected session reads as a failed try, and an engine without
+ * the check hides the card. The check itself is shared by both.
  */
 export function AuditIntegritySection({ preview, checkReport = false, onAuthError, unsupportedLine }: {
   preview?: AuditIntegrity;
@@ -41,6 +43,8 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   // The last check, for its report. Kept only for the fleet it ran on.
   const [report, setReport] = useState<{ fleetId: string; at: number; result: VerifyAuditResult; info: AuditIntegrity | null } | null>(null);
+  // The report was saved: its own line, so the check's note (a problem found, say) stays.
+  const [reportSaved, setReportSaved] = useState(false);
   // The fleet shown now: an export still running for another one stops and saves nothing.
   const fleetRef = useRef(fleetId);
   // Which download is current: an older one finishing late can't touch a newer one's state.
@@ -56,6 +60,7 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
       setProgress(null);
       setNote(null);
       setReport(null);
+      setReportSaved(false);
     };
   }, [fleetId]);
 
@@ -110,6 +115,7 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
     const current = () => fleetRef.current === id;
     setBusy('check');
     setNote(null);
+    setReportSaved(false);
     try {
       const r = await verifyAudit(id);
       const at = Date.now();
@@ -167,7 +173,7 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
   function downloadReport() {
     if (!report || report.fleetId !== fleetRef.current) return;
     saveAuditCheckReport(report);
-    setNote({ tone: 'ok', text: 'Downloaded the audit check report.' });
+    setReportSaved(true);
   }
 
   /** Stops the download in progress: it saves nothing. */
@@ -219,6 +225,7 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
           {note.check && <> <button type="button" className="wr-link" disabled={busy !== null} onClick={() => void check()} style={{ background: 'none', border: 0, padding: 0, font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>Run check now.</button></>}
         </p>
       )}
+      {reportSaved && <p role="status" style={{ margin: '6px 0 0', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Downloaded the audit check report.</p>}
     </SettingsCard>
   );
 }
