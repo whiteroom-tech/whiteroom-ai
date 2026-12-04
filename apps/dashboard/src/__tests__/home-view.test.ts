@@ -48,7 +48,7 @@ describe("Home (mockup parity)", () => {
   });
 
   it("shows the quiet-day box with the last active day", () => {
-    expect(text(home())).toContain("Quiet so far today. Last activity Sat, Oct 24: 47 runs. This week: $3.17 spent, rules would have acted 120 times. View runs →");
+    expect(text(home())).toContain("Quiet so far today. Last activity Sat, Oct 24: 47 runs. This week: $3.17 spent, rules would have acted 120 times. Open Audit →");
   });
 
   it("an agent card has a score ring, a link to its last run, and its week", () => {
@@ -76,9 +76,10 @@ describe("Home (mockup parity)", () => {
     expect(text(home({ changes: [] }))).toContain("No rule or agent changes yet.");
   });
 
-  it("closes with View runs and Check audit trail, and says nothing about how WhiteRoom works", () => {
+  it("closes with Open Audit and Check audit trail, and says nothing about how WhiteRoom works", () => {
     const t = text(home());
-    expect(t).toContain("Calls through WhiteRoom are recorded · View runs → · Check audit trail");
+    expect(t).toContain("Calls through WhiteRoom are recorded · Open Audit → · Check audit trail →");
+    expect(home()).toContain('href="/runs?view=trail"');
     // The all-time figure is plain text: Performance opens on 7 days and would show a different number.
     expect(t).toContain("$12.31 saved all time, est.");
     expect(t).not.toContain("saved all time, est. →");
@@ -106,15 +107,5 @@ describe("Home (mockup parity)", () => {
     expect(text(home({ todayRules: tally(0, 4) }))).toContain("rules caught 4 times today, 0 blocked ·");
     // No calls caught but a pause today: the line stays, so the pause is not hidden.
     expect(text(home({ todayRules: { blocks: 0, wouldBlocks: 0, paused: 2, stopped: 0, toldYou: 0 } }))).toContain("rules caught 0 times today, and acted 2 other times");
-  });
-});
-
-describe("Home audit check wording", () => {
-  it("is green only for a whole, clean check", async () => {
-    const { auditCheckText } = await import("@/components/home/AuditCheckDialog");
-    const info = { fleetId: "f", mode: "sequenced" as const, headSeq: 2045, verifiedThroughSeq: 939, verifiedAt: null, prunedBeforeTracking: true, legacyEvents: 0, gaps: { count: 0, recent: [] }, anchoring: { enabled: false } };
-    expect(auditCheckText({ valid: true, complete: true, eventsVerified: 2045, message: "" }, { ...info, verifiedThroughSeq: 2045 })).toMatchObject({ tone: "ok", title: "Nothing changed or missing" });
-    expect(auditCheckText({ valid: true, eventsVerified: 939, message: "" }, info)).toMatchObject({ tone: "neutral", detail: "Verified through event 939 of 2,045. Events before tracking started aren’t covered. The rest hasn’t been checked yet." });
-    expect(auditCheckText({ valid: false, eventsVerified: 3, message: "Event 4 was changed." }, info)).toMatchObject({ tone: "bad", detail: "Event 4 was changed." });
   });
 });

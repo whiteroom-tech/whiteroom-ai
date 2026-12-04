@@ -207,7 +207,7 @@ describe('Performance, mounted', () => {
   it('links Rules to Runs for the range the page gives it', async () => {
     api.list.mockResolvedValue(page([]));
     const m = await mount({ runsHref: '/runs?show=rules&range=30d' });
-    const link = [...m.el.querySelectorAll('a')].find((a) => a.textContent === 'See in Runs →')!;
+    const link = [...m.el.querySelectorAll('a')].find((a) => a.textContent === 'See in Audit →')!;
     expect(link.getAttribute('href')).toBe('/runs?show=rules&range=30d');
     m.root.unmount();
   });

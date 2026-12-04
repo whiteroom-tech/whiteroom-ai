@@ -40,7 +40,9 @@ const render = async (node: React.ReactElement) => { await act(async () => { roo
 
 describe('phone tab bar', () => {
   it('has the four everyday pages and More for the rest', () => {
-    expect(TABS.map((t) => t.label)).toEqual(['Home', 'Controls', 'Performance', 'Runs']);
+    expect(TABS.map((t) => t.label)).toEqual(['Home', 'Controls', 'Performance', 'Audit']);
+    // Runs was renamed Audit in the label only: the key and the route stay.
+    expect(TABS.find((t) => t.key === 'runs')?.href).toBe('/runs');
     expect(MORE.map((t) => t.label)).toEqual(['Sandbox', 'Fleet key', 'Settings']);
     // Same order as the sidebar, so a page sits in the same place on every screen size.
     expect([...TABS, ...MORE].map((t) => t.key)).toEqual(NAV.flatMap((g) => g.items).map((i) => i.key));
@@ -49,7 +51,7 @@ describe('phone tab bar', () => {
   it('marks the page you are on, and More for a page in the menu', async () => {
     nav.path = '/runs/r1';
     await render(h(PhoneTabBar, { menuOpen: false, onMore: () => {} }));
-    expect(el.querySelector('[aria-current="page"]')?.textContent).toBe('Runs');
+    expect(el.querySelector('[aria-current="page"]')?.textContent).toBe('Audit');
     nav.path = '/settings';
     await render(h(PhoneTabBar, { menuOpen: false, onMore: () => {} }));
     expect(el.querySelector('[aria-current="page"]')).toBeNull();
@@ -85,7 +87,7 @@ describe('phone menu (AppShell)', () => {
     }));
     expect(groups).toEqual([
       { heading: null, links: ['Home', 'Controls'] },
-      { heading: 'Monitor', links: ['Performance', 'Runs'] },
+      { heading: 'Monitor', links: ['Performance', 'Audit'] },
       { heading: 'Setup', links: ['Sandbox', 'Fleet key', 'Settings'] },
     ]);
   });

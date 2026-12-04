@@ -37,7 +37,7 @@ export const NAV: { group: string | null; items: NavItem[] }[] = [
     group: 'Monitor',
     items: [
       { key: 'performance', href: ROUTES.performance, label: 'Performance', tip: 'Cost, savings, errors and unusual behaviour over time' },
-      { key: 'runs', href: ROUTES.runs, label: 'Runs', tip: 'Every stretch of work by every agent, and what happened in it' },
+      { key: 'runs', href: ROUTES.runs, label: 'Audit', tip: 'Every run by every agent, and the check and download of your audit trail' },
     ],
   },
   {
