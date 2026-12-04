@@ -1,0 +1,237 @@
+// @vitest-environment happy-dom
+// Audit › Industry checks (build spec Rev 9, Phase 1), rendered: the view
+// hides with packs off, says "couldn't load" on a failure, drops a reply
+// that lands after a fleet switch, shows no sign-off figures; the tool tag
+// editor reloads on a stale save; "Draft a Block tools rule" creates nothing
+// until confirmed, in Watch, never twice; a 128-character tool name survives
+// tagging, the draft and the saved rule; the review keeps its words.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement as h } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const api = vi.hoisted(() => ({
+  packSet: vi.fn(), toolTagsGet: vi.fn(), toolTagsSet: vi.fn(), toolsSeen: vi.fn(), governanceList: vi.fn(), governanceCreateRule: vi.fn(),
+}));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/runs', useSearchParams: () => new URLSearchParams('') }));
+vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authenticated', fleetId: 'f1' }) }));
+vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
+vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), ...api }));
+
+const { AuditViewSwitch } = await import('@/components/audit/AuditTrailView');
+const { IndustryChecksBody, IndustryStatus } = await import('@/components/audit/IndustryChecks');
+const { ToolTags, BlockToolsDraft, addBlockToolsRule } = await import('@/components/audit/ToolTags');
+const { ReviewBody } = await import('@/components/agent/AgentReview');
+const { SAMPLE_PACKS, sampleReview, sampleStatus, sampleView } = await import('@/app/dev/industry/sample');
+type View = import('@/lib/pack-actions').PackStatusView;
+
+let root: Root | null = null;
+let el: HTMLElement;
+async function mount(node: React.ReactElement) {
+  el = document.createElement('div');
+  document.body.appendChild(el);
+  root = createRoot(el);
+  await act(async () => { root!.render(node); });
+}
+const rerender = (node: React.ReactElement) => act(async () => { root!.render(node); });
+const flush = () => act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); });
+const text = () => el.textContent ?? '';
+const button = (label: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === label) as HTMLButtonElement | undefined;
+const click = (b: Element | undefined) => act(async () => { (b as HTMLElement).click(); });
+const choose = async (select: HTMLSelectElement, value: string) => act(async () => {
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, value);
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+});
+const type = async (input: HTMLInputElement, value: string) => act(async () => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+});
+const tagList = (tools: string[], version: number) => ({ fleetId: 'f1', tags: [{ tag: 'needs_person', tools, version, updatedBy: 'user:u1', updatedAt: '2026-12-01T00:00:00Z' }] });
+const LONG = `close_${'x'.repeat(122)}`;
+
+beforeEach(() => {
+  for (const f of Object.values(api)) f.mockReset();
+  api.toolsSeen.mockResolvedValue([]);
+  api.toolTagsGet.mockResolvedValue(tagList(['deny_claim'], 2));
+  api.governanceList.mockResolvedValue({ fleetId: 'f1', rules: [], history: [] });
+});
+afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); });
+
+describe('the view and its switch', () => {
+  it('is hidden when packs are off or the engine has none: no switch option, and the view says so', async () => {
+    await mount(h(AuditViewSwitch, { view: 'runs', packs: { kind: 'hidden' } }));
+    expect(text()).toContain('Audit trail');
+    expect(text()).not.toContain('Industry checks');
+    await rerender(h(IndustryChecksBody, { fleetId: 'f1', load: { kind: 'hidden' }, onRetry: vi.fn(), onPacks: vi.fn() }));
+    expect(text()).toContain('Industry checks aren’t available for this fleet.');
+  });
+
+  it('is offered when a pack is available, and when the read failed (an outage never looks like "no checks")', async () => {
+    await mount(h(AuditViewSwitch, { view: 'runs', packs: { kind: 'ok', data: SAMPLE_PACKS } }));
+    expect(text()).toContain('Industry checks');
+    await rerender(h(AuditViewSwitch, { view: 'runs', packs: { kind: 'error' } }));
+    expect(text()).toContain('Industry checks');
+    const onRetry = vi.fn();
+    await rerender(h(IndustryChecksBody, { fleetId: 'f1', load: { kind: 'error' }, onRetry, onPacks: vi.fn() }));
+    expect(text()).toContain('Couldn’t load the industry checks.');
+    await click(button('Try again'));
+    expect(onRetry).toHaveBeenCalled();
+  });
+
+  it('turning a pack on creates and enforces no rule', async () => {
+    const off = { ...SAMPLE_PACKS, on: [] };
+    const onPacks = vi.fn();
+    api.packSet.mockResolvedValue(SAMPLE_PACKS.on);
+    const read = vi.fn();
+    await mount(h(IndustryChecksBody, { fleetId: 'f1', load: { kind: 'ok', data: off }, onRetry: vi.fn(), onPacks, read }));
+    expect(text()).toContain('Turning it on adds and enforces no rule.');
+    expect(read).not.toHaveBeenCalled();
+    await click(el.querySelector('[role="switch"]')!);
+    await flush();
+    expect(api.packSet).toHaveBeenCalledWith('f1', 'insurance', true);
+    expect(onPacks).toHaveBeenCalledWith({ ...off, on: SAMPLE_PACKS.on });
+    expect(api.governanceCreateRule).not.toHaveBeenCalled();
+  });
+
+  it('drops a reply that lands after the fleet changed: the last fleet’s rows never show', async () => {
+    const pending: Record<string, (v: View) => void> = {};
+    const read = vi.fn((fleetId: string) => new Promise<View>((r) => { pending[fleetId] = r; }));
+    const body = (fleetId: string) => h(IndustryChecksBody, { fleetId, load: { kind: 'ok', data: SAMPLE_PACKS }, onRetry: vi.fn(), onPacks: vi.fn(), read });
+    await mount(body('f1'));
+    await rerender(body('f2'));
+    const old = sampleView({ agents: { total: 1, sort: 'attention_then_id', items: [{ ...sampleStatus().agents.items[1], agentId: 'old-fleet-agent', name: 'Old fleet agent' }] } });
+    await act(async () => { pending.f1(old); });
+    await flush();
+    expect(text()).not.toContain('old-fleet-agent');
+    await act(async () => { pending.f2(sampleView()); });
+    await flush();
+    expect(text()).toContain('claims-intake');
+    expect(text()).not.toContain('old-fleet-agent');
+  });
+
+  it('shows the engine’s counts, "N of 8 settings", no sign-off figures, and the passed-row line', async () => {
+    await mount(h(IndustryStatus, { view: sampleView() }));
+    expect(text()).toContain('6 agents evaluated · 1 not live yet');
+    expect(text()).toContain('7 of 8 settings');
+    expect(text()).toContain('5 of 8 settings');
+    expect(text()).not.toMatch(/of 14|signed off|Sign-off|changed since/i);
+    expect(text()).toContain('A passed row does not mean a rule is met.');
+    // The engine's order, as it came: the agent with a row that didn't pass first.
+    const ids = [...el.querySelectorAll('a[href*="view=review"]')].map((a) => a.getAttribute('href'));
+    expect(ids[0]).toBe('/agents/agent-7f3?view=review&pack=insurance');
+    // "Not live yet" only while stateCertain.
+    expect(text().match(/Not live yet/g)).toHaveLength(1);
+  });
+
+  it('leaves off "Not live yet" when recording has a gap', async () => {
+    const items = sampleStatus().agents.items.map((a) => ({ ...a, stateCertain: false }));
+    await mount(h(IndustryStatus, { view: sampleView({ agents: { total: items.length, sort: 'attention_then_id', items } }) }));
+    expect(text()).not.toContain('Not live yet');
+  });
+
+  it('pages the table in the browser over the one reply', async () => {
+    const base = sampleStatus().agents.items[1];
+    const items = Array.from({ length: 30 }, (_, i) => ({ ...base, agentId: `agent-${String(i).padStart(2, '0')}` }));
+    await mount(h(IndustryStatus, { view: sampleView({ agents: { total: 30, sort: 'attention_then_id', items } }) }));
+    expect(text()).toContain('agent-24');
+    expect(text()).not.toContain('agent-25');
+    expect(text()).toContain('1–25 of 30');
+    await click(button('Next'));
+    expect(text()).toContain('agent-29');
+    expect(text()).not.toContain('agent-00');
+  });
+});
+
+describe('Tools that need a person', () => {
+  it('on a stale save, reads the list again and says someone else changed it', async () => {
+    api.toolTagsSet.mockResolvedValue({ kind: 'stale', tools: ['deny_claim', 'rescind_coverage'], version: 5, error: 'stale' });
+    await mount(h(ToolTags, { fleetId: 'f1', agents: [] }));
+    await flush();
+    await click(button('Edit tools'));
+    api.toolTagsGet.mockResolvedValue(tagList(['deny_claim', 'rescind_coverage'], 5));
+    await click(button('Save'));
+    await flush();
+    expect(api.toolTagsSet).toHaveBeenCalledWith('f1', 'needs_person', ['deny_claim'], 2);
+    expect(api.toolTagsGet).toHaveBeenCalledTimes(2);
+    expect(text()).toContain('Someone else changed this list');
+    expect(text()).toContain('rescind_coverage');
+  });
+
+  it('a 128-character name survives tagging, the draft and the saved rule', async () => {
+    api.toolTagsGet.mockResolvedValue(tagList([], 0));
+    api.toolTagsSet.mockResolvedValue({ kind: 'saved', tag: 'needs_person', tools: [LONG], version: 1 });
+    api.governanceCreateRule.mockImplementation(async (_f: string, input: { params: unknown }) => ({ rule: { id: 'r1', ruleType: 'tool_list', mode: 'watch', appliesTo: 'all', params: input.params } }));
+    await mount(h(ToolTags, { fleetId: 'f1', agents: ['claims-intake'] }));
+    await flush();
+    await click(button('Edit tools'));
+    await choose(el.querySelector('select[aria-label="Add a tool that needs a person"]') as HTMLSelectElement, '__other__');
+    await type(el.querySelector('input[aria-label="Other (type tool name)…"]') as HTMLInputElement, LONG + 'zzz');
+    await click(button('Add'));
+    api.toolTagsGet.mockResolvedValue(tagList([LONG], 1));
+    await click(button('Save'));
+    await flush();
+    expect(LONG).toHaveLength(128);
+    expect(api.toolTagsSet).toHaveBeenCalledWith('f1', 'needs_person', [LONG], 0);
+    await click(button('Draft a Block tools rule'));
+    expect(el.querySelector('section[aria-label="Draft a Block tools rule"]')!.textContent).toContain(LONG);
+    await click(button('Add in Watch'));
+    await flush();
+    expect(api.governanceCreateRule).toHaveBeenCalledWith('f1', { ruleType: 'tool_list', mode: 'watch', params: { blockedTools: [LONG] }, appliesTo: 'all' });
+  });
+});
+
+describe('Draft a Block tools rule', () => {
+  it('shows the exact tools and agents, creates nothing until confirmed, and starts in Watch', async () => {
+    const create = vi.fn(async () => ({ rule: { id: 'r1' } as never }));
+    const list = vi.fn(async () => []);
+    await mount(h(BlockToolsDraft, { fleetId: 'f1', tools: ['deny_claim', 'cancel_policy'], agents: ['claims-intake', 'renewals'], onClose: vi.fn(), deps: { list, create } }));
+    expect(text()).toContain('deny_claim');
+    expect(text()).toContain('cancel_policy');
+    expect(text()).toContain('claims-intake, renewals');
+    expect(text()).toContain('Nothing is added until you confirm.');
+    const enforce = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Enforce') as HTMLButtonElement;
+    expect(enforce.disabled).toBe(true);
+    expect(create).not.toHaveBeenCalled();
+    expect(list).not.toHaveBeenCalled();
+    await click(button('Add in Watch'));
+    await flush();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith({ ruleType: 'tool_list', mode: 'watch', params: { blockedTools: ['deny_claim', 'cancel_policy'] }, appliesTo: 'all' });
+    expect(text()).toContain('added in Watch');
+  });
+
+  it('a retry after a lost answer finds the rule the first try made, and makes no second one', async () => {
+    const made: Array<{ id: string; ruleType: string; appliesTo: 'all'; params: { blockedTools: string[] } }> = [];
+    const list = vi.fn(async () => made as never[]);
+    const create = vi.fn(async (input: { params: { blockedTools: string[] } }) => {
+      made.push({ id: 'r1', ruleType: 'tool_list', appliesTo: 'all', params: input.params });
+      throw new Error('timeout'); // the engine made it, the answer was lost
+    });
+    expect(await addBlockToolsRule({ list, create }, ['cancel_policy', 'deny_claim'])).toEqual({ ok: false });
+    expect(await addBlockToolsRule({ list, create }, ['cancel_policy', 'deny_claim'])).toEqual({ ok: true, ruleId: 'r1', existing: true });
+    expect(create).toHaveBeenCalledTimes(1);
+    // The rules can't be read: nothing is made, since a duplicate can't be ruled out.
+    const create2 = vi.fn();
+    expect(await addBlockToolsRule({ list: async () => { throw new Error('down'); }, create: create2 }, ['x'])).toEqual({ ok: false });
+    expect(create2).not.toHaveBeenCalled();
+  });
+});
+
+describe('the review', () => {
+  it('shows the eight settings with answers, the rest "Not checked yet", each beside the rule it relates to', async () => {
+    await mount(h(ReviewBody, { agentId: 'renewals', view: sampleReview('renewals') }));
+    const t = text();
+    expect(t).toContain('6 of 8 settings passed · 1 didn’t pass · 1 not set up · 6 not checked yet');
+    expect(t.match(/Not checked yet/g)!.length).toBe(6);
+    expect(t).toContain('Setting');
+    expect(t).toContain('Practice test');
+    expect(t).toContain('Your statement');
+    expect(t).toContain('Relates to 23 NYCRR Part 500 500.7(a) access privileges');
+    expect(t).toContain('Tools that need a person');
+    expect(t).toContain('What this review does not show');
+    expect(t).not.toMatch(/\bmeets\b|compliant|certif|Sign off/i);
+    // The record row (no question) isn't one of the rows.
+    expect(t).not.toContain('Go-live was signed off');
+  });
+});

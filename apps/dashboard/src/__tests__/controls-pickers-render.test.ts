@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The Controls editor's pickers (spec Rev 1, D1): GroupPicker's chips, menu
-// and "Other…" (trimmed, capped at 64 characters, no duplicates), and
+// and "Other…" (trimmed, capped at 128 characters, the engine's tool name limit, no duplicates), and
 // ScopeField's All agents / Specific agents.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement as h } from 'react';
@@ -49,7 +49,7 @@ describe('GroupPicker', () => {
     root.unmount();
   });
 
-  it('"Other…" adds a trimmed value, capped at 64 characters, and never a duplicate or a blank', async () => {
+  it('"Other…" adds a trimmed value, capped at 128 characters, and never a duplicate or a blank', async () => {
     const onChange = vi.fn();
     const { el, root } = await mount(picker(['m-a'], onChange));
     const other = async (text: string) => {
@@ -59,8 +59,8 @@ describe('GroupPicker', () => {
     };
     await other('  my-deployment  ');
     expect(onChange).toHaveBeenLastCalledWith(['m-a', 'my-deployment']);
-    await other('x'.repeat(100));
-    expect(onChange).toHaveBeenLastCalledWith(['m-a', 'x'.repeat(64)]);
+    await other('x'.repeat(200));
+    expect(onChange).toHaveBeenLastCalledWith(['m-a', 'x'.repeat(128)]);
     onChange.mockClear();
     await other('m-a');
     await other('   ');
@@ -160,7 +160,7 @@ describe('ToolPicker: the fleet’s own tools (tools_seen)', () => {
     return html;
   };
 
-  it('takes a longer name where its list does, under its own label; everywhere else the limit is unchanged', async () => {
+  it('takes a 128-character name under its own label, and caps any picker at 128 (the engine’s limit)', async () => {
     const add = async (el: HTMLElement, label: string, text: string) => {
       await choose(el.querySelector('select[aria-label="Add a tool"]')!, '__other__');
       await type(el.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement, text);
@@ -176,7 +176,7 @@ describe('ToolPicker: the fleet’s own tools (tools_seen)', () => {
     const plain = vi.fn();
     const b = await mount(h(ToolPicker, { values: [], onChange: plain, fleetTools: [], onShow: () => {} }));
     await add(b.el, 'Other (type tool name)…', 'z'.repeat(200));
-    expect(plain).toHaveBeenLastCalledWith(['z'.repeat(64)]);
+    expect(plain).toHaveBeenLastCalledWith(['z'.repeat(128)]);
     b.root.unmount();
   });
 

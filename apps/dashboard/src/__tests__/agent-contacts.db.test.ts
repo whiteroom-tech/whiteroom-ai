@@ -122,6 +122,18 @@ suite('agent contacts against Postgres', () => {
     expect(await contacts.noticeRecipient('f1', 'a1')).toEqual({ userId: 'owner', via: 'owner' });
   });
 
+  it('sends only eligible contacts to Industry checks: a departed contact is not counted, in one query', async () => {
+    await contacts.writeContact('f1', 'a1', 'mate', 'owner');
+    await contacts.writeContact('f1', 'a2', 'owner', 'owner');
+    await contacts.writeContact('f1', 'a3', 'stranger', 'owner');
+    await contacts.writeContact('f2', 'a4', 'mate', 'owner');
+    expect(await contacts.eligibleContacts('f1', 'owner')).toEqual([{ agentId: 'a1', label: 'Mate' }, { agentId: 'a2', label: 'Owner' }]);
+    // Mate leaves the organization: a1 no longer counts, and nothing is written.
+    await q(`UPDATE organization_members SET status = 'removed' WHERE user_id = 'mate'`);
+    expect((await contacts.eligibleContacts('f1', 'owner')).map((c) => c.agentId)).toEqual(['a2']);
+    expect(await contacts.storedContact('f1', 'a1')).toBe('mate');
+  });
+
   it('forgets a removed agent’s contact, and only that agent’s', async () => {
     await contacts.writeContact('f1', 'a1', 'mate', 'owner');
     await contacts.writeContact('f1', 'a2', 'mate', 'owner');

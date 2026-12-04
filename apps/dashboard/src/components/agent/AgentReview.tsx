@@ -1,0 +1,156 @@
+'use client';
+
+// One agent's review (build spec Rev 9, Phase 1): a view of the agent page,
+// opened from the agent's name in Audit › Industry checks. The eight setting
+// rows are answered; the practice-test rows and the owner's statement read
+// "Not checked yet". Each row relates to a rule; none is worded as meeting
+// one, and a setting is never worded as tested behaviour. Only registered
+// production agents have one: the engine answers 404 for any other id, and
+// the page says "Agent not found". The fleet's owner only.
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { Banner, Button, FONT_MONO, Panel } from '@whiteroom/ui';
+import { PageHeader } from '@/components/citadel/PageChrome';
+import { AgentTitle } from '@/components/agent/AgentTitle';
+import { NotLiveTag, StatusBadge } from '@/components/audit/IndustryChecks';
+import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
+import { EVIDENCE_LABEL, groupByQuestion, INDUSTRY_HREF, notLiveYet, PASSED_ROW_NOTE, refText, scoreGap, scoreLine } from '@/lib/packs';
+import { ROUTES } from '@/lib/routes';
+
+/** Reads one agent's review. A reply for another fleet, agent or pack (it landed after a switch) is dropped. */
+export function useAgentReview(fleetId: string, agentId: string, packId: string, read: typeof loadPackStatus = loadPackStatus) {
+  const key = `${fleetId}/${agentId}/${packId}`;
+  const [state, setState] = useState<{ key: string; view: PackStatusView } | null>(null);
+  const current = useRef(key);
+  current.current = key;
+  const load = useCallback(async () => {
+    const asked = key;
+    const view = await read(fleetId, packId, agentId).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the review. Try again.' }));
+    if (current.current === asked) setState({ key: asked, view });
+  }, [fleetId, agentId, packId, key, read]);
+  useEffect(() => { setState(null); void load(); }, [load]);
+  return { view: state?.key === key ? state.view : null, reload: load };
+}
+
+export function AgentReview({ fleetId, agentId, packId, read, preview }: {
+  fleetId: string; agentId: string; packId: string; read?: typeof loadPackStatus;
+  /** Sample data for /dev: nothing is fetched. */
+  preview?: PackStatusView;
+}) {
+  const live = useAgentReview(fleetId, agentId, packId, preview ? async () => preview : read ?? loadPackStatus);
+  const view = preview ?? live.view;
+  const crumb = <div className="wr-agent-crumb"><Link href={INDUSTRY_HREF} className="wr-crumb">&larr; Industry checks</Link></div>;
+  const name = view?.ok ? view.status.agents.items.find((a) => a.agentId === agentId)?.name ?? null : null;
+  const header = <PageHeader title={<AgentTitle agentId={agentId} name={name} />} fleetId={fleetId} />;
+
+  if (!view) return <>{crumb}{header}<div className="wr-agent-page"><p className="wr-agent-cap" style={{ margin: 0 }}>Loading the review…</p></div></>;
+  if (!view.ok) {
+    return (
+      <>
+        {crumb}{header}
+        <div className="wr-agent-page">
+          {view.kind === 'not_found' ? (
+            <Panel title="Agent not found">
+              <p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>
+                There’s no agent called <span style={{ fontFamily: FONT_MONO, color: 'var(--tx)' }}>{agentId}</span> in this fleet. <Link href={ROUTES.home} className="wr-link">Back to Home &rarr;</Link>
+              </p>
+            </Panel>
+          ) : view.kind === 'error' ? (
+            <Banner variant="error" actions={<Button size={28} onClick={() => void live.reload()}>Try again</Button>}>Couldn’t load the review.</Banner>
+          ) : (
+            <Panel title="Review"><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{view.error}</p></Panel>
+          )}
+        </div>
+      </>
+    );
+  }
+  return <>{crumb}{header}<div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}><ReviewBody agentId={agentId} view={view} /></div></>;
+}
+
+/** The review for a loaded reply. Pure, so /dev and the tests render it with sample data. */
+export function ReviewBody({ agentId, view }: { agentId: string; view: Extract<PackStatusView, { ok: true }> }) {
+  const { status, contacts } = view;
+  const item = status.agents.items.find((a) => a.agentId === agentId);
+  const sources = status.pack.sources;
+  const later = item?.rows.later ?? 0;
+  const groups = groupByQuestion(status);
+  const tagged = status.tagged.map((t) => t.tool);
+
+  return (
+    <div className="wr-agent-page">
+      <section aria-label="This review" className="wr-panel" style={{ padding: '16px 20px', display: 'grid', gap: 4 }}>
+        <div style={{ fontSize: 'var(--fs-sm)' }}><Link href={INDUSTRY_HREF} className="wr-link" style={{ fontWeight: 600 }}>Industry checks</Link> <span aria-hidden="true" style={{ color: 'var(--tx2)' }}>/</span> <span style={{ color: 'var(--tx2)' }}>Review</span></div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 10px' }}>
+          <h2 style={{ margin: 0, fontSize: 'var(--fs-card)', fontWeight: 600 }}>{status.pack.name} review of {item?.name ?? agentId}</h2>
+          <code style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{agentId}</code>
+          {item && notLiveYet(item) && <NotLiveTag />}
+        </div>
+        {item && (
+          <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
+            {scoreLine(item)} passed{scoreGap(item) ? ` · ${scoreGap(item)}` : ''}{later ? ` · ${later} not checked yet` : ''}
+          </div>
+        )}
+        {contacts[agentId] && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Contact: {contacts[agentId]}</div>}
+        <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Shows which controls are configured, each beside the rule it relates to. {PASSED_ROW_NOTE}</div>
+      </section>
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
+        <section aria-label="Review rows" className="wr-panel" style={{ flex: '999 1 560px', minWidth: 0 }}>
+          {groups.map((g) => {
+            const settings = g.checks.filter((c) => c.evidence === 'configuration');
+            const passed = settings.filter((c) => c.status === 'passed').length;
+            return (
+              <div key={g.question.id}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 12px', padding: '14px 20px 12px', background: 'var(--sunk)', borderTop: '1px solid var(--line)' }}>
+                  <h3 style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 600 }}>{g.question.label}</h3>
+                  {settings.length > 0 && <span style={{ fontSize: 'var(--fs-sm)', color: passed === settings.length ? 'var(--tx2)' : 'var(--warn-tx)' }}>{passed} of {settings.length} {settings.length === 1 ? 'setting' : 'settings'} passed</span>}
+                </div>
+                {g.checks.map((c) => (
+                  <div key={c.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 14px', padding: '11px 20px', borderTop: '1px solid var(--line)' }}>
+                    <StatusBadge status={c.status} />
+                    <div style={{ flex: '1 1 340px', minWidth: 0 }}>
+                      <div style={{ fontWeight: 500 }}>{c.label}</div>
+                      {c.status !== 'passed' && c.status !== 'not_checked' && c.reason && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{c.reason}</div>}
+                      {c.status !== 'not_checked' && c.fix && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{c.fix}</div>}
+                      {c.status !== 'not_checked' && c.limits.length > 0 && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Doesn’t show: {c.limits.join(' ')}</div>}
+                      {c.refs.length > 0 && (
+                        <div style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
+                          Relates to {c.refs.map((r) => `${refText(sources, r)}${r.note ? ` (${r.note})` : ''}`).join(' · ')}
+                        </div>
+                      )}
+                    </div>
+                    <span style={{ flex: 'none', fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', fontWeight: 600, letterSpacing: '.5px', textTransform: 'uppercase', color: 'var(--tx2)', border: '1px solid var(--line)', borderRadius: 4, padding: '2px 8px' }}>{EVIDENCE_LABEL[c.evidence]}</span>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </section>
+
+        <div style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <Panel title="Tools that need a person">
+            <div style={{ display: 'grid', gap: 10 }}>
+              <p className="wr-agent-cap" style={{ margin: 0 }}>The tools your own policy says an agent must not run. You choose them.</p>
+              {tagged.length ? (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {tagged.map((t) => <code key={t} style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', background: 'var(--sunk)', border: '1px solid var(--line)', borderRadius: 4, padding: '3px 8px', overflowWrap: 'anywhere' }}>{t}</code>)}
+                </div>
+              ) : <p style={{ margin: 0, fontSize: 'var(--fs-sm)' }}>No tools tagged yet.</p>}
+              <div><Link href={INDUSTRY_HREF} className="wr-btn wr-btn--secondary wr-btn--h32">Edit tools</Link></div>
+            </div>
+          </Panel>
+          <section className="wr-panel" style={{ padding: '16px 20px', display: 'grid', gap: 8, borderColor: 'var(--warn-line)' }}>
+            <h2 style={{ margin: 0, fontSize: 'var(--fs-card)', fontWeight: 600 }}>What this review does not show</h2>
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 'var(--fs-sm)', color: 'var(--tx2)', display: 'grid', gap: 6 }}>
+              <li>A decision an agent writes as text.</li>
+              <li>A tool nobody tagged.</li>
+              <li>A call that goes around WhiteRoom.</li>
+              <li>Whether these results satisfy a rule, a committee or an examiner.</li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

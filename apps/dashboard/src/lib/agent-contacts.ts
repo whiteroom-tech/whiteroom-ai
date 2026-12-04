@@ -55,6 +55,31 @@ export async function isContactAllowed(ownerId: string, userId: string, q: Query
   return rows.length > 0;
 }
 
+/** Most contact ids sent with one pack_status: the engine's own bound (MAX_CONTACTS in its packs.ts). */
+export const MAX_SENT_CONTACTS = 2500;
+
+/**
+ * The fleet's agents whose stored contact still counts, in one query: the
+ * contact is the owner, or active in an organization the owner is active in
+ * (isContactAllowed's rule). A contact who left is not counted. With each,
+ * the contact's display name, for the owner's own Industry checks view.
+ */
+export async function eligibleContacts(fleetId: string, ownerId: string, q: Queryable = db()): Promise<Array<{ agentId: string; label: string }>> {
+  const { rows } = await q.query(
+    `SELECT c.agent_id AS "agentId", COALESCE(NULLIF(u.name, ''), u.email, u.id) AS label
+       FROM agent_contacts c JOIN users u ON u.id = c.contact_user_id
+      WHERE c.fleet_id = $1
+        AND (c.contact_user_id = $2
+             OR EXISTS (SELECT 1 FROM organization_members a
+                          JOIN organization_members b ON b.org_id = a.org_id
+                         WHERE a.user_id = $2 AND a.status = 'active'
+                           AND b.user_id = c.contact_user_id AND b.status = 'active'))
+      ORDER BY c.agent_id LIMIT ${MAX_SENT_CONTACTS}`,
+    [fleetId, ownerId],
+  );
+  return rows.map((r: { agentId: string; label: string }) => ({ agentId: r.agentId, label: r.label }));
+}
+
 export async function storedContact(fleetId: string, agentId: string, q: Queryable = db()): Promise<string | null> {
   const { rows } = await q.query('SELECT contact_user_id FROM agent_contacts WHERE fleet_id = $1 AND agent_id = $2', [fleetId, agentId]);
   return rows[0]?.contact_user_id ?? null;

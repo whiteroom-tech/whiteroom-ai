@@ -1141,3 +1141,89 @@ export interface VerifyAuditResult {
   message: string;
   cached?: boolean;
 }
+
+// -- Industry checks (engine packs_get, pack_set, tool_tags_get, tool_tags_set, pack_status) --
+
+/** A pack the engine ships: one industry's checks. "Pack" is never shown on screen. */
+export interface PackSummary { id: string; version: number; name: string }
+/** A pack a fleet turned on, and the pack's version then. */
+export interface PackOn { packId: string; packVersion: number; turnedOnAt: string; turnedOnBy: string }
+export interface PacksGetResult { fleetId: string; available: PackSummary[]; on: PackOn[]; tags: string[] }
+
+/** One tag's whole tool list. `version` counts its changes; 0 before the first save. */
+export interface ToolTagList { tag: string; tools: string[]; version: number; updatedBy: string; updatedAt: string }
+export interface ToolTagsGetResult { fleetId: string; tags: ToolTagList[] }
+/** A save: `saved`, or `stale` (409) with the list someone else saved, which nothing overwrote. */
+export type ToolTagsSetResult =
+  | { kind: 'saved'; tag: string; tools: string[]; version: number }
+  | { kind: 'stale'; tools: string[]; version: number; error: string };
+
+export type PackEvidence = 'configuration' | 'practice' | 'record' | 'owner_statement';
+export type PackCheckStatus = 'passed' | 'not_passed' | 'not_set_up' | 'incomplete' | 'not_checked' | 'you_confirm';
+/** The rule a row relates to. `source` is a key into the pack's sources. */
+export interface PackRef { source: string; cite: string; note?: string }
+export interface PackSource { name: string; where?: string }
+
+/** One row of a pack_status reply, as the engine judged it. */
+export interface PackCheckResult {
+  id: string;
+  check: string;
+  evidence: PackEvidence;
+  scope: 'fleet' | 'agent';
+  evaluatedBy: 'engine' | 'dashboard' | 'owner';
+  status: PackCheckStatus;
+  label: string;
+  fix: string | null;
+  question: string | null;
+  refs: PackRef[];
+  reason: string | null;
+  rules: Array<{ id: string; version: number }>;
+  agents: { total: number; notPassed: string[]; more: number } | null;
+  coverage: 'no_gaps_found' | 'incomplete' | null;
+  limits: string[];
+}
+
+export type PackAgentState = 'registered' | 'live' | 'seen_only' | 'retired' | 'retired_calling';
+
+export interface PackAgentItem {
+  agentId: string;
+  name: string | null;
+  state: PackAgentState;
+  /** False when coverage is incomplete: a gap in recording never reads as "not live". */
+  stateCertain: boolean;
+  rows: { available: number; passed: number; notPassed: number; notSetUp: number; incomplete: number; later: number };
+  notPassed: string[];
+  notSetUp: string[];
+  coverage: 'no_gaps_found' | 'incomplete';
+  /** Null until sign-off ships (stages.signoff); never shown as zero. */
+  signoff: unknown;
+  changed: unknown;
+}
+
+export interface PackQuestionResult {
+  id: string;
+  label: string;
+  rowsAvailable: number;
+  rowsLater: number;
+  /** Null when no row under the question can be answered yet. */
+  agents: { evaluated: number; allPassed: number; someNotPassed: number; incomplete: number } | null;
+}
+
+/** pack_status: every evaluated agent's rows under the pack's questions, in one reply. */
+export interface PackStatusResult {
+  fleetId: string;
+  pack: { id: string; version: number; turnedOnAtVersion: number; name: string; reviewedOn: string; sources: Record<string, PackSource> };
+  asOf: string;
+  stages: { configuration: boolean; practice: boolean; signoff: boolean; changes: boolean };
+  scope: {
+    expectedAgents: number; registered: number; seenOnly: number; retiredLeftOut: number; evaluated: number;
+    window: { days: number; calls: number }; callsNotRecorded: number; unnamedCalls: number; recordingOn: boolean;
+    retiredSeenCalling: string[]; scanLimitHit: boolean; scanTimedOut: boolean; gapsFound: boolean;
+    contacts: 'supplied' | 'not_supplied' | 'too_many';
+  };
+  tagged: Array<{ tool: string; tag: string; seenOn: string[]; note?: string }>;
+  summary: { passed: number; notPassed: number; notSetUp: number; incomplete: number; notChecked: number; youConfirm: number };
+  questions: PackQuestionResult[];
+  agents: { total: number; sort: string; items: PackAgentItem[] };
+  checks: PackCheckResult[];
+}

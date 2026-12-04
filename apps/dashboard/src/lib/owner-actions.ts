@@ -44,6 +44,9 @@ export const DASHBOARD_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'send_seen_list',
   // Renaming an agent, switching "One key per agent" and marking an agent retired: the owner's (gap-closing spec 0.1).
   'agent_rename', 'agent_key_rule_set', 'agent_retire', 'replay_start',
+  // Industry checks (build spec Rev 9): an agent holding the fleet key mustn't
+  // untag a tool, turn a pack off, or read the detailed status.
+  'packs_get', 'pack_set', 'tool_tags_get', 'tool_tags_set', 'pack_status',
 ]);
 
 /**

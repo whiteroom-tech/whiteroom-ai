@@ -126,8 +126,8 @@ describe('toolsSeen', () => {
     await expect(toolsSeen('f1', 'k')).resolves.toEqual([]);
   });
 
-  it('leaves out names the picker couldn’t add whole', async () => {
-    fetchMock.mockResolvedValue(reply({ tools: ['ok_tool', 'x'.repeat(65), '', ' padded ', 7, null] }));
-    await expect(toolsSeen('f1', 'k')).resolves.toEqual(['ok_tool']);
+  it('keeps a 128-character name and leaves out names the picker couldn’t add whole', async () => {
+    fetchMock.mockResolvedValue(reply({ tools: ['ok_tool', 'x'.repeat(128), 'y'.repeat(129), '', ' padded ', 7, null] }));
+    await expect(toolsSeen('f1', 'k')).resolves.toEqual(['ok_tool', 'x'.repeat(128)]);
   });
 });
