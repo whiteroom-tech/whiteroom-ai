@@ -83,7 +83,7 @@ describe('loadPackStatus', () => {
   it('keeps an older engine, a missing agent and a failure apart', async () => {
     m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 400', 400, 'Unknown action.'));
     expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'hidden' });
-    m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 404', 404, 'Agent not found.'));
+    m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 404', 404, 'Some other wording.', 'agent_not_found'));
     expect(await loadPackStatus('f1', 'insurance', 'nobody')).toMatchObject({ ok: false, kind: 'not_found' });
     m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 503', 503));
     expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'error' });
@@ -94,8 +94,15 @@ describe('loadPackStatus', () => {
   });
 
   it('hides on a 404 with no agent (industry checks off for the fleet) and on a pack that isn’t on, by the engine’s reason code', async () => {
-    m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 404', 404, 'Industry checks aren’t available for this fleet.'));
+    m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 404', 404, 'Industry checks aren’t available for this fleet.', 'not_available'));
     expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'hidden' });
+    m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 404', 404, 'Not saved.', 'no_fleet'));
+    expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'hidden' });
+    // The words alone decide nothing: a 404 without a code is "couldn't load".
+    m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 404', 404, 'Agent not found.'));
+    expect(await loadPackStatus('f1', 'insurance', 'nobody')).toMatchObject({ ok: false, kind: 'error' });
+    m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 409', 409, 'This fleet is closed.', 'fleet_closed'));
+    expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'error' });
     m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 409', 409, 'Some other wording.', 'pack_off'));
     expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'hidden' });
     // Another 409 (a closed fleet, the older audit trail) is "couldn't load", not hidden.
