@@ -87,6 +87,11 @@ describe('tool tags', () => {
     await expect(toolTagsSet('f1', 'needs_person', ['x'], 0, 'k')).rejects.toMatchObject({ status: 409, reason: 'This fleet is closed.' });
   });
 
+  it('keeps the engine’s reason code apart from its words', async () => {
+    fetchMock.mockImplementation(async () => reply({ error: 'This pack isn’t turned on for this fleet.', reason: 'pack_off' }, 409));
+    await expect(packStatus('f1', 'insurance', {}, 'k')).rejects.toMatchObject({ status: 409, code: 'pack_off' });
+  });
+
   it('reads the lists, and refuses an unreadable one', async () => {
     fetchMock.mockImplementation(async () => reply({ fleetId: 'f1', tags: [{ tag: 'needs_person', tools: ['deny_claim'], version: 2, updatedBy: 'user:u1', updatedAt: '2026-12-01T00:00:00Z' }] }));
     expect((await toolTagsGet('f1', 'k')).tags[0].tools).toEqual(['deny_claim']);

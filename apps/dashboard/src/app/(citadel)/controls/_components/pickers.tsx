@@ -94,7 +94,11 @@ export function GroupPicker({ values, onChange, groups, addLabel, otherLabel, pl
   ariaLabel?: string;
   /** The menu's first line, where it opens: never an option, so opening it adds nothing. */
   chooseLabel?: string;
-  /** The longest name it takes. */
+  /**
+   * The longest name it takes. The default is the engine's 128 (MAX_TAG): every
+   * list the picker fills (tools, agents, and model ids for Model allowlist and
+   * routing) goes through the engine's cleanList, which takes up to 128.
+   */
   maxLength?: number;
 }) {
   const [other, setOther] = useState<string | null>(null);

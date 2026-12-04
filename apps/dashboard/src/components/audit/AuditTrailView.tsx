@@ -15,7 +15,10 @@ import type { PacksLoad } from '@/lib/packs';
  * view. Industry checks is offered only when the engine ships a pack for this
  * fleet and the viewer owns it, or when that read failed (the view then says
  * it couldn't load); an older engine never shows it. `packs`: a read the page
- * already has, so the switch doesn't read again.
+ * already has, so the switch doesn't read again. For anyone who isn't the
+ * fleet's owner, packs_get stops at the BFF's owner check (control-auth) and
+ * never reaches the engine. The tab is the last one, so it appears after the
+ * read without moving the others.
  */
 export function AuditViewSwitch({ view, packs }: { view: AuditView; packs?: PacksLoad }) {
   const router = useRouter();

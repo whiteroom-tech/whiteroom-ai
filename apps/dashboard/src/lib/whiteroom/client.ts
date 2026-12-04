@@ -89,12 +89,15 @@ export class WhiteRoomApiError extends Error {
   readonly status?: number;
   /** The engine's own reason for refusing a request it understood (400, 409, 422), to show people as is. */
   readonly reason?: string;
+  /** The engine's machine-readable code for a refusal, when it sends one (its `reason` field, e.g. "pack_off"). */
+  readonly code?: string;
 
-  constructor(message: string, status?: number, reason?: string) {
+  constructor(message: string, status?: number, reason?: string, code?: string) {
     super(message);
     this.name = 'WhiteRoomApiError';
     this.status = status;
     this.reason = reason;
+    this.code = code;
   }
 }
 
@@ -314,7 +317,8 @@ async function failureOf(res: Response): Promise<WhiteRoomApiError> {
   if (res.status === 400 || res.status === 404 || res.status === 409 || res.status === 422) {
     const refused = await res.json().catch(() => null);
     const reason = typeof refused?.error === 'string' && refused.error.length <= 300 ? refused.error : undefined;
-    return new WhiteRoomApiError(`HTTP ${res.status}`, res.status, reason);
+    const code = typeof refused?.reason === 'string' && refused.reason.length <= 64 ? refused.reason : undefined;
+    return new WhiteRoomApiError(`HTTP ${res.status}`, res.status, reason, code);
   }
   return new WhiteRoomApiError(`HTTP ${res.status}`, res.status);
 }

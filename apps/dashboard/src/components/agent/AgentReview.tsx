@@ -19,16 +19,17 @@ import { EVIDENCE_LABEL, groupByQuestion, INDUSTRY_HREF, notLiveYet, PASSED_ROW_
 import { ROUTES } from '@/lib/routes';
 
 /** Reads one agent's review. A reply for another fleet, agent or pack (it landed after a switch) is dropped. */
-export function useAgentReview(fleetId: string, agentId: string, packId: string, read: typeof loadPackStatus = loadPackStatus) {
+export function useAgentReview(fleetId: string, agentId: string, packId: string, read: typeof loadPackStatus = loadPackStatus, skip = false) {
   const key = `${fleetId}/${agentId}/${packId}`;
   const [state, setState] = useState<{ key: string; view: PackStatusView } | null>(null);
   const current = useRef(key);
   current.current = key;
   const load = useCallback(async () => {
+    if (skip) return;
     const asked = key;
     const view = await read(fleetId, packId, agentId).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the review. Try again.' }));
     if (current.current === asked) setState({ key: asked, view });
-  }, [fleetId, agentId, packId, key, read]);
+  }, [fleetId, agentId, packId, key, read, skip]);
   useEffect(() => { setState(null); void load(); }, [load]);
   return { view: state?.key === key ? state.view : null, reload: load };
 }
@@ -38,7 +39,8 @@ export function AgentReview({ fleetId, agentId, packId, read, preview }: {
   /** Sample data for /dev: nothing is fetched. */
   preview?: PackStatusView;
 }) {
-  const live = useAgentReview(fleetId, agentId, packId, preview ? async () => preview : read ?? loadPackStatus);
+  // With sample data nothing is read.
+  const live = useAgentReview(fleetId, agentId, packId, read ?? loadPackStatus, !!preview);
   const view = preview ?? live.view;
   const crumb = <div className="wr-agent-crumb"><Link href={INDUSTRY_HREF} className="wr-crumb">&larr; Industry checks</Link></div>;
   const name = view?.ok ? view.status.agents.items.find((a) => a.agentId === agentId)?.name ?? null : null;

@@ -43,7 +43,7 @@ export async function readToolTags(fleetId: string, deps: ToolTagDeps = DEFAULT_
  * or null to keep the editor as it is (a failure).
  */
 export async function saveToolTags(
-  fleetId: string, tools: string[], baseVersion: number, deps: ToolTagDeps = DEFAULT_DEPS,
+  fleetId: string, tools: string[], baseVersion: number, deps: ToolTagDeps = DEFAULT_DEPS, seen: string[] = [],
 ): Promise<{ loaded: Loaded | null; note: Note }> {
   let res: ToolTagsSetResult;
   try {
@@ -53,7 +53,8 @@ export async function saveToolTags(
   }
   if (res.kind === 'saved') return { loaded: null, note: { ok: true, text: 'Saved.' } };
   const reread = await readToolTags(fleetId, deps).catch(() => null);
-  const theirs = reread ?? { tools: res.tools, version: res.version, seen: [] };
+  // The re-read failed: their list from the 409, and the tools menu as it was.
+  const theirs = reread ?? { tools: res.tools, version: res.version, seen };
   return { loaded: theirs, note: { ok: false, text: 'Someone else changed this list, so it was loaded again. Your changes weren’t saved. Make them again and save.' } };
 }
 
@@ -100,7 +101,7 @@ export function ToolTags({ fleetId, agents, deps = DEFAULT_DEPS, onSaved, previe
     const asked = fleetId;
     setSaving(true);
     setNote(null);
-    const got = await saveToolTags(asked, draft, loaded.version, deps);
+    const got = await saveToolTags(asked, draft, loaded.version, deps, loaded.seen);
     if (current.current !== asked) return;
     setSaving(false);
     setNote(got.note);
@@ -162,25 +163,41 @@ const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.l
 
 export interface DraftDeps {
   list: () => Promise<GovernanceRule[]>;
-  create: (input: { ruleType: 'tool_list'; mode: 'watch'; params: { blockedTools: string[] }; appliesTo: 'all' }) => Promise<{ rule: GovernanceRule }>;
+  create: (input: { ruleType: 'tool_list'; mode: 'watch'; response: 'block'; params: { blockedTools: string[] }; appliesTo: 'all' }) => Promise<{ rule: GovernanceRule }>;
 }
 
-export type DraftResult = { ok: true; ruleId: string; existing: boolean } | { ok: false };
+export type DraftResult =
+  | { ok: true; ruleId: string; existing: boolean }
+  /** A Block tools rule with exactly these tools exists but doesn't count; nothing new was made. */
+  | { ok: false; ruleId: string; why: string }
+  | { ok: false };
+
+/** Why a Block tools rule with the right tools still doesn't cover them, or null when it does (Watch counts: it is the draft's own mode). */
+export function whyNotCovering(r: GovernanceRule): string | null {
+  if (r.mode === 'off') return 'is Off';
+  if (((r.params as { targets?: string[] }).targets?.length ?? 0) > 0) return 'has targets';
+  if ((r.response ?? 'block') !== 'block') return 'doesn’t block';
+  return null;
+}
 
 /**
  * Makes the drafted Block tools rule, in Watch, for all agents, with exactly
- * `tools`. The fleet's rules are read first: a Block tools rule for all agents
- * with exactly these tools (made by an earlier try whose answer was lost, say)
- * is kept, and no second one is made. When the rules can't be read, nothing is
- * made, since a duplicate couldn't be ruled out.
+ * `tools`. The fleet's rules are read before every try, a retry included: a
+ * Block tools rule for all agents with exactly these tools is the result (one
+ * an earlier try made while its answer was lost counts), and no second one is
+ * made. One that doesn't count (Off, targets, not blocking) is named instead
+ * of being duplicated. When the rules can't be read, nothing is made, since a
+ * duplicate couldn't be ruled out.
  */
 export async function addBlockToolsRule(deps: DraftDeps, tools: string[]): Promise<DraftResult> {
   try {
     const rules = await deps.list();
-    const same = rules.find((r) => r.ruleType === 'tool_list' && r.appliesTo === 'all'
+    const same = rules.filter((r) => r.ruleType === 'tool_list' && r.appliesTo === 'all'
       && sameSet((r.params as { blockedTools?: string[] }).blockedTools ?? [], tools));
-    if (same) return { ok: true, ruleId: same.id, existing: true };
-    const { rule } = await deps.create({ ruleType: 'tool_list', mode: 'watch', params: { blockedTools: [...tools] }, appliesTo: 'all' });
+    const covering = same.find((r) => whyNotCovering(r) === null);
+    if (covering) return { ok: true, ruleId: covering.id, existing: true };
+    if (same.length) return { ok: false, ruleId: same[0].id, why: whyNotCovering(same[0])! };
+    const { rule } = await deps.create({ ruleType: 'tool_list', mode: 'watch', response: 'block', params: { blockedTools: [...tools] }, appliesTo: 'all' });
     return { ok: true, ruleId: rule.id, existing: false };
   } catch {
     return { ok: false };
@@ -194,6 +211,7 @@ export function BlockToolsDraft({ fleetId, tools, agents, onClose, deps }: {
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [blockedBy, setBlockedBy] = useState<{ ruleId: string; why: string } | null>(null);
   // The list as the draft opened: a later edit can't change what is confirmed.
   const [shown] = useState(() => [...tools]);
   const d: DraftDeps = deps ?? {
@@ -207,12 +225,24 @@ export function BlockToolsDraft({ fleetId, tools, agents, onClose, deps }: {
     setFailure(null);
     const res = await addBlockToolsRule(d, shown);
     setSaving(false);
-    if (!res.ok) { setFailure('Couldn’t confirm the rule was added. Try again; it won’t add a second one.'); return; }
+    if (!res.ok) {
+      if ('why' in res) { setBlockedBy({ ruleId: res.ruleId, why: res.why }); return; }
+      setFailure('Couldn’t confirm the rule was added. Try again; it won’t add a second one.');
+      return;
+    }
     setDone(res.existing
       ? 'A Block tools rule with exactly these tools already covers all agents, so no new rule was added.'
       : 'Block tools rule added in Watch for all agents. It stops nothing yet. Switch it to Enforce on Controls when you’re ready.');
   }
 
+  if (blockedBy) {
+    return (
+      <div role="status" style={{ display: 'grid', gap: 8, fontSize: 'var(--fs-sm)' }}>
+        <span>A Block tools rule for all agents with exactly these tools already exists, but it {blockedBy.why}, so it doesn’t cover them. No second rule was added. Change that rule on Controls.</span>
+        <span style={{ display: 'flex', gap: 12 }}><Link href={`${ROUTES.controls}?rule=${encodeURIComponent(blockedBy.ruleId)}`} className="wr-link">Open the rule on Controls &rarr;</Link><button type="button" className="dx-link" onClick={onClose}>Close</button></span>
+      </div>
+    );
+  }
   if (done) {
     return (
       <div role="status" style={{ display: 'grid', gap: 8, fontSize: 'var(--fs-sm)' }}>

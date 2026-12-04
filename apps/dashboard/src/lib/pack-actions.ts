@@ -63,7 +63,7 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
     if (isUnknownAction(e)) return { ok: false, kind: 'hidden', error: 'This engine has no industry checks yet.' };
     if (e instanceof WhiteRoomApiError && e.status === 404 && agentId !== undefined && /agent not found/i.test(e.reason ?? '')) return { ok: false, kind: 'not_found', error: 'Agent not found.' };
     // Off for this fleet (404 from the engine's flag), or this pack turned off (409 pack_off): nothing to show.
-    if (e instanceof WhiteRoomApiError && (e.status === 404 || (e.status === 409 && /isn.t turned on/i.test(e.reason ?? '')))) {
+    if (e instanceof WhiteRoomApiError && (e.status === 404 || (e.status === 409 && e.code === 'pack_off'))) {
       return { ok: false, kind: 'hidden', error: 'Industry checks aren’t on for this fleet.' };
     }
     return { ok: false, kind: 'error', error: COULD_NOT_LOAD };

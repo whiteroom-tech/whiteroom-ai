@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
   session: { user: { id: 'owner' } } as { user: { id: string } } | null,
   token: 'tok-f1' as string | null,
   contacts: vi.fn(),
+  denied: null as { status: number; error: string } | null,
   status: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
@@ -19,6 +20,7 @@ vi.mock('@/lib/control-auth', () => ({
   CONTROL_SECRET_HEADER: 'x-wr-dashboard-secret',
   CONTROL_USER_HEADER: 'x-wr-dashboard-user',
   controlAccessError: async (fleetId: string, token: string, session: { user?: { id?: string } } | null) => {
+    if (m.denied) return m.denied;
     if (token !== `tok-${fleetId}`) return { status: 403, error: 'Your WhiteRoom account isn’t linked to this fleet.' };
     if (session?.user?.id !== 'owner') return { status: 403, error: 'Only this fleet’s owner can change its controls and settings.' };
     return null;
@@ -34,6 +36,7 @@ import { sampleStatus } from '@/app/dev/industry/sample';
 beforeEach(() => {
   m.session = { user: { id: 'owner' } };
   m.token = 'tok-f1';
+  m.denied = null;
   m.contacts.mockReset().mockResolvedValue([{ agentId: 'claims-intake', label: 'Sample Person', eligible: true }, { agentId: 'renewals', label: 'Former Member', eligible: false }]);
   m.status.mockReset().mockImplementation(async (fleetId: string) => sampleStatus({ fleetId }));
   process.env.WR_DASHBOARD_SERVICE_SECRET = 'test-secret';
@@ -88,6 +91,22 @@ describe('loadPackStatus', () => {
     expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'error' });
     m.contacts.mockRejectedValueOnce(new Error('db down'));
     expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'error' });
+  });
+
+  it('hides on a 404 with no agent (industry checks off for the fleet) and on a pack that isn’t on, by the engine’s reason code', async () => {
+    m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 404', 404, 'Industry checks aren’t available for this fleet.'));
+    expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'hidden' });
+    m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 409', 409, 'Some other wording.', 'pack_off'));
+    expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'hidden' });
+    // Another 409 (a closed fleet, the older audit trail) is "couldn't load", not hidden.
+    m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 409', 409, 'This pack isn’t turned on for this fleet.', 'audit_not_sequenced'));
+    expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'error' });
+  });
+
+  it('says couldn’t load, not hidden, when the ownership check itself fails (503)', async () => {
+    m.denied = { status: 503, error: 'Couldn’t check your access to this fleet. Try again.' };
+    expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'error' });
+    expect(m.status).not.toHaveBeenCalled();
   });
 
   it('sends one agent for a review, and never shows a reply for another fleet', async () => {

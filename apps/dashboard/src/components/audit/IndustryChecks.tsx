@@ -79,7 +79,7 @@ export function IndustryChecksView() {
       <PageHeader title="Audit" fleetId={auth.fleetId} />
       <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
         <div className="wr-runs-filters"><AuditViewSwitch view="industry" packs={packs.load} /></div>
-        <IndustryChecksBody key={auth.fleetId} fleetId={auth.fleetId!} load={packs.load} onRetry={packs.retry} onPacks={(data) => packs.set({ kind: 'ok', data })} />
+        <IndustryChecksBody key={auth.fleetId} fleetId={auth.fleetId!} load={packs.load} onRetry={packs.retry} onPacks={(data, forFleet) => packs.set(forFleet, { kind: 'ok', data })} />
       </div>
     </div>
   );
@@ -87,17 +87,19 @@ export function IndustryChecksView() {
 
 /** What the packs read came to: loading, hidden, couldn't load, or the view. */
 export function IndustryChecksBody({ fleetId, load, onRetry, onPacks, read }: {
-  fleetId: string; load: PacksLoad; onRetry: () => void; onPacks: (data: PacksGetResult) => void; read?: typeof loadPackStatus;
+  fleetId: string; load: PacksLoad; onRetry: () => void; onPacks: (data: PacksGetResult, fleetId: string) => void; read?: typeof loadPackStatus;
 }) {
   if (load.kind === 'loading') return <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>;
   if (load.kind === 'hidden') return <Panel title="Industry checks"><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>Industry checks aren’t available for this fleet.</p></Panel>;
   if (load.kind === 'error') {
     return <Banner variant="error" actions={<Button size={28} onClick={onRetry}>Try again</Button>}>Couldn’t load the industry checks.</Banner>;
   }
+  // A list read for another fleet never reaches this one's view.
+  if (load.data.fleetId !== fleetId) return <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>;
   return <IndustryPacks fleetId={fleetId} data={load.data} onPacks={onPacks} read={read} />;
 }
 
-function IndustryPacks({ fleetId, data, onPacks, read }: { fleetId: string; data: PacksGetResult; onPacks: (d: PacksGetResult) => void; read?: typeof loadPackStatus }) {
+function IndustryPacks({ fleetId, data, onPacks, read }: { fleetId: string; data: PacksGetResult; onPacks: (d: PacksGetResult, fleetId: string) => void; read?: typeof loadPackStatus }) {
   const [asked, setAsked] = useState<string | null>(null);
   const packId = pickPack(data, asked);
   const pack = data.available.find((p) => p.id === packId)!;
@@ -112,7 +114,8 @@ function IndustryPacks({ fleetId, data, onPacks, read }: { fleetId: string; data
     setNote(null);
     try {
       const list = await packSet(fleetId, packId, next);
-      onPacks({ ...data, on: list });
+      // Named with its fleet: after a fleet switch the page drops it.
+      onPacks({ ...data, on: list }, fleetId);
     } catch (e) {
       setNote(changeFailureText(e, 'Couldn’t change it. Nothing changed. Try again.'));
     }

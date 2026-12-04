@@ -19,19 +19,26 @@ export async function readPacks(fleetId: string, get: typeof packsGet = packsGet
 
 /**
  * The fleet's packs, for Audit's view switch and the Industry checks view.
- * A read that lands after the fleet changed is dropped, and a new fleet
- * starts from `loading`, so the last fleet's packs never show.
+ * The state carries the fleet it is for: a new fleet reads `loading` from its
+ * first render (so nothing of the last fleet's is shown or acted on), and a
+ * read or a `set` for a fleet that is no longer current is dropped.
  */
-export function usePacks(fleetId: string | null, get: typeof packsGet = packsGet): { load: PacksLoad; retry: () => void; set: (l: PacksLoad) => void } {
-  const [load, setLoad] = useState<PacksLoad>({ kind: 'loading' });
+export function usePacks(fleetId: string | null, get: typeof packsGet = packsGet): {
+  load: PacksLoad; retry: () => void; set: (fleetId: string, l: PacksLoad) => void;
+} {
+  const [state, setState] = useState<{ fleetId: string; load: PacksLoad } | null>(null);
   const current = useRef(fleetId);
   current.current = fleetId;
+  const set = useCallback((forFleet: string, load: PacksLoad) => {
+    if (current.current === forFleet) setState({ fleetId: forFleet, load });
+  }, []);
   const read = useCallback(() => {
     if (!fleetId) return;
     const asked = fleetId;
-    setLoad({ kind: 'loading' });
-    void readPacks(asked, get).then((l) => { if (current.current === asked) setLoad(l); });
-  }, [fleetId, get]);
+    setState({ fleetId: asked, load: { kind: 'loading' } });
+    void readPacks(asked, get).then((l) => set(asked, l));
+  }, [fleetId, get, set]);
   useEffect(() => { read(); }, [read]);
-  return { load, retry: read, set: setLoad };
+  const load: PacksLoad = state && state.fleetId === fleetId ? state.load : { kind: 'loading' };
+  return { load, retry: read, set };
 }
