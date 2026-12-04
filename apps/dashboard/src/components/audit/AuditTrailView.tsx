@@ -6,21 +6,7 @@ import { useFleetAuth } from '@/hooks/useFleetAuth';
 import { FleetLogin } from '@/components/citadel/FleetLogin';
 import { PageHeader } from '@/components/citadel/PageChrome';
 import { AuditIntegritySection } from '@/components/settings/AuditIntegritySection';
-
-export type AuditView = 'runs' | 'trail';
-
-/** `?view=trail` is the Audit trail; anything else (no param included) is Runs, so old /runs links still open it. */
-export function auditViewFromParam(v: string | string[] | undefined): AuditView {
-  return v === 'trail' ? 'trail' : 'runs';
-}
-
-/** The address for `view`: the path with its other query kept, so Runs' filters survive a trip to the trail. */
-export function auditViewUrl(path: string, search: string, view: AuditView): string {
-  const sp = new URLSearchParams(search);
-  if (view === 'trail') sp.set('view', 'trail'); else sp.delete('view');
-  const qs = sp.toString();
-  return qs ? `${path}?${qs}` : path;
-}
+import { auditViewUrl, type AuditView } from '@/lib/audit-view';
 
 /** Audit's views. A pick is a new history entry, so Back returns to the last view. */
 export function AuditViewSwitch({ view }: { view: AuditView }) {
@@ -47,7 +33,7 @@ export function AuditTrailView() {
       <PageHeader title="Audit" fleetId={auth.fleetId} />
       <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
         <div className="wr-runs-filters"><AuditViewSwitch view="trail" /></div>
-        <AuditIntegritySection checkReport onAuthError={() => auth.resetSession('Your session expired. Please sign in again.')} />
+        <AuditIntegritySection checkReport unsupportedLine="This engine can’t check the audit trail yet." onAuthError={() => auth.resetSession('Your session expired. Please sign in again.')} />
       </div>
     </div>
   );

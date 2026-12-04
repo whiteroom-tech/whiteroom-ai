@@ -26,7 +26,8 @@ const INFO = (fleetId = 'f1') => ({ fleetId, mode: 'sequenced', headSeq: 2045, v
 
 const { default: RunsPage } = await import('@/app/(citadel)/runs/page');
 const { RunsTable } = await import('@/components/runs/RunsTable');
-const { AuditTrailView, AuditViewSwitch, auditViewFromParam, auditViewUrl } = await import('@/components/audit/AuditTrailView');
+const { AuditTrailView, AuditViewSwitch } = await import('@/components/audit/AuditTrailView');
+const { auditViewFromParam, auditViewUrl } = await import('@/lib/audit-view');
 const { AuditIntegritySection } = await import('@/components/settings/AuditIntegritySection');
 const { WhiteRoomApiError } = await import('@/lib/whiteroom/client');
 const flush = () => act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
@@ -148,7 +149,61 @@ describe('Audit trail view', () => {
     await act(async () => { answer({ valid: true, eventsVerified: 2045, message: '' }); });
     await flush();
     expect(m.button('Download check report')!.disabled).toBe(true);
+    // Nor a note: fleet A's answer never shows on fleet B, and B's check button is free.
+    expect(m.el.textContent).not.toContain('events check out');
+    expect(m.el.querySelector('[role="status"]')).toBeNull();
+    expect(m.button('Run check now')!.disabled).toBe(false);
     m.root.unmount();
+  });
+
+  it('drops a failure that lands after the fleet changed, and does not sign out for it', async () => {
+    let fail: (e: unknown) => void = () => {};
+    api.verify.mockImplementationOnce(() => new Promise((_res, rej) => { fail = rej; }));
+    const m = await mount(h(AuditTrailView));
+    await act(async () => { m.button('Run check now')!.click(); });
+    auth.fleetId = 'f2';
+    await m.render(h(AuditTrailView));
+    await flush();
+    await act(async () => { fail(new WhiteRoomApiError('HTTP 401', 401)); });
+    await flush();
+    expect(auth.resetSession).not.toHaveBeenCalled();
+    expect(m.el.textContent).not.toContain('The check didn’t run.');
+    m.root.unmount();
+  });
+
+  it('never reads green when the engine says the check is not complete', async () => {
+    const m = await mount(h(AuditTrailView));
+    api.verify.mockResolvedValueOnce({ valid: true, complete: false, eventsVerified: 939, message: '' });
+    await m.click('Run check now');
+    expect(m.el.textContent).not.toContain('events check out');
+    const note = m.el.querySelector('[role="status"]') as HTMLElement;
+    expect(note.textContent).toBe('939 events checked so far. Run the check again to continue.');
+    expect(note.style.color).toBe('var(--tx2)');
+    m.root.unmount();
+  });
+
+  it('keeps a check that ran when the summary read after it fails, and offers its report without the summary', async () => {
+    const m = await mount(h(AuditTrailView));
+    api.verify.mockResolvedValueOnce({ valid: true, complete: true, eventsVerified: 2045, message: '' });
+    // Even a 401 on that extra read neither signs out nor says the check didn't run.
+    api.integrity.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 401', 401));
+    await m.click('Run check now');
+    expect(m.el.textContent).toContain('All 2,045 events check out.');
+    expect(m.el.textContent).not.toContain('The check didn’t run.');
+    expect(auth.resetSession).not.toHaveBeenCalled();
+    await m.click('Download check report');
+    expect(JSON.parse(await (api.save.mock.calls[0][0] as Blob).text())).toMatchObject({ fleetId: 'f1', integrity: null, result: { valid: true } });
+    m.root.unmount();
+  });
+
+  it('says so on an engine that can’t check the audit trail, where Settings hides the card', async () => {
+    api.integrity.mockRejectedValue(new WhiteRoomApiError('HTTP 400', 400, 'Unknown action.'));
+    const m = await mount(h(AuditTrailView));
+    expect(m.el.textContent).toContain('This engine can’t check the audit trail yet.');
+    m.root.unmount();
+    const s = await mount(h(AuditIntegritySection));
+    expect(s.el.textContent).toBe('');
+    s.root.unmount();
   });
 
   it('shows the sign-in form without a fleet session', async () => {

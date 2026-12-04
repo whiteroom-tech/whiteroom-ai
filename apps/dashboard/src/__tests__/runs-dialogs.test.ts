@@ -10,7 +10,8 @@ import type { AuditIntegrity, VerifyAuditResult } from '@/lib/whiteroom/types';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const api = vi.hoisted(() => ({ save: vi.fn() }));
 vi.mock('@/lib/download', () => ({ saveBlob: api.save }));
-const { saveAuditCheckReport, ExportRunsDialog } = await import('@/components/runs/RunsDialogs');
+const { ExportRunsDialog } = await import('@/components/runs/RunsDialogs');
+const { saveAuditCheckReport } = await import('@/lib/audit-check-report');
 const flush = () => act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
 
 const info = (x: Partial<AuditIntegrity> = {}): AuditIntegrity => ({

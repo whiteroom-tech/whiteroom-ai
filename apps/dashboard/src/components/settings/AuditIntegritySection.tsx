@@ -7,7 +7,7 @@ import { auditIntegrity, isAuthError, verifyAudit, WhiteRoomApiError } from '@/l
 import { AuditExportProblem, buildAuditExport } from '@/lib/audit-export';
 import { saveBlob } from '@/lib/download';
 import type { AuditIntegrity, VerifyAuditResult } from '@/lib/whiteroom/types';
-import { saveAuditCheckReport } from '@/components/runs/RunsDialogs';
+import { saveAuditCheckReport } from '@/lib/audit-check-report';
 import { useFleetAuth } from '@/hooks/useFleetAuth';
 import { fmtCount, fmtTime, timeAgo, plural } from '@/lib/format';
 import { AUDIT_KEPT } from '@/lib/plans';
@@ -20,12 +20,14 @@ import { AUDIT_KEPT } from '@/lib/plans';
  * Audit › Audit trail renders it too, with `checkReport` and `onAuthError`;
  * Settings passes neither, so its card is as it was.
  */
-export function AuditIntegritySection({ preview, checkReport = false, onAuthError }: {
+export function AuditIntegritySection({ preview, checkReport = false, onAuthError, unsupportedLine }: {
   preview?: AuditIntegrity;
   /** Audit trail view: after a check, offer its report (result and integrity summary) as its own download. */
   checkReport?: boolean;
   /** A rejected session: the page signs out, as its own loads do. Left out, it reads as a failed try. */
   onAuthError?: () => void;
+  /** Said when the engine can't check the audit trail. Left out, the section hides, as on Settings. */
+  unsupportedLine?: string;
 } = {}) {
   const auth = useFleetAuth();
   // /dev/settings: a sample check, nothing fetched.
@@ -49,8 +51,10 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
       // Leaving a fleet cancels its download, so the next fleet's button is free at once.
       fleetRef.current = null;
       exportRef.current++;
-      setBusy((b) => (b === 'export' ? null : b));
+      // A check still running for the old fleet is dropped when it lands, so its busy state and note go too.
+      setBusy(null);
       setProgress(null);
+      setNote(null);
       setReport(null);
     };
   }, [fleetId]);
@@ -78,7 +82,14 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
     return () => { live = false; };
   }, [fleetId, authStatus, preview]);
 
-  if (unsupported) return null;
+  if (unsupported) {
+    if (!unsupportedLine) return null;
+    return (
+      <SettingsCard id="audit" title="Audit trail" sub={AUDIT_SUB}>
+        <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', margin: 0 }}>{unsupportedLine}</p>
+      </SettingsCard>
+    );
+  }
   if (!info) {
     const signedOut = authStatus === 'unauthenticated' || (authStatus === 'authenticated' && !fleetId);
     const line = signedOut
@@ -95,23 +106,28 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
     // /dev/settings: nothing is checked.
     if (preview) { setNote({ tone: 'neutral', text: 'Preview: nothing was checked.' }); return; }
     const id = fleetId!;
+    // A check that lands after the fleet changed says and keeps nothing.
+    const current = () => fleetRef.current === id;
     setBusy('check');
     setNote(null);
     try {
       const r = await verifyAudit(id);
       const at = Date.now();
-      if (r.valid === true) setNote({ tone: 'ok', text: `All ${fmtCount(r.eventsVerified)} events check out${r.cached ? ' (checked in the last minute)' : ''}.` });
+      // The summary read after it is extra: if it fails, the check still ran, and its report says so without one.
+      const i = await reload(id).catch(() => null);
+      if (!current()) return;
+      // Green only for a whole pass: an engine that says the check isn't complete is part-way, whatever it found so far.
+      if (r.valid === true && r.complete !== false) setNote({ tone: 'ok', text: `All ${fmtCount(r.eventsVerified)} events check out${r.cached ? ' (checked in the last minute)' : ''}.` });
       else if (r.valid === false) setNote({ tone: 'bad', text: `A problem was found: ${r.message}` });
       // Part-way isn't a pass: no green until every event is checked.
       else setNote({ tone: 'neutral', text: `${fmtCount(r.eventsVerified)} events checked so far. Run the check again to continue.` });
-      const i = await reload(id);
-      // A check that lands after the fleet changed keeps no report.
-      if (checkReport && fleetRef.current === id) setReport({ fleetId: id, at, result: r, info: i });
+      if (checkReport) setReport({ fleetId: id, at, result: r, info: i });
     } catch (e) {
+      if (!current()) return;
       if (onAuthError && isAuthError(e)) { onAuthError(); return; }
       setNote({ tone: 'bad', text: 'The check didn’t run. Try again.' });
     } finally {
-      setBusy(null);
+      if (current()) setBusy(null);
     }
   }
 
