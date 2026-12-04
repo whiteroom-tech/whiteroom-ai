@@ -12,11 +12,19 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PracticeSetup } from '@/components/sandbox/practice/PracticeSetup';
-import { INDUSTRY_CATALOG, isPracticeCheck, NOT_TESTED_FOR_TYPE, RECOMMENDATION_DISCLAIMER, recommendedByQuestion, suggestTools, SUGGESTION_SOURCE } from '@/lib/sandbox/industry/recommend';
+import { INDUSTRY_CATALOG, isPracticeCheck, nameSegments, NOT_TESTED_FOR_TYPE, RECOMMENDATION_DISCLAIMER, recommendedByQuestion, suggestTools, SUGGESTION_SOURCE } from '@/lib/sandbox/industry/recommend';
 import { PRACTICE_STATES } from '@/app/dev/practice/states';
 import type { PracticeStart } from '@/lib/sandbox/practice/types';
+import { WhiteRoomApiError } from '@/lib/whiteroom/client';
 
 const toolsSeen = vi.fn<(fleet: string) => Promise<string[]>>();
+// Lets a test render setup with the feature absent, to compare the rest of the markup.
+const feature = vi.hoisted(() => ({ absent: false }));
+vi.mock('@/components/sandbox/practice/IndustryRecommendation', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/sandbox/practice/IndustryRecommendation')>();
+  const { createElement: h } = await import('react');
+  return { ...actual, IndustryRecommendation: (p: Parameters<typeof actual.IndustryRecommendation>[0]) => (feature.absent ? null : h(actual.IndustryRecommendation, p)) };
+});
 vi.mock('@/lib/whiteroom/client', async (importOriginal) => ({ ...(await importOriginal<object>()), toolsSeen: (f: string) => toolsSeen(f) }));
 
 const file = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)));
@@ -88,6 +96,12 @@ describe('tool suggestions', () => {
   const claims = PACK.agentTypes.find((t) => t.id === 'claims')!;
   it('match a hint word in any case, and never a practice tool', () => {
     expect(suggestTools(['Deny_Example', 'example_lookup', 'close_example', 'save_decision', 'get_queue'], claims)).toEqual(['Deny_Example', 'close_example']);
+    // Whole words only: a hint inside another word is not a match.
+    const underwriting = PACK.agentTypes.find((t) => t.id === 'underwriting')!;
+    expect(suggestTools(['generate_report', 'migrate_records', 'moderate_content', 'binder_lookup', 'rate_quote', 'bind_policy', 'RateQuote'], underwriting)).toEqual(['rate_quote', 'bind_policy', 'RateQuote']);
+    expect(suggestTools(['disclose_terms', 'denyClaim', 'deny_claim', 'deny-claim', 'claim.deny', 'DENY_CLAIM', 'closed_claims'], claims))
+      .toEqual(['denyClaim', 'deny_claim', 'deny-claim', 'claim.deny', 'DENY_CLAIM', 'closed_claims']);
+    expect(nameSegments('getHTTPRateQuote_v2')).toEqual(['get', 'http', 'rate', 'quote', 'v2']);
     // A practice tool is left out even when it holds a hint word.
     expect(suggestTools(['example_deny'], claims, ['EXAMPLE_DENY'])).toEqual([]);
   });
@@ -110,11 +124,19 @@ describe('the industry line on the practice setup', () => {
     act(() => root.unmount());
   });
 
-  it('everything else on setup renders as before: removing the industry section leaves the old markup', () => {
-    const html = renderToStaticMarkup(createElement(PracticeSetup, props()));
-    const section = /<section class="[^"]*" aria-labelledby="practice-industry-label">[\s\S]*?<\/section>/.exec(html)?.[0];
-    expect(section).toBeDefined();
-    expect(section).not.toMatch(/practice-agent-type|Checks to run/);
+  it('everything else on setup renders as before: the markup without the industry section equals setup with the feature absent', () => {
+    for (const state of ['setup', 'setup-guardrails', 'setup-quick', 'setup-from-sandbox'] as const) {
+      const st = PRACTICE_STATES[state];
+      const p = props({ data: st.setup!, previewCapabilities: st.capabilities ?? null, sandboxAgent: st.sandboxAgent, ownAgent: st.test === 'agent' });
+      const withIt = renderToStaticMarkup(createElement(PracticeSetup, p));
+      feature.absent = true;
+      let without: string;
+      try { without = renderToStaticMarkup(createElement(PracticeSetup, p)); } finally { feature.absent = false; }
+      const section = /<section class="[^"]*" aria-labelledby="practice-industry-label">[\s\S]*?<\/section>/.exec(withIt)?.[0];
+      expect(section, state).toBeDefined();
+      expect(section).not.toMatch(/practice-agent-type|Checks to run/);
+      expect(withIt.replace(section!, ''), state).toBe(without);
+    }
   });
 
   it('an industry and a type: the checks under their questions, suggestions with their source, and the disclaimer; Start sends no industry', async () => {
@@ -168,6 +190,19 @@ describe('the industry line on the practice setup', () => {
       act(() => root.unmount());
       document.body.innerHTML = '';
     }
+  });
+
+  it('a refusal (403, not the owner) says only the owner sees suggestions', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'down' }, { status: 503 })));
+    toolsSeen.mockRejectedValue(new WhiteRoomApiError('HTTP 403', 403));
+    const { el, root, pick } = await mount({ preview: undefined });
+    await pick('practice-industry', PACK.id);
+    await pick('practice-agent-type', 'claims');
+    await act(async () => { await Promise.resolve(); });
+    const rec = el.querySelector('[data-testid="industry-recommendation"]')!;
+    expect(rec.textContent).toContain('Only the fleet’s owner sees tool suggestions.');
+    expect(rec.textContent).not.toContain('Couldn’t read');
+    act(() => root.unmount());
   });
 
   it('picking None again removes the recommendation', async () => {

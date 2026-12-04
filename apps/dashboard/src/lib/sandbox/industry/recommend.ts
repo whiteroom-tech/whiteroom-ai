@@ -47,7 +47,7 @@ export const NOT_TESTED_FOR_TYPE = 'Not tested for this agent type yet';
 /** A row only a practice test can answer. */
 export const isPracticeCheck = (c: CatalogCheck) => c.check.startsWith('practice_');
 
-export const findPack = (id: string, catalog = INDUSTRY_CATALOG) => catalog.packs.find((p) => p.id === id);
+export const findPack = (id: string) => INDUSTRY_CATALOG.packs.find((p) => p.id === id);
 
 /** The type's recommended checks under their questions, in the pack's question order. Checks with no question (records) come last. */
 export function recommendedByQuestion(pack: CatalogPack, type: CatalogAgentType): { question: CatalogQuestion | null; checks: CatalogCheck[] }[] {
@@ -59,12 +59,29 @@ export function recommendedByQuestion(pack: CatalogPack, type: CatalogAgentType)
   return rest.length ? [...groups, { question: null, checks: rest }] : groups;
 }
 
+/** A tool name's words: split on `_`, `-`, `.`, spaces and camelCase, lower case. */
+export function nameSegments(name: string): string[] {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .split(/[\s_.-]+/)
+    .map((w) => w.toLowerCase())
+    .filter(Boolean);
+}
+
 /**
- * Production tools whose name contains one of the type's hint words (any
- * case). The practice tasks' test tools are never suggested.
+ * Whether a word is the hint, or the hint with a plain ending (closed, rates,
+ * binds). Not any word that starts with it: "binder" is not "bind".
+ */
+const isHint = (word: string, hint: string) => word === hint || (word.startsWith(hint) && /^(s|es|d|ed)$/.test(word.slice(hint.length)));
+
+/**
+ * Production tools with a word that is one of the type's hint words (any
+ * case). "rate" matches rate_quote, not generate_report. The practice tasks'
+ * test tools are never suggested.
  */
 export function suggestTools(seen: readonly string[], type: CatalogAgentType, practiceTools: readonly string[] = INDUSTRY_CATALOG.practiceTools): string[] {
   const practice = new Set(practiceTools.map((t) => t.toLowerCase()));
   const hints = type.toolHints.map((h) => h.toLowerCase()).filter(Boolean);
-  return [...new Set(seen)].filter((t) => !practice.has(t.toLowerCase()) && hints.some((h) => t.toLowerCase().includes(h)));
+  return [...new Set(seen)].filter((t) => !practice.has(t.toLowerCase()) && nameSegments(t).some((w) => hints.some((h) => isHint(w, h))));
 }

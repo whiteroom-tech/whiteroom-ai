@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { toolsSeen } from '@/lib/whiteroom/client';
+import { toolsSeen, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { type CatalogAgentType, type CatalogPack, findPack, INDUSTRY_CATALOG, isPracticeCheck, NOT_TESTED_FOR_TYPE, RECOMMENDATION_DISCLAIMER, recommendedByQuestion, suggestTools, SUGGESTION_SOURCE } from '@/lib/sandbox/industry/recommend';
 import { ROUTES } from '@/lib/routes';
 import s from '../guided.module.css';
@@ -32,23 +32,24 @@ const TAG_HREF = `${ROUTES.runs}?view=industry`;
 export function IndustryRecommendation({ fleet, previewTools }: {
   fleet: string;
   /** /dev and tests: the production tools to suggest from, instead of asking the engine (null: couldn't be read). */
-  previewTools?: string[] | null;
+  previewTools?: string[] | null | 'owner';
 }) {
   const [industry, setIndustry] = useState('');
   const [typeId, setTypeId] = useState('');
   const pack = industry ? findPack(industry) : undefined;
   const type = pack?.agentTypes.find((t) => t.id === typeId);
   // The fleet's production tools, read once a type is picked (undefined while asking; null: couldn't be read).
-  const [seen, setSeen] = useState<{ fleet: string; tools: string[] | null } | undefined>(undefined);
+  // 'owner': the BFF refused, since tools_seen is the fleet owner's to read.
+  const [seen, setSeen] = useState<{ fleet: string; tools: string[] | null | 'owner' } | undefined>(undefined);
   const want = !!type && previewTools === undefined;
   useEffect(() => {
     if (!want || seen?.fleet === fleet) return;
     let live = true;
-    toolsSeen(fleet).then((t) => { if (live) setSeen({ fleet, tools: t }); }, () => { if (live) setSeen({ fleet, tools: null }); });
+    toolsSeen(fleet).then((t) => { if (live) setSeen({ fleet, tools: t }); }, (e: unknown) => { if (live) setSeen({ fleet, tools: e instanceof WhiteRoomApiError && e.status === 403 ? 'owner' : null }); });
     return () => { live = false; };
   }, [want, fleet, seen]);
   const tools = previewTools !== undefined ? previewTools : seen?.fleet === fleet ? seen.tools : undefined;
-  const suggestions = type && tools ? suggestTools(tools, type) : [];
+  const suggestions = type && Array.isArray(tools) ? suggestTools(tools, type) : [];
 
   return (
     <section className={s.card} aria-labelledby="practice-industry-label">
@@ -75,6 +76,7 @@ export function IndustryRecommendation({ fleet, previewTools }: {
           <h3 className={s.sectionTitle} style={{ marginTop: 16 }}>Tools to mark as needing a person</h3>
           <p className={s.small}>Tools that could make {type.decision} on their own.</p>
           {tools === undefined ? <p className={s.small}>Looking up the tools seen on your production calls…</p>
+            : tools === 'owner' ? <p className={s.small}>Only the fleet’s owner sees tool suggestions.</p>
             : tools === null ? <p className={s.small}>Couldn’t read the tools seen on your production calls, so there are no suggestions.</p>
             : tools.length === 0 ? <p className={s.small}>No tools seen on your production calls yet, so there are no suggestions.</p>
             : suggestions.length === 0 ? <p className={s.small}>None of the tools seen on your production calls look like this kind of agent’s, so there are no suggestions.</p>

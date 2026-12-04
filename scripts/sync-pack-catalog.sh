@@ -3,8 +3,9 @@
 # apps/dashboard/src/lib/sandbox/industry/catalog.json for the Sandbox
 # recommendation, with the practice tasks' test tool names (from the engine's
 # readiness/templates.ts) so they are never suggested. SOURCE.txt records the
-# engine commit and the file's sha256 (checked by industry-catalog.test.ts, so
-# a hand edit fails CI).
+# engine commit and the file's sha256 (checked by
+# apps/dashboard/src/__tests__/industry-recommendation.test.ts, so a hand edit
+# fails CI).
 #
 # This repo is public. Until counsel has read a pack's rule mapping (decision
 # D10 in the Industry checks spec), the copy leaves out every `refs` list and

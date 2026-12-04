@@ -63,8 +63,8 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
   preview?: PracticeSource;
   /** /dev/practice: what the engine's capabilities would say (null: an engine without profiles). */
   previewCapabilities?: PracticeCapabilities | null;
-  /** /dev/practice and tests: the production tools the industry recommendation suggests from (null: couldn't be read). */
-  previewTools?: string[] | null;
+  /** /dev/practice and tests: the production tools the industry recommendation suggests from (null: couldn't be read; 'owner': not the owner's). */
+  previewTools?: string[] | null | 'owner';
   /** Opened from the Sandbox for this agent: the test starts from the Sandbox, on the key connected there (eight checks §5.2a). */
   sandboxAgent?: string;
   /** Changes when the keys should be read again (Start said the picked one is gone). */
