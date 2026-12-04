@@ -11,6 +11,7 @@ import {
 import type { PracticeCapabilities, PracticeControlCheck, PracticeProfile, PracticeSource, PracticeStart } from '@/lib/sandbox/practice/types';
 import { ROUTES } from '@/lib/routes';
 import { RowGroups, type RowItem } from './PreflightRows';
+import { IndustryRecommendation } from './IndustryRecommendation';
 import s from '../guided.module.css';
 import p from './practice.module.css';
 
@@ -54,7 +55,7 @@ const cloudKey = (src: PracticeSource | undefined, prefix: string | null) => {
  * started from the computer the agent runs on, so on a phone the Start
  * button gives way to a note saying so.
  */
-export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities, sandboxAgent, refresh = 0, ownAgent = false, onStart }: {
+export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities, previewTools, sandboxAgent, refresh = 0, ownAgent = false, onStart }: {
   fleet: string;
   data: SetupData;
   busy: boolean;
@@ -62,6 +63,8 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
   preview?: PracticeSource;
   /** /dev/practice: what the engine's capabilities would say (null: an engine without profiles). */
   previewCapabilities?: PracticeCapabilities | null;
+  /** /dev/practice and tests: the production tools the industry recommendation suggests from (null: couldn't be read). */
+  previewTools?: string[] | null;
   /** Opened from the Sandbox for this agent: the test starts from the Sandbox, on the key connected there (eight checks §5.2a). */
   sandboxAgent?: string;
   /** Changes when the keys should be read again (Start said the picked one is gone). */
@@ -277,6 +280,8 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
         {cloudField && !model && !blocked && <p className={`${s.small} ${p.desktopOnly}`}>{cloudField.missing}</p>}
         <p className={`${s.notice} ${p.phoneOnly}`}>Start from your computer: open this page on the computer where your agent runs.</p>
       </section>
+      {/* Optional and information only: never sent with Start (Industry checks, Phase 1). */}
+      <IndustryRecommendation fleet={fleet} previewTools={previewTools !== undefined ? previewTools : preview ? [] : undefined} />
       <p className={s.small}>{DISCLAIMER}</p>
     </div>
   );

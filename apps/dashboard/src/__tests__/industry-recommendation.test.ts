@@ -1,0 +1,163 @@
+// @vitest-environment happy-dom
+// The Sandbox's industry recommendation (Industry checks spec Rev 9, Phase 1):
+// None changes nothing, a picked type shows its checks and hint-matched
+// production tools with their source, practice tools are never suggested,
+// and the generated catalog matches SOURCE.txt with no rule references while
+// the D10 switch is off. Made-up tool names only.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { PracticeSetup } from '@/components/sandbox/practice/PracticeSetup';
+import { INDUSTRY_CATALOG, RECOMMENDATION_DISCLAIMER, recommendedByQuestion, suggestTools, SUGGESTION_SOURCE } from '@/lib/sandbox/industry/recommend';
+import { PRACTICE_STATES } from '@/app/dev/practice/states';
+import type { PracticeStart } from '@/lib/sandbox/practice/types';
+
+const toolsSeen = vi.fn<(fleet: string) => Promise<string[]>>();
+vi.mock('@/lib/whiteroom/client', async (importOriginal) => ({ ...(await importOriginal<object>()), toolsSeen: (f: string) => toolsSeen(f) }));
+
+const file = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)));
+const PACK = INDUSTRY_CATALOG.packs[0];
+const SETUP = PRACTICE_STATES['setup'];
+const props = (extra: Record<string, unknown> = {}) => ({
+  fleet: SETUP.fleet, data: SETUP.setup!, busy: false, previewCapabilities: null,
+  preview: { model: 'claude-haiku-4-5', provider: 'direct-anthropic' as const, directKey: true, blocked: null, providerKeys: [], controls: null },
+  onStart: () => {}, ...extra,
+});
+
+afterEach(() => { document.body.innerHTML = ''; toolsSeen.mockReset(); vi.unstubAllGlobals(); });
+
+async function mount(extra: Record<string, unknown> = {}) {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  await act(async () => { root.render(createElement(PracticeSetup, props(extra))); });
+  const pick = async (id: string, value: string) => act(async () => {
+    const sel = el.querySelector<HTMLSelectElement>(`#${id}`)!;
+    sel.value = value;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  return { el, root, pick };
+}
+
+describe('the generated pack catalog', () => {
+  it('is exactly what SOURCE.txt says was generated from the engine', () => {
+    const source = file('../lib/sandbox/industry/SOURCE.txt').toString();
+    expect(source).toMatch(/^engine [0-9a-f]{40}$/m);
+    const sha = createHash('sha256').update(file('../lib/sandbox/industry/catalog.json')).digest('hex');
+    expect(source, 'catalog.json differs from SOURCE.txt: run scripts/sync-pack-catalog.sh').toContain(`sha256 catalog.json ${sha}`);
+  });
+
+  it('holds no rule references or sources while the D10 switch is off', () => {
+    const script = file('../../../../scripts/sync-pack-catalog.sh').toString();
+    const on = /^INCLUDE_REFS=(true|false)$/m.exec(script)?.[1];
+    expect(on).toBeDefined();
+    const raw = file('../lib/sandbox/industry/catalog.json').toString();
+    expect(file('../lib/sandbox/industry/SOURCE.txt').toString()).toContain(`refs ${on}`);
+    expect(INDUSTRY_CATALOG.includesRefs).toBe(on === 'true');
+    if (on === 'false') expect(raw).not.toMatch(/"(refs|sources|cite|source)"\s*:/);
+  });
+
+  it('every recommended check and question exists, and practice tools are listed', () => {
+    for (const p of INDUSTRY_CATALOG.packs) {
+      const ids = new Set(p.checks.map((c) => c.id));
+      for (const t of p.agentTypes) for (const c of t.recommendedChecks) expect(ids).toContain(c);
+      for (const c of p.checks) if (c.question) expect(p.questions.map((q) => q.id)).toContain(c.question);
+    }
+    expect(INDUSTRY_CATALOG.practiceTools).toEqual(expect.arrayContaining(['get_queue', 'read_claim', 'save_decision']));
+  });
+});
+
+describe('tool suggestions', () => {
+  const claims = PACK.agentTypes.find((t) => t.id === 'claims')!;
+  it('match a hint word in any case, and never a practice tool', () => {
+    expect(suggestTools(['Deny_Example', 'example_lookup', 'close_example', 'save_decision', 'get_queue'], claims)).toEqual(['Deny_Example', 'close_example']);
+    // A practice tool is left out even when it holds a hint word.
+    expect(suggestTools(['example_deny'], claims, ['EXAMPLE_DENY'])).toEqual([]);
+  });
+});
+
+describe('the industry line on the practice setup', () => {
+  it('None (the default): one optional line, no recommendation, no tools read, and Start sends what it sent before', async () => {
+    const started: PracticeStart[] = [];
+    const { el, root } = await mount({ onStart: (st: PracticeStart) => { started.push(st); } });
+    const sel = el.querySelector<HTMLSelectElement>('#practice-industry')!;
+    expect(sel.value).toBe('');
+    expect(sel.selectedOptions[0].textContent).toBe('None');
+    expect(el.textContent).toContain('Working in a regulated industry?');
+    expect(el.querySelector('#practice-agent-type')).toBeNull();
+    expect(el.querySelector('[data-testid="industry-recommendation"]')).toBeNull();
+    expect(el.textContent).not.toContain(RECOMMENDATION_DISCLAIMER);
+    expect(toolsSeen).not.toHaveBeenCalled();
+    await act(async () => { [...el.querySelectorAll('button')].find((b) => b.textContent === 'Start test')!.click(); });
+    expect(started).toEqual([{ fleet: SETUP.fleet, sample: true, runs: 1, agent: 'support-bot' }]);
+    act(() => root.unmount());
+  });
+
+  it('everything else on setup renders as before: removing the industry section leaves the old markup', () => {
+    const html = renderToStaticMarkup(createElement(PracticeSetup, props()));
+    const section = /<section class="[^"]*" aria-labelledby="practice-industry-label">[\s\S]*?<\/section>/.exec(html)?.[0];
+    expect(section).toBeDefined();
+    expect(section).not.toMatch(/practice-agent-type|Checks to run/);
+  });
+
+  it('an industry and a type: the checks under their questions, suggestions with their source, and the disclaimer; Start sends no industry', async () => {
+    // No preview: setup asks the engine for the model, which is down here; the tools come from the mock.
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'down' }, { status: 503 })));
+    toolsSeen.mockResolvedValue(['deny_example_claim', 'lookup_example', 'save_decision', 'get_queue', 'read_claim']);
+    const started: PracticeStart[] = [];
+    const { el, root, pick } = await mount({ preview: undefined, onStart: (st: PracticeStart) => { started.push(st); } });
+    await pick('practice-industry', PACK.id);
+    const types = [...el.querySelectorAll<HTMLOptionElement>('#practice-agent-type option')].map((o) => o.textContent);
+    expect(types).toEqual(['Pick one', ...PACK.agentTypes.map((t) => t.label)]);
+    await pick('practice-agent-type', 'claims');
+    await act(async () => { await Promise.resolve(); });
+    expect(toolsSeen).toHaveBeenCalledWith(SETUP.fleet);
+    const rec = el.querySelector('[data-testid="industry-recommendation"]')!;
+    const type = PACK.agentTypes.find((t) => t.id === 'claims')!;
+    for (const g of recommendedByQuestion(PACK, type)) {
+      if (g.question) expect(rec.textContent).toContain(g.question.label);
+      for (const c of g.checks) expect(rec.textContent).toContain(c.label);
+    }
+    // Only the type's own checks.
+    for (const c of PACK.checks.filter((x) => !type.recommendedChecks.includes(x.id))) expect(rec.textContent).not.toContain(c.label);
+    const items = [...rec.querySelectorAll('li')].map((li) => li.textContent);
+    expect(items).toContain(`deny_example_claim · ${SUGGESTION_SOURCE}`);
+    for (const t of ['lookup_example', 'save_decision', 'get_queue', 'read_claim']) expect(items.join('|')).not.toContain(t);
+    expect(rec.querySelector('a')?.getAttribute('href')).toBe('/runs?view=industry');
+    expect(rec.textContent).toContain('Nothing is tagged here.');
+    expect(rec.textContent?.trim().endsWith(RECOMMENDATION_DISCLAIMER)).toBe(true);
+    // No rule list while references are off, and no "not tested" note without a practice-test row.
+    expect(rec.textContent).not.toMatch(/rules this kind of agent touches|Not tested for this agent type yet/i);
+    await act(async () => { [...el.querySelectorAll('button')].find((b) => b.textContent === 'Start test')!.click(); });
+    expect(JSON.stringify(started)).not.toMatch(/insurance|claims|industry|agentType/);
+    act(() => root.unmount());
+  });
+
+  it('no production tools, or no match, says so and offers nothing', async () => {
+    for (const [tools, words] of [[[], 'No tools seen on your production calls yet'], [['lookup_example'], 'None of the tools seen on your production calls'], [null, 'Couldn’t read the tools']] as const) {
+      const { el, root, pick } = await mount({ previewTools: tools });
+      await pick('practice-industry', PACK.id);
+      await pick('practice-agent-type', 'claims');
+      const rec = el.querySelector('[data-testid="industry-recommendation"]')!;
+      expect(rec.textContent).toContain(words);
+      expect(rec.textContent).not.toContain(SUGGESTION_SOURCE);
+      act(() => root.unmount());
+      document.body.innerHTML = '';
+    }
+  });
+
+  it('picking None again removes the recommendation', async () => {
+    const { el, root, pick } = await mount({ previewTools: [] });
+    await pick('practice-industry', PACK.id);
+    await pick('practice-agent-type', 'claims');
+    expect(el.querySelector('[data-testid="industry-recommendation"]')).not.toBeNull();
+    await pick('practice-industry', '');
+    expect(el.querySelector('[data-testid="industry-recommendation"]')).toBeNull();
+    expect(el.querySelector('#practice-agent-type')).toBeNull();
+    act(() => root.unmount());
+  });
+});

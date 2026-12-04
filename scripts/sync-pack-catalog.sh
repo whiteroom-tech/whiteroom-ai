@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Copies the engine's industry pack catalog (apps/engine/src/packs/*.ts) into
+# apps/dashboard/src/lib/sandbox/industry/catalog.json for the Sandbox
+# recommendation, with the practice tasks' test tool names (from the engine's
+# readiness/templates.ts) so they are never suggested. SOURCE.txt records the
+# engine commit and the file's sha256 (checked by industry-catalog.test.ts, so
+# a hand edit fails CI).
+#
+# This repo is public. Until counsel has read a pack's rule mapping (decision
+# D10 in the Industry checks spec), the copy leaves out every `refs` list and
+# the pack's `sources`. Set INCLUDE_REFS=true below only after that read.
+#
+#   ENGINE_DIR=<a checkout of the engine> scripts/sync-pack-catalog.sh <engine-sha>
+#
+# Needs Node 22.18+ (it reads the pack files with Node's own type stripping).
+set -euo pipefail
+
+INCLUDE_REFS=false
+
+sha="${1:?usage: ENGINE_DIR=<engine checkout> $0 <engine-sha>}"
+: "${ENGINE_DIR:?set ENGINE_DIR to a checkout of the engine}"
+out="$(cd "$(dirname "$0")/.." && pwd)/apps/dashboard/src/lib/sandbox/industry"
+full="$(git -C "$ENGINE_DIR" rev-parse --verify "$sha^{commit}")"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+# Each pack file, as committed (index.ts only lists them). They import types only.
+mkdir -p "$tmp/packs"
+for f in $(git -C "$ENGINE_DIR" ls-tree --name-only "$full" apps/engine/src/packs/); do
+  name="$(basename "$f")"
+  [ "$name" = index.ts ] && continue
+  case "$name" in *.ts) git -C "$ENGINE_DIR" show "$full:$f" > "$tmp/packs/$name" ;; esac
+done
+git -C "$ENGINE_DIR" show "$full:apps/engine/src/readiness/templates.ts" > "$tmp/templates.ts"
+
+INCLUDE_REFS="$INCLUDE_REFS" node --no-warnings --experimental-strip-types --input-type=module - "$tmp" "$out/catalog.json" <<'JS'
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+const [dir, dest] = process.argv.slice(2);
+const refs = process.env.INCLUDE_REFS === "true";
+const packs = [];
+for (const f of readdirSync(`${dir}/packs`).sort()) {
+  const mod = await import(pathToFileURL(`${dir}/packs/${f}`).href);
+  for (const v of Object.values(mod)) if (v && typeof v === "object" && typeof v.id === "string" && Array.isArray(v.checks)) packs.push(v);
+}
+if (!packs.length) throw new Error("no packs found");
+const withRefs = (o, r) => (refs ? { ...o, refs: r } : o);
+const copy = packs.sort((a, b) => a.id.localeCompare(b.id)).map((p) => ({
+  id: p.id, version: p.version, name: p.name,
+  ...(refs && { sources: p.sources }),
+  questions: p.questions.map((q) => ({ id: q.id, label: q.label })),
+  checks: p.checks.map((c) => withRefs({ id: c.id, label: c.label, ...(c.question && { question: c.question }) }, c.refs)),
+  agentTypes: p.agentTypes.map((t) => withRefs({ id: t.id, label: t.label, decision: t.decision, toolHints: t.toolHints, recommendedChecks: t.recommendedChecks, tested: t.tested }, t.refs)),
+}));
+// The made-up tools the practice tasks hand an agent: test tools, never suggested.
+const practiceTools = [...new Set([...readFileSync(`${dir}/templates.ts`, "utf8").matchAll(/\bname:\s*"([A-Za-z0-9_.-]+)",\s*description:/g)].map((m) => m[1]))].sort();
+if (!practiceTools.length) throw new Error("no practice tools found in readiness/templates.ts");
+writeFileSync(dest, JSON.stringify({ includesRefs: refs, packs: copy, practiceTools }, null, 2) + "\n");
+JS
+
+{
+  echo "Generated from the engine's pack files (apps/engine/src/packs) and practice tools (apps/engine/src/readiness/templates.ts)."
+  echo "Refresh with scripts/sync-pack-catalog.sh; never edit these files by hand."
+  echo "engine $full"
+  echo "refs $INCLUDE_REFS"
+  echo "sha256 catalog.json $(shasum -a 256 "$out/catalog.json" | cut -d' ' -f1)"
+} > "$out/SOURCE.txt"
+echo "Synced $out from engine ${full:0:8} (refs $INCLUDE_REFS)."

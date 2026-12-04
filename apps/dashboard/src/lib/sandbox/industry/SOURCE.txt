@@ -1,0 +1,5 @@
+Generated from the engine's pack files (apps/engine/src/packs) and practice tools (apps/engine/src/readiness/templates.ts).
+Refresh with scripts/sync-pack-catalog.sh; never edit these files by hand.
+engine f179289282fe84c479dfb0200c718b29b72bf0a2
+refs false
+sha256 catalog.json 428a4d34c3af36b9a339c59a2b1707b767bcdaa8a3c9f300b9b17f59e8430d18
