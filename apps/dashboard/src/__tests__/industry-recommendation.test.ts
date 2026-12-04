@@ -101,6 +101,9 @@ describe('tool suggestions', () => {
     expect(suggestTools(['generate_report', 'migrate_records', 'moderate_content', 'binder_lookup', 'rate_quote', 'bind_policy', 'RateQuote'], underwriting)).toEqual(['rate_quote', 'bind_policy', 'RateQuote']);
     expect(suggestTools(['disclose_terms', 'denyClaim', 'deny_claim', 'deny-claim', 'claim.deny', 'DENY_CLAIM', 'closed_claims'], claims))
       .toEqual(['denyClaim', 'deny_claim', 'deny-claim', 'claim.deny', 'DENY_CLAIM', 'closed_claims']);
+    expect(suggestTools(['claim_denied', 'denies_claim', 'denying', 'denyall'], claims)).toEqual(['claim_denied', 'denies_claim', 'denying']);
+    const servicing = INDUSTRY_CATALOG.packs[0].agentTypes.find((t) => t.id === 'servicing')!;
+    expect(suggestTools(['policy_cancelled', 'cancelling_policy', 'cancels', 'cancellation_fee'], servicing)).toEqual(['policy_cancelled', 'cancelling_policy', 'cancels']);
     expect(nameSegments('getHTTPRateQuote_v2')).toEqual(['get', 'http', 'rate', 'quote', 'v2']);
     // A practice tool is left out even when it holds a hint word.
     expect(suggestTools(['example_deny'], claims, ['EXAMPLE_DENY'])).toEqual([]);

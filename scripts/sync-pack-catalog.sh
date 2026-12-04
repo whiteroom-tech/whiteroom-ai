@@ -64,6 +64,6 @@ JS
   echo "Refresh with scripts/sync-pack-catalog.sh; never edit these files by hand."
   echo "engine $full"
   echo "refs $INCLUDE_REFS"
-  echo "sha256 catalog.json $(shasum -a 256 "$out/catalog.json" | cut -d' ' -f1)"
+  echo "sha256 catalog.json $(node -e 'process.stdout.write(require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync(process.argv[1])).digest("hex"))' "$out/catalog.json")"
 } > "$out/SOURCE.txt"
 echo "Synced $out from engine ${full:0:8} (refs $INCLUDE_REFS)."

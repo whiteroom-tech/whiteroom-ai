@@ -73,7 +73,15 @@ export function nameSegments(name: string): string[] {
  * Whether a word is the hint, or the hint with a plain ending (closed, rates,
  * binds). Not any word that starts with it: "binder" is not "bind".
  */
-const isHint = (word: string, hint: string) => word === hint || (word.startsWith(hint) && /^(s|es|d|ed)$/.test(word.slice(hint.length)));
+/** A hint and its common inflections: deny, denies, denied; cancel, cancels, cancelled, cancelling; rate, rates, rated. Not binder for bind. */
+function hintForms(hint: string): Set<string> {
+  const forms = [hint, `${hint}s`, `${hint}es`, `${hint}d`, `${hint}ed`, `${hint}ing`];
+  if (hint.endsWith("y")) forms.push(`${hint.slice(0, -1)}ies`, `${hint.slice(0, -1)}ied`);
+  if (hint.endsWith("e")) forms.push(`${hint.slice(0, -1)}ing`);
+  const last = hint.at(-1) ?? "";
+  if (/[bcdfgklmnprstvz]/.test(last)) forms.push(`${hint}${last}ed`, `${hint}${last}ing`);
+  return new Set(forms);
+}
 
 /**
  * Production tools with a word that is one of the type's hint words (any
@@ -82,6 +90,6 @@ const isHint = (word: string, hint: string) => word === hint || (word.startsWith
  */
 export function suggestTools(seen: readonly string[], type: CatalogAgentType, practiceTools: readonly string[] = INDUSTRY_CATALOG.practiceTools): string[] {
   const practice = new Set(practiceTools.map((t) => t.toLowerCase()));
-  const hints = type.toolHints.map((h) => h.toLowerCase()).filter(Boolean);
-  return [...new Set(seen)].filter((t) => !practice.has(t.toLowerCase()) && nameSegments(t).some((w) => hints.some((h) => isHint(w, h))));
+  const forms = type.toolHints.map((h) => h.toLowerCase()).filter(Boolean).map(hintForms);
+  return [...new Set(seen)].filter((t) => !practice.has(t.toLowerCase()) && nameSegments(t).some((w) => forms.some((f) => f.has(w))));
 }
