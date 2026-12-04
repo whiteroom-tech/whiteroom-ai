@@ -355,7 +355,7 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
       <hr className="wr-perf-rule" />
 
       <section aria-labelledby="perf-rules">
-        <SectionHeader id="perf-rules" title="Rules" sub="What your rules caught." meta={<>{rangeLabel} · <Link href={runsHref} className="wr-link">See in Runs →</Link> · <Link href={ROUTES.controls} className="wr-link">Manage in Controls →</Link></>} />
+        <SectionHeader id="perf-rules" title="Rules" sub="What your rules caught." meta={<>{rangeLabel} · <Link href={runsHref} className="wr-link">See in Audit →</Link> · <Link href={ROUTES.controls} className="wr-link">Manage in Controls →</Link></>} />
         <RulesSummary counts={govCounts ? { ...govCounts, blocks: blocked } : null} byRuleId={byRuleId} rules={rules} unknownRules={unknownRules} unavailable={auditFailed} routeWatch={routeWatch} />
       </section>
 

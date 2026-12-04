@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { Button, DataTable, Hint, Icon, SegmentedControl, SelectChip, Toast, FONT_MONO } from '@whiteroom/ui';
 import { counted, fmtCount, fmtTime, plural } from '@/lib/format';
 import { exportCallsPage, fleetReport, isAuthError, listRuns, runDays, runHours } from '@/lib/whiteroom/client';
-import type { AuditIntegrity, RunDayCount, RunHourCount, RunSummary, VerifyAuditResult } from '@/lib/whiteroom/types';
+import type { RunDayCount, RunHourCount, RunSummary } from '@/lib/whiteroom/types';
 import { useFleetAuth } from '@/hooks/useFleetAuth';
 import { usePoll } from '@/hooks/usePoll';
 import { FleetLogin } from '@/components/citadel/FleetLogin';
@@ -19,7 +19,7 @@ import { reportStatuses, usd } from '@/lib/home';
 import { addDays, clampSpan, collectRuns, dayLabel, hourLabel, exportDays, fmtClockLength, fmtStarted, ignoresFlagged, ignoresHour, ignoresRuleActivity, localDay, MAX_SPAN_DAYS, oldestKept, runHref, runsDays, runsExportHeader, runsExportRow, runsFiltersFromParams, runsFiltersUrl, RUNS_LIST_URL_KEY, runsTitle, runsWindow, spanLabel, standOut, stripDays, stripEndFor, validDay, zoneName, type ExportSpan, type RunsFilters, type RunsRange, type RunsShow, type RunsView } from '@/lib/runs';
 import { DayStrip } from '@/components/runs/DayStrip';
 import { HourStrip } from '@/components/runs/HourStrip';
-import { AuditCheckDialog, ExportRunsDialog } from '@/components/runs/RunsDialogs';
+import { ExportRunsDialog } from '@/components/runs/RunsDialogs';
 import { buildCallExport, CallExportRefused } from '@/lib/call-export';
 import { saveBlob } from '@/lib/download';
 import { safeSessionSet } from '@/lib/safe-storage';
@@ -110,8 +110,6 @@ export interface RunsSample {
   list: (q: { fromDay: string; toDay: string; flagged: boolean; ruleActivity: boolean; hour: number | null; agentId?: string }) => RunSummary[];
   /** Runs per hour of one day. */
   hours: (day: string) => RunHourCount[];
-  /** The audit check's answer. */
-  audit?: { result: VerifyAuditResult; info: AuditIntegrity | null };
 }
 
 /**
@@ -119,11 +117,13 @@ export interface RunsSample {
  * work by one agent. Falls back to the event feed when the engine has no
  * list_runs yet.
  */
-export function RunsTable({ preview, retentionDays }: {
+export function RunsTable({ preview, retentionDays, viewSwitch }: {
   /** /dev/runs: sample data; nothing is fetched. */
   preview?: RunsSample;
   /** How many days the account's plan keeps; bounds the date pickers. */
   retentionDays?: number;
+  /** Audit's view switch (Runs, Audit trail), shown above the filters. */
+  viewSwitch?: React.ReactNode;
 } = {}) {
   const auth = useFleetAuth();
   const { fleetId, authKey, resetSession } = auth;
@@ -224,7 +224,6 @@ export function RunsTable({ preview, retentionDays }: {
   // Each signed download is one run of this counter: Cancel, or leaving the page, moves it on and the fetch loop stops.
   const signRun = useRef(0);
   useEffect(() => () => { signRun.current++; }, []);
-  const [auditOpen, setAuditOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const hours = hoursFor?.key === hoursKey ? hoursFor.hours : null;
   const setHours = (h: RunHourCount[] | null, key = hoursKey) => setHoursFor(h ? { key, hours: h } : null);
@@ -519,13 +518,13 @@ export function RunsTable({ preview, retentionDays }: {
 
   return (
     <div className="wr-runs-page">
-      <PageHeader title="Runs" fleetId={fleetId ?? (preview ? 'Demo fleet' : null)} badge={<LiveStatus at={updatedAt ?? (preview ? Date.now() : null)} failing={failing} />}>
+      <PageHeader title="Audit" fleetId={fleetId ?? (preview ? 'Demo fleet' : null)} badge={<LiveStatus at={updatedAt ?? (preview ? Date.now() : null)} failing={failing} />}>
         <RangeMenu value={day ? null : range} onChange={(r) => changeFilter({ range: r })} />
         <Button onClick={() => { setExportError(null); setExportOpen(true); }}>Export .xlsx</Button>
-        <Button onClick={() => setAuditOpen(true)}>Check audit trail</Button>
       </PageHeader>
 
       <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
+        {viewSwitch && <div className="wr-runs-filters">{viewSwitch}</div>}
         <div className="wr-runs-filters">
           {(flagsKnown || rulesKnown || show !== 'all') && (
             <SegmentedControl<RunsShow> label="Show" value={show} onChange={(v) => changeFilter({ show: v })} size={26} options={[
@@ -623,7 +622,6 @@ export function RunsTable({ preview, retentionDays }: {
       </div>
 
       <ExportRunsDialog open={exportOpen} agents={agents} initialAgent={agent} shown={exportShown} busy={exporting} error={exportError} onDownload={(c) => void exportRuns(c)} onDownloadSigned={(c) => void exportSignedLog(c)} signedBusy={signing} onCancel={() => { signRun.current++; setSigning(false); setExportOpen(false); }} />
-      <AuditCheckDialog open={auditOpen} fleetId={fleetId} authKey={authKey} preview={preview?.audit} onClose={() => setAuditOpen(false)} onDownloaded={() => { setAuditOpen(false); setToast('Downloaded the audit check report.'); }} onAuthError={() => { setAuditOpen(false); resetSession('Your session expired. Please sign in again.'); }} />
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </div>
   );

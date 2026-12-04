@@ -42,10 +42,6 @@ export function samplePreview(runs: RunSummary[]): RunsSample {
     hours: (day) => count(runs.filter((r) => dayOf(r) === day).map((r) => localHour(r.startedAt))).sort((a, b) => a[0] - b[0]).map(([hour, n]): RunHourCount => ({
       hour, runs: n, ruleActivity: runs.filter((r) => dayOf(r) === day && localHour(r.startedAt) === hour).reduce((a, r) => a + r.blockedCalls + (r.wouldActCalls ?? 0), 0),
     })),
-    audit: {
-      result: { valid: true, complete: true, eventsVerified: 2045, message: 'ok' },
-      info: { fleetId: 'demo-fleet', mode: 'sequenced', headSeq: 2045, verifiedThroughSeq: 2045, verifiedAt: new Date().toISOString(), prunedBeforeTracking: true, legacyEvents: 0, gaps: { count: 0, recent: [] }, anchoring: { enabled: false } },
-    },
   };
 }
 

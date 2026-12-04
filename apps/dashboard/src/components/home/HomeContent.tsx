@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Button, Hint, SegmentedControl, SelectChip, SkeletonCard, StatCard, StatusPill } from '@whiteroom/ui';
+import { Hint, SegmentedControl, SelectChip, SkeletonCard, StatCard, StatusPill } from '@whiteroom/ui';
 import { checkWatch, fleetReport, isAuthError, listRuns, performanceFleetHourly, ruleActions, runDays } from '@/lib/whiteroom/client';
 import type { AgentHold, AgentInfo, FleetHourlyResult, FleetReport } from '@/lib/whiteroom/types';
 import { usePoll } from '@/hooks/usePoll';
@@ -24,7 +24,6 @@ import { fmtCount, fmtTokens, partialMark, plural } from '@/lib/format';
 import { RULE_ACTIVITY } from '@/lib/vocab';
 import { SectionHeader } from '@/components/citadel/PageChrome';
 import { AgentActions, type PageToast, type PageToasts } from '@/components/home/AgentActions';
-import { AuditCheckDialog } from '@/components/home/AuditCheckDialog';
 import { HomeFacts } from '@/components/home/HomeFacts';
 import { ScoreRing } from '@/components/home/ScoreRing';
 import { LoadingLine, RefreshFailed } from '@/components/citadel/States';
@@ -317,7 +316,6 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   const view: AgentsView = viewPref ?? (agents.length > TABLE_FROM ? 'table' : 'cards');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<AgentSort>('attention');
-  const [auditOpen, setAuditOpen] = useState(false);
   // One toast for the page: a Pause on one card replaces another card's toast.
   const [toast, setToast] = useState<PageToast | null>(null);
   const toasts: PageToasts = { current: toast, show: setToast, update: (key, t) => setToast((cur) => (cur?.key === key ? t : cur)) };
@@ -349,7 +347,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
               Quiet so far today.
               {lastActive && <> <strong>Last activity {dayLabel(lastActive.day)}:</strong> {fmtCount(lastActive.runs)} {plural(lastActive.runs, 'run')}.</>}
               {week && weekSentence(week) && <> This week: {weekSentence(week)}.</>}
-              {' '}<Link prefetch={false} href={ROUTES.runs} className="wr-link">View runs &rarr;</Link>
+              {' '}<Link prefetch={false} href={ROUTES.runs} className="wr-link">Open Audit &rarr;</Link>
             </p>
           )}
           <div className="wr-home-strip">
@@ -479,9 +477,8 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
 
         {liveFeed}
 
-        {fleet && <AuditCheckDialog open={auditOpen} fleetId={fleet.fleetId} authKey={fleet.authKey} onClose={() => setAuditOpen(false)} onAuthError={onAuthError} preview={fleet.preview ? PREVIEW_AUDIT : undefined} />}
         <p className="wr-home-close">
-          Calls through WhiteRoom are recorded · <Link prefetch={false} href={ROUTES.runs} className="wr-link">View runs &rarr;</Link> · <Button size={28} onClick={() => setAuditOpen(true)}>Check audit trail</Button>
+          Calls through WhiteRoom are recorded · <Link prefetch={false} href={ROUTES.runs} className="wr-link">Open Audit &rarr;</Link> · <Link prefetch={false} href={`${ROUTES.runs}?view=trail`} className="wr-link">Check audit trail &rarr;</Link>
         </p>
       </div>
     </div>
@@ -543,12 +540,6 @@ function HomeSkeleton({ failing }: { failing: boolean }) {
     </div>
   );
 }
-
-/** /dev/home's audit check: a whole, clean trail. */
-const PREVIEW_AUDIT = {
-  result: { valid: true, complete: true, eventsVerified: 2045, message: 'ok' },
-  info: { fleetId: 'preview', mode: 'sequenced' as const, headSeq: 2045, verifiedThroughSeq: 2045, verifiedAt: null, prunedBeforeTracking: false, legacyEvents: 0, gaps: { count: 0, recent: [] }, anchoring: { enabled: false } },
-};
 
 /** Agent detail for one agent. */
 function agentHref(agentId: string): string {

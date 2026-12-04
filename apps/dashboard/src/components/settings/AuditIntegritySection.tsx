@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@whiteroom/ui';
 import { SettingsCard } from '@/components/settings/SettingsCard';
-import { auditIntegrity, verifyAudit, WhiteRoomApiError } from '@/lib/whiteroom/client';
+import { auditIntegrity, isAuthError, verifyAudit, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { AuditExportProblem, buildAuditExport } from '@/lib/audit-export';
 import { saveBlob } from '@/lib/download';
-import type { AuditIntegrity } from '@/lib/whiteroom/types';
+import type { AuditIntegrity, VerifyAuditResult } from '@/lib/whiteroom/types';
+import { saveAuditCheckReport } from '@/components/runs/RunsDialogs';
 import { useFleetAuth } from '@/hooks/useFleetAuth';
 import { fmtCount, fmtTime, timeAgo, plural } from '@/lib/format';
 import { AUDIT_KEPT } from '@/lib/plans';
@@ -16,8 +17,16 @@ import { AUDIT_KEPT } from '@/lib/plans';
  * audit trail has been checked, any recorded gaps, a check on demand and the
  * signed export of the whole history. Always shown, so a link to
  * #audit-integrity lands on it: without a fleet session it says to sign in.
+ * Audit › Audit trail renders it too, with `checkReport` and `onAuthError`;
+ * Settings passes neither, so its card is as it was.
  */
-export function AuditIntegritySection({ preview }: { preview?: AuditIntegrity } = {}) {
+export function AuditIntegritySection({ preview, checkReport = false, onAuthError }: {
+  preview?: AuditIntegrity;
+  /** Audit trail view: after a check, offer its report (result and integrity summary) as its own download. */
+  checkReport?: boolean;
+  /** A rejected session: the page signs out, as its own loads do. Left out, it reads as a failed try. */
+  onAuthError?: () => void;
+} = {}) {
   const auth = useFleetAuth();
   // /dev/settings: a sample check, nothing fetched.
   const fleetId = preview ? preview.fleetId : auth.fleetId;
@@ -28,6 +37,8 @@ export function AuditIntegritySection({ preview }: { preview?: AuditIntegrity } 
   const [busy, setBusy] = useState<'check' | 'export' | null>(null);
   const [note, setNote] = useState<{ tone: 'ok' | 'bad' | 'neutral'; text: string; check?: boolean } | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  // The last check, for its report. Kept only for the fleet it ran on.
+  const [report, setReport] = useState<{ fleetId: string; at: number; result: VerifyAuditResult; info: AuditIntegrity | null } | null>(null);
   // The fleet shown now: an export still running for another one stops and saves nothing.
   const fleetRef = useRef(fleetId);
   // Which download is current: an older one finishing late can't touch a newer one's state.
@@ -40,6 +51,7 @@ export function AuditIntegritySection({ preview }: { preview?: AuditIntegrity } 
       exportRef.current++;
       setBusy((b) => (b === 'export' ? null : b));
       setProgress(null);
+      setReport(null);
     };
   }, [fleetId]);
 
@@ -47,6 +59,7 @@ export function AuditIntegritySection({ preview }: { preview?: AuditIntegrity } 
   const reload = useCallback(async (id: string) => {
     const i = await auditIntegrity(id);
     setInfo((cur) => (cur?.fleetId === id ? i : cur));
+    return i;
   }, []);
 
   useEffect(() => {
@@ -81,16 +94,21 @@ export function AuditIntegritySection({ preview }: { preview?: AuditIntegrity } 
   async function check() {
     // /dev/settings: nothing is checked.
     if (preview) { setNote({ tone: 'neutral', text: 'Preview: nothing was checked.' }); return; }
+    const id = fleetId!;
     setBusy('check');
     setNote(null);
     try {
-      const r = await verifyAudit(fleetId!);
+      const r = await verifyAudit(id);
+      const at = Date.now();
       if (r.valid === true) setNote({ tone: 'ok', text: `All ${fmtCount(r.eventsVerified)} events check out${r.cached ? ' (checked in the last minute)' : ''}.` });
       else if (r.valid === false) setNote({ tone: 'bad', text: `A problem was found: ${r.message}` });
       // Part-way isn't a pass: no green until every event is checked.
       else setNote({ tone: 'neutral', text: `${fmtCount(r.eventsVerified)} events checked so far. Run the check again to continue.` });
-      await reload(fleetId!);
-    } catch {
+      const i = await reload(id);
+      // A check that lands after the fleet changed keeps no report.
+      if (checkReport && fleetRef.current === id) setReport({ fleetId: id, at, result: r, info: i });
+    } catch (e) {
+      if (onAuthError && isAuthError(e)) { onAuthError(); return; }
       setNote({ tone: 'bad', text: 'The check didn’t run. Try again.' });
     } finally {
       setBusy(null);
@@ -117,6 +135,7 @@ export function AuditIntegritySection({ preview }: { preview?: AuditIntegrity } 
         : { tone: 'neutral', text: 'Downloaded the shorter signed export, with the most recent events only.' });
     } catch (e) {
       if (!current()) return;
+      if (onAuthError && isAuthError(e)) { onAuthError(); return; }
       // The history itself didn't add up: trying again won't help, a check will say more.
       if (e instanceof AuditExportProblem) setNote({ tone: 'bad', text: `The export found a problem with the audit trail: ${e.plain}.`, check: true });
       else setNote({ tone: 'bad', text: 'The export didn’t download. Try again.' });
@@ -126,6 +145,13 @@ export function AuditIntegritySection({ preview }: { preview?: AuditIntegrity } 
         setProgress(null);
       }
     }
+  }
+
+  /** The last check's report: its result and the integrity summary. Not the signed history. */
+  function downloadReport() {
+    if (!report || report.fleetId !== fleetRef.current) return;
+    saveAuditCheckReport(report);
+    setNote({ tone: 'ok', text: 'Downloaded the audit check report.' });
   }
 
   /** Stops the download in progress: it saves nothing. */
@@ -165,6 +191,7 @@ export function AuditIntegritySection({ preview }: { preview?: AuditIntegrity } 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Button variant="primary" busy={busy === 'check'} busyLabel="Checking…" onClick={() => void check()}>Run check now</Button>
           {/* The label stays put while it works, so the button doesn't change width; progress has its own line. */}
+          {checkReport && <Button disabled={!report || busy === 'check'} onClick={downloadReport}>Download check report</Button>}
           <Button disabled={busy === 'export'} aria-busy={busy === 'export' || undefined} onClick={() => void download()}>Download signed export</Button>
           {busy === 'export' && <Button variant="ghost" onClick={cancelDownload}>Cancel</Button>}
         </div>

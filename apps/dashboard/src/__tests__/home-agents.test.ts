@@ -103,7 +103,7 @@ describe('Home view', () => {
   it('says the day starts at the viewer’s midnight, and leads a quiet day with the week', () => {
     const html = view({ week: { agents: {}, calls: 1234, costUsd: 3.17, partial: false, rules: tally({ wouldBlocks: 120 }) } });
     expect(html).toMatch(/Today.*since 12:00 am/);
-    expect(textOf(html)).toContain('Quiet so far today. This week: $3.17 spent, rules would have acted 120 times. View runs');
+    expect(textOf(html)).toContain('Quiet so far today. This week: $3.17 spent, rules would have acted 120 times. Open Audit');
     // A lower bound says so.
     expect(view({ week: { agents: {}, calls: 3, costUsd: 1, partial: true, rules: null } })).toContain('$1.00+ spent');
   });
