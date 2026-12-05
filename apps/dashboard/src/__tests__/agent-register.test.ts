@@ -101,6 +101,9 @@ describe('checkEntry', () => {
     expect(err({ evidence: Array(LIMITS.evidence + 1).fill(one) })).toMatch(/Up to 10/);
     expect(err({ evidence: [{ name: '', where: 'p. 4' }] })).toBeTruthy();
     expect(err({ evidence: [{ name: 'Policy', where: '  ' }] })).toBeTruthy();
+    // A row left blank is dropped, not refused, so it doesn't block the save.
+    const blank = check({ ...base(), evidence: [{ name: 'Policy', where: 'p. 4' }, { name: ' ', where: '' }] });
+    expect(blank.ok && blank.entry.evidence).toEqual([{ name: 'Policy', where: 'p. 4' }]);
     expect(err({ evidence: [{ name: 'x'.repeat(LIMITS.evidenceName + 1), where: 'p. 4' }] })).toMatch(/at most 120/);
     expect(err({ evidence: [{ name: 'Policy', where: 'x'.repeat(LIMITS.evidenceWhere + 1) }] })).toMatch(/at most 300/);
     expect(err({ evidence: [{ name: 'Policy', where: 'https://docs.example.com/a' }] })).toBeNull();

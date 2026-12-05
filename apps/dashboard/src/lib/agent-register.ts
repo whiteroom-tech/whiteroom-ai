@@ -134,7 +134,7 @@ export const isHttpsLink = (where: string): boolean => /^https:\/\/[^\s/?#]+([/?
  * The entry as stored and hashed, or why it can't be saved. Strict: exactly
  * the contract's keys at every level, each of its type, inside its bound.
  * Normalized, so the same answers always give the same hash: texts trimmed,
- * tool rows with no label dropped, tools sorted by name, data types sorted.
+ * blank evidence rows and tool rows with no label dropped, tools sorted by name, data types sorted.
  * `today` (YYYY-MM-DD) bounds "Last tested"; one day's slack covers time zones.
  */
 export function checkEntry(input: unknown, agentId: string, today = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)): Check {
@@ -170,6 +170,8 @@ export function checkEntry(input: unknown, agentId: string, today = new Date(Dat
     if (!isObj(x) || !exactKeys(x, ['name', 'where']) || typeof x.name !== 'string' || typeof x.where !== 'string') return fail('Each piece of evidence needs a name and where to find it.');
     const name = x.name.trim();
     const where = x.where.trim();
+    // A row left blank (Add evidence, then nothing typed) says nothing: dropped, like an empty tool label.
+    if (!name && !where) continue;
     if (!name || !where) return fail('Each piece of evidence needs a name and where to find it.');
     if (name.length > LIMITS.evidenceName) return fail(`An evidence name can be at most ${LIMITS.evidenceName} characters.`);
     if (where.length > LIMITS.evidenceWhere) return fail(`Where to find evidence can be at most ${LIMITS.evidenceWhere} characters.`);
