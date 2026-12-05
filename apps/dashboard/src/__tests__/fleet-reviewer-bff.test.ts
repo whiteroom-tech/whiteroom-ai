@@ -1,0 +1,194 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The engine BFF and a fleet's reviewer (industry checks build spec Rev 10,
+// N7), on the server: a reviewer may send exactly the review reads, sign-off
+// and pack_status, for the fleets they review now, with the owner's stored
+// token and their own id as the signer. Everything else is refused before
+// the engine is reached.
+const m = vi.hoisted(() => ({
+  session: null as { user: { id: string } } | null,
+  cookie: null as string | null,
+  record: vi.fn(),
+  // The owner check as control-auth makes it: only "owner", with f1's own token, for f1.
+  controlAccessError: vi.fn(async (fleetId: string | null, token: string, session: { user?: { id?: string } } | null) => {
+    if (!session?.user?.id) return { status: 403 as const, error: 'Sign in.' };
+    if (token !== `tok-${fleetId}`) return { status: 403 as const, error: 'Your WhiteRoom account isn’t linked to this fleet.' };
+    if (session.user.id !== 'owner') return { status: 403 as const, error: 'Only this fleet’s owner can change its controls and settings.' };
+    return null;
+  }),
+  // reviewerAccess as lib/fleet-reviewers checks it (its own tests cover the database): "reviewer" reviews f1, owned by "owner".
+  reviewerAccess: vi.fn(async (fleetId: string | null, userId: string | null | undefined): Promise<{ ownerId: string; token: string } | { status: 403 | 503; error: string }> =>
+    (userId === 'reviewer' && fleetId === 'f1' ? { ownerId: 'owner', token: 'tok-f1' } : { status: 403, error: 'You aren’t a reviewer of this fleet.' })),
+}));
+vi.mock('server-only', () => ({}));
+vi.mock('@/auth', () => ({ auth: async () => m.session }));
+vi.mock('@/lib/origin-check', () => ({ checkSameOrigin: async () => null }));
+vi.mock('@/lib/fleet-session', () => ({
+  getFleetAuthCookie: async () => m.cookie,
+  setFleetAuthCookie: vi.fn(),
+  tokenFromUserFleets: async () => null,
+}));
+vi.mock('@/lib/control-auth', async (orig) => ({ ...(await orig<typeof import('@/lib/control-auth')>()), controlAccessError: m.controlAccessError }));
+vi.mock('@/lib/fleet-reviewers', async (orig) => ({ ...(await orig<typeof import('@/lib/fleet-reviewers')>()), reviewerAccess: m.reviewerAccess }));
+vi.mock('@/lib/control-actions', () => ({ recordControlAction: m.record }));
+vi.mock('@/lib/agent-contacts', () => ({ afterControlAccepted: async () => {} }));
+
+import { POST } from '@/app/api/fleet/engine/route';
+import { REVIEWER_ACTIONS } from '@/lib/owner-actions';
+
+const fetchMock = vi.fn();
+const call = (b: Record<string, unknown>, headers: Record<string, string> = {}) =>
+  POST(new Request('http://localhost/api/fleet/engine', { method: 'POST', body: JSON.stringify(b), headers }));
+const sent = () => fetchMock.mock.calls.at(-1)![1] as { headers: Record<string, string>; body: string };
+
+beforeEach(() => {
+  m.session = { user: { id: 'reviewer' } };
+  m.cookie = null;
+  m.record.mockReset();
+  m.reviewerAccess.mockClear();
+  fetchMock.mockReset().mockImplementation(async () => new Response('{"success":true}', { status: 200, headers: { 'content-type': 'application/json' } }));
+  vi.stubGlobal('fetch', fetchMock);
+  vi.stubEnv('WR_DASHBOARD_SERVICE_SECRET', 'dash-secret');
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+const READS_AND_SIGNOFF = [
+  { action: 'reviews_list', fleet_id: 'f1' },
+  { action: 'review_get', fleet_id: 'f1', review_id: 'rv1' },
+  { action: 'review_signoff', fleet_id: 'f1', review_id: 'rv1', outcome: 'approved_with_exceptions', exceptions: [{ row_id: 'ins.own_key', reason: 'r', owner: 'o', ends_on: '2027-01-31' }] },
+  { action: 'pack_status', fleet_id: 'f1', pack_id: 'insurance', agent_id: 'a1' },
+];
+
+describe('a fleet’s reviewer through the BFF', () => {
+  it('is allowed exactly four actions', () => {
+    expect([...REVIEWER_ACTIONS].sort()).toEqual(['pack_status', 'review_get', 'review_signoff', 'reviews_list']);
+  });
+
+  it('reaches the review reads, sign-off and pack_status for their fleet with the owner’s token, the secret and their own id', async () => {
+    for (const b of READS_AND_SIGNOFF) {
+      fetchMock.mockClear();
+      expect((await call(b)).status).toBe(200);
+      const { headers, body } = sent();
+      expect(headers.Authorization).toBe('Bearer tok-f1');
+      expect(headers['x-wr-dashboard-secret']).toBe('dash-secret');
+      expect(headers['x-wr-dashboard-user']).toBe('reviewer');
+      expect(headers['x-wr-dashboard-role']).toBe('reviewer');
+      // Counted against the reviewer's own rate-limit budget.
+      expect(headers['x-wr-dashboard-user-sig']).toMatch(/^[0-9a-f]{64}$/);
+      expect(JSON.parse(body)).toEqual(b);
+    }
+  });
+
+  it('works with the reviewer’s own fleet session too: the grant, not their cookie, picks the token', async () => {
+    m.cookie = 'tok-f9';
+    expect((await call(READS_AND_SIGNOFF[0])).status).toBe(200);
+    expect(sent().headers.Authorization).toBe('Bearer tok-f1');
+  });
+
+  it('names the reviewer as the signer whatever the browser sends', async () => {
+    await call(READS_AND_SIGNOFF[2], { 'x-wr-dashboard-user': 'owner', 'x-wr-dashboard-secret': 'guess', Authorization: 'Bearer tok-f2' });
+    expect(sent().headers['x-wr-dashboard-user']).toBe('reviewer');
+    expect(sent().headers['x-wr-dashboard-secret']).toBe('dash-secret');
+    expect(sent().headers.Authorization).toBe('Bearer tok-f1');
+  });
+
+  it('forwards only the fields each action takes: nothing that names a signer, and no owner statement', async () => {
+    const extra = { signer: 'owner', user_id: 'owner', as: 'owner', role: 'owner', owner_statement: true, ineligible_contacts: [], rule: {}, pack_id_extra: 1 };
+    for (const b of READS_AND_SIGNOFF) {
+      fetchMock.mockClear();
+      await call({ ...b, ...extra });
+      expect(JSON.parse(sent().body)).toEqual(b);
+    }
+  });
+
+  it('tells a reviewer the owner must open the fleet again when the engine rejects the owner’s token, never a 401', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('{"error":"Unauthorized"}', { status: 401, headers: { 'content-type': 'application/json' } }));
+    const res = await call(READS_AND_SIGNOFF[0]);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'The fleet’s owner needs to open this fleet again before reviewers can read it.' });
+    // The same words, with no Try again, when the owner's token isn't stored at all.
+    m.reviewerAccess.mockResolvedValueOnce({ status: 503, error: 'The fleet’s owner needs to open this fleet again before reviewers can read it.' });
+    const gone = await call(READS_AND_SIGNOFF[0]);
+    expect(gone.status).toBe(503);
+    expect((await gone.json()).error).not.toMatch(/try again/i);
+  });
+
+  it('records a sign-off the engine accepted as the reviewer’s', async () => {
+    await call(READS_AND_SIGNOFF[2]);
+    expect(m.record).toHaveBeenCalledWith('reviewer', 'f1', 'review_signoff', expect.any(String), '{"success":true}');
+  });
+
+  it.each([
+    ['with no fleet session', null],
+    ['holding the fleet’s own token as a non-owner', 'tok-f1'],
+  ])('refuses every owner action %s, before reaching the engine', async (_, cookie) => {
+    m.cookie = cookie;
+    for (const b of [
+      { action: 'pack_set', fleet_id: 'f1', pack_id: 'insurance', on: false },
+      { action: 'tool_tags_set', fleet_id: 'f1', tools: [] },
+      { action: 'packs_get', fleet_id: 'f1' },
+      { action: 'tool_tags_get', fleet_id: 'f1' },
+      { action: 'governance_create_rule', fleet_id: 'f1', rule: {} },
+      { action: 'governance_delete_rule', fleet_id: 'f1', rule_id: 'r' },
+      { action: 'review_create', fleet_id: 'f1', practice_run_id: 'p1' },
+      { action: 'review_link', fleet_id: 'f1', review_id: 'rv1', agent_id: 'a1' },
+      { action: 'pause_agent', fleet_id: 'f1', agent_id: 'a1' },
+      { action: 'deregister_agent', fleet_id: 'f1', agent_id: 'a1' },
+      { action: 'rebind_fleet_key', fleet_id: 'f1' },
+      { action: 'store_key', fleet_id: 'f1', bound_agent: 'a1' },
+    ]) {
+      const res = await call(b);
+      expect(res.status, b.action).toBeGreaterThanOrEqual(401);
+      expect(res.status, b.action).toBeLessThan(404);
+    }
+    // Not even asked whether they review it: those actions never take the reviewer path.
+    expect(m.reviewerAccess).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('gives a reviewer nothing that isn’t a control action either: no fleet session, no call', async () => {
+    for (const b of [{ action: 'fleet_report', fleet_id: 'f1' }, { action: 'export_audit_full', fleet_id: 'f1' }, { action: 'list_keys', fleet_id: 'f1' }]) {
+      expect((await call(b)).status).toBe(401);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses a reviewer of fleet f1 asking about fleet f2', async () => {
+    for (const b of READS_AND_SIGNOFF) {
+      const res = await call({ ...b, fleet_id: 'f2' });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: 'control_denied' });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses a member who reviews nothing, and someone signed out', async () => {
+    m.session = { user: { id: 'teammate' } };
+    expect((await call(READS_AND_SIGNOFF[2])).status).toBe(403);
+    m.session = null;
+    expect((await call(READS_AND_SIGNOFF[2])).status).toBe(401);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses at once when the grant no longer counts (a member who left), and fails closed on a failed check', async () => {
+    m.reviewerAccess.mockResolvedValueOnce({ status: 403, error: 'You aren’t a reviewer of this fleet.' });
+    expect((await call(READS_AND_SIGNOFF[0])).status).toBe(403);
+    m.reviewerAccess.mockResolvedValueOnce({ status: 503, error: 'Couldn’t check your access to this fleet. Try again.' });
+    expect((await call(READS_AND_SIGNOFF[0])).status).toBe(503);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('still gives the owner every action with their own token and id, the body as sent and no reviewer role', async () => {
+    m.session = { user: { id: 'owner' } };
+    m.cookie = 'tok-f1';
+    await call({ action: 'review_signoff', fleet_id: 'f1', review_id: 'rv1', outcome: 'approved', exceptions: [], owner_statement: true });
+    expect(JSON.parse(sent().body).owner_statement).toBe(true);
+    expect(sent().headers['x-wr-dashboard-role']).toBeUndefined();
+    for (const b of [...READS_AND_SIGNOFF, { action: 'review_create', fleet_id: 'f1', practice_run_id: 'p1' }, { action: 'pack_set', fleet_id: 'f1', pack_id: 'insurance', on: true }]) {
+      fetchMock.mockClear();
+      expect((await call(b)).status).toBe(200);
+      expect(sent().headers['x-wr-dashboard-user']).toBe('owner');
+    }
+    expect(m.reviewerAccess).not.toHaveBeenCalled();
+  });
+});

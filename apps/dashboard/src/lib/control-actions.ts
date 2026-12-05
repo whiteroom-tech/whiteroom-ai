@@ -3,11 +3,17 @@ import 'server-only';
 import { db } from '@/lib/db';
 import type { ControlActor } from '@/lib/control-actors';
 
-/** The control actions a page names a person for: holds, rule changes, and industry checks turned on or off and tool tags. */
+/**
+ * The control actions a page names a person for: holds, rule changes, industry
+ * checks turned on or off and tool tags, a sign-off, and a reviewer granted or
+ * removed (dashboard-only changes: no engine action, recorded by
+ * lib/reviewer-actions.ts).
+ */
 export const RECORDED_ACTIONS: ReadonlySet<string> = new Set([
   'pause_agent', 'stop_agent', 'deregister_agent',
   'governance_create_rule', 'governance_update_rule', 'governance_delete_rule',
   'pack_set', 'tool_tags_set',
+  'review_signoff', 'reviewer_add', 'reviewer_remove',
 ]);
 
 /** Pages read 30 days back; keep a little longer, then prune. */
@@ -33,15 +39,22 @@ export function controlTarget(body: string, reply: string): { agentId: string | 
   return { agentId: str(req.agent_id), ruleId: str(req.rule_id) ?? replyRuleId };
 }
 
-/** Records who made an accepted control change. Best effort: the change already happened. */
-export async function recordControlAction(userId: string, fleetId: string, action: string, body: string, reply: string): Promise<void> {
+/**
+ * Records who made an accepted control change. Best effort: the change already happened.
+ * `subjectUserId`: the person the change was about (the reviewer added or removed), in subject_user_id (migration 020).
+ */
+export async function recordControlAction(userId: string, fleetId: string, action: string, body: string, reply: string, subjectUserId?: string): Promise<void> {
   if (!RECORDED_ACTIONS.has(action)) return;
   const { agentId, ruleId } = controlTarget(body, reply);
   try {
-    await db().query(
-      'INSERT INTO control_actions (fleet_id, action, agent_id, rule_id, user_id) VALUES ($1, $2, $3, $4, $5)',
-      [fleetId, action, agentId, ruleId, userId],
-    );
+    // The column is named only when there's a subject, so other actions record the same as before 020.
+    await (subjectUserId
+      ? db().query(
+        'INSERT INTO control_actions (fleet_id, action, agent_id, rule_id, user_id, subject_user_id) VALUES ($1, $2, $3, $4, $5, $6)',
+        [fleetId, action, agentId, ruleId, userId, subjectUserId])
+      : db().query(
+        'INSERT INTO control_actions (fleet_id, action, agent_id, rule_id, user_id) VALUES ($1, $2, $3, $4, $5)',
+        [fleetId, action, agentId, ruleId, userId]));
     // Prune this fleet's old rows as it writes, off the response path.
     void db().query(`DELETE FROM control_actions WHERE fleet_id = $1 AND created_at < now() - make_interval(days => $2)`, [fleetId, KEEP_DAYS])
       .catch(() => { /* pruned next time */ });

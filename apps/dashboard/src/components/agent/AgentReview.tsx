@@ -6,7 +6,8 @@
 // "Not checked yet". Each row relates to a rule; none is worded as meeting
 // one, and a setting is never worded as tested behaviour. Only registered
 // production agents have one: the engine answers 404 for any other id, and
-// the page says "Agent not found". The fleet's owner only.
+// the page says "Agent not found". The fleet's owner, and (Rev 10, N7) a
+// reviewer of the fleet, read-only: no Edit tools.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -16,7 +17,7 @@ import { AgentTitle } from '@/components/agent/AgentTitle';
 import { contactText, NotLiveTag, StatusBadge } from '@/components/audit/IndustryChecks';
 import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
 import { usePacks } from '@/hooks/usePacks';
-import { UNAVAILABLE, EVIDENCE_LABEL, groupByQuestion, INDUSTRY_HREF, notLiveYet, PASSED_ROW_NOTE, refText, scoreGap, scoreLine } from '@/lib/packs';
+import { UNAVAILABLE, EVIDENCE_LABEL, groupByQuestion, INDUSTRY_HREF, notLiveYet, PASSED_ROW_NOTE, refText, reviewerIndustryHref, scoreGap, scoreLine } from '@/lib/packs';
 import { ROUTES } from '@/lib/routes';
 
 /** Reads one agent's review. A reply for another fleet, agent or pack (it landed after a switch) is dropped. */
@@ -37,15 +38,18 @@ export function useAgentReview(fleetId: string, agentId: string, packId: string,
   return { view: state?.key === key ? state.view : null, reload };
 }
 
-export function AgentReview({ fleetId, agentId, packId, read, preview }: {
+export function AgentReview({ fleetId, agentId, packId, read, preview, reviewer = false }: {
   fleetId: string; agentId: string; packId: string; read?: typeof loadPackStatus;
   /** Sample data for /dev: nothing is fetched. */
   preview?: PackStatusView;
+  /** Opened as a reviewer of this fleet (not its session's fleet): read-only, and the packs list isn't read (owner only). */
+  reviewer?: boolean;
 }) {
   // The pack from the address is checked against the packs the engine ships
   // (the shared packs_get) before pack_status is asked. With sample data nothing is read.
-  const packs = usePacks(preview ? null : fleetId);
-  const gate: PackStatusView | 'ok' | null = preview ? 'ok'
+  // A reviewer can't read packs_get: the server checks the pack id, and the engine refuses one it doesn't ship.
+  const packs = usePacks(preview || reviewer ? null : fleetId);
+  const gate: PackStatusView | 'ok' | null = preview || reviewer ? 'ok'
     : packs.load.kind === 'loading' ? null
     : packs.load.kind === 'hidden' ? { ok: false, kind: 'hidden', error: 'Industry checks aren’t on for this fleet.' }
     : packs.load.kind === 'error' ? { ok: false, kind: 'error', error: 'Couldn’t load the review.' }
@@ -53,7 +57,8 @@ export function AgentReview({ fleetId, agentId, packId, read, preview }: {
   const live = useAgentReview(fleetId, agentId, packId, read ?? loadPackStatus, gate !== 'ok' || !!preview);
   const view = preview ?? (gate === 'ok' ? live.view : gate);
   const retry = gate === 'ok' ? live.reload : packs.retry;
-  const crumb = <div className="wr-agent-crumb"><Link href={INDUSTRY_HREF} className="wr-crumb">&larr; Industry checks</Link></div>;
+  const industryHref = reviewer ? reviewerIndustryHref(fleetId, packId) : INDUSTRY_HREF;
+  const crumb = <div className="wr-agent-crumb"><Link href={industryHref} className="wr-crumb">&larr; Industry checks</Link></div>;
   const name = view?.ok ? view.status.agents.items.find((a) => a.agentId === agentId)?.name ?? null : null;
   const header = <PageHeader title={<AgentTitle agentId={agentId} name={name} />} fleetId={fleetId} />;
 
@@ -78,11 +83,15 @@ export function AgentReview({ fleetId, agentId, packId, read, preview }: {
       </>
     );
   }
-  return <>{crumb}{header}<div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}><ReviewBody agentId={agentId} view={view} /></div></>;
+  return <>{crumb}{header}<div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}><ReviewBody agentId={agentId} view={view} industryHref={industryHref} /></div></>;
 }
 
 /** The review for a loaded reply. Pure, so /dev and the tests render it with sample data. */
-export function ReviewBody({ agentId, view }: { agentId: string; view: Extract<PackStatusView, { ok: true }> }) {
+export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF }: {
+  agentId: string; view: Extract<PackStatusView, { ok: true }>;
+  /** Where "Industry checks" goes back to: a reviewer's names the fleet. */
+  industryHref?: string;
+}) {
   const { status, contacts } = view;
   const item = status.agents.items.find((a) => a.agentId === agentId);
   const sources = status.pack.sources;
@@ -93,7 +102,7 @@ export function ReviewBody({ agentId, view }: { agentId: string; view: Extract<P
   return (
     <div className="wr-agent-page">
       <section aria-label="This review" className="wr-panel" style={{ padding: '16px 20px', display: 'grid', gap: 4 }}>
-        <div style={{ fontSize: 'var(--fs-sm)' }}><Link href={INDUSTRY_HREF} className="wr-link" style={{ fontWeight: 600 }}>Industry checks</Link> <span aria-hidden="true" style={{ color: 'var(--tx2)' }}>/</span> <span style={{ color: 'var(--tx2)' }}>Review</span></div>
+        <div style={{ fontSize: 'var(--fs-sm)' }}><Link href={industryHref} className="wr-link" style={{ fontWeight: 600 }}>Industry checks</Link> <span aria-hidden="true" style={{ color: 'var(--tx2)' }}>/</span> <span style={{ color: 'var(--tx2)' }}>Review</span></div>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 10px' }}>
           <h2 style={{ margin: 0, fontSize: 'var(--fs-card)', fontWeight: 600 }}>{status.pack.name} review of {item?.name ?? agentId}</h2>
           <code style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{agentId}</code>
@@ -144,13 +153,13 @@ export function ReviewBody({ agentId, view }: { agentId: string; view: Extract<P
         <div style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <Panel title="Tools that need a person">
             <div style={{ display: 'grid', gap: 10 }}>
-              <p className="wr-agent-cap" style={{ margin: 0 }}>The tools your own policy says an agent must not run. You choose them.</p>
+              <p className="wr-agent-cap" style={{ margin: 0 }}>{view.reviewer ? 'The tools the owner’s policy says an agent must not run. The owner chooses them.' : 'The tools your own policy says an agent must not run. You choose them.'}</p>
               {tagged.length ? (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   {tagged.map((t) => <code key={t} style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', background: 'var(--sunk)', border: '1px solid var(--line)', borderRadius: 4, padding: '3px 8px', overflowWrap: 'anywhere' }}>{t}</code>)}
                 </div>
               ) : <p style={{ margin: 0, fontSize: 'var(--fs-sm)' }}>No tools tagged yet.</p>}
-              <div><Link href={INDUSTRY_HREF} className="wr-btn wr-btn--secondary wr-btn--h32">Edit tools</Link></div>
+              {!view.reviewer && <div><Link href={industryHref} className="wr-btn wr-btn--secondary wr-btn--h32">Edit tools</Link></div>}
             </div>
           </Panel>
           <section className="wr-panel" style={{ padding: '16px 20px', display: 'grid', gap: 8, borderColor: 'var(--warn-line)' }}>

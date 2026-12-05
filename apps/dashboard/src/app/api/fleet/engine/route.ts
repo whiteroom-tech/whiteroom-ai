@@ -13,6 +13,17 @@
 // the caller is a signed-in user linked to the fleet, then adds the
 // dashboard's service secret. Agents never come through here with a user
 // session, so they can't change their own controls.
+//
+// A fleet's reviewer (build spec Rev 10, N7) isn't its owner and holds no
+// token for it. For REVIEWER_ACTIONS only, on a fleet they review now, the
+// call goes with the owner's stored token (read on the server, never sent
+// back), the service secret, the reviewer's own id as the user and the
+// reviewer role, so the engine records them as the signer and applies its own
+// reviewer allowlist. Only the fields each action takes are forwarded
+// (reviewerBody). Nothing in the request picks the token, the user or the
+// role. The engine refusing the owner's token is the owner's to fix, so a
+// reviewer gets 503 with that said, never a 401 that reads as their own
+// sign-in failing.
 
 import { checkSameOrigin } from '@/lib/origin-check';
 import {
@@ -22,7 +33,8 @@ import {
 } from '@/lib/fleet-session';
 import { CONTROL_DENIED, engineAuthHeaders, PROXY_URL } from '@/lib/whiteroom/client';
 import { afterControlAccepted } from '@/lib/agent-contacts';
-import { CONTROL_SECRET_HEADER, CONTROL_USER_HEADER, controlAccessError, controlActionOf, OWNER_ONLY_READS, secretReadOf } from '@/lib/control-auth';
+import { CONTROL_SECRET_HEADER, CONTROL_USER_HEADER, controlAccessError, controlActionOf, type ControlDenial, OWNER_ONLY_READS, secretReadOf } from '@/lib/control-auth';
+import { OWNER_TOKEN_REJECTED, REVIEWER_ACTIONS, REVIEWER_ROLE, reviewerAccess, reviewerBody, ROLE_HEADER } from '@/lib/fleet-reviewers';
 import { rateLimitHeaders } from '@/lib/rate-limit-headers';
 import { recordControlAction } from '@/lib/control-actions';
 import { auth } from '@/auth';
@@ -44,6 +56,16 @@ export async function POST(req: Request) {
   const session = await auth().catch(() => null);
   const userId = session?.user?.id ?? null;
 
+  // Engine actions are small JSON bodies. A bigger one is refused, and reading
+  // stops at the limit: content-length can be absent (chunked) or wrong.
+  const raw = await readCapped(req, MAX_BODY_BYTES);
+  if (raw === 'too_large') return Response.json({ error: 'Request too large.' }, { status: 413 });
+  if (raw === 'unreadable') return Response.json({ error: 'The request was cut off.' }, { status: 400 });
+  let body = new TextDecoder().decode(raw);
+  const control = controlActionOf(body);
+  // A reviewer's action can go ahead without a fleet session of their own: they have none for this fleet.
+  const reviewable = !!control && REVIEWER_ACTIONS.has(control.action) && !!userId && !!control.fleetId;
+
   let token = await getFleetAuthCookie(session);
   if (!token) {
     // next-auth session user whose cookie hasn't been minted yet (e.g. first
@@ -55,40 +77,55 @@ export async function POST(req: Request) {
       await setFleetAuthCookie(token, session);
     }
   }
-  if (!token) {
+  if (!token && !reviewable) {
     return Response.json({ error: 'No fleet session.' }, { status: 401 });
   }
 
-  // Engine actions are small JSON bodies. A bigger one is refused, and reading
-  // stops at the limit: content-length can be absent (chunked) or wrong.
-  const raw = await readCapped(req, MAX_BODY_BYTES);
-  if (raw === 'too_large') return Response.json({ error: 'Request too large.' }, { status: 413 });
-  if (raw === 'unreadable') return Response.json({ error: 'The request was cut off.' }, { status: 400 });
-  const body = new TextDecoder().decode(raw);
-
-  const headers = engineAuthHeaders(token);
-  const control = controlActionOf(body);
   // Set only once the access check has passed, so recording can't be reached around it.
   let allowed: { action: string; fleetId: string } | null = null;
   let actorId: string | null = null;
+  let headers: Record<string, string>;
+  // The call goes as the fleet's reviewer: the owner's token, a trimmed body, the reviewer role.
+  let asReviewer = false;
   if (control) {
-    const denied = await controlAccessError(control.fleetId, token, session);
-    if (denied) {
-      const code = denied.status === 403 ? { code: CONTROL_DENIED } : {};
-      return Response.json({ error: denied.error, ...code }, { status: denied.status });
+    let denied: ControlDenial | null = token ? await controlAccessError(control.fleetId, token, session) : { status: 403, error: 'Open this fleet again.' };
+    // Not the owner: a reviewer of this fleet may send exactly REVIEWER_ACTIONS, with the owner's stored token.
+    if (denied?.status === 403 && reviewable) {
+      const access = await reviewerAccess(control.fleetId, userId);
+      const trimmed = 'token' in access ? reviewerBody(body) : null;
+      if ('token' in access && trimmed) {
+        token = access.token;
+        body = trimmed;
+        asReviewer = true;
+        denied = null;
+      } else if (!('token' in access) && access.status === 503) {
+        denied = access;
+      }
     }
+    if (denied || !token) {
+      const refusal = denied ?? { status: 403 as const, error: 'Open this fleet again.' };
+      const code = refusal.status === 403 ? { code: CONTROL_DENIED } : {};
+      return Response.json({ error: refusal.error, ...code }, { status: refusal.status });
+    }
+    headers = engineAuthHeaders(token);
     if (control.fleetId) allowed = { action: control.action, fleetId: control.fleetId };
     // Unset during rollout: the request goes without it, which engines from
     // before R1 accept and engines with R1 refuse (fail closed).
     const secret = process.env.WR_DASHBOARD_SERVICE_SECRET;
     // The access check passed, so there is a signed-in user: the engine records
-    // them as who acted.
+    // them as who acted (a reviewer as themselves, never the owner).
     actorId = userId;
     if (secret) {
       headers[CONTROL_SECRET_HEADER] = secret;
       if (actorId) headers[CONTROL_USER_HEADER] = actorId;
     }
+    if (asReviewer) {
+      // Counted against the reviewer's own rate-limit budget, not the owner's, as on every other signed-in call.
+      Object.assign(headers, rateLimitHeaders(userId), { [ROLE_HEADER]: REVIEWER_ROLE });
+    }
   } else {
+    if (!token) return Response.json({ error: 'No fleet session.' }, { status: 401 });
+    headers = engineAuthHeaders(token);
     // Counted against the signed-in user, not the dashboard's shared IP (engine rate limit). A session with
     // only a fleet cookie isn't named: the cookie is unchecked here, so naming it would let anyone mint buckets.
     Object.assign(headers, rateLimitHeaders(userId));
@@ -126,6 +163,12 @@ export async function POST(req: Request) {
       { error: 'engine_unreachable', retryable: true },
       { status: 502 },
     );
+  }
+
+  // The engine rejected the owner's stored token: the owner must open the fleet again. Not the reviewer's sign-in.
+  if (asReviewer && upstream.status === 401) {
+    await upstream.body?.cancel().catch(() => {});
+    return Response.json({ error: OWNER_TOKEN_REJECTED.error }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
   }
 
   // A control change the engine accepted: keep who made it, so pages can show

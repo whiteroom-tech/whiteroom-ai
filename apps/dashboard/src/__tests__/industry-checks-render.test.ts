@@ -20,7 +20,7 @@ vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
 vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), ...api }));
 
 const { AuditViewSwitch } = await import('@/components/audit/AuditTrailView');
-const { IndustryChecksBody, IndustryStatus } = await import('@/components/audit/IndustryChecks');
+const { IndustryChecksBody, IndustryStatus, ReviewerIndustryView } = await import('@/components/audit/IndustryChecks');
 const { ToolTags, BlockToolsDraft, addBlockToolsRule } = await import('@/components/audit/ToolTags');
 const { ReviewBody } = await import('@/components/agent/AgentReview');
 const { SAMPLE_PACKS, sampleReview, sampleStatus, sampleView } = await import('@/app/dev/industry/sample');
@@ -438,5 +438,28 @@ describe('contacts cut at the cap, and reads that are never kept', () => {
     await sharedPacks('s4', older as never);
     expect(off).toHaveBeenCalledTimes(1);
     expect(older).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a reviewer’s Industry checks (Rev 10, N7)', () => {
+  it('reads pack_status for the reviewed fleet, shows no On switch or tool editor, and links each review with the fleet', async () => {
+    const read = vi.fn(async (fleetId: string) => ({ ...sampleView({ fleetId }), reviewer: true }) as View);
+    await mount(h(ReviewerIndustryView, { fleetId: 'f9', asked: null, read }));
+    await flush();
+    expect(read).toHaveBeenCalledWith('f9', 'insurance');
+    expect(api.packSet).not.toHaveBeenCalled();
+    expect(api.toolTagsGet).not.toHaveBeenCalled();
+    expect(el.querySelector('[role="switch"], input[type="checkbox"]')).toBeNull();
+    expect(text()).not.toContain('Draft a Block tools rule');
+    const reviews = [...el.querySelectorAll('a')].filter((a) => a.getAttribute('href')?.includes('view=review'));
+    expect(reviews.length).toBeGreaterThan(0);
+    for (const a of reviews) expect(a.getAttribute('href')).toMatch(/&fleet=f9$/);
+  });
+
+  it('shows a refusal’s words, not the view', async () => {
+    const read = vi.fn(async (): Promise<View> => ({ ok: false, kind: 'hidden', error: 'Only this fleet’s owner can change its controls and settings.' }));
+    await mount(h(ReviewerIndustryView, { fleetId: 'f9', asked: 'insurance', read }));
+    await flush();
+    expect(text()).toContain('Only this fleet’s owner');
   });
 });
