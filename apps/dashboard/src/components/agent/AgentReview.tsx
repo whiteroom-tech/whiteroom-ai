@@ -134,13 +134,13 @@ export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF, review
                   <h3 style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 600 }}>{g.question.label}</h3>
                   {settings.length > 0 && <span style={{ fontSize: 'var(--fs-sm)', color: passed === settings.length ? 'var(--tx2)' : 'var(--warn-tx)' }}>{passed} of {settings.length} {settings.length === 1 ? 'setting' : 'settings'} passed</span>}
                 </div>
-                {g.checks.map((c) => (
+                {g.checks.map((c) => { const fix = rowFix(c); return (
                   <div key={c.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 14px', padding: '11px 20px', borderTop: '1px solid var(--line)' }}>
                     <StatusBadge status={c.status} />
                     <div style={{ flex: '1 1 340px', minWidth: 0 }}>
                       <div style={{ fontWeight: 500 }}>{c.label}</div>
                       {c.status !== 'passed' && c.status !== 'not_checked' && c.reason && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{c.reason}</div>}
-                      {c.status !== 'not_checked' && rowFix(c) && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{rowFix(c)}</div>}
+                      {c.status !== 'not_checked' && fix && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{fix}</div>}
                       {c.status !== 'not_checked' && c.limits.length > 0 && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Doesn’t show: {c.limits.join(' ')}</div>}
                       {c.refs.length > 0 && (
                         <div style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
@@ -150,7 +150,7 @@ export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF, review
                     </div>
                     <span style={{ flex: 'none', fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', fontWeight: 600, letterSpacing: '.5px', textTransform: 'uppercase', color: 'var(--tx2)', border: '1px solid var(--line)', borderRadius: 4, padding: '2px 8px' }}>{EVIDENCE_LABEL[c.evidence]}</span>
                   </div>
-                ))}
+                ); })}
               </div>
             );
           })}

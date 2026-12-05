@@ -238,13 +238,14 @@ function downloadReview(detail: ReviewDetail, names: Record<string, string>) {
 
 /** A row of the review: status, label, why, what to do, what it doesn't show, and where its answer comes from. */
 function ReviewRow({ r }: { r: ReviewRowResult }) {
+  const fix = rowFix(r);
   return (
     <div data-row={r.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 14px', padding: '11px 20px', borderTop: '1px solid var(--line)' }}>
       <StatusBadge status={r.status} />
       <div style={{ flex: '1 1 340px', minWidth: 0 }}>
         <div style={{ fontWeight: 500 }}>{r.label}</div>
         {r.status !== 'passed' && r.reason && <div style={cap}>{r.reason}</div>}
-        {r.status !== 'passed' && rowFix(r) && <div style={cap}>{rowFix(r)}</div>}
+        {r.status !== 'passed' && fix && <div style={cap}>{fix}</div>}
         {r.limits && r.limits.length > 0 && r.status !== 'not_checked' && <div style={cap}>Doesn’t show: {r.limits.join(' ')}</div>}
       </div>
       <Tag tone="muted">{EVIDENCE_LABEL[r.evidence]}</Tag>
