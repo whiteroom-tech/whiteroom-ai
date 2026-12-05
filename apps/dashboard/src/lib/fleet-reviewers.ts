@@ -42,6 +42,15 @@ export const REVIEWER_FIELDS: Readonly<Record<string, readonly string[]>> = {
   agent_footprint: ['fleet_id', 'agent_id', 'review_id'],
 };
 
+/**
+ * Fields a reviewer's call must carry. A footprint is a reviewer's to read only
+ * for the agent a review is linked to, so the review is named; the engine
+ * checks the link. Refused here too, so a call without it never goes out.
+ */
+const REQUIRED_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  agent_footprint: ['agent_id', 'review_id'],
+};
+
 /** The type each forwarded field must have; a reviewer's body with any other is refused whole. */
 const FIELD_TYPE: Readonly<Record<string, 'string' | 'array'>> = {
   fleet_id: 'string', review_id: 'string', outcome: 'string', exceptions: 'array', pack_id: 'string', agent_id: 'string',
@@ -49,8 +58,8 @@ const FIELD_TYPE: Readonly<Record<string, 'string' | 'array'>> = {
 
 /**
  * A reviewer's request body rebuilt from its action's fields only; null for
- * any other action, a body that isn't a JSON object, or a field of the wrong
- * type. What each field may hold beyond its type is the engine's to check.
+ * any other action, a body that isn't a JSON object, a field of the wrong
+ * type, or a required field missing (REQUIRED_FIELDS). What each field may hold beyond its type is the engine's to check.
  */
 export function reviewerBody(body: string): string | null {
   let parsed: unknown;
@@ -63,6 +72,7 @@ export function reviewerBody(body: string): string | null {
   const sent = parsed as Record<string, unknown>;
   const fields = typeof sent.action === 'string' && Object.hasOwn(REVIEWER_FIELDS, sent.action) ? REVIEWER_FIELDS[sent.action] : null;
   if (!fields) return null;
+  if ((REQUIRED_FIELDS[sent.action as string] ?? []).some((f) => !Object.hasOwn(sent, f) || sent[f] === undefined)) return null;
   const out: Record<string, unknown> = { action: sent.action };
   for (const f of fields) {
     if (!Object.hasOwn(sent, f) || sent[f] === undefined) continue;

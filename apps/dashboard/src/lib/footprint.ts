@@ -5,6 +5,7 @@
 // (Phase 4); until then they read "Not labeled yet". No server-only imports.
 
 import type { AgentFootprint, FootprintGuard } from '@/lib/whiteroom/types';
+import { formatInZone } from '@/lib/zone-time';
 
 /** The pack question the footprint sits under. */
 export const FOOTPRINT_QUESTION = 'touches';
@@ -24,6 +25,9 @@ export const GUARD_LABEL: Record<FootprintGuard, string> = {
 export function guardText(guards: readonly FootprintGuard[]): string {
   return guards.length ? guards.map((g) => GUARD_LABEL[g]).join(' · ') : 'Nothing';
 }
+
+/** A last-seen date as the footprint shows it, on the page and in the report: "Dec 5, 2026". */
+export const seenDay = (iso: string): string => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric' }) || iso;
 
 /** A count as the footprint shows it: "1,240". */
 export const count = (n: number): string => n.toLocaleString('en-US');

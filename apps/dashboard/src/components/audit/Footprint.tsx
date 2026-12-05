@@ -11,10 +11,8 @@ import { Banner, Button, DataTable, FONT_MONO, Tag, type Column } from '@whitero
 import { agentFootprint, ControlDeniedError, isUnknownAction, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import type { AgentFootprint } from '@/lib/whiteroom/types';
-import { count, FOOTPRINT_TITLE, footprintLimits, guardText, incompleteText, modelText, NOT_LABELED, SAW, scopeText, type FootprintLoad } from '@/lib/footprint';
-import { formatInZone } from '@/lib/zone-time';
+import { count, seenDay, FOOTPRINT_TITLE, footprintLimits, guardText, incompleteText, modelText, NOT_LABELED, SAW, scopeText, type FootprintLoad } from '@/lib/footprint';
 
-const day = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric' }) || iso;
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
 const mono = { fontFamily: FONT_MONO, overflowWrap: 'anywhere' as const, whiteSpace: 'normal' as const };
 
@@ -79,7 +77,7 @@ function FootprintBody({ f }: { f: AgentFootprint }) {
   const models: Column<M>[] = [
     { key: 'model', header: 'Provider and model', width: 'minmax(220px, 2fr)', render: (m) => <span style={{ display: 'grid', padding: '6px 0' }}><span>{m.provider}</span><span style={{ ...cap, ...mono }}>{modelText(m)}</span></span> },
     { key: 'calls', header: 'Calls', width: 'minmax(64px, .4fr)', numeric: true, align: 'right', render: (m) => count(m.calls) },
-    { key: 'last', header: 'Last seen', width: 'minmax(110px, .7fr)', render: (m) => day(m.lastSeen) },
+    { key: 'last', header: 'Last seen', width: 'minmax(110px, .7fr)', render: (m) => seenDay(m.lastSeen) },
     { key: 'saw', header: 'Source', width: 'max-content', render: () => saw },
   ];
   const tools: Column<T>[] = [
@@ -99,7 +97,7 @@ function FootprintBody({ f }: { f: AgentFootprint }) {
   const places: Column<D>[] = [
     { key: 'place', header: 'Place', width: 'minmax(180px, 1.6fr)', render: (d) => <span style={mono}>{d.domain}</span> },
     { key: 'tool', header: 'Tool', width: 'minmax(140px, 1fr)', render: (d) => <span style={mono}>{d.tool}</span> },
-    { key: 'last', header: 'Last seen', width: 'minmax(110px, .7fr)', render: (d) => day(d.lastSeen) },
+    { key: 'last', header: 'Last seen', width: 'minmax(110px, .7fr)', render: (d) => seenDay(d.lastSeen) },
     { key: 'saw', header: 'Source', width: 'max-content', render: () => saw },
   ];
   const cut = (on: boolean, what: string) => (on ? <p style={cap}>Showing the first {what}.</p> : null);

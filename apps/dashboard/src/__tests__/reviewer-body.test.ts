@@ -61,4 +61,12 @@ describe('reviewerBody', () => {
   it('leaves out a field that isn’t sent; the engine says what’s missing', () => {
     expect(parsed({ action: 'review_get', fleet_id: 'f1' })).toEqual({ action: 'review_get', fleet_id: 'f1' });
   });
+
+  it('reads a footprint only with the review it’s for: agent and review required, nothing else forwarded', () => {
+    expect(parsed({ action: 'agent_footprint', fleet_id: 'f1', agent_id: 'a1', review_id: 'rv1', days: 7, owner_statement: true }))
+      .toEqual({ action: 'agent_footprint', fleet_id: 'f1', agent_id: 'a1', review_id: 'rv1' });
+    expect(reviewerBody(body({ action: 'agent_footprint', fleet_id: 'f1', agent_id: 'a1' }))).toBeNull();
+    expect(reviewerBody(body({ action: 'agent_footprint', fleet_id: 'f1', review_id: 'rv1' }))).toBeNull();
+    expect(reviewerBody(body({ action: 'agent_footprint', fleet_id: 'f1', agent_id: 'a1', review_id: ['rv1'] }))).toBeNull();
+  });
 });

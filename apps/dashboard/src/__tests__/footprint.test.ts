@@ -172,7 +172,8 @@ describe('the report', () => {
     expect(section.match(/<td><span class="muted">WhiteRoom saw<\/span><\/td>/g)).toHaveLength(lines);
     expect(section).toContain('claims-partner.example');
     expect(section).toContain('Not labeled yet');
-    // Counts as the page shows them.
+    // Counts and dates as the page shows them.
+    expect(section).toContain('Dec 5, 2026</td>');
     expect(section).toContain('1,180');
     expect(section).toContain('Offered in 1,240');
     expect(section).not.toMatch(/passed|failed|certified|compliant/i);
