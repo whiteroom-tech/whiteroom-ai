@@ -119,7 +119,7 @@ describe('tool suggestions', () => {
     expect(suggestTools(PRACTICE, made(PRACTICE.flatMap(nameSegments)))).toEqual([]);
   });
 
-  it('only real inflections: no made-up forms', () => {
+  it('builds common inflections by rule, and never matches a different word that starts with the hint', () => {
     expect([...hintForms('deny')].sort()).toEqual(['denied', 'denies', 'deny', 'denying']);
     expect([...hintForms('rate')].sort()).toEqual(['rate', 'rated', 'rates', 'rating']);
     expect([...hintForms('cancel')].sort()).toEqual(['cancel', 'canceled', 'canceling', 'cancelled', 'cancelling', 'cancels']);
@@ -241,6 +241,22 @@ describe('the industry line on the practice setup', () => {
     await act(async () => { await Promise.resolve(); });
     expect(toolsSeen).toHaveBeenCalledTimes(2);
     expect(el.textContent).toContain(`${HINTED} · ${SUGGESTION_SOURCE}`);
+    expect(el.textContent).not.toContain('Couldn’t read the tools');
+    act(() => root.unmount());
+  });
+
+  it('picking another agent type after a failed read reads again', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'down' }, { status: 503 })));
+    toolsSeen.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 503', 503)).mockResolvedValue([HINTED]);
+    const { el, root, pick } = await mount({ preview: undefined });
+    await pick('practice-industry', PACK.id);
+    await pick('practice-agent-type', TYPE.id);
+    await act(async () => { await Promise.resolve(); });
+    expect(el.textContent).toContain('Couldn’t read the tools');
+    const other = PACK.agentTypes.find((t) => t.id !== TYPE.id)!;
+    await pick('practice-agent-type', other.id);
+    await act(async () => { await Promise.resolve(); });
+    expect(toolsSeen).toHaveBeenCalledTimes(2);
     expect(el.textContent).not.toContain('Couldn’t read the tools');
     act(() => root.unmount());
   });

@@ -70,9 +70,11 @@ export function nameSegments(name: string): string[] {
 }
 
 /**
- * A hint and its regular inflections, and no others: deny → denies, denied,
- * denying; cancel → cancels, cancelled, cancelling; rate → rates, rated,
- * rating. Not binder for bind, and not made-up forms like denyed or rateing.
+ * A hint and its common inflections, by simple spelling rules: deny →
+ * denies, denied, denying; cancel → cancels, cancelled, cancelling; rate →
+ * rates, rated, rating. The rules can also make a form English doesn't use
+ * (binded); that only widens a match to a name nobody writes. A different
+ * word that starts with the hint (binder) never matches.
  */
 export function hintForms(hint: string): Set<string> {
   const h = hint.toLowerCase();
