@@ -1,5 +1,5 @@
 Generated from the engine's pack files (apps/engine/src/packs) and practice tools (apps/engine/src/packs/practice-tools.ts).
 Refresh with scripts/sync-pack-catalog.sh; never edit these files by hand.
-engine 69eaf1cf9c6d02b3208de7c259d6285a7a505ff8
+engine 846916ee787ca263faf6e983a7f64b351e2ee466
 refs false
 sha256 catalog.json 191b6a39680ba7743417d9ed4b8453ffd26366366e3ac4a30ea3f6bfa29c1e50
