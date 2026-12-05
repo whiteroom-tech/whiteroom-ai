@@ -131,7 +131,7 @@ export function groupByQuestion(status: Pick<PackStatusResult, 'questions' | 'ch
 /** A question tile's gap in words: the first row under it that didn't pass, with how many agents it leaves out. */
 export function questionGap(group: QuestionGroup): string {
   const open = group.checks.filter((c) => c.evidence === 'configuration' && c.status !== 'passed');
-  if (group.question.agents === null) return 'Its rows come from the practice test, in a later phase.';
+  if (group.question.agents === null) return 'Its rows come from the Sandbox industry test, in each agent’s review.';
   if (open.length === 0) return 'Every setting under it passed.';
   const first = open[0];
   const missing = first.agents ? first.agents.notPassed.length + first.agents.more : 0;
