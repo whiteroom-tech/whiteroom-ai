@@ -15,7 +15,7 @@ vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: async () => ({}) }))
 vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
 
 const { WhiteRoomApiError } = await import('@/lib/whiteroom/client');
-const { RegisterPanelView, saveRegister, noteRegister } = await import('@/components/identity/AgentRegisterPanel');
+const { RegisterPanelView, saveRegister, noteRegister, useAgentRegister } = await import('@/components/identity/AgentRegisterPanel');
 const { FootprintSection } = await import('@/components/audit/Footprint');
 const { reviewReportHtml } = await import('@/lib/review-report');
 const { NOT_LABELED } = await import('@/lib/footprint');
@@ -175,5 +175,48 @@ describe('tool labels in the footprint', () => {
     expect(html).not.toContain('<b>x</b>');
     // cancel_policy and deny_claim have no label (two cells each); web_search has a system but no data types.
     expect(html.match(new RegExp(NOT_LABELED, 'g'))).toHaveLength(5);
+  });
+});
+
+describe('useAgentRegister', () => {
+  type View = Parameters<typeof RegisterPanelView>[0]['view'];
+  let got: ReturnType<typeof useAgentRegister> | null = null;
+  function Probe({ agentId, read }: { agentId: string; read: (f: string, a: string) => Promise<NonNullable<View>> }) {
+    got = useAgentRegister('f1', agentId, false, read as never);
+    return null;
+  }
+  const flush = () => act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
+
+  it('drops a reply that lands after a switch to another agent', async () => {
+    let releaseA: (v: NonNullable<View>) => void = () => {};
+    const read = vi.fn((_f: string, a: string) => (a === 'a'
+      ? new Promise<NonNullable<View>>((r) => { releaseA = r; })
+      : Promise.resolve(sampleRegister('reviewer', 'b')!)));
+    await mount(h(Probe, { agentId: 'a', read }));
+    await act(async () => { root!.render(h(Probe, { agentId: 'b', read })); });
+    await flush();
+    expect(got!.view).toMatchObject({ ok: true, entry: { agentId: 'b' } });
+    await act(async () => { releaseA(sampleRegister('full', 'a')!); });
+    await flush();
+    expect(got!.view).toMatchObject({ ok: true, entry: { agentId: 'b' } });
+  });
+
+  it('set() shows a saved view without reading again; a failed read is an error view', async () => {
+    const read = vi.fn(async () => { throw new Error('down'); });
+    await mount(h(Probe, { agentId: 'a', read }));
+    await flush();
+    expect(got!.view).toMatchObject({ ok: false, kind: 'error' });
+    await act(async () => { got!.set(sampleRegister('full', 'a')!); });
+    expect(got!.view).toMatchObject({ ok: true, role: 'owner', entry: { agentId: 'a' } });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads nothing when skipped or with no agent', async () => {
+    const read = vi.fn(async () => sampleRegister('full')!);
+    function Skip() { got = useAgentRegister('f1', null, false, read); return null; }
+    await mount(h(Skip));
+    await flush();
+    expect(read).not.toHaveBeenCalled();
+    expect(got!.view).toBeNull();
   });
 });

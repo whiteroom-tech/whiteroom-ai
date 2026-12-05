@@ -108,6 +108,10 @@ describe('checkEntry', () => {
     expect(err({ evidence: [{ name: 'Policy', where: 'javascript:alert(1)' }] })).toMatch(/https/);
     expect(err({ evidence: [{ name: 'Policy', where: 'data:text/html,x' }] })).toMatch(/https/);
     expect(err({ evidence: [{ name: 'Policy', where: 'Page 4: section 2' }] })).toBeNull();
+    expect(err({ evidence: [{ name: 'Policy', where: 'https://docs.example.com/a b' }] })).toMatch(/no spaces/);
+    expect(err({ evidence: [{ name: 'Policy', where: 'https://docs.example.com x' }] })).toMatch(/no spaces/);
+    expect(err({ evidence: [{ name: 'Policy', where: 'https://' }] })).toMatch(/https/);
+    expect(err({ evidence: [{ name: 'Policy', where: 'https://docs.example.com?p=4#s2' }] })).toBeNull();
     expect(err({ evidence: [{ name: 'Policy', where: 'p. 4', page: 4 }] })).toBeTruthy();
     expect(err({ evidence: 'Policy' })).toBeTruthy();
   });

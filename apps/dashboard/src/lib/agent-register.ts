@@ -115,8 +115,8 @@ function isPastDate(s: string, today: string): boolean {
   return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] && +m[1] >= 1900 && s <= today;
 }
 
-/** A link must be https; anything else is free text (a page or section). */
-export const isHttpsLink = (where: string): boolean => /^https:\/\/[^\s/]+/i.test(where);
+/** A link must be https, with a host and no spaces; anything else is free text (a page or section). */
+export const isHttpsLink = (where: string): boolean => /^https:\/\/[^\s/?#]+([/?#]\S*)?$/i.test(where);
 
 /**
  * The entry as stored and hashed, or why it can't be saved. Strict: exactly
@@ -162,7 +162,7 @@ export function checkEntry(input: unknown, agentId: string, today = new Date(Dat
     if (name.length > LIMITS.evidenceName) return fail(`An evidence name can be at most ${LIMITS.evidenceName} characters.`);
     if (where.length > LIMITS.evidenceWhere) return fail(`Where to find evidence can be at most ${LIMITS.evidenceWhere} characters.`);
     if (CONTROL.test(name) || CONTROL.test(where)) return fail('Evidence has a character it can’t keep.');
-    if (LINKISH.test(where) && !isHttpsLink(where)) return fail('An evidence link must start with https://.');
+    if (LINKISH.test(where) && !isHttpsLink(where)) return fail('An evidence link must start with https:// and have no spaces.');
     evidence.push({ name, where });
   }
 
