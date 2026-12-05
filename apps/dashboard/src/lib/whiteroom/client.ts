@@ -1530,20 +1530,22 @@ export async function reviewLink(fleetId: string, reviewId: string, agentId: str
   return r.review;
 }
 
-const FOOTPRINT_GUARDS: ReadonlySet<string> = new Set(['blocked', 'needs_person', 'send_limited']);
-const isoOrNull = (v: unknown) => v === null || str(v);
+const FOOTPRINT_GUARDS: ReadonlySet<string> = new Set(['blocked', 'send_limited']);
+const FOOTPRINT_TAGS: ReadonlySet<string> = new Set(['needs_person']);
+const stringOrNull = (v: unknown) => v === null || str(v);
 
 /** Whether an agent_footprint reply is one this build can show. */
 export function readFootprint(r: unknown): AgentFootprint | null {
   if (!obj(r) || !str(r.fleetId) || !str(r.agentId) || !str(r.asOf)) return null;
   const { window: w, calls: c, incomplete: inc } = r;
-  if (!obj(w) || !num(w.days) || !num(w.calls) || !num(w.toolsPerCall) || !obj(c) || !num(c.read) || typeof c.limitHit !== 'boolean' || !isoOrNull(c.first) || !isoOrNull(c.last)) return null;
+  if (!obj(w) || !num(w.days) || !num(w.calls) || !num(w.toolsPerCall) || !obj(c) || !num(c.read) || typeof c.limitHit !== 'boolean' || !stringOrNull(c.first) || !stringOrNull(c.last)) return null;
   if (!obj(inc) || !num(inc.unknownToolCalls) || typeof inc.recordingOff !== 'boolean') return null;
   if (typeof r.mayBeIncomplete !== 'boolean' || typeof r.rulesOn !== 'boolean') return null;
   if (typeof r.modelsCut !== 'boolean' || typeof r.toolsCut !== 'boolean' || typeof r.destinationsCut !== 'boolean') return null;
-  const models = Array.isArray(r.models) && r.models.every((m) => obj(m) && str(m.provider) && isoOrNull(m.requested) && isoOrNull(m.answered) && num(m.calls) && str(m.firstSeen) && str(m.lastSeen));
+  const models = Array.isArray(r.models) && r.models.every((m) => obj(m) && str(m.provider) && stringOrNull(m.requested) && stringOrNull(m.answered) && num(m.calls) && str(m.firstSeen) && str(m.lastSeen));
   const tools = Array.isArray(r.tools) && r.tools.every((t) => obj(t) && str(t.name) && num(t.offered) && num(t.requested) && typeof t.providerRun === 'boolean'
-    && str(t.firstSeen) && str(t.lastSeen) && Array.isArray(t.guards) && t.guards.every((g) => FOOTPRINT_GUARDS.has(g as string)));
+    && str(t.firstSeen) && str(t.lastSeen) && Array.isArray(t.guards) && t.guards.every((g) => FOOTPRINT_GUARDS.has(g as string))
+    && Array.isArray(t.tags) && t.tags.every((g) => FOOTPRINT_TAGS.has(g as string)));
   const places = Array.isArray(r.destinations) && r.destinations.every((d) => obj(d) && str(d.domain) && str(d.tool) && str(d.firstSeen) && str(d.lastSeen));
   return models && tools && places ? r as unknown as AgentFootprint : null;
 }

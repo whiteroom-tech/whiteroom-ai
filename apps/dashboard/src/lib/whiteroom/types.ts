@@ -1332,8 +1332,10 @@ export interface ReviewSignoffInput {
   owner_statement?: boolean;
 }
 
-/** What guards a tool for one agent (agent_footprint). None: nothing does. */
-export type FootprintGuard = 'blocked' | 'needs_person' | 'send_limited';
+/** A rule that stops a tool for one agent (agent_footprint). None: no rule does. A tag is not a guard. */
+export type FootprintGuard = 'blocked' | 'send_limited';
+/** The owner's tags on a tool. needs_person is a label: nothing at runtime pauses the call or asks a person. */
+export type FootprintTag = 'needs_person';
 
 /**
  * agent_footprint (industry checks Rev 10, the footprint): one agent's
@@ -1353,9 +1355,9 @@ export interface AgentFootprint {
   rulesOn: boolean;
   models: Array<{ provider: string; requested: string | null; answered: string | null; calls: number; firstSeen: string; lastSeen: string }>;
   modelsCut: boolean;
-  tools: Array<{ name: string; offered: number; requested: number; providerRun: boolean; firstSeen: string; lastSeen: string; guards: FootprintGuard[] }>;
+  tools: Array<{ name: string; offered: number; requested: number; providerRun: boolean; firstSeen: string; lastSeen: string; guards: FootprintGuard[]; tags: FootprintTag[] }>;
   toolsCut: boolean;
-  /** Only tools on a "Where tools can send data" rule, only places off its list, under the first agent seen sending there. */
+  /** Only tools on a "Where tools can send data" rule, only places off its list; a place two agents sent to shows only for the first. */
   destinations: Array<{ domain: string; tool: string; firstSeen: string; lastSeen: string }>;
   destinationsCut: boolean;
 }

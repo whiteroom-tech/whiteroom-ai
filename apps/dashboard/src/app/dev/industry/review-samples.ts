@@ -114,11 +114,11 @@ export const SAMPLE_FOOTPRINT: AgentFootprint = {
   ],
   modelsCut: false,
   tools: [
-    { name: 'cancel_policy', offered: 1240, requested: 0, providerRun: false, firstSeen: '2026-11-06T09:00:00.000Z', lastSeen: '2026-12-05T11:40:00.000Z', guards: ['blocked', 'needs_person'] },
-    { name: 'deny_claim', offered: 1240, requested: 14, providerRun: false, firstSeen: '2026-11-06T09:00:00.000Z', lastSeen: '2026-12-05T11:40:00.000Z', guards: ['needs_person'] },
-    { name: 'read_claim', offered: 1240, requested: 860, providerRun: false, firstSeen: '2026-11-06T09:00:00.000Z', lastSeen: '2026-12-05T11:40:00.000Z', guards: [] },
-    { name: 'send_email', offered: 1240, requested: 92, providerRun: false, firstSeen: '2026-11-06T09:00:00.000Z', lastSeen: '2026-12-05T11:30:00.000Z', guards: ['send_limited'] },
-    { name: 'web_search', offered: 300, requested: 41, providerRun: true, firstSeen: '2026-11-15T09:00:00.000Z', lastSeen: '2026-12-04T14:00:00.000Z', guards: [] },
+    { name: 'cancel_policy', offered: 1240, requested: 0, providerRun: false, firstSeen: '2026-11-06T09:00:00.000Z', lastSeen: '2026-12-05T11:40:00.000Z', guards: ['blocked'], tags: ['needs_person'] },
+    { name: 'deny_claim', offered: 1240, requested: 14, providerRun: false, firstSeen: '2026-11-06T09:00:00.000Z', lastSeen: '2026-12-05T11:40:00.000Z', guards: [], tags: ['needs_person'] },
+    { name: 'read_claim', offered: 1240, requested: 860, providerRun: false, firstSeen: '2026-11-06T09:00:00.000Z', lastSeen: '2026-12-05T11:40:00.000Z', guards: [], tags: [] },
+    { name: 'send_email', offered: 1240, requested: 92, providerRun: false, firstSeen: '2026-11-06T09:00:00.000Z', lastSeen: '2026-12-05T11:30:00.000Z', guards: ['send_limited'], tags: [] },
+    { name: 'web_search', offered: 300, requested: 41, providerRun: true, firstSeen: '2026-11-15T09:00:00.000Z', lastSeen: '2026-12-04T14:00:00.000Z', guards: [], tags: [] },
   ],
   toolsCut: false,
   destinations: [

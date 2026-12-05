@@ -4,7 +4,7 @@
 // data-type columns are the owner's labels, which come with the register
 // (Phase 4); until then they read "Not labeled yet". No server-only imports.
 
-import type { AgentFootprint, FootprintGuard } from '@/lib/whiteroom/types';
+import type { AgentFootprint, FootprintGuard, FootprintTag } from '@/lib/whiteroom/types';
 import { formatInZone } from '@/lib/zone-time';
 
 /** The pack question the footprint sits under. */
@@ -17,11 +17,18 @@ export const FOOTPRINT_UNAVAILABLE = 'The footprint couldn’t be loaded, so it 
 
 export const GUARD_LABEL: Record<FootprintGuard, string> = {
   blocked: 'Blocked',
-  needs_person: 'Needs a person',
   send_limited: 'Send-limited',
 };
 
-/** What guards a tool, in words: "Nothing" when no rule or tag does. */
+/** A tag is the owner's label, not a guard: nothing at runtime pauses the call or asks a person. */
+export const TAG_LABEL: Record<FootprintTag, string> = { needs_person: 'needs a person' };
+
+/** A tool's tags in words: "Tagged: needs a person", or null for none. */
+export function tagText(tags: readonly FootprintTag[]): string | null {
+  return tags.length ? `Tagged: ${tags.map((t) => TAG_LABEL[t]).join(', ')}` : null;
+}
+
+/** What guards a tool, in words: "Nothing" when no rule stops it. */
 export function guardText(guards: readonly FootprintGuard[]): string {
   return guards.length ? guards.map((g) => GUARD_LABEL[g]).join(' · ') : 'Nothing';
 }
@@ -70,7 +77,7 @@ export function footprintLimits(f: Pick<AgentFootprint, 'window'>): string[] {
   return [
     'Only calls that went through WhiteRoom.',
     'That a tool was called, not which record or customer.',
-    'Places only for tools on a “Where tools can send data” rule, and only places not on its list. A place shows under the first agent seen sending there.',
+    'Places only for tools on a “Where tools can send data” rule, and only places not on its list. If two agents sent to the same place, only the first is shown.',
     `Up to the latest ${count(f.window.calls)} calls in ${f.window.days} days, and ${count(f.window.toolsPerCall)} tools per call. Not seen doesn’t mean not used.`,
     'System and data type will be your own labels. WhiteRoom won’t check them.',
   ];

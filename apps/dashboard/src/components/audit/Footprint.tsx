@@ -11,7 +11,7 @@ import { Banner, Button, DataTable, FONT_MONO, Tag, type Column } from '@whitero
 import { agentFootprint, ControlDeniedError, isUnknownAction, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import type { AgentFootprint } from '@/lib/whiteroom/types';
-import { count, cutNote, RULES_OFF, seenDay, FOOTPRINT_TITLE, footprintLimits, guardText, incompleteText, modelText, NOT_LABELED, SAW, scopeText, type FootprintLoad } from '@/lib/footprint';
+import { count, cutNote, RULES_OFF, seenDay, FOOTPRINT_TITLE, footprintLimits, guardText, incompleteText, tagText, modelText, NOT_LABELED, SAW, scopeText, type FootprintLoad } from '@/lib/footprint';
 
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
 const mono = { fontFamily: FONT_MONO, overflowWrap: 'anywhere' as const, whiteSpace: 'normal' as const };
@@ -86,6 +86,7 @@ function FootprintBody({ f }: { f: AgentFootprint }) {
         <span style={{ display: 'grid', padding: '6px 0', minWidth: 0 }}>
           <span style={mono}>{t.name}</span>
           <span style={{ ...cap, whiteSpace: 'normal' }}>Offered in {count(t.offered)} · asked for in {count(t.requested)}{t.providerRun ? ' · run by the provider' : ''}</span>
+          {tagText(t.tags) && <span style={{ ...cap, whiteSpace: 'normal' }}>{tagText(t.tags)}</span>}
         </span>
       ),
     },

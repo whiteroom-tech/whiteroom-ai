@@ -22,7 +22,7 @@ const { WhiteRoomApiError, readFootprint } = real;
 const { FootprintSection, footprintLoadOf } = await import('@/components/audit/Footprint');
 const { ReviewBodyView, ReviewView } = await import('@/components/audit/Reviews');
 const { reviewReportHtml } = await import('@/lib/review-report');
-const { reportFootprint, guardText, incompleteText, modelText, NOT_LABELED, SAW } = await import('@/lib/footprint');
+const { reportFootprint, guardText, tagText, incompleteText, modelText, NOT_LABELED, SAW } = await import('@/lib/footprint');
 const { REVIEW_STATES, SAMPLE_FOOTPRINT, sampleFootprint } = await import('@/app/dev/industry/review-samples');
 const { INDUSTRY_PLAN_LINE, PLAN_REQUIRED } = await import('@/lib/industry-plan-words');
 type Footprint = import('@/lib/whiteroom/types').AgentFootprint;
@@ -50,7 +50,10 @@ describe('the footprint block', () => {
     expect(rows).toHaveLength(lines);
     for (const r of rows) expect(r.textContent).toContain(SAW);
     expect(text().match(new RegExp(NOT_LABELED, 'g'))).toHaveLength(SAMPLE_FOOTPRINT.tools.length * 2);
-    expect(text()).toContain('Blocked · Needs a person');
+    // A tag is shown as a tag, never as a guard: nothing at runtime asks a person.
+    expect(text()).not.toContain('Needs a person');
+    expect(text().match(/Tagged: needs a person/g)).toHaveLength(2);
+    expect(text()).toContain('Blocked');
     expect(text()).toContain('Send-limited');
     expect(text()).toContain('Nothing');
     expect(text()).toContain('run by the provider');
@@ -103,7 +106,9 @@ describe('the footprint block', () => {
 
   it('words guards and models plainly', () => {
     expect(guardText([])).toBe('Nothing');
-    expect(guardText(['needs_person'])).toBe('Needs a person');
+    expect(guardText(['blocked', 'send_limited'])).toBe('Blocked · Send-limited');
+    expect(tagText([])).toBeNull();
+    expect(tagText(['needs_person'])).toBe('Tagged: needs a person');
     expect(modelText({ ...SAMPLE_FOOTPRINT.models[0], requested: null, answered: null })).toBe('No model named');
     expect(modelText({ ...SAMPLE_FOOTPRINT.models[0], requested: 'm', answered: 'm' })).toBe('m');
   });
@@ -172,6 +177,8 @@ describe('the report', () => {
     expect(section.match(/<td><span class="muted">WhiteRoom saw<\/span><\/td>/g)).toHaveLength(lines);
     expect(section).toContain('claims-partner.example');
     expect(section).toContain('Not labeled yet');
+    expect(section).toContain('Tagged: needs a person');
+    expect(section).not.toContain('Needs a person');
     // Counts and dates as the page shows them.
     expect(section).toContain('Dec 5, 2026</td>');
     expect(section).toContain('1,180');
@@ -229,7 +236,10 @@ describe('reading it', () => {
   });
 
   it('refuses a reply it can’t read, or one for another agent', async () => {
-    for (const body of [{ ...SAMPLE_FOOTPRINT, window: { days: 30, calls: 2000 } }, { ...SAMPLE_FOOTPRINT, tools: [{ name: 'x' }] }, { ...SAMPLE_FOOTPRINT, tools: [{ ...SAMPLE_FOOTPRINT.tools[0], guards: ['approved'] }] }, { ...SAMPLE_FOOTPRINT, calls: null }, { ...SAMPLE_FOOTPRINT, agentId: 'other' }]) {
+    for (const body of [{ ...SAMPLE_FOOTPRINT, window: { days: 30, calls: 2000 } }, { ...SAMPLE_FOOTPRINT, tools: [{ name: 'x' }] }, { ...SAMPLE_FOOTPRINT, tools: [{ ...SAMPLE_FOOTPRINT.tools[0], guards: ['approved'] }] },
+      // needs_person is a tag, never a guard.
+      { ...SAMPLE_FOOTPRINT, tools: [{ ...SAMPLE_FOOTPRINT.tools[0], guards: ['needs_person'] }] },
+      { ...SAMPLE_FOOTPRINT, tools: [{ ...SAMPLE_FOOTPRINT.tools[0], tags: undefined }] }, { ...SAMPLE_FOOTPRINT, calls: null }, { ...SAMPLE_FOOTPRINT, agentId: 'other' }]) {
       fetchMock.mockImplementation(async () => reply({ ...body, fleetId: 'f1' }));
       await expect(real.agentFootprint('f1', 'quote-assist')).rejects.toBeInstanceOf(WhiteRoomApiError);
     }
