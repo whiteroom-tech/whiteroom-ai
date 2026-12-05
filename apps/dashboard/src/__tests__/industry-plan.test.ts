@@ -1,4 +1,4 @@
-// Industry checks, reviews and sign-off are on Teams (D5): the server's check
+// Industry checks, reviews and sign-off are on Individual and above (D5): the server's check
 // of the fleet owner's plan.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,7 +9,7 @@ const { industryPlanAllows, PLAN_GATED_ACTIONS, _forgetPlans } = await import('@
 beforeEach(() => { _forgetPlans(); resolve.mockReset(); });
 
 describe('industryPlanAllows', () => {
-  it.each([['pro', true], ['enterprise', true], ['starter', false], ['free', false], ['suspended', false]] as const)('%s → %s', async (plan, ok) => {
+  it.each([['pro', true], ['enterprise', true], ['starter', true], ['free', false], ['suspended', false]] as const)('%s → %s', async (plan, ok) => {
     resolve.mockResolvedValueOnce({ plan });
     expect(await industryPlanAllows('owner-1')).toBe(ok);
     expect(resolve).toHaveBeenLastCalledWith('owner-1');

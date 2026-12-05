@@ -32,7 +32,7 @@ export async function reviewSignerNames(fleetId: string, ids: string[]): Promise
       if ('token' in access) ownerId = access.ownerId;
     }
     if (!ownerId) return {};
-    // Behind the Teams gate, like the reviews themselves (D5).
+    // Behind the plan gate, like the reviews themselves (D5).
     if ((await industryPlanAllows(ownerId)) !== true) return {};
     // The owner and the fleet's current reviewers by name; someone whose grant was removed is "A former reviewer".
     // A person with no name shows by email to the owner only; a reviewer sees "Unnamed".

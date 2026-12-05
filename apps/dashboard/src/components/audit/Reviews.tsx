@@ -49,7 +49,7 @@ export function ReviewStateBadge({ state }: { state: ReviewState }) {
 export type ReviewsLoad = { kind: 'loading' } | { kind: 'hidden' } | { kind: 'error' } | { kind: 'ok'; reviews: ReviewListItem[] };
 
 export function reviewsLoadOf(e: unknown): ReviewsLoad {
-  // Below Teams (D5): the Industry checks view and the agent's review already say so in their one line.
+  // Below Individual (D5): the Industry checks view and the agent's review already say so in their one line.
   if (e instanceof WhiteRoomApiError && e.code === PLAN_REQUIRED) return { kind: 'hidden' };
   if (isUnknownAction(e) || e instanceof ControlDeniedError) return { kind: 'hidden' };
   if (e instanceof WhiteRoomApiError && (e.code === 'not_available' || e.status === 401 || e.status === 403)) return { kind: 'hidden' };
