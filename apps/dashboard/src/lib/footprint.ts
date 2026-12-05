@@ -5,14 +5,14 @@
 // (Phase 4); until then they read "Not labeled yet". No server-only imports.
 
 import type { AgentFootprint, FootprintGuard } from '@/lib/whiteroom/types';
-import { WhiteRoomApiError, isUnknownAction, ControlDeniedError } from '@/lib/whiteroom/client';
-import { PLAN_REQUIRED } from '@/lib/industry-plan-words';
 
 /** The pack question the footprint sits under. */
 export const FOOTPRINT_QUESTION = 'touches';
 export const FOOTPRINT_TITLE = 'Footprint';
 export const SAW = 'WhiteRoom saw';
 export const NOT_LABELED = 'Not labeled yet';
+/** The engine reads at most this many tools from one call's request (its capture bound, MAX_TOOL_ENTRIES). */
+export const TOOLS_PER_CALL = 128;
 /** In a report downloaded before the footprint loaded, or after its read failed. */
 export const FOOTPRINT_UNAVAILABLE = 'The footprint couldn’t be loaded, so it isn’t in this report. Download again once it shows.';
 
@@ -58,7 +58,7 @@ export function footprintLimits(f: Pick<AgentFootprint, 'window'>): string[] {
     'Only calls that went through WhiteRoom.',
     'That a tool was called, not which record or customer.',
     'Places only for tools on a “Where tools can send data” rule, and only places not on its list. A place shows under the first agent seen sending there.',
-    `Up to the latest ${f.window.calls.toLocaleString('en-US')} calls in ${f.window.days} days, and 128 tools per call. Not seen doesn’t mean not used.`,
+    `Up to the latest ${f.window.calls.toLocaleString('en-US')} calls in ${f.window.days} days, and ${TOOLS_PER_CALL} tools per call. Not seen doesn’t mean not used.`,
     'System and data type will be your own labels. WhiteRoom won’t check them.',
   ];
 }
@@ -70,14 +70,6 @@ export function footprintLimits(f: Pick<AgentFootprint, 'window'>): string[] {
  * Try again); or the footprint.
  */
 export type FootprintLoad = { kind: 'loading' } | { kind: 'hidden' } | { kind: 'error' } | { kind: 'ok'; footprint: AgentFootprint };
-
-export function footprintLoadOf(e: unknown): FootprintLoad {
-  // Not this viewer's to read, said already by the review itself (its plan line, or its own refusal).
-  if (isUnknownAction(e) || e instanceof ControlDeniedError) return { kind: 'hidden' };
-  if (e instanceof WhiteRoomApiError && (e.code === PLAN_REQUIRED || e.code === 'not_available' || e.code === 'review_not_found')) return { kind: 'hidden' };
-  // Anything else, a sign-in failure included, says it couldn't load: never a silent gap.
-  return { kind: 'error' };
-}
 
 /**
  * What the downloaded report carries: the footprint once loaded; 'unavailable'

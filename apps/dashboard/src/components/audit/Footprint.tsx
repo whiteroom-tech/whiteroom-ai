@@ -8,14 +8,27 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Banner, Button, DataTable, FONT_MONO, Tag, type Column } from '@whiteroom/ui';
-import { agentFootprint } from '@/lib/whiteroom/client';
+import { agentFootprint, ControlDeniedError, isUnknownAction, WhiteRoomApiError } from '@/lib/whiteroom/client';
+import { PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import type { AgentFootprint } from '@/lib/whiteroom/types';
-import { FOOTPRINT_TITLE, footprintLimits, footprintLoadOf, guardText, incompleteText, modelText, NOT_LABELED, SAW, scopeText, type FootprintLoad } from '@/lib/footprint';
+import { FOOTPRINT_TITLE, footprintLimits, guardText, incompleteText, modelText, NOT_LABELED, SAW, scopeText, type FootprintLoad } from '@/lib/footprint';
 import { formatInZone } from '@/lib/zone-time';
 
 const day = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric' }) || iso;
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
 const mono = { fontFamily: FONT_MONO, overflowWrap: 'anywhere' as const, whiteSpace: 'normal' as const };
+
+/**
+ * What a footprint read came to (FootprintLoad). Hidden: an engine without the
+ * action, a plan or owner check that refused it, a fleet it isn't for, or a
+ * review not linked to the agent; the review itself already says why. Any
+ * other failure, a sign-in failure included, says it couldn't load.
+ */
+export function footprintLoadOf(e: unknown): FootprintLoad {
+  if (isUnknownAction(e) || e instanceof ControlDeniedError) return { kind: 'hidden' };
+  if (e instanceof WhiteRoomApiError && (e.code === PLAN_REQUIRED || e.code === 'not_available' || e.code === 'review_not_found')) return { kind: 'hidden' };
+  return { kind: 'error' };
+}
 
 /**
  * Reads one agent's footprint. `reviewId`: a reviewer's read names the
