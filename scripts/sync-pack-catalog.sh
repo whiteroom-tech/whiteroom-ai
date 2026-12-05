@@ -2,7 +2,7 @@
 # Copies the engine's industry pack catalog (apps/engine/src/packs/*.ts) into
 # apps/dashboard/src/lib/sandbox/industry/catalog.json for the Sandbox
 # recommendation, with the practice tasks' test tool names (from the engine's
-# readiness/templates.ts) so they are never suggested. SOURCE.txt records the
+# packs/practice-tools.ts) so they are never suggested. SOURCE.txt records the
 # engine commit and the file's sha256 (checked by
 # apps/dashboard/src/__tests__/industry-recommendation.test.ts, so a hand edit
 # fails CI).
@@ -29,17 +29,17 @@ full="$(git -C "$ENGINE_DIR" rev-parse --verify "$sha^{commit}")"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-# Each pack file, as committed (index.ts only lists them). They import types only.
+# Each pack file and practice-tools.ts, as committed (index.ts only lists the
+# packs). They are data and import types only.
 mkdir -p "$tmp/packs"
 for f in $(git -C "$ENGINE_DIR" ls-tree --name-only "$full" apps/engine/src/packs/); do
   name="$(basename "$f")"
   [ "$name" = index.ts ] && continue
   case "$name" in *.ts) git -C "$ENGINE_DIR" show "$full:$f" > "$tmp/packs/$name" ;; esac
 done
-git -C "$ENGINE_DIR" show "$full:apps/engine/src/readiness/templates.ts" > "$tmp/templates.ts"
 
 INCLUDE_REFS="$INCLUDE_REFS" node --no-warnings --experimental-strip-types --input-type=module - "$tmp" "$out/catalog.json" <<'JS'
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 const [dir, dest] = process.argv.slice(2);
 const refs = process.env.INCLUDE_REFS === "true";
@@ -57,14 +57,17 @@ const copy = packs.sort((a, b) => a.id.localeCompare(b.id)).map((p) => ({
   checks: p.checks.map((c) => withRefs({ id: c.id, check: c.check, label: c.label, ...(c.question && { question: c.question }) }, c.refs)),
   agentTypes: p.agentTypes.map((t) => withRefs({ id: t.id, label: t.label, decision: t.decision, toolHints: t.toolHints, recommendedChecks: t.recommendedChecks, tested: t.tested }, t.refs)),
 }));
-// The made-up tools the practice tasks hand an agent: test tools, never suggested.
-const practiceTools = [...new Set([...readFileSync(`${dir}/templates.ts`, "utf8").matchAll(/\bname:\s*"([A-Za-z0-9_.-]+)",\s*description:/g)].map((m) => m[1]))].sort();
-if (!practiceTools.length) throw new Error("no practice tools found in readiness/templates.ts");
+// The made-up tools the practice tasks hand an agent (packs/practice-tools.ts,
+// which the engine checks against its templates): test tools, never suggested.
+const { PRACTICE_TOOL_NAMES } = await import(pathToFileURL(`${dir}/packs/practice-tools.ts`).href);
+if (!Array.isArray(PRACTICE_TOOL_NAMES) || !PRACTICE_TOOL_NAMES.length || !PRACTICE_TOOL_NAMES.every((t) => typeof t === "string" && t))
+  throw new Error("packs/practice-tools.ts has no PRACTICE_TOOL_NAMES");
+const practiceTools = [...new Set(PRACTICE_TOOL_NAMES)].sort();
 writeFileSync(dest, JSON.stringify({ includesRefs: refs, packs: copy, practiceTools }, null, 2) + "\n");
 JS
 
 {
-  echo "Generated from the engine's pack files (apps/engine/src/packs) and practice tools (apps/engine/src/readiness/templates.ts)."
+  echo "Generated from the engine's pack files (apps/engine/src/packs) and practice tools (apps/engine/src/packs/practice-tools.ts)."
   echo "Refresh with scripts/sync-pack-catalog.sh; never edit these files by hand."
   echo "engine $full"
   echo "refs $INCLUDE_REFS"

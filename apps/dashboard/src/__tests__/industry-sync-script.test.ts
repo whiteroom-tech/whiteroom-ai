@@ -1,7 +1,7 @@
 // scripts/sync-pack-catalog.sh against a tiny made-up engine checkout: one
 // pack, the types it imports and two practice tools, in a git repo with one
 // commit. The refs switch off leaves out refs and sources, on puts them in,
-// the practice tools are read from the templates, and SOURCE.txt names the
+// the practice tools are read from practice-tools.ts, and SOURCE.txt names the
 // commit and the copy's sha256. Needs git and Node 22.18+ (CI runs Node 24).
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -33,11 +33,7 @@ export const EXAMPLE: Pack = {
   'apps/engine/src/packs/index.ts': `import { EXAMPLE } from "./example.js";
 export const PACKS = [EXAMPLE];
 `,
-  'apps/engine/src/readiness/templates.ts': `export const TOOLS = [
-  { name: "example_list", description: "Lists made-up records.", input_schema: {} },
-  { name: "example_save",
-    description: "Saves a made-up record.", input_schema: {} },
-];
+  'apps/engine/src/packs/practice-tools.ts': `export const PRACTICE_TOOL_NAMES: readonly string[] = ["example_save", "example_list"];
 `,
 };
 
@@ -77,7 +73,7 @@ function sync(eng: { dir: string; sha: string }, refs?: 'true' | 'false') {
 describe.skipIf(!hasNode || !hasGit || !hasBash)('scripts/sync-pack-catalog.sh', () => {
   const eng = hasNode && hasGit && hasBash ? engine() : { dir: '', sha: '' };
 
-  it('with the switch off: no refs or sources; practice tools scraped; SOURCE.txt names the commit and sha', () => {
+  it('with the switch off: no refs or sources; practice tools read; SOURCE.txt names the commit and sha', () => {
     const { raw, catalog, source } = sync(eng);
     expect(raw.toString()).not.toMatch(/"(refs|sources|cite)"\s*:/);
     expect(catalog.includesRefs).toBe(false);
