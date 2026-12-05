@@ -28,6 +28,7 @@ import {
 import { INDUSTRY_CATALOG } from '@/lib/sandbox/industry/recommend';
 import { ReviewsList, ReviewView } from '@/components/audit/Reviews';
 import { REVIEW_ID_RE } from '@/lib/reviews';
+import { PlanLine } from '@/components/audit/PlanLine';
 
 // The status badge lives in its own file so the Sandbox can use it without this view's server actions.
 export { StatusBadge } from '@/components/audit/StatusBadge';
@@ -235,7 +236,7 @@ function IndustryPacks({ fleetId, data, onPacks, read }: { fleetId: string; data
         : !view.ok ? (
           view.kind === 'error'
             ? <Banner variant="error" actions={<Button size={28} onClick={() => void status.reload()}>Try again</Button>}>Couldn’t load the industry checks.</Banner>
-            : <Panel title={pack.name}><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{view.error}</p></Panel>
+            : <Panel title={pack.name}>{view.kind === 'plan' ? <PlanLine line={view.error} owner /> : <p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{view.error}</p>}</Panel>
         ) : (
           <IndustryStatus view={view} chooser={chooser || null} toggle={toggle}
             tools={<ToolTags fleetId={fleetId} agents={view.status.agents.items.map((a) => a.agentId)} onSaved={() => void status.reload()} />} />

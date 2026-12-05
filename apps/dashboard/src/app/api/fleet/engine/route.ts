@@ -29,6 +29,11 @@
 // row on the fleet owner's stored contacts, as pack_status does: this route
 // adds them (ineligible_contacts, lib/review-contacts.ts) for the owner and a
 // reviewer alike, and drops whatever the browser sent in that field.
+//
+// Industry checks, reviews and sign-off are on Teams (D5): the review reads,
+// link and sign-off, and pack_status, are refused below it (403
+// plan_required), on the fleet owner's plan for a reviewer too. Creating a
+// review from the Sandbox stays free.
 
 import { checkSameOrigin } from '@/lib/origin-check';
 import {
@@ -45,6 +50,8 @@ import { recordControlAction } from '@/lib/control-actions';
 import { auth } from '@/auth';
 import { readCapped } from '@/lib/read-capped';
 import { REVIEW_CONTACT_ACTIONS, withReviewContacts } from '@/lib/review-contacts';
+import { industryPlanAllows, PLAN_GATED_ACTIONS } from '@/lib/industry-plan';
+import { INDUSTRY_PLAN_LINE, INDUSTRY_PLAN_LINE_REVIEWER, PLAN_REQUIRED } from '@/lib/industry-plan-words';
 
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -122,6 +129,12 @@ export async function POST(req: Request) {
     if (control.fleetId) allowed = { action: control.action, fleetId: control.fleetId };
     // A review's contact row is judged on the owner's contacts, read here, never the browser's.
     if (!asReviewer) ownerId = userId;
+    // Industry checks, reviews and sign-off are on Teams (D5): the fleet owner's plan, for a reviewer too.
+    if (allowed && ownerId && PLAN_GATED_ACTIONS.has(allowed.action)) {
+      const ok = await industryPlanAllows(ownerId);
+      if (ok === 'unknown') return Response.json({ error: 'Couldn’t check the plan. Try again.' }, { status: 503 });
+      if (!ok) return Response.json({ error: asReviewer ? INDUSTRY_PLAN_LINE_REVIEWER : INDUSTRY_PLAN_LINE, reason: PLAN_REQUIRED }, { status: 403 });
+    }
     if (allowed && ownerId && REVIEW_CONTACT_ACTIONS.has(allowed.action)) body = await withReviewContacts(body, allowed.fleetId, ownerId);
     // Unset during rollout: the request goes without it, which engines from
     // before R1 accept and engines with R1 refuse (fail closed).

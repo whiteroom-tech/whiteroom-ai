@@ -23,6 +23,9 @@ vi.mock('@/lib/fleet-reviewers', () => ({
 }));
 const holds = vi.hoisted(() => vi.fn(async (_userId: string, _fleetId: string) => false));
 vi.mock('@/lib/control-actions', () => ({ holdsFleet: holds }));
+// The Teams gate (D5): the fleet owner's plan, Teams unless a test says otherwise.
+const plan = vi.hoisted(() => vi.fn(async (_ownerId: string): Promise<boolean | 'unknown'> => true));
+vi.mock('@/lib/industry-plan', () => ({ industryPlanAllows: plan }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/auth', () => ({ auth: async () => m.session }));
 vi.mock('@/lib/fleet-session', () => ({ getFleetAuthCookie: async () => m.token }));
@@ -228,5 +231,29 @@ describe('loadPackStatus for a reviewer (Rev 10, N7)', () => {
     const got = await loadPackStatus('f1', 'insurance');
     expect(got.ok && got.reviewer).toBeFalsy();
     expect(m.reviewerAccess).not.toHaveBeenCalled();
+  });
+});
+
+describe('loadPackStatus and the Teams plan (D5)', () => {
+  it('below Teams: one line, the engine never asked; a reviewer is judged on the owner’s plan', async () => {
+    const { loadPackStatus } = await import('@/lib/pack-actions');
+    const { INDUSTRY_PLAN_LINE, INDUSTRY_PLAN_LINE_REVIEWER } = await import('@/lib/industry-plan-words');
+    m.status.mockClear();
+    plan.mockResolvedValueOnce(false);
+    m.session = { user: { id: 'owner' } };
+    m.token = 'tok-f1';
+    m.denied = null;
+    expect(await loadPackStatus('f1', 'insurance')).toEqual({ ok: false, kind: 'plan', error: INDUSTRY_PLAN_LINE });
+    expect(plan).toHaveBeenLastCalledWith('owner');
+    vi.stubEnv('WR_DASHBOARD_SERVICE_SECRET', 'dash-secret');
+    m.session = { user: { id: 'reviewer' } };
+    m.token = null;
+    plan.mockResolvedValueOnce(false);
+    expect(await loadPackStatus('f1', 'insurance')).toEqual({ ok: false, kind: 'plan', error: INDUSTRY_PLAN_LINE_REVIEWER });
+    expect(plan).toHaveBeenLastCalledWith('owner');
+    plan.mockResolvedValueOnce('unknown');
+    expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'error' });
+    expect(m.status).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
   });
 });

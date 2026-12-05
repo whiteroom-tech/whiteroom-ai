@@ -26,6 +26,10 @@ import {
   reviewPageHref, reviewRefusal, reviewTitle, rowCounts, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE, type ExceptionDraft, type SignoffCheck, type SignoffDraft,
 } from '@/lib/reviews';
 import { ROUTES } from '@/lib/routes';
+import { INDUSTRY_PLAN_LINE, PLAN_REQUIRED } from '@/lib/industry-plan-words';
+import { PlanLine } from '@/components/audit/PlanLine';
+import { saveBlob } from '@/lib/download';
+import { reviewReportFileName, reviewReportHtml } from '@/lib/review-report';
 import { formatInZone } from '@/lib/zone-time';
 
 const day = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric' });
@@ -53,6 +57,8 @@ export function ReviewStateBadge({ state }: { state: ReviewState }) {
 export type ReviewsLoad = { kind: 'loading' } | { kind: 'hidden' } | { kind: 'error' } | { kind: 'ok'; reviews: ReviewListItem[] };
 
 export function reviewsLoadOf(e: unknown): ReviewsLoad {
+  // Below Teams (D5): the Industry checks view and the agent's review already say so in their one line.
+  if (e instanceof WhiteRoomApiError && e.code === PLAN_REQUIRED) return { kind: 'hidden' };
   if (isUnknownAction(e) || e instanceof ControlDeniedError) return { kind: 'hidden' };
   if (e instanceof WhiteRoomApiError && (e.code === 'not_available' || e.status === 401 || e.status === 403)) return { kind: 'hidden' };
   return { kind: 'error' };
@@ -152,9 +158,10 @@ export function ReviewsList({ fleetId, reviewFleet, agentId, reviewer = false, r
 
 // ── One review ───────────────────────────────────────────────────────────
 
-type ReviewLoad = { kind: 'loading' } | { kind: 'not_found' } | { kind: 'hidden'; error: string } | { kind: 'error' } | { kind: 'ok'; detail: ReviewDetail };
+type ReviewLoad = { kind: 'loading' } | { kind: 'not_found' } | { kind: 'hidden'; error: string } | { kind: 'plan'; error: string } | { kind: 'error' } | { kind: 'ok'; detail: ReviewDetail };
 
 function reviewLoadOf(e: unknown): ReviewLoad {
+  if (e instanceof WhiteRoomApiError && e.code === PLAN_REQUIRED) return { kind: 'plan', error: e.reason ?? INDUSTRY_PLAN_LINE };
   if (e instanceof WhiteRoomApiError && e.code === 'review_not_found') return { kind: 'not_found' };
   if (isUnknownAction(e)) return { kind: 'hidden', error: 'Reviews aren’t available on this WhiteRoom server yet.' };
   if (e instanceof ControlDeniedError) return { kind: 'hidden', error: e.message };
@@ -212,6 +219,7 @@ export function ReviewView({ fleetId, reviewId, reviewer = false }: { fleetId: s
   const body = s.kind === 'loading' ? <p style={cap}>Loading the review…</p>
     : s.kind === 'not_found' ? <Panel title="Review not found"><p style={{ margin: 0, color: 'var(--tx2)' }}>There’s no such review in this fleet. <Link href={industryHref} className="wr-link">Back to Industry checks &rarr;</Link></p></Panel>
       : s.kind === 'hidden' ? <Panel title="Review"><p style={{ margin: 0, color: 'var(--tx2)' }}>{s.error}</p></Panel>
+        : s.kind === 'plan' ? <Panel title="Review"><PlanLine line={s.error} owner={!reviewer} /></Panel>
         : s.kind === 'error' ? <Banner variant="error" actions={<Button size={28} onClick={() => void load()}>Try again</Button>}>Couldn’t load the review.</Banner>
           : (
             <ReviewBodyView detail={s.detail} role={reviewer ? 'reviewer' : 'owner'} names={names} industryHref={industryHref}
@@ -224,6 +232,12 @@ export function ReviewView({ fleetId, reviewId, reviewer = false }: { fleetId: s
               }} />
           );
   return <>{crumb}{header}<div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}><div className="wr-agent-page">{body}</div></div></>;
+}
+
+/** Saves the review's report, as the practice test's is saved. */
+function downloadReview(detail: ReviewDetail, names: Record<string, string>) {
+  const now = new Date();
+  saveBlob(new Blob([reviewReportHtml(detail, names, now)], { type: 'text/html' }), reviewReportFileName(detail.review.id, now));
 }
 
 /** A row of the review: status, label, why, what to do, what it doesn't show, and where its answer comes from. */
@@ -243,7 +257,7 @@ function ReviewRow({ r }: { r: ReviewRowResult }) {
 }
 
 /** One loaded review. Pure, so /dev and the tests render it with sample data. */
-export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUSTRY_HREF, agents, onLink, onSignoff, now, formInitial }: {
+export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUSTRY_HREF, agents, onLink, onSignoff, now, formInitial, onDownload }: {
   detail: ReviewDetail;
   role: 'owner' | 'reviewer';
   /** Signers' names by user id. */
@@ -257,6 +271,8 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUST
   now?: Date;
   /** /dev and tests: the sign-off form as filled in. */
   formInitial?: Partial<SignoffDraft> & { check?: boolean };
+  /** Tests: instead of saving the file. */
+  onDownload?: (detail: ReviewDetail, names: Record<string, string>) => void;
 }) {
   const { review } = detail;
   const rows = allRows(detail);
@@ -321,6 +337,8 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUST
             </div>
             {latest && <p style={cap}>{OUTCOME_LABEL[latest.outcome]} by {signerText(latest.signer, latest.role, names)} on {day(latest.signedAt)}.</p>}
             <SignoffForm detail={detail} role={role} onSignoff={onSignoff} now={now} initial={formInitial} />
+            {/* The owner and a reviewer (N7) download the review, built here from the reply. */}
+            <Button size={44} onClick={() => (onDownload ?? downloadReview)(detail, names)}>Download report</Button>
           </section>
 
           <LinkPanel detail={detail} owner={owner} agents={agents} onLink={onLink} />

@@ -23,6 +23,7 @@ const m = vi.hoisted(() => ({
     (userId === 'reviewer' && fleetId === 'f1' ? { ownerId: 'owner', token: 'tok-f1' } : { status: 403, error: 'You aren’t a reviewer of this fleet.' })),
 }));
 vi.mock('server-only', () => ({}));
+vi.mock('@/lib/entitlements', () => ({ resolvePlan: async () => ({ plan: 'pro' }) }));
 vi.mock('@/auth', () => ({ auth: async () => m.session }));
 vi.mock('@/lib/origin-check', () => ({ checkSameOrigin: async () => null }));
 vi.mock('@/lib/fleet-session', () => ({
@@ -33,6 +34,9 @@ vi.mock('@/lib/fleet-session', () => ({
 vi.mock('@/lib/control-auth', async (orig) => ({ ...(await orig<typeof import('@/lib/control-auth')>()), controlAccessError: m.controlAccessError }));
 vi.mock('@/lib/fleet-reviewers', async (orig) => ({ ...(await orig<typeof import('@/lib/fleet-reviewers')>()), reviewerAccess: m.reviewerAccess }));
 vi.mock('@/lib/control-actions', () => ({ recordControlAction: m.record }));
+// The Teams gate (D5): the fleet owner's plan; Teams unless a test says otherwise.
+const plan = vi.hoisted(() => vi.fn(async (_ownerId: string): Promise<boolean | 'unknown'> => true));
+vi.mock('@/lib/industry-plan', async (orig) => ({ ...(await orig<typeof import('@/lib/industry-plan')>()), industryPlanAllows: plan }));
 vi.mock('@/lib/agent-contacts', () => ({ afterControlAccepted: async () => {}, fleetContacts: m.contacts }));
 
 import { POST } from '@/app/api/fleet/engine/route';
@@ -252,5 +256,48 @@ describe('a fleet’s reviewer through the BFF', () => {
       expect(JSON.parse(sent().body)).toEqual(b);
       expect(sent().headers['x-wr-dashboard-secret']).toBe('dash-secret');
     }
+  });
+
+  describe('the Teams plan (D5)', () => {
+    const GATED = [...READS_AND_SIGNOFF, { action: 'review_link', fleet_id: 'f1', review_id: 'rv1', agent_id: 'a1' }];
+    beforeEach(() => { plan.mockReset().mockResolvedValue(false); });
+
+    it('refuses the owner’s review reads, link, sign-off and pack_status below Teams, with one line; Start a review stays free', async () => {
+      m.session = { user: { id: 'owner' } };
+      m.cookie = 'tok-f1';
+      for (const b of GATED) {
+        const res = await call(b);
+        expect(res.status, b.action).toBe(403);
+        expect(await res.json()).toEqual({ error: 'Industry checks and sign-off are on the Teams plan.', reason: 'plan_required' });
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(plan).toHaveBeenCalledWith('owner');
+      expect((await call({ action: 'review_create', fleet_id: 'f1', practice_run_id: 'r-1' })).status).toBe(200);
+    });
+
+    it('judges a reviewer on the fleet owner’s plan, not their own', async () => {
+      for (const b of READS_AND_SIGNOFF) {
+        const res = await call(b);
+        expect(res.status).toBe(403);
+        expect((await res.json()).reason).toBe('plan_required');
+      }
+      expect(plan.mock.calls.every(([id]) => id === 'owner')).toBe(true);
+      expect(fetchMock).not.toHaveBeenCalled();
+      plan.mockResolvedValue(true);
+      expect((await call(READS_AND_SIGNOFF[0])).status).toBe(200);
+    });
+
+    it('fails closed when the plan can’t be read', async () => {
+      plan.mockResolvedValue('unknown');
+      expect((await call(READS_AND_SIGNOFF[1])).status).toBe(503);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('the real check: Teams and Enterprise pass, Individual and Free don’t', async () => {
+      const { industryPlanAllows } = await vi.importActual<typeof import('@/lib/industry-plan')>('@/lib/industry-plan');
+      const { INDUSTRY_PLANS } = await import('@/lib/industry-plan-words');
+      expect([...INDUSTRY_PLANS]).toEqual(['pro', 'enterprise']);
+      expect(await industryPlanAllows('owner')).toBe(true);
+    });
   });
 });

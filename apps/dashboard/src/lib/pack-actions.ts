@@ -18,6 +18,8 @@ import { NO_REVIEWER_SECRET, OWNER_MUST_REOPEN, REVIEWER_ROLE, reviewerAccess, r
 import { holdsFleet } from '@/lib/control-actions';
 import { AGENT_ID, fleetContacts } from '@/lib/agent-contacts';
 import { MAX_SENT_CONTACTS, UNAVAILABLE } from '@/lib/packs';
+import { industryPlanAllows } from '@/lib/industry-plan';
+import { INDUSTRY_PLAN_LINE, INDUSTRY_PLAN_LINE_REVIEWER } from '@/lib/industry-plan-words';
 import { isUnknownAction, packStatus, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import type { PackStatusResult } from '@/lib/whiteroom/types';
 
@@ -27,6 +29,7 @@ import type { PackStatusResult } from '@/lib/whiteroom/types';
  * - `not_found`: no such agent on this fleet (the review says "Agent not found").
  * - `unavailable`: a pack id the engine doesn't ship (from an edited link, say). Asking again can't help, so no Try again.
  * - `error`: anything else. The view says it couldn't load, with a retry.
+ * - `plan`: the fleet owner's plan is below Teams (D5): one line and the plan link.
  */
 export type PackStatusView =
   | {
@@ -34,7 +37,7 @@ export type PackStatusView =
     /** Read as the fleet's reviewer, not its owner: the view offers no changes. */
     reviewer?: boolean;
   }
-  | { ok: false; kind: 'hidden' | 'not_found' | 'unavailable' | 'error'; error: string };
+  | { ok: false; kind: 'hidden' | 'not_found' | 'unavailable' | 'error' | 'plan'; error: string };
 
 const PACK_ID = /^[a-z0-9_-]{1,40}$/;
 const COULD_NOT_LOAD = 'Couldn’t load the industry checks. Try again.';
@@ -76,6 +79,11 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
     }
   }
   if (denied || !token) return { ok: false, kind: denied?.status === 503 ? 'error' : 'hidden', error: denied?.error ?? COULD_NOT_LOAD };
+
+  // Industry checks are on Teams (D5): the fleet owner's plan, for a reviewer too.
+  const plan = await industryPlanAllows(ownerId);
+  if (plan === 'unknown') return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
+  if (!plan) return { ok: false, kind: 'plan', error: reviewer ? INDUSTRY_PLAN_LINE_REVIEWER : INDUSTRY_PLAN_LINE };
 
   // A failed contacts read costs only the contact row: none are sent, so the engine reports that row as not
   // checked, and the rest of the view still shows. (On staging a missing migration once failed the whole view.)

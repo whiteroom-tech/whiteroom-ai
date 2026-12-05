@@ -20,6 +20,7 @@ import { usePacks } from '@/hooks/usePacks';
 import { UNAVAILABLE, EVIDENCE_LABEL, groupByQuestion, INDUSTRY_HREF, notLiveYet, PASSED_ROW_NOTE, refText, reviewerIndustryHref, scoreGap, scoreLine } from '@/lib/packs';
 import { ROUTES } from '@/lib/routes';
 import { ReviewsList } from '@/components/audit/Reviews';
+import { PlanLine } from '@/components/audit/PlanLine';
 
 /** Reads one agent's review. A reply for another fleet, agent or pack (it landed after a switch) is dropped. */
 export function useAgentReview(fleetId: string, agentId: string, packId: string, read: typeof loadPackStatus = loadPackStatus, skip = false) {
@@ -78,7 +79,7 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, reviewer 
           ) : view.kind === 'error' ? (
             <Banner variant="error" actions={<Button size={28} onClick={retry}>Try again</Button>}>Couldn’t load the review.</Banner>
           ) : (
-            <Panel title="Review"><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{view.error}</p></Panel>
+            <Panel title="Review">{view.kind === 'plan' ? <PlanLine line={view.error} owner={!reviewer} /> : <p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{view.error}</p>}</Panel>
           )}
         </div>
       </>

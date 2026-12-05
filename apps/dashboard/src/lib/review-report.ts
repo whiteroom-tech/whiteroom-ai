@@ -1,0 +1,53 @@
+// A review's downloadable report (industry checks Rev 10, Phase 2; N7 lets a
+// reviewer download too). Built in the browser from review_get's reply, in
+// the practice report's format (lib/sandbox/practice/report.ts): one static
+// HTML page, no script, a CSP meta. It holds the rows by question, the state
+// and why it needs another look, the sign-off history with names and
+// exceptions, the industry and its version, the evidence digest, and the
+// practice run's id and date. No engine route: the engine refuses reviewers
+// on the practice report route.
+
+import { esc, REPORT_CSP, REPORT_STYLE } from '@/lib/sandbox/practice/report';
+import { EVIDENCE_LABEL, PASSED_ROW_NOTE, STATUS_LABEL } from '@/lib/packs';
+import { allRows, groupReviewRows, OUTCOME_LABEL, requiredReasonText, reviewTitle, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE } from '@/lib/reviews';
+import type { ReviewDetail } from '@/lib/whiteroom/types';
+import { formatInZone } from '@/lib/zone-time';
+
+const when = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) || iso;
+const day = (d: string) => formatInZone(`${d}T12:00:00Z`, { month: 'short', day: 'numeric', year: 'numeric' }) || d;
+const TONE = { ok: 'ok', bad: 'bad', warn: 'wait', muted: 'muted' } as const;
+const ROW_TONE = { passed: 'ok', not_passed: 'bad', not_set_up: 'wait', incomplete: 'wait', not_checked: 'muted', you_confirm: 'muted' } as const;
+
+export function reviewReportHtml(d: ReviewDetail, names: Record<string, string> = {}, now = new Date()): string {
+  const { review } = d;
+  const rows = allRows(d);
+  const label = (id: string) => rows.find((r) => r.id === id)?.label ?? id;
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${REPORT_CSP}"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WhiteRoom review · ${esc(review.id.slice(0, 10))}</title>
+${REPORT_STYLE}</head><body><main>
+<p class="muted">WHITEROOM · REVIEW REPORT</p>
+<h1>Review: ${esc(reviewTitle(review.packId, review.agentType))}</h1>
+<p class="${TONE[STATE_TONE[d.state]]}"><strong>${esc(STATE_LABEL[d.state])}</strong></p>
+${d.state === 'review_required' ? `<ul>${d.reviewRequired.map((r) => `<li>${esc(requiredReasonText(r))}</li>`).join('')}</ul>` : ''}
+<p class="muted">Fleet ${esc(review.fleetId)} · Agent ${esc(review.agentId ?? `${review.practiceAgentId} (not linked)`)} · Industry ${esc(review.packId)} version ${review.packVersion} · Review ${esc(review.id)}</p>
+<p class="muted">Practice test ${esc(review.practiceRunId)}, ended ${esc(when(review.run.endedAt))}${review.origin === 'sandbox' ? ', in the Sandbox' : ''}. Evidence digest ${esc(review.evidence.digest)}, taken ${esc(when(review.evidence.takenAt))}.</p>
+${review.run.note ? `<p class="muted">${esc(review.run.note)}</p>` : ''}
+${d.rows.settings === null ? '<p class="muted">The linked agent isn’t one this fleet expects any more, so its settings couldn’t be read.</p>' : ''}
+${groupReviewRows(review.packId, rows).map((g) => `<h2>${esc(g.question?.label ?? 'Other rows')}</h2>
+<div class="card"><table><thead><tr><th>Row</th><th>Result</th><th>From</th></tr></thead><tbody>
+${g.rows.map((r) => `<tr><td><strong>${esc(r.label)}</strong>${r.status !== 'passed' && r.reason ? `<br><span class="muted">${esc(r.reason)}</span>` : ''}</td><td class="${ROW_TONE[r.status]}">${esc(STATUS_LABEL[r.status])}</td><td class="muted">${esc(EVIDENCE_LABEL[r.evidence])}</td></tr>`).join('\n')}
+</tbody></table></div>`).join('\n')}
+<h2>Sign-off history</h2>
+<div class="card">${d.signoffs.length ? d.signoffs.map((s) => `<p><strong>${esc(OUTCOME_LABEL[s.outcome])}</strong> · ${esc(signerText(s.signer, s.role, names))}${s.role === 'reviewer' ? ' (reviewer)' : ' (owner)'} · ${esc(when(s.signedAt))}${s.agentId ? ` · for ${esc(s.agentId)}` : ''} · industry version ${s.packVersion}
+${s.ownerStatement === true ? '<br><span class="muted">The owner confirmed calls cannot go around WhiteRoom.</span>' : ''}
+${s.exceptions.map((e) => `<br><span class="muted">Exception: ${esc(label(e.rowId))}: ${esc(e.reason)} · owner ${esc(e.owner)} · ends ${esc(day(e.endsOn))}</span>`).join('')}</p>`).join('\n') : '<p class="muted">Not signed off yet.</p>'}</div>
+<p class="muted">${esc(SIGNOFF_NOTE)} ${esc(PASSED_ROW_NOTE)}</p>
+<p class="muted">Downloaded ${esc(when(now.toISOString()))}.</p>
+</main></body></html>`;
+}
+
+/** "whiteroom-review-2026-12-05-rv_1a2b3c4.html". */
+export function reviewReportFileName(reviewId: string, now = new Date()): string {
+  return `whiteroom-review-${now.toISOString().slice(0, 10)}-${reviewId.slice(0, 10).replace(/[^A-Za-z0-9_-]/g, '')}.html`;
+}
