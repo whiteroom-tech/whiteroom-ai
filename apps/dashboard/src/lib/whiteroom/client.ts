@@ -7,6 +7,7 @@
 
 import { AGENT_KEY_MODES, IDENTITY_CREDENTIALS, IDENTITY_NAME_SOURCES, UNBOUND_CREDENTIALS, type AgentKeyMode, type AgentKeyReadiness, type AgentKeyRuleResult, type IdentityMixRow, type ReadinessBlocker, type UnboundCredential } from '@/lib/agent-identity';
 import type {
+  AgentFootprint,
   AuditExportPage,
   CallExportPage,
   CallExportScope,
@@ -1527,6 +1528,37 @@ export async function reviewLink(fleetId: string, reviewId: string, agentId: str
   const r = await apiCall<{ success?: unknown; review?: unknown }>({ action: 'review_link', fleet_id: fleetId, review_id: reviewId, agent_id: agentId });
   if (r?.success !== true || !isReview(r.review)) throw unreadable('review_link');
   return r.review;
+}
+
+const FOOTPRINT_GUARDS: ReadonlySet<string> = new Set(['blocked', 'send_limited']);
+const FOOTPRINT_TAGS: ReadonlySet<string> = new Set(['needs_person']);
+const stringOrNull = (v: unknown) => v === null || str(v);
+
+/** Whether an agent_footprint reply is one this build can show. */
+export function readFootprint(r: unknown): AgentFootprint | null {
+  if (!obj(r) || !str(r.fleetId) || !str(r.agentId) || !str(r.asOf)) return null;
+  const { window: w, calls: c, incomplete: inc } = r;
+  if (!obj(w) || !num(w.days) || !num(w.calls) || !num(w.toolsPerCall) || !obj(c) || !num(c.read) || typeof c.limitHit !== 'boolean' || !stringOrNull(c.first) || !stringOrNull(c.last)) return null;
+  if (!obj(inc) || !num(inc.unknownToolCalls) || typeof inc.recordingOff !== 'boolean') return null;
+  if (typeof r.mayBeIncomplete !== 'boolean' || typeof r.rulesOn !== 'boolean') return null;
+  if (typeof r.modelsCut !== 'boolean' || typeof r.toolsCut !== 'boolean' || typeof r.destinationsCut !== 'boolean') return null;
+  const models = Array.isArray(r.models) && r.models.every((m) => obj(m) && str(m.provider) && stringOrNull(m.requested) && stringOrNull(m.answered) && num(m.calls) && str(m.firstSeen) && str(m.lastSeen));
+  const tools = Array.isArray(r.tools) && r.tools.every((t) => obj(t) && str(t.name) && num(t.offered) && num(t.requested) && typeof t.providerRun === 'boolean'
+    && str(t.firstSeen) && str(t.lastSeen) && Array.isArray(t.guards) && t.guards.every((g) => FOOTPRINT_GUARDS.has(g as string))
+    && Array.isArray(t.tags) && t.tags.every((g) => FOOTPRINT_TAGS.has(g as string)));
+  const places = Array.isArray(r.destinations) && r.destinations.every((d) => obj(d) && str(d.domain) && str(d.tool) && str(d.firstSeen) && str(d.lastSeen));
+  return models && tools && places ? r as unknown as AgentFootprint : null;
+}
+
+/**
+ * One agent's footprint, as WhiteRoom saw it. The owner's; a reviewer's only
+ * with the id of a review linked to that agent (the engine checks the link).
+ * An engine without the action answers "Unknown action" (isUnknownAction).
+ */
+export async function agentFootprint(fleetId: string, agentId: string, reviewId?: string): Promise<AgentFootprint> {
+  const read = readFootprint(await apiCall<unknown>({ action: 'agent_footprint', fleet_id: fleetId, agent_id: agentId, ...(reviewId && { review_id: reviewId }) }));
+  if (!read || read.fleetId !== fleetId || read.agentId !== agentId) throw unreadable('agent_footprint');
+  return read;
 }
 
 /** Signs a review off as the signed-in person. The engine recomputes the rows and may refuse (rows_not_passed, exception_missing…). */

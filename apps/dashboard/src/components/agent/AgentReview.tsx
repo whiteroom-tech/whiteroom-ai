@@ -21,6 +21,8 @@ import { UNAVAILABLE, EVIDENCE_LABEL, groupByQuestion, INDUSTRY_HREF, notLiveYet
 import { ROUTES } from '@/lib/routes';
 import { ReviewsList } from '@/components/audit/Reviews';
 import { PlanLine } from '@/components/audit/PlanLine';
+import { FootprintSection, useFootprint } from '@/components/audit/Footprint';
+import { FOOTPRINT_QUESTION, type FootprintLoad } from '@/lib/footprint';
 
 /** Reads one agent's review. A reply for another fleet, agent or pack (it landed after a switch) is dropped. */
 export function useAgentReview(fleetId: string, agentId: string, packId: string, read: typeof loadPackStatus = loadPackStatus, skip = false) {
@@ -40,10 +42,12 @@ export function useAgentReview(fleetId: string, agentId: string, packId: string,
   return { view: state?.key === key ? state.view : null, reload };
 }
 
-export function AgentReview({ fleetId, agentId, packId, read, preview, reviewer = false }: {
+export function AgentReview({ fleetId, agentId, packId, read, preview, previewFootprint, reviewer = false }: {
   fleetId: string; agentId: string; packId: string; read?: typeof loadPackStatus;
   /** Sample data for /dev: nothing is fetched. */
   preview?: PackStatusView;
+  /** The footprint's sample for /dev. */
+  previewFootprint?: FootprintLoad;
   /** Opened as a reviewer of this fleet (not its session's fleet): read-only, and the packs list isn't read (owner only). */
   reviewer?: boolean;
 }) {
@@ -57,6 +61,8 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, reviewer 
     : packs.load.kind === 'error' ? { ok: false, kind: 'error', error: 'Couldn’t load the review.' }
     : packs.load.data.available.some((p) => p.id === packId) ? 'ok' : { ok: false, kind: 'unavailable', error: UNAVAILABLE };
   const live = useAgentReview(fleetId, agentId, packId, read ?? loadPackStatus, gate !== 'ok' || !!preview);
+  // The owner's read of the agent's footprint. A reviewer reads it on a review linked to the agent (Reviews.tsx), which names the review.
+  const footprint = useFootprint(fleetId, agentId, undefined, undefined, reviewer || !!preview || gate !== 'ok');
   const view = preview ?? (gate === 'ok' ? live.view : gate);
   const retry = gate === 'ok' ? live.reload : packs.retry;
   const industryHref = reviewer ? reviewerIndustryHref(fleetId, packId) : INDUSTRY_HREF;
@@ -87,16 +93,20 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, reviewer 
   }
   // Reviews linked to this agent (Phase 2), beside its rows. Not with sample data.
   const reviews = preview ? undefined : <ReviewsList fleetId={fleetId} agentId={agentId} reviewer={reviewer} reviewFleet={reviewer ? fleetId : undefined} compact />;
-  return <>{crumb}{header}<div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}><ReviewBody agentId={agentId} view={view} industryHref={industryHref} reviews={reviews} /></div></>;
+  return <>{crumb}{header}<div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}><ReviewBody agentId={agentId} view={view} industryHref={industryHref} reviews={reviews}
+    footprint={previewFootprint ?? footprint.load} onFootprintRetry={() => void footprint.reload()} /></div></>;
 }
 
 /** The review for a loaded reply. Pure, so /dev and the tests render it with sample data. */
-export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF, reviews }: {
+export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF, reviews, footprint = { kind: 'hidden' }, onFootprintRetry }: {
   agentId: string; view: Extract<PackStatusView, { ok: true }>;
   /** Where "Industry checks" goes back to: a reviewer's names the fleet. */
   industryHref?: string;
   /** The reviews linked to this agent (Phase 2), in the side column. */
   reviews?: React.ReactNode;
+  /** The agent's footprint, under "What does it touch". Hidden: not read, or the engine or plan can't give it. */
+  footprint?: FootprintLoad;
+  onFootprintRetry?: () => void;
 }) {
   const { status, contacts } = view;
   const item = status.agents.items.find((a) => a.agentId === agentId);
@@ -104,6 +114,8 @@ export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF, review
   const later = item?.rows.later ?? 0;
   const groups = groupByQuestion(status);
   const tagged = status.tagged.map((t) => t.tool);
+  const footprintBlock = <FootprintSection load={footprint} onRetry={onFootprintRetry} />;
+  const footprintPlaced = groups.some((g) => g.question.id === FOOTPRINT_QUESTION);
 
   return (
     <div className="wr-agent-page">
@@ -151,9 +163,11 @@ export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF, review
                     <span style={{ flex: 'none', fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', fontWeight: 600, letterSpacing: '.5px', textTransform: 'uppercase', color: 'var(--tx2)', border: '1px solid var(--line)', borderRadius: 4, padding: '2px 8px' }}>{EVIDENCE_LABEL[c.evidence]}</span>
                   </div>
                 ); })}
+                {g.question.id === FOOTPRINT_QUESTION && footprintBlock}
               </div>
             );
           })}
+          {!footprintPlaced && footprintBlock}
         </section>
 
         <div style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>

@@ -1,0 +1,102 @@
+// The footprint's words (industry checks Rev 10, the footprint): one agent's
+// models, tools and places as WhiteRoom saw them, shown on its review and in
+// the downloaded report. An inventory: no line passes or fails. The system and
+// data-type columns are the owner's labels, which come with the register
+// (Phase 4); until then they read "Not labeled yet". No server-only imports.
+
+import type { AgentFootprint, FootprintGuard, FootprintTag } from '@/lib/whiteroom/types';
+import { formatInZone } from '@/lib/zone-time';
+
+/** The pack question the footprint sits under. */
+export const FOOTPRINT_QUESTION = 'touches';
+export const FOOTPRINT_TITLE = 'Footprint';
+export const SAW = 'WhiteRoom saw';
+export const NOT_LABELED = 'Not labeled yet';
+/** In a report downloaded before the footprint loaded, or after its read failed. */
+export const FOOTPRINT_UNAVAILABLE = 'The footprint couldn’t be loaded, so it isn’t in this report. Download again once it shows.';
+
+export const GUARD_LABEL: Record<FootprintGuard, string> = {
+  blocked: 'Blocked',
+  send_limited: 'Send-limited',
+};
+
+/** A tag is the owner's label, not a guard: nothing at runtime pauses the call or asks a person. */
+export const TAG_LABEL: Record<FootprintTag, string> = { needs_person: 'needs a person' };
+
+/** A tool's tags in words: "Tagged: needs a person", or null for none. */
+export function tagText(tags: readonly FootprintTag[]): string | null {
+  return tags.length ? `Tagged: ${tags.map((t) => TAG_LABEL[t]).join(', ')}` : null;
+}
+
+/** What guards a tool, in words: "Nothing" when no rule stops it. */
+export function guardText(guards: readonly FootprintGuard[]): string {
+  return guards.length ? guards.map((g) => GUARD_LABEL[g]).join(' · ') : 'Nothing';
+}
+
+/** A last-seen date as the footprint shows it, on the page and in the report: "Dec 5, 2026". */
+export const seenDay = (iso: string): string => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric' }) || iso;
+
+/** A count as the footprint shows it: "1,240". */
+export const count = (n: number): string => n.toLocaleString('en-US');
+
+/** "claude-haiku-4-5 → claude-haiku-4-5-20251001", or one name when they match. */
+export function modelText(m: AgentFootprint['models'][number]): string {
+  const asked = m.requested ?? 'No model named';
+  if (!m.answered || m.answered === m.requested) return asked;
+  return `${asked} → ${m.answered}`;
+}
+
+/** Why it may be incomplete, in one line; null when nothing says so. */
+export function incompleteText(f: AgentFootprint): string | null {
+  if (!f.mayBeIncomplete) return null;
+  const parts: string[] = [];
+  if (f.incomplete.recordingOff) parts.push('Call recording is off.');
+  const n = f.incomplete.unknownToolCalls;
+  if (n > 0) parts.push(`WhiteRoom couldn’t read the tools in ${count(n)} ${n === 1 ? 'reply' : 'replies'}.`);
+  return `May be incomplete. ${parts.join(' ')}`.trim();
+}
+
+/** What the footprint covers: "From 1,240 calls in the last 30 days." */
+export function scopeText(f: AgentFootprint): string {
+  const n = f.calls.read;
+  if (n === 0) return `No calls through WhiteRoom in the last ${f.window.days} days.`;
+  const latest = f.calls.limitHit ? `the latest ${count(n)} calls` : `${count(n)} ${n === 1 ? 'call' : 'calls'}`;
+  return `From ${latest} in the last ${f.window.days} days.`;
+}
+
+/** The caveats the page and the report both show: rules off, and each list that was cut. */
+export const RULES_OFF = 'Rules are off for this WhiteRoom server, so no rule guards a tool.';
+export function cutNote(f: AgentFootprint, list: 'models' | 'tools' | 'destinations'): string | null {
+  if (list === 'models') return f.modelsCut ? `Showing the first ${count(f.models.length)} models.` : null;
+  if (list === 'tools') return f.toolsCut ? `Showing the first ${count(f.tools.length)} tools.` : null;
+  return f.destinationsCut ? 'Some places may be missing: the list of places is full.' : null;
+}
+
+/** What the footprint doesn't show, in plain words. */
+export function footprintLimits(f: Pick<AgentFootprint, 'window'>): string[] {
+  return [
+    'Only calls that went through WhiteRoom.',
+    'That a tool was called, not which record or customer.',
+    'Places only for tools on a “Where tools can send data” rule, and only places not on its list. If two agents sent to the same place, only the first is shown.',
+    `Up to the latest ${count(f.window.calls)} calls in ${f.window.days} days, and ${count(f.window.toolsPerCall)} tools per call. Not seen doesn’t mean not used.`,
+    'System and data type will be your own labels. WhiteRoom won’t check them.',
+  ];
+}
+
+/**
+ * What a footprint read came to, kept apart: an engine without the action, a
+ * plan or owner check that refused it, a fleet it isn't for, or a review not
+ * linked to the agent (`hidden`: the block doesn't show); a failed or unreadable reply (`error`: says so, with
+ * Try again); or the footprint.
+ */
+export type FootprintLoad = { kind: 'loading' } | { kind: 'hidden' } | { kind: 'error' } | { kind: 'ok'; footprint: AgentFootprint };
+
+/**
+ * What the downloaded report carries: the footprint once loaded; 'unavailable'
+ * while it is still loading or its read failed (the report says so); null when
+ * there is none to show (no linked agent, or an engine, plan or role without it).
+ */
+export function reportFootprint(load: FootprintLoad | undefined): AgentFootprint | 'unavailable' | null {
+  if (load?.kind === 'ok') return load.footprint;
+  return load?.kind === 'loading' || load?.kind === 'error' ? 'unavailable' : null;
+}

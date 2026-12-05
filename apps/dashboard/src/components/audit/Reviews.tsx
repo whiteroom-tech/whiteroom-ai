@@ -30,6 +30,8 @@ import { PlanLine } from '@/components/audit/PlanLine';
 import { saveBlob } from '@/lib/download';
 import { reviewReportFileName, reviewReportHtml } from '@/lib/review-report';
 import { formatInZone } from '@/lib/zone-time';
+import { FootprintSection, useFootprint } from '@/components/audit/Footprint';
+import { FOOTPRINT_QUESTION, reportFootprint, type FootprintLoad } from '@/lib/footprint';
 
 const day = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric' });
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
@@ -207,6 +209,8 @@ export function ReviewView({ fleetId, reviewId, reviewer = false }: { fleetId: s
     );
   }, [wantAgents, fleetId, key]);
 
+  // The linked agent's footprint, under "What does it touch". A reviewer's read names this review, which the engine checks is linked to that agent.
+  const footprint = useFootprint(fleetId, detail?.review.agentId ?? null, reviewer ? reviewId : undefined);
   const names = signers.key === key ? signers.names : {};
   const industryHref = reviewer ? reviewerIndustryHref(fleetId) : INDUSTRY_HREF;
   const crumb = <div className="wr-agent-crumb"><Link href={industryHref} className="wr-crumb">&larr; Industry checks</Link></div>;
@@ -220,6 +224,7 @@ export function ReviewView({ fleetId, reviewId, reviewer = false }: { fleetId: s
           : (
             <ReviewBodyView detail={s.detail} role={reviewer ? 'reviewer' : 'owner'} names={names} industryHref={industryHref}
               agents={agents.key === key ? agents.list : undefined}
+              footprint={footprint.load} onFootprintRetry={() => void footprint.reload()}
               onLink={async (agentId) => {
                 try { await reviewLink(fleetId, reviewId, agentId); await load(true); return null; } catch (e) { return reviewRefusal(e, [], 'Couldn’t link it. Try again.').message; }
               }}
@@ -230,10 +235,10 @@ export function ReviewView({ fleetId, reviewId, reviewer = false }: { fleetId: s
   return <>{crumb}{header}<div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}><div className="wr-agent-page">{body}</div></div></>;
 }
 
-/** Saves the review's report, as the practice test's is saved. */
-function downloadReview(detail: ReviewDetail, names: Record<string, string>) {
+/** Saves the review's report, as the practice test's is saved, with the footprint when it has loaded. */
+function downloadReview(detail: ReviewDetail, names: Record<string, string>, footprint?: FootprintLoad) {
   const now = new Date();
-  saveBlob(new Blob([reviewReportHtml(detail, names, now)], { type: 'text/html' }), reviewReportFileName(detail.review.id, now));
+  saveBlob(new Blob([reviewReportHtml(detail, names, now, reportFootprint(footprint))], { type: 'text/html' }), reviewReportFileName(detail.review.id, now));
 }
 
 /** A row of the review: status, label, why, what to do, what it doesn't show, and where its answer comes from. */
@@ -254,7 +259,7 @@ function ReviewRow({ r }: { r: ReviewRowResult }) {
 }
 
 /** One loaded review. Pure, so /dev and the tests render it with sample data. */
-export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUSTRY_HREF, agents, onLink, onSignoff, now, formInitial, onDownload }: {
+export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUSTRY_HREF, agents, onLink, onSignoff, now, formInitial, onDownload, footprint = { kind: 'hidden' }, onFootprintRetry }: {
   detail: ReviewDetail;
   role: 'owner' | 'reviewer';
   /** Signers' names by user id. */
@@ -269,13 +274,19 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUST
   /** /dev and tests: the sign-off form as filled in. */
   formInitial?: Partial<SignoffDraft> & { check?: boolean };
   /** Tests: instead of saving the file. */
-  onDownload?: (detail: ReviewDetail, names: Record<string, string>) => void;
+  onDownload?: (detail: ReviewDetail, names: Record<string, string>, footprint?: FootprintLoad) => void;
+  /** The linked agent's footprint, under "What does it touch". Hidden: no linked agent, or the engine or plan can't give it. */
+  footprint?: FootprintLoad;
+  onFootprintRetry?: () => void;
 }) {
   const { review } = detail;
   const rows = allRows(detail);
   const groups = groupReviewRows(review.packId, rows);
   const latest = detail.signoffs[0];
   const owner = role === 'owner';
+  // Under its question; after the rows if the industry has no such question.
+  const footprintBlock = <FootprintSection load={footprint} onRetry={onFootprintRetry} />;
+  const footprintPlaced = groups.some((g) => g.question?.id === FOOTPRINT_QUESTION);
 
   return (
     <>
@@ -321,9 +332,11 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUST
                   <span style={{ fontSize: 'var(--fs-sm)', color: passed === g.rows.length ? 'var(--tx2)' : 'var(--warn-tx)' }}>{passed} of {g.rows.length} passed</span>
                 </div>
                 {g.rows.map((r) => <ReviewRow key={r.id} r={r} />)}
+                {g.question?.id === FOOTPRINT_QUESTION && footprintBlock}
               </div>
             );
           })}
+          {!footprintPlaced && footprintBlock}
         </section>
 
         <div style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -335,7 +348,7 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUST
             {latest && <p style={cap}>{OUTCOME_LABEL[latest.outcome]} by {signerText(latest.signer, latest.role, names)} on {day(latest.signedAt)}.</p>}
             <SignoffForm detail={detail} role={role} onSignoff={onSignoff} now={now} initial={formInitial} />
             {/* The owner and a reviewer (N7) download the review, built here from the reply. */}
-            <Button size={44} onClick={() => (onDownload ?? downloadReview)(detail, names)}>Download report</Button>
+            <Button size={44} onClick={() => (onDownload ?? downloadReview)(detail, names, footprint)}>Download report</Button>
           </section>
 
           <LinkPanel detail={detail} owner={owner} agents={agents} onLink={onLink} />

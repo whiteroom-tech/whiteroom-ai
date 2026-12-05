@@ -14,7 +14,7 @@ import { WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { INDUSTRY_HREF } from '@/lib/packs';
 import { allRows, reviewRefusal } from '@/lib/reviews';
 import { SAMPLE_AGENTS, SAMPLE_FLEET, SAMPLE_PACKS, sampleReview, sampleView } from './sample';
-import { REVIEW_STATES, SAMPLE_LINK_AGENTS, SAMPLE_NAMES, SAMPLE_REVIEWS, type ReviewSampleState } from './review-samples';
+import { REVIEW_STATES, SAMPLE_LINK_AGENTS, SAMPLE_NAMES, SAMPLE_REVIEWS, sampleFootprint, type ReviewSampleState } from './review-samples';
 
 /** The forms a review page can open with (?form=): a refused sign-off, or exceptions filled in wrong. */
 const FORMS = {
@@ -27,12 +27,15 @@ const FORMS = {
  * ?review=<agent id>: that agent's review. ?reviewPage=<state>: one review's
  * page (&role=reviewer as a reviewer; &form=errors|approve|exceptions with the
  * form filled in; &refuse=1 makes Sign off answer with the engine's refusal).
+ * &footprint=incomplete|empty|error|loading|hidden: the footprint's states on
+ * either review (a review page shows it once linked).
  * Otherwise the Industry checks view with its reviews list. Nothing is fetched.
  */
 export function IndustryPreview() {
   const q = useSearchParams();
   const review = q.get('review');
   const page = q.get('reviewPage') as ReviewSampleState | null;
+  const footprint = sampleFootprint(q.get('footprint'));
   if (page && Object.hasOwn(REVIEW_STATES, page)) {
     const detail = REVIEW_STATES[page];
     const reviewer = q.get('role') === 'reviewer';
@@ -46,6 +49,7 @@ export function IndustryPreview() {
           <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
             <div className="wr-agent-page">
               <ReviewBodyView detail={detail} role={reviewer ? 'reviewer' : 'owner'} names={SAMPLE_NAMES} agents={SAMPLE_LINK_AGENTS}
+                footprint={detail.review.agentId ? footprint : { kind: 'hidden' }}
                 formInitial={form && Object.hasOwn(FORMS, form) ? FORMS[form] : undefined}
                 onLink={async () => null}
                 onSignoff={async () => (refuse ? reviewRefusal(new WhiteRoomApiError('HTTP 409', 409, 'Each row that didn’t pass needs an exception.', 'exception_missing', 'ins.tools_blocked'), allRows(detail)) : null)} />
@@ -59,7 +63,7 @@ export function IndustryPreview() {
     return (
       <AppShell>
         <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, flex: 1 }}>
-          <AgentReview fleetId={SAMPLE_FLEET} agentId={review} packId="insurance" preview={sampleReview(review)} />
+          <AgentReview fleetId={SAMPLE_FLEET} agentId={review} packId="insurance" preview={sampleReview(review)} previewFootprint={footprint} />
         </div>
       </AppShell>
     );

@@ -1331,3 +1331,33 @@ export interface ReviewSignoffInput {
   exceptions: Array<{ row_id: string; reason: string; owner: string; ends_on: string }>;
   owner_statement?: boolean;
 }
+
+/** A rule that stops a tool for one agent (agent_footprint). None: no rule does. A tag is not a guard. */
+export type FootprintGuard = 'blocked' | 'send_limited';
+/** The owner's tags on a tool. needs_person is a label: nothing at runtime pauses the call or asks a person. */
+export type FootprintTag = 'needs_person';
+
+/**
+ * agent_footprint (industry checks Rev 10, the footprint): one agent's
+ * models, tools and the places its tools sent to, as WhiteRoom saw them in
+ * its latest production calls. An inventory: nothing passes or fails.
+ */
+export interface AgentFootprint {
+  fleetId: string;
+  agentId: string;
+  asOf: string;
+  /** The read's bounds: the window, the latest calls read, and the tools the engine reads from one call's request. */
+  window: { days: number; calls: number; toolsPerCall: number };
+  calls: { read: number; limitHit: boolean; first: string | null; last: string | null };
+  /** Replies whose tools weren't read (a cut stream, an older stream, hashing off), and whether call recording is off. */
+  incomplete: { unknownToolCalls: number; recordingOff: boolean };
+  mayBeIncomplete: boolean;
+  rulesOn: boolean;
+  models: Array<{ provider: string; requested: string | null; answered: string | null; calls: number; firstSeen: string; lastSeen: string }>;
+  modelsCut: boolean;
+  tools: Array<{ name: string; offered: number; requested: number; providerRun: boolean; firstSeen: string; lastSeen: string; guards: FootprintGuard[]; tags: FootprintTag[] }>;
+  toolsCut: boolean;
+  /** Only tools on a "Where tools can send data" rule, only places off its list; a place two agents sent to shows only for the first. */
+  destinations: Array<{ domain: string; tool: string; firstSeen: string; lastSeen: string }>;
+  destinationsCut: boolean;
+}
