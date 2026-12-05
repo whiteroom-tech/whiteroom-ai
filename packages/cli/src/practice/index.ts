@@ -6,7 +6,6 @@ import { parseArgs } from "node:util";
 import { practiceRun, STARTERS_DIR } from "./run.js";
 import { parseRequire, ROW_IDS, warn } from "./text.js";
 
-
 export const PRACTICE_USAGE = `whiteroom practice — run a WhiteRoom practice test on your agent
 
 Usage:
