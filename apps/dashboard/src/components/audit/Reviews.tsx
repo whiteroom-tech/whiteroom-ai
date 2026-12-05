@@ -22,18 +22,17 @@ import type { ReviewDetail, ReviewListItem, ReviewOutcome, ReviewRowResult, Revi
 import { EVIDENCE_LABEL, INDUSTRY_HREF, rowFix, PASSED_ROW_NOTE, reviewerIndustryHref } from '@/lib/packs';
 import {
   allRows, checkSignoff, EXCEPTION_ERROR, EXCEPTION_LIMITS, exceptionWindow, failingRows, FORM_ERROR, groupReviewRows, OUTCOME_LABEL, OWNER_STATEMENT, requiredReasonText,
-  reviewPageHref, reviewRefusal, reviewTitle, rowCounts, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE, type ExceptionDraft, type SignoffCheck, type SignoffDraft,
+  reviewDay as day, reviewPageHref, reviewRefusal, reviewTitle, rowCounts, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE, type ExceptionDraft, type SignoffCheck, type SignoffDraft,
 } from '@/lib/reviews';
 import { ROUTES } from '@/lib/routes';
 import { INDUSTRY_PLAN_LINE, PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import { PlanLine } from '@/components/audit/PlanLine';
 import { saveBlob } from '@/lib/download';
 import { reviewReportFileName, reviewReportHtml } from '@/lib/review-report';
-import { formatInZone } from '@/lib/zone-time';
 import { FootprintSection, useFootprint } from '@/components/audit/Footprint';
 import { FOOTPRINT_QUESTION, reportFootprint, type FootprintLoad } from '@/lib/footprint';
+import { ChangeLines } from '@/components/audit/ChangeWatch';
 
-const day = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric' });
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
 
 /** A review's state, as the shared status pill shows it. */
@@ -303,6 +302,7 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUST
           {owner && <> <Link href={`${ROUTES.practiceTest}?run=${encodeURIComponent(review.practiceRunId)}`} className="wr-link" style={{ fontWeight: 600 }}>Open the test</Link></>}
         </div>
         {review.run.note && <div style={cap}>{review.run.note}</div>}
+        <ChangeLines watch={detail.changed} lastChecked />
         <div style={cap}>Shows which controls are configured, each beside the rule it relates to. {PASSED_ROW_NOTE}</div>
       </section>
 

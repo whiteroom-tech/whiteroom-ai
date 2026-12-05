@@ -3,7 +3,7 @@
 // Every agent, person, id and date is sample data. No real fleet.
 
 import type { AgentFootprint, Review, ReviewDetail, ReviewListItem, ReviewRequiredReason, ReviewRowResult, ReviewSignoff, ReviewState } from '@/lib/whiteroom/types';
-import { SAMPLE_FLEET } from './sample';
+import { SAMPLE_FLEET, SAMPLE_WATCHES } from './sample';
 import type { FootprintLoad } from '@/lib/footprint';
 
 const row = (id: string, check: string, evidence: ReviewRowResult['evidence'], question: string, label: string, status: ReviewRowResult['status'], x: Partial<ReviewRowResult> = {}): ReviewRowResult => ({
@@ -81,6 +81,11 @@ export const REVIEW_STATES = {
   }),
   'agent-gone': detail('not_signed_off', { review: LINKED, settings: null }),
   production: detail('not_signed_off', { review: { origin: 'production', practiceAgentId: 'claims-intake' } }),
+  // Change detection (Phase 3): signed off for the linked agent, then what the job found.
+  changed: { ...detail('review_required', { review: LINKED, reasons: ['model_changed', 'tools_changed'], confirmed: true, signoffs: [signoff({})] }), changed: SAMPLE_WATCHES.changed },
+  'not-checked': { ...detail('approved', { review: LINKED, confirmed: true, signoffs: [signoff({})] }), changed: SAMPLE_WATCHES['not-checked'] },
+  'not-recorded': { ...detail('approved', { review: LINKED, confirmed: true, signoffs: [signoff({})] }), changed: SAMPLE_WATCHES['not-recorded'] },
+  'tools-not-compared': { ...detail('approved', { review: LINKED, confirmed: true, signoffs: [signoff({ baseline: { source: 'practice', models: ['claude-sonnet-5-5'], toolSets: null, calls: 0 } })] }), changed: SAMPLE_WATCHES['tools-not-compared'] },
 } satisfies Record<string, ReviewDetail>;
 export type ReviewSampleState = keyof typeof REVIEW_STATES;
 

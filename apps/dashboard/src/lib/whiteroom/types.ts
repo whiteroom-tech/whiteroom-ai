@@ -1197,7 +1197,30 @@ export interface PackAgentItem {
   coverage: 'no_gaps_found' | 'incomplete';
   /** Null until sign-off ships (stages.signoff); never shown as zero. */
   signoff: unknown;
-  changed: unknown;
+  /** Change detection for the agent's signed-off reviews under this pack, combined; null when it's off, the engine is older, or none is signed off. */
+  changed: ChangeWatch | null;
+}
+
+/** What change detection found since a sign-off (engine Phase 3), as the engine names it. */
+export type ChangeReason = 'model_changed' | 'tools_changed' | 'tool_key_changed';
+/** Why an agent's calls since a time aren't checked yet. */
+export type ChangeGapReason = 'recording_off' | 'timed_out' | 'too_many_calls';
+
+/** Change detection's view of a signed-off review, or (pack_status) of an agent's reviews. */
+export interface ChangeWatch {
+  /** When a change was first seen since the sign-off; null when none has been. */
+  changedAt: string | null;
+  /** Reasons this build doesn't know are kept: they read as a change in general words. */
+  reasons: Array<{ reason: ChangeReason | string; firstSeenAt: string }>;
+  /** When the agent's calls were last read; null when not yet. */
+  lastCheckedAt: string | null;
+  /** Calls since this time aren't checked yet, and why; null when there is no gap. */
+  notCheckedSince: string | null;
+  notCheckedReason: ChangeGapReason | string | null;
+  /** A span since the sign-off whose calls weren't recorded, so weren't compared. */
+  notRecorded: { from: string; to: string } | null;
+  /** Whether tool sets are compared for this agent. */
+  toolsCompared: boolean;
 }
 
 export interface PackQuestionResult {
@@ -1315,6 +1338,8 @@ export interface ReviewSignoff {
 
 export interface ReviewDetail extends ReviewStanding {
   review: Review;
+  /** Change detection's view; null when it's off, the engine is older, or the review isn't signed off for a linked agent. */
+  changed?: ChangeWatch | null;
   rows: {
     practice: ReviewRowResult[];
     /** Null: the linked agent is no longer one the fleet expects. */
