@@ -82,13 +82,13 @@ function FootprintBody({ f }: { f: AgentFootprint }) {
   ];
   const tools: Column<T>[] = [
     {
-      key: 'tool', header: 'Tool', width: 'minmax(170px, 1.8fr)', render: (t) => (
+      key: 'tool', header: 'Tool', width: 'minmax(170px, 1.8fr)', render: (t) => { const tag = tagText(t.tags); return (
         <span style={{ display: 'grid', padding: '6px 0', minWidth: 0 }}>
           <span style={mono}>{t.name}</span>
           <span style={{ ...cap, whiteSpace: 'normal' }}>Offered in {count(t.offered)} · asked for in {count(t.requested)}{t.providerRun ? ' · run by the provider' : ''}</span>
-          {tagText(t.tags) && <span style={{ ...cap, whiteSpace: 'normal' }}>{tagText(t.tags)}</span>}
+          {tag && <span style={{ ...cap, whiteSpace: 'normal' }}>{tag}</span>}
         </span>
-      ),
+      ); },
     },
     { key: 'guard', header: 'Guarded by', width: 'minmax(110px, 1fr)', render: (t) => <span style={{ whiteSpace: 'normal', color: t.guards.length ? undefined : 'var(--tx2)' }}>{guardText(t.guards)}</span> },
     { key: 'system', header: 'System', width: 'minmax(84px, .6fr)', render: () => notLabeled },

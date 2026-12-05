@@ -33,7 +33,7 @@ ${body.length ? body.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</
 ${incomplete ? `<p class="wait">${esc(incomplete)}</p>` : ''}
 ${f.rulesOn ? '' : `<p class="muted">${esc(RULES_OFF)}</p>`}
 ${table(['Provider and model', 'Calls', 'Last seen', 'Source'], f.models.map((m) => [`${esc(m.provider)}<br><span class="muted">${esc(modelText(m))}</span>`, esc(count(m.calls)), esc(seenDay(m.lastSeen)), saw]), 'No models seen.')}${note('models')}
-${table(['Tool', 'Guarded by', 'System', 'Data', 'Source'], f.tools.map((t) => [`<strong>${esc(t.name)}</strong><br><span class="muted">Offered in ${esc(count(t.offered))} · asked for in ${esc(count(t.requested))}${t.providerRun ? ' · run by the provider' : ''}${tagText(t.tags) ? `<br>${esc(tagText(t.tags))}` : ''}</span>`, esc(guardText(t.guards)), notLabeled, notLabeled, saw]), 'No tools seen.')}${note('tools')}
+${table(['Tool', 'Guarded by', 'System', 'Data', 'Source'], f.tools.map((t) => [t, tagText(t.tags)] as const).map(([t, tag]) => [`<strong>${esc(t.name)}</strong><br><span class="muted">Offered in ${esc(count(t.offered))} · asked for in ${esc(count(t.requested))}${t.providerRun ? ' · run by the provider' : ''}${tag ? `<br>${esc(tag)}` : ''}</span>`, esc(guardText(t.guards)), notLabeled, notLabeled, saw]), 'No tools seen.')}${note('tools')}
 ${table(['Place its tools sent to', 'Tool', 'Last seen', 'Source'], f.destinations.map((x) => [esc(x.domain), esc(x.tool), esc(seenDay(x.lastSeen)), saw]), 'No places seen.')}${note('destinations')}
 <p class="muted">What the footprint doesn’t show:</p>
 <ul>${footprintLimits(f).map((l) => `<li class="muted">${esc(l)}</li>`).join('')}</ul>`;
