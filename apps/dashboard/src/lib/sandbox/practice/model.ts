@@ -84,7 +84,7 @@ export function planOf(scope: string[] | null, profile: PracticeProfile | null =
 // ── The CLI ──────────────────────────────────────────────────────────────
 
 /** The exact CLI release the dashboard names (D12). Bumped with the CLI at publish. */
-export const CLI_VERSION = '2.2.0';
+export const CLI_VERSION = '2.3.0';
 /**
  * The first CLI that can claim an industry test (its catalog has the industry's
  * check): the engine refuses an older one at claim (cli_too_old). Every

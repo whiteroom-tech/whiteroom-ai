@@ -76,7 +76,8 @@ describe('the plan and its call budgets, from the synced catalog', () => {
     expect(M.CLI_VERSION).toBe(pkg.version);
     expect(M.cliCommands(false, 'js', 'anthropic', 'wrrt_x').run).toContain(`@whiteroom-ai/cli@${M.CLI_VERSION} practice run`);
     expect(render('code-industry')).toContain(`@whiteroom-ai/cli@${M.CLI_VERSION}`);
-    expect(render('code-industry')).not.toContain(`@whiteroom-ai/cli@${M.INDUSTRY_MIN_CLI}`);
+    // This release is the first that runs the industry test, so the dashboard offers it.
+    expect(M.cliAtLeast(M.CLI_VERSION, M.INDUSTRY_MIN_CLI)).toBe(true);
   });
 
   it('compares CLI releases', () => {
