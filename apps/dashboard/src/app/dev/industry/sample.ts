@@ -20,7 +20,7 @@ const row = (id: string, check: string, question: string | null, label: string, 
 });
 const naic = (cite: string, note?: string) => ({ source: 'naic_bulletin', cite, ...(note && { note }) });
 const nydfs = (cite: string) => ({ source: 'nydfs_500', cite });
-const later = { evidence: 'practice' as const, fix: 'Run the practice test in the Sandbox.', reason: 'Answered in a later phase.', agents: null };
+const later = { evidence: 'practice' as const, fix: 'Run the practice test in the Sandbox.', reason: 'Comes from the Sandbox industry test.', agents: null };
 
 export const SAMPLE_CHECKS: PackCheckResult[] = [
   row('ins.own_key', 'own_key_enforced', 'owner', 'One key per agent is on Enforce', 'passed', { scope: 'fleet', refs: [nydfs('500.7(a) access privileges'), naic('§3 3.5')], limits: ['Also accepts a name signed by the fleet’s gateway.'] }),

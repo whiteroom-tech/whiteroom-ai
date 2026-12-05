@@ -166,6 +166,14 @@ describe('the view and its switch', () => {
   });
 });
 
+describe('the question tiles', () => {
+  it('a question answered by the practice test points to the Sandbox industry test, not a later phase', async () => {
+    const { questionGap } = await import('@/lib/packs');
+    const q = { id: 'q4', label: 'Can it be stopped?', agents: null } as unknown as import('@/lib/packs').QuestionGroup['question'];
+    expect(questionGap({ question: q, checks: [] })).toBe('Its rows come from the Sandbox industry test, in each agent’s review.');
+  });
+});
+
 describe('Tools that need a person', () => {
   it('on a stale save, reads the list again and says someone else changed it', async () => {
     api.toolTagsSet.mockResolvedValue({ kind: 'stale', tools: ['deny_claim', 'rescind_coverage'], version: 5, error: 'stale' });
