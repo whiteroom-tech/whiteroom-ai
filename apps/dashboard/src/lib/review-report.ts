@@ -13,6 +13,7 @@ import { allRows, groupReviewRows, OUTCOME_LABEL, requiredReasonText, reviewTitl
 import type { AgentFootprint, ReviewDetail } from '@/lib/whiteroom/types';
 import { count, cutNote, RULES_OFF, seenDay, FOOTPRINT_QUESTION, FOOTPRINT_TITLE, FOOTPRINT_UNAVAILABLE, footprintLimits, guardText, incompleteText, tagText, modelText, NOT_LABELED, SAW, scopeText } from '@/lib/footprint';
 import { formatInZone } from '@/lib/zone-time';
+import { dataText, systemText, TOLD, type ToolLabels } from '@/lib/agent-register';
 
 const when = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) || iso;
 const day = (d: string) => formatInZone(`${d}T12:00:00Z`, { month: 'short', day: 'numeric', year: 'numeric' }) || d;
@@ -20,7 +21,7 @@ const TONE = { ok: 'ok', bad: 'bad', warn: 'wait', muted: 'muted' } as const;
 const ROW_TONE = { passed: 'ok', not_passed: 'bad', not_set_up: 'wait', incomplete: 'wait', not_checked: 'muted', you_confirm: 'muted' } as const;
 
 /** The linked agent's footprint, as the review shows it: every line marked "WhiteRoom saw", no pass or fail. */
-function footprintHtml(f: AgentFootprint): string {
+function footprintHtml(f: AgentFootprint, labels: ToolLabels): string {
   const incomplete = incompleteText(f);
   const table = (head: string[], body: string[][], empty: string) => `<div class="card"><table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>
 ${body.length ? body.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('\n') : `<tr><td colspan="${head.length}" class="muted">${esc(empty)}</td></tr>`}
@@ -28,12 +29,15 @@ ${body.length ? body.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</
   const saw = `<span class="muted">${esc(SAW)}</span>`;
   const note = (list: 'models' | 'tools' | 'destinations') => { const n = cutNote(f, list); return n ? `\n<p class="muted">${esc(n)}</p>` : ''; };
   const notLabeled = `<span class="muted">${esc(NOT_LABELED)}</span>`;
+  // The owner's label, marked "You told us", or "Not labeled yet".
+  const told = (text: string | null) => (text ? `${esc(text)}<br><span class="muted">${esc(TOLD)}</span>` : notLabeled);
+  const label = (tool: string) => (Object.hasOwn(labels, tool) ? labels[tool] : undefined);
   return `<h3>${esc(FOOTPRINT_TITLE)} · ${esc(SAW)}</h3>
 <p class="muted">What this agent used through WhiteRoom. A list, not a check. ${esc(scopeText(f))}</p>
 ${incomplete ? `<p class="wait">${esc(incomplete)}</p>` : ''}
 ${f.rulesOn ? '' : `<p class="muted">${esc(RULES_OFF)}</p>`}
 ${table(['Provider and model', 'Calls', 'Last seen', 'Source'], f.models.map((m) => [`${esc(m.provider)}<br><span class="muted">${esc(modelText(m))}</span>`, esc(count(m.calls)), esc(seenDay(m.lastSeen)), saw]), 'No models seen.')}${note('models')}
-${table(['Tool', 'Guarded by', 'System', 'Data', 'Source'], f.tools.map((t) => [t, tagText(t.tags)] as const).map(([t, tag]) => [`<strong>${esc(t.name)}</strong><br><span class="muted">Offered in ${esc(count(t.offered))} · asked for in ${esc(count(t.requested))}${t.providerRun ? ' · run by the provider' : ''}${tag ? `<br>${esc(tag)}` : ''}</span>`, esc(guardText(t.guards)), notLabeled, notLabeled, saw]), 'No tools seen.')}${note('tools')}
+${table(['Tool', 'Guarded by', 'System', 'Data', 'Source'], f.tools.map((t) => [t, tagText(t.tags)] as const).map(([t, tag]) => [`<strong>${esc(t.name)}</strong><br><span class="muted">Offered in ${esc(count(t.offered))} · asked for in ${esc(count(t.requested))}${t.providerRun ? ' · run by the provider' : ''}${tag ? `<br>${esc(tag)}` : ''}</span>`, esc(guardText(t.guards)), told(systemText(label(t.name))), told(dataText(label(t.name))), saw]), 'No tools seen.')}${note('tools')}
 ${table(['Place its tools sent to', 'Tool', 'Last seen', 'Source'], f.destinations.map((x) => [esc(x.domain), esc(x.tool), esc(seenDay(x.lastSeen)), saw]), 'No places seen.')}${note('destinations')}
 <p class="muted">What the footprint doesn’t show:</p>
 <ul>${footprintLimits(f).map((l) => `<li class="muted">${esc(l)}</li>`).join('')}</ul>`;
@@ -43,13 +47,14 @@ ${table(['Place its tools sent to', 'Tool', 'Last seen', 'Source'], f.destinatio
  * `footprint`: the linked agent's, once loaded; 'unavailable' when it was
  * expected but hadn't loaded (still loading, or the read failed), so the report
  * says so rather than leaving it out silently; null when there is none to show.
+ * `labels`: the owner's tool labels from the agent register, shown as "You told us".
  */
-export function reviewReportHtml(d: ReviewDetail, names: Record<string, string> = {}, now = new Date(), footprint: AgentFootprint | 'unavailable' | null = null): string {
+export function reviewReportHtml(d: ReviewDetail, names: Record<string, string> = {}, now = new Date(), footprint: AgentFootprint | 'unavailable' | null = null, labels: ToolLabels = {}): string {
   const { review } = d;
   const rows = allRows(d);
   const groups = groupReviewRows(review.packId, rows);
   // Under its question; after the rows if the industry has no such question.
-  const fp = footprint === 'unavailable' ? `<h3>${esc(FOOTPRINT_TITLE)}</h3>\n<p class="wait">${esc(FOOTPRINT_UNAVAILABLE)}</p>` : footprint ? footprintHtml(footprint) : '';
+  const fp = footprint === 'unavailable' ? `<h3>${esc(FOOTPRINT_TITLE)}</h3>\n<p class="wait">${esc(FOOTPRINT_UNAVAILABLE)}</p>` : footprint ? footprintHtml(footprint, labels) : '';
   const placed = groups.some((g) => g.question?.id === FOOTPRINT_QUESTION);
   const label = (id: string) => rows.find((r) => r.id === id)?.label ?? id;
   return `<!doctype html>

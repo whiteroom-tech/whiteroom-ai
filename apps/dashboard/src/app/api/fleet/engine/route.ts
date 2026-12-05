@@ -30,6 +30,10 @@
 // adds them (ineligible_contacts, lib/review-contacts.ts) for the owner and a
 // reviewer alike, and drops whatever the browser sent in that field.
 //
+// Noting an agent's register entry (agent_register_noted, Phase 4) is the
+// owner's: this route sends the hash stored with the entry, never the
+// browser's, and marks the entry noted once the engine accepts.
+//
 // Industry checks, reviews and sign-off are on Individual and above (D5): the review reads,
 // link and sign-off, and pack_status, are refused below it (403
 // plan_required), on the fleet owner's plan for a reviewer too. Creating a
@@ -52,6 +56,7 @@ import { readCapped } from '@/lib/read-capped';
 import { REVIEW_CONTACT_ACTIONS, withReviewContacts } from '@/lib/review-contacts';
 import { industryPlanAllows, PLAN_GATED_ACTIONS } from '@/lib/industry-plan';
 import { INDUSTRY_PLAN_LINE, INDUSTRY_PLAN_LINE_REVIEWER, PLAN_REQUIRED } from '@/lib/industry-plan-words';
+import { afterRegisterNoted, REGISTER_NOTED, registerNotedBody } from '@/lib/agent-register-noted';
 
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -102,6 +107,8 @@ export async function POST(req: Request) {
   let asReviewer = false;
   // The fleet's owner: the signed-in user, or for a reviewer the one who granted them (their contacts are the fleet's).
   let ownerId: string | null = null;
+  // The register entry being noted: marked noted once the engine accepts.
+  let noted: { agentId: string; hash: string } | null = null;
   if (control) {
     let denied: ControlDenial | null = token ? await controlAccessError(control.fleetId, token, session) : { status: 403, error: 'Open this fleet again.' };
     // Not the owner: a reviewer of this fleet may send exactly REVIEWER_ACTIONS, with the owner's stored token.
@@ -136,6 +143,13 @@ export async function POST(req: Request) {
       if (!ok) return Response.json({ error: asReviewer ? INDUSTRY_PLAN_LINE_REVIEWER : INDUSTRY_PLAN_LINE, reason: PLAN_REQUIRED }, { status: 403 });
     }
     if (allowed && ownerId && REVIEW_CONTACT_ACTIONS.has(allowed.action)) body = await withReviewContacts(body, allowed.fleetId, ownerId);
+    if (control.action === REGISTER_NOTED) {
+      // Only ever the owner (it isn't a reviewer action), for the fleet the check passed on, with the stored hash.
+      const built = allowed && !asReviewer ? await registerNotedBody(body, allowed.fleetId) : { status: 400 as const, error: 'Name the fleet.' };
+      if ('error' in built) return Response.json({ error: built.error, ...(built.reason && { reason: built.reason }) }, { status: built.status, headers: { 'Cache-Control': 'no-store' } });
+      body = built.body;
+      noted = built;
+    }
     // Unset during rollout: the request goes without it, which engines from
     // before R1 accept and engines with R1 refuse (fail closed).
     const secret = process.env.WR_DASHBOARD_SERVICE_SECRET;
@@ -218,6 +232,7 @@ export async function POST(req: Request) {
     } catch { /* not recorded; the change stands */ }
     // A removed agent's contact goes with it (gap-closing spec A5). Best effort, like the record above.
     await afterControlAccepted(allowed, body, reply);
+    if (noted) await afterRegisterNoted(allowed.fleetId, noted, reply);
     return new Response(reply, {
       status: upstream.status,
       headers: { 'Content-Type': upstream.headers.get('content-type') ?? 'application/json', 'Cache-Control': 'no-store' },

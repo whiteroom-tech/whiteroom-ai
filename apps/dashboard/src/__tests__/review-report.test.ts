@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const api = vi.hoisted(() => ({ reviewGet: vi.fn(), reviewsList: vi.fn() }));
+vi.mock('@/lib/agent-register-actions', () => ({ loadAgentRegister: async () => ({ ok: false, kind: 'hidden', error: 'test' }), saveAgentRegister: async () => ({ ok: false, error: 'test' }) }));
 vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authenticated', fleetId: 'f1' }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => '/runs', useSearchParams: () => new URLSearchParams('') }));
 vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: async () => ({}) }));
@@ -70,7 +71,7 @@ describe('the review report', () => {
       const onDownload = vi.fn();
       await mount(h(ReviewBodyView, { detail: REVIEW_STATES.approved, role, names: SAMPLE_NAMES, onDownload }));
       await act(async () => { [...el.querySelectorAll('button')].find((b) => b.textContent === 'Download report')!.click(); });
-      expect(onDownload).toHaveBeenCalledWith(REVIEW_STATES.approved, SAMPLE_NAMES, { kind: 'hidden' });
+      expect(onDownload).toHaveBeenCalledWith(REVIEW_STATES.approved, SAMPLE_NAMES, { kind: 'hidden' }, {});
       expect(el.textContent).toContain(SIGNOFF_NOTE);
       act(() => root!.unmount());
     }

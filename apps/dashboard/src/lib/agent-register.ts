@@ -1,0 +1,214 @@
+// The agent register (industry checks Phase 4, contract in
+// specs/industry-phase4-contract.md): what the owner tells us about an agent,
+// shown as "You told us" and never checked by WhiteRoom. One entry per agent,
+// kept in the dashboard's database (migration 021). Its hash goes to the
+// engine's audit trail on each save; the text never does.
+//
+// The types, fixed lists, words and the strict check every save goes through.
+// No server-only imports: the panel and the footprint use the lists and words.
+
+export const AREAS = [
+  'marketing', 'premium_quotes', 'underwriting', 'ratemaking', 'claims',
+  'customer_service', 'utilization_management', 'fraud', 'investment',
+  'reserves', 'catastrophe', 'reinsurance', 'other',
+] as const;
+export type Area = (typeof AREAS)[number];
+
+/** Exhibit A's operational areas, in its order. */
+export const AREA_LABEL: Record<Area, string> = {
+  marketing: 'Marketing',
+  premium_quotes: 'Premium quotes and discounts',
+  underwriting: 'Underwriting and eligibility',
+  ratemaking: 'Ratemaking, rate classification, schedule rating and premium audits',
+  claims: 'Claims and adjudication',
+  customer_service: 'Customer service',
+  utilization_management: 'Utilization management, review and prior authorization',
+  fraud: 'Fraud, waste and abuse',
+  investment: 'Investment and capital management',
+  reserves: 'Reserves and valuations',
+  catastrophe: 'Catastrophe triage',
+  reinsurance: 'Reinsurance',
+  other: 'Other',
+};
+
+/** Exhibit D's data types, refs 1–25, in its order. */
+export const DATA_TYPE_LABELS = [
+  'Aerial imagery', 'Age, gender, ethnicity or race', 'Insurance or risk score', 'Crime statistics',
+  'Criminal convictions (not auto-related)', 'Driving behavior', 'Education level', 'Face or body detection or analysis',
+  'Geocoding', 'Geo-demographics', 'Household composition', 'Image or video analysis', 'Income', 'Job history',
+  'Loss experience', 'Medical, including biometrics and genetic information', 'Natural catastrophe hazard',
+  'Online social media', 'Personal financial information', 'Reasonable accommodations or policy changes',
+  'Telematics or usage-based insurance', 'Vehicle data, including VIN', 'Voice analysis', 'Weather', 'Other',
+] as const;
+export const DATA_TYPES = DATA_TYPE_LABELS.map((_, i) => `d${String(i + 1).padStart(2, '0')}`) as readonly DataType[];
+export type DataType = `d${'0' | '1' | '2'}${number}`;
+const DATA_TYPE_SET: ReadonlySet<string> = new Set(DATA_TYPES);
+export const dataTypeLabel = (d: DataType): string => DATA_TYPE_LABELS[DATA_TYPES.indexOf(d)] ?? d;
+
+export const STATUSES = ['in_use', 'in_development', 'retired'] as const;
+export type RegisterStatus = (typeof STATUSES)[number];
+export const STATUS_LABEL: Record<RegisterStatus, string> = { in_use: 'In use', in_development: 'In development', retired: 'Retired' };
+
+export const DECISION_ROLES = ['automates', 'augments', 'supports'] as const;
+export type DecisionRole = (typeof DECISION_ROLES)[number];
+export const DECISION_ROLE_LABEL: Record<DecisionRole, string> = { automates: 'Automates', augments: 'Augments', supports: 'Supports' };
+
+export const RISK_RATINGS = ['low', 'medium', 'high'] as const;
+export type RiskRating = (typeof RISK_RATINGS)[number];
+export const RISK_LABEL: Record<RiskRating, string> = { low: 'Low', medium: 'Medium', high: 'High' };
+
+export interface RegisterTool { tool: string; system: string; dataTypes: DataType[] }
+export interface RegisterEvidence { name: string; where: string }
+
+export interface RegisterEntry {
+  v: 1;
+  agentId: string;
+  status: RegisterStatus;
+  useCase: string;
+  area: Area | null;
+  consumerImpact: boolean | null;
+  financialImpact: boolean | null;
+  decisionRole: DecisionRole | null;
+  riskRating: RiskRating | null;
+  lastTested: { on: string; what: string } | null;
+  evidence: RegisterEvidence[];
+  tools: RegisterTool[];
+}
+
+/** The contract's bounds. */
+export const LIMITS = { useCase: 500, testedWhat: 200, evidence: 10, evidenceName: 120, evidenceWhere: 300, tools: 500, tool: 200, system: 80 } as const;
+
+/** The marks and words the panel, the footprint and the report share. */
+export const TOLD = 'You told us';
+export const REGISTER_TITLE = 'Register';
+export const REGISTER_NOTE = 'What you tell us about this agent. Each answer is marked “You told us”. WhiteRoom doesn’t check it.';
+export const REGISTER_NOTE_REVIEWER = 'What the owner told us about this agent. WhiteRoom doesn’t check it.';
+export const NOT_NOTED = 'Saved. Not in the audit trail yet: this WhiteRoom server can’t record it yet.';
+export const NOTE_FAILED = 'Saved, but it isn’t in the audit trail yet.';
+
+/** An empty entry for an agent with none: every "You told us" field blank. */
+export function emptyEntry(agentId: string): RegisterEntry {
+  return { v: 1, agentId, status: 'in_use', useCase: '', area: null, consumerImpact: null, financialImpact: null, decisionRole: null, riskRating: null, lastTested: null, evidence: [], tools: [] };
+}
+
+const KEYS = ['v', 'agentId', 'status', 'useCase', 'area', 'consumerImpact', 'financialImpact', 'decisionRole', 'riskRating', 'lastTested', 'evidence', 'tools'] as const;
+// Control characters: newlines and tabs are allowed only in the two longer texts.
+const CONTROL = /\p{Cc}/u;
+const CONTROL_BUT_LINES = /[^\P{Cc}\n\t]/u;
+const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** Looks like a link: a scheme and "//", or a scheme that runs script or reads files. */
+const LINKISH = /^[a-z][a-z0-9+.-]*:\/\/|^(javascript|data|vbscript|file|blob):/i;
+
+type Check = { ok: true; entry: RegisterEntry } | { ok: false; error: string };
+const fail = (error: string): Check => ({ ok: false, error });
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const exactKeys = (o: Record<string, unknown>, keys: readonly string[]) => Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
+const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === 'string' && (list as readonly string[]).includes(v);
+const nullOr = <T>(v: unknown, test: (x: unknown) => x is T): v is T | null => v === null || test(v);
+const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+
+/** A real calendar date, not after `today` (YYYY-MM-DD, UTC). */
+function isPastDate(s: string, today: string): boolean {
+  const m = DATE.exec(s);
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] && +m[1] >= 1900 && s <= today;
+}
+
+/** A link must be https; anything else is free text (a page or section). */
+export const isHttpsLink = (where: string): boolean => /^https:\/\/[^\s/]+/i.test(where);
+
+/**
+ * The entry as stored and hashed, or why it can't be saved. Strict: exactly
+ * the contract's keys at every level, each of its type, inside its bound.
+ * Normalized, so the same answers always give the same hash: texts trimmed,
+ * tool rows with no label dropped, tools sorted by name, data types sorted.
+ * `today` (YYYY-MM-DD) bounds "Last tested"; one day's slack covers time zones.
+ */
+export function checkEntry(input: unknown, agentId: string, today = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)): Check {
+  if (!isObj(input) || !exactKeys(input, KEYS)) return fail('That register entry isn’t in the expected form.');
+  const e = input;
+  if (e.v !== 1) return fail('That register entry isn’t in the expected form.');
+  if (e.agentId !== agentId) return fail('That register entry is for another agent.');
+  if (!oneOf(STATUSES, e.status)) return fail('Pick a status.');
+  if (typeof e.useCase !== 'string') return fail('Use case must be text.');
+  const useCase = e.useCase.trim();
+  if (useCase.length > LIMITS.useCase) return fail(`Use case can be at most ${LIMITS.useCase} characters.`);
+  if (CONTROL_BUT_LINES.test(useCase)) return fail('Use case has a character it can’t keep.');
+  if (!nullOr(e.area, (v): v is Area => oneOf(AREAS, v))) return fail('Pick an operational area from the list.');
+  if (!nullOr(e.consumerImpact, isBool) || !nullOr(e.financialImpact, isBool)) return fail('Impact is Yes, No or not answered.');
+  if (!nullOr(e.decisionRole, (v): v is DecisionRole => oneOf(DECISION_ROLES, v))) return fail('Pick a role in decisions from the list.');
+  if (!nullOr(e.riskRating, (v): v is RiskRating => oneOf(RISK_RATINGS, v))) return fail('Pick Low, Medium or High.');
+
+  let lastTested: RegisterEntry['lastTested'] = null;
+  if (e.lastTested !== null) {
+    const t = e.lastTested;
+    if (!isObj(t) || !exactKeys(t, ['on', 'what']) || typeof t.on !== 'string' || typeof t.what !== 'string') return fail('Last tested needs a date and what was tested.');
+    const what = t.what.trim();
+    if (!isPastDate(t.on, today)) return fail('Last tested needs a real date, not in the future.');
+    if (what.length > LIMITS.testedWhat) return fail(`What was tested can be at most ${LIMITS.testedWhat} characters.`);
+    if (CONTROL_BUT_LINES.test(what)) return fail('What was tested has a character it can’t keep.');
+    lastTested = { on: t.on, what };
+  }
+
+  if (!Array.isArray(e.evidence)) return fail('Evidence must be a list.');
+  if (e.evidence.length > LIMITS.evidence) return fail(`Up to ${LIMITS.evidence} pieces of evidence.`);
+  const evidence: RegisterEvidence[] = [];
+  for (const x of e.evidence as unknown[]) {
+    if (!isObj(x) || !exactKeys(x, ['name', 'where']) || typeof x.name !== 'string' || typeof x.where !== 'string') return fail('Each piece of evidence needs a name and where to find it.');
+    const name = x.name.trim();
+    const where = x.where.trim();
+    if (!name || !where) return fail('Each piece of evidence needs a name and where to find it.');
+    if (name.length > LIMITS.evidenceName) return fail(`An evidence name can be at most ${LIMITS.evidenceName} characters.`);
+    if (where.length > LIMITS.evidenceWhere) return fail(`Where to find evidence can be at most ${LIMITS.evidenceWhere} characters.`);
+    if (CONTROL.test(name) || CONTROL.test(where)) return fail('Evidence has a character it can’t keep.');
+    if (LINKISH.test(where) && !isHttpsLink(where)) return fail('An evidence link must start with https://.');
+    evidence.push({ name, where });
+  }
+
+  if (!Array.isArray(e.tools)) return fail('Tool labels must be a list.');
+  if (e.tools.length > LIMITS.tools) return fail(`Up to ${LIMITS.tools} tools can be labeled.`);
+  const tools: RegisterTool[] = [];
+  const seen = new Set<string>();
+  for (const x of e.tools as unknown[]) {
+    if (!isObj(x) || !exactKeys(x, ['tool', 'system', 'dataTypes']) || typeof x.tool !== 'string' || typeof x.system !== 'string' || !Array.isArray(x.dataTypes)) {
+      return fail('Each tool label needs a tool, a system and data types.');
+    }
+    const tool = x.tool.trim();
+    const system = x.system.trim();
+    if (!tool) return fail('A tool label needs the tool’s name.');
+    if (tool.length > LIMITS.tool) return fail(`A tool name can be at most ${LIMITS.tool} characters.`);
+    if (system.length > LIMITS.system) return fail(`A system can be at most ${LIMITS.system} characters.`);
+    if (CONTROL.test(tool) || CONTROL.test(system)) return fail('A tool label has a character it can’t keep.');
+    if (seen.has(tool)) return fail(`${tool} is labeled twice.`);
+    seen.add(tool);
+    if (!x.dataTypes.every((d) => typeof d === 'string' && DATA_TYPE_SET.has(d))) return fail('Pick data types from the list.');
+    const dataTypes = [...new Set(x.dataTypes as DataType[])].sort();
+    if (dataTypes.length !== x.dataTypes.length) return fail('A data type is picked twice.');
+    // A row with nothing in it says nothing: dropped, so clearing a label removes it.
+    if (!system && !dataTypes.length) continue;
+    tools.push({ tool, system, dataTypes });
+  }
+  tools.sort((a, b) => (a.tool < b.tool ? -1 : a.tool > b.tool ? 1 : 0));
+
+  return {
+    ok: true,
+    entry: {
+      v: 1, agentId, status: e.status, useCase, area: e.area, consumerImpact: e.consumerImpact, financialImpact: e.financialImpact,
+      decisionRole: e.decisionRole, riskRating: e.riskRating, lastTested, evidence, tools,
+    },
+  };
+}
+
+/** A tool's label as the footprint shows it, keyed by tool name. */
+export type ToolLabels = Record<string, { system: string; dataTypes: DataType[] }>;
+export function toolLabelsOf(entry: RegisterEntry | null | undefined): ToolLabels {
+  const out: ToolLabels = Object.create(null);
+  for (const t of entry?.tools ?? []) out[t.tool] = { system: t.system, dataTypes: t.dataTypes };
+  return out;
+}
+
+/** "Claims system", or null when not given. */
+export const systemText = (l: ToolLabels[string] | undefined): string | null => (l?.system ? l.system : null);
+/** "Loss experience, Income", or null when none picked. */
+export const dataText = (l: ToolLabels[string] | undefined): string | null => (l?.dataTypes.length ? l.dataTypes.map(dataTypeLabel).join(', ') : null);

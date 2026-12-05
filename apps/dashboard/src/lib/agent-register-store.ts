@@ -1,0 +1,97 @@
+import 'server-only';
+
+// The agent register's storage and hash (industry checks Phase 4, migration
+// 021). Who may read or save is decided by the caller (agent-register-actions
+// and the BFF); this file only reads and writes.
+
+import { createHash } from 'node:crypto';
+import { db } from '@/lib/db';
+import type { RegisterEntry } from '@/lib/agent-register';
+
+type Queryable = Pick<ReturnType<typeof db>, 'query'>;
+
+/**
+ * The canonical form both sides hash: JSON with object keys sorted at every
+ * level, arrays in order, no whitespace, strings as JSON.stringify writes
+ * them, undefined keys left out. A copy of the engine's stableStringify
+ * (db/audit-writer.ts); the dashboard can't import it, so the shared test
+ * vectors keep the two in step.
+ */
+export function canonical(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+  const obj = value as Record<string, unknown>;
+  return '{' + Object.keys(obj).sort().filter((k) => obj[k] !== undefined).map((k) => JSON.stringify(k) + ':' + canonical(obj[k])).join(',') + '}';
+}
+
+/** registerHash(entry) = sha256_hex(canonical(entry)). */
+export const registerHash = (entry: RegisterEntry): string => createHash('sha256').update(canonical(entry), 'utf8').digest('hex');
+
+/** Most agents a fleet's register keeps: bounds what a script calling the save could add. */
+export const MAX_REGISTER_PER_FLEET = 1000;
+
+export interface StoredRegister {
+  entry: RegisterEntry;
+  hash: string;
+  /** The engine recorded this hash in the audit trail. */
+  noted: boolean;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export async function readRegister(fleetId: string, agentId: string, q: Queryable = db()): Promise<StoredRegister | null> {
+  const { rows } = await q.query(
+    `SELECT entry, hash, noted_hash AS "notedHash", updated_at AS "updatedAt", updated_by AS "updatedBy"
+       FROM agent_register WHERE fleet_id = $1 AND agent_id = $2`,
+    [fleetId, agentId],
+  );
+  const r = rows[0];
+  if (!r) return null;
+  return { entry: r.entry as RegisterEntry, hash: r.hash, noted: r.notedHash === r.hash, updatedAt: new Date(r.updatedAt).toISOString(), updatedBy: r.updatedBy };
+}
+
+/** The stored hash for an agent, or null when it has no entry: what agent_register_noted sends. */
+export async function registerHashOf(fleetId: string, agentId: string, q: Queryable = db()): Promise<string | null> {
+  const { rows } = await q.query('SELECT hash FROM agent_register WHERE fleet_id = $1 AND agent_id = $2', [fleetId, agentId]);
+  return rows[0]?.hash ?? null;
+}
+
+/**
+ * Saves an entry the caller has checked (checkEntry) for a fleet the caller
+ * owns. False: the fleet is at its cap and this agent has no row yet. The
+ * count and the write share a per-fleet lock in one transaction, so saves at
+ * the same moment can't overshoot. An unchanged entry keeps its noted state.
+ */
+export async function writeRegister(fleetId: string, entry: RegisterEntry, by: string): Promise<{ hash: string; noted: boolean } | false> {
+  const hash = registerHash(entry);
+  const client = await db().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`agent-register:${fleetId}`]);
+    const { rows } = await client.query(
+      'SELECT count(*)::int AS n, coalesce(bool_or(agent_id = $2), false) AS has FROM agent_register WHERE fleet_id = $1', [fleetId, entry.agentId]);
+    if (!rows[0]?.has && Number(rows[0]?.n ?? 0) >= MAX_REGISTER_PER_FLEET) {
+      await client.query('ROLLBACK');
+      return false;
+    }
+    const saved = await client.query(
+      `INSERT INTO agent_register (fleet_id, agent_id, entry, hash, updated_by) VALUES ($1, $2, $3::jsonb, $4, $5)
+       ON CONFLICT (fleet_id, agent_id) DO UPDATE
+         SET entry = EXCLUDED.entry, hash = EXCLUDED.hash, updated_by = EXCLUDED.updated_by, updated_at = now()
+       RETURNING (noted_hash IS NOT DISTINCT FROM hash) AS noted`,
+      [fleetId, entry.agentId, JSON.stringify(entry), hash, by],
+    );
+    await client.query('COMMIT');
+    return { hash, noted: saved.rows[0]?.noted === true };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/** The engine recorded `hash`: marked only while it is still the entry's hash (a newer save stays not noted). */
+export async function markRegisterNoted(fleetId: string, agentId: string, hash: string, q: Queryable = db()): Promise<void> {
+  await q.query('UPDATE agent_register SET noted_hash = $3 WHERE fleet_id = $1 AND agent_id = $2 AND hash = $3', [fleetId, agentId, hash]);
+}

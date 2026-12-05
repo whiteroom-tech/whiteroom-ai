@@ -24,6 +24,9 @@ import { PlanLine } from '@/components/audit/PlanLine';
 import { FootprintSection, useFootprint } from '@/components/audit/Footprint';
 import { FOOTPRINT_QUESTION, type FootprintLoad } from '@/lib/footprint';
 import { ChangeLines } from '@/components/audit/ChangeWatch';
+import { RegisterPanelView, useAgentRegister } from '@/components/identity/AgentRegisterPanel';
+import { toolLabelsOf, type ToolLabels } from '@/lib/agent-register';
+import type { RegisterView } from '@/lib/agent-register-actions';
 
 /** Reads one agent's review. A reply for another fleet, agent or pack (it landed after a switch) is dropped. */
 export function useAgentReview(fleetId: string, agentId: string, packId: string, read: typeof loadPackStatus = loadPackStatus, skip = false) {
@@ -43,12 +46,14 @@ export function useAgentReview(fleetId: string, agentId: string, packId: string,
   return { view: state?.key === key ? state.view : null, reload };
 }
 
-export function AgentReview({ fleetId, agentId, packId, read, preview, previewFootprint, reviewer = false }: {
+export function AgentReview({ fleetId, agentId, packId, read, preview, previewFootprint, previewRegister, reviewer = false }: {
   fleetId: string; agentId: string; packId: string; read?: typeof loadPackStatus;
   /** Sample data for /dev: nothing is fetched. */
   preview?: PackStatusView;
   /** The footprint's sample for /dev. */
   previewFootprint?: FootprintLoad;
+  /** The register's sample for /dev. */
+  previewRegister?: RegisterView;
   /** Opened as a reviewer of this fleet (not its session's fleet): read-only, and the packs list isn't read (owner only). */
   reviewer?: boolean;
 }) {
@@ -64,6 +69,9 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, previewFo
   const live = useAgentReview(fleetId, agentId, packId, read ?? loadPackStatus, gate !== 'ok' || !!preview);
   // The owner's read of the agent's footprint. A reviewer reads it on a review linked to the agent (Reviews.tsx), which names the review.
   const footprint = useFootprint(fleetId, agentId, undefined, undefined, reviewer || !!preview || gate !== 'ok');
+  // The agent's register: the owner edits it, a reviewer reads it (the server checks which). Its tool labels fill the footprint.
+  const register = useAgentRegister(fleetId, agentId, !!preview || gate !== 'ok');
+  const registerView = previewRegister ?? (preview ? null : register.view);
   const view = preview ?? (gate === 'ok' ? live.view : gate);
   const retry = gate === 'ok' ? live.reload : packs.retry;
   const industryHref = reviewer ? reviewerIndustryHref(fleetId, packId) : INDUSTRY_HREF;
@@ -92,14 +100,20 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, previewFo
       </>
     );
   }
+  // The tools the footprint saw, offered in the register for labels.
+  const fp = previewFootprint ?? footprint.load;
+  const toolNames = fp.kind === 'ok' ? fp.footprint.tools.map((t) => t.name) : undefined;
   // Reviews linked to this agent (Phase 2), beside its rows. Not with sample data.
   const reviews = preview ? undefined : <ReviewsList fleetId={fleetId} agentId={agentId} reviewer={reviewer} reviewFleet={reviewer ? fleetId : undefined} compact />;
   return <>{crumb}{header}<div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}><ReviewBody agentId={agentId} view={view} industryHref={industryHref} reviews={reviews}
-    footprint={previewFootprint ?? footprint.load} onFootprintRetry={() => void footprint.reload()} /></div></>;
+    footprint={fp} onFootprintRetry={() => void footprint.reload()}
+    register={preview && !previewRegister ? undefined
+      : <RegisterPanelView view={registerView} agentId={agentId} fleetId={fleetId} onSaved={register.set} onRetry={() => void register.reload()} toolNames={toolNames} />}
+    labels={toolLabelsOf(registerView?.ok ? registerView.entry : null)} /></div></>;
 }
 
 /** The review for a loaded reply. Pure, so /dev and the tests render it with sample data. */
-export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF, reviews, footprint = { kind: 'hidden' }, onFootprintRetry }: {
+export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF, reviews, footprint = { kind: 'hidden' }, onFootprintRetry, register, labels = {} }: {
   agentId: string; view: Extract<PackStatusView, { ok: true }>;
   /** Where "Industry checks" goes back to: a reviewer's names the fleet. */
   industryHref?: string;
@@ -108,6 +122,10 @@ export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF, review
   /** The agent's footprint, under "What does it touch". Hidden: not read, or the engine or plan can't give it. */
   footprint?: FootprintLoad;
   onFootprintRetry?: () => void;
+  /** The agent's register panel, in the side column. */
+  register?: React.ReactNode;
+  /** The owner's tool labels ("You told us"), shown in the footprint. */
+  labels?: ToolLabels;
 }) {
   const { status, contacts } = view;
   const item = status.agents.items.find((a) => a.agentId === agentId);
@@ -115,7 +133,7 @@ export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF, review
   const later = item?.rows.later ?? 0;
   const groups = groupByQuestion(status);
   const tagged = status.tagged.map((t) => t.tool);
-  const footprintBlock = <FootprintSection load={footprint} onRetry={onFootprintRetry} />;
+  const footprintBlock = <FootprintSection load={footprint} onRetry={onFootprintRetry} labels={labels} />;
   const footprintPlaced = groups.some((g) => g.question.id === FOOTPRINT_QUESTION);
 
   return (
@@ -174,6 +192,7 @@ export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF, review
 
         <div style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
           {reviews}
+          {register}
           <Panel title="Tools that need a person">
             <div style={{ display: 'grid', gap: 10 }}>
               <p className="wr-agent-cap" style={{ margin: 0 }}>{view.reviewer ? 'The tools the owner’s policy says an agent must not run. The owner chooses them.' : 'The tools your own policy says an agent must not run. You choose them.'}</p>

@@ -11,6 +11,7 @@ import { createRoot, type Root } from 'react-dom/client';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const api = vi.hoisted(() => ({ reviewGet: vi.fn(), reviewsList: vi.fn(), reviewLink: vi.fn(), reviewSignoff: vi.fn(), governanceList: vi.fn(), agentNamesGet: vi.fn(), names: vi.fn() }));
+vi.mock('@/lib/agent-register-actions', () => ({ loadAgentRegister: async () => ({ ok: false, kind: 'hidden', error: 'test' }), saveAgentRegister: async () => ({ ok: false, error: 'test' }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => '/runs', useSearchParams: () => new URLSearchParams('') }));
 vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: api.names }));
 vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));

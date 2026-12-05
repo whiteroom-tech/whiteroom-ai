@@ -31,6 +31,8 @@ import { saveBlob } from '@/lib/download';
 import { reviewReportFileName, reviewReportHtml } from '@/lib/review-report';
 import { FootprintSection, useFootprint } from '@/components/audit/Footprint';
 import { FOOTPRINT_QUESTION, reportFootprint, type FootprintLoad } from '@/lib/footprint';
+import { toolLabelsOf, type ToolLabels } from '@/lib/agent-register';
+import { useAgentRegister } from '@/components/identity/AgentRegisterPanel';
 import { ChangeLines } from '@/components/audit/ChangeWatch';
 
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
@@ -210,6 +212,9 @@ export function ReviewView({ fleetId, reviewId, reviewer = false }: { fleetId: s
 
   // The linked agent's footprint, under "What does it touch". A reviewer's read names this review, which the engine checks is linked to that agent.
   const footprint = useFootprint(fleetId, detail?.review.agentId ?? null, reviewer ? reviewId : undefined);
+  // The owner's tool labels for that agent, from its register (owner or reviewer; the server checks which).
+  const register = useAgentRegister(fleetId, detail?.review.agentId ?? null);
+  const labels = toolLabelsOf(register.view?.ok ? register.view.entry : null);
   const names = signers.key === key ? signers.names : {};
   const industryHref = reviewer ? reviewerIndustryHref(fleetId) : INDUSTRY_HREF;
   const crumb = <div className="wr-agent-crumb"><Link href={industryHref} className="wr-crumb">&larr; Industry checks</Link></div>;
@@ -223,7 +228,7 @@ export function ReviewView({ fleetId, reviewId, reviewer = false }: { fleetId: s
           : (
             <ReviewBodyView detail={s.detail} role={reviewer ? 'reviewer' : 'owner'} names={names} industryHref={industryHref}
               agents={agents.key === key ? agents.list : undefined}
-              footprint={footprint.load} onFootprintRetry={() => void footprint.reload()}
+              footprint={footprint.load} onFootprintRetry={() => void footprint.reload()} labels={labels}
               onLink={async (agentId) => {
                 try { await reviewLink(fleetId, reviewId, agentId); await load(true); return null; } catch (e) { return reviewRefusal(e, [], 'Couldn’t link it. Try again.').message; }
               }}
@@ -235,9 +240,9 @@ export function ReviewView({ fleetId, reviewId, reviewer = false }: { fleetId: s
 }
 
 /** Saves the review's report, as the practice test's is saved, with the footprint when it has loaded. */
-function downloadReview(detail: ReviewDetail, names: Record<string, string>, footprint?: FootprintLoad) {
+function downloadReview(detail: ReviewDetail, names: Record<string, string>, footprint?: FootprintLoad, labels?: ToolLabels) {
   const now = new Date();
-  saveBlob(new Blob([reviewReportHtml(detail, names, now, reportFootprint(footprint))], { type: 'text/html' }), reviewReportFileName(detail.review.id, now));
+  saveBlob(new Blob([reviewReportHtml(detail, names, now, reportFootprint(footprint), labels)], { type: 'text/html' }), reviewReportFileName(detail.review.id, now));
 }
 
 /** A row of the review: status, label, why, what to do, what it doesn't show, and where its answer comes from. */
@@ -258,7 +263,7 @@ function ReviewRow({ r }: { r: ReviewRowResult }) {
 }
 
 /** One loaded review. Pure, so /dev and the tests render it with sample data. */
-export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUSTRY_HREF, agents, onLink, onSignoff, now, formInitial, onDownload, footprint = { kind: 'hidden' }, onFootprintRetry }: {
+export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUSTRY_HREF, agents, onLink, onSignoff, now, formInitial, onDownload, footprint = { kind: 'hidden' }, onFootprintRetry, labels = {} }: {
   detail: ReviewDetail;
   role: 'owner' | 'reviewer';
   /** Signers' names by user id. */
@@ -273,10 +278,12 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUST
   /** /dev and tests: the sign-off form as filled in. */
   formInitial?: Partial<SignoffDraft> & { check?: boolean };
   /** Tests: instead of saving the file. */
-  onDownload?: (detail: ReviewDetail, names: Record<string, string>, footprint?: FootprintLoad) => void;
+  onDownload?: (detail: ReviewDetail, names: Record<string, string>, footprint?: FootprintLoad, labels?: ToolLabels) => void;
   /** The linked agent's footprint, under "What does it touch". Hidden: no linked agent, or the engine or plan can't give it. */
   footprint?: FootprintLoad;
   onFootprintRetry?: () => void;
+  /** The owner's tool labels from the agent register ("You told us"), for the footprint and the report. */
+  labels?: ToolLabels;
 }) {
   const { review } = detail;
   const rows = allRows(detail);
@@ -284,7 +291,7 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUST
   const latest = detail.signoffs[0];
   const owner = role === 'owner';
   // Under its question; after the rows if the industry has no such question.
-  const footprintBlock = <FootprintSection load={footprint} onRetry={onFootprintRetry} />;
+  const footprintBlock = <FootprintSection load={footprint} onRetry={onFootprintRetry} labels={labels} />;
   const footprintPlaced = groups.some((g) => g.question?.id === FOOTPRINT_QUESTION);
 
   return (
@@ -348,7 +355,7 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUST
             {latest && <p style={cap}>{OUTCOME_LABEL[latest.outcome]} by {signerText(latest.signer, latest.role, names)} on {day(latest.signedAt)}.</p>}
             <SignoffForm detail={detail} role={role} onSignoff={onSignoff} now={now} initial={formInitial} />
             {/* The owner and a reviewer (N7) download the review, built here from the reply. */}
-            <Button size={44} onClick={() => (onDownload ?? downloadReview)(detail, names, footprint)}>Download report</Button>
+            <Button size={44} onClick={() => (onDownload ?? downloadReview)(detail, names, footprint, labels)}>Download report</Button>
           </section>
 
           <LinkPanel detail={detail} owner={owner} agents={agents} onLink={onLink} />
