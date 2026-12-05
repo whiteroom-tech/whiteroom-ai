@@ -27,7 +27,8 @@ describe('reviewSignerNames', () => {
     expect(await reviewSignerNames('f1', ['owner', 'rev', 'rev'])).toEqual({ owner: 'You', rev: 'Marcus' });
     const [sql, params] = m.query.mock.calls[0];
     expect(sql).toMatch(/fleet_reviewers r WHERE r\.fleet_id = \$1/);
-    expect(params).toEqual(['f1', ['owner', 'rev'], 'owner']);
+    expect(params).toEqual(['f1', ['owner', 'rev'], 'owner', true]);
+    expect(sql).toMatch(/CASE WHEN \$4 THEN u\.email END/);
   });
 
   it('a reviewer gets names, read against the owner who granted them', async () => {
@@ -36,6 +37,8 @@ describe('reviewSignerNames', () => {
     m.reviewer.mockResolvedValue({ ownerId: 'owner', token: 'tok-f1' });
     expect(await reviewSignerNames('f1', ['owner', 'rev'])).toEqual({ owner: 'Dana', rev: 'You' });
     expect(m.query.mock.calls[0][1][2]).toBe('owner');
+    // A reviewer never gets an email for someone with no name.
+    expect(m.query.mock.calls[0][1][3]).toBe(false);
   });
 
   it('anyone else, or someone signed out, gets nothing and no query runs', async () => {

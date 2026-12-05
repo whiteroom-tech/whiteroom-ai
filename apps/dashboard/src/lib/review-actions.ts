@@ -35,13 +35,14 @@ export async function reviewSignerNames(fleetId: string, ids: string[]): Promise
     // Behind the Teams gate, like the reviews themselves (D5).
     if ((await industryPlanAllows(ownerId)) !== true) return {};
     // The owner and the fleet's current reviewers by name; someone whose grant was removed is "A former reviewer".
+    // A person with no name shows by email to the owner only; a reviewer sees "Unnamed".
     const { rows } = await db().query(
-      `SELECT u.id::text AS id, COALESCE(NULLIF(u.name, ''), u.email, 'Unnamed') AS label,
+      `SELECT u.id::text AS id, COALESCE(NULLIF(u.name, ''), CASE WHEN $4 THEN u.email END, 'Unnamed') AS label,
               (u.id <> $3 AND NOT EXISTS (SELECT 1 FROM fleet_reviewers r WHERE r.fleet_id = $1 AND r.reviewer_user_id = u.id AND r.revoked_at IS NULL)) AS former
          FROM users u
         WHERE u.id::text = ANY($2::text[])
           AND (u.id = $3 OR EXISTS (SELECT 1 FROM fleet_reviewers r WHERE r.fleet_id = $1 AND r.reviewer_user_id = u.id))`,
-      [fleetId, asked, ownerId],
+      [fleetId, asked, ownerId, ownerId === userId],
     );
     return Object.fromEntries(rows.map((r: { id: string; label: string; former: boolean }) => [r.id, r.id === userId ? 'You' : r.former ? 'A former reviewer' : r.label]));
   } catch {

@@ -98,6 +98,8 @@ describe('the sign-off checks, as the engine judges them', () => {
     ];
     for (const [patch, want] of cases) expect(exceptionErrors({ ...good, ...patch }, NOW), JSON.stringify(patch)).toEqual(want);
     expect(exceptionErrors({ ...good, endsOn: last }, NOW)).toBeNull();
+    // Lengths count the trimmed text, as sent.
+    expect(exceptionErrors({ ...good, reason: 'x'.repeat(500) + '   ', owner: 'x'.repeat(128) + '  ' }, NOW)).toBeNull();
     // 29 February: a year on is 28 February (clamped to the month's end), never 1 March.
     const leap = new Date('2028-02-29T09:00:00Z');
     expect(exceptionWindow(leap)).toEqual({ today: '2028-02-29', last: '2029-02-28' });
