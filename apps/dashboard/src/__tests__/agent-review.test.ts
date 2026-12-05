@@ -57,11 +57,16 @@ describe('AgentReview', () => {
   });
 
   it('says it couldn’t load, and Try again reads again', async () => {
-    read.mockResolvedValueOnce({ ok: false, kind: 'error', error: 'x' }).mockResolvedValueOnce(sampleReview('renewals'));
+    let land!: (v: ReturnType<typeof sampleReview>) => void;
+    read.mockResolvedValueOnce({ ok: false, kind: 'error', error: 'x' }).mockReturnValueOnce(new Promise((r) => { land = r; }));
     await mount(review('renewals'));
     await flush();
     expect(text()).toContain('Couldn’t load the review.');
     await act(async () => { ([...el.querySelectorAll('button')].find((b) => b.textContent === 'Try again') as HTMLButtonElement).click(); });
+    // While the new read is out, the page says it is loading, not the old failure.
+    expect(text()).toContain('Loading the review');
+    expect(text()).not.toContain('Couldn’t load the review.');
+    await act(async () => { land(sampleReview('renewals')); });
     await flush();
     expect(read).toHaveBeenCalledTimes(2);
     expect(text()).toContain('Insurance review of Renewals');

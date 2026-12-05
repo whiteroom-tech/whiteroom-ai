@@ -32,7 +32,9 @@ export function useAgentReview(fleetId: string, agentId: string, packId: string,
     if (current.current === asked) setState({ key: asked, view });
   }, [fleetId, agentId, packId, key, read, skip]);
   useEffect(() => { setState(null); void load(); }, [load]);
-  return { view: state?.key === key ? state.view : null, reload: load };
+  // Try again shows "Loading" until the new reply lands.
+  const reload = useCallback(() => { setState(null); void load(); }, [load]);
+  return { view: state?.key === key ? state.view : null, reload };
 }
 
 export function AgentReview({ fleetId, agentId, packId, read, preview }: {
@@ -50,7 +52,7 @@ export function AgentReview({ fleetId, agentId, packId, read, preview }: {
     : packs.load.data.available.some((p) => p.id === packId) ? 'ok' : { ok: false, kind: 'unavailable', error: UNAVAILABLE };
   const live = useAgentReview(fleetId, agentId, packId, read ?? loadPackStatus, gate !== 'ok' || !!preview);
   const view = preview ?? (gate === 'ok' ? live.view : gate);
-  const retry = gate === 'ok' ? () => void live.reload() : packs.retry;
+  const retry = gate === 'ok' ? live.reload : packs.retry;
   const crumb = <div className="wr-agent-crumb"><Link href={INDUSTRY_HREF} className="wr-crumb">&larr; Industry checks</Link></div>;
   const name = view?.ok ? view.status.agents.items.find((a) => a.agentId === agentId)?.name ?? null : null;
   const header = <PageHeader title={<AgentTitle agentId={agentId} name={name} />} fleetId={fleetId} />;
