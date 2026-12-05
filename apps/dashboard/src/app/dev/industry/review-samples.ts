@@ -71,7 +71,7 @@ const LINKED = { agentId: 'quote-assist', linkedBy: 'user:sample-owner', linkedA
 export const REVIEW_STATES = {
   'not-signed-off': detail('not_signed_off'),
   linked: detail('not_signed_off', { review: LINKED }),
-  approved: detail('approved', { review: LINKED, settings: SAMPLE_SETTING_ROWS.map((r) => (r.status === 'not_passed' ? { ...r, status: 'passed' as const, reason: null, fix: null } : r)), confirmed: true, signoffs: [signoff({})] }),
+  approved: detail('approved', { review: LINKED, settings: SAMPLE_SETTING_ROWS.map((r) => (r.status === 'not_passed' || r.status === 'not_set_up' ? { ...r, status: 'passed' as const, reason: null, fix: null } : r)), confirmed: true, signoffs: [signoff({})] }),
   'approved-with-exceptions': detail('approved_with_exceptions', { review: LINKED, confirmed: true, signoffs: [signoff({ id: 'so_sample0002', outcome: 'approved_with_exceptions', signer: 'user:sample-reviewer', role: 'reviewer', ownerStatement: null, exceptions: [EXCEPTION] })] }),
   'not-approved': detail('not_approved', { review: LINKED, signoffs: [signoff({ outcome: 'not_approved', ownerStatement: false })] }),
   'review-required': detail('review_required', {

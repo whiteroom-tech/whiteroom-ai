@@ -70,9 +70,9 @@ export function allRows(d: Pick<ReviewDetail, 'rows'>): ReviewRowResult[] {
   return [...d.rows.practice, ...(d.rows.settings ?? []), ...d.rows.statements];
 }
 
-/** The rows that didn't pass: an exception is needed for each to approve with exceptions. The owner's statement is never one. */
+/** The rows that didn't pass or aren't set up: an exception is needed for each to approve with exceptions. The owner's statement is never one. */
 export function failingRows(d: Pick<ReviewDetail, 'rows'>): ReviewRowResult[] {
-  return [...d.rows.practice, ...(d.rows.settings ?? [])].filter((r) => r.status === 'not_passed');
+  return [...d.rows.practice, ...(d.rows.settings ?? [])].filter((r) => r.status === 'not_passed' || r.status === 'not_set_up');
 }
 
 export interface ReviewRowGroup { question: CatalogQuestion | null; rows: ReviewRowResult[] }
@@ -125,7 +125,7 @@ export type FormError = 'outcome_missing' | 'rows_not_passed' | 'nothing_to_exce
 
 export const FORM_ERROR: Record<FormError, string> = {
   outcome_missing: 'Pick an outcome.',
-  rows_not_passed: 'Some rows didn’t pass. Approve with exceptions, or don’t approve.',
+  rows_not_passed: 'Some rows didn’t pass or aren’t set up. Approve with exceptions, or don’t approve.',
   nothing_to_except: 'Every row passed. Pick Approved.',
   too_many_exceptions: `At most ${EXCEPTION_LIMITS.count} exceptions.`,
 };
@@ -165,7 +165,7 @@ export function exceptionErrors(e: ExceptionDraft, now = new Date()): Partial<Re
 
 export interface SignoffDraft {
   outcome: ReviewOutcome | null;
-  /** By row id: one for each row that didn't pass. */
+  /** By row id: one for each row that didn't pass or isn't set up. */
   exceptions: Record<string, ExceptionDraft>;
   /** The owner's box; a reviewer's form has none. */
   ownerStatement: boolean;
@@ -211,8 +211,8 @@ export function checkSignoff(draft: SignoffDraft, failing: readonly ReviewRowRes
 
 /** The engine's refusals of a review action, in plain words, by its reason code. */
 export const REVIEW_REFUSALS: Record<string, string> = {
-  rows_not_passed: 'Some rows didn’t pass. Approve with exceptions, or don’t approve.',
-  exception_missing: 'Each row that didn’t pass needs an exception.',
+  rows_not_passed: 'Some rows didn’t pass or aren’t set up. Approve with exceptions, or don’t approve.',
+  exception_missing: 'Each row that didn’t pass or isn’t set up needs an exception.',
   evidence_stale: 'The rules or tool tags changed since this practice test. Run it again.',
   pack_version_changed: 'The industry checks changed since this practice test. Run it again.',
   run_too_old: 'That practice test ended more than 30 days ago. Run it again.',

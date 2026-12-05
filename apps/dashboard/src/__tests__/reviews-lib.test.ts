@@ -68,12 +68,17 @@ describe('the sign-off checks, as the engine judges them', () => {
       .toEqual({ ok: true, input: { outcome: 'not_approved', exceptions: [], owner_statement: false } });
   });
 
-  it('needs one exception for each row that didn’t pass, and sends them trimmed', () => {
-    expect(FAILING.map((r) => r.id)).toEqual(['ins.tools_blocked']);
+  it('needs one exception for each row that didn’t pass or isn’t set up, and sends them trimmed', () => {
+    // ins.send isn't set up, ins.tools_blocked didn't pass: both need an exception.
+    expect(FAILING.map((r) => r.id)).toEqual(['ins.send', 'ins.tools_blocked']);
+    const missing = { reason: 'reason_missing', owner: 'owner_missing', endsOn: 'ends_on_missing' };
     expect(checkSignoff({ outcome: 'approved_with_exceptions', exceptions: {}, ownerStatement: true }, FAILING, 'owner', NOW))
-      .toEqual({ ok: false, form: null, rows: { 'ins.tools_blocked': { reason: 'reason_missing', owner: 'owner_missing', endsOn: 'ends_on_missing' } } });
-    expect(checkSignoff({ outcome: 'approved_with_exceptions', exceptions: { 'ins.tools_blocked': { ...good, reason: '  Retired next sprint. ' } }, ownerStatement: true }, FAILING, 'owner', NOW))
-      .toEqual({ ok: true, input: { outcome: 'approved_with_exceptions', exceptions: [{ row_id: 'ins.tools_blocked', reason: 'Retired next sprint.', owner: 'Marcus Lee', ends_on: '2027-01-31' }], owner_statement: true } });
+      .toEqual({ ok: false, form: null, rows: { 'ins.send': missing, 'ins.tools_blocked': missing } });
+    expect(checkSignoff({ outcome: 'approved_with_exceptions', exceptions: { 'ins.send': good, 'ins.tools_blocked': { ...good, reason: '  Retired next sprint. ' } }, ownerStatement: true }, FAILING, 'owner', NOW))
+      .toEqual({ ok: true, input: { outcome: 'approved_with_exceptions', exceptions: [
+        { row_id: 'ins.send', reason: 'Retired next sprint.', owner: 'Marcus Lee', ends_on: '2027-01-31' },
+        { row_id: 'ins.tools_blocked', reason: 'Retired next sprint.', owner: 'Marcus Lee', ends_on: '2027-01-31' },
+      ], owner_statement: true } });
   });
 
   it('refuses exceptions when every row passed, and more than fifty', () => {

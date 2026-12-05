@@ -429,7 +429,7 @@ const BLANK: ExceptionDraft = { reason: '', owner: '', endsOn: '' };
 
 /**
  * The sign-off form, for the owner and for a reviewer: an outcome; with
- * exceptions, one per row that didn't pass (reason, owner, end date); and
+ * exceptions, one per row that didn't pass or isn't set up (reason, owner, end date); and
  * for the owner only, their statement that calls can't go around WhiteRoom.
  * Checked here as the engine checks it, and the engine's refusal is shown too.
  */
@@ -478,7 +478,7 @@ export function SignoffForm({ detail, role, onSignoff, now = new Date(), initial
 
       {draft.outcome === 'approved_with_exceptions' && failing.length > 0 && (
         <div style={{ display: 'grid', gap: 12 }}>
-          <p style={cap}>One exception for each row that didn’t pass.</p>
+          <p style={cap}>One exception for each row that didn’t pass or isn’t set up.</p>
           {failing.map((r) => {
             const x = draft.exceptions[r.id] ?? BLANK;
             const err = errors?.rows[r.id];
