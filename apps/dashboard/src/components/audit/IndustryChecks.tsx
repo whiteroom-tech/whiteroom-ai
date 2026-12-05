@@ -27,10 +27,9 @@ import {
 } from '@/lib/packs';
 import { INDUSTRY_CATALOG } from '@/lib/sandbox/industry/recommend';
 import { ReviewsList, ReviewView } from '@/components/audit/Reviews';
-import { REVIEW_ID_RE } from '@/lib/reviews';
+import { CHANGE_LIMITS, REVIEW_ID_RE } from '@/lib/reviews';
 import { PlanLine } from '@/components/audit/PlanLine';
 import { ChangeCell } from '@/components/audit/ChangeWatch';
-import { CHANGE_LIMITS } from '@/lib/reviews';
 
 // The status badge lives in its own file so the Sandbox can use it without this view's server actions.
 export { StatusBadge } from '@/components/audit/StatusBadge';

@@ -100,7 +100,9 @@ describe('the Industry checks table', () => {
     expect(t.split(CHANGE_LIMITS)).toHaveLength(2);
     // A gap never reads as "No change seen": only the agents with neither a change nor a gap do.
     const cells = [...el.querySelectorAll('[data-change-cell]')].map((c) => c.textContent ?? '');
-    expect(cells.filter((c) => c.includes('No change seen'))).toHaveLength(2);
+    expect(cells.filter((c) => c.includes('No change seen'))).toHaveLength(1);
+    // Tools not compared: only the model is, so it says so.
+    expect(cells.filter((c) => c.includes('No model change seen') && c.includes(TOOLS_NOT_COMPARED))).toHaveLength(1);
     for (const c of cells) if (/Not checked since|weren’t recorded|Changed since/.test(c)) expect(c).not.toContain('No change seen');
     expect(t).not.toMatch(BANNED);
   });

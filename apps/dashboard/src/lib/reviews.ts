@@ -8,6 +8,11 @@ import { WhiteRoomApiError } from '@/lib/whiteroom/client';
 import type { ChangeGapReason, ChangeReason, ReviewDetail, ReviewOutcome, ReviewRequiredReason, ReviewRowResult, ReviewSignoffInput, ReviewState } from '@/lib/whiteroom/types';
 import { INDUSTRY_HREF } from '@/lib/packs';
 import { findPack, type CatalogQuestion } from '@/lib/sandbox/industry/recommend';
+import { formatInZone } from '@/lib/zone-time';
+
+/** A date as the review pages show it ("Dec 5, 2026"), and a time ("Dec 5, 3:10 PM"), in the viewer's zone. */
+export const reviewDay = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric' });
+export const reviewTime = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 export const OUTCOME_LABEL: Record<ReviewOutcome, string> = {
   approved: 'Approved',

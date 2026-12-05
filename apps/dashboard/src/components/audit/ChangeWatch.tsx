@@ -4,11 +4,8 @@
 // only when the engine sends `changed`; an older engine sends none.
 
 import type { ChangeWatch } from '@/lib/whiteroom/types';
-import { CHANGE_LIMITS, changeReasonText, gapReasonText, TOOLS_NOT_COMPARED, TOOLS_NOT_COMPARED_WHY } from '@/lib/reviews';
-import { formatInZone } from '@/lib/zone-time';
+import { CHANGE_LIMITS, changeReasonText, gapReasonText, reviewDay as day, reviewTime as time, TOOLS_NOT_COMPARED, TOOLS_NOT_COMPARED_WHY } from '@/lib/reviews';
 
-const day = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric' });
-const time = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const small = { fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
 const warn = { fontSize: 'var(--fs-sm)', color: 'var(--warn-tx)', fontWeight: 600 } as const;
 
@@ -17,7 +14,8 @@ const hasGap = (w: ChangeWatch) => w.notCheckedSince !== null || w.notRecorded !
 
 /**
  * A short cell for the Industry checks table: the change or gap, or what was
- * checked. "No change seen" only with no gap and a check done.
+ * checked. "No change seen" only with no gap and a check done, and "No model
+ * change seen" when tools aren't compared.
  */
 export function ChangeCell({ watch }: { watch: ChangeWatch | null }) {
   if (!watch) return null;
@@ -28,7 +26,7 @@ export function ChangeCell({ watch }: { watch: ChangeWatch | null }) {
       {watch.notCheckedSince && <span style={warn}>Not checked since {time(watch.notCheckedSince)}</span>}
       {watch.notRecorded && <span style={small}>Calls weren’t recorded from {time(watch.notRecorded.from)} to {time(watch.notRecorded.to)}</span>}
       {!watch.toolsCompared && <span style={small}>{TOOLS_NOT_COMPARED}</span>}
-      {!watch.changedAt && !hasGap(watch) && <span style={small}>{watch.lastCheckedAt ? 'No change seen' : 'Not checked yet'}</span>}
+      {!watch.changedAt && !hasGap(watch) && <span style={small}>{!watch.lastCheckedAt ? 'Not checked yet' : watch.toolsCompared ? 'No change seen' : 'No model change seen'}</span>}
     </span>
   );
 }
