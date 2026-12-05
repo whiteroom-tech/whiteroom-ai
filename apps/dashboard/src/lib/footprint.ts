@@ -11,8 +11,6 @@ export const FOOTPRINT_QUESTION = 'touches';
 export const FOOTPRINT_TITLE = 'Footprint';
 export const SAW = 'WhiteRoom saw';
 export const NOT_LABELED = 'Not labeled yet';
-/** The engine reads at most this many tools from one call's request (its capture bound, MAX_TOOL_ENTRIES). */
-export const TOOLS_PER_CALL = 128;
 /** In a report downloaded before the footprint loaded, or after its read failed. */
 export const FOOTPRINT_UNAVAILABLE = 'The footprint couldn’t be loaded, so it isn’t in this report. Download again once it shows.';
 
@@ -27,6 +25,9 @@ export function guardText(guards: readonly FootprintGuard[]): string {
   return guards.length ? guards.map((g) => GUARD_LABEL[g]).join(' · ') : 'Nothing';
 }
 
+/** A count as the footprint shows it: "1,240". */
+export const count = (n: number): string => n.toLocaleString('en-US');
+
 /** "claude-haiku-4-5 → claude-haiku-4-5-20251001", or one name when they match. */
 export function modelText(m: AgentFootprint['models'][number]): string {
   const asked = m.requested ?? 'No model named';
@@ -40,7 +41,7 @@ export function incompleteText(f: AgentFootprint): string | null {
   const parts: string[] = [];
   if (f.incomplete.recordingOff) parts.push('Call recording is off.');
   const n = f.incomplete.unknownToolCalls;
-  if (n > 0) parts.push(`WhiteRoom couldn’t read the tools in ${n.toLocaleString('en-US')} ${n === 1 ? 'reply' : 'replies'}.`);
+  if (n > 0) parts.push(`WhiteRoom couldn’t read the tools in ${count(n)} ${n === 1 ? 'reply' : 'replies'}.`);
   return `May be incomplete. ${parts.join(' ')}`.trim();
 }
 
@@ -48,7 +49,7 @@ export function incompleteText(f: AgentFootprint): string | null {
 export function scopeText(f: AgentFootprint): string {
   const n = f.calls.read;
   if (n === 0) return `No calls through WhiteRoom in the last ${f.window.days} days.`;
-  const latest = f.calls.limitHit ? `the latest ${n.toLocaleString('en-US')} calls` : `${n.toLocaleString('en-US')} ${n === 1 ? 'call' : 'calls'}`;
+  const latest = f.calls.limitHit ? `the latest ${count(n)} calls` : `${count(n)} ${n === 1 ? 'call' : 'calls'}`;
   return `From ${latest} in the last ${f.window.days} days.`;
 }
 
@@ -58,7 +59,7 @@ export function footprintLimits(f: Pick<AgentFootprint, 'window'>): string[] {
     'Only calls that went through WhiteRoom.',
     'That a tool was called, not which record or customer.',
     'Places only for tools on a “Where tools can send data” rule, and only places not on its list. A place shows under the first agent seen sending there.',
-    `Up to the latest ${f.window.calls.toLocaleString('en-US')} calls in ${f.window.days} days, and ${TOOLS_PER_CALL} tools per call. Not seen doesn’t mean not used.`,
+    `Up to the latest ${count(f.window.calls)} calls in ${f.window.days} days, and ${count(f.window.toolsPerCall)} tools per call. Not seen doesn’t mean not used.`,
     'System and data type will be your own labels. WhiteRoom won’t check them.',
   ];
 }

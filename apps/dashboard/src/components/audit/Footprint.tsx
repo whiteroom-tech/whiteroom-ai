@@ -11,7 +11,7 @@ import { Banner, Button, DataTable, FONT_MONO, Tag, type Column } from '@whitero
 import { agentFootprint, ControlDeniedError, isUnknownAction, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import type { AgentFootprint } from '@/lib/whiteroom/types';
-import { FOOTPRINT_TITLE, footprintLimits, guardText, incompleteText, modelText, NOT_LABELED, SAW, scopeText, type FootprintLoad } from '@/lib/footprint';
+import { count, FOOTPRINT_TITLE, footprintLimits, guardText, incompleteText, modelText, NOT_LABELED, SAW, scopeText, type FootprintLoad } from '@/lib/footprint';
 import { formatInZone } from '@/lib/zone-time';
 
 const day = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric' }) || iso;
@@ -78,7 +78,7 @@ function FootprintBody({ f }: { f: AgentFootprint }) {
   type D = AgentFootprint['destinations'][number];
   const models: Column<M>[] = [
     { key: 'model', header: 'Provider and model', width: 'minmax(220px, 2fr)', render: (m) => <span style={{ display: 'grid', padding: '6px 0' }}><span>{m.provider}</span><span style={{ ...cap, ...mono }}>{modelText(m)}</span></span> },
-    { key: 'calls', header: 'Calls', width: 'minmax(64px, .4fr)', numeric: true, align: 'right', render: (m) => m.calls.toLocaleString('en-US') },
+    { key: 'calls', header: 'Calls', width: 'minmax(64px, .4fr)', numeric: true, align: 'right', render: (m) => count(m.calls) },
     { key: 'last', header: 'Last seen', width: 'minmax(110px, .7fr)', render: (m) => day(m.lastSeen) },
     { key: 'saw', header: 'Source', width: 'max-content', render: () => saw },
   ];
@@ -87,7 +87,7 @@ function FootprintBody({ f }: { f: AgentFootprint }) {
       key: 'tool', header: 'Tool', width: 'minmax(170px, 1.8fr)', render: (t) => (
         <span style={{ display: 'grid', padding: '6px 0', minWidth: 0 }}>
           <span style={mono}>{t.name}</span>
-          <span style={{ ...cap, whiteSpace: 'normal' }}>Offered in {t.offered.toLocaleString('en-US')} · asked for in {t.requested.toLocaleString('en-US')}{t.providerRun ? ' · run by the provider' : ''}</span>
+          <span style={{ ...cap, whiteSpace: 'normal' }}>Offered in {count(t.offered)} · asked for in {count(t.requested)}{t.providerRun ? ' · run by the provider' : ''}</span>
         </span>
       ),
     },

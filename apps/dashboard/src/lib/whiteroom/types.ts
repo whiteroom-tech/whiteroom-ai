@@ -1344,7 +1344,8 @@ export interface AgentFootprint {
   fleetId: string;
   agentId: string;
   asOf: string;
-  window: { days: number; calls: number };
+  /** The read's bounds: the window, the latest calls read, and the tools the engine reads from one call's request. */
+  window: { days: number; calls: number; toolsPerCall: number };
   calls: { read: number; limitHit: boolean; first: string | null; last: string | null };
   /** Replies whose tools weren't read (a cut stream, an older stream, hashing off), and whether call recording is off. */
   incomplete: { unknownToolCalls: number; recordingOff: boolean };

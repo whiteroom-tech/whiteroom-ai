@@ -1537,7 +1537,7 @@ const isoOrNull = (v: unknown) => v === null || str(v);
 export function readFootprint(r: unknown): AgentFootprint | null {
   if (!obj(r) || !str(r.fleetId) || !str(r.agentId) || !str(r.asOf)) return null;
   const { window: w, calls: c, incomplete: inc } = r;
-  if (!obj(w) || !num(w.days) || !num(w.calls) || !obj(c) || !num(c.read) || typeof c.limitHit !== 'boolean' || !isoOrNull(c.first) || !isoOrNull(c.last)) return null;
+  if (!obj(w) || !num(w.days) || !num(w.calls) || !num(w.toolsPerCall) || !obj(c) || !num(c.read) || typeof c.limitHit !== 'boolean' || !isoOrNull(c.first) || !isoOrNull(c.last)) return null;
   if (!obj(inc) || !num(inc.unknownToolCalls) || typeof inc.recordingOff !== 'boolean') return null;
   if (typeof r.mayBeIncomplete !== 'boolean' || typeof r.rulesOn !== 'boolean') return null;
   if (typeof r.modelsCut !== 'boolean' || typeof r.toolsCut !== 'boolean' || typeof r.destinationsCut !== 'boolean') return null;

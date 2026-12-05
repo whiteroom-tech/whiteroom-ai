@@ -11,7 +11,7 @@ import { esc, REPORT_CSP, REPORT_STYLE } from '@/lib/sandbox/practice/report';
 import { EVIDENCE_LABEL, PASSED_ROW_NOTE, STATUS_LABEL } from '@/lib/packs';
 import { allRows, groupReviewRows, OUTCOME_LABEL, requiredReasonText, reviewTitle, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE } from '@/lib/reviews';
 import type { AgentFootprint, ReviewDetail } from '@/lib/whiteroom/types';
-import { FOOTPRINT_QUESTION, FOOTPRINT_TITLE, FOOTPRINT_UNAVAILABLE, footprintLimits, guardText, incompleteText, modelText, NOT_LABELED, SAW, scopeText } from '@/lib/footprint';
+import { count, FOOTPRINT_QUESTION, FOOTPRINT_TITLE, FOOTPRINT_UNAVAILABLE, footprintLimits, guardText, incompleteText, modelText, NOT_LABELED, SAW, scopeText } from '@/lib/footprint';
 import { formatInZone } from '@/lib/zone-time';
 
 const when = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) || iso;
@@ -30,8 +30,8 @@ ${body.length ? body.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</
   return `<h3>${esc(FOOTPRINT_TITLE)} · ${esc(SAW)}</h3>
 <p class="muted">What this agent used through WhiteRoom. A list, not a check. ${esc(scopeText(f))}</p>
 ${incomplete ? `<p class="wait">${esc(incomplete)}</p>` : ''}
-${table(['Provider and model', 'Calls', 'Last seen', 'Source'], f.models.map((m) => [`${esc(m.provider)}<br><span class="muted">${esc(modelText(m))}</span>`, esc(m.calls), esc(when(m.lastSeen)), saw]), 'No models seen.')}
-${table(['Tool', 'Guarded by', 'System', 'Data', 'Source'], f.tools.map((t) => [`<strong>${esc(t.name)}</strong><br><span class="muted">Offered in ${esc(t.offered)} · asked for in ${esc(t.requested)}${t.providerRun ? ' · run by the provider' : ''}</span>`, esc(guardText(t.guards)), notLabeled, notLabeled, saw]), 'No tools seen.')}
+${table(['Provider and model', 'Calls', 'Last seen', 'Source'], f.models.map((m) => [`${esc(m.provider)}<br><span class="muted">${esc(modelText(m))}</span>`, esc(count(m.calls)), esc(when(m.lastSeen)), saw]), 'No models seen.')}
+${table(['Tool', 'Guarded by', 'System', 'Data', 'Source'], f.tools.map((t) => [`<strong>${esc(t.name)}</strong><br><span class="muted">Offered in ${esc(count(t.offered))} · asked for in ${esc(count(t.requested))}${t.providerRun ? ' · run by the provider' : ''}</span>`, esc(guardText(t.guards)), notLabeled, notLabeled, saw]), 'No tools seen.')}
 ${table(['Place its tools sent to', 'Tool', 'Last seen', 'Source'], f.destinations.map((x) => [esc(x.domain), esc(x.tool), esc(when(x.lastSeen)), saw]), 'No places seen.')}
 <p class="muted">What the footprint doesn’t show:</p>
 <ul>${footprintLimits(f).map((l) => `<li class="muted">${esc(l)}</li>`).join('')}</ul>`;

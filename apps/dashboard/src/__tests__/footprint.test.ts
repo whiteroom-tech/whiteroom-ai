@@ -58,6 +58,7 @@ describe('the footprint block', () => {
     expect(text()).toContain('claude-sonnet-5-5');
     expect(text()).toContain('gpt-5-mini → gpt-5-mini-2026-08-07');
     expect(text()).toContain('What the footprint doesn’t show');
+    expect(text()).toContain('and 128 tools per call');
     // An inventory: nothing passes or fails, and no outcome words.
     expect(text()).not.toMatch(/passed|failed|didn’t pass|certified|compliant|meets/i);
     expect(text()).not.toContain('May be incomplete');
@@ -171,6 +172,9 @@ describe('the report', () => {
     expect(section.match(/<td><span class="muted">WhiteRoom saw<\/span><\/td>/g)).toHaveLength(lines);
     expect(section).toContain('claims-partner.example');
     expect(section).toContain('Not labeled yet');
+    // Counts as the page shows them.
+    expect(section).toContain('1,180');
+    expect(section).toContain('Offered in 1,240');
     expect(section).not.toMatch(/passed|failed|certified|compliant/i);
     expect(reviewReportHtml(REVIEW_STATES.linked, {}, new Date())).not.toContain('<h3>Footprint');
   });
@@ -213,7 +217,7 @@ describe('reading it', () => {
   });
 
   it('refuses a reply it can’t read, or one for another agent', async () => {
-    for (const body of [{ ...SAMPLE_FOOTPRINT, tools: [{ name: 'x' }] }, { ...SAMPLE_FOOTPRINT, tools: [{ ...SAMPLE_FOOTPRINT.tools[0], guards: ['approved'] }] }, { ...SAMPLE_FOOTPRINT, calls: null }, { ...SAMPLE_FOOTPRINT, agentId: 'other' }]) {
+    for (const body of [{ ...SAMPLE_FOOTPRINT, window: { days: 30, calls: 2000 } }, { ...SAMPLE_FOOTPRINT, tools: [{ name: 'x' }] }, { ...SAMPLE_FOOTPRINT, tools: [{ ...SAMPLE_FOOTPRINT.tools[0], guards: ['approved'] }] }, { ...SAMPLE_FOOTPRINT, calls: null }, { ...SAMPLE_FOOTPRINT, agentId: 'other' }]) {
       fetchMock.mockImplementation(async () => reply({ ...body, fleetId: 'f1' }));
       await expect(real.agentFootprint('f1', 'quote-assist')).rejects.toBeInstanceOf(WhiteRoomApiError);
     }

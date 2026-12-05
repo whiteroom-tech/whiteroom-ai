@@ -105,7 +105,7 @@ export const SAMPLE_REVIEWS: ReviewListItem[] = [
 /** A made-up footprint for quote-assist (agent_footprint's reply). Every name and place is sample data. */
 export const SAMPLE_FOOTPRINT: AgentFootprint = {
   fleetId: SAMPLE_FLEET, agentId: 'quote-assist', asOf: '2026-12-05T12:00:00.000Z',
-  window: { days: 30, calls: 2000 },
+  window: { days: 30, calls: 2000, toolsPerCall: 128 },
   calls: { read: 1240, limitHit: false, first: '2026-11-06T09:00:00.000Z', last: '2026-12-05T11:40:00.000Z' },
   incomplete: { unknownToolCalls: 0, recordingOff: false }, mayBeIncomplete: false, rulesOn: true,
   models: [
