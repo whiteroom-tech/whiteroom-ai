@@ -14,10 +14,9 @@ import { auth } from '@/auth';
 import { controlAccessError } from '@/lib/control-auth';
 import { getFleetAuthCookie } from '@/lib/fleet-session';
 import { reviewerAccess } from '@/lib/fleet-reviewers';
-import { AGENT_ID } from '@/lib/agent-contacts';
 import { industryPlanAllows } from '@/lib/industry-plan';
 import { INDUSTRY_PLAN_LINE, INDUSTRY_PLAN_LINE_REVIEWER } from '@/lib/industry-plan-words';
-import { checkEntry, type RegisterEntry } from '@/lib/agent-register';
+import { BAD_AGENT_ID, checkEntry, isRegisterAgentId, type RegisterEntry } from '@/lib/agent-register';
 import { readRegister, writeRegister } from '@/lib/agent-register-store';
 
 /**
@@ -30,7 +29,8 @@ export type RegisterView =
   | { ok: true; role: 'owner' | 'reviewer'; entry: RegisterEntry | null; noted: boolean; updatedAt: string | null }
   | { ok: false; kind: 'hidden' | 'plan' | 'error'; error: string };
 
-export type RegisterSave = { ok: true; entry: RegisterEntry; noted: boolean } | { ok: false; error: string };
+/** A save is never noted yet: only the engine's confirmed reply to agent_register_noted marks it. */
+export type RegisterSave = { ok: true; entry: RegisterEntry } | { ok: false; error: string };
 
 const COULD_NOT_LOAD = 'Couldn’t load the register. Try again.';
 const COULD_NOT_SAVE = 'Couldn’t save. Try again.';
@@ -59,7 +59,7 @@ async function planError(ownerId: string, reviewer: boolean): Promise<{ kind: 'p
 
 /** The agent's register entry, for the fleet's owner or one of its reviewers. */
 export async function loadAgentRegister(fleetId: string, agentId: string): Promise<RegisterView> {
-  if (typeof fleetId !== 'string' || !fleetId || typeof agentId !== 'string' || !AGENT_ID.test(agentId)) return { ok: false, kind: 'hidden', error: 'That isn’t an agent id.' };
+  if (typeof fleetId !== 'string' || !fleetId || !isRegisterAgentId(agentId)) return { ok: false, kind: 'hidden', error: BAD_AGENT_ID };
   const a = await accessTo(fleetId, true);
   if ('kind' in a) return { ok: false, ...a };
   const gate = await planError(a.ownerId, a.role === 'reviewer');
@@ -74,7 +74,7 @@ export async function loadAgentRegister(fleetId: string, agentId: string): Promi
 
 /** Saves the agent's register entry. Owner only: a reviewer is refused here, not only in the page. */
 export async function saveAgentRegister(fleetId: string, agentId: string, input: unknown): Promise<RegisterSave> {
-  if (typeof fleetId !== 'string' || !fleetId || typeof agentId !== 'string' || !AGENT_ID.test(agentId)) return { ok: false, error: 'That isn’t an agent id.' };
+  if (typeof fleetId !== 'string' || !fleetId || !isRegisterAgentId(agentId)) return { ok: false, error: BAD_AGENT_ID };
   const checked = checkEntry(input, agentId);
   if (!checked.ok) return { ok: false, error: checked.error };
   const a = await accessTo(fleetId, false);
@@ -84,7 +84,7 @@ export async function saveAgentRegister(fleetId: string, agentId: string, input:
   try {
     const saved = await writeRegister(fleetId, checked.entry, a.userId);
     if (!saved) return { ok: false, error: 'This fleet’s register is full.' };
-    return { ok: true, entry: checked.entry, noted: saved.noted };
+    return { ok: true, entry: checked.entry };
   } catch {
     return { ok: false, error: COULD_NOT_SAVE };
   }

@@ -18,6 +18,7 @@ import {
   type DataType, type RegisterEntry, type RegisterTool,
 } from '@/lib/agent-register';
 import { formatInZone } from '@/lib/zone-time';
+import { useFootprint } from '@/components/audit/Footprint';
 
 export type RegisterNote = { tone: 'ok' | 'warn' | 'bad'; text: string };
 
@@ -53,11 +54,10 @@ export async function noteRegister(fleetId: string, agentId: string, deps: Pick<
   }
 }
 
-/** Saves the draft, then records it in the audit trail unless that hash already is. */
+/** Saves the draft, then always asks the engine to record it: a repeat of its last hash writes nothing there. */
 export async function saveRegister(fleetId: string, agentId: string, draft: RegisterEntry, deps: Deps = DEPS): Promise<{ entry: RegisterEntry | null; noted: boolean; note: RegisterNote; retry: boolean }> {
   const res = await deps.save(fleetId, agentId, draft).catch(() => ({ ok: false as const, error: 'Couldn’t save. Try again.' }));
   if (!res.ok) return { entry: null, noted: false, note: { tone: 'bad', text: res.error }, retry: false };
-  if (res.noted) return { entry: res.entry, noted: true, note: { tone: 'ok', text: 'Saved.' }, retry: false };
   return { entry: res.entry, ...(await noteRegister(fleetId, agentId, deps)) };
 }
 
@@ -171,6 +171,7 @@ function RegisterEditor({ view, agentId, fleetId, toolNames, onSaved, deps }: {
     if (got.entry) {
       // The entry as the server kept it (trimmed, empty tool rows dropped).
       setDraft(got.entry);
+      setTested({ on: got.entry.lastTested?.on ?? '', what: got.entry.lastTested?.what ?? '' });
       setNoted(got.noted);
       onSaved?.({ ok: true, role: 'owner', entry: got.entry, noted: got.noted, updatedAt: new Date().toISOString() });
     }
@@ -295,14 +296,15 @@ function RegisterEditor({ view, agentId, fleetId, toolNames, onSaved, deps }: {
 }
 
 /**
- * The register on the agent page, with its own read. On the review the page
- * reads it once and hands it in (`reg`), so the footprint's labels follow a save.
+ * The register on the agent page, with its own read. For the owner, the
+ * tools the agent's footprint saw are offered for labels; the footprint is
+ * read only once the register shows the owner can edit (so the plan and the
+ * owner check have passed).
  */
-export function AgentRegisterPanel({ fleetId, agentId, toolNames, reg }: {
-  fleetId: string; agentId: string; toolNames?: readonly string[];
-  reg?: ReturnType<typeof useAgentRegister>;
-}) {
-  const own = useAgentRegister(fleetId, agentId, !!reg);
-  const r = reg ?? own;
+export function AgentRegisterPanel({ fleetId, agentId }: { fleetId: string; agentId: string }) {
+  const r = useAgentRegister(fleetId, agentId);
+  const owner = !!r.view?.ok && r.view.role === 'owner';
+  const footprint = useFootprint(fleetId, agentId, undefined, undefined, !owner);
+  const toolNames = footprint.load.kind === 'ok' ? footprint.load.footprint.tools.map((t) => t.name) : undefined;
   return <RegisterPanelView view={r.view} agentId={agentId} fleetId={fleetId} toolNames={toolNames} onSaved={r.set} onRetry={() => void r.reload()} />;
 }

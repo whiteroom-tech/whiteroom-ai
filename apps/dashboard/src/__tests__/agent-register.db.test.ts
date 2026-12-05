@@ -40,7 +40,7 @@ suite('agent register against Postgres', () => {
   it('saves one row per agent with its hash, and reads it back with keys in any order hashing the same', async () => {
     const entry = { ...emptyEntry('a1'), useCase: 'Drafts quotes (café).' };
     const saved = await store.writeRegister('f1', entry, 'owner');
-    expect(saved).toEqual({ hash: store.registerHash(entry), noted: false });
+    expect(saved).toEqual({ hash: store.registerHash(entry) });
     const read = await store.readRegister('f1', 'a1');
     expect(read).toMatchObject({ entry, hash: store.registerHash(entry), noted: false, updatedBy: 'owner' });
     // jsonb keeps no key order; the canonical hash doesn't care.
@@ -50,26 +50,31 @@ suite('agent register against Postgres', () => {
     expect(await store.registerHashOf('f1', 'a2')).toBeNull();
   });
 
-  it('is noted only for the hash the engine accepted; a later save is not noted until it is', async () => {
-    const one = emptyEntry('a1');
-    const { hash } = (await store.writeRegister('f1', one, 'owner')) as { hash: string };
-    await store.markRegisterNoted('f1', 'a1', hash);
+  it('is noted only for the hash the engine accepted, and every save clears it', async () => {
+    const A = emptyEntry('a1');
+    const { hash: hashA } = (await store.writeRegister('f1', A, 'owner')) as { hash: string };
+    await store.markRegisterNoted('f1', 'a1', hashA);
     expect((await store.readRegister('f1', 'a1'))!.noted).toBe(true);
-    // The same answers again keep it noted.
-    expect(await store.writeRegister('f1', one, 'owner')).toEqual({ hash, noted: true });
-    const two = { ...one, riskRating: 'high' as const };
-    expect(await store.writeRegister('f1', two, 'owner')).toMatchObject({ noted: false });
-    // A note for the old hash, landing late, doesn't mark the new one.
-    await store.markRegisterNoted('f1', 'a1', hash);
+    // B: the engine records it, but marking it here fails, so noted_hash is still A.
+    const B = { ...A, riskRating: 'high' as const };
+    expect(await store.writeRegister('f1', B, 'owner')).toEqual({ hash: store.registerHash(B) });
     expect((await store.readRegister('f1', 'a1'))!.noted).toBe(false);
+    // Back to A: not shown as noted, because the engine's last hash is B. Only its reply to the next note marks it.
+    await store.writeRegister('f1', A, 'owner');
+    expect((await store.readRegister('f1', 'a1'))!.noted).toBe(false);
+    // A note for another hash, landing late, doesn't mark it.
+    await store.markRegisterNoted('f1', 'a1', store.registerHash(B));
+    expect((await store.readRegister('f1', 'a1'))!.noted).toBe(false);
+    await store.markRegisterNoted('f1', 'a1', hashA);
+    expect((await store.readRegister('f1', 'a1'))!.noted).toBe(true);
   });
 
   it('keeps a fleet to its cap; changing an existing row always works', async () => {
     const values = Array.from({ length: store.MAX_REGISTER_PER_FLEET }, (_, i) => `('f1', 'b${i}', '{"agentId":"b${i}"}', '${'0'.repeat(64)}', 'owner')`).join(',');
     await q(`INSERT INTO agent_register (fleet_id, agent_id, entry, hash, updated_by) VALUES ${values}`);
     expect(await store.writeRegister('f1', emptyEntry('new-agent'), 'owner')).toBe(false);
-    expect(await store.writeRegister('f1', emptyEntry('b0'), 'owner')).toMatchObject({ noted: false });
-    expect(await store.writeRegister('f2', emptyEntry('new-agent'), 'owner')).toMatchObject({ noted: false });
+    expect(await store.writeRegister('f1', emptyEntry('b0'), 'owner')).toMatchObject({ hash: expect.any(String) });
+    expect(await store.writeRegister('f2', emptyEntry('new-agent'), 'owner')).toMatchObject({ hash: expect.any(String) });
   });
 
   it('refuses a row whose entry names another agent, or a hash that isn’t sha256 hex', async () => {

@@ -86,6 +86,8 @@ describe('agent_register_noted through the BFF', () => {
     expect(none.status).toBe(404);
     expect(await none.json()).toMatchObject({ reason: 'no_register' });
     expect((await call({ action: 'agent_register_noted', fleet_id: 'f1', agent_id: 'not an id!' })).status).toBe(400);
+    expect((await call({ action: 'agent_register_noted', fleet_id: 'f1', agent_id: 'café-bot' })).status).toBe(400);
+    expect((await call({ action: 'agent_register_noted', fleet_id: 'f1', agent_id: '__proto__' })).status).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

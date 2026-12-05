@@ -13,9 +13,12 @@ vi.mock('@/lib/agent-register-actions', () => ({ loadAgentRegister: vi.fn(), sav
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => '/runs', useSearchParams: () => new URLSearchParams('') }));
 vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: async () => ({}) }));
 vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
+const api = vi.hoisted(() => ({ agentFootprint: vi.fn() }));
+vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), agentFootprint: api.agentFootprint }));
 
 const { WhiteRoomApiError } = await import('@/lib/whiteroom/client');
-const { RegisterPanelView, saveRegister, noteRegister, useAgentRegister } = await import('@/components/identity/AgentRegisterPanel');
+const { AgentRegisterPanel, RegisterPanelView, saveRegister, noteRegister, useAgentRegister } = await import('@/components/identity/AgentRegisterPanel');
+const actions = await import('@/lib/agent-register-actions');
 const { FootprintSection } = await import('@/components/audit/Footprint');
 const { reviewReportHtml } = await import('@/lib/review-report');
 const { NOT_LABELED } = await import('@/lib/footprint');
@@ -108,7 +111,7 @@ describe('the register panel', () => {
 
 describe('saving the register', () => {
   const draft = emptyEntry('a1');
-  const saved = { ok: true as const, entry: draft, noted: false };
+  const saved = { ok: true as const, entry: draft };
 
   it('saves, then records it in the audit trail', async () => {
     const deps = { save: vi.fn(async () => saved), note: vi.fn(async () => {}) };
@@ -127,17 +130,20 @@ describe('saving the register', () => {
     expect(await noteRegister('f1', 'a1', { note: async () => {} })).toMatchObject({ noted: true });
   });
 
-  it('an unchanged entry already recorded isn’t sent again; a refused save shows why and records nothing', async () => {
-    const deps = { save: vi.fn(async () => ({ ...saved, noted: true })), note: vi.fn(async () => {}) };
+  it('every save is sent to the engine, even the same answers again; a refused save shows why and records nothing', async () => {
+    // The engine recorded B but marking it failed; the owner goes back to A. The note is still sent:
+    // the engine's last hash is B, so it records A, and only its reply marks A noted.
+    const deps = { save: vi.fn(async () => saved), note: vi.fn(async () => {}) };
     expect((await saveRegister('f1', 'a1', draft, deps)).noted).toBe(true);
-    expect(deps.note).not.toHaveBeenCalled();
+    expect((await saveRegister('f1', 'a1', draft, deps)).noted).toBe(true);
+    expect(deps.note).toHaveBeenCalledTimes(2);
     const refused = { save: vi.fn(async () => ({ ok: false as const, error: 'Pick a status.' })), note: vi.fn(async () => {}) };
     expect(await saveRegister('f1', 'a1', draft, refused)).toEqual({ entry: null, noted: false, note: { tone: 'bad', text: 'Pick a status.' }, retry: false });
     expect(refused.note).not.toHaveBeenCalled();
   });
 
   it('the Save button sends the form and shows the result', async () => {
-    const deps = { save: vi.fn(async (_f: string, _a: string, e: unknown) => ({ ok: true as const, entry: e as typeof draft, noted: false })), note: vi.fn(async () => {}) };
+    const deps = { save: vi.fn(async (_f: string, _a: string, e: unknown) => ({ ok: true as const, entry: e as typeof draft })), note: vi.fn(async () => {}) };
     const onSaved = vi.fn();
     await mount(h(RegisterPanelView, { view: sampleRegister('empty', 'a1')!, agentId: 'a1', fleetId: 'f1', deps, onSaved }));
     await act(async () => { [...el.querySelectorAll('button')].find((b) => b.textContent === 'Save')!.click(); });
@@ -218,5 +224,29 @@ describe('useAgentRegister', () => {
     await flush();
     expect(read).not.toHaveBeenCalled();
     expect(got!.view).toBeNull();
+  });
+});
+
+describe('the register on the agent page', () => {
+  const flush = () => act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
+
+  it('offers the owner the tools the footprint saw', async () => {
+    vi.mocked(actions.loadAgentRegister).mockResolvedValue(sampleRegister('empty')!);
+    api.agentFootprint.mockResolvedValue(SAMPLE_FOOTPRINT);
+    await mount(h(AgentRegisterPanel, { fleetId: 'f1', agentId: 'quote-assist' }));
+    await flush();
+    expect(api.agentFootprint).toHaveBeenCalledWith('f1', 'quote-assist', undefined);
+    expect([...el.querySelectorAll('[data-tool-label]')].map((x) => x.getAttribute('data-tool-label'))).toEqual(SAMPLE_FOOTPRINT.tools.map((t) => t.name).sort());
+    expect(text()).not.toContain('No tools seen yet');
+  });
+
+  it('reads no footprint for a reviewer or someone the register is hidden from', async () => {
+    for (const view of [sampleRegister('reviewer')!, { ok: false as const, kind: 'hidden' as const, error: 'x' }]) {
+      vi.mocked(actions.loadAgentRegister).mockResolvedValue(view);
+      await mount(h(AgentRegisterPanel, { fleetId: 'f1', agentId: 'quote-assist' }));
+      await flush();
+      act(() => root?.unmount());
+    }
+    expect(api.agentFootprint).not.toHaveBeenCalled();
   });
 });

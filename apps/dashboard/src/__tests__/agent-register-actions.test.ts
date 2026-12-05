@@ -29,20 +29,20 @@ vi.mock('@/lib/industry-plan', () => ({ industryPlanAllows: async () => m.plan }
 vi.mock('@/lib/agent-register-store', () => ({ readRegister: m.read, writeRegister: m.write }));
 
 import { loadAgentRegister, saveAgentRegister } from '@/lib/agent-register-actions';
-import { emptyEntry } from '@/lib/agent-register';
+import { BAD_AGENT_ID, emptyEntry } from '@/lib/agent-register';
 
 const entry = { ...emptyEntry('a1'), useCase: 'Drafts quotes.' };
 
 beforeEach(() => {
   Object.assign(m, { session: { user: { id: 'owner' } }, token: 'tok-f1', plan: true });
-  m.write.mockReset().mockResolvedValue({ hash: 'h'.repeat(64), noted: false });
+  m.write.mockReset().mockResolvedValue({ hash: 'h'.repeat(64) });
   m.read.mockReset().mockResolvedValue({ entry, hash: 'h'.repeat(64), noted: true, updatedAt: '2026-12-05T10:00:00.000Z', updatedBy: 'owner' });
   m.reviewerAccess.mockClear();
 });
 
 describe('saveAgentRegister', () => {
   it('saves for the owner, checked and normalized, as the owner', async () => {
-    expect(await saveAgentRegister('f1', 'a1', { ...entry, useCase: '  Drafts quotes.  ' })).toEqual({ ok: true, entry, noted: false });
+    expect(await saveAgentRegister('f1', 'a1', { ...entry, useCase: '  Drafts quotes.  ' })).toEqual({ ok: true, entry });
     expect(m.write).toHaveBeenCalledWith('f1', entry, 'owner');
   });
 
@@ -65,7 +65,7 @@ describe('saveAgentRegister', () => {
     m.session = null;
     expect((await saveAgentRegister('f1', 'a1', entry)).ok).toBe(false);
     m.session = { user: { id: 'owner' } };
-    expect(await saveAgentRegister('f1', 'not an id!', entry)).toEqual({ ok: false, error: 'That isn’t an agent id.' });
+    expect(await saveAgentRegister('f1', 'not an id!', entry)).toEqual({ ok: false, error: BAD_AGENT_ID });
     expect(await saveAgentRegister('f1', 'a2', entry)).toEqual({ ok: false, error: 'That register entry is for another agent.' });
     expect(await saveAgentRegister('f1', 'a1', { ...entry, riskRating: 'extreme' })).toEqual({ ok: false, error: 'Pick Low, Medium or High.' });
     expect(m.write).not.toHaveBeenCalled();
@@ -84,6 +84,20 @@ describe('saveAgentRegister', () => {
     expect(await saveAgentRegister('f1', 'a1', entry)).toEqual({ ok: false, error: 'This fleet’s register is full.' });
     m.write.mockRejectedValueOnce(new Error('db down'));
     expect(await saveAgentRegister('f1', 'a1', entry)).toEqual({ ok: false, error: 'Couldn’t save. Try again.' });
+  });
+});
+
+describe('the engine’s agent id rule', () => {
+  it('saves and reads only ids the engine takes: its characters, 128 at most, no reserved key', async () => {
+    for (const id of ['café-bot', 'a b', 'a/b', 'x'.repeat(129), '__proto__', 'constructor', 'prototype', '']) {
+      expect(await saveAgentRegister('f1', id, { ...entry, agentId: id })).toEqual({ ok: false, error: BAD_AGENT_ID });
+      expect(await loadAgentRegister('f1', id)).toMatchObject({ ok: false, kind: 'hidden', error: BAD_AGENT_ID });
+    }
+    expect(m.write).not.toHaveBeenCalled();
+    expect(m.read).not.toHaveBeenCalled();
+    const ok = 'Agent_1-v2.0:prod@eu';
+    expect(await saveAgentRegister('f1', ok, { ...entry, agentId: ok })).toMatchObject({ ok: true });
+    expect(await saveAgentRegister('f1', 'x'.repeat(128), { ...entry, agentId: 'x'.repeat(128) })).toMatchObject({ ok: true });
   });
 });
 

@@ -6,7 +6,7 @@ import 'server-only';
 // accepts, the row is marked noted, so the panel can say when a save isn't in
 // the audit trail yet.
 
-import { AGENT_ID } from '@/lib/agent-contacts';
+import { isRegisterAgentId } from '@/lib/agent-register';
 import { markRegisterNoted, registerHashOf } from '@/lib/agent-register-store';
 
 export const REGISTER_NOTED = 'agent_register_noted';
@@ -23,7 +23,7 @@ export async function registerNotedBody(body: string, fleetId: string, read: typ
     return { status: 400, error: 'That request isn’t readable.' };
   }
   const agentId = sent && typeof sent === 'object' ? (sent as { agent_id?: unknown }).agent_id : undefined;
-  if (typeof agentId !== 'string' || !AGENT_ID.test(agentId)) return { status: 400, error: 'That isn’t an agent id.' };
+  if (!isRegisterAgentId(agentId)) return { status: 400, error: 'That isn’t an agent id.' };
   let hash: string | null;
   try {
     hash = await read(fleetId, agentId);

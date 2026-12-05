@@ -40,10 +40,22 @@ export const DATA_TYPE_LABELS = [
   'Online social media', 'Personal financial information', 'Reasonable accommodations or policy changes',
   'Telematics or usage-based insurance', 'Vehicle data, including VIN', 'Voice analysis', 'Weather', 'Other',
 ] as const;
-export const DATA_TYPES = DATA_TYPE_LABELS.map((_, i) => `d${String(i + 1).padStart(2, '0')}`) as readonly DataType[];
-export type DataType = `d${'0' | '1' | '2'}${number}`;
+/** Exhibit D's refs 1–25 as the contract names them. */
+export const DATA_TYPES = ['d01', 'd02', 'd03', 'd04', 'd05', 'd06', 'd07', 'd08', 'd09', 'd10', 'd11', 'd12', 'd13', 'd14', 'd15', 'd16', 'd17', 'd18', 'd19', 'd20', 'd21', 'd22', 'd23', 'd24', 'd25'] as const;
+export type DataType = (typeof DATA_TYPES)[number];
 const DATA_TYPE_SET: ReadonlySet<string> = new Set(DATA_TYPES);
 export const dataTypeLabel = (d: DataType): string => DATA_TYPE_LABELS[DATA_TYPES.indexOf(d)] ?? d;
+
+/**
+ * An agent id the engine takes: its ID_PATTERN (performance/run-id.ts) and
+ * not one of its reserved keys (concepts/safe-key.ts). An entry for any other
+ * id could never be recorded in the audit trail, and would stop the fleet's
+ * export, so it isn't saved.
+ */
+const ENGINE_AGENT_ID = /^[a-zA-Z0-9_\-.:@]{1,128}$/;
+const RESERVED_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+export const isRegisterAgentId = (id: unknown): id is string => typeof id === 'string' && ENGINE_AGENT_ID.test(id) && !RESERVED_KEYS.has(id);
+export const BAD_AGENT_ID = 'The register needs an agent id of letters, numbers and _ - . : @ only.';
 
 export const STATUSES = ['in_use', 'in_development', 'retired'] as const;
 export type RegisterStatus = (typeof STATUSES)[number];

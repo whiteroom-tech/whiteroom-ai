@@ -159,6 +159,11 @@ describe('registerHash', () => {
     expect(canonical(VECTOR_A)).toBe('{"agentId":"claims-intake","area":null,"consumerImpact":null,"decisionRole":null,"evidence":[],"financialImpact":null,"lastTested":null,"riskRating":null,"status":"in_use","tools":[],"useCase":"","v":1}');
     expect(registerHash(VECTOR_A)).toBe(createHash('sha256').update(canonical(VECTOR_A), 'utf8').digest('hex'));
     expect(registerHash(VECTOR_A)).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('matches the engine on both shared vectors (computed with its stableStringify)', () => {
+    expect(registerHash(VECTOR_A)).toBe('0449ec562ff6e9bd53aae1197202aec34a4238bbe1fd4192a97ea917c326dbb5');
+    expect(registerHash(VECTOR_B)).toBe('8684ef323e885ee78865ec3bd54bc9754cd2dccdd65a212f1219a6984126225c');
     expect(canonical({ b: [{ z: 1, a: 2 }], a: undefined, c: 'é' })).toBe('{"b":[{"a":2,"z":1}],"c":"é"}');
   });
 
