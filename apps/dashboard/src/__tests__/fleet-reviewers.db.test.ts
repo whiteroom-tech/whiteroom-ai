@@ -82,21 +82,21 @@ suite('fleet reviewers against Postgres', () => {
     await rv.grantReviewer('f1', 'mate', 'owner');
     expect(await rv.reviewerAccess('f1', 'mate')).toEqual({ ownerId: 'owner', token: OWNER_TOKEN });
     expect(await rv.reviewerAccess('f2', 'mate')).toMatchObject({ status: 403 });
-    expect(await rv.reviewedFleets('mate')).toEqual([{ fleetId: 'f1', owner: 'Owner', ownerMustReopen: false }]);
+    expect(await rv.reviewedFleets('mate')).toEqual({ fleets: [{ fleetId: 'f1', owner: 'Owner', ownerMustReopen: false }], listed: 1, total: 1 });
   });
 
   it('refuses a member who wasn’t granted, and someone outside the organization even with a row', async () => {
     expect(await rv.reviewerAccess('f1', 'mate')).toMatchObject({ status: 403 });
     await q(`INSERT INTO fleet_reviewers (fleet_id, reviewer_user_id, granted_by) VALUES ('f1', 'stranger', 'owner')`);
     expect(await rv.reviewerAccess('f1', 'stranger')).toMatchObject({ status: 403 });
-    expect(await rv.reviewedFleets('stranger')).toEqual([]);
+    expect((await rv.reviewedFleets('stranger')).fleets).toEqual([]);
   });
 
   it('refuses a member who left the organization at once, and lists them as not counting', async () => {
     await rv.grantReviewer('f1', 'mate', 'owner');
     await q(`UPDATE organization_members SET status = 'removed' WHERE user_id = 'mate'`);
     expect(await rv.reviewerAccess('f1', 'mate')).toMatchObject({ status: 403 });
-    expect(await rv.reviewedFleets('mate')).toEqual([]);
+    expect((await rv.reviewedFleets('mate')).fleets).toEqual([]);
     expect(await rv.listReviewers('f1', 'owner')).toMatchObject([{ userId: 'mate', eligible: false }]);
   });
 
@@ -117,7 +117,7 @@ suite('fleet reviewers against Postgres', () => {
     expect(await rv.removeReviewer('f1', 'mate', 'owner')).toBe(false);
     expect(await rv.reviewerAccess('f1', 'mate')).toMatchObject({ status: 403 });
     expect(await rv.listReviewers('f1', 'owner')).toEqual([]);
-    expect(await rv.reviewedFleets('mate')).toEqual([]);
+    expect((await rv.reviewedFleets('mate')).fleets).toEqual([]);
     const [row] = await q(`SELECT revoked_by, revoked_at IS NOT NULL AS revoked FROM fleet_reviewers WHERE reviewer_user_id = 'mate'`);
     expect(row).toEqual({ revoked_by: 'owner', revoked: true });
     expect(await rv.grantReviewer('f1', 'mate', 'owner')).toBe(true);
@@ -129,7 +129,7 @@ suite('fleet reviewers against Postgres', () => {
     await rv.grantReviewer('f1', 'mate', 'owner');
     await q(`UPDATE users SET fleet_token = NULL WHERE id = 'owner'`);
     expect(await rv.reviewerAccess('f1', 'mate')).toEqual({ status: 503, error: rv.OWNER_MUST_REOPEN, ownerMustReopen: true });
-    expect(await rv.reviewedFleets('mate')).toEqual([{ fleetId: 'f1', owner: 'Owner', ownerMustReopen: true }]);
+    expect(await rv.reviewedFleets('mate')).toEqual({ fleets: [{ fleetId: 'f1', owner: 'Owner', ownerMustReopen: true }], listed: 1, total: 1 });
   });
 
   it('judges the owner as controlAccessError does: a first holder on an old row without a fleet id counts', async () => {
@@ -139,6 +139,25 @@ suite('fleet reviewers against Postgres', () => {
     await rv.grantReviewer('f3', 'mate', 'owner');
     // fleetHolders counts the old row by its token, so 'owner' doesn't own f3 and the grant doesn't count.
     expect(await rv.reviewerAccess('f3', 'mate')).toMatchObject({ status: 403 });
+    // The batched owner check behind the list applies the same rule.
+    expect((await rv.reviewedFleets('mate')).fleets).toEqual([]);
+    // And still finds the owner it should: the owner's own grant on f1 lists.
+    await rv.grantReviewer('f1', 'mate', 'owner');
+    expect((await rv.reviewedFleets('mate')).fleets.map((f) => f.fleetId)).toEqual(['f1']);
+  });
+
+  it('cuts the list at its limit and says how many there are, filtering revoked grants first; one holders read for all', async () => {
+    // owner holds f4..f6 by link too; mate reviews f1, f4, f5, f6, and a revoked grant on f2's owner's fleet doesn't count.
+    await q(`INSERT INTO user_fleets (id, user_id, fleet_id, fleet_token) VALUES ('u4', 'owner', 'f4', 'test-f4-token'), ('u5', 'owner', 'f5', 'test-f5-token'), ('u6', 'owner', 'f6', 'test-f6-token')`);
+    for (const f of ['f1', 'f4', 'f5', 'f6']) await rv.grantReviewer(f, 'mate', 'owner');
+    await q(`INSERT INTO fleet_reviewers (fleet_id, reviewer_user_id, granted_by, revoked_at, revoked_by) VALUES ('f0', 'mate', 'owner', now(), 'owner')`);
+    const spy = vi.spyOn(db(), 'query');
+    const got = await rv.reviewedFleets('mate', db(), 2);
+    expect(got).toEqual({ fleets: [{ fleetId: 'f1', owner: 'Owner', ownerMustReopen: false }, { fleetId: 'f4', owner: 'Owner', ownerMustReopen: false }], listed: 2, total: 4 });
+    // The grants, then one holders read for every listed fleet.
+    expect(spy).toHaveBeenCalledTimes(2);
+    spy.mockRestore();
+    expect((await rv.reviewedFleets('mate')).fleets.map((f) => f.fleetId)).toEqual(['f1', 'f4', 'f5', 'f6']);
   });
 
   it('records a reviewer change’s subject in control_actions', async () => {

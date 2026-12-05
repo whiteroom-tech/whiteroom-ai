@@ -67,6 +67,7 @@ export function ReviewersSection() {
   const owner = view?.ok ? view : null;
   const ownerFailed = view && !view.ok && view.kind === 'failed' ? view.error : null;
   const fleets = reviewing?.ok ? reviewing.fleets : [];
+  const cut = reviewing?.ok && reviewing.total > reviewing.listed ? reviewing : null;
   const fleetsFailed = reviewing && !reviewing.ok ? reviewing.error : null;
   if (!owner && !ownerFailed && fleets.length === 0 && !fleetsFailed) return null;
 
@@ -112,6 +113,7 @@ export function ReviewersSection() {
           <div style={{ display: 'grid', gap: 6 }}>
             <p style={{ margin: 0, fontSize: 'var(--fs-sm)', fontWeight: 600 }}>Fleets you review</p>
             {fleetsFailed && errorLine(fleetsFailed)}
+            {cut && <p className="wr-agent-cap" style={{ margin: 0 }}>Showing {cut.listed} of {cut.total}.</p>}
             {fleets.map((f) => (
               <div key={f.fleetId} style={{ fontSize: 'var(--fs-md)' }}>
                 <Link href={reviewerIndustryHref(f.fleetId)} className="wr-link">{f.fleetId}</Link>

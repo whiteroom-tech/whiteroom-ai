@@ -19,7 +19,8 @@ export type ReviewersView =
   | { ok: false; kind: 'denied' | 'failed'; error: string };
 
 export type ReviewedFleets =
-  | { ok: true; fleets: Array<{ fleetId: string; owner: string; ownerMustReopen: boolean }> }
+  /** `listed` of `total` grants were read: fewer when the list was cut at its limit. */
+  | { ok: true; fleets: Array<{ fleetId: string; owner: string; ownerMustReopen: boolean }>; listed: number; total: number }
   | { ok: false; error: string };
 
 export type ReviewerChange = { ok: true } | { ok: false; error: string };
@@ -82,9 +83,9 @@ export async function dropReviewer(fleetId: string, reviewerId: string): Promise
 export async function fleetsIReview(): Promise<ReviewedFleets> {
   const session = await auth().catch(() => null);
   const userId = session?.user?.id;
-  if (!userId) return { ok: true, fleets: [] };
+  if (!userId) return { ok: true, fleets: [], listed: 0, total: 0 };
   try {
-    return { ok: true, fleets: await reviewedFleets(userId) };
+    return { ok: true, ...(await reviewedFleets(userId)) };
   } catch {
     return { ok: false, error: 'Couldn’t load the fleets you review.' };
   }

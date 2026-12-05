@@ -36,7 +36,7 @@ beforeEach(() => {
   m.grant.mockReset().mockResolvedValue(true);
   m.remove.mockReset().mockResolvedValue(true);
   m.record.mockReset();
-  m.reviewed.mockReset().mockResolvedValue([{ fleetId: 'f1', owner: 'Owner', ownerMustReopen: false }]);
+  m.reviewed.mockReset().mockResolvedValue({ fleets: [{ fleetId: 'f1', owner: 'Owner', ownerMustReopen: false }], listed: 1, total: 1 });
 });
 
 describe('reviewer actions', () => {
@@ -93,11 +93,11 @@ describe('reviewer actions', () => {
 
   it('list the fleets the signed-in account reviews, and none when signed out', async () => {
     m.session = { user: { id: 'mate' } };
-    expect(await fleetsIReview()).toEqual({ ok: true, fleets: [{ fleetId: 'f1', owner: 'Owner', ownerMustReopen: false }] });
+    expect(await fleetsIReview()).toEqual({ ok: true, fleets: [{ fleetId: 'f1', owner: 'Owner', ownerMustReopen: false }], listed: 1, total: 1 });
     expect(m.reviewed).toHaveBeenCalledWith('mate');
     m.reviewed.mockRejectedValueOnce(new Error('down'));
     expect(await fleetsIReview()).toEqual({ ok: false, error: 'Couldn’t load the fleets you review.' });
     m.session = null;
-    expect(await fleetsIReview()).toEqual({ ok: true, fleets: [] });
+    expect(await fleetsIReview()).toEqual({ ok: true, fleets: [], listed: 0, total: 0 });
   });
 });

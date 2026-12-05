@@ -109,38 +109,60 @@ export function IndustryChecksView() {
  */
 export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: { fleetId: string; asked: string | null; read?: typeof loadPackStatus }) {
   const router = useRouter();
-  const [probe, setProbe] = useState<{ fleetId: string; views: Array<{ id: string; name: string; view: PackStatusView }> } | null>(null);
+  type Probe = { id: string; name: string; view: PackStatusView | null };
+  const [probe, setProbe] = useState<{ fleetId: string; views: Probe[] } | null>(null);
   const current = useRef(fleetId);
   current.current = fleetId;
+  const readOne = useCallback((asking: string, id: string) =>
+    read(asking, id).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the industry checks. Try again.' })), [read]);
   const load = useCallback(async () => {
     const asking = fleetId;
     setProbe(null);
-    const views = await Promise.all(INDUSTRY_CATALOG.packs.map(async (p) => ({
-      id: p.id, name: p.name,
-      view: await read(asking, p.id).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the industry checks. Try again.' })),
-    })));
+    const views = await Promise.all(INDUSTRY_CATALOG.packs.map(async (p) => ({ id: p.id, name: p.name, view: await readOne(asking, p.id) })));
     if (current.current === asking) setProbe({ fleetId: asking, views });
-  }, [fleetId, read]);
+  }, [fleetId, readOne]);
   useEffect(() => { void load(); }, [load]);
+  // Try again for one pack: only that pack is read again.
+  const retryOne = useCallback(async (id: string) => {
+    const asking = fleetId;
+    const set = (view: PackStatusView | null) => setProbe((p) => (p && p.fleetId === asking ? { ...p, views: p.views.map((v) => (v.id === id ? { ...v, view } : v)) } : p));
+    set(null);
+    const view = await readOne(asking, id);
+    if (current.current === asking) set(view);
+  }, [fleetId, readOne]);
 
   const views = probe?.fleetId === fleetId ? probe.views : null;
-  const on = views?.filter((v) => v.view.ok) ?? [];
-  const shown = on.find((v) => v.id === asked) ?? on[0];
-  // Nothing on: a failed read wins (it can be retried), else the server's own words (not a reviewer, not on, the owner must reopen).
-  const failed = views?.find((v) => !v.view.ok && v.view.kind === 'error');
-  const refusal = views?.map((v) => v.view).find((v) => !v.ok && v.kind !== 'error');
-  const chooser = on.length > 1 && shown && (
-    <SegmentedControl<string> label="Industry" value={shown.id} size={26} onChange={(id) => router.replace(reviewerIndustryHref(fleetId, id))}
+  const on = views?.filter((v) => v.view?.ok) ?? [];
+  const failed = views?.filter((v) => v.view && !v.view.ok && v.view.kind === 'error') ?? [];
+  const pending = views?.filter((v) => v.view === null) ?? [];
+  // The address's pack is shown only if it's on; the first one on otherwise, only when the address names none.
+  const askedProbe = asked ? views?.find((v) => v.id === asked) : undefined;
+  const shown = asked ? on.find((v) => v.id === asked) : on[0];
+  // Nothing on and nothing failed: the server's own words (not a reviewer, the owner must reopen, none on).
+  const refusal = views?.map((v) => v.view).find((v): v is Extract<PackStatusView, { ok: false }> => !!v && !v.ok && v.kind !== 'error');
+  const chooser = on.length > (shown ? 1 : 0) && (
+    <SegmentedControl<string> label="Industry" value={shown?.id ?? ''} size={26} onChange={(id) => router.replace(reviewerIndustryHref(fleetId, id))}
       options={on.map((p) => ({ value: p.id, label: p.name }))} />
   );
+  const askedLine = asked && !shown && on.length > 0 && !(askedProbe && (askedProbe.view === null || (askedProbe.view && !askedProbe.view.ok && askedProbe.view.kind === 'error')))
+    ? `${askedProbe?.name ?? asked} isn’t turned on for this fleet.` : null;
   return (
     <div className="wr-runs-page">
       <PageHeader title="Audit" fleetId={fleetId} badge={<span className="wr-agent-cap">Reviewer</span>} />
       <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
-        {!views ? <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>
-          : shown && shown.view.ok ? <IndustryStatus view={shown.view} chooser={chooser || null} reviewFleet={fleetId} />
-          : failed ? <Banner variant="error" actions={<Button size={28} onClick={() => void load()}>Try again</Button>}>Couldn’t load the industry checks.</Banner>
-          : <Panel title="Industry checks"><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{refusal && !refusal.ok ? refusal.error : 'Industry checks aren’t available for this fleet.'}</p></Panel>}
+        {!views ? <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p> : (
+          <>
+            {failed.map((f) => (
+              <Banner key={f.id} variant="error" actions={<Button size={28} onClick={() => void retryOne(f.id)}>Try again</Button>}>Couldn’t load the {f.name} checks.</Banner>
+            ))}
+            {pending.length > 0 && <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>}
+            {shown?.view?.ok ? <IndustryStatus view={shown.view} chooser={chooser || null} reviewFleet={fleetId} />
+              : askedLine ? <Panel title="Industry checks" actions={chooser || undefined}><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{askedLine}</p></Panel>
+              : on.length === 0 && failed.length === 0 && pending.length === 0
+                ? <Panel title="Industry checks"><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{refusal?.error ?? 'Industry checks aren’t available for this fleet.'}</p></Panel>
+                : null}
+          </>
+        )}
       </div>
     </div>
   );

@@ -61,7 +61,7 @@ beforeEach(() => {
   });
   m.addReviewer.mockReset().mockResolvedValue({ ok: true });
   m.dropReviewer.mockReset().mockResolvedValue({ ok: true });
-  m.fleetsIReview.mockReset().mockResolvedValue({ ok: true, fleets: [] });
+  m.fleetsIReview.mockReset().mockResolvedValue({ ok: true, fleets: [], listed: 0, total: 0 });
 });
 afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); });
 
@@ -72,13 +72,49 @@ const onlyInsurance = (fleetId: string, packId: string): Promise<View> => Promis
 describe('a reviewer’s Industry checks', () => {
   it('asks pack_status for each pack and offers only the ones the fleet has on', async () => {
     const read = vi.fn(onlyInsurance);
-    await mount(h(ReviewerIndustryView, { fleetId: 'f9', asked: 'ria', read }));
+    await mount(h(ReviewerIndustryView, { fleetId: 'f9', asked: null, read }));
     await flush();
     expect(read.mock.calls.map((c) => c[1]).sort()).toEqual(['insurance', 'ria']);
-    // 'ria' is off: the view shows the one that's on, and no chooser of one.
-    expect(text()).toContain('Insurance');
     expect(text()).toContain('evaluated');
     expect([...el.querySelectorAll('button, [role="radio"]')].some((b) => b.textContent === 'RIA')).toBe(false);
+  });
+
+  it('says the address’s pack isn’t turned on, instead of showing another', async () => {
+    await mount(h(ReviewerIndustryView, { fleetId: 'f9', asked: 'ria', read: vi.fn(onlyInsurance) }));
+    await flush();
+    expect(text()).toContain('RIA isn’t turned on for this fleet.');
+    expect(text()).not.toContain('evaluated');
+    // The pack that is on is offered to pick.
+    const ins = [...el.querySelectorAll('button, [role="radio"]')].find((b) => b.textContent === 'Insurance') as HTMLElement;
+    await click(ins);
+    expect(m.replace).toHaveBeenCalledWith('/runs?view=industry&fleet=f9&pack=insurance');
+  });
+
+  it('says one pack couldn’t load, with Try again for it, beside the view of the other', async () => {
+    const read = vi.fn(async (fleetId: string, packId: string): Promise<View> => (packId === 'insurance'
+      ? { ...sampleView({ fleetId }), reviewer: true }
+      : { ok: false, kind: 'error', error: 'Couldn’t load the industry checks. Try again.' }));
+    await mount(h(ReviewerIndustryView, { fleetId: 'f9', asked: null, read }));
+    await flush();
+    expect(text()).toContain('Couldn’t load the RIA checks.');
+    expect(text()).toContain('evaluated');
+    read.mockImplementation(async (fleetId: string) => ({ ...sampleView({ fleetId }), reviewer: true }) as View);
+    await click(button('Try again'));
+    await flush();
+    // Only the failed pack is read again.
+    expect(read.mock.calls.slice(2).map((c) => c[1])).toEqual(['ria']);
+    expect(text()).not.toContain('Couldn’t load the RIA checks.');
+  });
+
+  it('says the address’s pack couldn’t load rather than showing another one', async () => {
+    const read = vi.fn(async (fleetId: string, packId: string): Promise<View> => (packId === 'insurance'
+      ? { ...sampleView({ fleetId }), reviewer: true }
+      : { ok: false, kind: 'error', error: 'Couldn’t load the industry checks. Try again.' }));
+    await mount(h(ReviewerIndustryView, { fleetId: 'f9', asked: 'ria', read }));
+    await flush();
+    expect(text()).toContain('Couldn’t load the RIA checks.');
+    expect(text()).not.toContain('isn’t turned on');
+    expect(text()).not.toContain('evaluated');
   });
 
   it('follows the address’s pack, and the chooser changes the address', async () => {
@@ -147,11 +183,20 @@ describe('Settings › Reviewers', () => {
     expect(text()).toBe('');
     act(() => root!.unmount());
     m.fleet = null;
-    m.fleetsIReview.mockResolvedValue({ ok: true, fleets: [{ fleetId: 'f9', owner: 'Owner', ownerMustReopen: true }] });
+    m.fleetsIReview.mockResolvedValue({ ok: true, fleets: [{ fleetId: 'f9', owner: 'Owner', ownerMustReopen: true }], listed: 1, total: 1 });
     await mount(h(ReviewersSection));
     await flush();
     expect(el.querySelector('a')?.getAttribute('href')).toBe('/runs?view=industry&fleet=f9');
     expect(text()).toContain('The owner needs to open this fleet again');
+    expect(text()).not.toContain('Showing');
+  });
+
+  it('says when the list of fleets you review was cut', async () => {
+    m.fleet = null;
+    m.fleetsIReview.mockResolvedValue({ ok: true, fleets: [{ fleetId: 'f9', owner: 'Owner', ownerMustReopen: false }], listed: 50, total: 73 });
+    await mount(h(ReviewersSection));
+    await flush();
+    expect(text()).toContain('Showing 50 of 73.');
   });
 
   it('says when the fleets you review can’t load', async () => {

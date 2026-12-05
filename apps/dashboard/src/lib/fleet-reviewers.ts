@@ -18,7 +18,7 @@ import 'server-only';
 
 import { readCred, type CredColumn } from '@/lib/cred-seal';
 import { db } from '@/lib/db';
-import { fleetHolders, fleetOwner, type ControlDenial } from '@/lib/control-auth';
+import { fleetHolders, fleetHoldersMany, fleetOwner, type ControlDenial } from '@/lib/control-auth';
 
 type Queryable = Pick<ReturnType<typeof db>, 'query'>;
 
@@ -41,7 +41,16 @@ export const REVIEWER_FIELDS: Readonly<Record<string, readonly string[]>> = {
   pack_status: ['fleet_id', 'pack_id', 'agent_id'],
 };
 
-/** A reviewer's request body rebuilt from its action's fields only; null for any other action or a body that isn't an object. */
+/** The type each forwarded field must have; a reviewer's body with any other is refused whole. */
+const FIELD_TYPE: Readonly<Record<string, 'string' | 'array'>> = {
+  fleet_id: 'string', review_id: 'string', outcome: 'string', exceptions: 'array', pack_id: 'string', agent_id: 'string',
+};
+
+/**
+ * A reviewer's request body rebuilt from its action's fields only; null for
+ * any other action, a body that isn't a JSON object, or a field of the wrong
+ * type. What each field may hold beyond its type is the engine's to check.
+ */
 export function reviewerBody(body: string): string | null {
   let parsed: unknown;
   try {
@@ -54,7 +63,12 @@ export function reviewerBody(body: string): string | null {
   const fields = typeof sent.action === 'string' && Object.hasOwn(REVIEWER_FIELDS, sent.action) ? REVIEWER_FIELDS[sent.action] : null;
   if (!fields) return null;
   const out: Record<string, unknown> = { action: sent.action };
-  for (const f of fields) if (Object.hasOwn(sent, f) && sent[f] !== undefined) out[f] = sent[f];
+  for (const f of fields) {
+    if (!Object.hasOwn(sent, f) || sent[f] === undefined) continue;
+    const v = sent[f];
+    if (FIELD_TYPE[f] === 'array' ? !Array.isArray(v) : typeof v !== 'string') return null;
+    out[f] = v;
+  }
   return JSON.stringify(out);
 }
 
@@ -121,12 +135,12 @@ export async function removeReviewer(fleetId: string, reviewerId: string, by: st
  * holding a row for the fleet; each with that row's token, null when it can't
  * be read (their provisioned fleet first, then their link to it). All of it
  * before the limit. Whether the granter still owns the fleet is
- * checked after, with that token (grantOwner).
+ * checked after, with that token.
  */
 async function liveGrants(where: string, params: unknown[], q: Queryable, limit = 1) {
   const { rows } = await q.query(
     `SELECT r.fleet_id AS "fleetId", r.granted_by AS "grantedBy", COALESCE(NULLIF(u.name, ''), u.email, 'the owner') AS "ownerLabel",
-            t."table", t.plain, t.sealed
+            t."table", t.plain, t.sealed, count(*) OVER ()::int AS total
        FROM fleet_reviewers r
        JOIN users u ON u.id = r.granted_by
        LEFT JOIN LATERAL (
@@ -142,10 +156,12 @@ async function liveGrants(where: string, params: unknown[], q: Queryable, limit 
       ORDER BY r.fleet_id LIMIT ${limit}`,
     params,
   );
-  return rows.map((r) => ({
+  const grants = rows.map((r) => ({
     fleetId: r.fleetId as string, grantedBy: r.grantedBy as string, ownerLabel: r.ownerLabel as string,
     token: readCred(`${r.table}.fleet_token` as CredColumn, r.grantedBy, r.plain, r.sealed),
   }));
+  /** `total`: how many live grants there are before the limit. */
+  return { grants, total: Number(rows[0]?.total ?? 0) };
 }
 
 /** Whether the granter still owns the fleet, by controlAccessError's rule. */
@@ -153,15 +169,28 @@ async function stillOwner(fleetId: string, grantedBy: string, token: string, q: 
   return fleetOwner(await fleetHolders(fleetId, token, q)) === grantedBy;
 }
 
-/** The fleets `userId` reviews now (reviewerAccess's checks), with the owner's display name. */
-export async function reviewedFleets(userId: string, q: Queryable = db()): Promise<Array<{ fleetId: string; owner: string; ownerMustReopen: boolean }>> {
-  const grants = await liveGrants('r.reviewer_user_id = $1', [userId], q, 50);
-  const checked = await Promise.all(grants.map(async (g) => {
+/** Most fleets Settings lists for one reviewer; past it the list says how many there are. */
+export const REVIEWED_FLEETS_SHOWN = 50;
+
+export interface ReviewedFleet { fleetId: string; owner: string; ownerMustReopen: boolean }
+
+/**
+ * The fleets `userId` reviews now (reviewerAccess's checks), with the owner's
+ * display name: at most `limit` grants are read (`listed`) of `total` live
+ * ones; some read may then turn out to be from a previous owner and drop. The owner
+ * check reads every listed fleet's holders in one query.
+ */
+export async function reviewedFleets(userId: string, q: Queryable = db(), limit = REVIEWED_FLEETS_SHOWN): Promise<{ fleets: ReviewedFleet[]; listed: number; total: number }> {
+  const { grants, total } = await liveGrants('r.reviewer_user_id = $1', [userId], q, limit);
+  const withToken = grants.filter((g): g is typeof g & { token: string } => !!g.token);
+  const holders = await fleetHoldersMany(withToken.map((g) => ({ fleetId: g.fleetId, token: g.token })), q);
+  const fleets = grants.flatMap((g): ReviewedFleet[] => {
     // A row but no readable token: the owner can't be confirmed, but the link says why (the owner must open the fleet again).
-    if (!g.token) return { fleetId: g.fleetId, owner: g.ownerLabel, ownerMustReopen: true };
-    return (await stillOwner(g.fleetId, g.grantedBy, g.token, q)) ? { fleetId: g.fleetId, owner: g.ownerLabel, ownerMustReopen: false } : null;
-  }));
-  return checked.filter((c) => c !== null);
+    if (!g.token) return [{ fleetId: g.fleetId, owner: g.ownerLabel, ownerMustReopen: true }];
+    return fleetOwner(holders.get(g.fleetId) ?? []) === g.grantedBy ? [{ fleetId: g.fleetId, owner: g.ownerLabel, ownerMustReopen: false }] : [];
+  });
+  // `listed` of `total` live grants were read; past the limit the rest aren't.
+  return { fleets, listed: grants.length, total };
 }
 
 export const NOT_REVIEWER: ControlDenial = { status: 403, error: 'You aren’t a reviewer of this fleet.' };
@@ -183,7 +212,7 @@ export const OWNER_TOKEN_REJECTED: ReviewerDenial = OWNER_TOKEN_GONE;
 export async function reviewerAccess(fleetId: string | null, userId: string | null | undefined, q: Queryable = db()): Promise<{ ownerId: string; token: string } | ReviewerDenial> {
   if (!userId || !fleetId) return NOT_REVIEWER;
   try {
-    const [grant] = await liveGrants('r.fleet_id = $1 AND r.reviewer_user_id = $2', [fleetId, userId], q);
+    const { grants: [grant] } = await liveGrants('r.fleet_id = $1 AND r.reviewer_user_id = $2', [fleetId, userId], q);
     // No live grant, or the granter no longer holds the fleet at all: not a reviewer.
     if (!grant) return NOT_REVIEWER;
     // The granter's row is there but its token isn't readable: only the owner can fix it.
