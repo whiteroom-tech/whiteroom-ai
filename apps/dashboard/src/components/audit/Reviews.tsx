@@ -31,7 +31,7 @@ import { saveBlob } from '@/lib/download';
 import { reviewReportFileName, reviewReportHtml } from '@/lib/review-report';
 import { formatInZone } from '@/lib/zone-time';
 import { FootprintSection, useFootprint } from '@/components/audit/Footprint';
-import { FOOTPRINT_QUESTION, type FootprintLoad } from '@/lib/footprint';
+import { FOOTPRINT_QUESTION, reportFootprint, type FootprintLoad } from '@/lib/footprint';
 
 const day = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric' });
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
@@ -238,8 +238,7 @@ export function ReviewView({ fleetId, reviewId, reviewer = false }: { fleetId: s
 /** Saves the review's report, as the practice test's is saved, with the footprint when it has loaded. */
 function downloadReview(detail: ReviewDetail, names: Record<string, string>, footprint?: FootprintLoad) {
   const now = new Date();
-  const f = footprint?.kind === 'ok' ? footprint.footprint : footprint?.kind === 'loading' || footprint?.kind === 'error' ? 'unavailable' as const : null;
-  saveBlob(new Blob([reviewReportHtml(detail, names, now, f)], { type: 'text/html' }), reviewReportFileName(detail.review.id, now));
+  saveBlob(new Blob([reviewReportHtml(detail, names, now, reportFootprint(footprint))], { type: 'text/html' }), reviewReportFileName(detail.review.id, now));
 }
 
 /** A row of the review: status, label, why, what to do, what it doesn't show, and where its answer comes from. */

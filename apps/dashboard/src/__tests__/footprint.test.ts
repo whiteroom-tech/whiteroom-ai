@@ -22,7 +22,7 @@ const { WhiteRoomApiError, readFootprint } = real;
 const { FootprintSection } = await import('@/components/audit/Footprint');
 const { ReviewBodyView, ReviewView } = await import('@/components/audit/Reviews');
 const { reviewReportHtml } = await import('@/lib/review-report');
-const { footprintLoadOf, guardText, incompleteText, modelText, NOT_LABELED, SAW } = await import('@/lib/footprint');
+const { footprintLoadOf, reportFootprint, guardText, incompleteText, modelText, NOT_LABELED, SAW } = await import('@/lib/footprint');
 const { REVIEW_STATES, SAMPLE_FOOTPRINT, sampleFootprint } = await import('@/app/dev/industry/review-samples');
 const { INDUSTRY_PLAN_LINE, PLAN_REQUIRED } = await import('@/lib/industry-plan-words');
 type Footprint = import('@/lib/whiteroom/types').AgentFootprint;
@@ -173,6 +173,14 @@ describe('the report', () => {
     expect(section).toContain('Not labeled yet');
     expect(section).not.toMatch(/passed|failed|certified|compliant/i);
     expect(reviewReportHtml(REVIEW_STATES.linked, {}, new Date())).not.toContain('<h3>Footprint');
+  });
+
+  it('carries the footprint once loaded, says so while it is loading or failed, and nothing when hidden', () => {
+    expect(reportFootprint(ok())).toEqual(SAMPLE_FOOTPRINT);
+    expect(reportFootprint({ kind: 'loading' })).toBe('unavailable');
+    expect(reportFootprint({ kind: 'error' })).toBe('unavailable');
+    expect(reportFootprint({ kind: 'hidden' })).toBeNull();
+    expect(reportFootprint(undefined)).toBeNull();
   });
 
   it('says so when the footprint was expected but hadn’t loaded', () => {

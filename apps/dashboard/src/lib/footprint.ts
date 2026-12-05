@@ -78,3 +78,13 @@ export function footprintLoadOf(e: unknown): FootprintLoad {
   // Anything else, a sign-in failure included, says it couldn't load: never a silent gap.
   return { kind: 'error' };
 }
+
+/**
+ * What the downloaded report carries: the footprint once loaded; 'unavailable'
+ * while it is still loading or its read failed (the report says so); null when
+ * there is none to show (no linked agent, or an engine, plan or role without it).
+ */
+export function reportFootprint(load: FootprintLoad | undefined): AgentFootprint | 'unavailable' | null {
+  if (load?.kind === 'ok') return load.footprint;
+  return load?.kind === 'loading' || load?.kind === 'error' ? 'unavailable' : null;
+}
