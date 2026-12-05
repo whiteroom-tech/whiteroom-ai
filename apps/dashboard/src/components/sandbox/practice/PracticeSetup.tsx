@@ -294,6 +294,11 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
 
       </div>
 
+      {/* Optional. The recommendation is information only; a deep test of the agent sends the pick (Industry checks, Phase 2).
+          Above the plan and Start test, so the pick is made before starting. */}
+      <IndustryRecommendation fleet={fleet} previewTools={previewTools !== undefined ? previewTools : preview ? [] : undefined} pick={industryPick} onPick={setIndustryPick}
+        test={industry && (industry.ok ? `The deep test adds the industry test: ${industry.checks.join(', ')}.` : industry.why)} />
+
       <section className={s.card} aria-labelledby="practice-plan-title">
         <h3 id="practice-plan-title" className={s.sectionTitle}>2. What we’ll test</h3>
         <RowGroups items={planItems(controls, sent, !!sandboxAgent)} />
@@ -313,9 +318,6 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
         {cloudField && !model && !blocked && <p className={`${s.small} ${p.desktopOnly}`}>{cloudField.missing}</p>}
         <p className={`${s.notice} ${p.phoneOnly}`}>Start from your computer: open this page on the computer where your agent runs.</p>
       </section>
-      {/* Optional. The recommendation is information only; a deep test of the agent sends the pick (Industry checks, Phase 2). */}
-      <IndustryRecommendation fleet={fleet} previewTools={previewTools !== undefined ? previewTools : preview ? [] : undefined} pick={industryPick} onPick={setIndustryPick}
-        test={industry && (industry.ok ? `The deep test adds the industry test: ${industry.checks.join(', ')}.` : industry.why)} />
       <p className={s.small}>{DISCLAIMER}</p>
     </div>
   );
