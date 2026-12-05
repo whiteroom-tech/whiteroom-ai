@@ -41,7 +41,6 @@ vi.mock('@/lib/agent-contacts', () => ({ afterControlAccepted: async () => {}, f
 
 import { POST } from '@/app/api/fleet/engine/route';
 import { REVIEWER_ACTIONS } from '@/lib/owner-actions';
-import { _forgetContacts } from '@/lib/review-contacts';
 
 const fetchMock = vi.fn();
 const call = (b: Record<string, unknown>, headers: Record<string, string> = {}) =>
@@ -56,7 +55,6 @@ beforeEach(() => {
   m.record.mockReset();
   m.reviewerAccess.mockClear();
   m.contacts.mockClear();
-  _forgetContacts();
   fetchMock.mockReset().mockImplementation(async () => new Response('{"success":true}', { status: 200, headers: { 'content-type': 'application/json' } }));
   vi.stubGlobal('fetch', fetchMock);
   vi.stubEnv('WR_DASHBOARD_SERVICE_SECRET', 'dash-secret');
@@ -260,11 +258,12 @@ describe('a fleet’s reviewer through the BFF', () => {
     }
   });
 
-  it('reads the owner’s contacts once for a sign-off and the review read right after it', async () => {
+  it('reads the owner’s contacts fresh on every sign-off and review read, so a contact just fixed counts', async () => {
     await call(READS_AND_SIGNOFF[2]);
+    m.contacts.mockResolvedValueOnce([]);
     await call(READS_AND_SIGNOFF[1]);
-    expect(m.contacts).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(sent().body).ineligible_contacts).toEqual(['a-gone']);
+    expect(m.contacts).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(sent().body).ineligible_contacts).toEqual([]);
   });
 
   describe('the Teams plan (D5)', () => {
