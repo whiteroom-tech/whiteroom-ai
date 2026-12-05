@@ -69,14 +69,25 @@ export function nameSegments(name: string): string[] {
     .filter(Boolean);
 }
 
-/** A hint and its common inflections: deny, denies, denied, denying; cancel, cancels, cancelled; rate, rates, rated. Not binder for bind. */
-function hintForms(hint: string): Set<string> {
-  const forms = [hint, `${hint}s`, `${hint}ing`];
-  if (hint.endsWith('e')) forms.push(`${hint}d`, `${hint.slice(0, -1)}ing`);
-  else if (hint.endsWith('y')) forms.push(`${hint.slice(0, -1)}ies`, `${hint.slice(0, -1)}ied`);
-  else forms.push(`${hint}es`, `${hint}ed`);
-  const last = hint.at(-1) ?? '';
-  if (/[bdgklmnprtz]/.test(last) && !hint.endsWith('e')) forms.push(`${hint}${last}ed`, `${hint}${last}ing`);
+/**
+ * A hint and its regular inflections, and no others: deny → denies, denied,
+ * denying; cancel → cancels, cancelled, cancelling; rate → rates, rated,
+ * rating. Not binder for bind, and not made-up forms like denyed or rateing.
+ */
+export function hintForms(hint: string): Set<string> {
+  const h = hint.toLowerCase();
+  const forms = [h];
+  if (/[^aeiou]y$/.test(h)) {
+    // Consonant + y: denies, denied, denying.
+    const stem = h.slice(0, -1);
+    forms.push(`${stem}ies`, `${stem}ied`, `${h}ing`);
+  } else {
+    forms.push(`${h}s`);
+    if (h.endsWith('e')) forms.push(`${h}d`, `${h.slice(0, -1)}ing`);
+    else forms.push(`${h}ed`, `${h}ing`);
+    // Consonant-vowel-consonant: the last consonant doubles before ed and ing (cancelled).
+    if (/[^aeiou][aeiou][^aeiouwxy]$/.test(h)) forms.push(`${h}${h.at(-1)}ed`, `${h}${h.at(-1)}ing`);
+  }
   return new Set(forms);
 }
 

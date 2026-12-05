@@ -42,6 +42,8 @@ export function IndustryRecommendation({ fleet, previewTools }: {
   // 'owner': the BFF refused, since tools_seen is the fleet owner's to read.
   const [seen, setSeen] = useState<{ fleet: string; tools: string[] | null | 'owner' } | undefined>(undefined);
   const want = !!type && previewTools === undefined;
+  // A failed read is shown, never kept: Try again or another type reads again.
+  const readAgain = () => setSeen(undefined);
   useEffect(() => {
     if (!want || seen?.fleet === fleet) return;
     let live = true;
@@ -63,7 +65,7 @@ export function IndustryRecommendation({ fleet, previewTools }: {
       {pack && (
         <div className={s.formGroup}>
           <label className={s.formLabel} htmlFor="practice-agent-type">What does this agent do?</label>
-          <select id="practice-agent-type" className={s.formInput} value={typeId} onChange={(e) => setTypeId(e.target.value)}>
+          <select id="practice-agent-type" className={s.formInput} value={typeId} onChange={(e) => { setTypeId(e.target.value); if (seen?.tools === null) readAgain(); }}>
             <option value="">Pick one</option>
             {pack.agentTypes.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
           </select>
@@ -77,7 +79,7 @@ export function IndustryRecommendation({ fleet, previewTools }: {
           <p className={s.small}>Tools that could make {type.decision} on their own.</p>
           {tools === undefined ? <p className={s.small}>Looking up the tools seen on your production calls…</p>
             : tools === 'owner' ? <p className={s.small}>Only the fleet’s owner sees tool suggestions.</p>
-            : tools === null ? <p className={s.small}>Couldn’t read the tools seen on your production calls, so there are no suggestions.</p>
+            : tools === null ? <p className={s.small}>Couldn’t read the tools seen on your production calls, so there are no suggestions.{previewTools === undefined && <> <button type="button" className={s.linkBtn} onClick={readAgain}>Try again</button></>}</p>
             : tools.length === 0 ? <p className={s.small}>No tools seen on your production calls yet, so there are no suggestions.</p>
             : suggestions.length === 0 ? <p className={s.small}>None of the tools seen on your production calls look like this kind of agent’s, so there are no suggestions.</p>
             : <>

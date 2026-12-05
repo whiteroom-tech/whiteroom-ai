@@ -18,9 +18,13 @@ set -euo pipefail
 
 INCLUDE_REFS=false
 
+# Tests only: SYNC_OUT_DIR writes somewhere other than the committed copy, and
+# only there may SYNC_INCLUDE_REFS override the switch above.
+if [ -n "${SYNC_OUT_DIR:-}" ] && [ -n "${SYNC_INCLUDE_REFS:-}" ]; then INCLUDE_REFS="$SYNC_INCLUDE_REFS"; fi
+
 sha="${1:?usage: ENGINE_DIR=<engine checkout> $0 <engine-sha>}"
 : "${ENGINE_DIR:?set ENGINE_DIR to a checkout of the engine}"
-out="$(cd "$(dirname "$0")/.." && pwd)/apps/dashboard/src/lib/sandbox/industry"
+out="${SYNC_OUT_DIR:-$(cd "$(dirname "$0")/.." && pwd)/apps/dashboard/src/lib/sandbox/industry}"
 full="$(git -C "$ENGINE_DIR" rev-parse --verify "$sha^{commit}")"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

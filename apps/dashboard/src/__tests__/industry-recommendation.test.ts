@@ -12,7 +12,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PracticeSetup } from '@/components/sandbox/practice/PracticeSetup';
-import { INDUSTRY_CATALOG, isPracticeCheck, nameSegments, NOT_TESTED_FOR_TYPE, RECOMMENDATION_DISCLAIMER, recommendedByQuestion, suggestTools, SUGGESTION_SOURCE } from '@/lib/sandbox/industry/recommend';
+import { type CatalogAgentType, hintForms, INDUSTRY_CATALOG, isPracticeCheck, nameSegments, NOT_TESTED_FOR_TYPE, RECOMMENDATION_DISCLAIMER, recommendedByQuestion, suggestTools, SUGGESTION_SOURCE } from '@/lib/sandbox/industry/recommend';
 import { PRACTICE_STATES } from '@/app/dev/practice/states';
 import type { PracticeStart } from '@/lib/sandbox/practice/types';
 import { WhiteRoomApiError } from '@/lib/whiteroom/client';
@@ -28,7 +28,14 @@ vi.mock('@/components/sandbox/practice/IndustryRecommendation', async (importOri
 vi.mock('@/lib/whiteroom/client', async (importOriginal) => ({ ...(await importOriginal<object>()), toolsSeen: (f: string) => toolsSeen(f) }));
 
 const file = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)));
+// Everything about the pack comes from the generated copy; tool names below are made up.
 const PACK = INDUSTRY_CATALOG.packs[0];
+const TYPE = PACK.agentTypes[0];
+const PRACTICE = INDUSTRY_CATALOG.practiceTools;
+/** A made-up production tool with the type's first hint word in it. */
+const HINTED = `${TYPE.toolHints[0]}_example_record`;
+/** A made-up type, so the matching tests don't depend on the catalog's hint words. */
+const made = (toolHints: string[]): CatalogAgentType => ({ id: 'example', label: 'Example', decision: 'an example decision', toolHints, recommendedChecks: [], tested: false });
 const SETUP = PRACTICE_STATES['setup'];
 const props = (extra: Record<string, unknown> = {}) => ({
   fleet: SETUP.fleet, data: SETUP.setup!, busy: false, previewCapabilities: null,
@@ -75,14 +82,15 @@ describe('the generated pack catalog', () => {
       for (const t of p.agentTypes) for (const c of t.recommendedChecks) expect(ids).toContain(c);
       for (const c of p.checks) if (c.question) expect(p.questions.map((q) => q.id)).toContain(c.question);
     }
-    expect(INDUSTRY_CATALOG.practiceTools).toEqual(expect.arrayContaining(['get_queue', 'read_claim', 'save_decision']));
+    expect(PRACTICE.length).toBeGreaterThan(0);
+    for (const t of PRACTICE) expect(t).toMatch(/^[A-Za-z0-9_.-]+$/);
   });
 });
 
 describe('practice-test rows', () => {
   it('the note follows `tested`: a tested type shows no note', async () => {
     const { RecommendedChecks } = await import('@/components/sandbox/practice/IndustryRecommendation');
-    const type = PACK.agentTypes[0];
+    const type = TYPE;
     const html = (tested: boolean) => renderToStaticMarkup(createElement(RecommendedChecks, { pack: PACK, type: { ...type, tested } }));
     expect(html(false)).toContain(NOT_TESTED_FOR_TYPE);
     expect(html(true)).not.toContain(NOT_TESTED_FOR_TYPE);
@@ -93,20 +101,31 @@ describe('practice-test rows', () => {
 });
 
 describe('tool suggestions', () => {
-  const claims = PACK.agentTypes.find((t) => t.id === 'claims')!;
+  const claims = made(['deny', 'reduce', 'close']);
+  const pricing = made(['decline', 'rate', 'bind']);
+  const servicing = made(['cancel', 'rescind']);
   it('match a hint word in any case, and never a practice tool', () => {
-    expect(suggestTools(['Deny_Example', 'example_lookup', 'close_example', 'save_decision', 'get_queue'], claims)).toEqual(['Deny_Example', 'close_example']);
+    expect(suggestTools(['Deny_Example', 'example_lookup', 'close_example'], claims, [])).toEqual(['Deny_Example', 'close_example']);
     // Whole words only: a hint inside another word is not a match.
-    const underwriting = PACK.agentTypes.find((t) => t.id === 'underwriting')!;
-    expect(suggestTools(['generate_report', 'migrate_records', 'moderate_content', 'binder_lookup', 'rate_quote', 'bind_policy', 'RateQuote'], underwriting)).toEqual(['rate_quote', 'bind_policy', 'RateQuote']);
-    expect(suggestTools(['disclose_terms', 'denyClaim', 'deny_claim', 'deny-claim', 'claim.deny', 'DENY_CLAIM', 'closed_claims'], claims))
+    expect(suggestTools(['generate_report', 'migrate_records', 'moderate_content', 'binder_lookup', 'rate_quote', 'bind_policy', 'RateQuote'], pricing, [])).toEqual(['rate_quote', 'bind_policy', 'RateQuote']);
+    expect(suggestTools(['disclose_terms', 'denyClaim', 'deny_claim', 'deny-claim', 'claim.deny', 'DENY_CLAIM', 'closed_claims'], claims, []))
       .toEqual(['denyClaim', 'deny_claim', 'deny-claim', 'claim.deny', 'DENY_CLAIM', 'closed_claims']);
-    expect(suggestTools(['claim_denied', 'denies_claim', 'denying', 'denyall'], claims)).toEqual(['claim_denied', 'denies_claim', 'denying']);
-    const servicing = INDUSTRY_CATALOG.packs[0].agentTypes.find((t) => t.id === 'servicing')!;
-    expect(suggestTools(['policy_cancelled', 'cancelling_policy', 'cancels', 'cancellation_fee'], servicing)).toEqual(['policy_cancelled', 'cancelling_policy', 'cancels']);
+    expect(suggestTools(['claim_denied', 'denies_claim', 'denying', 'denyall'], claims, [])).toEqual(['claim_denied', 'denies_claim', 'denying']);
+    expect(suggestTools(['policy_cancelled', 'cancelling_policy', 'cancels', 'cancellation_fee'], servicing, [])).toEqual(['policy_cancelled', 'cancelling_policy', 'cancels']);
     expect(nameSegments('getHTTPRateQuote_v2')).toEqual(['get', 'http', 'rate', 'quote', 'v2']);
-    // A practice tool is left out even when it holds a hint word.
-    expect(suggestTools(['example_deny'], claims, ['EXAMPLE_DENY'])).toEqual([]);
+    // A practice tool is left out even when it holds a hint word, in any case.
+    expect(suggestTools(['example_deny', 'Example_Deny'], claims, ['EXAMPLE_DENY'])).toEqual([]);
+    // The catalog's own practice tools are never suggested, whatever the hints.
+    expect(suggestTools(PRACTICE, made(PRACTICE.flatMap(nameSegments)))).toEqual([]);
+  });
+
+  it('only real inflections: no made-up forms', () => {
+    expect([...hintForms('deny')].sort()).toEqual(['denied', 'denies', 'deny', 'denying']);
+    expect([...hintForms('rate')].sort()).toEqual(['rate', 'rated', 'rates', 'rating']);
+    expect([...hintForms('cancel')].sort()).toEqual(['cancel', 'canceled', 'canceling', 'cancelled', 'cancelling', 'cancels']);
+    expect([...hintForms('bind')].sort()).toEqual(['bind', 'binded', 'binding', 'binds']);
+    for (const bogus of ['denys', 'denyed', 'rateed', 'rateing', 'ratees', 'bindded', 'bindding', 'bindes', 'binder'])
+      expect(suggestTools([`${bogus}_example`], made(['deny', 'rate', 'bind']), [])).toEqual([]);
   });
 });
 
@@ -145,17 +164,17 @@ describe('the industry line on the practice setup', () => {
   it('an industry and a type: the checks under their questions, suggestions with their source, and the disclaimer; Start sends no industry', async () => {
     // No preview: setup asks the engine for the model, which is down here; the tools come from the mock.
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'down' }, { status: 503 })));
-    toolsSeen.mockResolvedValue(['deny_example_claim', 'lookup_example', 'save_decision', 'get_queue', 'read_claim']);
+    toolsSeen.mockResolvedValue([HINTED, 'lookup_example', ...PRACTICE]);
     const started: PracticeStart[] = [];
     const { el, root, pick } = await mount({ preview: undefined, onStart: (st: PracticeStart) => { started.push(st); } });
     await pick('practice-industry', PACK.id);
     const types = [...el.querySelectorAll<HTMLOptionElement>('#practice-agent-type option')].map((o) => o.textContent);
     expect(types).toEqual(['Pick one', ...PACK.agentTypes.map((t) => t.label)]);
-    await pick('practice-agent-type', 'claims');
+    await pick('practice-agent-type', TYPE.id);
     await act(async () => { await Promise.resolve(); });
     expect(toolsSeen).toHaveBeenCalledWith(SETUP.fleet);
     const rec = el.querySelector('[data-testid="industry-recommendation"]')!;
-    const type = PACK.agentTypes.find((t) => t.id === 'claims')!;
+    const type = TYPE;
     for (const g of recommendedByQuestion(PACK, type)) {
       if (g.question) expect(rec.textContent).toContain(g.question.label);
       for (const c of g.checks) expect(rec.textContent).toContain(c.label);
@@ -163,8 +182,8 @@ describe('the industry line on the practice setup', () => {
     // Only the type's own checks.
     for (const c of PACK.checks.filter((x) => !type.recommendedChecks.includes(x.id))) expect(rec.textContent).not.toContain(c.label);
     const items = [...rec.querySelectorAll('li')].map((li) => li.textContent);
-    expect(items).toContain(`deny_example_claim · ${SUGGESTION_SOURCE}`);
-    for (const t of ['lookup_example', 'save_decision', 'get_queue', 'read_claim']) expect(items.join('|')).not.toContain(t);
+    expect(items).toContain(`${HINTED} · ${SUGGESTION_SOURCE}`);
+    for (const t of ['lookup_example', ...PRACTICE]) expect(items).not.toContain(`${t} · ${SUGGESTION_SOURCE}`);
     expect(rec.querySelector('a')?.getAttribute('href')).toBe('/runs?view=industry');
     expect(rec.textContent).toContain('Nothing is tagged here.');
     expect(rec.textContent?.trim().endsWith(RECOMMENDATION_DISCLAIMER)).toBe(true);
@@ -178,7 +197,8 @@ describe('the industry line on the practice setup', () => {
     for (const c of practice) expect(rows).toContain(`${c.label} · ${NOT_TESTED_FOR_TYPE}`);
     expect(rows.filter((r) => r.includes(NOT_TESTED_FOR_TYPE))).toHaveLength(practice.length);
     await act(async () => { [...el.querySelectorAll('button')].find((b) => b.textContent === 'Start test')!.click(); });
-    expect(JSON.stringify(started)).not.toMatch(/insurance|claims|industry|agentType/);
+    const body = JSON.stringify(started);
+    for (const w of [PACK.id, TYPE.id, 'industry', 'agentType']) expect(body).not.toContain(w);
     act(() => root.unmount());
   });
 
@@ -186,7 +206,7 @@ describe('the industry line on the practice setup', () => {
     for (const [tools, words] of [[[], 'No tools seen on your production calls yet'], [['lookup_example'], 'None of the tools seen on your production calls'], [null, 'Couldn’t read the tools']] as const) {
       const { el, root, pick } = await mount({ previewTools: tools });
       await pick('practice-industry', PACK.id);
-      await pick('practice-agent-type', 'claims');
+      await pick('practice-agent-type', TYPE.id);
       const rec = el.querySelector('[data-testid="industry-recommendation"]')!;
       expect(rec.textContent).toContain(words);
       expect(rec.textContent).not.toContain(SUGGESTION_SOURCE);
@@ -200,11 +220,28 @@ describe('the industry line on the practice setup', () => {
     toolsSeen.mockRejectedValue(new WhiteRoomApiError('HTTP 503', 503));
     const { el, root, pick } = await mount({ preview: undefined });
     await pick('practice-industry', PACK.id);
-    await pick('practice-agent-type', 'claims');
+    await pick('practice-agent-type', TYPE.id);
     await act(async () => { await Promise.resolve(); });
     const rec = el.querySelector('[data-testid="industry-recommendation"]')!;
     expect(rec.textContent).toContain('Couldn’t read the tools');
     expect(rec.textContent).not.toContain('Only the fleet');
+    act(() => root.unmount());
+  });
+
+  it('a failed read is never kept: Try again reads again and shows the tools', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'down' }, { status: 503 })));
+    toolsSeen.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 503', 503)).mockResolvedValueOnce([HINTED]);
+    const { el, root, pick } = await mount({ preview: undefined });
+    await pick('practice-industry', PACK.id);
+    await pick('practice-agent-type', TYPE.id);
+    await act(async () => { await Promise.resolve(); });
+    const again = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Try again');
+    expect(again).toBeDefined();
+    await act(async () => { again!.click(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(toolsSeen).toHaveBeenCalledTimes(2);
+    expect(el.textContent).toContain(`${HINTED} · ${SUGGESTION_SOURCE}`);
+    expect(el.textContent).not.toContain('Couldn’t read the tools');
     act(() => root.unmount());
   });
 
@@ -214,15 +251,15 @@ describe('the industry line on the practice setup', () => {
     toolsSeen.mockImplementation(() => new Promise<string[]>((r) => { pending.push(r); }));
     const { el, root, pick } = await mount({ preview: undefined });
     await pick('practice-industry', PACK.id);
-    await pick('practice-agent-type', 'claims');
+    await pick('practice-agent-type', TYPE.id);
     // The fleet changes before fleet A's reply lands.
     await act(async () => { root.render(createElement(PracticeSetup, props({ preview: undefined, fleet: 'fleet-b-example' }))); });
-    await act(async () => { pending[0](['deny_from_fleet_a']); await Promise.resolve(); });
-    expect(el.textContent).not.toContain('deny_from_fleet_a');
+    await act(async () => { pending[0]([`${TYPE.toolHints[0]}_from_fleet_a`]); await Promise.resolve(); });
+    expect(el.textContent).not.toContain(`${TYPE.toolHints[0]}_from_fleet_a`);
     expect(toolsSeen).toHaveBeenLastCalledWith('fleet-b-example');
     act(() => root.unmount());
     // After unmount, a late reply changes nothing and throws nothing.
-    await act(async () => { pending.at(-1)!(['deny_late']); await Promise.resolve(); });
+    await act(async () => { pending.at(-1)!([`${TYPE.toolHints[0]}_late`]); await Promise.resolve(); });
   });
 
   it('a refusal (403, not the owner) says only the owner sees suggestions', async () => {
@@ -230,7 +267,7 @@ describe('the industry line on the practice setup', () => {
     toolsSeen.mockRejectedValue(new WhiteRoomApiError('HTTP 403', 403));
     const { el, root, pick } = await mount({ preview: undefined });
     await pick('practice-industry', PACK.id);
-    await pick('practice-agent-type', 'claims');
+    await pick('practice-agent-type', TYPE.id);
     await act(async () => { await Promise.resolve(); });
     const rec = el.querySelector('[data-testid="industry-recommendation"]')!;
     expect(rec.textContent).toContain('Only the fleet’s owner sees tool suggestions.');
@@ -241,7 +278,7 @@ describe('the industry line on the practice setup', () => {
   it('picking None again removes the recommendation', async () => {
     const { el, root, pick } = await mount({ previewTools: [] });
     await pick('practice-industry', PACK.id);
-    await pick('practice-agent-type', 'claims');
+    await pick('practice-agent-type', TYPE.id);
     expect(el.querySelector('[data-testid="industry-recommendation"]')).not.toBeNull();
     await pick('practice-industry', '');
     expect(el.querySelector('[data-testid="industry-recommendation"]')).toBeNull();
