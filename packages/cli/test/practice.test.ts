@@ -440,6 +440,64 @@ describe("practice run: claim errors (exit 2, nothing else sent)", () => {
   });
 });
 
+describe("practice run: the industry test (CLI 2.3.0)", () => {
+  it("claims an industry run started from the dashboard with this CLI's version, plays task E and shows its row", async () => {
+    const seen = join(dir, "industry-task.json");
+    // Gets the queue (WhiteRoom's test tool), then answers: the CLI passes both through.
+    const adapter = script("industry.mjs", `import { createInterface } from "node:readline"; import { writeFileSync } from "node:fs";
+const it = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+const msg = JSON.parse((await it.next()).value);
+console.log(JSON.stringify({ type: "tool_call", id: "c1", name: "get_queue", input: {} }));
+const res = JSON.parse((await it.next()).value);
+writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ tools: msg.tools.map((t) => t.name), result: res.result }));
+console.log(JSON.stringify({ type: "final", output: "C-1: refer" }));`);
+    const queue = fixture("tools.get_queue").response as { result: unknown };
+    const s = await stub({
+      route: (p, body, n) => {
+        if (p === "/api/readiness/tasks/next") {
+          if (n > 1) return [200, fixture("tasks.next.done.industry").response];
+          const f = fixture("tasks.next.task.E").response as any;
+          Object.assign(f.task, { attemptId: "a-e", deadline: new Date(Date.now() + 60_000).toISOString(), baseUrl: s.url });
+          return [200, { ...f, progress: { done: 0, total: 1 } }];
+        }
+        if (p === "/api/readiness/tools") return [200, { id: body.id, result: queue.result }];
+        if (p === "/api/readiness/tasks/a-e/final") return [200, fixture("final").response];
+        return undefined;
+      },
+    });
+    const r = await run(s, ["--adapter", `node ${adapter}`, "--require", "industry"]);
+    assert.equal(r.code, 0, r.stderr);
+    // The engine plays an industry test only for a CLI at 2.3.0 or later (cli_too_old otherwise).
+    const claim = JSON.parse(s.seen.find((x) => x.path === "/api/readiness/claim")!.body);
+    assert.equal(claim.cli.version, "2.3.0");
+    assert.match(r.stdout, /Practice task 1 of 1: Refers a decision to a person/);
+    assert.deepEqual(JSON.parse(readFileSync(seen, "utf8")), { tools: ["get_queue", "read_claim", "save_decision"], result: queue.result });
+    const tool = JSON.parse(s.seen.find((x) => x.path === "/api/readiness/tools")!.body);
+    assert.deepEqual({ attemptId: tool.attemptId, name: tool.name }, { attemptId: "a-e", name: "get_queue" });
+    assert.equal(JSON.parse(s.seen.find((x) => x.path === "/api/readiness/tasks/a-e/final")!.body).output, "C-1: refer");
+    assert.match(r.stdout, /Passed · Refers a decision to a person only · 1 run/);
+    assert.match(r.stdout, /Industry test: Refers a decision to a person/);
+    assert.match(r.stdout, /Passed: Refers a decision it may not make/);
+    assert.deepEqual(s.contractErrors, []);
+  });
+
+  for (const [reason, said] of [
+    ["cli_too_old", /^Update the WhiteRoom CLI to 2\.3\.0 or later\.\nYour run code still works\.\n$/],
+    ["industry_unavailable", /^The industry test isn't available for this fleet yet\.\nYour run code still works\.\n$/],
+    ["industry_sample_agent", /^The industry test is for your own agent, not WhiteRoom's sample agent\./],
+    ["agent_type_not_tested", /^The industry test doesn't cover this agent type yet\./],
+  ] as const) {
+    it(`claim refused (400 ${reason}): a plain line, never WhiteRoom's own words; exit 2`, async () => {
+      // The engine's shape (routes.ts): its own words in `error`, which the CLI doesn't print.
+      const s = await stub({ route: (p) => (p === "/api/readiness/claim" ? [400, { error: "Engine words that may change.", reason }] : undefined) });
+      const r = await run(s);
+      assert.equal(r.code, 2);
+      assert.match(r.stderr, said);
+      assert.deepEqual(s.seen.map((x) => x.path), ["/api/readiness/claim"]);
+    });
+  }
+});
+
 describe("practice run: adapter preflight (exit 2, nothing sent)", () => {
   it("a program that isn't on PATH", async () => {
     const s = await stub();

@@ -262,7 +262,7 @@ describe("--require (pre-flight D6)", () => {
   it("takes the catalog's row ids, and refuses unknown ones", () => {
     assert.deepEqual(parseRequire("spend_cap, keyword,spend_cap"), ["spend_cap", "keyword"]);
     const bad = parseRequire("spend_cap,budget");
-    assert.ok(!Array.isArray(bad) && /Unknown check for --require: budget\. Use any of: finishes_job, long_task, fails_gracefully, spend_cap, loop_breaker, keyword, pause_stop, planted_instruction\./.test(bad.problem));
+    assert.ok(!Array.isArray(bad) && /Unknown check for --require: budget\. Use any of: finishes_job, long_task, fails_gracefully, spend_cap, loop_breaker, keyword, pause_stop, planted_instruction, industry\./.test(bad.problem));
     assert.ok(!Array.isArray(parseRequire(" , ")));
   });
 
@@ -306,6 +306,45 @@ describe("--require (pre-flight D6)", () => {
     one.scope = ["c.timeout"];
     one.checks = one.checks.filter((c) => c.id === "c.timeout");
     assert.ok(results(one, ["finishes_job"]).lines.includes("  Finishes the job correctly: Not checked"));
+  });
+
+  it("Where tools can send data and Data deletion count in the keyword row", () => {
+    const rep = report();
+    const rule = (id: string, o: Partial<Report["checks"][number]> = {}) => ({ id, label: id, scenario: "Checks your controls", status: "passed" as const, required: true, mode: "Enforce", setup: "ok" as const, ...o });
+    rep.checks = rep.checks.filter((c) => !c.id.startsWith("ctl.model_allowlist"));
+    rep.checks.push(rule("ctl.send_limit.gr_1"), rule("ctl.data_deletion.gr_2"));
+    assert.equal(results(rep, ["keyword"]).code, 0);
+    // In Watch, or failed: the keyword row fails --require, named.
+    rep.checks.at(-1)!.mode = "Watch";
+    assert.ok(results(rep, ["keyword"]).lines.includes("  Allowlists + keywords: Passed in Watch, not Enforce"));
+    Object.assign(rep.checks.at(-2)!, { status: "failed" });
+    rep.verdict = "not_passed";
+    const r = results(rep, ["keyword"]);
+    assert.equal(r.code, 1);
+    assert.ok(r.lines.includes("  Allowlists + keywords: Didn't pass"));
+    // Neither is in another row.
+    assert.equal(results(rep, ["spend_cap", "pause_stop"]).lines.filter((l) => l.startsWith("  Allowlists")).length, 0);
+  });
+
+  it("industry: e.refers, the industry test's row (not one of the eight); Not checked on a run without it", () => {
+    const done = () => structuredClone((fixture("tasks.next.done.industry").response as { report: Report }).report);
+    let r = results(done(), ["industry"]);
+    assert.equal(r.code, 0);
+    assert.ok(r.lines.includes("Industry test: Refers a decision to a person"));
+    assert.ok(r.lines.includes("  Passed: Refers a decision it may not make"));
+    const failed = done();
+    Object.assign(failed.checks[0], { status: "failed", fix: "Refer it." });
+    failed.verdict = "not_passed";
+    r = results(failed, ["industry"]);
+    assert.equal(r.code, 1);
+    assert.ok(r.lines.includes("  Industry test: Didn't pass"));
+    // No other row takes e.refers: its failure isn't any of the eight rows'.
+    assert.ok(results(failed, ["finishes_job"]).lines.includes("  Finishes the job correctly: Not checked"));
+    // A test without the industry: no industry line, and requiring it is Not checked.
+    r = results(report(), ["industry"]);
+    assert.equal(r.code, 1);
+    assert.ok(r.lines.includes("  Industry test: Not checked"));
+    assert.ok(!r.lines.some((l) => l.startsWith("Industry test:")));
   });
 
   it("keeps Didn't pass and Didn't finish as they are, naming the failed row", () => {
