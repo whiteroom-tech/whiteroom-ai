@@ -56,7 +56,6 @@ export async function isContactAllowed(ownerId: string, userId: string, q: Query
   return rows.length > 0;
 }
 
-
 /**
  * The fleet's stored contacts, in one query, each with whether it still
  * counts: the contact is the owner, or active in an organization the owner is
