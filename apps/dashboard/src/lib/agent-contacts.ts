@@ -75,7 +75,7 @@ export async function fleetContacts(fleetId: string, ownerId: string, q: Queryab
                            AND b.user_id = c.contact_user_id AND b.status = 'active')) AS eligible
        FROM agent_contacts c JOIN users u ON u.id = c.contact_user_id
       WHERE c.fleet_id = $1
-      ORDER BY c.agent_id LIMIT ${MAX_SENT_CONTACTS}`,
+      ORDER BY c.agent_id LIMIT ${MAX_SENT_CONTACTS + 1}`,
     [fleetId, ownerId],
   );
   return rows.map((r: { agentId: string; label: string; eligible: boolean }) => ({ agentId: r.agentId, label: r.label, eligible: r.eligible === true }));

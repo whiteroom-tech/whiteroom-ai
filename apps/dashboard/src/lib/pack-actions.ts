@@ -10,7 +10,7 @@
 import { auth } from '@/auth';
 import { CONTROL_SECRET_HEADER, CONTROL_USER_HEADER, controlAccessError } from '@/lib/control-auth';
 import { getFleetAuthCookie } from '@/lib/fleet-session';
-import { AGENT_ID, fleetContacts } from '@/lib/agent-contacts';
+import { AGENT_ID, fleetContacts, MAX_SENT_CONTACTS } from '@/lib/agent-contacts';
 import { isUnknownAction, packStatus, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import type { PackStatusResult } from '@/lib/whiteroom/types';
 
@@ -55,7 +55,11 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
     headers[CONTROL_USER_HEADER] = userId;
   }
   try {
-    const status = await packStatus(fleetId, packId, { agentId, ineligibleContacts: contacts.filter((c) => !c.eligible).map((c) => c.agentId) }, token, { headers });
+    // Past the cap the list is partial: send none, so the engine reports the contact row as not checked rather than passed.
+    const partial = contacts.length > MAX_SENT_CONTACTS;
+    if (partial) contacts = contacts.slice(0, MAX_SENT_CONTACTS);
+    const ineligibleContacts = partial ? undefined : contacts.filter((c) => !c.eligible).map((c) => c.agentId);
+    const status = await packStatus(fleetId, packId, { agentId, ineligibleContacts }, token, { headers });
     // A reply for another fleet is never shown.
     if (status.fleetId !== fleetId) return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
     return { ok: true, status, contacts: Object.fromEntries(contacts.map((c) => [c.agentId, { label: c.label, eligible: c.eligible }])) };

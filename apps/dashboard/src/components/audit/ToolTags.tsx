@@ -167,7 +167,7 @@ export interface DraftDeps {
 }
 
 export type DraftResult =
-  | { ok: true; ruleId: string; existing: boolean }
+  | { ok: true; ruleId: string; existing: boolean; watching: boolean }
   /** A Block tools rule with exactly these tools exists but doesn't count; nothing new was made. */
   | { ok: false; ruleId: string; why: string }
   | { ok: false };
@@ -195,10 +195,10 @@ export async function addBlockToolsRule(deps: DraftDeps, tools: string[]): Promi
     const same = rules.filter((r) => r.ruleType === 'tool_list' && r.appliesTo === 'all'
       && sameSet((r.params as { blockedTools?: string[] }).blockedTools ?? [], tools));
     const covering = same.find((r) => whyNotCovering(r) === null);
-    if (covering) return { ok: true, ruleId: covering.id, existing: true };
+    if (covering) return { ok: true, ruleId: covering.id, existing: true, watching: covering.mode === 'watch' };
     if (same.length) return { ok: false, ruleId: same[0].id, why: whyNotCovering(same[0])! };
     const { rule } = await deps.create({ ruleType: 'tool_list', mode: 'watch', response: 'block', params: { blockedTools: [...tools] }, appliesTo: 'all' });
-    return { ok: true, ruleId: rule.id, existing: false };
+    return { ok: true, ruleId: rule.id, existing: false, watching: true };
   } catch {
     return { ok: false };
   }
@@ -230,9 +230,11 @@ export function BlockToolsDraft({ fleetId, tools, agents, onClose, deps }: {
       setFailure('Couldn’t confirm the rule was added. Try again; it won’t add a second one.');
       return;
     }
-    setDone(res.existing
-      ? 'A Block tools rule with exactly these tools already covers all agents, so no new rule was added.'
-      : 'Block tools rule added in Watch for all agents. It stops nothing yet. Switch it to Enforce on Controls when you’re ready.');
+    setDone(!res.existing
+      ? 'Block tools rule added in Watch for all agents. It stops nothing yet. Switch it to Enforce on Controls when you’re ready.'
+      : res.watching
+        ? 'A Block tools rule with exactly these tools is already on for all agents, in Watch. It records what it would stop and blocks nothing yet, so no new rule was added. Switch it to Enforce on Controls when you’re ready.'
+        : 'A Block tools rule with exactly these tools already blocks them for all agents, so no new rule was added.');
   }
 
   if (blockedBy) {

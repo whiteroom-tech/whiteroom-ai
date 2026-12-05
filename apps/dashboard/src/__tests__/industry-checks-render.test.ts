@@ -216,7 +216,7 @@ describe('Draft a Block tools rule', () => {
       throw new Error('timeout'); // the engine made it, the answer was lost
     });
     expect(await addBlockToolsRule({ list, create }, ['cancel_policy', 'deny_claim'])).toEqual({ ok: false });
-    expect(await addBlockToolsRule({ list, create }, ['cancel_policy', 'deny_claim'])).toEqual({ ok: true, ruleId: 'r1', existing: true });
+    expect(await addBlockToolsRule({ list, create }, ['cancel_policy', 'deny_claim'])).toEqual({ ok: true, ruleId: 'r1', existing: true, watching: true });
     expect(create).toHaveBeenCalledTimes(1);
     // The rules can't be read: nothing is made, since a duplicate can't be ruled out.
     const create2 = vi.fn();
@@ -230,12 +230,12 @@ describe('Draft a Block tools rule, existing rules', () => {
 
   it('counts only a rule that isn’t Off, has no targets and blocks; names one that doesn’t, and makes no duplicate', async () => {
     const create = vi.fn();
-    expect(await addBlockToolsRule({ list: async () => [rule({})], create }, ['deny_claim'])).toEqual({ ok: true, ruleId: 'r9', existing: true });
+    expect(await addBlockToolsRule({ list: async () => [rule({})], create }, ['deny_claim'])).toEqual({ ok: true, ruleId: 'r9', existing: true, watching: false });
     expect(await addBlockToolsRule({ list: async () => [rule({ mode: 'off' })], create }, ['deny_claim'])).toEqual({ ok: false, ruleId: 'r9', why: 'is Off' });
     expect(await addBlockToolsRule({ list: async () => [rule({ params: { blockedTools: ['deny_claim'], targets: ['prod-*'] } })], create }, ['deny_claim'])).toEqual({ ok: false, ruleId: 'r9', why: 'has targets' });
     expect(await addBlockToolsRule({ list: async () => [rule({ response: 'notify' })], create }, ['deny_claim'])).toEqual({ ok: false, ruleId: 'r9', why: 'doesn’t block' });
     // One that counts wins over one that doesn't.
-    expect(await addBlockToolsRule({ list: async () => [rule({ mode: 'off' }), rule({ id: 'r10' })], create }, ['deny_claim'])).toEqual({ ok: true, ruleId: 'r10', existing: true });
+    expect(await addBlockToolsRule({ list: async () => [rule({ mode: 'off' }), rule({ id: 'r10' })], create }, ['deny_claim'])).toEqual({ ok: true, ruleId: 'r10', existing: true, watching: false });
     expect(create).not.toHaveBeenCalled();
   });
 

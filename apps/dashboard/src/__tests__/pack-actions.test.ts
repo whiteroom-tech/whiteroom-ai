@@ -58,6 +58,13 @@ describe('loadPackStatus', () => {
     expect(m.status.mock.calls[0][2]).toEqual({ agentId: undefined, ineligibleContacts: [] });
   });
 
+  it('past the contacts cap, sends none, so the engine reports the contact row as not checked', async () => {
+    const { MAX_SENT_CONTACTS } = await import('@/lib/agent-contacts');
+    m.contacts.mockResolvedValue(Array.from({ length: MAX_SENT_CONTACTS + 1 }, (_, i) => ({ agentId: `agent-${i}`, label: 'Example', eligible: i % 2 === 0 })));
+    await loadPackStatus('f1', 'insurance');
+    expect(m.status.mock.calls[0][2]).toEqual({ agentId: undefined, ineligibleContacts: undefined });
+  });
+
   it('refuses a user who does not own this fleet', async () => {
     m.session = { user: { id: 'teammate' } };
     expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'hidden' });
