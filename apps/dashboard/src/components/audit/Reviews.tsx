@@ -21,7 +21,7 @@ import { agentNamesGet, ControlDeniedError, governanceList, isUnknownAction, rev
 import type { ReviewDetail, ReviewListItem, ReviewOutcome, ReviewRowResult, ReviewSignoffInput, ReviewState } from '@/lib/whiteroom/types';
 import { EVIDENCE_LABEL, INDUSTRY_HREF, PASSED_ROW_NOTE, reviewerIndustryHref } from '@/lib/packs';
 import {
-  allRows, checkSignoff, EXCEPTION_ERROR, exceptionWindow, failingRows, FORM_ERROR, groupReviewRows, OUTCOME_LABEL, OWNER_STATEMENT, requiredReasonText,
+  allRows, checkSignoff, EXCEPTION_ERROR, EXCEPTION_LIMITS, exceptionWindow, failingRows, FORM_ERROR, groupReviewRows, OUTCOME_LABEL, OWNER_STATEMENT, requiredReasonText,
   reviewPageHref, reviewRefusal, reviewTitle, rowCounts, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE, type ExceptionDraft, type SignoffCheck, type SignoffDraft,
 } from '@/lib/reviews';
 import { ROUTES } from '@/lib/routes';
@@ -464,7 +464,7 @@ export function SignoffForm({ detail, role, onSignoff, now = new Date(), initial
     setBusy(true);
     const failed = await onSignoff(c.input);
     setBusy(false);
-    if (failed) setRefused(failed); else { setDone(true); setChecked(null); }
+    if (failed) setRefused(failed); else { setDone(true); setChecked(null); setDraft({ outcome: null, exceptions: {}, ownerStatement: false }); }
   };
 
   return (
@@ -488,11 +488,11 @@ export function SignoffForm({ detail, role, onSignoff, now = new Date(), initial
               <fieldset key={r.id} data-exception={r.id} style={{ border: '1px solid var(--line)', borderRadius: 8, margin: 0, padding: '10px 12px', display: 'grid', gap: 8 }}>
                 <legend style={{ fontWeight: 600, fontSize: 'var(--fs-sm)', padding: '0 4px' }}>{r.label}</legend>
                 <label htmlFor={id('reason')} style={{ fontSize: 'var(--fs-sm)' }}>Why it’s accepted</label>
-                <TextInput id={id('reason')} value={x.reason} disabled={busy} maxLength={600} invalid={!!err?.reason} describedBy={err?.reason ? id('reason-err') : undefined}
+                <TextInput id={id('reason')} value={x.reason} disabled={busy} maxLength={EXCEPTION_LIMITS.reason} invalid={!!err?.reason} describedBy={err?.reason ? id('reason-err') : undefined}
                   onChange={(v) => setException(r.id, 'reason', v)} />
                 {fieldErr('reason')}
                 <label htmlFor={id('owner')} style={{ fontSize: 'var(--fs-sm)' }}>Owner</label>
-                <TextInput id={id('owner')} value={x.owner} disabled={busy} maxLength={200} invalid={!!err?.owner} describedBy={err?.owner ? id('owner-err') : undefined}
+                <TextInput id={id('owner')} value={x.owner} disabled={busy} maxLength={EXCEPTION_LIMITS.owner} invalid={!!err?.owner} describedBy={err?.owner ? id('owner-err') : undefined}
                   onChange={(v) => setException(r.id, 'owner', v)} />
                 {fieldErr('owner')}
                 <label htmlFor={id('ends')} style={{ fontSize: 'var(--fs-sm)' }}>Ends on</label>

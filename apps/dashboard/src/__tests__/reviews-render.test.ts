@@ -186,6 +186,18 @@ describe('the sign-off form', () => {
     expect(onSignoff).toHaveBeenCalledWith({ outcome: 'not_approved', exceptions: [], owner_statement: true });
   });
 
+  it('after a sign-off goes through, the form starts again: no outcome and the statement unticked', async () => {
+    const onSignoff = vi.fn(async () => null);
+    await mount(h(SignoffForm, { detail: D, role: 'owner', onSignoff, now: NOW }));
+    await click(radio('not_approved'));
+    await click(el.querySelector('input[type="checkbox"]')!);
+    await submit();
+    expect((el.querySelector('input[type="checkbox"]') as HTMLInputElement).checked).toBe(false);
+    await click(radio('not_approved'));
+    await submit();
+    expect(onSignoff).toHaveBeenLastCalledWith({ outcome: 'not_approved', exceptions: [], owner_statement: false });
+  });
+
   it('Approved with exceptions: one for each row that didn’t pass, each field checked, then sent', async () => {
     const onSignoff = vi.fn(async () => null);
     await mount(h(SignoffForm, { detail: D, role: 'owner', onSignoff, now: NOW }));
