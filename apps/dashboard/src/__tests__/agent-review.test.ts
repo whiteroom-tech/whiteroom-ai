@@ -18,12 +18,14 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authenticated', fleetId: 'f1', resetSession: vi.fn() }) }));
 vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: read }));
 const packsGet = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), packsGet, reviewsList: async (fleetId: string) => ({ fleetId, reviews: [], limit: 50 }) }));
+const agentFootprint = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), packsGet, agentFootprint, reviewsList: async (fleetId: string) => ({ fleetId, reviews: [], limit: 50 }) }));
 // The agent page's usual view isn't under test here.
 vi.mock('@/components/agent/AgentDetail', () => ({ AgentDetail: () => 'agent detail' }));
 
 const { AgentReview } = await import('@/components/agent/AgentReview');
 const { sampleReview, SAMPLE_PACKS } = await import('@/app/dev/industry/sample');
+const { SAMPLE_FOOTPRINT } = await import('@/app/dev/industry/review-samples');
 type View = import('@/lib/pack-actions').PackStatusView;
 
 let root: Root | null = null;
@@ -42,6 +44,7 @@ beforeEach(async () => {
   (await import('@/hooks/usePacks')).forgetPacks();
   read.mockReset(); nav.search = 'view=review&pack=insurance'; nav.agentId = 'renewals';
   packsGet.mockReset().mockImplementation(async (fleetId: string) => ({ ...SAMPLE_PACKS, fleetId }));
+  agentFootprint.mockReset().mockImplementation(async (fleetId: string, agentId: string) => ({ ...SAMPLE_FOOTPRINT, fleetId, agentId }));
 });
 afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); });
 
@@ -127,6 +130,37 @@ describe('the agent page route', () => {
   });
 });
 
+describe('the footprint on the agent’s review', () => {
+  it('reads the owner’s footprint for this agent and shows it under "What does it touch"', async () => {
+    read.mockResolvedValue(sampleReview('renewals'));
+    await mount(review('renewals'));
+    await flush();
+    expect(agentFootprint).toHaveBeenCalledWith('f1', 'renewals', undefined);
+    const html = el.innerHTML;
+    const at = html.indexOf('data-footprint');
+    expect(at).toBeGreaterThan(html.indexOf('What does it touch, and where does its data go?'));
+    expect(at).toBeLessThan(html.indexOf('What can it not do alone?'));
+  });
+
+  it('reads nothing while Industry checks are off for the fleet, and hides on an older engine', async () => {
+    packsGet.mockResolvedValue(null);
+    await mount(review('renewals'));
+    await flush();
+    expect(agentFootprint).not.toHaveBeenCalled();
+    act(() => root?.unmount());
+
+    packsGet.mockReset().mockImplementation(async (fleetId: string) => ({ ...SAMPLE_PACKS, fleetId }));
+    (await import('@/hooks/usePacks')).forgetPacks();
+    const { WhiteRoomApiError } = await import('@/lib/whiteroom/client');
+    agentFootprint.mockRejectedValue(new WhiteRoomApiError('HTTP 400', 400, 'Unknown action.'));
+    read.mockResolvedValue(sampleReview('renewals'));
+    await mount(review('renewals'));
+    await flush();
+    expect(text()).toContain('Insurance review of Renewals');
+    expect(el.querySelector('[data-footprint]')).toBeNull();
+  });
+});
+
 describe('a reviewer’s review (Rev 10, N7)', () => {
   it('opens a fleet the viewer reviews read-only: no packs list read, no Edit tools, links back name the fleet', async () => {
     read.mockResolvedValue({ ...sampleReview('renewals'), reviewer: true } as View);
@@ -138,6 +172,9 @@ describe('a reviewer’s review (Rev 10, N7)', () => {
     expect(packsGet).not.toHaveBeenCalled();
     expect(text()).toContain('Insurance review of Renewals');
     expect(text()).not.toContain('Edit tools');
+    // A reviewer reads the footprint on a review linked to the agent, which names the review; this page has none.
+    expect(agentFootprint).not.toHaveBeenCalled();
+    expect(el.querySelector('[data-footprint]')).toBeNull();
     const back = [...el.querySelectorAll('a')].filter((a) => a.textContent?.includes('Industry checks'));
     expect(back.length).toBeGreaterThan(0);
     for (const a of back) expect(a.getAttribute('href')).toBe('/runs?view=industry&fleet=f9&pack=insurance');

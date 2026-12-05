@@ -238,7 +238,7 @@ export function ReviewView({ fleetId, reviewId, reviewer = false }: { fleetId: s
 /** Saves the review's report, as the practice test's is saved, with the footprint when it has loaded. */
 function downloadReview(detail: ReviewDetail, names: Record<string, string>, footprint?: FootprintLoad) {
   const now = new Date();
-  const f = footprint?.kind === 'ok' ? footprint.footprint : null;
+  const f = footprint?.kind === 'ok' ? footprint.footprint : footprint?.kind === 'loading' || footprint?.kind === 'error' ? 'unavailable' as const : null;
   saveBlob(new Blob([reviewReportHtml(detail, names, now, f)], { type: 'text/html' }), reviewReportFileName(detail.review.id, now));
 }
 

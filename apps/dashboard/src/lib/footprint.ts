@@ -13,6 +13,8 @@ export const FOOTPRINT_QUESTION = 'touches';
 export const FOOTPRINT_TITLE = 'Footprint';
 export const SAW = 'WhiteRoom saw';
 export const NOT_LABELED = 'Not labeled yet';
+/** In a report downloaded before the footprint loaded, or after its read failed. */
+export const FOOTPRINT_UNAVAILABLE = 'The footprint couldn’t be loaded, so it isn’t in this report. Download again once it shows.';
 
 export const GUARD_LABEL: Record<FootprintGuard, string> = {
   blocked: 'Blocked',
@@ -63,14 +65,16 @@ export function footprintLimits(f: Pick<AgentFootprint, 'window'>): string[] {
 
 /**
  * What a footprint read came to, kept apart: an engine without the action, a
- * plan or role that can't read it, or a fleet it isn't for (`hidden`: the
- * block doesn't show); a failed or unreadable reply (`error`: says so, with
+ * plan or owner check that refused it, a fleet it isn't for, or a review not
+ * linked to the agent (`hidden`: the block doesn't show); a failed or unreadable reply (`error`: says so, with
  * Try again); or the footprint.
  */
 export type FootprintLoad = { kind: 'loading' } | { kind: 'hidden' } | { kind: 'error' } | { kind: 'ok'; footprint: AgentFootprint };
 
 export function footprintLoadOf(e: unknown): FootprintLoad {
+  // Not this viewer's to read, said already by the review itself (its plan line, or its own refusal).
   if (isUnknownAction(e) || e instanceof ControlDeniedError) return { kind: 'hidden' };
-  if (e instanceof WhiteRoomApiError && (e.code === PLAN_REQUIRED || e.code === 'not_available' || e.code === 'review_not_found' || e.status === 401 || e.status === 403)) return { kind: 'hidden' };
+  if (e instanceof WhiteRoomApiError && (e.code === PLAN_REQUIRED || e.code === 'not_available' || e.code === 'review_not_found')) return { kind: 'hidden' };
+  // Anything else, a sign-in failure included, says it couldn't load: never a silent gap.
   return { kind: 'error' };
 }

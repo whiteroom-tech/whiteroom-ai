@@ -175,6 +175,13 @@ describe('the report', () => {
     expect(reviewReportHtml(REVIEW_STATES.linked, {}, new Date())).not.toContain('<h3>Footprint');
   });
 
+  it('says so when the footprint was expected but hadn’t loaded', () => {
+    const html = reviewReportHtml(REVIEW_STATES.linked, {}, new Date(), 'unavailable');
+    const at = html.indexOf('<h3>Footprint');
+    expect(at).toBeGreaterThan(html.indexOf('What does it touch, and where does its data go?'));
+    expect(html).toContain('The footprint couldn’t be loaded, so it isn’t in this report.');
+  });
+
   it('escapes what the engine sends', () => {
     const html = reviewReportHtml(REVIEW_STATES.linked, {}, new Date(), { ...SAMPLE_FOOTPRINT, tools: [{ ...SAMPLE_FOOTPRINT.tools[0], name: '<script>x</script>' }] });
     expect(html).not.toContain('<script>x</script>');
@@ -212,6 +219,9 @@ describe('reading it', () => {
     expect(footprintLoadOf(new WhiteRoomApiError('HTTP 404', 404, 'x', 'not_available'))).toEqual({ kind: 'hidden' });
     expect(footprintLoadOf(new WhiteRoomApiError('HTTP 404', 404, 'x', 'review_not_found'))).toEqual({ kind: 'hidden' });
     expect(footprintLoadOf(new WhiteRoomApiError('HTTP 503', 503, 'x'))).toEqual({ kind: 'error' });
+    // A sign-in or access failure that isn't the owner check says it couldn't load, never a silent gap.
+    expect(footprintLoadOf(new WhiteRoomApiError('HTTP 401', 401, 'x'))).toEqual({ kind: 'error' });
+    expect(footprintLoadOf(new WhiteRoomApiError('HTTP 403', 403, 'x'))).toEqual({ kind: 'error' });
     expect(footprintLoadOf(new WhiteRoomApiError('Unexpected agent_footprint reply', 200))).toEqual({ kind: 'error' });
     expect(footprintLoadOf(new TypeError('network'))).toEqual({ kind: 'error' });
   });

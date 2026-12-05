@@ -11,7 +11,7 @@ import { esc, REPORT_CSP, REPORT_STYLE } from '@/lib/sandbox/practice/report';
 import { EVIDENCE_LABEL, PASSED_ROW_NOTE, STATUS_LABEL } from '@/lib/packs';
 import { allRows, groupReviewRows, OUTCOME_LABEL, requiredReasonText, reviewTitle, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE } from '@/lib/reviews';
 import type { AgentFootprint, ReviewDetail } from '@/lib/whiteroom/types';
-import { FOOTPRINT_QUESTION, FOOTPRINT_TITLE, footprintLimits, guardText, incompleteText, modelText, NOT_LABELED, SAW, scopeText } from '@/lib/footprint';
+import { FOOTPRINT_QUESTION, FOOTPRINT_TITLE, FOOTPRINT_UNAVAILABLE, footprintLimits, guardText, incompleteText, modelText, NOT_LABELED, SAW, scopeText } from '@/lib/footprint';
 import { formatInZone } from '@/lib/zone-time';
 
 const when = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) || iso;
@@ -37,12 +37,17 @@ ${table(['Place its tools sent to', 'Tool', 'Last seen', 'Source'], f.destinatio
 <ul>${footprintLimits(f).map((l) => `<li class="muted">${esc(l)}</li>`).join('')}</ul>`;
 }
 
-export function reviewReportHtml(d: ReviewDetail, names: Record<string, string> = {}, now = new Date(), footprint: AgentFootprint | null = null): string {
+/**
+ * `footprint`: the linked agent's, once loaded; 'unavailable' when it was
+ * expected but hadn't loaded (still loading, or the read failed), so the report
+ * says so rather than leaving it out silently; null when there is none to show.
+ */
+export function reviewReportHtml(d: ReviewDetail, names: Record<string, string> = {}, now = new Date(), footprint: AgentFootprint | 'unavailable' | null = null): string {
   const { review } = d;
   const rows = allRows(d);
   const groups = groupReviewRows(review.packId, rows);
   // Under its question; after the rows if the industry has no such question.
-  const fp = footprint ? footprintHtml(footprint) : '';
+  const fp = footprint === 'unavailable' ? `<h3>${esc(FOOTPRINT_TITLE)}</h3>\n<p class="wait">${esc(FOOTPRINT_UNAVAILABLE)}</p>` : footprint ? footprintHtml(footprint) : '';
   const placed = groups.some((g) => g.question?.id === FOOTPRINT_QUESTION);
   const label = (id: string) => rows.find((r) => r.id === id)?.label ?? id;
   return `<!doctype html>
