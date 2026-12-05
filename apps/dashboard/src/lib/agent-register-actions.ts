@@ -30,7 +30,7 @@ export type RegisterView =
   | { ok: false; kind: 'hidden' | 'plan' | 'error'; error: string };
 
 /** A save is never noted yet: only the engine's confirmed reply to agent_register_noted marks it. */
-export type RegisterSave = { ok: true; entry: RegisterEntry } | { ok: false; error: string };
+export type RegisterSave = { ok: true; entry: RegisterEntry; updatedAt: string } | { ok: false; error: string };
 
 const COULD_NOT_LOAD = 'Couldn’t load the register. Try again.';
 const COULD_NOT_SAVE = 'Couldn’t save. Try again.';
@@ -84,7 +84,7 @@ export async function saveAgentRegister(fleetId: string, agentId: string, input:
   try {
     const saved = await writeRegister(fleetId, checked.entry, a.userId);
     if (!saved) return { ok: false, error: 'This fleet’s register is full.' };
-    return { ok: true, entry: checked.entry };
+    return { ok: true, entry: checked.entry, updatedAt: saved.updatedAt };
   } catch {
     return { ok: false, error: COULD_NOT_SAVE };
   }

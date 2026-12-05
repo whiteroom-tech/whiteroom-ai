@@ -35,14 +35,14 @@ const entry = { ...emptyEntry('a1'), useCase: 'Drafts quotes.' };
 
 beforeEach(() => {
   Object.assign(m, { session: { user: { id: 'owner' } }, token: 'tok-f1', plan: true });
-  m.write.mockReset().mockResolvedValue({ hash: 'h'.repeat(64) });
+  m.write.mockReset().mockResolvedValue({ hash: 'h'.repeat(64), updatedAt: '2026-12-05T09:30:00.000Z' });
   m.read.mockReset().mockResolvedValue({ entry, hash: 'h'.repeat(64), noted: true, updatedAt: '2026-12-05T10:00:00.000Z', updatedBy: 'owner' });
   m.reviewerAccess.mockClear();
 });
 
 describe('saveAgentRegister', () => {
   it('saves for the owner, checked and normalized, as the owner', async () => {
-    expect(await saveAgentRegister('f1', 'a1', { ...entry, useCase: '  Drafts quotes.  ' })).toEqual({ ok: true, entry });
+    expect(await saveAgentRegister('f1', 'a1', { ...entry, useCase: '  Drafts quotes.  ' })).toEqual({ ok: true, entry, updatedAt: '2026-12-05T09:30:00.000Z' });
     expect(m.write).toHaveBeenCalledWith('f1', entry, 'owner');
   });
 

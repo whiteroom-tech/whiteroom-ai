@@ -64,7 +64,7 @@ export async function registerHashOf(fleetId: string, agentId: string, q: Querya
  * for the same answers: the engine's last hash may be another one (a mark
  * that failed), so only its confirmed reply to the next note sets it again.
  */
-export async function writeRegister(fleetId: string, entry: RegisterEntry, by: string): Promise<{ hash: string } | false> {
+export async function writeRegister(fleetId: string, entry: RegisterEntry, by: string): Promise<{ hash: string; updatedAt: string } | false> {
   const hash = registerHash(entry);
   const client = await db().connect();
   try {
@@ -76,14 +76,15 @@ export async function writeRegister(fleetId: string, entry: RegisterEntry, by: s
       await client.query('ROLLBACK');
       return false;
     }
-    await client.query(
+    const saved = await client.query(
       `INSERT INTO agent_register (fleet_id, agent_id, entry, hash, updated_by) VALUES ($1, $2, $3::jsonb, $4, $5)
        ON CONFLICT (fleet_id, agent_id) DO UPDATE
-         SET entry = EXCLUDED.entry, hash = EXCLUDED.hash, noted_hash = NULL, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+         SET entry = EXCLUDED.entry, hash = EXCLUDED.hash, noted_hash = NULL, updated_by = EXCLUDED.updated_by, updated_at = now()
+       RETURNING updated_at AS "updatedAt"`,
       [fleetId, entry.agentId, JSON.stringify(entry), hash, by],
     );
     await client.query('COMMIT');
-    return { hash };
+    return { hash, updatedAt: new Date(saved.rows[0].updatedAt).toISOString() };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;

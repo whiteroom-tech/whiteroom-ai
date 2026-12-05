@@ -111,17 +111,17 @@ describe('the register panel', () => {
 
 describe('saving the register', () => {
   const draft = emptyEntry('a1');
-  const saved = { ok: true as const, entry: draft };
+  const saved = { ok: true as const, entry: draft, updatedAt: '2026-12-05T09:30:00.000Z' };
 
   it('saves, then records it in the audit trail', async () => {
     const deps = { save: vi.fn(async () => saved), note: vi.fn(async () => {}) };
-    expect(await saveRegister('f1', 'a1', draft, deps)).toEqual({ entry: draft, noted: true, note: { tone: 'ok', text: 'Saved.' }, retry: false });
+    expect(await saveRegister('f1', 'a1', draft, deps)).toEqual({ entry: draft, updatedAt: '2026-12-05T09:30:00.000Z', noted: true, note: { tone: 'ok', text: 'Saved.' }, retry: false });
     expect(deps.note).toHaveBeenCalledWith('f1', 'a1');
   });
 
   it('an older engine (Unknown action): the save stands and says it isn’t recorded yet, with nothing to retry', async () => {
     const deps = { save: vi.fn(async () => saved), note: vi.fn(async () => { throw new WhiteRoomApiError('HTTP 400', 400, 'Unknown action: agent_register_noted'); }) };
-    expect(await saveRegister('f1', 'a1', draft, deps)).toEqual({ entry: draft, noted: false, note: { tone: 'warn', text: NOT_NOTED }, retry: false });
+    expect(await saveRegister('f1', 'a1', draft, deps)).toEqual({ entry: draft, updatedAt: '2026-12-05T09:30:00.000Z', noted: false, note: { tone: 'warn', text: NOT_NOTED }, retry: false });
   });
 
   it('a failed note: saved, not recorded, with a retry', async () => {
@@ -138,18 +138,18 @@ describe('saving the register', () => {
     expect((await saveRegister('f1', 'a1', draft, deps)).noted).toBe(true);
     expect(deps.note).toHaveBeenCalledTimes(2);
     const refused = { save: vi.fn(async () => ({ ok: false as const, error: 'Pick a status.' })), note: vi.fn(async () => {}) };
-    expect(await saveRegister('f1', 'a1', draft, refused)).toEqual({ entry: null, noted: false, note: { tone: 'bad', text: 'Pick a status.' }, retry: false });
+    expect(await saveRegister('f1', 'a1', draft, refused)).toEqual({ entry: null, updatedAt: null, noted: false, note: { tone: 'bad', text: 'Pick a status.' }, retry: false });
     expect(refused.note).not.toHaveBeenCalled();
   });
 
   it('the Save button sends the form and shows the result', async () => {
-    const deps = { save: vi.fn(async (_f: string, _a: string, e: unknown) => ({ ok: true as const, entry: e as typeof draft })), note: vi.fn(async () => {}) };
+    const deps = { save: vi.fn(async (_f: string, _a: string, e: unknown) => ({ ok: true as const, entry: e as typeof draft, updatedAt: '2026-12-05T09:30:00.000Z' })), note: vi.fn(async () => {}) };
     const onSaved = vi.fn();
     await mount(h(RegisterPanelView, { view: sampleRegister('empty', 'a1')!, agentId: 'a1', fleetId: 'f1', deps, onSaved }));
     await act(async () => { [...el.querySelectorAll('button')].find((b) => b.textContent === 'Save')!.click(); });
     expect(deps.save).toHaveBeenCalledWith('f1', 'a1', draft);
     expect(text()).toContain('Saved.');
-    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ ok: true, role: 'owner', entry: draft, noted: true }));
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ ok: true, role: 'owner', entry: draft, noted: true, updatedAt: '2026-12-05T09:30:00.000Z' }));
   });
 });
 

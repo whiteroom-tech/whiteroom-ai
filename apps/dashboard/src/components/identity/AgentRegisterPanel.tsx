@@ -55,10 +55,10 @@ export async function noteRegister(fleetId: string, agentId: string, deps: Pick<
 }
 
 /** Saves the draft, then always asks the engine to record it: a repeat of its last hash writes nothing there. */
-export async function saveRegister(fleetId: string, agentId: string, draft: RegisterEntry, deps: Deps = DEPS): Promise<{ entry: RegisterEntry | null; noted: boolean; note: RegisterNote; retry: boolean }> {
+export async function saveRegister(fleetId: string, agentId: string, draft: RegisterEntry, deps: Deps = DEPS): Promise<{ entry: RegisterEntry | null; updatedAt: string | null; noted: boolean; note: RegisterNote; retry: boolean }> {
   const res = await deps.save(fleetId, agentId, draft).catch(() => ({ ok: false as const, error: 'Couldn’t save. Try again.' }));
-  if (!res.ok) return { entry: null, noted: false, note: { tone: 'bad', text: res.error }, retry: false };
-  return { entry: res.entry, ...(await noteRegister(fleetId, agentId, deps)) };
+  if (!res.ok) return { entry: null, updatedAt: null, noted: false, note: { tone: 'bad', text: res.error }, retry: false };
+  return { entry: res.entry, updatedAt: res.updatedAt, ...(await noteRegister(fleetId, agentId, deps)) };
 }
 
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
@@ -173,7 +173,7 @@ function RegisterEditor({ view, agentId, fleetId, toolNames, onSaved, deps }: {
       setDraft(got.entry);
       setTested({ on: got.entry.lastTested?.on ?? '', what: got.entry.lastTested?.what ?? '' });
       setNoted(got.noted);
-      onSaved?.({ ok: true, role: 'owner', entry: got.entry, noted: got.noted, updatedAt: new Date().toISOString() });
+      onSaved?.({ ok: true, role: 'owner', entry: got.entry, noted: got.noted, updatedAt: got.updatedAt });
     }
   }
 

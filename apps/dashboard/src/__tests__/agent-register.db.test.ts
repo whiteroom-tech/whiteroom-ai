@@ -40,7 +40,9 @@ suite('agent register against Postgres', () => {
   it('saves one row per agent with its hash, and reads it back with keys in any order hashing the same', async () => {
     const entry = { ...emptyEntry('a1'), useCase: 'Drafts quotes (café).' };
     const saved = await store.writeRegister('f1', entry, 'owner');
-    expect(saved).toEqual({ hash: store.registerHash(entry) });
+    expect(saved).toEqual({ hash: store.registerHash(entry), updatedAt: expect.any(String) });
+    // The time the database stored, which the panel shows as "Last saved".
+    expect((await store.readRegister('f1', 'a1'))!.updatedAt).toBe((saved as { updatedAt: string }).updatedAt);
     const read = await store.readRegister('f1', 'a1');
     expect(read).toMatchObject({ entry, hash: store.registerHash(entry), noted: false, updatedBy: 'owner' });
     // jsonb keeps no key order; the canonical hash doesn't care.
@@ -57,7 +59,7 @@ suite('agent register against Postgres', () => {
     expect((await store.readRegister('f1', 'a1'))!.noted).toBe(true);
     // B: the engine records it, but marking it here fails, so noted_hash is still A.
     const B = { ...A, riskRating: 'high' as const };
-    expect(await store.writeRegister('f1', B, 'owner')).toEqual({ hash: store.registerHash(B) });
+    expect(await store.writeRegister('f1', B, 'owner')).toMatchObject({ hash: store.registerHash(B) });
     expect((await store.readRegister('f1', 'a1'))!.noted).toBe(false);
     // Back to A: not shown as noted, because the engine's last hash is B. Only its reply to the next note marks it.
     await store.writeRegister('f1', A, 'owner');
