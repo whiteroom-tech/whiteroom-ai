@@ -36,13 +36,16 @@ export function StatusBadge({ status }: { status: PackCheckStatus }) {
   );
 }
 
+/** How much of the fleet's stored contacts this view has: cut at the cap, or not read at all. */
+export type ContactsRead = { contactsPartial: boolean; contactsUnread: boolean };
+
 /**
  * An agent's contact as the agent page's Contact panel names it: the owner by
  * default, or a contact who no longer counts. When the contacts read was cut
- * at its cap (`partial`), an agent missing from it is unknown, not the owner.
+ * at its cap or failed, an agent missing from it is unknown, not the owner.
  */
-export function contactText(c: { label: string; eligible: boolean } | undefined, partial = false): React.ReactNode {
-  if (!c) return partial ? <span style={{ color: 'var(--tx2)' }}>Not checked</span> : 'You, the owner';
+export function contactText(c: { label: string; eligible: boolean } | undefined, read: ContactsRead = { contactsPartial: false, contactsUnread: false }): React.ReactNode {
+  if (!c) return read.contactsPartial || read.contactsUnread ? <span style={{ color: 'var(--tx2)' }}>Not checked</span> : 'You, the owner';
   return c.eligible ? c.label : <span style={{ color: 'var(--warn-tx)' }}>{c.label}, no longer eligible</span>;
 }
 
@@ -189,7 +192,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
         </span>
       ),
     },
-    { key: 'contact', header: 'Contact', width: 'minmax(140px, 1fr)', render: (a) => contactText(contacts[a.agentId], contactsPartial) },
+    { key: 'contact', header: 'Contact', width: 'minmax(140px, 1fr)', render: (a) => contactText(contacts[a.agentId], view) },
     {
       key: 'review', header: 'Review', width: 'minmax(220px, 1.4fr)', render: (a) => (
         <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '2px 10px' }}>

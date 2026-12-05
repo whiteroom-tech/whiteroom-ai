@@ -120,6 +120,13 @@ describe('the view and its switch', () => {
     expect(text()).toContain('Contacts couldn’t be read, so the contact row isn’t checked.');
   });
 
+  it('with contacts unread, an agent with no stored contact reads "Not checked", never the owner', async () => {
+    await mount(h(IndustryStatus, { view: { ...sampleView({ scope: { ...sampleStatus().scope, contacts: 'not_supplied' } }), contacts: {}, contactsUnread: true } }));
+    expect(text()).toContain('Contacts couldn’t be read, so the contact row isn’t checked.');
+    expect(text()).toContain('Not checked');
+    expect(text()).not.toContain('You, the owner');
+  });
+
   it('shows the engine’s counts, "N of 8 settings", no sign-off figures, and the passed-row line', async () => {
     await mount(h(IndustryStatus, { view: sampleView() }));
     expect(text()).toContain('6 agents evaluated · 1 not live yet');
@@ -390,7 +397,7 @@ describe('contact and reference words', () => {
 describe('contacts cut at the cap, and reads that are never kept', () => {
   it('past the cap, an agent missing from the contacts is "Not checked", not the owner', async () => {
     const { contactText } = await import('@/components/audit/IndustryChecks');
-    await mount(h('div', null, contactText(undefined, true), ' | ', contactText(undefined, false), ' | ', contactText({ label: 'Sample Person', eligible: true }, true)));
+    await mount(h('div', null, contactText(undefined, { contactsPartial: true, contactsUnread: false }), ' | ', contactText(undefined, { contactsPartial: false, contactsUnread: false }), ' | ', contactText({ label: 'Sample Person', eligible: true }, { contactsPartial: true, contactsUnread: false })));
     expect(text()).toBe('Not checked | You, the owner | Sample Person');
     act(() => root!.unmount());
     await mount(h(IndustryStatus, { view: { ...sampleView({ scope: { ...sampleStatus().scope, contacts: 'not_supplied' } }), contactsPartial: true } }));
@@ -399,6 +406,12 @@ describe('contacts cut at the cap, and reads that are never kept', () => {
     act(() => root!.unmount());
     await mount(h(ReviewBody, { agentId: 'agent-7f3', view: { ...sampleReview('agent-7f3'), contactsPartial: true } }));
     expect(text()).toContain('Contact: Not checked');
+  });
+
+  it('the review says the contact is not checked when contacts couldn\u2019t be read', async () => {
+    await mount(h(ReviewBody, { agentId: 'agent-7f3', view: { ...sampleReview('agent-7f3'), contacts: {}, contactsUnread: true } }));
+    expect(text()).toContain('Contact: Not checked');
+    expect(text()).not.toContain('You, the owner');
   });
 
   it('a signed-out or refused read is read again next time; packs off is kept', async () => {

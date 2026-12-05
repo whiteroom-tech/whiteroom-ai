@@ -23,7 +23,7 @@ import type { PackStatusResult } from '@/lib/whiteroom/types';
  * - `error`: anything else. The view says it couldn't load, with a retry.
  */
 export type PackStatusView =
-  | { ok: true; status: PackStatusResult; contacts: Record<string, { label: string; eligible: boolean }>; contactsPartial: boolean }
+  | { ok: true; status: PackStatusResult; contacts: Record<string, { label: string; eligible: boolean }>; contactsPartial: boolean; contactsUnread: boolean }
   | { ok: false; kind: 'hidden' | 'not_found' | 'unavailable' | 'error'; error: string };
 
 const PACK_ID = /^[a-z0-9_-]{1,40}$/;
@@ -44,11 +44,15 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
   const denied = await controlAccessError(fleetId, token, session);
   if (denied) return { ok: false, kind: denied.status === 503 ? 'error' : 'hidden', error: denied.error };
 
-  let contacts: Array<{ agentId: string; label: string; eligible: boolean }>;
+  // A failed contacts read costs only the contact row: none are sent, so the engine reports that row as not
+  // checked, and the rest of the view still shows. (On staging a missing migration once failed the whole view.)
+  let contacts: Array<{ agentId: string; label: string; eligible: boolean }> = [];
+  let contactsUnread = false;
   try {
     contacts = await fleetContacts(fleetId, userId);
-  } catch {
-    return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
+  } catch (e) {
+    contactsUnread = true;
+    console.error('[pack-actions] contacts not read:', e instanceof Error ? e.message : 'unknown error');
   }
 
   const headers: Record<string, string> = {};
@@ -61,11 +65,11 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
     // Past the cap the list is partial: send none, so the engine reports the contact row as not checked rather than passed.
     const partial = contacts.length > MAX_SENT_CONTACTS;
     if (partial) contacts = contacts.slice(0, MAX_SENT_CONTACTS);
-    const ineligibleContacts = partial ? undefined : contacts.filter((c) => !c.eligible).map((c) => c.agentId);
+    const ineligibleContacts = partial || contactsUnread ? undefined : contacts.filter((c) => !c.eligible).map((c) => c.agentId);
     const status = await packStatus(fleetId, packId, { agentId, ineligibleContacts }, token, { headers });
     // A reply for another fleet is never shown.
     if (status.fleetId !== fleetId) return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
-    return { ok: true, status, contacts: Object.fromEntries(contacts.map((c) => [c.agentId, { label: c.label, eligible: c.eligible }])), contactsPartial: partial };
+    return { ok: true, status, contacts: Object.fromEntries(contacts.map((c) => [c.agentId, { label: c.label, eligible: c.eligible }])), contactsPartial: partial, contactsUnread };
   } catch (e) {
     if (isUnknownAction(e)) return { ok: false, kind: 'hidden', error: 'This engine has no industry checks yet.' };
     // Any other 400 is a request the engine won't take (a pack id it doesn't ship): a retry can't fix it.
