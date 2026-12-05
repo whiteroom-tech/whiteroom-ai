@@ -11,7 +11,7 @@ import {
 import type { PracticeCapabilities, PracticeControlCheck, PracticeProfile, PracticeSource, PracticeStart } from '@/lib/sandbox/practice/types';
 import { ROUTES } from '@/lib/routes';
 import { RowGroups, type RowItem } from './PreflightRows';
-import { IndustryRecommendation } from './IndustryRecommendation';
+import { IndustryRecommendation, type ToolsRead } from './IndustryRecommendation';
 import s from '../guided.module.css';
 import p from './practice.module.css';
 
@@ -64,7 +64,7 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
   /** /dev/practice: what the engine's capabilities would say (null: an engine without profiles). */
   previewCapabilities?: PracticeCapabilities | null;
   /** /dev/practice and tests: the production tools the industry recommendation suggests from (null: couldn't be read; 'owner': not the owner's). */
-  previewTools?: string[] | null | 'owner';
+  previewTools?: ToolsRead;
   /** Opened from the Sandbox for this agent: the test starts from the Sandbox, on the key connected there (eight checks §5.2a). */
   sandboxAgent?: string;
   /** Changes when the keys should be read again (Start said the picked one is gone). */

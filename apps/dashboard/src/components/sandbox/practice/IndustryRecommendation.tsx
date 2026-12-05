@@ -29,10 +29,13 @@ const TAG_HREF = `${ROUTES.runs}?view=industry`;
  * not sent with the practice request, and nothing is saved, tagged or blocked.
  * With None (the default) it is just the line.
  */
+/** The production tools read for suggestions: the names, null when the read failed, or 'owner' when only the owner may read them. */
+export type ToolsRead = string[] | null | 'owner';
+
 export function IndustryRecommendation({ fleet, previewTools }: {
   fleet: string;
   /** /dev and tests: the production tools to suggest from, instead of asking the engine (null: couldn't be read). */
-  previewTools?: string[] | null | 'owner';
+  previewTools?: ToolsRead;
 }) {
   const [industry, setIndustry] = useState('');
   const [typeId, setTypeId] = useState('');
@@ -40,7 +43,7 @@ export function IndustryRecommendation({ fleet, previewTools }: {
   const type = pack?.agentTypes.find((t) => t.id === typeId);
   // The fleet's production tools, read once a type is picked (undefined while asking; null: couldn't be read).
   // 'owner': the BFF refused, since tools_seen is the fleet owner's to read.
-  const [seen, setSeen] = useState<{ fleet: string; tools: string[] | null | 'owner' } | undefined>(undefined);
+  const [seen, setSeen] = useState<{ fleet: string; tools: ToolsRead } | undefined>(undefined);
   const want = !!type && previewTools === undefined;
   // A failed read is shown, never kept: Try again or another type reads again.
   const readAgain = () => setSeen(undefined);
