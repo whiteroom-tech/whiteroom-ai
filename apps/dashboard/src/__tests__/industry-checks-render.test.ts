@@ -304,13 +304,17 @@ describe('one packs_get per fleet', () => {
   it('two mounts in a row make one call; a fleet switch makes a new one; a failure is not kept', async () => {
     const { usePacks } = await import('@/hooks/usePacks');
     const get = vi.fn(async (fleetId: string) => ({ ...SAMPLE_PACKS, fleetId })) as never as typeof import('@/lib/whiteroom/client').packsGet;
-    function Probe({ fleetId }: { fleetId: string }) { const p = usePacks(fleetId, get); return h('span', null, p.load.kind); }
+    const seen: string[] = [];
+    function Probe({ fleetId }: { fleetId: string }) { const p = usePacks(fleetId, get); seen.push(p.load.kind); return h('span', null, p.load.kind); }
     await mount(h(Probe, { fleetId: 'f1' }));
     await flush();
     act(() => root!.unmount());
+    seen.length = 0;
     await mount(h(Probe, { fleetId: 'f1' }));
     await flush();
     expect(text()).toBe('ok');
+    // The second mount shows the shared result from its first render: no loading flash.
+    expect(seen).not.toContain('loading');
     expect(get).toHaveBeenCalledTimes(1);
     await rerender(h(Probe, { fleetId: 'f2' }));
     await flush();

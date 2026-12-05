@@ -19,7 +19,8 @@ export async function readPacks(fleetId: string, get: typeof packsGet = packsGet
 
 /** How long one fleet's packs read is shared before it is read again. */
 const SHARED_MS = 60_000;
-const shared = new Map<string, { at: number; load: Promise<PacksLoad> }>();
+/** `value` is set once the read settles, so a later mount shows it from its first render. */
+const shared = new Map<string, { at: number; load: Promise<PacksLoad>; value?: PacksLoad }>();
 
 /**
  * One packs_get per fleet, shared by Audit's switch and the Industry checks
@@ -30,16 +31,26 @@ const shared = new Map<string, { at: number; load: Promise<PacksLoad> }>();
 export function sharedPacks(fleetId: string, get: typeof packsGet = packsGet, now = Date.now()): Promise<PacksLoad> {
   const hit = shared.get(fleetId);
   if (hit && now - hit.at < SHARED_MS) return hit.load;
-  const entry = { at: now, load: readPacks(fleetId, get) };
+  const entry: { at: number; load: Promise<PacksLoad>; value?: PacksLoad } = { at: now, load: readPacks(fleetId, get) };
   shared.set(fleetId, entry);
   // Kept: a good reply, or packs off / an older engine. Never a failure or an auth refusal.
-  void entry.load.then((l) => { if ((l.kind === 'error' || (l.kind === 'hidden' && l.unsure)) && shared.get(fleetId) === entry) shared.delete(fleetId); });
+  void entry.load.then((l) => {
+    if (shared.get(fleetId) !== entry) return;
+    if (l.kind === 'error' || (l.kind === 'hidden' && l.unsure)) shared.delete(fleetId);
+    else entry.value = l;
+  });
   return entry.load;
+}
+
+/** A fleet's shared result, if one has settled and is still fresh. */
+export function peekPacks(fleetId: string, now = Date.now()): PacksLoad | undefined {
+  const hit = shared.get(fleetId);
+  return hit && now - hit.at < SHARED_MS ? hit.value : undefined;
 }
 
 /** A change this page made (pack_set) becomes the shared result for its own fleet. */
 export function putPacks(fleetId: string, load: PacksLoad): void {
-  shared.set(fleetId, { at: Date.now(), load: Promise.resolve(load) });
+  shared.set(fleetId, { at: Date.now(), load: Promise.resolve(load), value: load });
 }
 
 /** Forgets a fleet's shared read (Try again), or every fleet's (tests). */
@@ -70,10 +81,13 @@ export function usePacks(fleetId: string | null, get: typeof packsGet = packsGet
     if (!fleetId) return;
     const asked = fleetId;
     if (fresh) forgetPacks(asked);
-    setState({ fleetId: asked, load: { kind: 'loading' } });
+    // A settled shared result shows at once: no loading flash on a later mount.
+    const known = fresh ? undefined : peekPacks(asked);
+    setState({ fleetId: asked, load: known ?? { kind: 'loading' } });
+    if (known) return;
     void sharedPacks(asked, get).then((l) => show(asked, l));
   }, [fleetId, get, show]);
   useEffect(() => { read(false); }, [read]);
-  const load: PacksLoad = state && state.fleetId === fleetId ? state.load : { kind: 'loading' };
+  const load: PacksLoad = state && state.fleetId === fleetId ? state.load : (fleetId && peekPacks(fleetId)) || { kind: 'loading' };
   return { load, retry: useCallback(() => read(true), [read]), set };
 }
