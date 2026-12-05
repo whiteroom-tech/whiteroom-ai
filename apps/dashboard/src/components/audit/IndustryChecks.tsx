@@ -20,24 +20,17 @@ import { AuditViewSwitch } from '@/components/audit/AuditTrailView';
 import { ToolTags } from '@/components/audit/ToolTags';
 import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
 import { changeFailureText, packSet } from '@/lib/whiteroom/client';
-import type { PackAgentItem, PacksGetResult, PackCheckStatus } from '@/lib/whiteroom/types';
+import type { PackAgentItem, PacksGetResult } from '@/lib/whiteroom/types';
 import {
   AGENTS_PER_PAGE, agentPage, groupByQuestion, notLiveYet, PASSED_ROW_NOTE, pickPack, questionGap, refsShort, reviewHref, scoreGap, scoreLine,
-  MAX_SENT_CONTACTS, reviewFleetOf, reviewerIndustryHref, STATUS_LABEL, STATUS_TONE, type PacksLoad,
+  MAX_SENT_CONTACTS, reviewFleetOf, reviewerIndustryHref, type PacksLoad,
 } from '@/lib/packs';
 import { INDUSTRY_CATALOG } from '@/lib/sandbox/industry/recommend';
+import { ReviewsList, ReviewView } from '@/components/audit/Reviews';
+import { REVIEW_ID_RE } from '@/lib/reviews';
 
-/** A status as a small badge on the theme's tones. */
-export function StatusBadge({ status }: { status: PackCheckStatus }) {
-  const tone = STATUS_TONE[status];
-  const fg = tone === 'muted' ? 'var(--tx2)' : `var(--${tone})`;
-  const bg = tone === 'muted' ? 'var(--sunk)' : `var(--${tone}-bg)`;
-  return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', flex: 'none', minWidth: 112, justifyContent: 'center', padding: '2px 10px', borderRadius: 99, fontSize: 'var(--fs-sm)', fontWeight: 600, color: fg, background: bg, border: `1px solid ${tone === 'muted' ? 'var(--line2)' : bg}`, whiteSpace: 'nowrap' }}>
-      {STATUS_LABEL[status]}
-    </span>
-  );
-}
+// The status badge lives in its own file so the Sandbox can use it without this view's server actions.
+export { StatusBadge } from '@/components/audit/StatusBadge';
 
 /** How much of the fleet's stored contacts this view has: cut at the cap, or not read at all. */
 export type ContactsRead = { contactsPartial: boolean; contactsUnread: boolean; reviewer?: boolean };
@@ -84,10 +77,17 @@ export function IndustryChecksView() {
   const auth = useFleetAuth();
   const search = useSearchParams();
   const reviewFleet = auth.status === 'checking' ? null : reviewFleetOf(search.get('fleet'), auth.fleetId);
-  const packs = usePacks(auth.status === 'authenticated' && !reviewFleet ? auth.fleetId : null);
+  // One review's page (Phase 2): ?review=<id>, in the fleet's Industry checks.
+  const askedReview = search.get('review');
+  const reviewId = askedReview && REVIEW_ID_RE.test(askedReview) ? askedReview : null;
+  const packs = usePacks(auth.status === 'authenticated' && !reviewFleet && !reviewId ? auth.fleetId : null);
   // A fleet the viewer reviews: no fleet session of theirs is needed, only their account (the server checks the grant).
-  if (reviewFleet && auth.needs !== 'sign_in') return <ReviewerIndustryView fleetId={reviewFleet} asked={search.get('pack')} />;
+  if (reviewFleet && auth.needs !== 'sign_in') {
+    return reviewId ? <div className="wr-runs-page"><ReviewView key={`${reviewFleet}/${reviewId}`} fleetId={reviewFleet} reviewId={reviewId} reviewer /></div>
+      : <ReviewerIndustryView fleetId={reviewFleet} asked={search.get('pack')} />;
+  }
   if (auth.status !== 'authenticated') return <FleetLogin auth={auth} />;
+  if (reviewId) return <div className="wr-runs-page"><ReviewView key={`${auth.fleetId}/${reviewId}`} fleetId={auth.fleetId!} reviewId={reviewId} /></div>;
   return (
     <div className="wr-runs-page">
       <PageHeader title="Audit" fleetId={auth.fleetId} />
@@ -156,7 +156,7 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
               <Banner key={f.id} variant="error" actions={<Button size={28} onClick={() => void retryOne(f.id)}>Try again</Button>}>Couldn’t load the {f.name} checks.</Banner>
             ))}
             {pending.length > 0 && <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>}
-            {shown?.view?.ok ? <IndustryStatus view={shown.view} chooser={chooser || null} reviewFleet={fleetId} />
+            {shown?.view?.ok ? <><IndustryStatus view={shown.view} chooser={chooser || null} reviewFleet={fleetId} /><ReviewsList fleetId={fleetId} reviewFleet={fleetId} reviewer /></>
               : askedLine ? <Panel title="Industry checks" actions={chooser || undefined}><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{askedLine}</p></Panel>
               : on.length === 0 && failed.length === 0 && pending.length === 0
                 ? <Panel title="Industry checks"><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{refusal?.error ?? 'Industry checks aren’t available for this fleet.'}</p></Panel>
@@ -179,7 +179,11 @@ export function IndustryChecksBody({ fleetId, load, onRetry, onPacks, read }: {
   }
   // A list read for another fleet never reaches this one's view.
   if (load.data.fleetId !== fleetId) return <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>;
-  return <IndustryPacks fleetId={fleetId} data={load.data} onPacks={onPacks} read={read} />;
+  return <>
+    <IndustryPacks fleetId={fleetId} data={load.data} onPacks={onPacks} read={read} />
+    {/* Reviews (Phase 2): made from industry tests in the Sandbox, whether or not a pack is on here. */}
+    <ReviewsList fleetId={fleetId} />
+  </>;
 }
 
 function IndustryPacks({ fleetId, data, onPacks, read }: { fleetId: string; data: PacksGetResult; onPacks: (d: PacksGetResult, fleetId: string) => void; read?: typeof loadPackStatus }) {

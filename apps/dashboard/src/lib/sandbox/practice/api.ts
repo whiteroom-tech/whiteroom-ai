@@ -3,7 +3,7 @@
 // only; it is held in the page and never stored.
 
 import { refusalWords } from '../refusals';
-import { KEY_REFUSALS, PRACTICE_UNAVAILABLE, PROXY_KEY_PREFIX_RE } from './model';
+import { INDUSTRY_REFUSALS, KEY_REFUSALS, PRACTICE_UNAVAILABLE, PROXY_KEY_PREFIX_RE } from './model';
 import type { PracticeCapabilities, PracticeControlCheck, PracticeKeyRefusal, PracticeProviderKey, PracticeResult, PracticeRun, PracticeRunRow, PracticeSource, PracticeSourceProvider, PracticeStart, RunCode } from './types';
 
 /** A refusal from the BFF or the engine, with the engine's reason when it sent one. */
@@ -104,7 +104,9 @@ export const endPractice = (fleet: string, id: string) => call<{ lifecycle: stri
 /** A refusal in words, for both practice pages: a key refusal in the catalog's words, else the engine's or the BFF's own. */
 export function refusalText(e: unknown, fallback = 'That didn’t work. Check your connection and try again.', now = Date.now()): string {
   if (!(e instanceof PracticeError)) return fallback;
-  return (e.reason && Object.hasOwn(KEY_REFUSALS, e.reason) && KEY_REFUSALS[e.reason as keyof typeof KEY_REFUSALS]) || practiceLimitText(e, now) || e.message || fallback;
+  return (e.reason && Object.hasOwn(KEY_REFUSALS, e.reason) && KEY_REFUSALS[e.reason as keyof typeof KEY_REFUSALS])
+    || (e.reason && Object.hasOwn(INDUSTRY_REFUSALS, e.reason) && INDUSTRY_REFUSALS[e.reason])
+    || practiceLimitText(e, now) || e.message || fallback;
 }
 
 /** The Sandbox's own refusals of a start (daily limit, paused, busy) in §3.10's words, the reset time in the viewer's zone; else null. */

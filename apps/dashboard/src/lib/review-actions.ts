@@ -1,0 +1,45 @@
+'use server';
+
+// Reviews (industry checks build spec Rev 10): who signed. The engine keeps a
+// sign-off's signer as the dashboard user id it was given; the review page
+// names them. Only the fleet's owner or one of its reviewers may ask, and
+// only names of people who could have signed are returned: the owner and the
+// people ever granted reviewer on this fleet. Anyone else stays unnamed.
+
+import { auth } from '@/auth';
+import { db } from '@/lib/db';
+import { controlAccessError } from '@/lib/control-auth';
+import { getFleetAuthCookie } from '@/lib/fleet-session';
+import { reviewerAccess } from '@/lib/fleet-reviewers';
+
+const MAX_IDS = 50;
+
+/** Display names by user id ("You" for the viewer), for the sign-offs on a review of `fleetId`. Empty when the viewer can't read its reviews. */
+export async function reviewSignerNames(fleetId: string, ids: string[]): Promise<Record<string, string>> {
+  if (typeof fleetId !== 'string' || !fleetId || !Array.isArray(ids)) return {};
+  const asked = [...new Set(ids.filter((id) => typeof id === 'string' && id.length > 0 && id.length <= 128))].slice(0, MAX_IDS);
+  if (!asked.length) return {};
+  const session = await auth().catch(() => null);
+  const userId = session?.user?.id;
+  if (!userId) return {};
+  try {
+    const token = await getFleetAuthCookie(session);
+    let ownerId: string | null = null;
+    if (token && !(await controlAccessError(fleetId, token, session))) ownerId = userId;
+    else {
+      const access = await reviewerAccess(fleetId, userId);
+      if ('token' in access) ownerId = access.ownerId;
+    }
+    if (!ownerId) return {};
+    const { rows } = await db().query(
+      `SELECT u.id::text AS id, COALESCE(NULLIF(u.name, ''), u.email, 'Unnamed') AS label
+         FROM users u
+        WHERE u.id::text = ANY($2::text[])
+          AND (u.id = $3 OR EXISTS (SELECT 1 FROM fleet_reviewers r WHERE r.fleet_id = $1 AND r.reviewer_user_id = u.id))`,
+      [fleetId, asked, ownerId],
+    );
+    return Object.fromEntries(rows.map((r: { id: string; label: string }) => [r.id, r.id === userId ? 'You' : r.label]));
+  } catch {
+    return {};
+  }
+}

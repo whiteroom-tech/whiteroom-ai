@@ -14,10 +14,11 @@ import { createRoot, type Root } from 'react-dom/client';
 const api = vi.hoisted(() => ({
   packSet: vi.fn(), toolTagsGet: vi.fn(), toolTagsSet: vi.fn(), toolsSeen: vi.fn(), governanceList: vi.fn(), governanceCreateRule: vi.fn(),
 }));
+vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: async () => ({}) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/runs', useSearchParams: () => new URLSearchParams('') }));
 vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authenticated', fleetId: 'f1' }) }));
 vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
-vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), ...api }));
+vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), reviewsList: async (fleetId: string) => ({ fleetId, reviews: [], limit: 50 }), ...api }));
 
 const { AuditViewSwitch } = await import('@/components/audit/AuditTrailView');
 const { IndustryChecksBody, IndustryStatus, ReviewerIndustryView } = await import('@/components/audit/IndustryChecks');

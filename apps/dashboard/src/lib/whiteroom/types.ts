@@ -1227,3 +1227,107 @@ export interface PackStatusResult {
   agents: { total: number; sort: string; items: PackAgentItem[] };
   checks: PackCheckResult[];
 }
+
+// -- Reviews and sign-off (engine review_create, review_link, reviews_list, review_get, review_signoff; Rev 10) --
+
+/** What a person picks at sign-off (D7). Review required is never picked: the engine sets it. */
+export type ReviewOutcome = 'approved' | 'approved_with_exceptions' | 'not_approved';
+export type ReviewState = 'not_signed_off' | ReviewOutcome | 'review_required';
+/** Why a signed review reads Review required, as the engine names it. */
+export type ReviewRequiredReason =
+  | 'pack_version_changed' | 'settings_changed' | 'evidence_changed' | 'model_changed' | 'tools_changed'
+  | 'tool_key_changed' | 'changes_unchecked' | 'agent_linked' | 'exception_expired';
+
+/** One review: an industry test's run, bound to the owner, the fleet, the industry and its version, the agent type and the run's evidence. */
+export interface Review {
+  id: string;
+  fleetId: string;
+  createdBy: string;
+  createdAt: string;
+  packId: string;
+  packVersion: number;
+  agentType: string;
+  practiceRunId: string;
+  /** The agent the practice test ran as. */
+  practiceAgentId: string;
+  /** Started from the Sandbox, or on a production agent. */
+  origin: 'sandbox' | 'production';
+  /** The production agent it is linked to: null until the owner links one. */
+  agentId: string | null;
+  linkedBy: string | null;
+  linkedAt: string | null;
+  evidence: { digest: string; takenAt: string; rules: number; tags: number };
+  run: {
+    endedAt: string; validUntil: string; verdict: string | null; testVersion: number | null;
+    adapterKind: string | null; adapter: string | null;
+    /** For a custom adapter: what it does not prove. */
+    note?: string;
+  };
+}
+
+/** How a review stands now, worked out by the engine on every read. */
+export interface ReviewStanding {
+  state: ReviewState;
+  reviewRequired: ReviewRequiredReason[];
+  changesChecked: 'not_linked' | 'yes' | 'incomplete' | null;
+  callsChecked: number;
+}
+
+export interface ReviewListItem extends Review, ReviewStanding {
+  latest: { id: string; outcome: ReviewOutcome; signer: string; role: 'owner' | 'reviewer'; signedAt: string } | null;
+}
+
+export interface ReviewsListResult { fleetId: string; reviews: ReviewListItem[]; limit: number }
+
+/** One row of a review: a practice-test row, a setting row or the owner's statement. */
+export interface ReviewRowResult {
+  id: string;
+  check: string;
+  evidence: 'practice' | 'configuration' | 'owner_statement';
+  label: string;
+  question: string | null;
+  status: PackCheckStatus;
+  reason: string | null;
+  fix: string | null;
+  from?: Array<{ id: string; status: string }>;
+  rules?: Array<{ id: string; version: number }>;
+  limits?: string[];
+}
+
+/** An exception at sign-off: a row that didn't pass, why that's accepted, who owns it and when it ends. */
+export interface ReviewException { rowId: string; reason: string; owner: string; endsOn: string }
+
+export interface ReviewSignoff {
+  id: string;
+  outcome: ReviewOutcome;
+  /** "user:<id>", the signed-in person the dashboard named. */
+  signer: string;
+  role: 'owner' | 'reviewer';
+  signedAt: string;
+  packVersion: number;
+  evidenceDigest: string;
+  agentId: string | null;
+  ownerStatement: boolean | null;
+  exceptions: ReviewException[];
+  auditEventId: string;
+  baseline: { source: 'production' | 'practice'; models: string[]; toolSets: number | null; calls: number };
+}
+
+export interface ReviewDetail extends ReviewStanding {
+  review: Review;
+  rows: {
+    practice: ReviewRowResult[];
+    /** Null: the linked agent is no longer one the fleet expects. */
+    settings: ReviewRowResult[] | null;
+    statements: ReviewRowResult[];
+  };
+  /** Newest first. */
+  signoffs: ReviewSignoff[];
+}
+
+/** What review_signoff sends. `owner_statement` is the owner's only. */
+export interface ReviewSignoffInput {
+  outcome: ReviewOutcome;
+  exceptions: Array<{ row_id: string; reason: string; owner: string; ends_on: string }>;
+  owner_statement?: boolean;
+}

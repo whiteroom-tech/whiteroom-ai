@@ -39,6 +39,7 @@ import { rateLimitHeaders } from '@/lib/rate-limit-headers';
 import { recordControlAction } from '@/lib/control-actions';
 import { auth } from '@/auth';
 import { readCapped } from '@/lib/read-capped';
+import { REVIEW_CONTACT_ACTIONS, withReviewContacts } from '@/lib/review-contacts';
 
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -87,6 +88,8 @@ export async function POST(req: Request) {
   let headers: Record<string, string>;
   // The call goes as the fleet's reviewer: the owner's token, a trimmed body, the reviewer role.
   let asReviewer = false;
+  // The fleet's owner: the signed-in user, or for a reviewer the one who granted them (their contacts are the fleet's).
+  let ownerId: string | null = null;
   if (control) {
     let denied: ControlDenial | null = token ? await controlAccessError(control.fleetId, token, session) : { status: 403, error: 'Open this fleet again.' };
     // Not the owner: a reviewer of this fleet may send exactly REVIEWER_ACTIONS, with the owner's stored token.
@@ -99,6 +102,7 @@ export async function POST(req: Request) {
         token = access.token;
         body = trimmed;
         asReviewer = true;
+        ownerId = access.ownerId;
         denied = null;
       } else if (!('token' in access) && access.status === 503) {
         denied = access;
@@ -111,6 +115,9 @@ export async function POST(req: Request) {
     }
     headers = engineAuthHeaders(token);
     if (control.fleetId) allowed = { action: control.action, fleetId: control.fleetId };
+    // A review's contact row is judged on the owner's contacts, read here, never the browser's.
+    if (!asReviewer) ownerId = userId;
+    if (allowed && ownerId && REVIEW_CONTACT_ACTIONS.has(allowed.action)) body = await withReviewContacts(body, allowed.fleetId, ownerId);
     // Unset during rollout: the request goes without it, which engines from
     // before R1 accept and engines with R1 refuse (fail closed).
     const secret = process.env.WR_DASHBOARD_SERVICE_SECRET;

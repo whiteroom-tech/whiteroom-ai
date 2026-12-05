@@ -9,6 +9,7 @@ import {
 import { canDownload } from '@/lib/sandbox/practice/report';
 import type { PracticeReport, PracticeResult, PracticeRun } from '@/lib/sandbox/practice/types';
 import { MemberCheck, RowGroups, type RowItem } from './PreflightRows';
+import { IndustryTestResults } from './IndustryTestResults';
 import { ROUTES } from '@/lib/routes';
 import s from '../guided.module.css';
 import p from './practice.module.css';
@@ -39,7 +40,7 @@ export type ResultAction = { kind: 'rerun'; scope: string[] } | { kind: 'three' 
  * every check with how we know, what was tested, and the next step. A test
  * that was ended has no result, only why it stopped.
  */
-export function PracticeResults({ run, result, busy, heading, demo = false, onAction, onDownload }: {
+export function PracticeResults({ run, result, busy, heading, demo = false, onAction, onDownload, review }: {
   run: PracticeRun;
   /** The sample report (§7 Demo): made-up results, no actions but setting up a real test. */
   demo?: boolean;
@@ -49,6 +50,8 @@ export function PracticeResults({ run, result, busy, heading, demo = false, onAc
   heading?: RefObject<HTMLHeadingElement | null>;
   onAction: (a: ResultAction) => void;
   onDownload: () => void;
+  /** An industry test's "Start a review" (industry checks Phase 2): left out, it isn't offered. */
+  review?: { busy: boolean; error: string | null; onStart: () => void };
 }) {
   const r = result?.report ?? null;
   const ended = run.lifecycle !== 'finished';
@@ -111,6 +114,9 @@ export function PracticeResults({ run, result, busy, heading, demo = false, onAc
         <section className={s.card} aria-label="Checks">
           <RowGroups items={resultItems(r)} />
         </section>
+
+        <IndustryTestResults report={r} canReview={!demo && !ended && !run.sample && !r.sample && !!review}
+          busy={review?.busy} error={review?.error} onStartReview={review?.onStart} />
 
         <details className={s.card}>
           <summary style={{ cursor: 'pointer', fontWeight: 600 }}>What was tested</summary>

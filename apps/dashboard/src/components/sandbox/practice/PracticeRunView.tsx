@@ -43,7 +43,8 @@ function TerminalSteps({ run, code, keyChoice, now, busy, onNewCode }: {
   const [lang, setLang] = useState<StarterLang>('js');
   // --key-env only for a provider the engine named, or a Fleet key key: setup's guess for the fleet's own key could be wrong.
   const left = code ? codeCountdown(code.codeExpiresAt, now) : null;
-  const cmd = cliCommands(run.sample, lang, run.provider || keyChoice?.fleetKey ? keyChoice?.provider : null, code && left ? code.code : null);
+  // An industry test names the first CLI that can claim it (INDUSTRY_CLI_VERSION); an older one is refused (cli_too_old).
+  const cmd = cliCommands(run.sample, lang, run.provider || keyChoice?.fleetKey ? keyChoice?.provider : null, code && left ? code.code : null, null, !!run.industry);
   const tries = run.codeTriesLeft;
   const key = keyLine(keyChoice, run.sourceFleetId, run.sample);
   // The key's variable: the run's provider when known, else Anthropic's (OpenAI's named beside it).

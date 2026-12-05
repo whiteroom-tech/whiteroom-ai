@@ -61,6 +61,13 @@ import type {
   PackCheckResult,
   PacksGetResult,
   PackStatusResult,
+  Review,
+  ReviewDetail,
+  ReviewRowResult,
+  ReviewSignoff,
+  ReviewSignoffInput,
+  ReviewsListResult,
+  ReviewState,
   ToolTagList,
   ToolTagsGetResult,
   ToolTagsSetResult,
@@ -91,13 +98,16 @@ export class WhiteRoomApiError extends Error {
   readonly reason?: string;
   /** The engine's machine-readable code for a refusal, when it sends one (its `reason` field, e.g. "pack_off"). */
   readonly code?: string;
+  /** What a refusal names, when the engine says (its `detail` field: the row ids of a refused sign-off). */
+  readonly detail?: string;
 
-  constructor(message: string, status?: number, reason?: string, code?: string) {
+  constructor(message: string, status?: number, reason?: string, code?: string, detail?: string) {
     super(message);
     this.name = 'WhiteRoomApiError';
     this.status = status;
     this.reason = reason;
     this.code = code;
+    this.detail = detail;
   }
 }
 
@@ -192,7 +202,7 @@ const READ_ACTIONS: ReadonlySet<string> = new Set([
   'agent_budgets_get', 'agent_names_get', 'identity_mix', 'agent_key_rule_get', 'agent_key_readiness', 'replay_get', 'governance_list', 'get_diagnosis', 'audit_integrity', 'verify_audit', 'audit_summary',
   'rule_would_act', 'list_runs', 'rule_actions', 'run_days', 'get_run_events', 'alerts_get', 'health_history', 'job_outcomes',
   'fleet_data_settings_get', 'compression_preview', 'tools_seen', 'send_seen_list',
-  'packs_get', 'tool_tags_get', 'pack_status',
+  'packs_get', 'tool_tags_get', 'pack_status', 'reviews_list', 'review_get',
 ]);
 
 async function postRaw(
@@ -304,6 +314,12 @@ async function postOnce(
   }
 }
 
+/** The engine's machine-readable reason code in a refusal body, when it is one. */
+const codeOf = (body: unknown): string | undefined => {
+  const r = body && typeof body === 'object' ? (body as { reason?: unknown }).reason : undefined;
+  return typeof r === 'string' && r.length <= 64 ? r : undefined;
+};
+
 /** The error a failed response throws: the dashboard's refusal, the engine's own reason, or the bare status. */
 async function failureOf(res: Response): Promise<WhiteRoomApiError> {
   if (res.status === 403) {
@@ -311,14 +327,14 @@ async function failureOf(res: Response): Promise<WhiteRoomApiError> {
     if (denied?.code === CONTROL_DENIED && typeof denied.error === 'string') return new ControlDeniedError(denied.error);
     // The engine's own reason for a refusal, so a caller can tell its cases apart.
     const reason = typeof denied?.error === 'string' && denied.error.length <= 300 ? denied.error : undefined;
-    return new WhiteRoomApiError(`HTTP ${res.status}`, res.status, reason);
+    return new WhiteRoomApiError(`HTTP ${res.status}`, res.status, reason, codeOf(denied));
   }
   // A request the engine understood and refused says why ("That looks like a key or password…").
   if (res.status === 400 || res.status === 404 || res.status === 409 || res.status === 422) {
     const refused = await res.json().catch(() => null);
     const reason = typeof refused?.error === 'string' && refused.error.length <= 300 ? refused.error : undefined;
-    const code = typeof refused?.reason === 'string' && refused.reason.length <= 64 ? refused.reason : undefined;
-    return new WhiteRoomApiError(`HTTP ${res.status}`, res.status, reason, code);
+    const detail = typeof refused?.detail === 'string' && refused.detail.length <= 4000 ? refused.detail : undefined;
+    return new WhiteRoomApiError(`HTTP ${res.status}`, res.status, reason, codeOf(refused), detail);
   }
   return new WhiteRoomApiError(`HTTP ${res.status}`, res.status);
 }
@@ -1433,3 +1449,89 @@ export async function packStatus(
   return read;
 }
 
+
+// -- Reviews and sign-off (build spec Rev 10, Phase 2) --
+//
+// Dashboard only: the browser sends these through the BFF, which adds the
+// service secret for the fleet's owner, or takes a reviewer's path for the
+// reads and sign-off (REVIEWER_ACTIONS). For review_get and review_signoff the
+// BFF also adds the contacts the engine judges the contact row on; nothing
+// about contacts is taken from the browser. Replies are checked for exactly
+// the fields the pages read: anything else is "couldn't load".
+
+const REVIEW_STATES = new Set(['not_signed_off', 'approved', 'approved_with_exceptions', 'not_approved', 'review_required']);
+const OUTCOMES = new Set(['approved', 'approved_with_exceptions', 'not_approved']);
+const nul = (v: unknown, ok: (v: unknown) => boolean) => v === null || ok(v);
+
+function isReview(r: unknown): r is Review {
+  if (!obj(r) || !obj(r.run) || !obj(r.evidence)) return false;
+  return str(r.id) && str(r.fleetId) && str(r.createdAt) && str(r.packId) && num(r.packVersion) && str(r.agentType)
+    && str(r.practiceRunId) && str(r.practiceAgentId) && (r.origin === 'sandbox' || r.origin === 'production')
+    && nul(r.agentId, str) && nul(r.linkedAt, str) && str(r.run.endedAt) && str(r.run.validUntil) && nul(r.run.adapterKind, str);
+}
+
+function isStanding(r: Record<string, unknown>): boolean {
+  return REVIEW_STATES.has(r.state as string) && strs(r.reviewRequired);
+}
+
+function isReviewRow(r: unknown): r is ReviewRowResult {
+  return obj(r) && str(r.id) && str(r.label) && STATUSES.has(r.status as string)
+    && (r.evidence === 'practice' || r.evidence === 'configuration' || r.evidence === 'owner_statement')
+    && nul(r.question, str) && nul(r.reason, str) && nul(r.fix, str);
+}
+
+function isSignoff(s: unknown): s is ReviewSignoff {
+  return obj(s) && str(s.id) && OUTCOMES.has(s.outcome as string) && str(s.signer) && (s.role === 'owner' || s.role === 'reviewer')
+    && str(s.signedAt) && nul(s.agentId, str) && (s.ownerStatement === null || typeof s.ownerStatement === 'boolean')
+    && Array.isArray(s.exceptions) && s.exceptions.every((e) => obj(e) && str(e.rowId) && str(e.reason) && str(e.owner) && str(e.endsOn));
+}
+
+/** The fleet's newest reviews, each with its state and latest sign-off. The owner's or a reviewer's. */
+export async function reviewsList(fleetId: string): Promise<ReviewsListResult> {
+  const r = await apiCall<unknown>({ action: 'reviews_list', fleet_id: fleetId });
+  const ok = obj(r) && r.fleetId === fleetId && Array.isArray(r.reviews)
+    && r.reviews.every((x) => isReview(x) && isStanding(x as unknown as Record<string, unknown>)
+      && nul((x as unknown as Record<string, unknown>).latest, (l) => obj(l) && OUTCOMES.has(l.outcome as string) && str(l.signer) && str(l.signedAt)));
+  if (!ok) throw unreadable('reviews_list');
+  return r as unknown as ReviewsListResult;
+}
+
+/** Whether a review_get reply is one this build can show. */
+export function readReviewDetail(r: unknown): ReviewDetail | null {
+  if (!obj(r) || !obj(r.rows)) return null;
+  const rows = r.rows;
+  const ok = isReview(r.review) && isStanding(r)
+    && Array.isArray(rows.practice) && rows.practice.every(isReviewRow)
+    && (rows.settings === null || (Array.isArray(rows.settings) && rows.settings.every(isReviewRow)))
+    && Array.isArray(rows.statements) && rows.statements.every(isReviewRow)
+    && Array.isArray(r.signoffs) && r.signoffs.every(isSignoff);
+  return ok ? r as unknown as ReviewDetail : null;
+}
+
+/** One review in full: its state, rows and sign-off history. The owner's or a reviewer's. */
+export async function reviewGet(fleetId: string, reviewId: string): Promise<ReviewDetail> {
+  const read = readReviewDetail(await apiCall<unknown>({ action: 'review_get', fleet_id: fleetId, review_id: reviewId }));
+  if (!read || read.review.fleetId !== fleetId || read.review.id !== reviewId) throw unreadable('review_get');
+  return read;
+}
+
+/** A review of one finished industry test. The owner's. The same run gives the same review (`created` false). */
+export async function reviewCreate(fleetId: string, practiceRunId: string): Promise<{ review: Review; created: boolean }> {
+  const r = await apiCall<{ success?: unknown; created?: unknown; review?: unknown }>({ action: 'review_create', fleet_id: fleetId, practice_run_id: practiceRunId });
+  if (r?.success !== true || typeof r.created !== 'boolean' || !isReview(r.review)) throw unreadable('review_create');
+  return { review: r.review, created: r.created };
+}
+
+/** Links a review to a production agent the fleet expects, by its id (never by name). The owner's. */
+export async function reviewLink(fleetId: string, reviewId: string, agentId: string): Promise<Review> {
+  const r = await apiCall<{ success?: unknown; review?: unknown }>({ action: 'review_link', fleet_id: fleetId, review_id: reviewId, agent_id: agentId });
+  if (r?.success !== true || !isReview(r.review)) throw unreadable('review_link');
+  return r.review;
+}
+
+/** Signs a review off as the signed-in person. The engine recomputes the rows and may refuse (rows_not_passed, exception_missing…). */
+export async function reviewSignoff(fleetId: string, reviewId: string, input: ReviewSignoffInput): Promise<{ state: ReviewState; signoff: ReviewSignoff }> {
+  const r = await apiCall<{ success?: unknown; state?: unknown; signoff?: unknown }>({ action: 'review_signoff', fleet_id: fleetId, review_id: reviewId, ...input });
+  if (r?.success !== true || !REVIEW_STATES.has(r.state as string) || !isSignoff(r.signoff)) throw unreadable('review_signoff');
+  return { state: r.state as ReviewState, signoff: r.signoff };
+}
