@@ -153,12 +153,11 @@ export function exceptionErrors(e: ExceptionDraft, now = new Date()): Partial<Re
   const reason = e.reason.trim();
   const owner = e.owner.trim();
   if (!reason) out.reason = 'reason_missing';
-  else if (e.reason.trim().length > EXCEPTION_LIMITS.reason) out.reason = 'reason_too_long';
+  else if (reason.length > EXCEPTION_LIMITS.reason) out.reason = 'reason_too_long';
   if (!owner) out.owner = 'owner_missing';
-  else if (e.owner.trim().length > EXCEPTION_LIMITS.owner) out.owner = 'owner_too_long';
+  else if (owner.length > EXCEPTION_LIMITS.owner) out.owner = 'owner_too_long';
   const { today, last } = exceptionWindow(now);
-  if (!e.endsOn) out.endsOn = 'ends_on_missing';
-  else if (!realDay(e.endsOn)) out.endsOn = 'ends_on_missing';
+  if (!e.endsOn || !realDay(e.endsOn)) out.endsOn = 'ends_on_missing';
   else if (e.endsOn <= today) out.endsOn = 'ends_on_not_after_today';
   else if (e.endsOn > last) out.endsOn = 'ends_on_too_far';
   return Object.keys(out).length ? out : null;
