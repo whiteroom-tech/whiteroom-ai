@@ -1294,8 +1294,6 @@ export interface ReviewStanding {
   reviewRequired: ReviewRequiredReason[];
   changesChecked: 'not_linked' | 'yes' | 'incomplete' | null;
   callsChecked: number;
-  /** Change detection's view; null (or absent from an older engine) when it's off or the review isn't signed off for a linked agent. */
-  changed?: ChangeWatch | null;
 }
 
 export interface ReviewListItem extends Review, ReviewStanding {
@@ -1340,6 +1338,8 @@ export interface ReviewSignoff {
 
 export interface ReviewDetail extends ReviewStanding {
   review: Review;
+  /** Change detection's view; null when it's off, the engine is older, or the review isn't signed off for a linked agent. */
+  changed?: ChangeWatch | null;
   rows: {
     practice: ReviewRowResult[];
     /** Null: the linked agent is no longer one the fleet expects. */

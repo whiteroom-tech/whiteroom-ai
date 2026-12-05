@@ -133,7 +133,7 @@ export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF, review
           </div>
         )}
         <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Contact: {contactText(contacts[agentId], view)}</div>
-        <ChangeLines watch={item?.changed} />
+        <ChangeLines watch={item?.changed} lastChecked />
         <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Shows which controls are configured, each beside the rule it relates to. {PASSED_ROW_NOTE}</div>
       </section>
 

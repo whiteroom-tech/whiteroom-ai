@@ -1519,8 +1519,7 @@ export async function reviewsList(fleetId: string): Promise<ReviewsListResult> {
     && r.reviews.every((x) => isReview(x) && isStanding(x as unknown as Record<string, unknown>)
       && nul((x as unknown as Record<string, unknown>).latest, (l) => obj(l) && OUTCOMES.has(l.outcome as string) && str(l.signer) && str(l.signedAt)));
   if (!ok) throw unreadable('reviews_list');
-  const list = r as unknown as ReviewsListResult;
-  return { ...list, reviews: list.reviews.map((x) => ({ ...x, changed: readChangeWatch(x.changed) })) };
+  return r as unknown as ReviewsListResult;
 }
 
 /** Whether a review_get reply is one this build can show. */

@@ -3,7 +3,7 @@
 // `changed` read on its own (an older engine or a bad shape shows nothing new
 // and never fails the reply), and each state rendered on the Industry checks
 // table, an agent's review and a review's page. A gap never reads as "no change".
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
@@ -14,7 +14,8 @@ vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: async () => ({}) }))
 vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
 
 const { readChangeWatch, readPackStatus, readReviewDetail, reviewsList } = await import('@/lib/whiteroom/client');
-const { CHANGE_LIMITS, CHANGE_REASON, GAP_REASON, REQUIRED_REASON, TOOLS_NOT_COMPARED, TOOLS_NOT_COMPARED_WHY, changeReasonText } = await import('@/lib/reviews');
+const { CHANGE_LIMITS, CHANGE_REASON, GAP_REASON, REQUIRED_REASON, TOOLS_NOT_COMPARED, TOOLS_NOT_COMPARED_WHY, changeReasonText, reviewTime } = await import('@/lib/reviews');
+const { ChangeCell, ChangeLines, STALE_CHECK_WHY } = await import('@/components/audit/ChangeWatch');
 const { IndustryStatus } = await import('@/components/audit/IndustryChecks');
 const { ReviewBody } = await import('@/components/agent/AgentReview');
 const { ReviewBodyView } = await import('@/components/audit/Reviews');
@@ -30,7 +31,10 @@ async function mount(node: React.ReactElement) {
   await act(async () => { root!.render(node); });
 }
 const text = () => el.textContent ?? '';
-afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); vi.unstubAllGlobals(); });
+// Fifteen minutes after the samples' last check (11:45 UTC).
+const NOW = Date.parse('2026-12-05T12:00:00.000Z');
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(NOW); });
+afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 const BANNED = /certif|complian|meets/i;
 
@@ -59,9 +63,9 @@ describe('reading `changed`', () => {
     expect(readPackStatus(noField)!.agents.items.every((a) => a.changed === null)).toBe(true);
     const withOne = { ...st, agents: { ...st.agents, items: st.agents.items.map((a, i) => ({ ...a, changed: i === 0 ? SAMPLE_WATCHES.changed : 'junk' })) } };
     expect(readPackStatus(withOne)!.agents.items.map((a) => a.changed)).toEqual([SAMPLE_WATCHES.changed, ...st.agents.items.slice(1).map(() => null)]);
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ fleetId: 'sample-fleet', reviews: SAMPLE_REVIEWS.map((r, i) => ({ ...r, ...(i === 0 && { changed: SAMPLE_WATCHES['not-checked'] }) })), limit: 50 })));
-    const list = await reviewsList('sample-fleet');
-    expect(list.reviews.map((r) => r.changed)).toEqual([SAMPLE_WATCHES['not-checked'], ...SAMPLE_REVIEWS.slice(1).map(() => null)]);
+    // The list doesn't show it yet, so it isn't read there: a bad one can't fail the list.
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ fleetId: 'sample-fleet', reviews: SAMPLE_REVIEWS.map((r) => ({ ...r, changed: 'junk' })), limit: 50 })));
+    expect((await reviewsList('sample-fleet')).reviews).toHaveLength(SAMPLE_REVIEWS.length);
   });
 });
 
@@ -70,7 +74,7 @@ describe('the words', () => {
     expect(CHANGE_REASON).toEqual({
       model_changed: 'It used a model it didn’t use at sign-off.',
       tools_changed: 'The tools it’s offered changed.',
-      tool_key_changed: 'Its tools were read with a new key, so they can’t be compared.',
+      tool_key_changed: 'Its tools can’t be compared: they were read with a new key.',
     });
     for (const r of Object.keys(CHANGE_REASON) as Array<keyof typeof CHANGE_REASON>) expect(REQUIRED_REASON[r]).toBe(CHANGE_REASON[r]);
     for (const w of [...Object.values(CHANGE_REASON), ...Object.values(GAP_REASON), TOOLS_NOT_COMPARED, TOOLS_NOT_COMPARED_WHY, CHANGE_LIMITS]) expect(w).not.toMatch(BANNED);
@@ -118,7 +122,19 @@ describe('an agent’s review', () => {
     expect(box).toMatch(/Changed since sign-off, Dec 5, 2026/);
     expect(box).toContain(CHANGE_REASON.model_changed);
     expect(box).toContain(CHANGE_LIMITS);
-    expect(box).not.toContain('Last checked');
+    expect(box).toMatch(/Last checked Dec 5/);
+  });
+
+  it('nothing flagged: No change seen, with when it was last checked; a stale check reads Not checked since', async () => {
+    await mount(h(ReviewBody, { agentId: 'underwriting-notes', view: withChanges(sampleReview('underwriting-notes')) }));
+    expect(el.querySelector('[data-change-lines]')!.textContent).toMatch(/No change seen · last checked Dec 5, \d+:45/);
+    act(() => root!.unmount());
+    vi.setSystemTime(NOW + 2 * 3_600_000);
+    await mount(h(ReviewBody, { agentId: 'underwriting-notes', view: withChanges(sampleReview('underwriting-notes')) }));
+    const box = el.querySelector('[data-change-lines]')!.textContent!;
+    expect(box).toMatch(/Not checked since Dec 5, \d+:45/);
+    expect(box).toContain(STALE_CHECK_WHY);
+    expect(box).not.toMatch(/No change/);
   });
 
   it('a gap reads Not checked since, with why', async () => {
@@ -166,5 +182,32 @@ describe('a review’s page', () => {
       act(() => root!.unmount());
     }
     expect(Object.values(GAP_REASON).every((w) => !BANNED.test(w))).toBe(true);
+  });
+});
+
+describe('the table cell', () => {
+  const cell = async (w: Parameters<typeof ChangeCell>[0]['watch'], now = NOW) => { await mount(h(ChangeCell, { watch: w, now })); return text(); };
+
+  it('says when it was last checked, and a stale check reads Not checked since, never No change seen', async () => {
+    expect(await cell(SAMPLE_WATCHES['no-change'])).toMatch(/No change seen.*Last checked Dec 5/);
+    act(() => root!.unmount());
+    const stale = await cell(SAMPLE_WATCHES['no-change'], NOW + 2 * 3_600_000);
+    expect(stale).toMatch(/Not checked since Dec 5/);
+    expect(stale).not.toMatch(/No change seen|Last checked/);
+  });
+
+  it('two reasons this build doesn’t know read once', async () => {
+    const w = { ...SAMPLE_WATCHES.changed, reasons: [{ reason: 'a_new', firstSeenAt: '2026-12-05T09:15:00.000Z' }, { reason: 'b_new', firstSeenAt: '2026-12-05T09:15:00.000Z' }] };
+    expect((await cell(w)).split(changeReasonText('a_new'))).toHaveLength(2);
+    act(() => root!.unmount());
+    await mount(h(ChangeLines, { watch: w }));
+    expect(el.querySelectorAll('li')).toHaveLength(1);
+  });
+});
+
+describe('times', () => {
+  it('add the year only when it isn’t this year', () => {
+    expect(reviewTime('2025-12-01T10:00:00.000Z', new Date(NOW))).toMatch(/2025/);
+    expect(reviewTime('2026-12-01T10:00:00.000Z', new Date(NOW))).not.toMatch(/2026/);
   });
 });

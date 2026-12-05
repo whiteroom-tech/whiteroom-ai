@@ -10,9 +10,12 @@ import { INDUSTRY_HREF } from '@/lib/packs';
 import { findPack, type CatalogQuestion } from '@/lib/sandbox/industry/recommend';
 import { formatInZone } from '@/lib/zone-time';
 
-/** A date as the review pages show it ("Dec 5, 2026"), and a time ("Dec 5, 3:10 PM"), in the viewer's zone. */
+/** A date as the review pages show it ("Dec 5, 2026"), and a time ("Dec 5, 3:10 PM", with the year when it isn't this year), in the viewer's zone. */
 export const reviewDay = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric' });
-export const reviewTime = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+export const reviewTime = (iso: string, now = new Date()) => formatInZone(iso, {
+  month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  ...(new Date(iso).getUTCFullYear() !== now.getUTCFullYear() && { year: 'numeric' }),
+});
 
 export const OUTCOME_LABEL: Record<ReviewOutcome, string> = {
   approved: 'Approved',
@@ -34,7 +37,7 @@ export const STATE_TONE: Record<ReviewState, 'ok' | 'bad' | 'warn' | 'muted'> = 
 export const CHANGE_REASON: Record<ChangeReason, string> = {
   model_changed: 'It used a model it didn’t use at sign-off.',
   tools_changed: 'The tools it’s offered changed.',
-  tool_key_changed: 'Its tools were read with a new key, so they can’t be compared.',
+  tool_key_changed: 'Its tools can’t be compared: they were read with a new key.',
 };
 
 /** A change this build doesn't know (a newer engine) still reads as a change. */

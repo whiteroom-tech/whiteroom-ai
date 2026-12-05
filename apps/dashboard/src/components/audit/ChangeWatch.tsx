@@ -1,58 +1,70 @@
-// What change detection found since a sign-off (industry checks Phase 3):
-// "Changed since sign-off", a gap ("Not checked since", calls not recorded)
-// and whether tools are compared. A gap never reads as "no change". Shown
-// only when the engine sends `changed`; an older engine sends none.
+// Change detection since a sign-off (industry checks Phase 3). Shown only
+// when the engine sends `changed`. A gap, or a check gone stale, never reads
+// as "no change".
 
 import type { ChangeWatch } from '@/lib/whiteroom/types';
 import { CHANGE_LIMITS, changeReasonText, gapReasonText, reviewDay as day, reviewTime as time, TOOLS_NOT_COMPARED, TOOLS_NOT_COMPARED_WHY } from '@/lib/reviews';
 
+/** A check older than this reads "Not checked since": the job runs every 15 minutes. */
+export const STALE_CHECK_MS = 60 * 60_000;
+export const STALE_CHECK_WHY = 'WhiteRoom hasn’t checked its calls in over an hour.';
+
 const small = { fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
 const warn = { fontSize: 'var(--fs-sm)', color: 'var(--warn-tx)', fontWeight: 600 } as const;
 
-/** Whether a gap means the calls aren't all compared. */
 const hasGap = (w: ChangeWatch) => w.notCheckedSince !== null || w.notRecorded !== null;
+const isStale = (w: ChangeWatch, now: number) => w.lastCheckedAt !== null && now - Date.parse(w.lastCheckedAt) > STALE_CHECK_MS;
+const reasonTexts = (w: ChangeWatch) => [...new Set(w.reasons.map((r) => changeReasonText(r.reason)))];
+const noChange = (w: ChangeWatch) => (w.toolsCompared ? 'No change seen' : 'No model change seen');
 
-/**
- * A short cell for the Industry checks table: the change or gap, or what was
- * checked. "No change seen" only with no gap and a check done, and "No model
- * change seen" when tools aren't compared.
- */
-export function ChangeCell({ watch }: { watch: ChangeWatch | null }) {
+/** The Industry checks table's cell. `now`: tests. */
+export function ChangeCell({ watch, now = Date.now() }: { watch: ChangeWatch | null; now?: number }) {
   if (!watch) return null;
+  const stale = isStale(watch, now) && !watch.notCheckedSince;
+  const clear = !watch.changedAt && !hasGap(watch) && !stale;
   return (
     <span data-change-cell style={{ display: 'grid', gap: 2, padding: '6px 0', whiteSpace: 'normal' }}>
       {watch.changedAt && <span style={warn}>Changed since sign-off, {day(watch.changedAt)}</span>}
-      {watch.changedAt && watch.reasons.map((r) => <span key={r.reason} style={small}>{changeReasonText(r.reason)}</span>)}
+      {watch.changedAt && reasonTexts(watch).map((t) => <span key={t} style={small}>{t}</span>)}
       {watch.notCheckedSince && <span style={warn}>Not checked since {time(watch.notCheckedSince)}</span>}
+      {stale && <span style={warn}>Not checked since {time(watch.lastCheckedAt!)}</span>}
       {watch.notRecorded && <span style={small}>Calls weren’t recorded from {time(watch.notRecorded.from)} to {time(watch.notRecorded.to)}</span>}
       {!watch.toolsCompared && <span style={small}>{TOOLS_NOT_COMPARED}</span>}
-      {!watch.changedAt && !hasGap(watch) && <span style={small}>{!watch.lastCheckedAt ? 'Not checked yet' : watch.toolsCompared ? 'No change seen' : 'No model change seen'}</span>}
+      {clear && <span style={small}>{watch.lastCheckedAt ? noChange(watch) : 'Not checked yet'}</span>}
+      {watch.lastCheckedAt && !stale && <span style={small}>Last checked {time(watch.lastCheckedAt)}</span>}
     </span>
   );
 }
 
 /**
- * The lines for an agent's review or a review's page: the change with its
- * reasons, any gap with why, whether tools are compared, and the limits.
- * `lastChecked`: also when the calls were last checked.
+ * An agent's review or a review's page: the change and its reasons, any gap
+ * and why, and the limits. `lastChecked`: also when calls were last checked,
+ * as "No change seen · last checked <time>" when nothing is flagged.
  */
-export function ChangeLines({ watch, lastChecked = false }: { watch: ChangeWatch | null | undefined; lastChecked?: boolean }) {
+export function ChangeLines({ watch, lastChecked = false, now = Date.now() }: { watch: ChangeWatch | null | undefined; lastChecked?: boolean; now?: number }) {
   if (!watch) return null;
   const gapWhy = gapReasonText(watch.notCheckedReason);
+  const stale = isStale(watch, now) && !watch.notCheckedSince;
+  const clear = !watch.changedAt && !hasGap(watch) && !stale;
   return (
     <div data-change-lines style={{ display: 'grid', gap: 4 }}>
       {watch.changedAt && (
         <div>
           <div style={warn}>Changed since sign-off, {day(watch.changedAt)}</div>
           <ul style={{ margin: '2px 0 0', paddingLeft: 18, ...small, display: 'grid', gap: 2 }}>
-            {watch.reasons.map((r) => <li key={r.reason}>{changeReasonText(r.reason)}</li>)}
+            {reasonTexts(watch).map((t) => <li key={t}>{t}</li>)}
           </ul>
         </div>
       )}
       {watch.notCheckedSince && <div style={small}><span style={warn}>Not checked since {time(watch.notCheckedSince)}.</span>{gapWhy && ` ${gapWhy}`}</div>}
+      {stale && <div style={small}><span style={warn}>Not checked since {time(watch.lastCheckedAt!)}.</span> {STALE_CHECK_WHY}</div>}
       {watch.notRecorded && <div style={small}>Calls weren’t recorded from {time(watch.notRecorded.from)} to {time(watch.notRecorded.to)}, so they weren’t compared.</div>}
       {!watch.toolsCompared && <div style={small}>{TOOLS_NOT_COMPARED} {TOOLS_NOT_COMPARED_WHY}</div>}
-      {lastChecked && <div style={small}>{watch.lastCheckedAt ? `Last checked ${time(watch.lastCheckedAt)}.` : 'Not checked yet.'}</div>}
+      {lastChecked && (
+        <div style={small}>
+          {!watch.lastCheckedAt ? 'Not checked yet.' : clear ? `${noChange(watch)} · last checked ${time(watch.lastCheckedAt)}.` : stale ? null : `Last checked ${time(watch.lastCheckedAt)}.`}
+        </div>
+      )}
       <div style={small}>{CHANGE_LIMITS}</div>
     </div>
   );
