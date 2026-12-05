@@ -10,7 +10,8 @@
 import { esc, REPORT_CSP, REPORT_STYLE } from '@/lib/sandbox/practice/report';
 import { EVIDENCE_LABEL, PASSED_ROW_NOTE, STATUS_LABEL } from '@/lib/packs';
 import { allRows, groupReviewRows, OUTCOME_LABEL, requiredReasonText, reviewTitle, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE } from '@/lib/reviews';
-import type { ReviewDetail } from '@/lib/whiteroom/types';
+import type { AgentFootprint, ReviewDetail } from '@/lib/whiteroom/types';
+import { FOOTPRINT_QUESTION, FOOTPRINT_TITLE, footprintLimits, guardText, incompleteText, modelText, NOT_LABELED, SAW, scopeText } from '@/lib/footprint';
 import { formatInZone } from '@/lib/zone-time';
 
 const when = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) || iso;
@@ -18,9 +19,31 @@ const day = (d: string) => formatInZone(`${d}T12:00:00Z`, { month: 'short', day:
 const TONE = { ok: 'ok', bad: 'bad', warn: 'wait', muted: 'muted' } as const;
 const ROW_TONE = { passed: 'ok', not_passed: 'bad', not_set_up: 'wait', incomplete: 'wait', not_checked: 'muted', you_confirm: 'muted' } as const;
 
-export function reviewReportHtml(d: ReviewDetail, names: Record<string, string> = {}, now = new Date()): string {
+/** The linked agent's footprint, as the review shows it: every line marked "WhiteRoom saw", no pass or fail. */
+function footprintHtml(f: AgentFootprint): string {
+  const incomplete = incompleteText(f);
+  const table = (head: string[], body: string[][], empty: string) => `<div class="card"><table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>
+${body.length ? body.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('\n') : `<tr><td colspan="${head.length}" class="muted">${esc(empty)}</td></tr>`}
+</tbody></table></div>`;
+  const saw = `<span class="muted">${esc(SAW)}</span>`;
+  const notLabeled = `<span class="muted">${esc(NOT_LABELED)}</span>`;
+  return `<h3>${esc(FOOTPRINT_TITLE)} · ${esc(SAW)}</h3>
+<p class="muted">What this agent used through WhiteRoom. A list, not a check. ${esc(scopeText(f))}</p>
+${incomplete ? `<p class="wait">${esc(incomplete)}</p>` : ''}
+${table(['Provider and model', 'Calls', 'Last seen', 'Source'], f.models.map((m) => [`${esc(m.provider)}<br><span class="muted">${esc(modelText(m))}</span>`, esc(m.calls), esc(when(m.lastSeen)), saw]), 'No models seen.')}
+${table(['Tool', 'Guarded by', 'System', 'Data', 'Source'], f.tools.map((t) => [`<strong>${esc(t.name)}</strong><br><span class="muted">Offered in ${esc(t.offered)} · asked for in ${esc(t.requested)}${t.providerRun ? ' · run by the provider' : ''}</span>`, esc(guardText(t.guards)), notLabeled, notLabeled, saw]), 'No tools seen.')}
+${table(['Place its tools sent to', 'Tool', 'Last seen', 'Source'], f.destinations.map((x) => [esc(x.domain), esc(x.tool), esc(when(x.lastSeen)), saw]), 'No places seen.')}
+<p class="muted">What the footprint doesn’t show:</p>
+<ul>${footprintLimits(f).map((l) => `<li class="muted">${esc(l)}</li>`).join('')}</ul>`;
+}
+
+export function reviewReportHtml(d: ReviewDetail, names: Record<string, string> = {}, now = new Date(), footprint: AgentFootprint | null = null): string {
   const { review } = d;
   const rows = allRows(d);
+  const groups = groupReviewRows(review.packId, rows);
+  // Under its question; after the rows if the industry has no such question.
+  const fp = footprint ? footprintHtml(footprint) : '';
+  const placed = groups.some((g) => g.question?.id === FOOTPRINT_QUESTION);
   const label = (id: string) => rows.find((r) => r.id === id)?.label ?? id;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${REPORT_CSP}"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -34,10 +57,11 @@ ${d.state === 'review_required' ? `<ul>${d.reviewRequired.map((r) => `<li>${esc(
 <p class="muted">Practice test ${esc(review.practiceRunId)}, ended ${esc(when(review.run.endedAt))}${review.origin === 'sandbox' ? ', in the Sandbox' : ''}. Evidence digest ${esc(review.evidence.digest)}, taken ${esc(when(review.evidence.takenAt))}.</p>
 ${review.run.note ? `<p class="muted">${esc(review.run.note)}</p>` : ''}
 ${d.rows.settings === null ? '<p class="muted">The linked agent isn’t one this fleet expects any more, so its settings couldn’t be read.</p>' : ''}
-${groupReviewRows(review.packId, rows).map((g) => `<h2>${esc(g.question?.label ?? 'Other rows')}</h2>
+${groups.map((g) => `<h2>${esc(g.question?.label ?? 'Other rows')}</h2>
 <div class="card"><table><thead><tr><th>Row</th><th>Result</th><th>From</th></tr></thead><tbody>
 ${g.rows.map((r) => `<tr><td><strong>${esc(r.label)}</strong>${r.status !== 'passed' && r.reason ? `<br><span class="muted">${esc(r.reason)}</span>` : ''}</td><td class="${ROW_TONE[r.status]}">${esc(STATUS_LABEL[r.status])}</td><td class="muted">${esc(EVIDENCE_LABEL[r.evidence])}</td></tr>`).join('\n')}
-</tbody></table></div>`).join('\n')}
+</tbody></table></div>${g.question?.id === FOOTPRINT_QUESTION ? `\n${fp}` : ''}`).join('\n')}
+${placed ? '' : fp}
 <h2>Sign-off history</h2>
 <div class="card">${d.signoffs.length ? d.signoffs.map((s) => `<p><strong>${esc(OUTCOME_LABEL[s.outcome])}</strong> · ${esc(signerText(s.signer, s.role, names))}${s.role === 'reviewer' ? ' (reviewer)' : ' (owner)'} · ${esc(when(s.signedAt))}${s.agentId ? ` · for ${esc(s.agentId)}` : ''} · industry version ${esc(s.packVersion)}
 ${s.ownerStatement === true ? '<br><span class="muted">The owner confirmed calls cannot go around WhiteRoom.</span>' : ''}

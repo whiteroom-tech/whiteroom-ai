@@ -70,7 +70,7 @@ describe('the review report', () => {
       const onDownload = vi.fn();
       await mount(h(ReviewBodyView, { detail: REVIEW_STATES.approved, role, names: SAMPLE_NAMES, onDownload }));
       await act(async () => { [...el.querySelectorAll('button')].find((b) => b.textContent === 'Download report')!.click(); });
-      expect(onDownload).toHaveBeenCalledWith(REVIEW_STATES.approved, SAMPLE_NAMES);
+      expect(onDownload).toHaveBeenCalledWith(REVIEW_STATES.approved, SAMPLE_NAMES, { kind: 'hidden' });
       expect(el.textContent).toContain(SIGNOFF_NOTE);
       act(() => root!.unmount());
     }

@@ -39,6 +39,7 @@ export const REVIEWER_FIELDS: Readonly<Record<string, readonly string[]>> = {
   review_get: ['fleet_id', 'review_id'],
   review_signoff: ['fleet_id', 'review_id', 'outcome', 'exceptions'],
   pack_status: ['fleet_id', 'pack_id', 'agent_id'],
+  agent_footprint: ['fleet_id', 'agent_id', 'review_id'],
 };
 
 /** The type each forwarded field must have; a reviewer's body with any other is refused whole. */

@@ -50,15 +50,18 @@ export const DASHBOARD_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   // Reviews and sign-off (build spec Rev 10, Phase 2): the owner's, and the
   // fleet's reviewers' for the reads and sign-off (REVIEWER_ACTIONS).
   'reviews_list', 'review_get', 'review_signoff', 'review_create', 'review_link',
+  // One agent's footprint names the places its tools sent to: the owner's, and a reviewer's for a linked review's agent.
+  'agent_footprint',
 ]);
 
 /**
  * The dashboard-only actions a fleet's reviewer may also send (N7): read the
- * reviews and the industry checks, and sign off as themselves. Nothing that
+ * reviews, the industry checks and a reviewed agent's footprint (the engine
+ * wants the id of a review linked to that agent), and sign off as themselves. Nothing that
  * changes a rule, tag, key or review. The BFF and the server actions allow a
  * reviewer these and nothing else, for the fleets they review.
  */
-export const REVIEWER_ACTIONS: ReadonlySet<string> = new Set(['reviews_list', 'review_get', 'review_signoff', 'pack_status']);
+export const REVIEWER_ACTIONS: ReadonlySet<string> = new Set(['reviews_list', 'review_get', 'review_signoff', 'pack_status', 'agent_footprint']);
 
 /**
  * Providers whose proxy keys run on the engine's own cloud identity: a leaked

@@ -66,11 +66,12 @@ const READS_AND_SIGNOFF = [
   { action: 'review_get', fleet_id: 'f1', review_id: 'rv1' },
   { action: 'review_signoff', fleet_id: 'f1', review_id: 'rv1', outcome: 'approved_with_exceptions', exceptions: [{ row_id: 'ins.own_key', reason: 'r', owner: 'o', ends_on: '2027-01-31' }] },
   { action: 'pack_status', fleet_id: 'f1', pack_id: 'insurance', agent_id: 'a1' },
+  { action: 'agent_footprint', fleet_id: 'f1', agent_id: 'a1', review_id: 'rv1' },
 ];
 
 describe('a fleet’s reviewer through the BFF', () => {
-  it('is allowed exactly four actions', () => {
-    expect([...REVIEWER_ACTIONS].sort()).toEqual(['pack_status', 'review_get', 'review_signoff', 'reviews_list']);
+  it('is allowed exactly five actions', () => {
+    expect([...REVIEWER_ACTIONS].sort()).toEqual(['agent_footprint', 'pack_status', 'review_get', 'review_signoff', 'reviews_list']);
   });
 
   it('reaches the review reads, sign-off and pack_status for their fleet with the owner’s token, the secret and their own id', async () => {

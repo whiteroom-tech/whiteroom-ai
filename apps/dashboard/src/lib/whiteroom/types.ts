@@ -1331,3 +1331,30 @@ export interface ReviewSignoffInput {
   exceptions: Array<{ row_id: string; reason: string; owner: string; ends_on: string }>;
   owner_statement?: boolean;
 }
+
+/** What guards a tool for one agent (agent_footprint). None: nothing does. */
+export type FootprintGuard = 'blocked' | 'needs_person' | 'send_limited';
+
+/**
+ * agent_footprint (industry checks Rev 10, the footprint): one agent's
+ * models, tools and the places its tools sent to, as WhiteRoom saw them in
+ * its latest production calls. An inventory: nothing passes or fails.
+ */
+export interface AgentFootprint {
+  fleetId: string;
+  agentId: string;
+  asOf: string;
+  window: { days: number; calls: number };
+  calls: { read: number; limitHit: boolean; first: string | null; last: string | null };
+  /** Replies whose tools weren't read (a cut stream, an older stream, hashing off), and whether call recording is off. */
+  incomplete: { unknownToolCalls: number; recordingOff: boolean };
+  mayBeIncomplete: boolean;
+  rulesOn: boolean;
+  models: Array<{ provider: string; requested: string | null; answered: string | null; calls: number; firstSeen: string; lastSeen: string }>;
+  modelsCut: boolean;
+  tools: Array<{ name: string; offered: number; requested: number; providerRun: boolean; firstSeen: string; lastSeen: string; guards: FootprintGuard[] }>;
+  toolsCut: boolean;
+  /** Only tools on a "Where tools can send data" rule, only places off its list, under the first agent seen sending there. */
+  destinations: Array<{ domain: string; tool: string; firstSeen: string; lastSeen: string }>;
+  destinationsCut: boolean;
+}

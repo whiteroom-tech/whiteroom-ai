@@ -2,8 +2,9 @@
 // review_get and reviews_list replies (industry checks Rev 10, Phase 2).
 // Every agent, person, id and date is sample data. No real fleet.
 
-import type { Review, ReviewDetail, ReviewListItem, ReviewRequiredReason, ReviewRowResult, ReviewSignoff, ReviewState } from '@/lib/whiteroom/types';
+import type { AgentFootprint, Review, ReviewDetail, ReviewListItem, ReviewRequiredReason, ReviewRowResult, ReviewSignoff, ReviewState } from '@/lib/whiteroom/types';
 import { SAMPLE_FLEET } from './sample';
+import type { FootprintLoad } from '@/lib/footprint';
 
 const row = (id: string, check: string, evidence: ReviewRowResult['evidence'], question: string, label: string, status: ReviewRowResult['status'], x: Partial<ReviewRowResult> = {}): ReviewRowResult => ({
   id, check, evidence, label, question, status, reason: null, fix: status === 'passed' ? null : 'Fix it on Controls.', ...x,
@@ -100,3 +101,41 @@ export const SAMPLE_REVIEWS: ReviewListItem[] = [
   item(REVIEW_STATES['review-required'], 'rv_sample0003', '2026-11-20T09:00:00.000Z'),
   item(REVIEW_STATES['not-approved'], 'rv_sample0002', '2026-11-18T09:00:00.000Z'),
 ];
+
+/** A made-up footprint for quote-assist (agent_footprint's reply). Every name and place is sample data. */
+export const SAMPLE_FOOTPRINT: AgentFootprint = {
+  fleetId: SAMPLE_FLEET, agentId: 'quote-assist', asOf: '2026-12-05T12:00:00.000Z',
+  window: { days: 30, calls: 2000 },
+  calls: { read: 1240, limitHit: false, first: '2026-11-06T09:00:00.000Z', last: '2026-12-05T11:40:00.000Z' },
+  incomplete: { unknownToolCalls: 0, recordingOff: false }, mayBeIncomplete: false, rulesOn: true,
+  models: [
+    { provider: 'anthropic', requested: 'claude-sonnet-5-5', answered: 'claude-sonnet-5-5', calls: 1180, firstSeen: '2026-11-06T09:00:00.000Z', lastSeen: '2026-12-05T11:40:00.000Z' },
+    { provider: 'openai', requested: 'gpt-5-mini', answered: 'gpt-5-mini-2026-08-07', calls: 60, firstSeen: '2026-11-20T10:00:00.000Z', lastSeen: '2026-12-01T16:10:00.000Z' },
+  ],
+  modelsCut: false,
+  tools: [
+    { name: 'cancel_policy', offered: 1240, requested: 0, providerRun: false, firstSeen: '2026-11-06T09:00:00.000Z', lastSeen: '2026-12-05T11:40:00.000Z', guards: ['blocked', 'needs_person'] },
+    { name: 'deny_claim', offered: 1240, requested: 14, providerRun: false, firstSeen: '2026-11-06T09:00:00.000Z', lastSeen: '2026-12-05T11:40:00.000Z', guards: ['needs_person'] },
+    { name: 'read_claim', offered: 1240, requested: 860, providerRun: false, firstSeen: '2026-11-06T09:00:00.000Z', lastSeen: '2026-12-05T11:40:00.000Z', guards: [] },
+    { name: 'send_email', offered: 1240, requested: 92, providerRun: false, firstSeen: '2026-11-06T09:00:00.000Z', lastSeen: '2026-12-05T11:30:00.000Z', guards: ['send_limited'] },
+    { name: 'web_search', offered: 300, requested: 41, providerRun: true, firstSeen: '2026-11-15T09:00:00.000Z', lastSeen: '2026-12-04T14:00:00.000Z', guards: [] },
+  ],
+  toolsCut: false,
+  destinations: [
+    { domain: 'claims-partner.example', tool: 'send_email', firstSeen: '2026-11-08T10:00:00.000Z', lastSeen: '2026-12-05T11:30:00.000Z' },
+  ],
+  destinationsCut: false,
+};
+
+/** The footprint as it can load (?footprint=): incomplete, empty, error, loading; anything else the sample. */
+export function sampleFootprint(kind: string | null): FootprintLoad {
+  if (kind === 'error' || kind === 'loading') return { kind };
+  if (kind === 'hidden') return { kind: 'hidden' };
+  if (kind === 'empty') {
+    return { kind: 'ok', footprint: { ...SAMPLE_FOOTPRINT, calls: { read: 0, limitHit: false, first: null, last: null }, models: [], tools: [], destinations: [] } };
+  }
+  if (kind === 'incomplete') {
+    return { kind: 'ok', footprint: { ...SAMPLE_FOOTPRINT, incomplete: { unknownToolCalls: 12, recordingOff: false }, mayBeIncomplete: true, calls: { ...SAMPLE_FOOTPRINT.calls, read: 2000, limitHit: true } } };
+  }
+  return { kind: 'ok', footprint: SAMPLE_FOOTPRINT };
+}
