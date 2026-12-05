@@ -69,7 +69,10 @@ describe('the plan and its call budgets, from the synced catalog', () => {
   });
 
   it('every command names the one CLI release, and it matches the CLI package', async () => {
-    const pkg = (await import('../../../../packages/cli/package.json', { with: { type: 'json' } })).default as { version: string };
+    // Read from disk, not imported: the image build copies only apps/dashboard and type-checks tests.
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const pkg = JSON.parse(readFileSync(resolve(process.cwd(), '../../packages/cli/package.json'), 'utf8')) as { version: string };
     expect(M.CLI_VERSION).toBe(pkg.version);
     expect(M.cliCommands(false, 'js', 'anthropic', 'wrrt_x').run).toContain(`@whiteroom-ai/cli@${M.CLI_VERSION} practice run`);
     expect(render('code-industry')).toContain(`@whiteroom-ai/cli@${M.CLI_VERSION}`);
