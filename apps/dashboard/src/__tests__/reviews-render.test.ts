@@ -198,11 +198,11 @@ describe('the sign-off form', () => {
     expect(onSignoff).toHaveBeenLastCalledWith({ outcome: 'not_approved', exceptions: [], owner_statement: false });
   });
 
-  it('Approved with exceptions: one for each row that didn’t pass, each field checked, then sent', async () => {
+  it('Approved with exceptions: one for each row that didn’t pass or isn’t set up, each field checked, then sent', async () => {
     const onSignoff = vi.fn(async () => null);
     await mount(h(SignoffForm, { detail: D, role: 'owner', onSignoff, now: NOW }));
     await click(radio('approved_with_exceptions'));
-    expect([...el.querySelectorAll('[data-exception]')].map((f) => f.getAttribute('data-exception'))).toEqual(['ins.tools_blocked']);
+    expect([...el.querySelectorAll('[data-exception]')].map((f) => f.getAttribute('data-exception'))).toEqual(['ins.send', 'ins.tools_blocked']);
     await submit();
     for (const e of ['reason_missing', 'owner_missing', 'ends_on_missing'] as const) expect(text()).toContain(EXCEPTION_ERROR[e]);
     expect(onSignoff).not.toHaveBeenCalled();
@@ -212,7 +212,16 @@ describe('the sign-off form', () => {
     expect([ends.min, ends.max]).toEqual(['2026-12-06', '2027-12-05']);
     await type(ends, '2027-01-31');
     await submit();
-    expect(onSignoff).toHaveBeenCalledWith({ outcome: 'approved_with_exceptions', exceptions: [{ row_id: 'ins.tools_blocked', reason: 'Retired next sprint.', owner: 'Marcus Lee', ends_on: '2027-01-31' }], owner_statement: false });
+    // The not-set-up row still needs its own.
+    expect(onSignoff).not.toHaveBeenCalled();
+    await type(el.querySelector<HTMLTextAreaElement>('#exc-ins\\.send-reason')!, 'Added next sprint.');
+    await type(el.querySelector<HTMLInputElement>('#exc-ins\\.send-owner')!, 'Marcus Lee');
+    await type(el.querySelector<HTMLInputElement>('#exc-ins\\.send-ends')!, '2027-01-31');
+    await submit();
+    expect(onSignoff).toHaveBeenCalledWith({ outcome: 'approved_with_exceptions', exceptions: [
+      { row_id: 'ins.send', reason: 'Added next sprint.', owner: 'Marcus Lee', ends_on: '2027-01-31' },
+      { row_id: 'ins.tools_blocked', reason: 'Retired next sprint.', owner: 'Marcus Lee', ends_on: '2027-01-31' },
+    ], owner_statement: false });
   });
 
   it.each([
@@ -222,7 +231,7 @@ describe('the sign-off form', () => {
     [{ reason: 'r', owner: 'o', endsOn: '2028-01-01' }, ['ends_on_too_far']],
     [{ reason: ' ', owner: ' ', endsOn: '' }, ['reason_missing', 'owner_missing', 'ends_on_missing']],
   ] as const)('shows each exception error: %j', async (exc, errors) => {
-    await mount(h(SignoffForm, { detail: D, role: 'owner', now: NOW, initial: { outcome: 'approved_with_exceptions', exceptions: { 'ins.tools_blocked': exc }, check: true } }));
+    await mount(h(SignoffForm, { detail: D, role: 'owner', now: NOW, initial: { outcome: 'approved_with_exceptions', exceptions: { 'ins.send': { reason: 'r', owner: 'o', endsOn: '2027-01-01' }, 'ins.tools_blocked': exc }, check: true } }));
     for (const e of errors) expect(text()).toContain(EXCEPTION_ERROR[e]);
     expect(el.querySelectorAll('[aria-invalid="true"]')).toHaveLength(errors.length);
   });
