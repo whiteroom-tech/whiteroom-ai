@@ -102,6 +102,14 @@ describe('tool tags', () => {
   it('turns a pack on and reads back which are on', async () => {
     fetchMock.mockImplementation(async () => reply({ success: true, on: SAMPLE_PACKS.on }));
     await expect(packSet('f1', 'insurance', true, 'k')).resolves.toEqual(SAMPLE_PACKS.on);
+    // Every field PackOn declares is checked: one missing is an unreadable reply.
+    for (const drop of ['turnedOnAt', 'turnedOnBy', 'packVersion']) {
+      const on = SAMPLE_PACKS.on.map((p) => Object.fromEntries(Object.entries(p).filter(([k]) => k !== drop)));
+      fetchMock.mockImplementation(async () => reply({ success: true, on }));
+      await expect(packSet('f1', 'insurance', true, 'k')).rejects.toBeInstanceOf(WhiteRoomApiError);
+      fetchMock.mockImplementation(async () => reply({ ...SAMPLE_PACKS, on }));
+      await expect(packsGet('f1', 'k')).rejects.toBeInstanceOf(WhiteRoomApiError);
+    }
     expect(sent()).toEqual({ action: 'pack_set', fleet_id: 'f1', pack_id: 'insurance', on: true });
   });
 });

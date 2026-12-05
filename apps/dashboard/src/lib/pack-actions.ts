@@ -13,23 +13,26 @@ import { getFleetAuthCookie } from '@/lib/fleet-session';
 import { AGENT_ID, fleetContacts, MAX_SENT_CONTACTS } from '@/lib/agent-contacts';
 import { isUnknownAction, packStatus, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import type { PackStatusResult } from '@/lib/whiteroom/types';
+import { UNAVAILABLE } from '@/lib/packs';
 
 /**
  * - `ok`: the engine's reply, with each stored contact's name for the agent table (an agent with none has the owner).
  * - `hidden`: not this fleet's owner, an engine without packs, or the pack is off. The view hides.
  * - `not_found`: no such agent on this fleet (the review says "Agent not found").
+ * - `unavailable`: a pack id the engine doesn't ship (from an edited link, say). Asking again can't help, so no Try again.
  * - `error`: anything else. The view says it couldn't load, with a retry.
  */
 export type PackStatusView =
   | { ok: true; status: PackStatusResult; contacts: Record<string, { label: string; eligible: boolean }> }
-  | { ok: false; kind: 'hidden' | 'not_found' | 'error'; error: string };
+  | { ok: false; kind: 'hidden' | 'not_found' | 'unavailable' | 'error'; error: string };
 
 const PACK_ID = /^[a-z0-9_-]{1,40}$/;
 const COULD_NOT_LOAD = 'Couldn’t load the industry checks. Try again.';
 
 /** Every evaluated agent's rows (or one agent's, with `agentId`), for the fleet's owner only. */
 export async function loadPackStatus(fleetId: string, packId: string, agentId?: string): Promise<PackStatusView> {
-  if (typeof fleetId !== 'string' || !fleetId || typeof packId !== 'string' || !PACK_ID.test(packId)) return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
+  if (typeof fleetId !== 'string' || !fleetId) return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
+  if (typeof packId !== 'string' || !PACK_ID.test(packId)) return { ok: false, kind: 'unavailable', error: UNAVAILABLE };
   if (agentId !== undefined && (typeof agentId !== 'string' || !AGENT_ID.test(agentId))) return { ok: false, kind: 'not_found', error: 'Agent not found.' };
 
   const session = await auth().catch(() => null);
@@ -65,6 +68,8 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
     return { ok: true, status, contacts: Object.fromEntries(contacts.map((c) => [c.agentId, { label: c.label, eligible: c.eligible }])) };
   } catch (e) {
     if (isUnknownAction(e)) return { ok: false, kind: 'hidden', error: 'This engine has no industry checks yet.' };
+    // Any other 400 is a request the engine won't take (a pack id it doesn't ship): a retry can't fix it.
+    if (e instanceof WhiteRoomApiError && e.status === 400) return { ok: false, kind: 'unavailable', error: UNAVAILABLE };
     // Branch on the engine's reason code only, never its words.
     const code = e instanceof WhiteRoomApiError ? e.code : undefined;
     if (code === 'agent_not_found') return { ok: false, kind: 'not_found', error: 'Agent not found.' };

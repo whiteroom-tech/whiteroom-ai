@@ -15,7 +15,8 @@ import { PageHeader } from '@/components/citadel/PageChrome';
 import { AgentTitle } from '@/components/agent/AgentTitle';
 import { contactText, NotLiveTag, StatusBadge } from '@/components/audit/IndustryChecks';
 import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
-import { EVIDENCE_LABEL, groupByQuestion, INDUSTRY_HREF, notLiveYet, PASSED_ROW_NOTE, refText, scoreGap, scoreLine } from '@/lib/packs';
+import { usePacks } from '@/hooks/usePacks';
+import { UNAVAILABLE, EVIDENCE_LABEL, groupByQuestion, INDUSTRY_HREF, notLiveYet, PASSED_ROW_NOTE, refText, scoreGap, scoreLine } from '@/lib/packs';
 import { ROUTES } from '@/lib/routes';
 
 /** Reads one agent's review. A reply for another fleet, agent or pack (it landed after a switch) is dropped. */
@@ -39,9 +40,17 @@ export function AgentReview({ fleetId, agentId, packId, read, preview }: {
   /** Sample data for /dev: nothing is fetched. */
   preview?: PackStatusView;
 }) {
-  // With sample data nothing is read.
-  const live = useAgentReview(fleetId, agentId, packId, read ?? loadPackStatus, !!preview);
-  const view = preview ?? live.view;
+  // The pack from the address is checked against the packs the engine ships
+  // (the shared packs_get) before pack_status is asked. With sample data nothing is read.
+  const packs = usePacks(preview ? null : fleetId);
+  const gate: PackStatusView | 'ok' | null = preview ? 'ok'
+    : packs.load.kind === 'loading' ? null
+    : packs.load.kind === 'hidden' ? { ok: false, kind: 'hidden', error: 'Industry checks aren’t on for this fleet.' }
+    : packs.load.kind === 'error' ? { ok: false, kind: 'error', error: 'Couldn’t load the review.' }
+    : packs.load.data.available.some((p) => p.id === packId) ? 'ok' : { ok: false, kind: 'unavailable', error: UNAVAILABLE };
+  const live = useAgentReview(fleetId, agentId, packId, read ?? loadPackStatus, gate !== 'ok' || !!preview);
+  const view = preview ?? (gate === 'ok' ? live.view : gate);
+  const retry = gate === 'ok' ? () => void live.reload() : packs.retry;
   const crumb = <div className="wr-agent-crumb"><Link href={INDUSTRY_HREF} className="wr-crumb">&larr; Industry checks</Link></div>;
   const name = view?.ok ? view.status.agents.items.find((a) => a.agentId === agentId)?.name ?? null : null;
   const header = <PageHeader title={<AgentTitle agentId={agentId} name={name} />} fleetId={fleetId} />;
@@ -59,7 +68,7 @@ export function AgentReview({ fleetId, agentId, packId, read, preview }: {
               </p>
             </Panel>
           ) : view.kind === 'error' ? (
-            <Banner variant="error" actions={<Button size={28} onClick={() => void live.reload()}>Try again</Button>}>Couldn’t load the review.</Banner>
+            <Banner variant="error" actions={<Button size={28} onClick={retry}>Try again</Button>}>Couldn’t load the review.</Banner>
           ) : (
             <Panel title="Review"><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{view.error}</p></Panel>
           )}

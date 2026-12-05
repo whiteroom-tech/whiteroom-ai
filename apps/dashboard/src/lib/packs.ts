@@ -33,6 +33,9 @@ export const EVIDENCE_LABEL: Record<PackEvidence, string> = {
 /** The tag the Phase 1 editor sets. */
 export const NEEDS_PERSON = 'needs_person';
 
+/** A pack id the engine doesn't ship: no retry can help. */
+export const UNAVAILABLE = 'This industry isn’t available.';
+
 /** The one line under the agent table. */
 export const PASSED_ROW_NOTE = 'A passed row does not mean a rule is met.';
 

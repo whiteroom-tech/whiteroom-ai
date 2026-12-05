@@ -1316,6 +1316,11 @@ const strs = (v: unknown): v is string[] => Array.isArray(v) && v.every(str);
 const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const unreadable = (action: string) => new WhiteRoomApiError(`Unexpected ${action} reply`, 200);
 
+/** Every field PackOn declares. */
+function isPackOn(p: unknown): p is PacksGetResult['on'][number] {
+  return obj(p) && str(p.packId) && num(p.packVersion) && str(p.turnedOnAt) && str(p.turnedOnBy);
+}
+
 /** The packs the engine ships and the ones this fleet has on. Null: the engine has no packs (older). Dashboard only. */
 export async function packsGet(fleetId: string, key?: string): Promise<PacksGetResult | null> {
   let res: unknown;
@@ -1328,7 +1333,7 @@ export async function packsGet(fleetId: string, key?: string): Promise<PacksGetR
   const r = res as Partial<PacksGetResult> | null;
   const ok = obj(r) && Array.isArray(r.available) && Array.isArray(r.on) && strs(r.tags)
     && r.available.every((p) => obj(p) && str(p.id) && num(p.version) && str(p.name))
-    && r.on.every((p) => obj(p) && str(p.packId) && num(p.packVersion) && str(p.turnedOnAt) && str(p.turnedOnBy));
+    && r.on.every(isPackOn);
   if (!ok) throw unreadable('packs_get');
   return { fleetId, available: r.available!, on: r.on!, tags: r.tags! };
 }
@@ -1337,7 +1342,7 @@ export async function packsGet(fleetId: string, key?: string): Promise<PacksGetR
 export async function packSet(fleetId: string, packId: string, on: boolean, key?: string): Promise<PacksGetResult['on']> {
   const res = await apiCall<{ success?: unknown; on?: unknown }>({ action: 'pack_set', fleet_id: fleetId, pack_id: packId, on }, key);
   const list = res?.on;
-  if (res?.success !== true || !Array.isArray(list) || !list.every((p) => obj(p) && str(p.packId) && num(p.packVersion))) throw unreadable('pack_set');
+  if (res?.success !== true || !Array.isArray(list) || !list.every(isPackOn)) throw unreadable('pack_set');
   return list as PacksGetResult['on'];
 }
 

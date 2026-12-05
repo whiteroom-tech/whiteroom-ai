@@ -123,6 +123,13 @@ describe('loadPackStatus', () => {
     expect(m.status).not.toHaveBeenCalled();
   });
 
+  it('a pack id the engine won’t take is "not available", with no retry; a malformed one never reaches it', async () => {
+    m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 400', 400, 'pack_id isn’t a pack this engine ships.'));
+    expect(await loadPackStatus('f1', 'other')).toEqual({ ok: false, kind: 'unavailable', error: 'This industry isn’t available.' });
+    expect(await loadPackStatus('f1', 'Not A Pack!')).toEqual({ ok: false, kind: 'unavailable', error: 'This industry isn’t available.' });
+    expect(m.status).toHaveBeenCalledTimes(1);
+  });
+
   it('sends one agent for a review, and never shows a reply for another fleet', async () => {
     await loadPackStatus('f1', 'insurance', 'claims-intake');
     expect(m.status.mock.calls[0][2]).toMatchObject({ agentId: 'claims-intake' });

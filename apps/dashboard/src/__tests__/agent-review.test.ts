@@ -16,11 +16,13 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authenticated', fleetId: 'f1', resetSession: vi.fn() }) }));
 vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: read }));
+const packsGet = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), packsGet }));
 // The agent page's usual view isn't under test here.
 vi.mock('@/components/agent/AgentDetail', () => ({ AgentDetail: () => 'agent detail' }));
 
 const { AgentReview } = await import('@/components/agent/AgentReview');
-const { sampleReview } = await import('@/app/dev/industry/sample');
+const { sampleReview, SAMPLE_PACKS } = await import('@/app/dev/industry/sample');
 type View = import('@/lib/pack-actions').PackStatusView;
 
 let root: Root | null = null;
@@ -35,7 +37,11 @@ const flush = () => act(async () => { for (let i = 0; i < 8; i++) await Promise.
 const text = () => el.textContent ?? '';
 const review = (agentId: string) => h(AgentReview, { fleetId: 'f1', agentId, packId: 'insurance' });
 
-beforeEach(() => { read.mockReset(); nav.search = 'view=review&pack=insurance'; nav.agentId = 'renewals'; });
+beforeEach(async () => {
+  (await import('@/hooks/usePacks')).forgetPacks();
+  read.mockReset(); nav.search = 'view=review&pack=insurance'; nav.agentId = 'renewals';
+  packsGet.mockReset().mockImplementation(async (fleetId: string) => ({ ...SAMPLE_PACKS, fleetId }));
+});
 afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); });
 
 describe('AgentReview', () => {
@@ -44,6 +50,7 @@ describe('AgentReview', () => {
     read.mockImplementation(() => new Promise<View>((r) => { land = r; }));
     await mount(review('renewals'));
     expect(text()).toContain('Loading the review…');
+    await flush();
     expect(read).toHaveBeenCalledWith('f1', 'insurance', 'renewals');
     await act(async () => { land(sampleReview('renewals')); });
     expect(text()).toContain('Insurance review of Renewals');
@@ -77,11 +84,23 @@ describe('AgentReview', () => {
     const pending: Record<string, (v: View) => void> = {};
     read.mockImplementation((_f: string, _p: string, agentId: string) => new Promise<View>((r) => { pending[agentId] = r; }));
     await mount(review('renewals'));
+    await flush();
     await act(async () => { root!.render(review('claims-intake')); });
+    await flush();
     await act(async () => { pending.renewals(sampleReview('renewals')); });
     expect(text()).not.toContain('Renewals');
     await act(async () => { pending['claims-intake'](sampleReview('claims-intake')); });
     expect(text()).toContain('Insurance review of Claims intake');
+  });
+});
+
+describe('a pack the engine doesn’t ship', () => {
+  it('says the industry isn’t available, offers no Try again, and asks nothing of pack_status', async () => {
+    await mount(h(AgentReview, { fleetId: 'f1', agentId: 'renewals', packId: 'not-a-pack' }));
+    await flush();
+    expect(text()).toContain('This industry isn’t available.');
+    expect([...el.querySelectorAll('button')].some((b) => b.textContent === 'Try again')).toBe(false);
+    expect(read).not.toHaveBeenCalled();
   });
 });
 
