@@ -50,7 +50,8 @@ const type = async (input: HTMLInputElement, value: string) => act(async () => {
 const tagList = (tools: string[], version: number) => ({ fleetId: 'f1', tags: [{ tag: 'needs_person', tools, version, updatedBy: 'user:u1', updatedAt: '2026-12-01T00:00:00Z' }] });
 const LONG = `close_${'x'.repeat(122)}`;
 
-beforeEach(() => {
+beforeEach(async () => {
+  (await import('@/hooks/usePacks')).forgetPacks();
   for (const f of Object.values(api)) f.mockReset();
   api.toolsSeen.mockResolvedValue([]);
   api.toolTagsGet.mockResolvedValue(tagList(['deny_claim'], 2));
@@ -287,6 +288,44 @@ describe('fleet switch, pack switch', () => {
     await click(button('Edit tools'));
     const opts = [...el.querySelectorAll('select[aria-label="Add a tool that needs a person"] option')].map((o) => o.textContent);
     expect(opts).toContain('read_claim');
+  });
+});
+
+describe('one packs_get per fleet', () => {
+  it('two mounts in a row make one call; a fleet switch makes a new one; a failure is not kept', async () => {
+    const { usePacks } = await import('@/hooks/usePacks');
+    const get = vi.fn(async (fleetId: string) => ({ ...SAMPLE_PACKS, fleetId })) as never as typeof import('@/lib/whiteroom/client').packsGet;
+    function Probe({ fleetId }: { fleetId: string }) { const p = usePacks(fleetId, get); return h('span', null, p.load.kind); }
+    await mount(h(Probe, { fleetId: 'f1' }));
+    await flush();
+    act(() => root!.unmount());
+    await mount(h(Probe, { fleetId: 'f1' }));
+    await flush();
+    expect(text()).toBe('ok');
+    expect(get).toHaveBeenCalledTimes(1);
+    await rerender(h(Probe, { fleetId: 'f2' }));
+    await flush();
+    expect(get).toHaveBeenCalledTimes(2);
+    expect((get as unknown as ReturnType<typeof vi.fn>).mock.calls[1][0]).toBe('f2');
+
+    const failing = vi.fn(async () => { throw new Error('down'); }) as never as typeof import('@/lib/whiteroom/client').packsGet;
+    function Failing() { const p = usePacks('f3', failing); return h('span', null, p.load.kind); }
+    act(() => root!.unmount());
+    await mount(h(Failing));
+    await flush();
+    expect(text()).toBe('error');
+    act(() => root!.unmount());
+    await mount(h(Failing));
+    await flush();
+    expect(failing).toHaveBeenCalledTimes(2);
+  });
+
+  it('a pack_set result becomes the shared read for its own fleet', async () => {
+    const { putPacks, sharedPacks } = await import('@/hooks/usePacks');
+    const get = vi.fn();
+    putPacks('f1', { kind: 'ok', data: { ...SAMPLE_PACKS, fleetId: 'f1', on: [] } });
+    expect(await sharedPacks('f1', get as never)).toMatchObject({ kind: 'ok', data: { on: [] } });
+    expect(get).not.toHaveBeenCalled();
   });
 });
 

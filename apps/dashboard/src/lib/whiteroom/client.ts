@@ -1375,33 +1375,38 @@ export async function toolTagsSet(fleetId: string, tag: string, tools: string[],
 const STATUSES = new Set(['passed', 'not_passed', 'not_set_up', 'incomplete', 'not_checked', 'you_confirm']);
 const EVIDENCE = new Set(['configuration', 'practice', 'record', 'owner_statement']);
 
+/** A row: exactly the fields the Audit view and the review read. */
 function isCheck(c: unknown): c is PackCheckResult {
   if (!obj(c)) return false;
   const a = c.agents;
-  return str(c.id) && str(c.check) && str(c.label) && STATUSES.has(c.status as string) && EVIDENCE.has(c.evidence as string)
+  return str(c.id) && str(c.label) && STATUSES.has(c.status as string) && EVIDENCE.has(c.evidence as string)
     && (c.fix === null || str(c.fix)) && (c.reason === null || str(c.reason)) && (c.question === null || str(c.question))
     && Array.isArray(c.refs) && c.refs.every((r) => obj(r) && str(r.source) && str(r.cite) && (r.note === undefined || str(r.note)))
-    && strs(c.limits) && Array.isArray(c.rules)
-    && (a === null || (obj(a) && num(a.total) && strs(a.notPassed) && num(a.more)));
+    && strs(c.limits)
+    && (a === null || (obj(a) && strs(a.notPassed) && num(a.more)));
 }
 
-/** Whether a pack_status reply is one this build can show. Anything else is "couldn't load". */
+const AGENT_STATES = new Set(['registered', 'live', 'seen_only', 'retired', 'retired_calling']);
+
+/**
+ * Whether a pack_status reply is one this build can show: exactly the fields
+ * the Audit view and the review read are checked, no more and no fewer.
+ * Anything else is "couldn't load".
+ */
 export function readPackStatus(r: unknown): PackStatusResult | null {
   if (!obj(r)) return null;
-  const { pack, scope, stages, summary, questions, agents, checks, tagged } = r as Record<string, unknown>;
-  const ok = str(r.fleetId) && str(r.asOf)
-    && obj(pack) && str(pack.id) && str(pack.name) && num(pack.version) && obj(pack.sources)
-    && obj(stages) && typeof stages.signoff === 'boolean' && typeof stages.changes === 'boolean'
+  const { pack, scope, questions, agents, checks, tagged } = r as Record<string, unknown>;
+  const ok = str(r.fleetId)
+    && obj(pack) && str(pack.id) && str(pack.name)
+    && obj(pack.sources) && Object.values(pack.sources).every((v) => obj(v) && str(v.name))
     && obj(scope) && num(scope.evaluated) && typeof scope.gapsFound === 'boolean' && str(scope.contacts)
-    && obj(summary)
-    && Array.isArray(questions) && questions.every((q) => obj(q) && str(q.id) && str(q.label) && num(q.rowsAvailable) && num(q.rowsLater)
-      && (q.agents === null || (obj(q.agents) && num(q.agents.evaluated) && num(q.agents.allPassed) && num(q.agents.someNotPassed) && num(q.agents.incomplete))))
-    && obj(agents) && num(agents.total) && Array.isArray(agents.items) && agents.items.every((a) => obj(a) && str(a.agentId)
-      && (a.name === null || str(a.name)) && str(a.state) && typeof a.stateCertain === 'boolean'
-      && obj(a.rows) && num(a.rows.available) && num(a.rows.passed) && num(a.rows.notPassed) && num(a.rows.notSetUp) && num(a.rows.incomplete)
-      && strs(a.notPassed) && strs(a.notSetUp))
+    && Array.isArray(questions) && questions.every((q) => obj(q) && str(q.id) && str(q.label)
+      && (q.agents === null || (obj(q.agents) && num(q.agents.evaluated) && num(q.agents.allPassed))))
+    && obj(agents) && Array.isArray(agents.items) && agents.items.every((a) => obj(a) && str(a.agentId)
+      && (a.name === null || str(a.name)) && AGENT_STATES.has(a.state as string) && typeof a.stateCertain === 'boolean'
+      && obj(a.rows) && ['available', 'passed', 'notPassed', 'notSetUp', 'incomplete', 'later'].every((k) => num((a.rows as Record<string, unknown>)[k])))
     && Array.isArray(checks) && checks.every(isCheck)
-    && Array.isArray(tagged) && tagged.every((t) => obj(t) && str(t.tool) && strs(t.seenOn));
+    && Array.isArray(tagged) && tagged.every((t) => obj(t) && str(t.tool));
   return ok ? r as unknown as PackStatusResult : null;
 }
 

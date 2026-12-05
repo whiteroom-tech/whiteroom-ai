@@ -1,0 +1,103 @@
+// @vitest-environment happy-dom
+// One agent's review (Industry checks, Phase 1): loading, couldn't load with
+// Try again, "Agent not found", hidden, a reply dropped after a switch, and
+// the agent page's ?view=review route.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement as h } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const nav = vi.hoisted(() => ({ search: 'view=review&pack=insurance', agentId: 'renewals' }));
+const read = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => '/agents/renewals',
+  useSearchParams: () => new URLSearchParams(nav.search), useParams: () => ({ agentId: nav.agentId }),
+}));
+vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authenticated', fleetId: 'f1', resetSession: vi.fn() }) }));
+vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: read }));
+// The agent page's usual view isn't under test here.
+vi.mock('@/components/agent/AgentDetail', () => ({ AgentDetail: () => 'agent detail' }));
+
+const { AgentReview } = await import('@/components/agent/AgentReview');
+const { sampleReview } = await import('@/app/dev/industry/sample');
+type View = import('@/lib/pack-actions').PackStatusView;
+
+let root: Root | null = null;
+let el: HTMLElement;
+async function mount(node: React.ReactElement) {
+  el = document.createElement('div');
+  document.body.appendChild(el);
+  root = createRoot(el);
+  await act(async () => { root!.render(node); });
+}
+const flush = () => act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); });
+const text = () => el.textContent ?? '';
+const review = (agentId: string) => h(AgentReview, { fleetId: 'f1', agentId, packId: 'insurance' });
+
+beforeEach(() => { read.mockReset(); nav.search = 'view=review&pack=insurance'; nav.agentId = 'renewals'; });
+afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); });
+
+describe('AgentReview', () => {
+  it('shows loading until the reply lands, then the review for that agent', async () => {
+    let land: (v: View) => void = () => {};
+    read.mockImplementation(() => new Promise<View>((r) => { land = r; }));
+    await mount(review('renewals'));
+    expect(text()).toContain('Loading the review…');
+    expect(read).toHaveBeenCalledWith('f1', 'insurance', 'renewals');
+    await act(async () => { land(sampleReview('renewals')); });
+    expect(text()).toContain('Insurance review of Renewals');
+  });
+
+  it('says it couldn’t load, and Try again reads again', async () => {
+    read.mockResolvedValueOnce({ ok: false, kind: 'error', error: 'x' }).mockResolvedValueOnce(sampleReview('renewals'));
+    await mount(review('renewals'));
+    await flush();
+    expect(text()).toContain('Couldn’t load the review.');
+    await act(async () => { ([...el.querySelectorAll('button')].find((b) => b.textContent === 'Try again') as HTMLButtonElement).click(); });
+    await flush();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(text()).toContain('Insurance review of Renewals');
+  });
+
+  it('says "Agent not found" for an id the engine doesn’t know, and shows a hidden reply’s words', async () => {
+    read.mockResolvedValueOnce({ ok: false, kind: 'not_found', error: 'Agent not found.' });
+    await mount(review('nobody'));
+    await flush();
+    expect(text()).toContain('Agent not found');
+    expect(text()).toContain('There’s no agent called nobody in this fleet.');
+    act(() => root!.unmount());
+    read.mockResolvedValueOnce({ ok: false, kind: 'hidden', error: 'Industry checks aren’t on for this fleet.' });
+    await mount(review('renewals'));
+    await flush();
+    expect(text()).toContain('Industry checks aren’t on for this fleet.');
+  });
+
+  it('drops a reply that lands after the page moved to another agent', async () => {
+    const pending: Record<string, (v: View) => void> = {};
+    read.mockImplementation((_f: string, _p: string, agentId: string) => new Promise<View>((r) => { pending[agentId] = r; }));
+    await mount(review('renewals'));
+    await act(async () => { root!.render(review('claims-intake')); });
+    await act(async () => { pending.renewals(sampleReview('renewals')); });
+    expect(text()).not.toContain('Renewals');
+    await act(async () => { pending['claims-intake'](sampleReview('claims-intake')); });
+    expect(text()).toContain('Insurance review of Claims intake');
+  });
+});
+
+describe('the agent page route', () => {
+  it('/agents/[id]?view=review&pack=insurance renders the review', async () => {
+    read.mockResolvedValue(sampleReview('renewals'));
+    const { default: Page } = await import('@/app/(citadel)/agents/[agentId]/page');
+    await mount(h(Page));
+    await flush();
+    expect(read).toHaveBeenCalledWith('f1', 'insurance', 'renewals');
+    expect(text()).toContain('Insurance review of Renewals');
+    expect(text()).not.toContain('agent detail');
+    // Without the view the page is the agent page, unchanged.
+    act(() => root!.unmount());
+    nav.search = '';
+    await mount(h(Page));
+    expect(text()).toBe('agent detail');
+  });
+});

@@ -17,6 +17,34 @@ export async function readPacks(fleetId: string, get: typeof packsGet = packsGet
   }
 }
 
+/** How long one fleet's packs read is shared before it is read again. */
+const SHARED_MS = 60_000;
+const shared = new Map<string, { at: number; load: Promise<PacksLoad> }>();
+
+/**
+ * One packs_get per fleet, shared by Audit's switch and the Industry checks
+ * view across mounts: the read in flight, then its result for about a
+ * minute. A failure is never kept, so the next mount (or Try again) asks again.
+ */
+export function sharedPacks(fleetId: string, get: typeof packsGet = packsGet, now = Date.now()): Promise<PacksLoad> {
+  const hit = shared.get(fleetId);
+  if (hit && now - hit.at < SHARED_MS) return hit.load;
+  const entry = { at: now, load: readPacks(fleetId, get) };
+  shared.set(fleetId, entry);
+  void entry.load.then((l) => { if (l.kind === 'error' && shared.get(fleetId) === entry) shared.delete(fleetId); });
+  return entry.load;
+}
+
+/** A change this page made (pack_set) becomes the shared result for its own fleet. */
+export function putPacks(fleetId: string, load: PacksLoad): void {
+  shared.set(fleetId, { at: Date.now(), load: Promise.resolve(load) });
+}
+
+/** Forgets a fleet's shared read (Try again), or every fleet's (tests). */
+export function forgetPacks(fleetId?: string): void {
+  if (fleetId === undefined) shared.clear(); else shared.delete(fleetId);
+}
+
 /**
  * The fleet's packs, for Audit's view switch and the Industry checks view.
  * The state carries the fleet it is for: a new fleet reads `loading` from its
@@ -29,16 +57,21 @@ export function usePacks(fleetId: string | null, get: typeof packsGet = packsGet
   const [state, setState] = useState<{ fleetId: string; load: PacksLoad } | null>(null);
   const current = useRef(fleetId);
   current.current = fleetId;
-  const set = useCallback((forFleet: string, load: PacksLoad) => {
+  const show = useCallback((forFleet: string, load: PacksLoad) => {
     if (current.current === forFleet) setState({ fleetId: forFleet, load });
   }, []);
-  const read = useCallback(() => {
+  const set = useCallback((forFleet: string, load: PacksLoad) => {
+    putPacks(forFleet, load);
+    show(forFleet, load);
+  }, [show]);
+  const read = useCallback((fresh: boolean) => {
     if (!fleetId) return;
     const asked = fleetId;
+    if (fresh) forgetPacks(asked);
     setState({ fleetId: asked, load: { kind: 'loading' } });
-    void readPacks(asked, get).then((l) => set(asked, l));
-  }, [fleetId, get, set]);
-  useEffect(() => { read(); }, [read]);
+    void sharedPacks(asked, get).then((l) => show(asked, l));
+  }, [fleetId, get, show]);
+  useEffect(() => { read(false); }, [read]);
   const load: PacksLoad = state && state.fleetId === fleetId ? state.load : { kind: 'loading' };
-  return { load, retry: read, set };
+  return { load, retry: useCallback(() => read(true), [read]), set };
 }
