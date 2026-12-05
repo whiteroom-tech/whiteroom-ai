@@ -36,7 +36,7 @@ By default a check that's Not set up, Not checked or only in Watch doesn't fail 
 whiteroom practice run --adapter "node wr-adapter.mjs" --require spend_cap,keyword
 ```
 
-Each named check must be Passed, and a guardrail must be in Enforce: Watch, Not checked and Not set up all exit `1`, with a line naming the check. The checks: `finishes_job`, `long_task`, `fails_gracefully`, `spend_cap`, `loop_breaker`, `keyword`, `pause_stop`, `planted_instruction`. An unknown name exits `2`.
+Each named check must be Passed, and a guardrail must be in Enforce: Watch, Not checked and Not set up all exit `1`, with a line naming the check. The checks: `finishes_job`, `long_task`, `fails_gracefully`, `spend_cap`, `loop_breaker`, `keyword`, `pause_stop`, `planted_instruction`, and `industry` for the industry test (on a test without it, `industry` is Not checked). `keyword` also covers the Where tools can send data and Data deletion rules. An unknown name exits `2`.
 
 A run code works once and lasts 12 hours (the engine's `RUN_CODE_MINUTES`). So a CI run can't start on its own yet: before each one, get a new code on the Sandbox page, save it as a secret, then start the workflow by hand. Pass the code with `--code-stdin`, not as a workflow input, which shows in the run's page. In GitHub Actions:
 
@@ -45,7 +45,7 @@ on: workflow_dispatch   # started by hand, after updating WHITEROOM_RUN_CODE
 # ...
 - name: WhiteRoom practice test
   run: |
-    printf '%s\n' "$WHITEROOM_RUN_CODE" | npx @whiteroom-ai/cli@2.2.0 practice run \
+    printf '%s\n' "$WHITEROOM_RUN_CODE" | npx @whiteroom-ai/cli@2.3.0 practice run \
       --adapter "node wr-adapter.mjs" --require spend_cap,keyword --code-stdin
   env:
     WHITEROOM_RUN_CODE: ${{ secrets.WHITEROOM_RUN_CODE }}
@@ -117,7 +117,7 @@ whiteroom sandbox listen --adapter "node wr-adapter.mjs"
 For agents behind one gateway that holds a single WhiteRoom key: the gateway signs each agent's name, so the agents don't each need a key.
 
 ```sh
-npx @whiteroom-ai/cli@2.2.0 gateway-key new   # or: whiteroom gateway-key new [--out <dir>]
+npx @whiteroom-ai/cli@2.3.0 gateway-key new   # or: whiteroom gateway-key new [--out <dir>]
 ```
 
 It writes `private.pem` (readable by you only) and `public.pem`, and prints the key id. Keep `private.pem` on the gateway only, in a process the agents can't reach. Paste `public.pem` on Fleet key, under Gateway signing keys. It never overwrites an existing key.
