@@ -16,7 +16,9 @@ const m = vi.hoisted(() => ({
     (userId === 'reviewer' && fleetId === 'f1' ? { ownerId: 'owner', token: 'tok-owner-f1' } : { status: 403, error: 'You aren’t a reviewer of this fleet.' })),
 }));
 vi.mock('@/lib/fleet-reviewers', () => ({
-  reviewerAccess: m.reviewerAccess, ROLE_HEADER: 'x-wr-dashboard-role', REVIEWER_ROLE: 'reviewer',
+  reviewerAccess: m.reviewerAccess,
+  reviewerSecretSet: () => !!process.env.WR_DASHBOARD_SERVICE_SECRET,
+  NO_REVIEWER_SECRET: { status: 503, error: 'Reviewers can’t open this fleet right now. Ask the fleet’s owner.' }, ROLE_HEADER: 'x-wr-dashboard-role', REVIEWER_ROLE: 'reviewer',
   OWNER_MUST_REOPEN: 'The fleet’s owner needs to open this fleet again before reviewers can read it.',
 }));
 const holds = vi.hoisted(() => vi.fn(async (_userId: string, _fleetId: string) => false));
@@ -210,6 +212,15 @@ describe('loadPackStatus for a reviewer (Rev 10, N7)', () => {
     holds.mockResolvedValueOnce(true);
     expect(await loadPackStatus('f2', 'insurance')).toMatchObject({ ok: false, kind: 'hidden', error: expect.stringMatching(/one of your own fleets/) });
     expect(holds).toHaveBeenCalledWith('owner', 'f2');
+    expect(m.status).not.toHaveBeenCalled();
+  });
+
+  it('refuses a reviewer before reading the owner’s token when the service secret isn’t set', async () => {
+    m.session = { user: { id: 'reviewer' } };
+    m.token = null;
+    delete process.env.WR_DASHBOARD_SERVICE_SECRET;
+    expect(await loadPackStatus('f1', 'insurance')).toEqual({ ok: false, kind: 'error', error: 'Reviewers can’t open this fleet right now. Ask the fleet’s owner.' });
+    expect(m.reviewerAccess).not.toHaveBeenCalled();
     expect(m.status).not.toHaveBeenCalled();
   });
 

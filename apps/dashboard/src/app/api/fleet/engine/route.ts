@@ -34,7 +34,7 @@ import {
 import { CONTROL_DENIED, engineAuthHeaders, PROXY_URL } from '@/lib/whiteroom/client';
 import { afterControlAccepted } from '@/lib/agent-contacts';
 import { CONTROL_SECRET_HEADER, CONTROL_USER_HEADER, controlAccessError, controlActionOf, type ControlDenial, OWNER_ONLY_READS, secretReadOf } from '@/lib/control-auth';
-import { OWNER_TOKEN_REJECTED, REVIEWER_ACTIONS, REVIEWER_ROLE, reviewerAccess, reviewerBody, ROLE_HEADER } from '@/lib/fleet-reviewers';
+import { NO_REVIEWER_SECRET, OWNER_TOKEN_REJECTED, REVIEWER_ACTIONS, reviewerSecretSet, REVIEWER_ROLE, reviewerAccess, reviewerBody, ROLE_HEADER } from '@/lib/fleet-reviewers';
 import { rateLimitHeaders } from '@/lib/rate-limit-headers';
 import { recordControlAction } from '@/lib/control-actions';
 import { auth } from '@/auth';
@@ -90,7 +90,9 @@ export async function POST(req: Request) {
   if (control) {
     let denied: ControlDenial | null = token ? await controlAccessError(control.fleetId, token, session) : { status: 403, error: 'Open this fleet again.' };
     // Not the owner: a reviewer of this fleet may send exactly REVIEWER_ACTIONS, with the owner's stored token.
-    if (denied?.status === 403 && reviewable) {
+    // No service secret: the engine couldn't tell the reviewer from the owner, so the owner's token isn't used.
+    if (denied?.status === 403 && reviewable && !reviewerSecretSet()) denied = NO_REVIEWER_SECRET;
+    else if (denied?.status === 403 && reviewable) {
       const access = await reviewerAccess(control.fleetId, userId);
       const trimmed = 'token' in access ? reviewerBody(body) : null;
       if ('token' in access && trimmed) {

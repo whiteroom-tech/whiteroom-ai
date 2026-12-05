@@ -14,7 +14,7 @@
 import { auth } from '@/auth';
 import { CONTROL_SECRET_HEADER, CONTROL_USER_HEADER, controlAccessError } from '@/lib/control-auth';
 import { getFleetAuthCookie } from '@/lib/fleet-session';
-import { OWNER_MUST_REOPEN, REVIEWER_ROLE, reviewerAccess, ROLE_HEADER } from '@/lib/fleet-reviewers';
+import { NO_REVIEWER_SECRET, OWNER_MUST_REOPEN, REVIEWER_ROLE, reviewerAccess, reviewerSecretSet, ROLE_HEADER } from '@/lib/fleet-reviewers';
 import { holdsFleet } from '@/lib/control-actions';
 import { AGENT_ID, fleetContacts } from '@/lib/agent-contacts';
 import { MAX_SENT_CONTACTS, UNAVAILABLE } from '@/lib/packs';
@@ -56,7 +56,10 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
   // Else a reviewer of this fleet, checked now: their calls go with the owner's stored token, and the owner's contacts.
   let ownerId = userId;
   let reviewer = false;
-  if (denied?.status === 403) {
+  if (denied?.status === 403 && !reviewerSecretSet()) {
+    // No service secret: the engine couldn't tell a reviewer from the owner, so the owner's token is never used for anyone else.
+    denied = NO_REVIEWER_SECRET;
+  } else if (denied?.status === 403) {
     const access = await reviewerAccess(fleetId, userId);
     if ('token' in access) {
       ({ token, ownerId } = access);

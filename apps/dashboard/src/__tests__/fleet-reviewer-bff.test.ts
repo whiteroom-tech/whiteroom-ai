@@ -113,6 +113,17 @@ describe('a fleet’s reviewer through the BFF', () => {
     expect((await gone.json()).error).not.toMatch(/try again/i);
   });
 
+  it('refuses the reviewer path with 503 before reading the owner’s token when the service secret isn’t set', async () => {
+    vi.stubEnv('WR_DASHBOARD_SERVICE_SECRET', '');
+    for (const b of READS_AND_SIGNOFF) {
+      const res = await call(b);
+      expect(res.status).toBe(503);
+      expect((await res.json()).error).toMatch(/Reviewers can’t open this fleet right now/);
+    }
+    expect(m.reviewerAccess).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('records a sign-off the engine accepted as the reviewer’s', async () => {
     await call(READS_AND_SIGNOFF[2]);
     expect(m.record).toHaveBeenCalledWith('reviewer', 'f1', 'review_signoff', expect.any(String), '{"success":true}');
