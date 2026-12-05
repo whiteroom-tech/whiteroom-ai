@@ -22,7 +22,7 @@ import type { ReviewDetail, ReviewListItem, ReviewOutcome, ReviewRowResult, Revi
 import { EVIDENCE_LABEL, INDUSTRY_HREF, rowFix, PASSED_ROW_NOTE, reviewerIndustryHref } from '@/lib/packs';
 import {
   allRows, checkSignoff, EXCEPTION_ERROR, EXCEPTION_LIMITS, exceptionWindow, failingRows, FORM_ERROR, groupReviewRows, OUTCOME_LABEL, OWNER_STATEMENT, requiredReasonText,
-  reviewDay, reviewPageHref, reviewRefusal, reviewTitle, rowCounts, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE, type ExceptionDraft, type SignoffCheck, type SignoffDraft,
+  reviewDay as day, reviewPageHref, reviewRefusal, reviewTitle, rowCounts, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE, type ExceptionDraft, type SignoffCheck, type SignoffDraft,
 } from '@/lib/reviews';
 import { ROUTES } from '@/lib/routes';
 import { INDUSTRY_PLAN_LINE, PLAN_REQUIRED } from '@/lib/industry-plan-words';
@@ -33,7 +33,6 @@ import { FootprintSection, useFootprint } from '@/components/audit/Footprint';
 import { FOOTPRINT_QUESTION, reportFootprint, type FootprintLoad } from '@/lib/footprint';
 import { ChangeLines } from '@/components/audit/ChangeWatch';
 
-const day = reviewDay;
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
 
 /** A review's state, as the shared status pill shows it. */

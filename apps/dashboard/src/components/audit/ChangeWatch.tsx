@@ -17,11 +17,16 @@ const isStale = (w: ChangeWatch, now: number) => w.lastCheckedAt !== null && now
 const reasonTexts = (w: ChangeWatch) => [...new Set(w.reasons.map((r) => changeReasonText(r.reason)))];
 const noChange = (w: ChangeWatch) => (w.toolsCompared ? 'No change seen' : 'No model change seen');
 
+/** `stale`: the last check is over an hour old and nothing else says so; `clear`: nothing is flagged. */
+function standing(w: ChangeWatch, now: number) {
+  const stale = isStale(w, now) && !w.notCheckedSince;
+  return { stale, clear: !w.changedAt && !hasGap(w) && !stale };
+}
+
 /** The Industry checks table's cell. `now`: tests. */
 export function ChangeCell({ watch, now = Date.now() }: { watch: ChangeWatch | null; now?: number }) {
   if (!watch) return null;
-  const stale = isStale(watch, now) && !watch.notCheckedSince;
-  const clear = !watch.changedAt && !hasGap(watch) && !stale;
+  const { stale, clear } = standing(watch, now);
   return (
     <span data-change-cell style={{ display: 'grid', gap: 2, padding: '6px 0', whiteSpace: 'normal' }}>
       {watch.changedAt && <span style={warn}>Changed since sign-off, {day(watch.changedAt)}</span>}
@@ -44,8 +49,7 @@ export function ChangeCell({ watch, now = Date.now() }: { watch: ChangeWatch | n
 export function ChangeLines({ watch, lastChecked = false, now = Date.now() }: { watch: ChangeWatch | null | undefined; lastChecked?: boolean; now?: number }) {
   if (!watch) return null;
   const gapWhy = gapReasonText(watch.notCheckedReason);
-  const stale = isStale(watch, now) && !watch.notCheckedSince;
-  const clear = !watch.changedAt && !hasGap(watch) && !stale;
+  const { stale, clear } = standing(watch, now);
   return (
     <div data-change-lines style={{ display: 'grid', gap: 4 }}>
       {watch.changedAt && (
