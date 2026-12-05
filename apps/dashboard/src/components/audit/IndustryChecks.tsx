@@ -29,6 +29,8 @@ import { INDUSTRY_CATALOG } from '@/lib/sandbox/industry/recommend';
 import { ReviewsList, ReviewView } from '@/components/audit/Reviews';
 import { REVIEW_ID_RE } from '@/lib/reviews';
 import { PlanLine } from '@/components/audit/PlanLine';
+import { ChangeCell } from '@/components/audit/ChangeWatch';
+import { CHANGE_LIMITS } from '@/lib/reviews';
 
 // The status badge lives in its own file so the Sandbox can use it without this view's server actions.
 export { StatusBadge } from '@/components/audit/StatusBadge';
@@ -262,6 +264,8 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
   const notLive = items.filter(notLiveYet).length;
   const sources = status.pack.sources;
   const groups = groupByQuestion(status);
+  // Change detection (Phase 3): a column only when the engine sends it for some agent.
+  const changes = items.some((a) => a.changed);
 
   const columns: Column<PackAgentItem>[] = [
     {
@@ -284,6 +288,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
         </span>
       ),
     },
+    ...(changes ? [{ key: 'changed', header: 'Since sign-off', width: 'minmax(200px, 1.3fr)', render: (a: PackAgentItem) => <ChangeCell watch={a.changed} /> }] : []),
   ];
 
   return (
@@ -333,7 +338,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
           </span>
         ) : undefined} />
 
-      <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>An agent’s name opens its review, with every row and the rule it relates to. {PASSED_ROW_NOTE}</p>
+      <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>An agent’s name opens its review, with every row and the rule it relates to. {PASSED_ROW_NOTE}{changes ? ` ${CHANGE_LIMITS}` : ''}</p>
 
       {tools}
     </>

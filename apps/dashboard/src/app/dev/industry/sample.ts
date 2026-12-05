@@ -2,7 +2,7 @@
 // person, tool and figure is sample data, shaped like the engine's
 // pack_status reply (Rev 9). No real fleet.
 
-import type { PackAgentItem, PackCheckResult, PackStatusResult, PacksGetResult } from '@/lib/whiteroom/types';
+import type { ChangeWatch, PackAgentItem, PackCheckResult, PackStatusResult, PacksGetResult } from '@/lib/whiteroom/types';
 import type { PackStatusView } from '@/lib/pack-actions';
 
 export const SAMPLE_FLEET = 'sample-fleet';
@@ -114,4 +114,32 @@ export function sampleReview(agentId: string): Extract<PackStatusView, { ok: tru
     return { ...c, status, fix: status === 'passed' ? null : c.fix, reason: status === 'passed' ? null : c.reason, agents: c.agents && { total: 1, notPassed: status === 'not_passed' ? [agentId] : [], more: 0 } };
   });
   return sampleView({ agents: { total: 1, sort: 'attention_then_id', items: [item] }, checks });
+}
+
+// ── Change detection (Phase 3) ───────────────────────────────────────────
+
+const watch = (x: Partial<ChangeWatch> = {}): ChangeWatch => ({
+  changedAt: null, reasons: [], lastCheckedAt: '2026-12-05T11:45:00.000Z', notCheckedSince: null, notCheckedReason: null, notRecorded: null, toolsCompared: true, ...x,
+});
+
+/** One sample of each thing change detection can say. */
+export const SAMPLE_WATCHES = {
+  changed: watch({ changedAt: '2026-12-05T09:15:00.000Z', reasons: [{ reason: 'model_changed', firstSeenAt: '2026-12-05T09:15:00.000Z' }, { reason: 'tools_changed', firstSeenAt: '2026-12-05T10:30:00.000Z' }] }),
+  'not-checked': watch({ notCheckedSince: '2026-12-05T10:00:00.000Z', notCheckedReason: 'timed_out', lastCheckedAt: '2026-12-05T10:00:00.000Z' }),
+  'not-recorded': watch({ notRecorded: { from: '2026-12-04T22:10:00.000Z', to: '2026-12-04T22:40:00.000Z' } }),
+  'tools-not-compared': watch({ toolsCompared: false }),
+  'no-change': watch(),
+} satisfies Record<string, ChangeWatch>;
+export type SampleWatch = keyof typeof SAMPLE_WATCHES;
+
+/** The agents with change detection's view, as ?changes=1 shows them. */
+const AGENT_WATCH: Record<string, ChangeWatch> = {
+  'claims-intake': SAMPLE_WATCHES.changed, renewals: SAMPLE_WATCHES['not-checked'], 'policy-service': SAMPLE_WATCHES['not-recorded'],
+  'quote-assist': SAMPLE_WATCHES['tools-not-compared'], 'underwriting-notes': SAMPLE_WATCHES['no-change'],
+};
+
+/** A view with change detection on: each signed-off agent's `changed`. */
+export function withChanges(v: Extract<PackStatusView, { ok: true }>): Extract<PackStatusView, { ok: true }> {
+  const items = v.status.agents.items.map((a) => ({ ...a, changed: AGENT_WATCH[a.agentId] ?? null }));
+  return { ...v, status: { ...v.status, stages: { ...v.status.stages, changes: true }, agents: { ...v.status.agents, items } } };
 }

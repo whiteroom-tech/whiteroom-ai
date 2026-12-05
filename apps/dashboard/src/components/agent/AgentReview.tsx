@@ -23,6 +23,7 @@ import { ReviewsList } from '@/components/audit/Reviews';
 import { PlanLine } from '@/components/audit/PlanLine';
 import { FootprintSection, useFootprint } from '@/components/audit/Footprint';
 import { FOOTPRINT_QUESTION, type FootprintLoad } from '@/lib/footprint';
+import { ChangeLines } from '@/components/audit/ChangeWatch';
 
 /** Reads one agent's review. A reply for another fleet, agent or pack (it landed after a switch) is dropped. */
 export function useAgentReview(fleetId: string, agentId: string, packId: string, read: typeof loadPackStatus = loadPackStatus, skip = false) {
@@ -132,6 +133,7 @@ export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF, review
           </div>
         )}
         <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Contact: {contactText(contacts[agentId], view)}</div>
+        <ChangeLines watch={item?.changed} />
         <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Shows which controls are configured, each beside the rule it relates to. {PASSED_ROW_NOTE}</div>
       </section>
 

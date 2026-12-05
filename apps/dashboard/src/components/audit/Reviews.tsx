@@ -32,6 +32,7 @@ import { reviewReportFileName, reviewReportHtml } from '@/lib/review-report';
 import { formatInZone } from '@/lib/zone-time';
 import { FootprintSection, useFootprint } from '@/components/audit/Footprint';
 import { FOOTPRINT_QUESTION, reportFootprint, type FootprintLoad } from '@/lib/footprint';
+import { ChangeLines } from '@/components/audit/ChangeWatch';
 
 const day = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric' });
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
@@ -303,6 +304,7 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUST
           {owner && <> <Link href={`${ROUTES.practiceTest}?run=${encodeURIComponent(review.practiceRunId)}`} className="wr-link" style={{ fontWeight: 600 }}>Open the test</Link></>}
         </div>
         {review.run.note && <div style={cap}>{review.run.note}</div>}
+        <ChangeLines watch={detail.changed} lastChecked />
         <div style={cap}>Shows which controls are configured, each beside the rule it relates to. {PASSED_ROW_NOTE}</div>
       </section>
 

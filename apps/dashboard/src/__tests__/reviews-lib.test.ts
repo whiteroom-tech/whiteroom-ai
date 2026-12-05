@@ -156,7 +156,7 @@ describe('the review client', () => {
   const reply = (status: number, body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => Response.json(body, { status })));
 
   it('reads a review_get reply only when it has every field the page reads', () => {
-    expect(readReviewDetail(D)).toBe(D);
+    expect(readReviewDetail(D)).toEqual({ ...D, changed: null });
     expect(readReviewDetail({ ...D, rows: { ...D.rows, settings: null } })).not.toBeNull();
     expect(readReviewDetail({ ...D, state: 'certified' })).toBeNull();
     expect(readReviewDetail({ ...D, rows: { ...D.rows, practice: [{ id: 'x' }] } })).toBeNull();

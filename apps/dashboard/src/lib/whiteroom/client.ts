@@ -62,6 +62,7 @@ import type {
   PackCheckResult,
   PacksGetResult,
   PackStatusResult,
+  ChangeWatch,
   Review,
   ReviewDetail,
   ReviewRowResult,
@@ -1410,6 +1411,29 @@ function isCheck(c: unknown): c is PackCheckResult {
 
 const AGENT_STATES = new Set(['registered', 'live', 'seen_only', 'retired', 'retired_calling']);
 
+const nul = (v: unknown, ok: (v: unknown) => boolean) => v === null || ok(v);
+const isoish = (v: unknown): v is string => str(v) && !Number.isNaN(Date.parse(v));
+
+/**
+ * Change detection's `changed` (engine Phase 3), read on its own: absent (an
+ * older engine), off, or not a shape this build can show, it is null and
+ * nothing new shows; it never fails the reply it came in.
+ */
+export function readChangeWatch(v: unknown): ChangeWatch | null {
+  if (!obj(v)) return null;
+  const nr = v.notRecorded;
+  const ok = nul(v.changedAt, isoish) && nul(v.lastCheckedAt, isoish) && nul(v.notCheckedSince, isoish) && nul(v.notCheckedReason, str)
+    && Array.isArray(v.reasons) && v.reasons.every((r) => obj(r) && str(r.reason) && isoish(r.firstSeenAt))
+    && (nr === null || nr === undefined || (obj(nr) && isoish(nr.from) && isoish(nr.to)))
+    && typeof v.toolsCompared === 'boolean';
+  if (!ok) return null;
+  return {
+    changedAt: v.changedAt as string | null, reasons: (v.reasons as Array<{ reason: string; firstSeenAt: string }>).map((r) => ({ reason: r.reason, firstSeenAt: r.firstSeenAt })),
+    lastCheckedAt: v.lastCheckedAt as string | null, notCheckedSince: v.notCheckedSince as string | null, notCheckedReason: (v.notCheckedReason as string | null) ?? null,
+    notRecorded: obj(nr) ? { from: nr.from as string, to: nr.to as string } : null, toolsCompared: v.toolsCompared as boolean,
+  };
+}
+
 /**
  * Whether a pack_status reply is one this build can show: exactly the fields
  * the Audit view and the review read are checked, no more and no fewer.
@@ -1429,7 +1453,9 @@ export function readPackStatus(r: unknown): PackStatusResult | null {
       && obj(a.rows) && ['available', 'passed', 'notPassed', 'notSetUp', 'incomplete', 'later'].every((k) => num((a.rows as Record<string, unknown>)[k])))
     && Array.isArray(checks) && checks.every(isCheck)
     && Array.isArray(tagged) && tagged.every((t) => obj(t) && str(t.tool));
-  return ok ? r as unknown as PackStatusResult : null;
+  if (!ok) return null;
+  const read = r as unknown as PackStatusResult;
+  return { ...read, agents: { ...read.agents, items: read.agents.items.map((a) => ({ ...a, changed: readChangeWatch(a.changed) })) } };
 }
 
 /**
@@ -1462,7 +1488,6 @@ export async function packStatus(
 
 const REVIEW_STATES = new Set(['not_signed_off', 'approved', 'approved_with_exceptions', 'not_approved', 'review_required']);
 const OUTCOMES = new Set(['approved', 'approved_with_exceptions', 'not_approved']);
-const nul = (v: unknown, ok: (v: unknown) => boolean) => v === null || ok(v);
 
 function isReview(r: unknown): r is Review {
   if (!obj(r) || !obj(r.run) || !obj(r.evidence)) return false;
@@ -1494,7 +1519,8 @@ export async function reviewsList(fleetId: string): Promise<ReviewsListResult> {
     && r.reviews.every((x) => isReview(x) && isStanding(x as unknown as Record<string, unknown>)
       && nul((x as unknown as Record<string, unknown>).latest, (l) => obj(l) && OUTCOMES.has(l.outcome as string) && str(l.signer) && str(l.signedAt)));
   if (!ok) throw unreadable('reviews_list');
-  return r as unknown as ReviewsListResult;
+  const list = r as unknown as ReviewsListResult;
+  return { ...list, reviews: list.reviews.map((x) => ({ ...x, changed: readChangeWatch(x.changed) })) };
 }
 
 /** Whether a review_get reply is one this build can show. */
@@ -1506,7 +1532,7 @@ export function readReviewDetail(r: unknown): ReviewDetail | null {
     && (rows.settings === null || (Array.isArray(rows.settings) && rows.settings.every(isReviewRow)))
     && Array.isArray(rows.statements) && rows.statements.every(isReviewRow)
     && Array.isArray(r.signoffs) && r.signoffs.every(isSignoff);
-  return ok ? r as unknown as ReviewDetail : null;
+  return ok ? { ...(r as unknown as ReviewDetail), changed: readChangeWatch(r.changed) } : null;
 }
 
 /** One review in full: its state, rows and sign-off history. The owner's or a reviewer's. */

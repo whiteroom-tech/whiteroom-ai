@@ -5,7 +5,7 @@
 // shown, with the rows it names. A plain module: no server-only imports.
 
 import { WhiteRoomApiError } from '@/lib/whiteroom/client';
-import type { ReviewDetail, ReviewOutcome, ReviewRequiredReason, ReviewRowResult, ReviewSignoffInput, ReviewState } from '@/lib/whiteroom/types';
+import type { ChangeGapReason, ChangeReason, ReviewDetail, ReviewOutcome, ReviewRequiredReason, ReviewRowResult, ReviewSignoffInput, ReviewState } from '@/lib/whiteroom/types';
 import { INDUSTRY_HREF } from '@/lib/packs';
 import { findPack, type CatalogQuestion } from '@/lib/sandbox/industry/recommend';
 
@@ -25,14 +25,38 @@ export const STATE_TONE: Record<ReviewState, 'ok' | 'bad' | 'warn' | 'muted'> = 
   approved: 'ok', approved_with_exceptions: 'warn', not_approved: 'bad', review_required: 'warn', not_signed_off: 'muted',
 };
 
+/** What change detection found, in plain words: the same words as Review required and the engine's alert. */
+export const CHANGE_REASON: Record<ChangeReason, string> = {
+  model_changed: 'It used a model it didn’t use at sign-off.',
+  tools_changed: 'The tools it’s offered changed.',
+  tool_key_changed: 'Its tools were read with a new key, so they can’t be compared.',
+};
+
+/** A change this build doesn't know (a newer engine) still reads as a change. */
+export const changeReasonText = (r: string) => (Object.hasOwn(CHANGE_REASON, r) ? CHANGE_REASON[r as ChangeReason] : 'Something about its calls changed since the sign-off.');
+
+/** Why an agent's calls aren't checked yet. */
+export const GAP_REASON: Record<ChangeGapReason, string> = {
+  recording_off: 'Call recording is off.',
+  timed_out: 'Its calls couldn’t be read in time. WhiteRoom tries again at the next check.',
+  too_many_calls: 'It made more calls than one check reads. WhiteRoom catches up over the next checks.',
+};
+
+export const gapReasonText = (r: string | null) => (r && Object.hasOwn(GAP_REASON, r) ? GAP_REASON[r as ChangeGapReason] : null);
+
+/** When tools aren't compared, and why. */
+export const TOOLS_NOT_COMPARED = 'Tools aren’t compared for this agent.';
+export const TOOLS_NOT_COMPARED_WHY = 'There was no tool list from its live calls at sign-off to compare with.';
+
+/** Change detection's limits, said once. */
+export const CHANGE_LIMITS = 'Checked every 15 minutes. A reordered tool list reads as a change.';
+
 /** Why a signed review reads Review required, in plain words. */
 export const REQUIRED_REASON: Record<ReviewRequiredReason, string> = {
   pack_version_changed: 'The industry checks changed since the sign-off.',
   settings_changed: 'Rules, tool tags, One key per agent or data settings changed since the sign-off.',
   evidence_changed: 'The rules or tool tags the practice test ran with changed since the sign-off.',
-  model_changed: 'The agent used a model it wasn’t signed off with.',
-  tools_changed: 'The agent used tools it wasn’t signed off with.',
-  tool_key_changed: 'The agent’s tools can’t be compared with the sign-off any more.',
+  ...CHANGE_REASON,
   changes_unchecked: 'The agent’s calls couldn’t be checked just now.',
   agent_linked: 'It was linked to an agent after the sign-off.',
   exception_expired: 'An exception has ended.',
