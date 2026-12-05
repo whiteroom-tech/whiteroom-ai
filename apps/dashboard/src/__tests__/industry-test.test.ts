@@ -167,6 +167,10 @@ describe('the industry choice on setup', () => {
       root.render(h(PracticeSetup, { fleet: st.fleet, data: st.setup!, busy: false, preview: { model: 'claude-haiku-4-5', provider: 'direct-anthropic', directKey: true, blocked: null, providerKeys: [], controls: { checks: [], calls: 0 } }, previewCapabilities: CAPS, previewTools: [], previewIndustry: pick, previewCliVersion: M.INDUSTRY_MIN_CLI, ownAgent: true, onStart: (s) => { started.push(s); } }));
     });
     const startBtn = () => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Start test')!;
+    // The industry pick sits above the plan and Start test, so it is made before starting.
+    const plan = el.querySelector('#practice-plan-title')!;
+    expect(el.querySelector('#practice-industry')!.compareDocumentPosition(plan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(el.querySelector('#practice-industry')!.compareDocumentPosition(startBtn()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await act(async () => { startBtn().click(); });
     expect(started[0]).toMatchObject({ profile: 'deep', packId: 'insurance', agentType: 'claims' });
     const sel = el.querySelector<HTMLSelectElement>('#practice-industry')!;
