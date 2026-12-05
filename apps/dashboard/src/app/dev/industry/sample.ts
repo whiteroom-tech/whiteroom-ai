@@ -102,7 +102,7 @@ export const SAMPLE_CONTACTS: Record<string, { label: string; eligible: boolean 
 };
 
 export function sampleView(x: Partial<PackStatusResult> = {}): Extract<PackStatusView, { ok: true }> {
-  return { ok: true, status: sampleStatus(x), contacts: SAMPLE_CONTACTS };
+  return { ok: true, status: sampleStatus(x), contacts: SAMPLE_CONTACTS, contactsPartial: false };
 }
 
 /** One agent's review reply: the same rows, judged for that agent alone. */

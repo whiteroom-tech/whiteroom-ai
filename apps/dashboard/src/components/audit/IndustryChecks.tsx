@@ -21,7 +21,7 @@ import { changeFailureText, packSet } from '@/lib/whiteroom/client';
 import type { PackAgentItem, PacksGetResult, PackCheckStatus } from '@/lib/whiteroom/types';
 import {
   AGENTS_PER_PAGE, agentPage, groupByQuestion, notLiveYet, PASSED_ROW_NOTE, pickPack, questionGap, refsShort, reviewHref, scoreGap, scoreLine,
-  STATUS_LABEL, STATUS_TONE, type PacksLoad,
+  MAX_SENT_CONTACTS, STATUS_LABEL, STATUS_TONE, type PacksLoad,
 } from '@/lib/packs';
 
 /** A status as a small badge on the theme's tones. */
@@ -165,7 +165,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
   toggle?: React.ReactNode;
   tools?: React.ReactNode;
 }) {
-  const { status, contacts } = view;
+  const { status, contacts, contactsPartial } = view;
   const [page, setPage] = useState(0);
   const items = status.agents.items;
   const shown = agentPage(items, page);
@@ -208,7 +208,9 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
           {toggle && <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 'var(--fs-sm)' }}>{toggle}On</label>}
         </span>
         {status.scope.gapsFound && <span style={{ flexBasis: '100%', fontSize: 'var(--fs-sm)', color: 'var(--warn-tx)' }}>WhiteRoom found gaps in what it could see, so a passed row may not cover every call.</span>}
-        {status.scope.contacts !== 'supplied' && <span style={{ flexBasis: '100%', fontSize: 'var(--fs-sm)', color: 'var(--warn-tx)' }}>Contacts couldn’t be read, so the contact row isn’t checked.</span>}
+        {status.scope.contacts !== 'supplied' && <span style={{ flexBasis: '100%', fontSize: 'var(--fs-sm)', color: 'var(--warn-tx)' }}>{contactsPartial || status.scope.contacts === 'too_many'
+          ? `More than ${MAX_SENT_CONTACTS.toLocaleString('en-US')} agents have a contact set, so the contact row isn’t checked.`
+          : 'Contacts couldn’t be read, so the contact row isn’t checked.'}</span>}
       </section>
 
       <section aria-label="By question" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>

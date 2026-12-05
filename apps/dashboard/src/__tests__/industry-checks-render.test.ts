@@ -111,6 +111,15 @@ describe('the view and its switch', () => {
     expect(text()).not.toContain('old-fleet-agent');
   });
 
+  it('words the contacts notice by cause: too many to send, or not read', async () => {
+    const notSupplied = (partial: boolean) => ({ ...sampleView({ scope: { ...sampleStatus().scope, contacts: 'not_supplied' } }), contactsPartial: partial });
+    await mount(h(IndustryStatus, { view: notSupplied(true) }));
+    expect(text()).toContain('More than 2,500 agents have a contact set, so the contact row isn’t checked.');
+    document.body.innerHTML = '';
+    await mount(h(IndustryStatus, { view: notSupplied(false) }));
+    expect(text()).toContain('Contacts couldn’t be read, so the contact row isn’t checked.');
+  });
+
   it('shows the engine’s counts, "N of 8 settings", no sign-off figures, and the passed-row line', async () => {
     await mount(h(IndustryStatus, { view: sampleView() }));
     expect(text()).toContain('6 agents evaluated · 1 not live yet');

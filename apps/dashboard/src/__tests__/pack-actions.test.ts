@@ -51,7 +51,7 @@ describe('loadPackStatus', () => {
       { headers: { 'x-wr-dashboard-secret': 'test-secret', 'x-wr-dashboard-user': 'owner' } });
   });
 
-  it('sends a departed contact’s agent, and never an agent on the default (the owner) or with an eligible contact', async () => {
+  it('sends no agents when none has a stored contact: every agent has the owner', async () => {
     // No stored rows: every agent has the owner, so nothing is sent (agent-contacts.db.test.ts covers the query).
     m.contacts.mockResolvedValue([]);
     await loadPackStatus('f1', 'insurance');
@@ -59,7 +59,7 @@ describe('loadPackStatus', () => {
   });
 
   it('past the contacts cap, sends none, so the engine reports the contact row as not checked', async () => {
-    const { MAX_SENT_CONTACTS } = await import('@/lib/agent-contacts');
+    const { MAX_SENT_CONTACTS } = await import('@/lib/packs');
     m.contacts.mockResolvedValue(Array.from({ length: MAX_SENT_CONTACTS + 1 }, (_, i) => ({ agentId: `agent-${i}`, label: 'Example', eligible: i % 2 === 0 })));
     await loadPackStatus('f1', 'insurance');
     expect(m.status.mock.calls[0][2]).toEqual({ agentId: undefined, ineligibleContacts: undefined });

@@ -7,6 +7,7 @@ import 'server-only';
 
 import { db } from '@/lib/db';
 import { fleetOwners } from '@/lib/control-auth';
+import { MAX_SENT_CONTACTS } from '@/lib/packs';
 
 type Queryable = Pick<ReturnType<typeof db>, 'query'>;
 
@@ -55,8 +56,6 @@ export async function isContactAllowed(ownerId: string, userId: string, q: Query
   return rows.length > 0;
 }
 
-/** Most contact ids sent with one pack_status: the engine's own bound (MAX_CONTACTS in its packs.ts). */
-export const MAX_SENT_CONTACTS = 2500;
 
 /**
  * The fleet's stored contacts, in one query, each with whether it still

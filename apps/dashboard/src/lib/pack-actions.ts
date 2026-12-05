@@ -10,7 +10,8 @@
 import { auth } from '@/auth';
 import { CONTROL_SECRET_HEADER, CONTROL_USER_HEADER, controlAccessError } from '@/lib/control-auth';
 import { getFleetAuthCookie } from '@/lib/fleet-session';
-import { AGENT_ID, fleetContacts, MAX_SENT_CONTACTS } from '@/lib/agent-contacts';
+import { AGENT_ID, fleetContacts } from '@/lib/agent-contacts';
+import { MAX_SENT_CONTACTS } from '@/lib/packs';
 import { isUnknownAction, packStatus, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import type { PackStatusResult } from '@/lib/whiteroom/types';
 import { UNAVAILABLE } from '@/lib/packs';
@@ -23,7 +24,7 @@ import { UNAVAILABLE } from '@/lib/packs';
  * - `error`: anything else. The view says it couldn't load, with a retry.
  */
 export type PackStatusView =
-  | { ok: true; status: PackStatusResult; contacts: Record<string, { label: string; eligible: boolean }> }
+  | { ok: true; status: PackStatusResult; contacts: Record<string, { label: string; eligible: boolean }>; contactsPartial: boolean }
   | { ok: false; kind: 'hidden' | 'not_found' | 'unavailable' | 'error'; error: string };
 
 const PACK_ID = /^[a-z0-9_-]{1,40}$/;
@@ -65,7 +66,7 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
     const status = await packStatus(fleetId, packId, { agentId, ineligibleContacts }, token, { headers });
     // A reply for another fleet is never shown.
     if (status.fleetId !== fleetId) return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
-    return { ok: true, status, contacts: Object.fromEntries(contacts.map((c) => [c.agentId, { label: c.label, eligible: c.eligible }])) };
+    return { ok: true, status, contacts: Object.fromEntries(contacts.map((c) => [c.agentId, { label: c.label, eligible: c.eligible }])), contactsPartial: partial };
   } catch (e) {
     if (isUnknownAction(e)) return { ok: false, kind: 'hidden', error: 'This engine has no industry checks yet.' };
     // Any other 400 is a request the engine won't take (a pack id it doesn't ship): a retry can't fix it.

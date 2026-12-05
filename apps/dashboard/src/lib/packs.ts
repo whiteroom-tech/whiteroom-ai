@@ -7,6 +7,9 @@ import type {
   PackAgentItem, PackCheckResult, PackCheckStatus, PackEvidence, PackQuestionResult, PackRef, PackSource, PacksGetResult, PackStatusResult,
 } from '@/lib/whiteroom/types';
 
+/** Most stored contacts the dashboard sends to the engine; the engine accepts up to 2,500 agent ids. */
+export const MAX_SENT_CONTACTS = 2500;
+
 /** The six statuses, as the screen says them. */
 export const STATUS_LABEL: Record<PackCheckStatus, string> = {
   passed: 'Passed',
