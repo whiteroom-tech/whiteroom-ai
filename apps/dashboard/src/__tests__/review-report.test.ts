@@ -80,7 +80,7 @@ describe('the review report', () => {
 describe('the plan line (D5)', () => {
   it('one line, with the plan link for the owner only', () => {
     const owner = renderToStaticMarkup(h(PlanLine, { line: INDUSTRY_PLAN_LINE, owner: true }));
-    expect(owner).toContain('Industry checks and sign-off are on the Individual plan.');
+    expect(owner).toContain('Industry checks and sign-off are on the Individual plan and above.');
     expect(owner).toContain(`href="${PLAN_HREF}"`);
     expect(owner).toContain('Choose a plan');
     const reviewer = renderToStaticMarkup(h(PlanLine, { line: INDUSTRY_PLAN_LINE_REVIEWER, owner: false }));
