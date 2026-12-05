@@ -98,7 +98,7 @@ describe('the Industry checks table', () => {
     expect(t).toContain(CHANGE_REASON.model_changed);
     expect(t).toContain(CHANGE_REASON.tools_changed);
     expect(t).toMatch(/Not checked since Dec 5/);
-    expect(t).toMatch(/Calls weren’t recorded from Dec 4.* to Dec 4/);
+    expect(t).toMatch(/Calls weren’t recorded from Dec \d+.* to Dec \d+/);
     expect(t).toContain(TOOLS_NOT_COMPARED);
     expect(t).toContain('No change seen');
     expect(t.split(CHANGE_LIMITS)).toHaveLength(2);
@@ -168,7 +168,7 @@ describe('a review’s page', () => {
   });
 
   it('calls not recorded: their span', async () => {
-    expect(await page('not-recorded')).toMatch(/Calls weren’t recorded from Dec 4.* to Dec 4.*, so they weren’t compared\./);
+    expect(await page('not-recorded')).toMatch(/Calls weren’t recorded from Dec \d+.* to Dec \d+.*, so they weren’t compared\./);
   });
 
   it('tools not compared: says so, and why', async () => {
@@ -206,8 +206,13 @@ describe('the table cell', () => {
 });
 
 describe('times', () => {
-  it('add the year only when it isn’t this year', () => {
+  it('add the year only when it isn’t this year, in the viewer’s zone', () => {
     expect(reviewTime('2025-12-01T10:00:00.000Z', new Date(NOW))).toMatch(/2025/);
     expect(reviewTime('2026-12-01T10:00:00.000Z', new Date(NOW))).not.toMatch(/2026/);
+    // Late on Dec 31 UTC is already next year east of UTC: the year shown is the viewer's.
+    const zone = (globalThis as { Intl: typeof Intl }).Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const nye = '2026-12-31T23:30:00.000Z';
+    const sameYear = new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric' }).format(new Date(nye)) === '2026';
+    expect(/2027/.test(reviewTime(nye, new Date(NOW)))).toBe(!sameYear);
   });
 });

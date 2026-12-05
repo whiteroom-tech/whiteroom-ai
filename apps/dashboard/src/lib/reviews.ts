@@ -14,7 +14,7 @@ import { formatInZone } from '@/lib/zone-time';
 export const reviewDay = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric' });
 export const reviewTime = (iso: string, now = new Date()) => formatInZone(iso, {
   month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
-  ...(new Date(iso).getUTCFullYear() !== now.getUTCFullYear() && { year: 'numeric' }),
+  ...(formatInZone(iso, { year: 'numeric' }) !== formatInZone(now, { year: 'numeric' }) && { year: 'numeric' }),
 });
 
 export const OUTCOME_LABEL: Record<ReviewOutcome, string> = {

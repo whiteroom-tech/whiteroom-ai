@@ -2,6 +2,7 @@
 // when the engine sends `changed`. A gap, or a check gone stale, never reads
 // as "no change".
 
+import { useSyncExternalStore } from 'react';
 import type { ChangeWatch } from '@/lib/whiteroom/types';
 import { CHANGE_LIMITS, changeReasonText, gapReasonText, reviewDay as day, reviewTime as time, TOOLS_NOT_COMPARED, TOOLS_NOT_COMPARED_WHY } from '@/lib/reviews';
 
@@ -12,19 +13,31 @@ export const STALE_CHECK_WHY = 'WhiteRoom hasn’t checked its calls in over an 
 const small = { fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
 const warn = { fontSize: 'var(--fs-sm)', color: 'var(--warn-tx)', fontWeight: 600 } as const;
 
+/**
+ * Now, to the minute, for the stale rule. The server render has none (null:
+ * not judged stale), so hydration matches; the client then reads the clock.
+ */
+const noSubscribe = () => () => {};
+const minuteNow = () => Math.floor(Date.now() / 60_000) * 60_000;
+function useNow(given?: number): number | null {
+  const now = useSyncExternalStore(noSubscribe, minuteNow, () => null);
+  return given ?? now;
+}
+
 const hasGap = (w: ChangeWatch) => w.notCheckedSince !== null || w.notRecorded !== null;
-const isStale = (w: ChangeWatch, now: number) => w.lastCheckedAt !== null && now - Date.parse(w.lastCheckedAt) > STALE_CHECK_MS;
+const isStale = (w: ChangeWatch, now: number | null) => now !== null && w.lastCheckedAt !== null && now - Date.parse(w.lastCheckedAt) > STALE_CHECK_MS;
 const reasonTexts = (w: ChangeWatch) => [...new Set(w.reasons.map((r) => changeReasonText(r.reason)))];
 const noChange = (w: ChangeWatch) => (w.toolsCompared ? 'No change seen' : 'No model change seen');
 
 /** `stale`: the last check is over an hour old and nothing else says so; `clear`: nothing is flagged. */
-function standing(w: ChangeWatch, now: number) {
+function standing(w: ChangeWatch, now: number | null) {
   const stale = isStale(w, now) && !w.notCheckedSince;
   return { stale, clear: !w.changedAt && !hasGap(w) && !stale };
 }
 
 /** The Industry checks table's cell. `now`: tests. */
-export function ChangeCell({ watch, now = Date.now() }: { watch: ChangeWatch | null; now?: number }) {
+export function ChangeCell({ watch, now: given }: { watch: ChangeWatch | null; now?: number }) {
+  const now = useNow(given);
   if (!watch) return null;
   const { stale, clear } = standing(watch, now);
   return (
@@ -46,7 +59,8 @@ export function ChangeCell({ watch, now = Date.now() }: { watch: ChangeWatch | n
  * and why, and the limits. `lastChecked`: also when calls were last checked,
  * as "No change seen · last checked <time>" when nothing is flagged.
  */
-export function ChangeLines({ watch, lastChecked = false, now = Date.now() }: { watch: ChangeWatch | null | undefined; lastChecked?: boolean; now?: number }) {
+export function ChangeLines({ watch, lastChecked = false, now: given }: { watch: ChangeWatch | null | undefined; lastChecked?: boolean; now?: number }) {
+  const now = useNow(given);
   if (!watch) return null;
   const gapWhy = gapReasonText(watch.notCheckedReason);
   const { stale, clear } = standing(watch, now);
