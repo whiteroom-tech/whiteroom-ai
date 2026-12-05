@@ -205,6 +205,28 @@ describe('the table cell', () => {
   });
 });
 
+describe('the clock', () => {
+  it('a server render never says No change seen; the client says it once the clock is known', async () => {
+    const { renderToString } = await import('react-dom/server');
+    const html = renderToString(h(ChangeCell, { watch: SAMPLE_WATCHES['no-change'] }));
+    expect(html).not.toMatch(/No change seen|Not checked since/);
+    expect(html).toMatch(/Last checked/);
+    await mount(h(ChangeCell, { watch: SAMPLE_WATCHES['no-change'] }));
+    expect(text()).toContain('No change seen');
+  });
+
+  it('an open page goes stale on time', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(NOW);
+    await mount(h(ChangeCell, { watch: SAMPLE_WATCHES['no-change'] }));
+    expect(text()).toContain('No change seen');
+    await act(async () => { vi.advanceTimersByTime(2 * 3_600_000); });
+    expect(text()).toMatch(/Not checked since/);
+    expect(text()).not.toContain('No change seen');
+  });
+});
+
 describe('times', () => {
   it('add the year only when it isn’t this year, in the viewer’s zone', () => {
     expect(reviewTime('2025-12-01T10:00:00.000Z', new Date(NOW))).toMatch(/2025/);

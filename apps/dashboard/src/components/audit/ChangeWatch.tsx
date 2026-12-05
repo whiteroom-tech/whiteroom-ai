@@ -14,13 +14,17 @@ const small = { fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
 const warn = { fontSize: 'var(--fs-sm)', color: 'var(--warn-tx)', fontWeight: 600 } as const;
 
 /**
- * Now, to the minute, for the stale rule. The server render has none (null:
- * not judged stale), so hydration matches; the client then reads the clock.
+ * Now, to the minute, for the stale rule, read again every minute so an open
+ * page goes stale on time. The server render has none (null), so hydration
+ * matches; until the clock is known nothing reads "No change seen".
  */
-const noSubscribe = () => () => {};
+const everyMinute = (tick: () => void) => {
+  const t = setInterval(tick, 60_000);
+  return () => clearInterval(t);
+};
 const minuteNow = () => Math.floor(Date.now() / 60_000) * 60_000;
 function useNow(given?: number): number | null {
-  const now = useSyncExternalStore(noSubscribe, minuteNow, () => null);
+  const now = useSyncExternalStore(everyMinute, minuteNow, () => null);
   return given ?? now;
 }
 
@@ -29,10 +33,13 @@ const isStale = (w: ChangeWatch, now: number | null) => now !== null && w.lastCh
 const reasonTexts = (w: ChangeWatch) => [...new Set(w.reasons.map((r) => changeReasonText(r.reason)))];
 const noChange = (w: ChangeWatch) => (w.toolsCompared ? 'No change seen' : 'No model change seen');
 
-/** `stale`: the last check is over an hour old and nothing else says so; `clear`: nothing is flagged. */
+/**
+ * `stale`: the last check is over an hour old and nothing else says so;
+ * `clear`: nothing is flagged, and the clock is known, so it can be said.
+ */
 function standing(w: ChangeWatch, now: number | null) {
   const stale = isStale(w, now) && !w.notCheckedSince;
-  return { stale, clear: !w.changedAt && !hasGap(w) && !stale };
+  return { stale, clear: now !== null && !w.changedAt && !hasGap(w) && !stale };
 }
 
 /** The Industry checks table's cell. `now`: tests. */
