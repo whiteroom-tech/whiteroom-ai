@@ -132,7 +132,10 @@ describe('tool suggestions', () => {
 describe('the industry line on the practice setup', () => {
   it('None (the default): one optional line, no recommendation, no tools read, and Start sends what it sent before', async () => {
     const started: PracticeStart[] = [];
-    const { el, root } = await mount({ onStart: (st: PracticeStart) => { started.push(st); } });
+    // No preview tools: the real read path, which None must never reach.
+    toolsSeen.mockResolvedValue(['deny_example_claim']);
+    const { el, root } = await mount({ previewTools: undefined, onStart: (st: PracticeStart) => { started.push(st); } });
+    await act(async () => { await Promise.resolve(); });
     const sel = el.querySelector<HTMLSelectElement>('#practice-industry')!;
     expect(sel.value).toBe('');
     expect(sel.selectedOptions[0].textContent).toBe('None');

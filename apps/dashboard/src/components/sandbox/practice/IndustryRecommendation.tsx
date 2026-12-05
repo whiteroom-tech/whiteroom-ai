@@ -23,15 +23,15 @@ export function RecommendedChecks({ pack, type }: { pack: CatalogPack; type: Cat
 /** Where tagging happens: Audit's Industry checks view. */
 const TAG_HREF = `${ROUTES.runs}?view=industry`;
 
+/** The production tools read for suggestions: the names, null when the read failed, or 'owner' when only the owner may read them. */
+export type ToolsRead = string[] | null | 'owner';
+
 /**
  * The optional industry line on the practice setup, and the recommendation it
  * opens (Industry checks spec Rev 9, Phase 1). Information only: the choice is
  * not sent with the practice request, and nothing is saved, tagged or blocked.
  * With None (the default) it is just the line.
  */
-/** The production tools read for suggestions: the names, null when the read failed, or 'owner' when only the owner may read them. */
-export type ToolsRead = string[] | null | 'owner';
-
 export function IndustryRecommendation({ fleet, previewTools }: {
   fleet: string;
   /** /dev and tests: the production tools to suggest from, instead of asking the engine (null: couldn't be read). */
