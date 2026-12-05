@@ -73,6 +73,19 @@ describe('a review’s page', () => {
     expect(text()).not.toMatch(/certif(ied|ies)|compliant|guarantee/i);
   });
 
+  it('a practice row that ran and didn’t pass points to the test’s fixes; the header says practice test, never production test', async () => {
+    const { PRACTICE_FAILED_FIX } = await import('@/lib/packs');
+    const failed = REVIEW_STATES.production.rows.practice.map((r) => r.id === 'ins.planted' ? { ...r, status: 'not_passed' as const, fix: 'Run the deep practice test in the Sandbox.' } : r);
+    await mount(body({ ...REVIEW_STATES.production, rows: { ...REVIEW_STATES.production.rows, practice: failed } }));
+    expect(el.querySelector('[data-row="ins.planted"]')!.textContent).toContain(PRACTICE_FAILED_FIX);
+    expect(text()).not.toContain('Run the deep practice test in the Sandbox.');
+    expect(text()).toContain('Practice-test rows come from its practice test on');
+    expect(text()).not.toContain('production test');
+    act(() => root?.unmount());
+    await mount(body(REVIEW_STATES['not-signed-off']));
+    expect(text()).toContain('Practice-test rows come from its Sandbox practice test on');
+  });
+
   it('says every Review required reason in plain words', async () => {
     const d = REVIEW_STATES['review-required'];
     await mount(body(d));

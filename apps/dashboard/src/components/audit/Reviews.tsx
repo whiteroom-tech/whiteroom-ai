@@ -19,7 +19,7 @@ import { StatusBadge } from '@/components/audit/StatusBadge';
 import { reviewSignerNames } from '@/lib/review-actions';
 import { agentNamesGet, ControlDeniedError, governanceList, isUnknownAction, reviewGet, reviewLink, reviewSignoff, reviewsList, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import type { ReviewDetail, ReviewListItem, ReviewOutcome, ReviewRowResult, ReviewSignoffInput, ReviewState } from '@/lib/whiteroom/types';
-import { EVIDENCE_LABEL, INDUSTRY_HREF, PASSED_ROW_NOTE, reviewerIndustryHref } from '@/lib/packs';
+import { EVIDENCE_LABEL, INDUSTRY_HREF, rowFix, PASSED_ROW_NOTE, reviewerIndustryHref } from '@/lib/packs';
 import {
   allRows, checkSignoff, EXCEPTION_ERROR, EXCEPTION_LIMITS, exceptionWindow, failingRows, FORM_ERROR, groupReviewRows, OUTCOME_LABEL, OWNER_STATEMENT, requiredReasonText,
   reviewPageHref, reviewRefusal, reviewTitle, rowCounts, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE, type ExceptionDraft, type SignoffCheck, type SignoffDraft,
@@ -244,7 +244,7 @@ function ReviewRow({ r }: { r: ReviewRowResult }) {
       <div style={{ flex: '1 1 340px', minWidth: 0 }}>
         <div style={{ fontWeight: 500 }}>{r.label}</div>
         {r.status !== 'passed' && r.reason && <div style={cap}>{r.reason}</div>}
-        {r.status !== 'passed' && r.fix && <div style={cap}>{r.fix}</div>}
+        {r.status !== 'passed' && rowFix(r) && <div style={cap}>{rowFix(r)}</div>}
         {r.limits && r.limits.length > 0 && r.status !== 'not_checked' && <div style={cap}>Doesn’t show: {r.limits.join(' ')}</div>}
       </div>
       <Tag tone="muted">{EVIDENCE_LABEL[r.evidence]}</Tag>
@@ -287,7 +287,7 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUST
         </div>
         <div style={cap}>{rowCounts(rows)}</div>
         <div style={cap}>
-          Practice-test rows come from its {review.origin === 'sandbox' ? 'Sandbox' : 'production'} test on {day(review.run.endedAt)}, which counts until {day(review.run.validUntil)}.
+          Practice-test rows come from its {review.origin === 'sandbox' ? 'Sandbox ' : ''}practice test on {day(review.run.endedAt)}, which counts until {day(review.run.validUntil)}.
           {owner && <> <Link href={`${ROUTES.practiceTest}?run=${encodeURIComponent(review.practiceRunId)}`} className="wr-link" style={{ fontWeight: 600 }}>Open the test</Link></>}
         </div>
         {review.run.note && <div style={cap}>{review.run.note}</div>}

@@ -17,7 +17,7 @@ import { AgentTitle } from '@/components/agent/AgentTitle';
 import { contactText, NotLiveTag, StatusBadge } from '@/components/audit/IndustryChecks';
 import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
 import { usePacks } from '@/hooks/usePacks';
-import { UNAVAILABLE, EVIDENCE_LABEL, groupByQuestion, INDUSTRY_HREF, notLiveYet, PASSED_ROW_NOTE, refText, reviewerIndustryHref, scoreGap, scoreLine } from '@/lib/packs';
+import { UNAVAILABLE, EVIDENCE_LABEL, groupByQuestion, INDUSTRY_HREF, notLiveYet, PASSED_ROW_NOTE, refText, reviewerIndustryHref, rowFix, scoreGap, scoreLine } from '@/lib/packs';
 import { ROUTES } from '@/lib/routes';
 import { ReviewsList } from '@/components/audit/Reviews';
 import { PlanLine } from '@/components/audit/PlanLine';
@@ -140,7 +140,7 @@ export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF, review
                     <div style={{ flex: '1 1 340px', minWidth: 0 }}>
                       <div style={{ fontWeight: 500 }}>{c.label}</div>
                       {c.status !== 'passed' && c.status !== 'not_checked' && c.reason && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{c.reason}</div>}
-                      {c.status !== 'not_checked' && c.fix && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{c.fix}</div>}
+                      {c.status !== 'not_checked' && rowFix(c) && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{rowFix(c)}</div>}
                       {c.status !== 'not_checked' && c.limits.length > 0 && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Doesn’t show: {c.limits.join(' ')}</div>}
                       {c.refs.length > 0 && (
                         <div style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
