@@ -11,7 +11,18 @@ const m = vi.hoisted(() => ({
   contacts: vi.fn(),
   denied: null as { status: number; error: string } | null,
   status: vi.fn(),
+  // A reviewer's access as lib/fleet-reviewers checks it: "reviewer" reviews f1 only, owned by "owner" with tok-owner-f1.
+  reviewerAccess: vi.fn(async (fleetId: string | null, userId: string | null | undefined): Promise<{ ownerId: string; token: string } | { status: 403 | 503; error: string }> =>
+    (userId === 'reviewer' && fleetId === 'f1' ? { ownerId: 'owner', token: 'tok-owner-f1' } : { status: 403, error: 'You aren’t a reviewer of this fleet.' })),
 }));
+vi.mock('@/lib/fleet-reviewers', () => ({
+  reviewerAccess: m.reviewerAccess,
+  reviewerSecretSet: () => !!process.env.WR_DASHBOARD_SERVICE_SECRET,
+  NO_REVIEWER_SECRET: { status: 503, error: 'Reviewers can’t open this fleet right now. Ask the fleet’s owner.' }, ROLE_HEADER: 'x-wr-dashboard-role', REVIEWER_ROLE: 'reviewer',
+  OWNER_MUST_REOPEN: 'The fleet’s owner needs to open this fleet again before reviewers can read it.',
+}));
+const holds = vi.hoisted(() => vi.fn(async (_userId: string, _fleetId: string) => false));
+vi.mock('@/lib/control-actions', () => ({ holdsFleet: holds }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/auth', () => ({ auth: async () => m.session }));
 vi.mock('@/lib/fleet-session', () => ({ getFleetAuthCookie: async () => m.token }));
@@ -39,6 +50,7 @@ beforeEach(() => {
   m.denied = null;
   m.contacts.mockReset().mockResolvedValue([{ agentId: 'claims-intake', label: 'Sample Person', eligible: true }, { agentId: 'renewals', label: 'Former Member', eligible: false }]);
   m.status.mockReset().mockImplementation(async (fleetId: string) => sampleStatus({ fleetId }));
+  m.reviewerAccess.mockClear();
   process.env.WR_DASHBOARD_SERVICE_SECRET = 'test-secret';
 });
 
@@ -142,5 +154,79 @@ describe('loadPackStatus', () => {
     expect(m.status.mock.calls[0][2]).toMatchObject({ agentId: 'claims-intake' });
     m.status.mockResolvedValueOnce(sampleStatus({ fleetId: 'f9' }));
     expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'error' });
+  });
+});
+
+describe('loadPackStatus for a reviewer (Rev 10, N7)', () => {
+  it('reads with the owner’s stored token and contacts, names the reviewer as the user, and marks the view read-only', async () => {
+    m.session = { user: { id: 'reviewer' } };
+    m.token = null; // A reviewer has no fleet session for the fleet they review.
+    const got = await loadPackStatus('f1', 'insurance');
+    expect(got).toMatchObject({ ok: true, reviewer: true });
+    expect(m.contacts).toHaveBeenCalledWith('f1', 'owner');
+    expect(m.status).toHaveBeenCalledWith('f1', 'insurance', expect.anything(), 'tok-owner-f1',
+      { headers: { 'x-wr-dashboard-secret': 'test-secret', 'x-wr-dashboard-user': 'reviewer', 'x-wr-dashboard-role': 'reviewer' } });
+  });
+
+  it('uses the grant, not the reviewer’s own fleet cookie', async () => {
+    m.session = { user: { id: 'reviewer' } };
+    m.token = 'tok-their-own-fleet';
+    await loadPackStatus('f1', 'insurance');
+    expect(m.status.mock.calls[0][3]).toBe('tok-owner-f1');
+  });
+
+  it('sends no reviewer role for the owner', async () => {
+    await loadPackStatus('f1', 'insurance');
+    expect(m.status.mock.calls[0][4].headers['x-wr-dashboard-role']).toBeUndefined();
+  });
+
+  it('refuses a reviewer of f1 asking for f2, and someone who reviews nothing', async () => {
+    m.session = { user: { id: 'reviewer' } };
+    m.token = null;
+    expect(await loadPackStatus('f2', 'insurance')).toMatchObject({ ok: false, kind: 'hidden' });
+    m.session = { user: { id: 'teammate' } };
+    expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'hidden' });
+    expect(m.status).not.toHaveBeenCalled();
+  });
+
+  it('says it couldn’t load when the reviewer check fails, and never reads without it', async () => {
+    m.session = { user: { id: 'reviewer' } };
+    m.token = null;
+    m.reviewerAccess.mockResolvedValueOnce({ status: 503, error: 'Couldn’t check your access to this fleet. Try again.' });
+    expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'error' });
+    expect(m.status).not.toHaveBeenCalled();
+  });
+
+  it('says the owner must open the fleet again, with no Try again, when the owner’s token is gone or rejected', async () => {
+    m.session = { user: { id: 'reviewer' } };
+    m.token = null;
+    const words = 'The fleet’s owner needs to open this fleet again before reviewers can read it.';
+    m.reviewerAccess.mockResolvedValueOnce({ status: 503, error: words, ownerMustReopen: true } as never);
+    expect(await loadPackStatus('f1', 'insurance')).toEqual({ ok: false, kind: 'hidden', error: words });
+    m.status.mockRejectedValueOnce(new WhiteRoomApiError('Unauthorized', 401));
+    expect(await loadPackStatus('f1', 'insurance')).toEqual({ ok: false, kind: 'hidden', error: words });
+  });
+
+  it('tells an account opening one of its own fleets from an address (another fleet signed in) to sign in to it, not a reviewer view', async () => {
+    m.token = 'tok-f1';
+    holds.mockResolvedValueOnce(true);
+    expect(await loadPackStatus('f2', 'insurance')).toMatchObject({ ok: false, kind: 'hidden', error: expect.stringMatching(/one of your own fleets/) });
+    expect(holds).toHaveBeenCalledWith('owner', 'f2');
+    expect(m.status).not.toHaveBeenCalled();
+  });
+
+  it('refuses a reviewer before reading the owner’s token when the service secret isn’t set', async () => {
+    m.session = { user: { id: 'reviewer' } };
+    m.token = null;
+    delete process.env.WR_DASHBOARD_SERVICE_SECRET;
+    expect(await loadPackStatus('f1', 'insurance')).toEqual({ ok: false, kind: 'error', error: 'Reviewers can’t open this fleet right now. Ask the fleet’s owner.' });
+    expect(m.reviewerAccess).not.toHaveBeenCalled();
+    expect(m.status).not.toHaveBeenCalled();
+  });
+
+  it('gives the owner the owner’s view, not a reviewer’s', async () => {
+    const got = await loadPackStatus('f1', 'insurance');
+    expect(got.ok && got.reviewer).toBeFalsy();
+    expect(m.reviewerAccess).not.toHaveBeenCalled();
   });
 });

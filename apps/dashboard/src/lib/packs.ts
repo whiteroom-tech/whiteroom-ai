@@ -167,10 +167,29 @@ export function agentPage(items: PackAgentItem[], page: number, per = AGENTS_PER
   return { rows: items.slice(p * per, p * per + per), page: p, pages };
 }
 
-/** The address of one agent's review. */
-export function reviewHref(agentId: string, packId: string): string {
-  return `/agents/${encodeURIComponent(agentId)}?view=review&pack=${encodeURIComponent(packId)}`;
+/** `&fleet=…` for a reviewer's addresses: the fleet they review, which isn't their fleet session's. */
+const reviewFleetParam = (fleet?: string) => (fleet ? `&fleet=${encodeURIComponent(fleet)}` : '');
+
+/** The address of one agent's review. `fleet`: a reviewer's, for the fleet they review. */
+export function reviewHref(agentId: string, packId: string, fleet?: string): string {
+  return `/agents/${encodeURIComponent(agentId)}?view=review&pack=${encodeURIComponent(packId)}${reviewFleetParam(fleet)}`;
 }
 
 /** The address of the Industry checks view. */
 export const INDUSTRY_HREF = '/runs?view=industry';
+
+/** The Industry checks view for a fleet the viewer reviews (Rev 10, N7), optionally on one pack. */
+export function reviewerIndustryHref(fleet: string, packId?: string): string {
+  return `${INDUSTRY_HREF}${reviewFleetParam(fleet)}${packId ? `&pack=${encodeURIComponent(packId)}` : ''}`;
+}
+
+/**
+ * The fleet a page is asked to show read-only: the address's `fleet`, when it
+ * isn't the fleet session's own. Only a candidate: the page shows that
+ * fleet's data only when the server confirms the viewer reviews it
+ * (loadPackStatus), and otherwise shows the server's words (not a reviewer,
+ * or one of the viewer's own fleets: sign in to it).
+ */
+export function reviewFleetOf(asked: string | null, sessionFleet: string | null): string | null {
+  return asked && asked !== sessionFleet ? asked : null;
+}

@@ -6,6 +6,7 @@ import { AlertsSection } from '@/components/settings/AlertsSection';
 import { DataPrivacySection } from '@/components/settings/DataPrivacySection';
 import { SmallerHandoversSection } from '@/components/settings/SmallerHandoversSection';
 import { AuditIntegritySection } from '@/components/settings/AuditIntegritySection';
+import { ReviewersSection } from '@/components/settings/ReviewersSection';
 import { useRouter } from 'next/navigation';
 import { PageHeader, PageLead } from '@/components/citadel/PageChrome';
 import { SettingsCard } from '@/components/settings/SettingsCard';
@@ -173,6 +174,7 @@ export function SettingsView({
           <SmallerHandoversSection sample={samples?.smaller} />
           <div id="alerts"><AlertsSection preview={samples?.alerts} /></div>
           <div id="audit-integrity"><AuditIntegritySection preview={samples?.audit} /></div>
+          {!samples && <ReviewersSection />}
           <EmailSection account={account} pending={pending} run={run} />
           <MethodsSection account={account} pending={pending} run={run} />
           <SessionsSection pending={pending} />

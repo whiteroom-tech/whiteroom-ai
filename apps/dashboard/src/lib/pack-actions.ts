@@ -6,10 +6,16 @@
 // fleet's stored contacts in one query and sends the agents whose contact is
 // no longer eligible (ineligible_contacts); the engine judges the contact row.
 // Nothing about contacts or ownership is taken from the browser.
+//
+// A fleet's reviewer (Rev 10, N7) gets pack_status too, read-only, for a fleet
+// they review now (lib/fleet-reviewers.ts): with the owner's stored token and
+// contacts, and the reviewer named as the user.
 
 import { auth } from '@/auth';
 import { CONTROL_SECRET_HEADER, CONTROL_USER_HEADER, controlAccessError } from '@/lib/control-auth';
 import { getFleetAuthCookie } from '@/lib/fleet-session';
+import { NO_REVIEWER_SECRET, OWNER_MUST_REOPEN, REVIEWER_ROLE, reviewerAccess, reviewerSecretSet, ROLE_HEADER } from '@/lib/fleet-reviewers';
+import { holdsFleet } from '@/lib/control-actions';
 import { AGENT_ID, fleetContacts } from '@/lib/agent-contacts';
 import { MAX_SENT_CONTACTS, UNAVAILABLE } from '@/lib/packs';
 import { isUnknownAction, packStatus, WhiteRoomApiError } from '@/lib/whiteroom/client';
@@ -23,13 +29,19 @@ import type { PackStatusResult } from '@/lib/whiteroom/types';
  * - `error`: anything else. The view says it couldn't load, with a retry.
  */
 export type PackStatusView =
-  | { ok: true; status: PackStatusResult; contacts: Record<string, { label: string; eligible: boolean }>; contactsPartial: boolean; contactsUnread: boolean }
+  | {
+    ok: true; status: PackStatusResult; contacts: Record<string, { label: string; eligible: boolean }>; contactsPartial: boolean; contactsUnread: boolean;
+    /** Read as the fleet's reviewer, not its owner: the view offers no changes. */
+    reviewer?: boolean;
+  }
   | { ok: false; kind: 'hidden' | 'not_found' | 'unavailable' | 'error'; error: string };
 
 const PACK_ID = /^[a-z0-9_-]{1,40}$/;
 const COULD_NOT_LOAD = 'Couldn’t load the industry checks. Try again.';
+/** A fleet the viewer holds, opened from an address while another of their fleets is signed in. */
+const OWN_FLEET = 'This is one of your own fleets, not one you review. Sign in to it to see its industry checks here.';
 
-/** Every evaluated agent's rows (or one agent's, with `agentId`), for the fleet's owner only. */
+/** Every evaluated agent's rows (or one agent's, with `agentId`), for the fleet's owner or one of its reviewers. */
 export async function loadPackStatus(fleetId: string, packId: string, agentId?: string): Promise<PackStatusView> {
   if (typeof fleetId !== 'string' || !fleetId) return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
   if (typeof packId !== 'string' || !PACK_ID.test(packId)) return { ok: false, kind: 'unavailable', error: UNAVAILABLE };
@@ -38,18 +50,39 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
   const session = await auth().catch(() => null);
   const userId = session?.user?.id;
   if (!userId) return { ok: false, kind: 'hidden', error: 'Sign in with your WhiteRoom account to see industry checks.' };
-  const token = await getFleetAuthCookie(session);
-  if (!token) return { ok: false, kind: 'hidden', error: 'Open this fleet again to see industry checks.' };
+  let token = await getFleetAuthCookie(session);
   // The owner of this fleet, checked on the server: a teammate, an unlinked fleet or another fleet's token is refused.
-  const denied = await controlAccessError(fleetId, token, session);
-  if (denied) return { ok: false, kind: denied.status === 503 ? 'error' : 'hidden', error: denied.error };
+  let denied = token ? await controlAccessError(fleetId, token, session) : { status: 403 as const, error: 'Open this fleet again to see industry checks.' };
+  // Else a reviewer of this fleet, checked now: their calls go with the owner's stored token, and the owner's contacts.
+  let ownerId = userId;
+  let reviewer = false;
+  if (denied?.status === 403 && !reviewerSecretSet()) {
+    // No service secret: the engine couldn't tell a reviewer from the owner, so the owner's token is never used for anyone else.
+    denied = NO_REVIEWER_SECRET;
+  } else if (denied?.status === 403) {
+    const access = await reviewerAccess(fleetId, userId);
+    if ('token' in access) {
+      ({ token, ownerId } = access);
+      reviewer = true;
+      denied = null;
+    } else if (access.ownerMustReopen) {
+      // Only the owner can fix it: said plainly, with no Try again.
+      return { ok: false, kind: 'hidden', error: access.error };
+    } else if (access.status === 503) {
+      denied = access;
+    } else if (await holdsFleet(userId, fleetId).catch(() => false)) {
+      // One of the viewer's own fleets, opened from an address while another fleet is signed in (a stale link, say).
+      return { ok: false, kind: 'hidden', error: OWN_FLEET };
+    }
+  }
+  if (denied || !token) return { ok: false, kind: denied?.status === 503 ? 'error' : 'hidden', error: denied?.error ?? COULD_NOT_LOAD };
 
   // A failed contacts read costs only the contact row: none are sent, so the engine reports that row as not
   // checked, and the rest of the view still shows. (On staging a missing migration once failed the whole view.)
   let contacts: Array<{ agentId: string; label: string; eligible: boolean }> = [];
   let contactsUnread = false;
   try {
-    contacts = await fleetContacts(fleetId, userId);
+    contacts = await fleetContacts(fleetId, ownerId);
   } catch (e) {
     contactsUnread = true;
     console.error('[pack-actions] contacts not read:', e instanceof Error ? e.message : 'unknown error');
@@ -60,6 +93,8 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
   if (secret) {
     headers[CONTROL_SECRET_HEADER] = secret;
     headers[CONTROL_USER_HEADER] = userId;
+    // The engine applies its reviewer allowlist and never takes the reviewer for the owner.
+    if (reviewer) headers[ROLE_HEADER] = REVIEWER_ROLE;
   }
   try {
     // Past the cap the list is partial: send none, so the engine reports the contact row as not checked rather than passed.
@@ -69,8 +104,13 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
     const status = await packStatus(fleetId, packId, { agentId, ineligibleContacts }, token, { headers });
     // A reply for another fleet is never shown.
     if (status.fleetId !== fleetId) return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
-    return { ok: true, status, contacts: Object.fromEntries(contacts.map((c) => [c.agentId, { label: c.label, eligible: c.eligible }])), contactsPartial: partial, contactsUnread };
+    return {
+      ok: true, status, contacts: Object.fromEntries(contacts.map((c) => [c.agentId, { label: c.label, eligible: c.eligible }])), contactsPartial: partial, contactsUnread,
+      ...(reviewer && { reviewer: true }),
+    };
   } catch (e) {
+    // The engine rejected the owner's stored token: the owner's to fix, never the reviewer's sign-in.
+    if (reviewer && e instanceof WhiteRoomApiError && e.status === 401) return { ok: false, kind: 'hidden', error: OWNER_MUST_REOPEN };
     if (isUnknownAction(e)) return { ok: false, kind: 'hidden', error: 'This engine has no industry checks yet.' };
     // Any other 400 is a request the engine won't take (a pack id it doesn't ship): a retry can't fix it.
     if (e instanceof WhiteRoomApiError && e.status === 400) return { ok: false, kind: 'unavailable', error: UNAVAILABLE };

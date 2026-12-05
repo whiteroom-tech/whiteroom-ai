@@ -140,6 +140,34 @@ export async function fleetHolders(fleetId: string, token: string, q: Queryable 
 }
 
 /**
+ * fleetHolders for several fleets in one read: each fleet's holders, by
+ * fleet id or, for rows with none, by that fleet's token. The same rule as
+ * fleetHolders; each fleet-id-less row is decrypted once, not once per fleet.
+ */
+export async function fleetHoldersMany(fleets: Array<{ fleetId: string; token: string }>, q: Queryable = db()): Promise<Map<string, FleetHolder[]>> {
+  const out = new Map<string, FleetHolder[]>(fleets.map((f) => [f.fleetId, []]));
+  if (fleets.length === 0) return out;
+  const { rows } = await q.query(
+    `SELECT 'users' AS "table", id AS "userId", true AS provisioned, ${PROVISIONED_SINCE} AS since,
+            fleet_id AS "fleetId", fleet_token AS plain, fleet_token_enc AS sealed
+       FROM users WHERE fleet_id = ANY($1) OR (fleet_id IS NULL AND (fleet_token IS NOT NULL OR fleet_token_enc IS NOT NULL))
+     UNION ALL
+     SELECT 'user_fleets', user_id, false, extract(epoch FROM created_at)::float8, fleet_id, fleet_token, fleet_token_enc
+       FROM user_fleets WHERE fleet_id = ANY($1) OR fleet_id IS NULL`,
+    [[...out.keys()]],
+  );
+  const byToken = new Map(fleets.map((f) => [f.token, f.fleetId]));
+  for (const r of rows) {
+    const holder = { userId: r.userId, provisioned: r.provisioned, since: r.since };
+    if (r.fleetId) { out.get(r.fleetId)?.push(holder); continue; }
+    const token = readCred(`${r.table}.fleet_token` as CredColumn, r.userId, r.plain, r.sealed);
+    const fleetId = token ? byToken.get(token) : undefined;
+    if (fleetId) out.get(fleetId)!.push(holder);
+  }
+  return out;
+}
+
+/**
  * Serialises, per fleet, the writes that make an account a holder of it
  * (provisioning and linking), so two accounts can't both pass the ownership
  * check at once. Transaction-scoped: call inside BEGIN.

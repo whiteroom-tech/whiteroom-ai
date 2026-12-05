@@ -125,3 +125,30 @@ describe('the agent page route', () => {
     expect(text()).toBe('agent detail');
   });
 });
+
+describe('a reviewer’s review (Rev 10, N7)', () => {
+  it('opens a fleet the viewer reviews read-only: no packs list read, no Edit tools, links back name the fleet', async () => {
+    read.mockResolvedValue({ ...sampleReview('renewals'), reviewer: true } as View);
+    nav.search = 'view=review&pack=insurance&fleet=f9';
+    const { default: Page } = await import('@/app/(citadel)/agents/[agentId]/page');
+    await mount(h(Page));
+    await flush();
+    expect(read).toHaveBeenCalledWith('f9', 'insurance', 'renewals');
+    expect(packsGet).not.toHaveBeenCalled();
+    expect(text()).toContain('Insurance review of Renewals');
+    expect(text()).not.toContain('Edit tools');
+    const back = [...el.querySelectorAll('a')].filter((a) => a.textContent?.includes('Industry checks'));
+    expect(back.length).toBeGreaterThan(0);
+    for (const a of back) expect(a.getAttribute('href')).toBe('/runs?view=industry&fleet=f9&pack=insurance');
+  });
+
+  it('keeps the owner’s view when the address names the session’s own fleet', async () => {
+    read.mockResolvedValue(sampleReview('renewals'));
+    nav.search = 'view=review&pack=insurance&fleet=f1';
+    const { default: Page } = await import('@/app/(citadel)/agents/[agentId]/page');
+    await mount(h(Page));
+    await flush();
+    expect(packsGet).toHaveBeenCalled();
+    expect(text()).toContain('Edit tools');
+  });
+});

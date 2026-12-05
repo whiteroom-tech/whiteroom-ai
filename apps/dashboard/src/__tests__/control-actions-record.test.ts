@@ -25,6 +25,16 @@ describe('recordControlAction', () => {
     expect(inserts()[0][1]).toEqual(['f1', 'pause_agent', 'a1', null, 'u1']);
   });
 
+  it('records the reviewer added or removed in subject_user_id, and leaves the column out otherwise', async () => {
+    await recordControlAction('owner', 'f1', 'reviewer_add', '{}', '{}', 'mate');
+    expect(String(inserts()[0][0])).toContain('subject_user_id');
+    expect(inserts()[0][1]).toEqual(['f1', 'reviewer_add', null, null, 'owner', 'mate']);
+    await recordControlAction('owner', 'f1', 'reviewer_remove', '{}', '{}', 'mate');
+    expect(inserts()[1][1]).toEqual(['f1', 'reviewer_remove', null, null, 'owner', 'mate']);
+    await recordControlAction('u1', 'f1', 'pause_agent', '{"agent_id":"a1"}', '{}');
+    expect(String(inserts()[2][0])).not.toContain('subject_user_id');
+  });
+
   it('records who removed an agent', async () => {
     await recordControlAction('u1', 'f1', 'deregister_agent', '{"agent_id":"a1"}', '{"success":true}');
     expect(inserts()[0][1]).toEqual(['f1', 'deregister_agent', 'a1', null, 'u1']);
