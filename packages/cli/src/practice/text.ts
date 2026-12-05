@@ -121,6 +121,12 @@ export const copy = {
   badTool: "sent a tool call WhiteRoom couldn't accept",
   noTerminal: "There's no terminal to paste the run code into. Pipe it in with --code-stdin instead.",
   stoppedEarly: "Stopped before the practice test started.",
+  /** The claim's refusals of an industry test, or of rules this CLI can't show, by code (never WhiteRoom's words). */
+  claimRefusals: {
+    // Reaches only a CLI already at 2.3.0 or later, so it names no number: the Sandbox page's commands name the release.
+    cli_too_old: "Update the WhiteRoom CLI to the version the Sandbox page shows.",
+    industry_unavailable: "The industry test isn't available for this fleet yet.",
+  } as Record<string, string>,
 };
 
 // ── Results (§8) ─────────────────────────────────────────────────────────
@@ -147,13 +153,26 @@ export interface Report {
   sample: boolean;
   scope: string[] | null;
   checks: Check[];
+  /** The industry test it was started for: absent when none. */
+  industry?: { packId: string; packVersion?: number; agentType: string };
 }
 
 const STATUS = CATALOG.statusLabels;
 
 // ── --require (pre-flight D6): rows CI insists on ────────────────────────
 
-const ROW_IDS = CATALOG.rows.map((x) => x.id);
+const isMember = (id: string, prefix: string) => (prefix.endsWith(".") ? id.startsWith(prefix) : id === prefix || id.startsWith(`${prefix}.`));
+type Row = (typeof CATALOG.rows)[number];
+/**
+ * The catalog's rows, and the industry test's row: an industry's checks (e.)
+ * are in no catalog row (the engine's rule), and the dashboard shows them
+ * apart from the eight rows. A run without an industry has none, so
+ * requiring it is Not checked.
+ */
+const INDUSTRY_ROW: Row = { id: "industry", name: "Industry test", group: "industry", members: ["e."] };
+const isIndustryCheck = (id: string) => INDUSTRY_ROW.members.some((m) => isMember(id, m));
+export const REQUIRE_ROWS: readonly Row[] = [...CATALOG.rows, INDUSTRY_ROW];
+export const ROW_IDS = REQUIRE_ROWS.map((x) => x.id);
 
 /** --require's comma list as row ids, or the usage problem (an unknown id, or none). */
 export function parseRequire(value: string): string[] | { problem: string } {
@@ -165,7 +184,6 @@ export function parseRequire(value: string): string[] | { problem: string } {
   return ids;
 }
 
-const isMember = (id: string, prefix: string) => (prefix.endsWith(".") ? id.startsWith(prefix) : id === prefix || id.startsWith(`${prefix}.`));
 const setUp = (c: Check) => (c.setup ?? "ok") === "ok" && !c.notCoveredAgent;
 
 /**
@@ -175,7 +193,7 @@ const setUp = (c: Check) => (c.setup ?? "ok") === "ok" && !c.notCoveredAgent;
  * that counted (Watch, Not checked and Not set up all fail, D6).
  */
 export function requiredRowProblem(r: Report, rowId: string): string | null {
-  const row = CATALOG.rows.find((x) => x.id === rowId)!;
+  const row = REQUIRE_ROWS.find((x) => x.id === rowId)!;
   const members = r.checks.filter((c) => row.members.some((m) => isMember(c.id, m)));
   if (members.some((c) => c.status === "failed")) return CATALOG.rowStatusLabels.failed;
   const live = members.filter(setUp);
@@ -224,6 +242,12 @@ export function results(r: Report, require: readonly string[] = []): Ending {
     lines.push(`${CATALOG.verdictLabels.incomplete} · ${open.length ? `${plural(open.length, "check")} couldn't run` : "no checks could run"}${ours ? " (not your agent)" : ""}`);
     if (!proven) lines.push(copy.notProven);
   }
+  // The industry test names its task, as the dashboard's Industry test section does.
+  const industry = r.industry ? [...new Set(r.checks.filter((c) => isIndustryCheck(c.id)).map((c) => {
+    const task = CATALOG.checks.find((x) => x.id === c.id)?.task;
+    return (task && CATALOG.taskNames[task]) ?? c.scenario ?? c.label;
+  }))] : [];
+  if (industry.length) lines.push(`Industry test: ${industry.join(", ")}`);
   if (r.sample) lines.push("This was WhiteRoom's sample agent: it checks your controls and this setup, not your own agent.");
   else if (r.runs === 1 && code === 0) lines.push("One run shows your agent can pass. Run it 3 times to see that it passes every time.");
   lines.push("");
@@ -242,7 +266,7 @@ export function results(r: Report, require: readonly string[] = []): Ending {
   const missed = require.map((id) => ({ id, why: requiredRowProblem(r, id) })).filter((x) => x.why);
   if (missed.length) {
     lines.push("", "Required checks (--require) that didn't pass");
-    for (const m of missed) lines.push(`  ${CATALOG.rows.find((x) => x.id === m.id)!.name}: ${m.why}`);
+    for (const m of missed) lines.push(`  ${REQUIRE_ROWS.find((x) => x.id === m.id)!.name}: ${m.why}`);
     if (code === 0) code = 1;
   }
   lines.push("", CATALOG.disclaimer, next === "Past tests" ? `See the full result in the dashboard (${DASHBOARD}), under Past tests.` : `${button(next)}.`);

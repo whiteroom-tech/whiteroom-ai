@@ -16,7 +16,7 @@ describe('gateway signing keys card', () => {
     expect(html).toContain('Gateway signing keys');
     expect(html).toContain('For agents behind one gateway: it signs each agent’s name, so they don’t each need a key.');
     expect(html).toContain('No gateway keys yet. Make one with <code');
-    expect(html).toContain('npx @whiteroom-ai/cli@2.2.0 gateway-key new');
+    expect(html).toContain('npx @whiteroom-ai/cli@2.3.0 gateway-key new');
     expect(html).toContain('Public key (Ed25519)');
   });
 

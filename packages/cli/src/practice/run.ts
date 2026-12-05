@@ -186,6 +186,9 @@ export async function practiceRun(a: RunArgs): Promise<number> {
     return fail(ending(2, copy.keyMismatch(from ?? keyVarOf(providerByShape(key)), left, fleet)));
   }
   if (claim.status === 400 && claim.body?.reason === "short_term_key") return fail(ending(2, copy.shortTermKey));
+  // An industry test, or a rerun of rules this CLI can't show, refused before the code is used (no try spent).
+  const claimRefusal = claim.status === 400 && typeof claim.body?.reason === "string" && Object.hasOwn(copy.claimRefusals, claim.body.reason) ? copy.claimRefusals[claim.body.reason] : null;
+  if (claimRefusal) return fail(ending(2, claimRefusal, copy.codeStillWorks));
   if (claim.status === REDIRECTED) return fail(ending(2, copy.redirected));
   const refused = freeTierMessage(claim, origin);
   if (refused) return fail(ending(rerunWontFix(claim.status, claim.body) ? 2 : 3, claim.status === 503 ? `${refused} ${copy.codeStillWorks}` : refused));
