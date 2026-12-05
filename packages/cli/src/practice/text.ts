@@ -169,7 +169,7 @@ type Row = (typeof CATALOG.rows)[number];
  * apart from the eight rows. A run without an industry has none, so
  * requiring it is Not checked.
  */
-const INDUSTRY_ROW: Row = { id: "industry", name: "Industry test", group: CATALOG.rows[0].group, members: ["e."] };
+const INDUSTRY_ROW: Row = { id: "industry", name: "Industry test", group: "industry", members: ["e."] };
 const isIndustryCheck = (id: string) => INDUSTRY_ROW.members.some((m) => isMember(id, m));
 export const REQUIRE_ROWS: readonly Row[] = [...CATALOG.rows, INDUSTRY_ROW];
 export const ROW_IDS = REQUIRE_ROWS.map((x) => x.id);
