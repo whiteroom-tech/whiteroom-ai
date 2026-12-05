@@ -58,6 +58,15 @@ describe('loadPackStatus', () => {
     expect(m.status.mock.calls[0][2]).toEqual({ agentId: undefined, ineligibleContacts: [] });
   });
 
+  it('a failed contacts read costs only the contact row: none are sent and the rest of the view still loads', async () => {
+    m.contacts.mockRejectedValue(new Error('relation "agent_contacts" does not exist'));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await loadPackStatus('f1', 'insurance');
+    expect(m.status.mock.calls[0][2]).toEqual({ agentId: undefined, ineligibleContacts: undefined });
+    expect(res).toMatchObject({ ok: true, contactsUnread: true, contactsPartial: false, contacts: {} });
+    error.mockRestore();
+  });
+
   it('past the contacts cap, sends none, so the engine reports the contact row as not checked', async () => {
     const { MAX_SENT_CONTACTS } = await import('@/lib/packs');
     m.contacts.mockResolvedValue(Array.from({ length: MAX_SENT_CONTACTS + 1 }, (_, i) => ({ agentId: `agent-${i}`, label: 'Example', eligible: i % 2 === 0 })));
@@ -95,8 +104,6 @@ describe('loadPackStatus', () => {
     m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 503', 503));
     expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'error' });
     m.status.mockRejectedValueOnce(new WhiteRoomApiError('Unexpected pack_status reply', 200));
-    expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'error' });
-    m.contacts.mockRejectedValueOnce(new Error('db down'));
     expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'error' });
   });
 

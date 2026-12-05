@@ -169,7 +169,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
   toggle?: React.ReactNode;
   tools?: React.ReactNode;
 }) {
-  const { status, contacts, contactsPartial } = view;
+  const { status, contacts, contactsPartial, contactsUnread } = view;
   const [page, setPage] = useState(0);
   const items = status.agents.items;
   const shown = agentPage(items, page);
@@ -189,7 +189,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
         </span>
       ),
     },
-    { key: 'contact', header: 'Contact', width: 'minmax(140px, 1fr)', render: (a) => contactText(contacts[a.agentId], contactsPartial) },
+    { key: 'contact', header: 'Contact', width: 'minmax(140px, 1fr)', render: (a) => contactText(contacts[a.agentId], contactsPartial || contactsUnread) },
     {
       key: 'review', header: 'Review', width: 'minmax(220px, 1.4fr)', render: (a) => (
         <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '2px 10px' }}>

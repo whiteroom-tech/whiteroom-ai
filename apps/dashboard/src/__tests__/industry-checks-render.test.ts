@@ -120,6 +120,13 @@ describe('the view and its switch', () => {
     expect(text()).toContain('Contacts couldn’t be read, so the contact row isn’t checked.');
   });
 
+  it('with contacts unread, an agent with no stored contact reads "Not checked", never the owner', async () => {
+    await mount(h(IndustryStatus, { view: { ...sampleView({ scope: { ...sampleStatus().scope, contacts: 'not_supplied' } }), contacts: {}, contactsUnread: true } }));
+    expect(text()).toContain('Contacts couldn’t be read, so the contact row isn’t checked.');
+    expect(text()).toContain('Not checked');
+    expect(text()).not.toContain('You, the owner');
+  });
+
   it('shows the engine’s counts, "N of 8 settings", no sign-off figures, and the passed-row line', async () => {
     await mount(h(IndustryStatus, { view: sampleView() }));
     expect(text()).toContain('6 agents evaluated · 1 not live yet');

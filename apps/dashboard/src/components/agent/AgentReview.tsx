@@ -104,7 +104,7 @@ export function ReviewBody({ agentId, view }: { agentId: string; view: Extract<P
             {scoreLine(item)} passed{scoreGap(item) ? ` · ${scoreGap(item)}` : ''}{later ? ` · ${later} not checked yet` : ''}
           </div>
         )}
-        <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Contact: {contactText(contacts[agentId], view.contactsPartial)}</div>
+        <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Contact: {contactText(contacts[agentId], view.contactsPartial || view.contactsUnread)}</div>
         <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Shows which controls are configured, each beside the rule it relates to. {PASSED_ROW_NOTE}</div>
       </section>
 
