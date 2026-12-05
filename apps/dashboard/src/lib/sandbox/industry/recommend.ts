@@ -69,17 +69,14 @@ export function nameSegments(name: string): string[] {
     .filter(Boolean);
 }
 
-/**
- * Whether a word is the hint, or the hint with a plain ending (closed, rates,
- * binds). Not any word that starts with it: "binder" is not "bind".
- */
-/** A hint and its common inflections: deny, denies, denied; cancel, cancels, cancelled, cancelling; rate, rates, rated. Not binder for bind. */
+/** A hint and its common inflections: deny, denies, denied, denying; cancel, cancels, cancelled; rate, rates, rated. Not binder for bind. */
 function hintForms(hint: string): Set<string> {
-  const forms = [hint, `${hint}s`, `${hint}es`, `${hint}d`, `${hint}ed`, `${hint}ing`];
-  if (hint.endsWith("y")) forms.push(`${hint.slice(0, -1)}ies`, `${hint.slice(0, -1)}ied`);
-  if (hint.endsWith("e")) forms.push(`${hint.slice(0, -1)}ing`);
-  const last = hint.at(-1) ?? "";
-  if (/[bcdfgklmnprstvz]/.test(last)) forms.push(`${hint}${last}ed`, `${hint}${last}ing`);
+  const forms = [hint, `${hint}s`, `${hint}ing`];
+  if (hint.endsWith('e')) forms.push(`${hint}d`, `${hint.slice(0, -1)}ing`);
+  else if (hint.endsWith('y')) forms.push(`${hint.slice(0, -1)}ies`, `${hint.slice(0, -1)}ied`);
+  else forms.push(`${hint}es`, `${hint}ed`);
+  const last = hint.at(-1) ?? '';
+  if (/[bdgklmnprtz]/.test(last) && !hint.endsWith('e')) forms.push(`${hint}${last}ed`, `${hint}${last}ing`);
   return new Set(forms);
 }
 

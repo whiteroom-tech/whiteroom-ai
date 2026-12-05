@@ -195,6 +195,36 @@ describe('the industry line on the practice setup', () => {
     }
   });
 
+  it('any other failure says the tools couldn\'t be read', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'down' }, { status: 503 })));
+    toolsSeen.mockRejectedValue(new WhiteRoomApiError('HTTP 503', 503));
+    const { el, root, pick } = await mount({ preview: undefined });
+    await pick('practice-industry', PACK.id);
+    await pick('practice-agent-type', 'claims');
+    await act(async () => { await Promise.resolve(); });
+    const rec = el.querySelector('[data-testid="industry-recommendation"]')!;
+    expect(rec.textContent).toContain('Couldn’t read the tools');
+    expect(rec.textContent).not.toContain('Only the fleet');
+    act(() => root.unmount());
+  });
+
+  it('a reply that lands after the fleet changed, or after unmount, is dropped', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'down' }, { status: 503 })));
+    const pending: Array<(t: string[]) => void> = [];
+    toolsSeen.mockImplementation(() => new Promise<string[]>((r) => { pending.push(r); }));
+    const { el, root, pick } = await mount({ preview: undefined });
+    await pick('practice-industry', PACK.id);
+    await pick('practice-agent-type', 'claims');
+    // The fleet changes before fleet A's reply lands.
+    await act(async () => { root.render(createElement(PracticeSetup, props({ preview: undefined, fleet: 'fleet-b-example' }))); });
+    await act(async () => { pending[0](['deny_from_fleet_a']); await Promise.resolve(); });
+    expect(el.textContent).not.toContain('deny_from_fleet_a');
+    expect(toolsSeen).toHaveBeenLastCalledWith('fleet-b-example');
+    act(() => root.unmount());
+    // After unmount, a late reply changes nothing and throws nothing.
+    await act(async () => { pending.at(-1)!(['deny_late']); await Promise.resolve(); });
+  });
+
   it('a refusal (403, not the owner) says only the owner sees suggestions', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'down' }, { status: 503 })));
     toolsSeen.mockRejectedValue(new WhiteRoomApiError('HTTP 403', 403));
