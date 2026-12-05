@@ -30,7 +30,7 @@
 // adds them (ineligible_contacts, lib/review-contacts.ts) for the owner and a
 // reviewer alike, and drops whatever the browser sent in that field.
 //
-// Industry checks, reviews and sign-off are on Teams (D5): the review reads,
+// Industry checks, reviews and sign-off are on Individual and above (D5): the review reads,
 // link and sign-off, and pack_status, are refused below it (403
 // plan_required), on the fleet owner's plan for a reviewer too. Creating a
 // review from the Sandbox stays free.
@@ -129,7 +129,7 @@ export async function POST(req: Request) {
     if (control.fleetId) allowed = { action: control.action, fleetId: control.fleetId };
     // A review's contact row is judged on the owner's contacts, read here, never the browser's.
     if (!asReviewer) ownerId = userId;
-    // Industry checks, reviews and sign-off are on Teams (D5): the fleet owner's plan, for a reviewer too.
+    // Industry checks, reviews and sign-off are on Individual and above (D5): the fleet owner's plan, for a reviewer too.
     if (allowed && ownerId && PLAN_GATED_ACTIONS.has(allowed.action)) {
       const ok = await industryPlanAllows(ownerId);
       if (ok === 'unknown') return Response.json({ error: 'Couldn’t check the plan. Try again.' }, { status: 503 });

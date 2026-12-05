@@ -23,7 +23,7 @@ vi.mock('@/lib/fleet-reviewers', () => ({
 }));
 const holds = vi.hoisted(() => vi.fn(async (_userId: string, _fleetId: string) => false));
 vi.mock('@/lib/control-actions', () => ({ holdsFleet: holds }));
-// The Teams gate (D5): the fleet owner's plan, Teams unless a test says otherwise.
+// The plan gate (D5): the fleet owner's plan, allowed unless a test says otherwise.
 const plan = vi.hoisted(() => vi.fn(async (_ownerId: string): Promise<boolean | 'unknown'> => true));
 vi.mock('@/lib/industry-plan', () => ({ industryPlanAllows: plan }));
 vi.mock('server-only', () => ({}));
@@ -234,8 +234,8 @@ describe('loadPackStatus for a reviewer (Rev 10, N7)', () => {
   });
 });
 
-describe('loadPackStatus and the Teams plan (D5)', () => {
-  it('below Teams: one line, the engine never asked; a reviewer is judged on the owner’s plan', async () => {
+describe('loadPackStatus and the plan gate (D5)', () => {
+  it('below Individual: one line, the engine never asked; a reviewer is judged on the owner’s plan', async () => {
     const { loadPackStatus } = await import('@/lib/pack-actions');
     const { INDUSTRY_PLAN_LINE, INDUSTRY_PLAN_LINE_REVIEWER } = await import('@/lib/industry-plan-words');
     m.status.mockClear();

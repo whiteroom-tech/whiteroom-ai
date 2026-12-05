@@ -60,7 +60,7 @@ describe('reviewSignerNames', () => {
     expect(m.query.mock.calls[0][0]).toMatch(/revoked_at IS NULL/);
   });
 
-  it('names nobody below Teams, on the fleet owner’s plan', async () => {
+  it('names nobody below Individual, on the fleet owner’s plan', async () => {
     plan.mockResolvedValue(false);
     expect(await reviewSignerNames('f1', ['owner'])).toEqual({});
     expect(plan).toHaveBeenCalledWith('owner');

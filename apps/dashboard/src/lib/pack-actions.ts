@@ -29,7 +29,7 @@ import type { PackStatusResult } from '@/lib/whiteroom/types';
  * - `not_found`: no such agent on this fleet (the review says "Agent not found").
  * - `unavailable`: a pack id the engine doesn't ship (from an edited link, say). Asking again can't help, so no Try again.
  * - `error`: anything else. The view says it couldn't load, with a retry.
- * - `plan`: the fleet owner's plan is below Teams (D5): one line and the plan link.
+ * - `plan`: the fleet owner's plan is below Individual (D5): one line and the plan link.
  */
 export type PackStatusView =
   | {
@@ -80,7 +80,7 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
   }
   if (denied || !token) return { ok: false, kind: denied?.status === 503 ? 'error' : 'hidden', error: denied?.error ?? COULD_NOT_LOAD };
 
-  // Industry checks are on Teams (D5): the fleet owner's plan, for a reviewer too.
+  // Industry checks are on Individual and above (D5): the fleet owner's plan, for a reviewer too.
   const plan = await industryPlanAllows(ownerId);
   if (plan === 'unknown') return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
   if (!plan) return { ok: false, kind: 'plan', error: reviewer ? INDUSTRY_PLAN_LINE_REVIEWER : INDUSTRY_PLAN_LINE };

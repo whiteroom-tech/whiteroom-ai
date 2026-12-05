@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // A review's report (Rev 10, N7: owner and reviewer download it), and the
-// Teams plan line (D5) on the review pages.
+// plan line (D5) on the review pages.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -77,17 +77,17 @@ describe('the review report', () => {
   });
 });
 
-describe('the Teams plan line (D5)', () => {
+describe('the plan line (D5)', () => {
   it('one line, with the plan link for the owner only', () => {
     const owner = renderToStaticMarkup(h(PlanLine, { line: INDUSTRY_PLAN_LINE, owner: true }));
-    expect(owner).toContain('Industry checks and sign-off are on the Teams plan.');
+    expect(owner).toContain('Industry checks and sign-off are on the Individual plan and above.');
     expect(owner).toContain(`href="${PLAN_HREF}"`);
     expect(owner).toContain('Choose a plan');
     const reviewer = renderToStaticMarkup(h(PlanLine, { line: INDUSTRY_PLAN_LINE_REVIEWER, owner: false }));
     expect(reviewer).not.toContain('href=');
   });
 
-  it('the review page says it below Teams; the reviews list hides, since the view says it once', async () => {
+  it('the review page says it below Individual; the reviews list hides, since the view says it once', async () => {
     api.reviewGet.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 403', 403, INDUSTRY_PLAN_LINE, 'plan_required'));
     await mount(h(ReviewView, { fleetId: 'f1', reviewId: 'rv_1' }));
     await flush();

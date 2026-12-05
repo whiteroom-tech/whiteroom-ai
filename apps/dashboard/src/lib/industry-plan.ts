@@ -1,6 +1,6 @@
 import 'server-only';
 
-// The Teams gate for Industry checks, reviews and sign-off (D5), checked on
+// The plan gate (Individual and above) for Industry checks, reviews and sign-off (D5), checked on
 // the server for the fleet's owner: the owner's own plan, and for a reviewer
 // the plan of the owner who granted them, never the reviewer's.
 //
