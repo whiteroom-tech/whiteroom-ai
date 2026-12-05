@@ -11,10 +11,9 @@ import { auth } from '@/auth';
 import { CONTROL_SECRET_HEADER, CONTROL_USER_HEADER, controlAccessError } from '@/lib/control-auth';
 import { getFleetAuthCookie } from '@/lib/fleet-session';
 import { AGENT_ID, fleetContacts } from '@/lib/agent-contacts';
-import { MAX_SENT_CONTACTS } from '@/lib/packs';
+import { MAX_SENT_CONTACTS, UNAVAILABLE } from '@/lib/packs';
 import { isUnknownAction, packStatus, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import type { PackStatusResult } from '@/lib/whiteroom/types';
-import { UNAVAILABLE } from '@/lib/packs';
 
 /**
  * - `ok`: the engine's reply, with each stored contact's name for the agent table (an agent with none has the owner).

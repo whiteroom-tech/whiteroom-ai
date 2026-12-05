@@ -53,14 +53,16 @@ export const AGENTS_PER_PAGE = 25;
  */
 export type PacksLoad =
   | { kind: 'loading' }
-  | { kind: 'hidden' }
+  /** `unsure`: hidden for this viewer now (signed out, not the owner), not because the fleet has no packs; never kept. */
+  | { kind: 'hidden'; unsure?: true }
   | { kind: 'error' }
   | { kind: 'ok'; data: PacksGetResult };
 
 /** The load result for a packs_get reply (null: an older engine) or a thrown error. `denied`: the dashboard refused a non-owner. */
 export function packsLoadOf(reply: PacksGetResult | null | 'denied' | 'failed'): PacksLoad {
   if (reply === 'failed') return { kind: 'error' };
-  if (reply === null || reply === 'denied' || reply.available.length === 0) return { kind: 'hidden' };
+  if (reply === 'denied') return { kind: 'hidden', unsure: true };
+  if (reply === null || reply.available.length === 0) return { kind: 'hidden' };
   return { kind: 'ok', data: reply };
 }
 

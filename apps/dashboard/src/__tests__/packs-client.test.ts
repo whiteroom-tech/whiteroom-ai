@@ -52,7 +52,7 @@ describe('the three load results', () => {
 
   it('a viewer who is not the owner is refused by the dashboard: the view hides', async () => {
     fetchMock.mockImplementation(async () => reply({ error: 'Only this fleet’s owner can change its controls and settings.', code: 'control_denied' }, 403));
-    expect(await readPacks('f1', get)).toEqual({ kind: 'hidden' });
+    expect(await readPacks('f1', get)).toEqual({ kind: 'hidden', unsure: true });
   });
 });
 

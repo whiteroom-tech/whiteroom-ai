@@ -382,3 +382,44 @@ describe('contact and reference words', () => {
     ])).toBe('Bulletin: §3 3.1, 3.4 · Part 500: 500.7(a) · Act');
   });
 });
+
+describe('contacts cut at the cap, and reads that are never kept', () => {
+  it('past the cap, an agent missing from the contacts is "Not checked", not the owner', async () => {
+    const { contactText } = await import('@/components/audit/IndustryChecks');
+    await mount(h('div', null, contactText(undefined, true), ' | ', contactText(undefined, false), ' | ', contactText({ label: 'Sample Person', eligible: true }, true)));
+    expect(text()).toBe('Not checked | You, the owner | Sample Person');
+    act(() => root!.unmount());
+    await mount(h(IndustryStatus, { view: { ...sampleView({ scope: { ...sampleStatus().scope, contacts: 'not_supplied' } }), contactsPartial: true } }));
+    expect(text()).toContain('Not checked');
+    expect(text()).not.toContain('You, the owner');
+    act(() => root!.unmount());
+    await mount(h(ReviewBody, { agentId: 'agent-7f3', view: { ...sampleReview('agent-7f3'), contactsPartial: true } }));
+    expect(text()).toContain('Contact: Not checked');
+  });
+
+  it('a signed-out or refused read is read again next time; packs off is kept', async () => {
+    const { sharedPacks } = await import('@/hooks/usePacks');
+    const { WhiteRoomApiError, ControlDeniedError } = await import('@/lib/whiteroom/client');
+    const flushAll = () => new Promise((r) => setTimeout(r, 0));
+    const signedOut = vi.fn(async () => { throw new WhiteRoomApiError('HTTP 401', 401); });
+    expect(await sharedPacks('s1', signedOut as never)).toEqual({ kind: 'hidden', unsure: true });
+    await flushAll();
+    await sharedPacks('s1', signedOut as never);
+    expect(signedOut).toHaveBeenCalledTimes(2);
+    const refused = vi.fn(async () => { throw new ControlDeniedError('Only this fleet’s owner…'); });
+    await sharedPacks('s2', refused as never);
+    await flushAll();
+    await sharedPacks('s2', refused as never);
+    expect(refused).toHaveBeenCalledTimes(2);
+    const off = vi.fn(async () => ({ ...SAMPLE_PACKS, fleetId: 's3', available: [] }));
+    expect(await sharedPacks('s3', off as never)).toEqual({ kind: 'hidden' });
+    await flushAll();
+    await sharedPacks('s3', off as never);
+    const older = vi.fn(async () => null);
+    await sharedPacks('s4', older as never);
+    await flushAll();
+    await sharedPacks('s4', older as never);
+    expect(off).toHaveBeenCalledTimes(1);
+    expect(older).toHaveBeenCalledTimes(1);
+  });
+});

@@ -24,14 +24,16 @@ const shared = new Map<string, { at: number; load: Promise<PacksLoad> }>();
 /**
  * One packs_get per fleet, shared by Audit's switch and the Industry checks
  * view across mounts: the read in flight, then its result for about a
- * minute. A failure is never kept, so the next mount (or Try again) asks again.
+ * minute. A failure, a signed-out read or a refused one is never kept, so the
+ * next mount (or Try again) asks again.
  */
 export function sharedPacks(fleetId: string, get: typeof packsGet = packsGet, now = Date.now()): Promise<PacksLoad> {
   const hit = shared.get(fleetId);
   if (hit && now - hit.at < SHARED_MS) return hit.load;
   const entry = { at: now, load: readPacks(fleetId, get) };
   shared.set(fleetId, entry);
-  void entry.load.then((l) => { if (l.kind === 'error' && shared.get(fleetId) === entry) shared.delete(fleetId); });
+  // Kept: a good reply, or packs off / an older engine. Never a failure or an auth refusal.
+  void entry.load.then((l) => { if ((l.kind === 'error' || (l.kind === 'hidden' && l.unsure)) && shared.get(fleetId) === entry) shared.delete(fleetId); });
   return entry.load;
 }
 
