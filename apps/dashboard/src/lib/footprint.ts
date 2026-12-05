@@ -57,6 +57,14 @@ export function scopeText(f: AgentFootprint): string {
   return `From ${latest} in the last ${f.window.days} days.`;
 }
 
+/** The caveats the page and the report both show: rules off, and each list that was cut. */
+export const RULES_OFF = 'Rules are off for this WhiteRoom server, so no rule guards a tool.';
+export function cutNote(f: AgentFootprint, list: 'models' | 'tools' | 'destinations'): string | null {
+  if (list === 'models') return f.modelsCut ? `Showing the first ${count(f.models.length)} models.` : null;
+  if (list === 'tools') return f.toolsCut ? `Showing the first ${count(f.tools.length)} tools.` : null;
+  return f.destinationsCut ? 'Some places may be missing: the list of places is full.' : null;
+}
+
 /** What the footprint doesn't show, in plain words. */
 export function footprintLimits(f: Pick<AgentFootprint, 'window'>): string[] {
   return [

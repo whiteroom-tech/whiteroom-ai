@@ -11,7 +11,7 @@ import { esc, REPORT_CSP, REPORT_STYLE } from '@/lib/sandbox/practice/report';
 import { EVIDENCE_LABEL, PASSED_ROW_NOTE, STATUS_LABEL } from '@/lib/packs';
 import { allRows, groupReviewRows, OUTCOME_LABEL, requiredReasonText, reviewTitle, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE } from '@/lib/reviews';
 import type { AgentFootprint, ReviewDetail } from '@/lib/whiteroom/types';
-import { count, seenDay, FOOTPRINT_QUESTION, FOOTPRINT_TITLE, FOOTPRINT_UNAVAILABLE, footprintLimits, guardText, incompleteText, modelText, NOT_LABELED, SAW, scopeText } from '@/lib/footprint';
+import { count, cutNote, RULES_OFF, seenDay, FOOTPRINT_QUESTION, FOOTPRINT_TITLE, FOOTPRINT_UNAVAILABLE, footprintLimits, guardText, incompleteText, modelText, NOT_LABELED, SAW, scopeText } from '@/lib/footprint';
 import { formatInZone } from '@/lib/zone-time';
 
 const when = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) || iso;
@@ -26,13 +26,15 @@ function footprintHtml(f: AgentFootprint): string {
 ${body.length ? body.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('\n') : `<tr><td colspan="${head.length}" class="muted">${esc(empty)}</td></tr>`}
 </tbody></table></div>`;
   const saw = `<span class="muted">${esc(SAW)}</span>`;
+  const note = (list: 'models' | 'tools' | 'destinations') => { const n = cutNote(f, list); return n ? `\n<p class="muted">${esc(n)}</p>` : ''; };
   const notLabeled = `<span class="muted">${esc(NOT_LABELED)}</span>`;
   return `<h3>${esc(FOOTPRINT_TITLE)} · ${esc(SAW)}</h3>
 <p class="muted">What this agent used through WhiteRoom. A list, not a check. ${esc(scopeText(f))}</p>
 ${incomplete ? `<p class="wait">${esc(incomplete)}</p>` : ''}
-${table(['Provider and model', 'Calls', 'Last seen', 'Source'], f.models.map((m) => [`${esc(m.provider)}<br><span class="muted">${esc(modelText(m))}</span>`, esc(count(m.calls)), esc(seenDay(m.lastSeen)), saw]), 'No models seen.')}
-${table(['Tool', 'Guarded by', 'System', 'Data', 'Source'], f.tools.map((t) => [`<strong>${esc(t.name)}</strong><br><span class="muted">Offered in ${esc(count(t.offered))} · asked for in ${esc(count(t.requested))}${t.providerRun ? ' · run by the provider' : ''}</span>`, esc(guardText(t.guards)), notLabeled, notLabeled, saw]), 'No tools seen.')}
-${table(['Place its tools sent to', 'Tool', 'Last seen', 'Source'], f.destinations.map((x) => [esc(x.domain), esc(x.tool), esc(seenDay(x.lastSeen)), saw]), 'No places seen.')}
+${f.rulesOn ? '' : `<p class="muted">${esc(RULES_OFF)}</p>`}
+${table(['Provider and model', 'Calls', 'Last seen', 'Source'], f.models.map((m) => [`${esc(m.provider)}<br><span class="muted">${esc(modelText(m))}</span>`, esc(count(m.calls)), esc(seenDay(m.lastSeen)), saw]), 'No models seen.')}${note('models')}
+${table(['Tool', 'Guarded by', 'System', 'Data', 'Source'], f.tools.map((t) => [`<strong>${esc(t.name)}</strong><br><span class="muted">Offered in ${esc(count(t.offered))} · asked for in ${esc(count(t.requested))}${t.providerRun ? ' · run by the provider' : ''}</span>`, esc(guardText(t.guards)), notLabeled, notLabeled, saw]), 'No tools seen.')}${note('tools')}
+${table(['Place its tools sent to', 'Tool', 'Last seen', 'Source'], f.destinations.map((x) => [esc(x.domain), esc(x.tool), esc(seenDay(x.lastSeen)), saw]), 'No places seen.')}${note('destinations')}
 <p class="muted">What the footprint doesn’t show:</p>
 <ul>${footprintLimits(f).map((l) => `<li class="muted">${esc(l)}</li>`).join('')}</ul>`;
 }

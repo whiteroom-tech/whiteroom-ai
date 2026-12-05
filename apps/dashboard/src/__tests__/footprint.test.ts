@@ -188,6 +188,17 @@ describe('the report', () => {
     expect(reportFootprint(undefined)).toBeNull();
   });
 
+  it('carries the page’s caveats: rules off and each cut list', () => {
+    const html = reviewReportHtml(REVIEW_STATES.linked, {}, new Date(), { ...SAMPLE_FOOTPRINT, rulesOn: false, modelsCut: true, toolsCut: true, destinationsCut: true });
+    expect(html).toContain('Rules are off for this WhiteRoom server');
+    expect(html).toContain(`Showing the first ${SAMPLE_FOOTPRINT.models.length} models.`);
+    expect(html).toContain(`Showing the first ${SAMPLE_FOOTPRINT.tools.length} tools.`);
+    expect(html).toContain('Some places may be missing');
+    const plain = reviewReportHtml(REVIEW_STATES.linked, {}, new Date(), SAMPLE_FOOTPRINT);
+    expect(plain).not.toContain('Showing the first');
+    expect(plain).not.toContain('Rules are off');
+  });
+
   it('says so when the footprint was expected but hadn’t loaded', () => {
     const html = reviewReportHtml(REVIEW_STATES.linked, {}, new Date(), 'unavailable');
     const at = html.indexOf('<h3>Footprint');

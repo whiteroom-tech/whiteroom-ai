@@ -11,7 +11,7 @@ import { Banner, Button, DataTable, FONT_MONO, Tag, type Column } from '@whitero
 import { agentFootprint, ControlDeniedError, isUnknownAction, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import type { AgentFootprint } from '@/lib/whiteroom/types';
-import { count, seenDay, FOOTPRINT_TITLE, footprintLimits, guardText, incompleteText, modelText, NOT_LABELED, SAW, scopeText, type FootprintLoad } from '@/lib/footprint';
+import { count, cutNote, RULES_OFF, seenDay, FOOTPRINT_TITLE, footprintLimits, guardText, incompleteText, modelText, NOT_LABELED, SAW, scopeText, type FootprintLoad } from '@/lib/footprint';
 
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
 const mono = { fontFamily: FONT_MONO, overflowWrap: 'anywhere' as const, whiteSpace: 'normal' as const };
@@ -100,22 +100,22 @@ function FootprintBody({ f }: { f: AgentFootprint }) {
     { key: 'last', header: 'Last seen', width: 'minmax(110px, .7fr)', render: (d) => seenDay(d.lastSeen) },
     { key: 'saw', header: 'Source', width: 'max-content', render: () => saw },
   ];
-  const cut = (on: boolean, what: string) => (on ? <p style={cap}>Showing the first {what}.</p> : null);
+  const note = (list: 'models' | 'tools' | 'destinations') => { const n = cutNote(f, list); return n ? <p style={cap}>{n}</p> : null; };
   const label = (text: string) => <span style={{ fontWeight: 600, fontSize: 'var(--fs-sm)' }}>{text}</span>;
   return (
     <>
       <p style={cap}>What this agent used through WhiteRoom. A list, not a check. {scopeText(f)}</p>
       {incomplete && <Banner variant="warn">{incomplete}</Banner>}
-      {!f.rulesOn && <p style={cap}>Rules are off for this WhiteRoom server, so no rule guards a tool.</p>}
+      {!f.rulesOn && <p style={cap}>{RULES_OFF}</p>}
       {label('Models')}
       <DataTable caption="Models" columns={models} rows={f.models} rowKey={(m) => `${m.provider}\u0000${m.requested}\u0000${m.answered}`} rowHeight={64} empty="No models seen." />
-      {cut(f.modelsCut, `${f.models.length} models`)}
+      {note('models')}
       {label('Tools')}
       <DataTable caption="Tools" columns={tools} rows={f.tools} rowKey={(t) => t.name} rowHeight={64} empty="No tools seen." />
-      {cut(f.toolsCut, `${f.tools.length} tools`)}
+      {note('tools')}
       {label('Places its tools sent to')}
       <DataTable caption="Places its tools sent to" columns={places} rows={f.destinations} rowKey={(d) => `${d.tool}\u0000${d.domain}`} empty="No places seen." />
-      {f.destinationsCut && <p style={cap}>Some places may be missing: the list of places is full.</p>}
+      {note('destinations')}
       <div style={{ display: 'grid', gap: 4 }}>
         {label('What the footprint doesn’t show')}
         <ul style={{ margin: 0, paddingLeft: 18, fontSize: 'var(--fs-sm)', color: 'var(--tx2)', display: 'grid', gap: 4 }}>
