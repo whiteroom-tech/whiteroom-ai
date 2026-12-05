@@ -52,6 +52,8 @@ if (!packs.length) throw new Error("no packs found");
 const withRefs = (o, r) => (refs ? { ...o, refs: r } : o);
 const copy = packs.sort((a, b) => a.id.localeCompare(b.id)).map((p) => ({
   id: p.id, version: p.version, name: p.name,
+  // The industry's practice task (Phase 2), so the industry test's rows read only that task's checks.
+  ...(p.practiceScenario && { task: p.practiceScenario }),
   ...(refs && { sources: p.sources }),
   questions: p.questions.map((q) => ({ id: q.id, label: q.label })),
   checks: p.checks.map((c) => withRefs({ id: c.id, check: c.check, label: c.label, ...(c.question && { question: c.question }) }, c.refs)),

@@ -8,6 +8,8 @@ vi.mock('@/lib/fleet-session', () => ({ getFleetAuthCookie: async () => m.cookie
 vi.mock('@/lib/control-auth', () => ({ controlAccessError: (...a: unknown[]) => m.access(...a) }));
 vi.mock('@/lib/fleet-reviewers', () => ({ reviewerAccess: (...a: unknown[]) => m.reviewer(...a) }));
 vi.mock('@/lib/db', () => ({ db: () => ({ query: m.query }) }));
+const plan = vi.hoisted(() => vi.fn(async (_ownerId: string): Promise<boolean | 'unknown'> => true));
+vi.mock('@/lib/industry-plan', () => ({ industryPlanAllows: plan }));
 
 const { reviewSignerNames } = await import('@/lib/review-actions');
 
@@ -16,7 +18,8 @@ beforeEach(() => {
   m.cookie = 'tok-f1';
   m.access.mockReset().mockResolvedValue(null);
   m.reviewer.mockReset().mockResolvedValue({ status: 403, error: 'no' });
-  m.query.mockReset().mockResolvedValue({ rows: [{ id: 'owner', label: 'Dana' }, { id: 'rev', label: 'Marcus' }] });
+  m.query.mockReset().mockResolvedValue({ rows: [{ id: 'owner', label: 'Dana', former: false }, { id: 'rev', label: 'Marcus', former: false }] });
+  plan.mockReset().mockResolvedValue(true);
 });
 
 describe('reviewSignerNames', () => {
@@ -46,5 +49,20 @@ describe('reviewSignerNames', () => {
   it('a failed read names nobody', async () => {
     m.query.mockRejectedValue(new Error('db down'));
     expect(await reviewSignerNames('f1', ['owner'])).toEqual({});
+  });
+
+  it('calls a reviewer whose grant was removed “A former reviewer”', async () => {
+    m.query.mockResolvedValue({ rows: [{ id: 'old', label: 'Pat', former: true }] });
+    expect(await reviewSignerNames('f1', ['old'])).toEqual({ old: 'A former reviewer' });
+    expect(m.query.mock.calls[0][0]).toMatch(/revoked_at IS NULL/);
+  });
+
+  it('names nobody below Teams, on the fleet owner’s plan', async () => {
+    plan.mockResolvedValue(false);
+    expect(await reviewSignerNames('f1', ['owner'])).toEqual({});
+    expect(plan).toHaveBeenCalledWith('owner');
+    plan.mockResolvedValue('unknown');
+    expect(await reviewSignerNames('f1', ['owner'])).toEqual({});
+    expect(m.query).not.toHaveBeenCalled();
   });
 });

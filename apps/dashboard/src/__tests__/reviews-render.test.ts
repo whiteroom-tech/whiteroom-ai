@@ -10,12 +10,12 @@ import { createRoot, type Root } from 'react-dom/client';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const api = vi.hoisted(() => ({ reviewGet: vi.fn(), reviewsList: vi.fn(), reviewLink: vi.fn(), reviewSignoff: vi.fn(), loadPackStatus: vi.fn(), names: vi.fn() }));
+const api = vi.hoisted(() => ({ reviewGet: vi.fn(), reviewsList: vi.fn(), reviewLink: vi.fn(), reviewSignoff: vi.fn(), governanceList: vi.fn(), agentNamesGet: vi.fn(), names: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => '/runs', useSearchParams: () => new URLSearchParams('') }));
 vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: api.names }));
-vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: api.loadPackStatus }));
+vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
 vi.mock('@/lib/whiteroom/client', async (orig) => ({
-  ...(await orig<typeof import('@/lib/whiteroom/client')>()), reviewGet: api.reviewGet, reviewsList: api.reviewsList, reviewLink: api.reviewLink, reviewSignoff: api.reviewSignoff,
+  ...(await orig<typeof import('@/lib/whiteroom/client')>()), reviewGet: api.reviewGet, reviewsList: api.reviewsList, reviewLink: api.reviewLink, reviewSignoff: api.reviewSignoff, governanceList: api.governanceList, agentNamesGet: api.agentNamesGet,
 }));
 
 const { ReviewBodyView, ReviewsList, ReviewView, SignoffForm } = await import('@/components/audit/Reviews');
@@ -44,12 +44,19 @@ async function type(input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectEl
     input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
   });
 }
-const radio = (outcome: string) => el.querySelector<HTMLInputElement>(`input[name="outcome"][value="${outcome}"]`)!;
+/** The outcome's segment (the shared SegmentedControl: a radiogroup of buttons). */
+const LABELS: Record<string, string> = { approved: 'Approved', approved_with_exceptions: 'Approved with exceptions', not_approved: 'Not approved' };
+const radio = (outcome: string) => [...el.querySelectorAll<HTMLButtonElement>('[role="radiogroup"][aria-label="Outcome"] [role="radio"]')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === LABELS[outcome])!;
 const submit = () => act(async () => { el.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
 const body = (d: Detail, x: Partial<Parameters<typeof ReviewBodyView>[0]> = {}) =>
   h(ReviewBodyView, { detail: d, role: 'owner', names: SAMPLE_NAMES, agents: SAMPLE_LINK_AGENTS, now: NOW, ...x });
 
-beforeEach(() => { for (const f of Object.values(api)) f.mockReset(); api.names.mockResolvedValue({}); });
+beforeEach(() => {
+  for (const f of Object.values(api)) f.mockReset();
+  api.names.mockResolvedValue({});
+  api.governanceList.mockResolvedValue({ fleetId: 'f1', rules: [], history: [], agents: [] });
+  api.agentNamesGet.mockResolvedValue({});
+});
 afterEach(() => { act(() => root?.unmount()); root = null; document.body.innerHTML = ''; });
 
 describe('a review’s page', () => {
@@ -77,7 +84,7 @@ describe('a review’s page', () => {
   it('shows the owner’s statement box to the owner only', async () => {
     await mount(body(REVIEW_STATES['not-signed-off']));
     expect(text()).toContain(OWNER_STATEMENT);
-    expect(el.querySelector('input[type="checkbox"]')).not.toBeNull();
+    expect(el.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
     act(() => root!.unmount());
     await mount(body(REVIEW_STATES['not-signed-off'], { role: 'reviewer' }));
     expect(text()).not.toContain(OWNER_STATEMENT);
@@ -166,7 +173,7 @@ describe('the sign-off form', () => {
     await mount(h(SignoffForm, { detail: REVIEW_STATES.approved, role: 'owner', onSignoff, now: NOW }));
     await click(radio('approved'));
     await submit();
-    expect(onSignoff).toHaveBeenCalledWith({ outcome: 'approved', exceptions: [], owner_statement: true });
+    expect(onSignoff).toHaveBeenCalledWith({ outcome: 'approved', exceptions: [], owner_statement: false });
     expect(text()).toContain('Signed off.');
   });
 
@@ -284,7 +291,7 @@ describe('the review page’s loads', () => {
     expect(api.names).toHaveBeenCalledWith('f1', ['sample-reviewer']);
     expect(text()).toContain('Approved with exceptions by Marcus Lee');
     // Linked already: the agents aren't read.
-    expect(api.loadPackStatus).not.toHaveBeenCalled();
+    expect(api.governanceList).not.toHaveBeenCalled();
   });
 
   it('says Review not found, hides on an engine without reviews, and retries a failure', async () => {
@@ -300,7 +307,7 @@ describe('the review page’s loads', () => {
     expect(text()).toContain('Reviewer');
     act(() => root!.unmount());
     api.reviewGet.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 503', 503)).mockResolvedValueOnce(REVIEW_STATES['not-signed-off']);
-    api.loadPackStatus.mockResolvedValue({ ok: false, kind: 'error', error: 'x' });
+    api.governanceList.mockRejectedValue(new WhiteRoomApiError('HTTP 503', 503));
     await mount(h(ReviewView, { fleetId: 'f1', reviewId: 'rv_1' }));
     await flush();
     expect(text()).toContain('Couldn’t load the review.');
@@ -311,7 +318,8 @@ describe('the review page’s loads', () => {
 
   it('signs off through the client and reloads; a refusal shows its rows', async () => {
     api.reviewGet.mockResolvedValue(REVIEW_STATES['not-signed-off']);
-    api.loadPackStatus.mockResolvedValue({ ok: false, kind: 'hidden', error: 'x' });
+    api.governanceList.mockResolvedValue({ fleetId: 'f1', rules: [], history: [], agents: ['a1'] });
+    api.agentNamesGet.mockResolvedValue({ a1: 'Agent one' });
     api.reviewSignoff.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 409', 409, 'x', 'rows_not_passed', 'ins.tools_blocked'));
     await mount(h(ReviewView, { fleetId: 'f1', reviewId: 'rv_1' }));
     await flush();
@@ -320,5 +328,36 @@ describe('the review page’s loads', () => {
     await flush();
     expect(api.reviewSignoff).toHaveBeenCalledWith('f1', 'rv_1', { outcome: 'not_approved', exceptions: [], owner_statement: false });
     expect(el.querySelector('form [role="alert"]')!.textContent).toContain('Tagged tools are covered by a Block tools rule');
+  });
+
+  it('reads the fleet’s agents for the owner’s link, with their names', async () => {
+    api.reviewGet.mockResolvedValue(REVIEW_STATES['not-signed-off']);
+    api.governanceList.mockResolvedValue({ fleetId: 'f1', rules: [], history: [], agents: ['claims-intake', 'a2'] });
+    api.agentNamesGet.mockResolvedValue({ 'claims-intake': 'Claims intake' });
+    await mount(h(ReviewView, { fleetId: 'f1', reviewId: 'rv_1' }));
+    await flush();
+    const pick = el.querySelector<HTMLSelectElement>('select[aria-label="Agent to link"]')!;
+    expect([...pick.options].map((o) => o.textContent)).toEqual(['Pick an agent', 'Claims intake (claims-intake)', 'a2']);
+  });
+
+  it('clears signer names when the review changes, and falls back to the role when they can’t be read', async () => {
+    api.reviewGet.mockResolvedValue(REVIEW_STATES['approved-with-exceptions']);
+    api.names.mockResolvedValueOnce({ 'sample-reviewer': 'Marcus Lee' }).mockRejectedValueOnce(new Error('down'));
+    await mount(h(ReviewView, { fleetId: 'f1', reviewId: 'rv_1' }));
+    await flush();
+    expect(text()).toContain('Approved with exceptions by Marcus Lee');
+    await act(async () => { root!.render(h(ReviewView, { fleetId: 'f1', reviewId: 'rv_2' })); });
+    await flush();
+    expect(text()).not.toContain('by Marcus Lee');
+    expect(text()).toContain('Approved with exceptions by A reviewer');
+  });
+
+  it('starts the owner’s statement unticked every time, even after the owner confirmed it before', async () => {
+    for (const d of [REVIEW_STATES.approved, REVIEW_STATES['review-required'], REVIEW_STATES['not-signed-off']]) {
+      expect(d === REVIEW_STATES['not-signed-off'] || d.rows.statements.some((r) => r.status === 'passed')).toBe(true);
+      await mount(h(SignoffForm, { detail: d, role: 'owner', now: NOW }));
+      expect(el.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
+      act(() => root!.unmount());
+    }
   });
 });

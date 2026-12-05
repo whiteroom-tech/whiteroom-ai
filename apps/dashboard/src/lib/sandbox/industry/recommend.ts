@@ -25,6 +25,8 @@ export interface CatalogPack {
   id: string;
   version: number;
   name: string;
+  /** The industry's practice task (Phase 2): "E" for insurance. Absent from a pack with no task yet. */
+  task?: string;
   questions: CatalogQuestion[];
   checks: CatalogCheck[];
   agentTypes: CatalogAgentType[];

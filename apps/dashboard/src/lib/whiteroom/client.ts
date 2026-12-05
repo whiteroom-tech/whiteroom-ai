@@ -1482,7 +1482,7 @@ function isReviewRow(r: unknown): r is ReviewRowResult {
 
 function isSignoff(s: unknown): s is ReviewSignoff {
   return obj(s) && str(s.id) && OUTCOMES.has(s.outcome as string) && str(s.signer) && (s.role === 'owner' || s.role === 'reviewer')
-    && str(s.signedAt) && nul(s.agentId, str) && (s.ownerStatement === null || typeof s.ownerStatement === 'boolean')
+    && str(s.signedAt) && num(s.packVersion) && nul(s.agentId, str) && (s.ownerStatement === null || typeof s.ownerStatement === 'boolean')
     && Array.isArray(s.exceptions) && s.exceptions.every((e) => obj(e) && str(e.rowId) && str(e.reason) && str(e.owner) && str(e.endsOn));
 }
 

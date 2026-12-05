@@ -98,6 +98,17 @@ describe('the sign-off checks, as the engine judges them', () => {
     ];
     for (const [patch, want] of cases) expect(exceptionErrors({ ...good, ...patch }, NOW), JSON.stringify(patch)).toEqual(want);
     expect(exceptionErrors({ ...good, endsOn: last }, NOW)).toBeNull();
+    // 29 February: a year on is 28 February (clamped to the month's end), never 1 March.
+    const leap = new Date('2028-02-29T09:00:00Z');
+    expect(exceptionWindow(leap)).toEqual({ today: '2028-02-29', last: '2029-02-28' });
+    expect(exceptionErrors({ ...good, endsOn: '2029-02-28' }, leap)).toBeNull();
+    expect(exceptionErrors({ ...good, endsOn: '2029-03-01' }, leap)).toEqual({ endsOn: 'ends_on_too_far' });
+    // The year boundary: 31 December to 31 December, by UTC.
+    const eve = new Date('2026-12-31T23:30:00Z');
+    expect(exceptionWindow(eve)).toEqual({ today: '2026-12-31', last: '2027-12-31' });
+    expect(exceptionErrors({ ...good, endsOn: '2027-01-01' }, eve)).toBeNull();
+    expect(exceptionErrors({ ...good, endsOn: '2028-01-01' }, eve)).toEqual({ endsOn: 'ends_on_too_far' });
+    expect(exceptionWindow(new Date('2027-01-01T00:00:00Z')).today).toBe('2027-01-01');
     expect(exceptionErrors({ ...good, endsOn: '2026-12-06' }, NOW)).toBeNull();
     for (const k of Object.keys(EXCEPTION_ERROR)) expect(EXCEPTION_ERROR[k as keyof typeof EXCEPTION_ERROR]).toMatch(/\.$/);
     for (const k of Object.keys(FORM_ERROR)) expect(FORM_ERROR[k as keyof typeof FORM_ERROR]).toMatch(/\.$/);

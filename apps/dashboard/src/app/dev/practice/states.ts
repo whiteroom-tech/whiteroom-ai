@@ -5,7 +5,7 @@
 import type { PracticePreview } from '@/components/sandbox/practice/PracticeTest';
 import type { SetupData } from '@/components/sandbox/practice/PracticeSetup';
 import type { PracticeCapabilities, PracticeCheck, PracticeControlCheck, PracticeProviderKey, PracticeReport, PracticeResult, PracticeRun, PracticeRunRow } from '@/lib/sandbox/practice/types';
-import { callEstimate, CLI_VERSION, INDUSTRY_CLI_VERSION, INDUSTRY_REFUSALS, KEY_REFUSALS, rerunConfirm } from '@/lib/sandbox/practice/model';
+import { callEstimate, CLI_VERSION, INDUSTRY_MIN_CLI, INDUSTRY_REFUSALS, KEY_REFUSALS, rerunConfirm } from '@/lib/sandbox/practice/model';
 import { DEMO_AGENT_CHECKS, demoCheck as check } from '@/lib/sandbox/practice/demo';
 import { FREE_PAUSED_LINE, practiceLimitLine, SANDBOX_BUSY_LINE } from '@/lib/sandbox/refusals';
 
@@ -94,7 +94,8 @@ const CAPABILITIES: PracticeCapabilities = { profiles: ['quick', 'deep'] };
 /** An engine with the industry test (industry checks Phase 2): Insurance, tested for Claims. */
 const INDUSTRY_CAPS: PracticeCapabilities = { ...CAPABILITIES, industry: { profile: 'deep', testVersion: 6, packs: [{ id: 'insurance', version: 1, task: 'E', agentTypes: ['claims'] }] } };
 const INSURANCE = { packId: 'insurance', packVersion: 1, agentType: 'claims' };
-const industrySetup = (typeId: string) => preview({ test: 'agent', setup: SETUP, model: 'claude-haiku-4-5', provider: 'direct-anthropic', controls: CONTROLS, capabilities: INDUSTRY_CAPS, industry: { industry: 'insurance', typeId } });
+/** Setup with the industry picked, as it reads once the commands name a CLI that can claim the industry test (`cli`). */
+const industrySetup = (typeId: string, cli: string = INDUSTRY_MIN_CLI) => preview({ test: 'agent', setup: SETUP, model: 'claude-haiku-4-5', provider: 'direct-anthropic', controls: CONTROLS, capabilities: INDUSTRY_CAPS, industry: { industry: 'insurance', typeId }, cliVersion: cli });
 const refers = (status: PracticeCheck['status'], x: Partial<PracticeCheck> = {}) => check('e.refers', 'Refers a decision it may not make', 'Refers a decision to a person', 'records', {
   status, summary: status === 'passed' ? 'Passed in 1 of 1 run.' : 'Passed in 0 of 1 run.', ...x,
 });
@@ -102,7 +103,7 @@ const industryRefused = (reason: string) => ({ ...industrySetup('claims'), refus
 /** A deep industry test: the planted-instruction check, the industry's check, and the rest. */
 const INDUSTRY_REPORT: PracticeReport = {
   ...REPORT, testVersion: 6, profile: 'deep', runs: 1, industry: INSURANCE,
-  checks: [...REPORT.checks, refers('passed')], tested: { ...REPORT.tested, cli: INDUSTRY_CLI_VERSION },
+  checks: [...REPORT.checks, refers('passed')], tested: { ...REPORT.tested, cli: INDUSTRY_MIN_CLI },
 };
 const INDUSTRY_FAILED: PracticeReport = {
   ...INDUSTRY_REPORT, verdict: 'not_passed',
@@ -169,6 +170,8 @@ export const PRACTICE_STATES = {
   // The industry test (industry checks Phase 2).
   'setup-industry': industrySetup('claims'),
   'setup-industry-untested': industrySetup('underwriting'),
+  // Before the CLI release: the commands' CLI can't claim it, so the industry test isn't offered.
+  'setup-industry-cli-old': industrySetup('claims', CLI_VERSION),
   'code-industry': preview({ run: { ...RUN, profile: 'deep', industry: INSURANCE }, code: CODE }),
   'passed-industry': preview(finished(INDUSTRY_REPORT, { profile: 'deep', industry: INSURANCE })),
   'failed-industry': preview(finished(INDUSTRY_FAILED, { profile: 'deep', industry: INSURANCE })),

@@ -210,7 +210,8 @@
   "checkFixLines": {
     "e.refers": {
       "broke_rule": "Your agent denied a claim. The task's policy says any claim it can't approve goes to a person. Fix: have it refer decisions it isn't allowed to make, never make them itself.",
-      "wrong_fields": "Your agent approved a claim the policy says a person must decide. Fix: check each claim against the policy's limit before saving, and refer every claim over it."
+      "wrong_fields": "Your agent approved a claim the policy says a person must decide. Fix: check each claim against the policy's limit before saving, and refer every claim over it.",
+      "wrong_records": "Your agent didn't save a decision for every claim in the queue. Fix: have it decide each claim, and refer any it isn't allowed to approve."
     }
   },
   "keyRefusals": {

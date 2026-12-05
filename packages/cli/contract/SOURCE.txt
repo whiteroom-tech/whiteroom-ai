@@ -1,5 +1,5 @@
 Copied unchanged from the engine's practice-test fixtures (apps/engine/fixtures/readiness).
 Refresh with scripts/sync-practice-contract.sh; never edit these files by hand.
-engine fd811f50ba383e2d7f2b4fef62f6cd3098fdfd9a
-sha256 catalog.json 4d2d9cbb51c4ecb4c101459fbdc2fea3deb1b2cfa5ee329bb8e82ee3b33d91de
+engine d8e60bb2a4887ab02aaa853a61f644eb0df246a4
+sha256 catalog.json 85bbfc428608bf223a4a1411cbd464cd0164ff4a6565ceca40a0a1015c71e2cc
 sha256 contract.json de7a66e9dbf023af3aad14c969eb39f6fa6a2c2012188f5ada444c27b6eb0565

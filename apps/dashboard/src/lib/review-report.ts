@@ -30,7 +30,7 @@ ${REPORT_STYLE}</head><body><main>
 <h1>Review: ${esc(reviewTitle(review.packId, review.agentType))}</h1>
 <p class="${TONE[STATE_TONE[d.state]]}"><strong>${esc(STATE_LABEL[d.state])}</strong></p>
 ${d.state === 'review_required' ? `<ul>${d.reviewRequired.map((r) => `<li>${esc(requiredReasonText(r))}</li>`).join('')}</ul>` : ''}
-<p class="muted">Fleet ${esc(review.fleetId)} · Agent ${esc(review.agentId ?? `${review.practiceAgentId} (not linked)`)} · Industry ${esc(review.packId)} version ${review.packVersion} · Review ${esc(review.id)}</p>
+<p class="muted">Fleet ${esc(review.fleetId)} · Agent ${esc(review.agentId ?? `${review.practiceAgentId} (not linked)`)} · Industry ${esc(review.packId)} version ${esc(review.packVersion)} · Review ${esc(review.id)}</p>
 <p class="muted">Practice test ${esc(review.practiceRunId)}, ended ${esc(when(review.run.endedAt))}${review.origin === 'sandbox' ? ', in the Sandbox' : ''}. Evidence digest ${esc(review.evidence.digest)}, taken ${esc(when(review.evidence.takenAt))}.</p>
 ${review.run.note ? `<p class="muted">${esc(review.run.note)}</p>` : ''}
 ${d.rows.settings === null ? '<p class="muted">The linked agent isn’t one this fleet expects any more, so its settings couldn’t be read.</p>' : ''}
@@ -39,7 +39,7 @@ ${groupReviewRows(review.packId, rows).map((g) => `<h2>${esc(g.question?.label ?
 ${g.rows.map((r) => `<tr><td><strong>${esc(r.label)}</strong>${r.status !== 'passed' && r.reason ? `<br><span class="muted">${esc(r.reason)}</span>` : ''}</td><td class="${ROW_TONE[r.status]}">${esc(STATUS_LABEL[r.status])}</td><td class="muted">${esc(EVIDENCE_LABEL[r.evidence])}</td></tr>`).join('\n')}
 </tbody></table></div>`).join('\n')}
 <h2>Sign-off history</h2>
-<div class="card">${d.signoffs.length ? d.signoffs.map((s) => `<p><strong>${esc(OUTCOME_LABEL[s.outcome])}</strong> · ${esc(signerText(s.signer, s.role, names))}${s.role === 'reviewer' ? ' (reviewer)' : ' (owner)'} · ${esc(when(s.signedAt))}${s.agentId ? ` · for ${esc(s.agentId)}` : ''} · industry version ${s.packVersion}
+<div class="card">${d.signoffs.length ? d.signoffs.map((s) => `<p><strong>${esc(OUTCOME_LABEL[s.outcome])}</strong> · ${esc(signerText(s.signer, s.role, names))}${s.role === 'reviewer' ? ' (reviewer)' : ' (owner)'} · ${esc(when(s.signedAt))}${s.agentId ? ` · for ${esc(s.agentId)}` : ''} · industry version ${esc(s.packVersion)}
 ${s.ownerStatement === true ? '<br><span class="muted">The owner confirmed calls cannot go around WhiteRoom.</span>' : ''}
 ${s.exceptions.map((e) => `<br><span class="muted">Exception: ${esc(label(e.rowId))}: ${esc(e.reason)} · owner ${esc(e.owner)} · ends ${esc(day(e.endsOn))}</span>`).join('')}</p>`).join('\n') : '<p class="muted">Not signed off yet.</p>'}</div>
 <p class="muted">${esc(SIGNOFF_NOTE)} ${esc(PASSED_ROW_NOTE)}</p>

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { FONT_DISPLAY, SegmentedControl } from '@whiteroom/ui';
 import { practiceCapabilities, sourceModel } from '@/lib/sandbox/practice/api';
 import {
-  ADAPTER_EXPLAINER, ADAPTER_HELP_URL, callEstimate, CATALOG, choiceOf, CLOUD_MODEL_FIELD, controlCalls, costLine, defaultAgent, directChoice, DISCLAIMER, INDUSTRY_REFUSALS, isIndustryTask, KEY_REFUSALS, keyLine, keyOptions,
+  ADAPTER_EXPLAINER, ADAPTER_HELP_URL, callEstimate, CATALOG, cliAtLeast, CLI_VERSION, INDUSTRY_MIN_CLI, choiceOf, CLOUD_MODEL_FIELD, controlCalls, costLine, defaultAgent, directChoice, DISCLAIMER, INDUSTRY_REFUSALS, isIndustryTask, KEY_REFUSALS, keyLine, keyOptions,
   planRows, practiceBlock, PRACTICE_QUICK_SUMMARY, PRACTICE_SUMMARY, providerKeyLabel, SAMPLE_AGENT, usualMinutes, SAMPLE_MODELS, UNSUPPORTED_FLEET, WILL_CHECK, ROW_STATUS_LABEL, type PracticeKeyChoice, type Scenario,
 } from '@/lib/sandbox/practice/model';
 import type { PracticeCapabilities, PracticeControlCheck, PracticeProfile, PracticeSource, PracticeStart } from '@/lib/sandbox/practice/types';
@@ -46,11 +46,13 @@ const NO_KEYS = { keys: [], direct: true, initial: null };
  * the engine offers its industry and agent type and the test is a deep test of
  * the agent; else why not, in a line. Null when no agent type is picked.
  */
-export function industryTestOf(pick: IndustryPick, caps: PracticeCapabilities | null | undefined, o: { sample: boolean; profile: PracticeProfile | null }):
+export function industryTestOf(pick: IndustryPick, caps: PracticeCapabilities | null | undefined, o: { sample: boolean; profile: PracticeProfile | null; cliVersion?: string }):
   { ok: true; packId: string; agentType: string; task: Scenario; label: string; checks: string[] } | { ok: false; why: string } | null {
   const pack = pick.industry ? findPack(pick.industry) : undefined;
   const type = pack?.agentTypes.find((t) => t.id === pick.typeId);
   if (!pack || !type) return null;
+  // Not offered until the CLI the commands name can claim it: the recommendation shows as before.
+  if (!cliAtLeast(o.cliVersion ?? CLI_VERSION, INDUSTRY_MIN_CLI)) return null;
   const offered = caps?.industry?.packs.find((p) => p.id === pack.id);
   const task = offered && isIndustryTask(offered.task) ? offered.task : null;
   if (o.sample) return { ok: false, why: 'The industry test needs your own agent.' };
@@ -75,7 +77,7 @@ const cloudKey = (src: PracticeSource | undefined, prefix: string | null) => {
  * started from the computer the agent runs on, so on a phone the Start
  * button gives way to a note saying so.
  */
-export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities, previewTools, previewIndustry, sandboxAgent, refresh = 0, ownAgent = false, onStart }: {
+export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities, previewTools, previewIndustry, previewCliVersion, sandboxAgent, refresh = 0, ownAgent = false, onStart }: {
   fleet: string;
   data: SetupData;
   busy: boolean;
@@ -93,6 +95,8 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
   ownAgent?: boolean;
   /** /dev/practice: start with this industry and agent type picked, on the deep test. */
   previewIndustry?: IndustryPick;
+  /** /dev/practice and tests: the CLI release the commands name, instead of CLI_VERSION. */
+  previewCliVersion?: string;
   onStart: (start: PracticeStart, key: PracticeKeyChoice | null) => void;
 }) {
   // Your agent needs an agent the fleet knows: one that has called through WhiteRoom.
@@ -125,7 +129,7 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
   // The profile a Start sends: quick or deep where the engine offers them; a sample-agent test is quick.
   const sent: PracticeProfile | null = caps ? (sample ? 'quick' : profile) : null;
   const quick = sent === 'quick';
-  const industry = industryTestOf(industryPick, caps, { sample, profile: sent });
+  const industry = industryTestOf(industryPick, caps, { sample, profile: sent, cliVersion: previewCliVersion });
   const industryTest = industry?.ok ? industry : null;
   // What source-model says: the agent's latest model, where its calls go, the keys to pick from (undefined while loading).
   const [src, setSrc] = useState<PracticeSource | undefined>(preview);

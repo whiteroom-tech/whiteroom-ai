@@ -17,6 +17,10 @@ export const TextInput = forwardRef<HTMLInputElement, {
   mono?: boolean;
   invalid?: boolean;
   describedBy?: string;
+  /** For a <label htmlFor>. */
+  id?: string;
+  disabled?: boolean;
+  maxLength?: number;
 }>(function TextInput({
   value,
   onChange,
@@ -27,10 +31,16 @@ export const TextInput = forwardRef<HTMLInputElement, {
   mono,
   invalid,
   describedBy,
+  id,
+  disabled,
+  maxLength,
 }, ref) {
   return (
     <input
       ref={ref}
+      id={id}
+      disabled={disabled}
+      maxLength={maxLength}
       aria-label={ariaLabel}
       aria-invalid={invalid || undefined}
       aria-describedby={describedBy}

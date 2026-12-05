@@ -1,11 +1,12 @@
 // Industry checks, reviews and sign-off are on Teams (D5): the server's check
 // of the fleet owner's plan.
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const resolve = vi.hoisted(() => vi.fn());
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/entitlements', () => ({ resolvePlan: resolve }));
-const { industryPlanAllows, PLAN_GATED_ACTIONS } = await import('@/lib/industry-plan');
+const { industryPlanAllows, PLAN_GATED_ACTIONS, _forgetPlans } = await import('@/lib/industry-plan');
+beforeEach(() => { _forgetPlans(); resolve.mockReset(); });
 
 describe('industryPlanAllows', () => {
   it.each([['pro', true], ['enterprise', true], ['starter', false], ['free', false], ['suspended', false]] as const)('%s → %s', async (plan, ok) => {
@@ -14,9 +15,18 @@ describe('industryPlanAllows', () => {
     expect(resolve).toHaveBeenLastCalledWith('owner-1');
   });
 
-  it('a failed read is unknown, never allowed', async () => {
-    resolve.mockRejectedValueOnce(new Error('db down'));
+  it('a failed read is unknown, never allowed, and never kept', async () => {
+    resolve.mockRejectedValueOnce(new Error('db down')).mockResolvedValueOnce({ plan: 'pro' });
     expect(await industryPlanAllows('owner-1')).toBe('unknown');
+    expect(await industryPlanAllows('owner-1')).toBe(true);
+  });
+
+  it('reads one owner’s plan once for the calls a page makes together', async () => {
+    resolve.mockResolvedValue({ plan: 'pro' });
+    for (let i = 0; i < 4; i++) expect(await industryPlanAllows('owner-2')).toBe(true);
+    expect(resolve).toHaveBeenCalledTimes(1);
+    await industryPlanAllows('owner-3');
+    expect(resolve).toHaveBeenCalledTimes(2);
   });
 
   it('gates the review reads, link, sign-off and pack_status; never review_create', () => {

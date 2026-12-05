@@ -87,14 +87,24 @@ export function planOf(scope: string[] | null, profile: PracticeProfile | null =
 export const CLI_VERSION = '2.2.0';
 /**
  * The first CLI that can claim an industry test (its catalog has the industry's
- * check): the engine refuses an older one at claim (cli_too_old). An industry
- * test's commands name this release; every other test keeps CLI_VERSION.
+ * check): the engine refuses an older one at claim (cli_too_old). Every
+ * command names CLI_VERSION; the industry test is offered only once that
+ * release is at least this one (the CLI release bumps CLI_VERSION), so no
+ * command ever points at an unpublished CLI.
  */
-export const INDUSTRY_CLI_VERSION = '2.3.0';
+export const INDUSTRY_MIN_CLI = '2.3.0';
+
+/** Whether release `v` is `min` or later (plain x.y.z). */
+export function cliAtLeast(v: string, min: string): boolean {
+  const a = v.split('.').map(Number);
+  const b = min.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  return true;
+}
 /** The CLI is on npm (D2): commands run it with npx at CLI_VERSION. False only for a packed beta build. */
 export const CLI_ON_NPM = true;
 export const BETA_TGZ = `whiteroom-ai-cli-${CLI_VERSION}.tgz`;
-const CLI_DEFAULT = CLI_ON_NPM ? `npx @whiteroom-ai/cli@${CLI_VERSION}` : 'whiteroom';
+const CLI = CLI_ON_NPM ? `npx @whiteroom-ai/cli@${CLI_VERSION}` : 'whiteroom';
 
 export type StarterLang = 'js' | 'python';
 const STARTER_FILE: Record<StarterLang, string> = { js: 'wr-adapter.mjs', python: 'wr_adapter.py' };
@@ -111,8 +121,7 @@ export const BETA_INSTALL = CLI_ON_NPM ? [] : [`shasum -a 256 ${BETA_TGZ}`, `npm
  * as a hidden paste failed in practice. The code works once (and expires in
  * 12 hours, engine RUN_CODE_MINUTES), so its copy in shell history is spent.
  */
-export function cliCommands(sample: boolean, lang: StarterLang, provider: PracticeProvider | null = null, code: string | null = null, adapter: string | null = null, industry = false): { starter: string | null; run: string } {
-  const CLI = industry && CLI_ON_NPM ? `npx @whiteroom-ai/cli@${INDUSTRY_CLI_VERSION}` : CLI_DEFAULT;
+export function cliCommands(sample: boolean, lang: StarterLang, provider: PracticeProvider | null = null, code: string | null = null, adapter: string | null = null): { starter: string | null; run: string } {
   const keyEnv = provider ? ` --key-env ${CATALOG.providers[provider].keyVar}` : '';
   const pipe = code ? `echo ${code} | ` : '';
   const stdin = code ? ' --code-stdin' : '';
@@ -150,7 +159,7 @@ export const INDUSTRY_REFUSALS: Record<string, string> = {
   unknown_agent_type: 'Pick what this agent does.',
   unknown_pack: 'That industry isn’t one the industry test offers.',
   industry_needs_deep: 'The industry test runs with the deep test.',
-  cli_too_old: `Update the WhiteRoom CLI to ${INDUSTRY_CLI_VERSION} or later.`,
+  cli_too_old: `Update the WhiteRoom CLI to ${INDUSTRY_MIN_CLI} or later.`,
 };
 
 // ── Provider keys (R7, §17): the Fleet key key a test runs on ───────────

@@ -131,9 +131,19 @@ export const FORM_ERROR: Record<FormError, string> = {
 };
 
 /** Today as the engine reads it (UTC), and the last end date an exception may have. */
+/**
+ * Today (UTC, as the engine reads it) and the last end date an exception may
+ * have: the same day a year on, clamped to the end of that month. On 29
+ * February that is 28 February next year. (The engine's validDay rolls that
+ * date over to 1 March; clamped here, the page is a day stricter, so it
+ * never sends a date the engine refuses.)
+ */
 export function exceptionWindow(now = new Date()): { today: string; last: string } {
   const today = now.toISOString().slice(0, 10);
-  const last = new Date(Date.UTC(now.getUTCFullYear() + EXCEPTION_LIMITS.years, now.getUTCMonth(), now.getUTCDate())).toISOString().slice(0, 10);
+  const y = now.getUTCFullYear() + EXCEPTION_LIMITS.years;
+  const m = now.getUTCMonth();
+  const lastOfMonth = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const last = new Date(Date.UTC(y, m, Math.min(now.getUTCDate(), lastOfMonth))).toISOString().slice(0, 10);
   return { today, last };
 }
 

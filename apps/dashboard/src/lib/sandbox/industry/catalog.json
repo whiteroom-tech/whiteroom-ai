@@ -5,6 +5,7 @@
       "id": "insurance",
       "version": 1,
       "name": "Insurance",
+      "task": "E",
       "questions": [
         {
           "id": "owner",

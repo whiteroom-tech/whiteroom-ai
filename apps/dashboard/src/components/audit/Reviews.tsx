@@ -13,12 +13,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Banner, Button, DataTable, FONT_MONO, Panel, type Column } from '@whiteroom/ui';
+import { Banner, Button, DataTable, FONT_MONO, Panel, SegmentedControl, StatusPill, Tag, TextInput, type Column } from '@whiteroom/ui';
 import { PageHeader } from '@/components/citadel/PageChrome';
 import { StatusBadge } from '@/components/audit/StatusBadge';
-import { loadPackStatus } from '@/lib/pack-actions';
 import { reviewSignerNames } from '@/lib/review-actions';
-import { ControlDeniedError, isUnknownAction, reviewGet, reviewLink, reviewSignoff, reviewsList, WhiteRoomApiError } from '@/lib/whiteroom/client';
+import { agentNamesGet, ControlDeniedError, governanceList, isUnknownAction, reviewGet, reviewLink, reviewSignoff, reviewsList, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import type { ReviewDetail, ReviewListItem, ReviewOutcome, ReviewRowResult, ReviewSignoffInput, ReviewState } from '@/lib/whiteroom/types';
 import { EVIDENCE_LABEL, INDUSTRY_HREF, PASSED_ROW_NOTE, reviewerIndustryHref } from '@/lib/packs';
 import {
@@ -35,16 +34,9 @@ import { formatInZone } from '@/lib/zone-time';
 const day = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric' });
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
 
-/** A review's state as a small badge on the theme's tones. */
+/** A review's state, as the shared status pill shows it. */
 export function ReviewStateBadge({ state }: { state: ReviewState }) {
-  const tone = STATE_TONE[state];
-  const fg = tone === 'muted' ? 'var(--tx2)' : `var(--${tone})`;
-  const bg = tone === 'muted' ? 'var(--sunk)' : `var(--${tone}-bg)`;
-  return (
-    <span data-state={state} style={{ display: 'inline-flex', alignItems: 'center', flex: 'none', padding: '2px 10px', borderRadius: 99, fontSize: 'var(--fs-sm)', fontWeight: 600, color: fg, background: bg, border: `1px solid ${tone === 'muted' ? 'var(--line2)' : bg}`, whiteSpace: 'nowrap' }}>
-      {STATE_LABEL[state]}
-    </span>
-  );
+  return <span data-state={state} style={{ display: 'inline-flex' }}><StatusPill label={STATE_LABEL[state]} tone={STATE_TONE[state]} /></span>;
 }
 
 // ── The list ─────────────────────────────────────────────────────────────
@@ -179,7 +171,8 @@ export type LinkAgents = Array<{ agentId: string; name: string | null }> | null 
  */
 export function ReviewView({ fleetId, reviewId, reviewer = false }: { fleetId: string; reviewId: string; reviewer?: boolean }) {
   const [state, setState] = useState<{ key: string; load: ReviewLoad } | null>(null);
-  const [names, setNames] = useState<Record<string, string>>({});
+  // Signers' names, for this review only: a new review starts with none.
+  const [signers, setNames] = useState<{ key: string; names: Record<string, string> }>({ key: '', names: {} });
   const [agents, setAgents] = useState<{ key: string; list: LinkAgents }>({ key: '', list: undefined });
   const key = `${fleetId}/${reviewId}`;
   const current = useRef(key);
@@ -187,31 +180,34 @@ export function ReviewView({ fleetId, reviewId, reviewer = false }: { fleetId: s
 
   const load = useCallback(async (quiet = false) => {
     const asked = key;
-    if (!quiet) setState({ key: asked, load: { kind: 'loading' } });
+    if (!quiet) { setState({ key: asked, load: { kind: 'loading' } }); setNames({ key: asked, names: {} }); }
     const next = await reviewGet(fleetId, reviewId).then((detail): ReviewLoad => ({ kind: 'ok', detail }), reviewLoadOf);
     if (current.current !== asked) return;
     setState({ key: asked, load: next });
     if (next.kind === 'ok') {
       const ids = [...new Set(next.detail.signoffs.map((s) => s.signer.replace(/^user:/, '')))];
-      if (ids.length) void reviewSignerNames(fleetId, ids).then((n) => { if (current.current === asked) setNames(n); }, () => {});
+      // A failed read names nobody: the history falls back to "The owner" and "A reviewer".
+      const show = (n: Record<string, string>) => { if (current.current === asked) setNames({ key: asked, names: n }); };
+      if (ids.length) void reviewSignerNames(fleetId, ids).then(show, () => show({}));
     }
   }, [fleetId, reviewId, key]);
   useEffect(() => { void load(); }, [load]);
 
   const detail = state?.key === key && state.load.kind === 'ok' ? state.load.detail : null;
-  // The owner links an unlinked review: the agents the fleet expects, read once the review is in.
+  // The owner links an unlinked review: the fleet's agents (governance_list, with their names when they can be read),
+  // read once the review is in. The engine refuses an agent the fleet doesn't expect, and the panel shows why.
   const wantAgents = !reviewer && !!detail && detail.review.agentId === null;
-  const packId = detail?.review.packId ?? null;
   useEffect(() => {
-    if (!wantAgents || !packId) return;
+    if (!wantAgents) return;
     const asked = key;
     setAgents({ key: asked, list: undefined });
-    void loadPackStatus(fleetId, packId).then(
-      (v) => { if (current.current === asked) setAgents({ key: asked, list: v.ok ? v.status.agents.items.map((a) => ({ agentId: a.agentId, name: a.name })) : null }); },
+    void Promise.all([governanceList(fleetId), agentNamesGet(fleetId).catch(() => null)]).then(
+      ([gov, n]) => { if (current.current === asked) setAgents({ key: asked, list: (gov.agents ?? []).map((agentId) => ({ agentId, name: n?.[agentId] ?? null })) }); },
       () => { if (current.current === asked) setAgents({ key: asked, list: null }); },
     );
-  }, [wantAgents, packId, fleetId, key]);
+  }, [wantAgents, fleetId, key]);
 
+  const names = signers.key === key ? signers.names : {};
   const industryHref = reviewer ? reviewerIndustryHref(fleetId) : INDUSTRY_HREF;
   const crumb = <div className="wr-agent-crumb"><Link href={industryHref} className="wr-crumb">&larr; Industry checks</Link></div>;
   const header = <PageHeader title="Audit" fleetId={fleetId} badge={reviewer ? <span className="wr-agent-cap">Reviewer</span> : undefined} />;
@@ -251,7 +247,7 @@ function ReviewRow({ r }: { r: ReviewRowResult }) {
         {r.status !== 'passed' && r.fix && <div style={cap}>{r.fix}</div>}
         {r.limits && r.limits.length > 0 && r.status !== 'not_checked' && <div style={cap}>Doesn’t show: {r.limits.join(' ')}</div>}
       </div>
-      <span style={{ flex: 'none', fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', fontWeight: 600, letterSpacing: '.5px', textTransform: 'uppercase', color: 'var(--tx2)', border: '1px solid var(--line)', borderRadius: 4, padding: '2px 8px' }}>{EVIDENCE_LABEL[r.evidence]}</span>
+      <Tag tone="muted">{EVIDENCE_LABEL[r.evidence]}</Tag>
     </div>
   );
 }
@@ -329,8 +325,8 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUST
           })}
         </section>
 
-        <div style={{ flex: '1 1 320px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <section aria-label="Sign-off" className="wr-panel" style={{ padding: '16px 20px', display: 'grid', gap: 12 }}>
+        <div style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <section aria-label="Sign-off" className="wr-panel" style={{ padding: '16px 20px', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
               <h2 style={{ margin: 0, fontSize: 'var(--fs-card)', fontWeight: 600 }}>Sign-off</h2>
               <ReviewStateBadge state={detail.state} />
@@ -427,6 +423,8 @@ function LinkPanel({ detail, owner, agents, onLink }: { detail: ReviewDetail; ow
 }
 
 const OUTCOMES: ReviewOutcome[] = ['approved', 'approved_with_exceptions', 'not_approved'];
+/** The outcomes as the narrow control shows them; each segment's accessible name is the full outcome. */
+const SHORT_OUTCOME: Record<ReviewOutcome, string> = { approved: 'Approved', approved_with_exceptions: 'With exceptions', not_approved: 'Not approved' };
 const BLANK: ExceptionDraft = { reason: '', owner: '', endsOn: '' };
 
 /**
@@ -444,9 +442,9 @@ export function SignoffForm({ detail, role, onSignoff, now = new Date(), initial
   initial?: Partial<SignoffDraft> & { check?: boolean };
 }) {
   const failing = failingRows(detail);
-  const confirmed = detail.rows.statements.some((r) => r.status === 'passed');
-  const [draft, setDraft] = useState<SignoffDraft>({ outcome: initial?.outcome ?? null, exceptions: initial?.exceptions ?? {}, ownerStatement: initial?.ownerStatement ?? confirmed });
-  const [checked, setChecked] = useState<SignoffCheck | null>(() => (initial?.check ? checkSignoff({ outcome: initial.outcome ?? null, exceptions: initial.exceptions ?? {}, ownerStatement: initial.ownerStatement ?? confirmed }, failing, role, now) : null));
+  // The owner's statement starts unticked every time: it's confirmed afresh at each sign-off.
+  const [draft, setDraft] = useState<SignoffDraft>({ outcome: initial?.outcome ?? null, exceptions: initial?.exceptions ?? {}, ownerStatement: initial?.ownerStatement ?? false });
+  const [checked, setChecked] = useState<SignoffCheck | null>(() => (initial?.check ? checkSignoff({ outcome: initial.outcome ?? null, exceptions: initial.exceptions ?? {}, ownerStatement: initial.ownerStatement ?? false }, failing, role, now) : null));
   const [refused, setRefused] = useState<{ message: string; rows: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -470,16 +468,13 @@ export function SignoffForm({ detail, role, onSignoff, now = new Date(), initial
   };
 
   return (
-    <form onSubmit={(e) => void submit(e)} aria-label="Sign off" style={{ display: 'grid', gap: 12 }} noValidate>
-      <fieldset style={{ border: 0, margin: 0, padding: 0, display: 'grid', gap: 6 }}>
-        <legend style={{ fontWeight: 600, fontSize: 'var(--fs-sm)', marginBottom: 4 }}>Outcome</legend>
-        {OUTCOMES.map((o) => (
-          <label key={o} style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 32, fontSize: 'var(--fs-md)' }}>
-            <input type="radio" name="outcome" value={o} checked={draft.outcome === o} disabled={busy} onChange={() => setDraft((d) => ({ ...d, outcome: o }))} style={{ width: 18, height: 18, margin: 0 }} />
-            {OUTCOME_LABEL[o]}
-          </label>
-        ))}
-      </fieldset>
+    <form onSubmit={(e) => void submit(e)} aria-label="Sign off" style={{ display: 'grid', gap: 12, minWidth: 0 }} noValidate>
+      <div style={{ display: 'grid', gap: 6, minWidth: 0 }}>
+        <span style={{ fontWeight: 600, fontSize: 'var(--fs-sm)' }}>Outcome</span>
+        {/* The three outcomes are wider than a narrow column: the row scrolls rather than pushing the panel out. */}
+        <div style={{ overflowX: 'auto', maxWidth: '100%' }}><SegmentedControl<ReviewOutcome> label="Outcome" size={26} value={draft.outcome} onChange={(o) => setDraft((d) => ({ ...d, outcome: o }))}
+          options={OUTCOMES.map((o) => ({ value: o, label: SHORT_OUTCOME[o], ariaLabel: OUTCOME_LABEL[o], disabled: busy }))} /></div>
+      </div>
 
       {draft.outcome === 'approved_with_exceptions' && failing.length > 0 && (
         <div style={{ display: 'grid', gap: 12 }}>
@@ -493,12 +488,12 @@ export function SignoffForm({ detail, role, onSignoff, now = new Date(), initial
               <fieldset key={r.id} data-exception={r.id} style={{ border: '1px solid var(--line)', borderRadius: 8, margin: 0, padding: '10px 12px', display: 'grid', gap: 8 }}>
                 <legend style={{ fontWeight: 600, fontSize: 'var(--fs-sm)', padding: '0 4px' }}>{r.label}</legend>
                 <label htmlFor={id('reason')} style={{ fontSize: 'var(--fs-sm)' }}>Why it’s accepted</label>
-                <textarea id={id('reason')} className="wr-input" rows={2} value={x.reason} disabled={busy} maxLength={600} aria-invalid={!!err?.reason || undefined} aria-describedby={err?.reason ? id('reason-err') : undefined}
-                  onChange={(e) => setException(r.id, 'reason', e.target.value)} />
+                <TextInput id={id('reason')} value={x.reason} disabled={busy} maxLength={600} invalid={!!err?.reason} describedBy={err?.reason ? id('reason-err') : undefined}
+                  onChange={(v) => setException(r.id, 'reason', v)} />
                 {fieldErr('reason')}
                 <label htmlFor={id('owner')} style={{ fontSize: 'var(--fs-sm)' }}>Owner</label>
-                <input id={id('owner')} className="wr-input" value={x.owner} disabled={busy} maxLength={200} aria-invalid={!!err?.owner || undefined} aria-describedby={err?.owner ? id('owner-err') : undefined}
-                  onChange={(e) => setException(r.id, 'owner', e.target.value)} />
+                <TextInput id={id('owner')} value={x.owner} disabled={busy} maxLength={200} invalid={!!err?.owner} describedBy={err?.owner ? id('owner-err') : undefined}
+                  onChange={(v) => setException(r.id, 'owner', v)} />
                 {fieldErr('owner')}
                 <label htmlFor={id('ends')} style={{ fontSize: 'var(--fs-sm)' }}>Ends on</label>
                 <input id={id('ends')} type="date" className="wr-input" value={x.endsOn} min={tomorrow} max={last} disabled={busy} aria-invalid={!!err?.endsOn || undefined} aria-describedby={err?.endsOn ? id('endsOn-err') : undefined}

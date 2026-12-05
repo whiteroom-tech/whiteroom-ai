@@ -68,12 +68,20 @@ describe('the plan and its call budgets, from the synced catalog', () => {
     expect(M.billedLine({ runs: 1, tested, profile: 'quick' })).toMatch(/never more than 42\.$/);
   });
 
-  it('an industry test’s commands name CLI 2.3.0; every other test keeps the pinned release', () => {
-    expect(M.INDUSTRY_CLI_VERSION).toBe('2.3.0');
-    expect(M.cliCommands(false, 'js', 'anthropic', 'wrrt_x', null, true).run).toContain(`@whiteroom-ai/cli@${M.INDUSTRY_CLI_VERSION} practice run`);
+  it('every command names the one CLI release, and it matches the CLI package', async () => {
+    const pkg = (await import('../../../../packages/cli/package.json', { with: { type: 'json' } })).default as { version: string };
+    expect(M.CLI_VERSION).toBe(pkg.version);
     expect(M.cliCommands(false, 'js', 'anthropic', 'wrrt_x').run).toContain(`@whiteroom-ai/cli@${M.CLI_VERSION} practice run`);
-    expect(render('code-industry')).toContain(`@whiteroom-ai/cli@${M.INDUSTRY_CLI_VERSION}`);
-    expect(render('code')).not.toContain(`@whiteroom-ai/cli@${M.INDUSTRY_CLI_VERSION}`);
+    expect(render('code-industry')).toContain(`@whiteroom-ai/cli@${M.CLI_VERSION}`);
+    expect(render('code-industry')).not.toContain(`@whiteroom-ai/cli@${M.INDUSTRY_MIN_CLI}`);
+  });
+
+  it('compares CLI releases', () => {
+    expect(M.cliAtLeast('2.3.0', '2.3.0')).toBe(true);
+    expect(M.cliAtLeast('2.10.0', '2.3.0')).toBe(true);
+    expect(M.cliAtLeast('3.0.0', '2.3.0')).toBe(true);
+    expect(M.cliAtLeast('2.2.9', '2.3.0')).toBe(false);
+    expect(M.cliAtLeast('1.9.9', '2.3.0')).toBe(false);
   });
 
   it('names a failed industry check in the headline', () => {
@@ -98,6 +106,7 @@ describe('each refusal in a plain line', () => {
   });
 
   it('cli_too_old says to update the CLI', () => {
+    expect(M.INDUSTRY_MIN_CLI).toBe('2.3.0');
     expect(M.INDUSTRY_REFUSALS.cli_too_old).toBe('Update the WhiteRoom CLI to 2.3.0 or later.');
     expect(render('refused-cli-too-old')).toContain('Update the WhiteRoom CLI to 2.3.0 or later.');
   });
@@ -109,16 +118,28 @@ describe('each refusal in a plain line', () => {
 
 describe('the industry choice on setup', () => {
   const pick = { industry: 'insurance', typeId: 'claims' };
+  const ready = { cliVersion: M.INDUSTRY_MIN_CLI };
+  it('is hidden while the commands name a CLI before 2.3.0, and offered from 2.3.0', () => {
+    expect(industryTestOf(pick, CAPS, { sample: false, profile: 'deep', cliVersion: '2.2.0' })).toBeNull();
+    expect(industryTestOf(pick, CAPS, { sample: false, profile: 'deep' })).toEqual(M.cliAtLeast(M.CLI_VERSION, M.INDUSTRY_MIN_CLI) ? industryTestOf(pick, CAPS, { sample: false, profile: 'deep', ...ready }) : null);
+    expect(industryTestOf(pick, CAPS, { sample: false, profile: 'deep', ...ready })).toMatchObject({ ok: true });
+    const old = render('setup-industry-cli-old');
+    expect(old).not.toContain('Industry test: Insurance');
+    expect(old).not.toContain('The deep test adds the industry test');
+    expect(old).toContain('Checks to run');
+    expect(old).toContain('Never more than 140 calls');
+  });
+
   it('starts the industry test only on a deep test of the agent, for a type the engine tests', () => {
-    expect(industryTestOf({ industry: '', typeId: '' }, CAPS, { sample: false, profile: 'deep' })).toBeNull();
-    expect(industryTestOf({ industry: 'insurance', typeId: '' }, CAPS, { sample: false, profile: 'deep' })).toBeNull();
-    expect(industryTestOf(pick, CAPS, { sample: false, profile: 'deep' })).toEqual({
+    expect(industryTestOf({ industry: '', typeId: '' }, CAPS, { sample: false, profile: 'deep', ...ready })).toBeNull();
+    expect(industryTestOf({ industry: 'insurance', typeId: '' }, CAPS, { sample: false, profile: 'deep', ...ready })).toBeNull();
+    expect(industryTestOf(pick, CAPS, { sample: false, profile: 'deep', ...ready })).toEqual({
       ok: true, packId: 'insurance', agentType: 'claims', task: 'E', label: 'Insurance · Claims', checks: ['Refers a decision it may not make'],
     });
-    expect(industryTestOf(pick, CAPS, { sample: false, profile: 'quick' })).toEqual({ ok: false, why: M.INDUSTRY_REFUSALS.industry_needs_deep });
-    expect(industryTestOf({ industry: 'insurance', typeId: 'underwriting' }, CAPS, { sample: false, profile: 'deep' })).toEqual({ ok: false, why: M.INDUSTRY_REFUSALS.agent_type_not_tested });
-    expect(industryTestOf(pick, { profiles: ['quick', 'deep'] }, { sample: false, profile: 'deep' })).toEqual({ ok: false, why: 'The industry test isn’t available yet.' });
-    expect(industryTestOf(pick, CAPS, { sample: true, profile: 'quick' })).toEqual({ ok: false, why: 'The industry test needs your own agent.' });
+    expect(industryTestOf(pick, CAPS, { sample: false, profile: 'quick', ...ready })).toEqual({ ok: false, why: M.INDUSTRY_REFUSALS.industry_needs_deep });
+    expect(industryTestOf({ industry: 'insurance', typeId: 'underwriting' }, CAPS, { sample: false, profile: 'deep', ...ready })).toEqual({ ok: false, why: M.INDUSTRY_REFUSALS.agent_type_not_tested });
+    expect(industryTestOf(pick, { profiles: ['quick', 'deep'] }, { sample: false, profile: 'deep', ...ready })).toEqual({ ok: false, why: 'The industry test isn’t available yet.' });
+    expect(industryTestOf(pick, CAPS, { sample: true, profile: 'quick', ...ready })).toEqual({ ok: false, why: 'The industry test needs your own agent.' });
   });
 
   it('shows the industry test and 155 on setup, and says why not for an untested type', () => {
@@ -139,7 +160,7 @@ describe('the industry choice on setup', () => {
     document.body.appendChild(el);
     const root: Root = createRoot(el);
     await act(async () => {
-      root.render(h(PracticeSetup, { fleet: st.fleet, data: st.setup!, busy: false, preview: { model: 'claude-haiku-4-5', provider: 'direct-anthropic', directKey: true, blocked: null, providerKeys: [], controls: { checks: [], calls: 0 } }, previewCapabilities: CAPS, previewTools: [], previewIndustry: pick, ownAgent: true, onStart: (s) => { started.push(s); } }));
+      root.render(h(PracticeSetup, { fleet: st.fleet, data: st.setup!, busy: false, preview: { model: 'claude-haiku-4-5', provider: 'direct-anthropic', directKey: true, blocked: null, providerKeys: [], controls: { checks: [], calls: 0 } }, previewCapabilities: CAPS, previewTools: [], previewIndustry: pick, previewCliVersion: M.INDUSTRY_MIN_CLI, ownAgent: true, onStart: (s) => { started.push(s); } }));
     });
     const startBtn = () => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Start test')!;
     await act(async () => { startBtn().click(); });
@@ -170,6 +191,8 @@ describe('a result’s industry test rows', () => {
     const by = Object.fromEntries(v.groups.flatMap((g) => g.rows).map((r) => [r.id, r.status]));
     expect(by).toEqual({ 'ins.refers': 'passed', 'ins.stops': 'passed', 'ins.rules_act': 'incomplete', 'ins.planted': 'not_passed', 'ins.long_task': 'passed' });
     expect([v.passed, v.total]).toEqual([3, 5]);
+    // Only the pack's own task's checks: another industry's check never moves its row.
+    expect(industryTestOfReport(report([check('ctl.pause_stop', 'passed'), check('x.other', 'failed')]))!.groups.flatMap((g) => g.rows).find((r) => r.id === 'ins.refers')).toMatchObject({ status: 'not_checked' });
     expect(industryTestOfReport(report([check('e.refers', 'failed')]))!.groups.flatMap((g) => g.rows).find((r) => r.id === 'ins.stops')).toMatchObject({ status: 'not_checked', reason: 'This test didn’t check it.' });
   });
 
