@@ -243,7 +243,7 @@ function ReviewRow({ r }: { r: ReviewRowResult }) {
 }
 
 /** One loaded review. Pure, so /dev and the tests render it with sample data. */
-export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUSTRY_HREF, agents, onLink, onSignoff, now }: {
+export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUSTRY_HREF, agents, onLink, onSignoff, now, formInitial }: {
   detail: ReviewDetail;
   role: 'owner' | 'reviewer';
   /** Signers' names by user id. */
@@ -255,6 +255,8 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUST
   onSignoff?: (input: ReviewSignoffInput) => Promise<null | { message: string; rows: string[] }>;
   /** Tests: today, for the exception dates. */
   now?: Date;
+  /** /dev and tests: the sign-off form as filled in. */
+  formInitial?: Partial<SignoffDraft> & { check?: boolean };
 }) {
   const { review } = detail;
   const rows = allRows(detail);
@@ -318,7 +320,7 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUST
               <ReviewStateBadge state={detail.state} />
             </div>
             {latest && <p style={cap}>{OUTCOME_LABEL[latest.outcome]} by {signerText(latest.signer, latest.role, names)} on {day(latest.signedAt)}.</p>}
-            <SignoffForm detail={detail} role={role} onSignoff={onSignoff} now={now} />
+            <SignoffForm detail={detail} role={role} onSignoff={onSignoff} now={now} initial={formInitial} />
           </section>
 
           <LinkPanel detail={detail} owner={owner} agents={agents} onLink={onLink} />

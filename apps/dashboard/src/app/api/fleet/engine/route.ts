@@ -24,6 +24,11 @@
 // role. The engine refusing the owner's token is the owner's to fix, so a
 // reviewer gets 503 with that said, never a 401 that reads as their own
 // sign-in failing.
+//
+// A review's read and sign-off (review_get, review_signoff) judge the contact
+// row on the fleet owner's stored contacts, as pack_status does: this route
+// adds them (ineligible_contacts, lib/review-contacts.ts) for the owner and a
+// reviewer alike, and drops whatever the browser sent in that field.
 
 import { checkSameOrigin } from '@/lib/origin-check';
 import {

@@ -24,6 +24,7 @@ import { PracticeResults, type ResultAction } from './PracticeResults';
 import { PracticeRunView } from './PracticeRunView';
 import { saveBlob } from '@/lib/download';
 import { PracticeSetup, type SetupData } from './PracticeSetup';
+import type { IndustryPick } from './IndustryRecommendation';
 import { useClock, usePracticePoll } from './usePracticePoll';
 import s from '../guided.module.css';
 import p from './practice.module.css';
@@ -64,6 +65,8 @@ export interface PracticePreview {
   demo?: boolean;
   /** Past tests under setup: the owner's practice tests. */
   rows?: PracticeRunRow[];
+  /** Setup starts with this industry and agent type picked, on the deep test. */
+  industry?: IndustryPick;
 }
 
 /** A refusal to show: the engine's or the BFF's own words (a key refusal in the catalog's), else `fallback`. */
@@ -357,7 +360,7 @@ export function PracticeTest({ preview }: { preview?: PracticePreview }) {
           <StepsRail steps={PREFLIGHT_STEPS} current={preflightStep(view, run)} label="Pre-flight steps" />
           <div className={s.body}>
             {view === 'setup' && fleet && setup && <>
-              <PracticeSetup fleet={fleet} data={setup} busy={busy} preview={previewSrc} previewCapabilities={preview ? preview.capabilities ?? null : undefined} sandboxAgent={sandboxAgent ?? undefined} ownAgent={preview?.test === 'agent'} refresh={refreshKeys} onStart={(st, key) => { void start(st, key); }} />
+              <PracticeSetup fleet={fleet} data={setup} busy={busy} preview={previewSrc} previewCapabilities={preview ? preview.capabilities ?? null : undefined} sandboxAgent={sandboxAgent ?? undefined} ownAgent={preview?.test === 'agent'} previewIndustry={preview?.industry} refresh={refreshKeys} onStart={(st, key) => { void start(st, key); }} />
               <PastTests preview={preview ? [] : undefined} practice={rows ?? undefined} />
             </>}
             {view === 'run' && run && (

@@ -75,7 +75,7 @@ const cloudKey = (src: PracticeSource | undefined, prefix: string | null) => {
  * started from the computer the agent runs on, so on a phone the Start
  * button gives way to a note saying so.
  */
-export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities, previewTools, sandboxAgent, refresh = 0, ownAgent = false, onStart }: {
+export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities, previewTools, previewIndustry, sandboxAgent, refresh = 0, ownAgent = false, onStart }: {
   fleet: string;
   data: SetupData;
   busy: boolean;
@@ -91,6 +91,8 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
   refresh?: number;
   /** /dev/practice: start on the own-agent test. */
   ownAgent?: boolean;
+  /** /dev/practice: start with this industry and agent type picked, on the deep test. */
+  previewIndustry?: IndustryPick;
   onStart: (start: PracticeStart, key: PracticeKeyChoice | null) => void;
 }) {
   // Your agent needs an agent the fleet knows: one that has called through WhiteRoom.
@@ -106,9 +108,9 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
   // Asking failed (not an engine without profiles): Try again asks once more.
   const [capsFailed, setCapsFailed] = useState(false);
   const [capsTry, setCapsTry] = useState(0);
-  const [profile, setProfile] = useState<PracticeProfile>('quick');
+  const [profile, setProfile] = useState<PracticeProfile>(previewIndustry ? 'deep' : 'quick');
   // The optional industry and agent type: a deep test of the agent sends them, and plays the industry test too.
-  const [industryPick, setIndustryPick] = useState<IndustryPick>({ industry: '', typeId: '' });
+  const [industryPick, setIndustryPick] = useState<IndustryPick>(previewIndustry ?? { industry: '', typeId: '' });
   useEffect(() => {
     if (previewCapabilities !== undefined) return;
     let live = true;
