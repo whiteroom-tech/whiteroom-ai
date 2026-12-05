@@ -301,7 +301,7 @@ describe('a fleet’s reviewer through the BFF', () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it('the real check: Individual, Teams and Enterprise pass; Free and Suspended don’t', async () => {
+    it('the real check lets a Teams owner through, from the list of Individual, Teams and Enterprise (industry-plan.test.ts covers each plan)', async () => {
       const { industryPlanAllows } = await vi.importActual<typeof import('@/lib/industry-plan')>('@/lib/industry-plan');
       const { INDUSTRY_PLANS } = await import('@/lib/industry-plan-words');
       expect([...INDUSTRY_PLANS]).toEqual(['starter', 'pro', 'enterprise']);
