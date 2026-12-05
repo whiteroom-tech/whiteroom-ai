@@ -132,9 +132,10 @@ describe('tool suggestions', () => {
 describe('the industry line on the practice setup', () => {
   it('None (the default): one optional line, no recommendation, no tools read, and Start sends what it sent before', async () => {
     const started: PracticeStart[] = [];
-    // No preview tools: the real read path, which None must never reach.
+    // The real read path (no preview): None never reads the tools.
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'down' }, { status: 503 })));
     toolsSeen.mockResolvedValue(['deny_example_claim']);
-    const { el, root } = await mount({ previewTools: undefined, onStart: (st: PracticeStart) => { started.push(st); } });
+    const { el, root, pick } = await mount({ preview: undefined, onStart: (st: PracticeStart) => { started.push(st); } });
     await act(async () => { await Promise.resolve(); });
     const sel = el.querySelector<HTMLSelectElement>('#practice-industry')!;
     expect(sel.value).toBe('');
@@ -144,6 +145,16 @@ describe('the industry line on the practice setup', () => {
     expect(el.querySelector('[data-testid="industry-recommendation"]')).toBeNull();
     expect(el.textContent).not.toContain(RECOMMENDATION_DISCLAIMER);
     expect(toolsSeen).not.toHaveBeenCalled();
+    // The path is live: a type reads once; back to None reads nothing more and clears the recommendation.
+    await pick('practice-industry', PACK.id);
+    await pick('practice-agent-type', TYPE.id);
+    await act(async () => { await Promise.resolve(); });
+    expect(toolsSeen).toHaveBeenCalledTimes(1);
+    await pick('practice-industry', '');
+    await act(async () => { await Promise.resolve(); });
+    expect(toolsSeen).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('#practice-agent-type')).toBeNull();
+    expect(el.querySelector('[data-testid="industry-recommendation"]')).toBeNull();
     await act(async () => { [...el.querySelectorAll('button')].find((b) => b.textContent === 'Start test')!.click(); });
     expect(started).toEqual([{ fleet: SETUP.fleet, sample: true, runs: 1, agent: 'support-bot' }]);
     act(() => root.unmount());
