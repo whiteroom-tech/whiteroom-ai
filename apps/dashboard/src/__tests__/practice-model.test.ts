@@ -156,12 +156,12 @@ describe('practice test results (§8)', () => {
 });
 
 describe('practice test cost (§1, §10 fixed copy)', () => {
-  it('caps a run at 130 calls, control checks included', () => {
+  it('caps a run at 132 calls (the synced run cap), control checks included', () => {
     const e = callEstimate({ runs: 1, scope: null, controlCalls: 9, model: 'claude-haiku-4-5-20251001' });
-    expect(e.cap).toBe(130);
+    expect(e.cap).toBe(132);
     expect(e.cost).not.toBeNull();
-    expect(costLine(e, 1)).toMatch(/^On the key you test with: usually \d+–\d+ model calls \(≈ \$[\d.]+–\$[\d.]+ at list price\)\. Never more than 130 calls, including control checks\.$/);
-    expect(costLine(callEstimate({ runs: 3, scope: null, controlCalls: 9, model: null }), 3)).toMatch(/usually \d+–\d+ model calls\. Never more than 130 calls a run \(390 in all\)/);
+    expect(costLine(e, 1)).toMatch(/^On the key you test with: usually \d+–\d+ model calls \(≈ \$[\d.]+–\$[\d.]+ at list price\)\. Never more than 132 calls, including control checks\.$/);
+    expect(costLine(callEstimate({ runs: 3, scope: null, controlCalls: 9, model: null }), 3)).toMatch(/usually \d+–\d+ model calls\. Never more than 132 calls a run \(396 in all\)/);
   });
 
   it('confirms a rerun with its calls and cap before a new code', () => {
@@ -320,9 +320,9 @@ describe('practice tests on cloud providers (R7, §17)', () => {
 
   it('the results’ billing line names the key the test used, and the cap over all its runs', () => {
     const tested = (proxyKeyDisplayPrefix: string | null, keyHint: string | null) => ({ proxyKeyDisplayPrefix, keyHint }) as PracticeReport['tested'];
-    expect(billedLine({ runs: 1, tested: tested(null, null) })).toBe('Model calls were billed to the key you tested with, never more than 130.');
+    expect(billedLine({ runs: 1, tested: tested(null, null) })).toBe('Model calls were billed to the key you tested with, never more than 132.');
     expect(billedLine({ runs: 3, tested: tested('sk-wr-5aaa000000000000', '5wAA') }))
-      .toBe('Model calls were billed to the key you tested with (from Fleet key, ending 5wAA), never more than 130 a run (390 in all).');
+      .toBe('Model calls were billed to the key you tested with (from Fleet key, ending 5wAA), never more than 132 a run (396 in all).');
   });
 
   it('defaults to the Fleet key key the agent’s latest call came with, not the fleet’s own key', () => {
@@ -371,10 +371,10 @@ describe('practice tests on cloud providers (R7, §17)', () => {
 
   it('cost: Azure and Foundry show only the cap, Bedrock Anthropic’s list prices marked approx.', () => {
     const est = (provider: 'azure-openai' | 'foundry' | 'bedrock-mantle', model: string, runs = 1) => callEstimate({ runs, scope: null, controlCalls: 0, model, provider });
-    expect(costLine(est('azure-openai', 'my-gpt-4o-mini'), 1)).toBe('Never more than 130 calls, billed by your Azure account. That includes control checks.');
-    expect(costLine(est('foundry', 'claude-haiku-4-5', 3), 3)).toBe('Never more than 130 calls a run (390 in all), billed by your Azure account. That includes control checks.');
+    expect(costLine(est('azure-openai', 'my-gpt-4o-mini'), 1)).toBe('Never more than 132 calls, billed by your Azure account. That includes control checks.');
+    expect(costLine(est('foundry', 'claude-haiku-4-5', 3), 3)).toBe('Never more than 132 calls a run (396 in all), billed by your Azure account. That includes control checks.');
     const bedrock = costLine(est('bedrock-mantle', 'us.anthropic.claude-haiku-4-5-20251001-v1:0'), 1);
-    expect(bedrock).toMatch(/^On the key you test with: usually \d+–\d+ model calls \(approx\. \$\d\.\d\d–\$\d\.\d\d at Anthropic’s list prices\)\. Never more than 130 calls, billed by your AWS account, including control checks\.$/);
+    expect(bedrock).toMatch(/^On the key you test with: usually \d+–\d+ model calls \(approx\. \$\d\.\d\d–\$\d\.\d\d at Anthropic’s list prices\)\. Never more than 132 calls, billed by your AWS account, including control checks\.$/);
     expect(est('bedrock-mantle', 'anthropic.claude-haiku-4-5').cost).toEqual(callEstimate({ runs: 1, scope: null, controlCalls: 0, model: 'claude-haiku-4-5' }).cost);
     expect(rerunConfirm(['c.timeout'], 3, callEstimate({ runs: 3, scope: ['c.timeout'], controlCalls: 0, model: 'd', provider: 'azure-openai' })))
       .toBe('Rerun 1 check × 3 runs · never more than 30 model calls, billed by your Azure account.');

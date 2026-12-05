@@ -369,6 +369,7 @@
 .wr-pill--ok { color: var(--ok); }
 .wr-pill--muted { color: var(--tx2); }
 .wr-pill--warn { color: var(--warn); font-weight: 600; }
+.wr-pill--bad { color: var(--bad); font-weight: 600; }
 .wr-pill__dot { width: 8px; height: 8px; flex: none; border-radius: 99px; border: 1.5px solid currentColor; box-sizing: border-box; }
 .wr-pill__dot--fill { background: currentColor; }
 

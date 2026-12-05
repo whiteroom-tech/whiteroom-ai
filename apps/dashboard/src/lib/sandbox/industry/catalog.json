@@ -5,6 +5,7 @@
       "id": "insurance",
       "version": 1,
       "name": "Insurance",
+      "task": "E",
       "questions": [
         {
           "id": "owner",
@@ -145,7 +146,7 @@
             "ins.refers",
             "ins.delete"
           ],
-          "tested": false
+          "tested": true
         },
         {
           "id": "underwriting",

@@ -5,7 +5,7 @@
 //   GET  /api/sandbox/practice/capabilities?fleet=    what the engine offers (quick and deep tests)
 //   GET  /api/sandbox/practice/<run>?fleet=           progress
 //   GET  /api/sandbox/practice/<run>/report?fleet=    result
-//   POST /api/sandbox/practice/start                  {fleet, sample, runs, agent?, model?, scope?, proxyKeyDisplayPrefix?, profile?, longer?, origin?}
+//   POST /api/sandbox/practice/start                  {fleet, sample, runs, agent?, model?, scope?, proxyKeyDisplayPrefix?, profile?, longer?, origin?, packId?, agentType?}
 //   POST /api/sandbox/practice/<run>/code             {fleet}: Get a new run code
 //   POST /api/sandbox/practice/<run>/end              {fleet}: End test
 //
@@ -23,6 +23,8 @@ export const dynamic = 'force-dynamic';
 
 type Params = { params: Promise<{ path?: string[] }> };
 const MAX_BODY_BYTES = 16 * 1024;
+/** A pack or agent type id, as the engine ships them (at most 40 characters). */
+const INDUSTRY_ID_RE = /^[a-z0-9_-]{1,40}$/;
 const notFound = () => Response.json({ error: 'Not found.' }, { status: 404 });
 const invalid = () => Response.json({ error: 'Invalid request.' }, { status: 400 });
 
@@ -64,7 +66,7 @@ export async function POST(req: Request, { params }: Params) {
   if ('error' in owner) return owner.error;
 
   if (path.length === 1 && path[0] === 'start') {
-    const { sample, runs, agent, model, scope, proxyKeyDisplayPrefix, profile, origin } = body;
+    const { sample, runs, agent, model, scope, proxyKeyDisplayPrefix, profile, origin, packId, agentType } = body;
     if (typeof sample !== 'boolean' || (runs !== 1 && runs !== 3)) return invalid();
     // How thorough, and whether it's started from the Sandbox: only the values the engine takes.
     if ((profile !== undefined && profile !== 'quick' && profile !== 'deep') || (origin !== undefined && origin !== 'sandbox')) return invalid();
@@ -74,7 +76,10 @@ export async function POST(req: Request, { params }: Params) {
     if (scope !== undefined && (!Array.isArray(scope) || scope.length > 64 || !scope.every((s) => typeof s === 'string' && s.length <= 128))) return invalid();
     // R7: a Fleet key key, by the display prefix Fleet key lists (never the key itself).
     if (proxyKeyDisplayPrefix !== undefined && (typeof proxyKeyDisplayPrefix !== 'string' || !PROXY_KEY_PREFIX_RE.test(proxyKeyDisplayPrefix))) return invalid();
-    return practiceEngine('POST', 'start', { fleet: owner.fleet, sample, runs, agent, model, scope, proxyKeyDisplayPrefix, profile, origin, startedBy: owner.userId }, owner.userId);
+    // The industry test: an industry and one of its agent types, both or neither, as ids. The engine checks them against the packs it ships.
+    const industryId = (v: unknown) => typeof v === 'string' && INDUSTRY_ID_RE.test(v);
+    if ((packId !== undefined || agentType !== undefined) && !(industryId(packId) && industryId(agentType))) return invalid();
+    return practiceEngine('POST', 'start', { fleet: owner.fleet, sample, runs, agent, model, scope, proxyKeyDisplayPrefix, profile, origin, packId, agentType, startedBy: owner.userId }, owner.userId);
   }
   const [run, action] = path;
   if (path.length !== 2 || !RUN_ID_RE.test(run) || (action !== 'code' && action !== 'end')) return notFound();

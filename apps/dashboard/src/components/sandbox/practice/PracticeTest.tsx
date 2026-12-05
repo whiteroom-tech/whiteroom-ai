@@ -6,10 +6,11 @@ import { useSearchParams } from 'next/navigation';
 import { SkeletonCard } from '@whiteroom/ui';
 import { PageHeader, PageLead } from '@/components/citadel/PageChrome';
 import { analytics } from '@/lib/analytics';
-import { governanceList } from '@/lib/whiteroom/client';
+import { governanceList, isUnknownAction, reviewCreate } from '@/lib/whiteroom/client';
+import { reviewPageHref, reviewRefusal } from '@/lib/reviews';
 import { endPractice, getPracticeResult, getPracticeRun, keyGone, listPracticeRuns, newRunCode, PracticeError, refusalText, sourceModel, startPractice, unavailable } from '@/lib/sandbox/practice/api';
 import {
-  callEstimate, CATALOG, choiceOf, controlCalls, draftFromStart, headline, isOpen, planOf, PREFLIGHT_STEPS, preflightStep, rerunConfirm, rerunKey, rerunPlacement, RUN_ID_RE, runKeyChoice, SAMPLE_AGENT, type PracticeKeyChoice,
+  callEstimate, CATALOG, choiceOf, controlCalls, draftFromStart, headline, industryTaskOf, isOpen, planOf, PREFLIGHT_STEPS, preflightStep, rerunConfirm, rerunKey, rerunPlacement, RUN_ID_RE, runKeyChoice, SAMPLE_AGENT, type PracticeKeyChoice,
 } from '@/lib/sandbox/practice/model';
 import { practiceReportFileName, practiceReportHtml } from '@/lib/sandbox/practice/report';
 import type { PracticeCapabilities, PracticeControlCheck, PracticeProviderKey, PracticeResult, PracticeRun, PracticeRunRow, PracticeSource, PracticeSourceProvider, PracticeStart, RunCode } from '@/lib/sandbox/practice/types';
@@ -23,6 +24,7 @@ import { PracticeResults, type ResultAction } from './PracticeResults';
 import { PracticeRunView } from './PracticeRunView';
 import { saveBlob } from '@/lib/download';
 import { PracticeSetup, type SetupData } from './PracticeSetup';
+import type { IndustryPick } from './IndustryRecommendation';
 import { useClock, usePracticePoll } from './usePracticePoll';
 import s from '../guided.module.css';
 import p from './practice.module.css';
@@ -63,6 +65,10 @@ export interface PracticePreview {
   demo?: boolean;
   /** Past tests under setup: the owner's practice tests. */
   rows?: PracticeRunRow[];
+  /** Setup starts with this industry and agent type picked, on the deep test. */
+  industry?: IndustryPick;
+  /** The CLI release the commands name, instead of CLI_VERSION (the industry test needs 2.3.0 or later). */
+  cliVersion?: string;
 }
 
 /** A refusal to show: the engine's or the BFF's own words (a key refusal in the catalog's), else `fallback`. */
@@ -286,12 +292,14 @@ export function PracticeTest({ preview }: { preview?: PracticePreview }) {
     const r = result.report;
     const scope = a.kind === 'rerun' ? a.scope : null;
     const runs: 1 | 3 = a.kind === 'three' ? 3 : r.runs === 3 ? 3 : 1;
-    const placed = rerunPlacement(run, scope, runs);
+    // An industry test reruns with its industry: the run's reply names it, else the report does.
+    const placed = rerunPlacement({ ...run, industry: run.industry ?? r.industry }, scope, runs);
+    const industry = placed.packId ? industryTaskOf({ industry: { packId: placed.packId } }) : null;
     const fromSandbox = placed.origin === 'sandbox';
     const profile = placed.profile;
     // A test on a Fleet key key: the run carries the key for reports from before the report did. From the Sandbox, the Sandbox's key.
     const used = { provider: r.tested.provider ?? run.provider, proxyKeyDisplayPrefix: fromSandbox ? null : r.tested.proxyKeyDisplayPrefix ?? run.proxyKeyDisplayPrefix };
-    const withControls = planOf(scope, profile ?? null).includes('controls');
+    const withControls = planOf(scope, profile ?? null, industry).includes('controls');
     // What the rerun's agent would get, asked only when needed: its control checks (the engine's planner) and the Fleet key keys. Not from the Sandbox: its rules aren't production's.
     const src = !fromSandbox && (used.proxyKeyDisplayPrefix || withControls) ? await sourceModel(fleet, run.agentId) : null;
     // The sample agent keeps its own model unless the test was started with one.
@@ -312,8 +320,22 @@ export function PracticeTest({ preview }: { preview?: PracticePreview }) {
     };
     const choice = key ? choiceOf(key) : runKeyChoice(run);
     const calls = !withControls ? 0 : src?.controls ? controlCalls(src.controls.checks, scope) : CATALOG.controlCallsMax;
-    setConfirm({ kind: 'rerun', start: st, key: choice, text: rerunConfirm(scope, runs, callEstimate({ runs, scope, profile, controlCalls: calls, model: model ?? r.tested.modelsUsed[0] ?? null, provider: choice?.provider })) });
+    setConfirm({ kind: 'rerun', start: st, key: choice, text: rerunConfirm(scope, runs, callEstimate({ runs, scope, profile, industry, controlCalls: calls, model: model ?? r.tested.modelsUsed[0] ?? null, provider: choice?.provider })) });
   });
+
+  // An industry test's "Start a review": a review of this run, then its page in Audit › Industry checks.
+  const [reviewing, setReviewing] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const startReview = async () => {
+    if (!run || reviewing.busy) return;
+    setReviewing({ busy: true, error: null });
+    try {
+      const { review } = await reviewCreate(run.sourceFleetId, run.id);
+      track('practice_review_started');
+      location.assign(reviewPageHref(review.id));
+    } catch (e) {
+      setReviewing({ busy: false, error: isUnknownAction(e) ? 'Reviews aren’t available yet.' : reviewRefusal(e, [], 'Couldn’t start the review. Try again.').message });
+    }
+  };
 
   const download = () => {
     if (!run || !result?.report) return;
@@ -340,13 +362,14 @@ export function PracticeTest({ preview }: { preview?: PracticePreview }) {
           <StepsRail steps={PREFLIGHT_STEPS} current={preflightStep(view, run)} label="Pre-flight steps" />
           <div className={s.body}>
             {view === 'setup' && fleet && setup && <>
-              <PracticeSetup fleet={fleet} data={setup} busy={busy} preview={previewSrc} previewCapabilities={preview ? preview.capabilities ?? null : undefined} sandboxAgent={sandboxAgent ?? undefined} ownAgent={preview?.test === 'agent'} refresh={refreshKeys} onStart={(st, key) => { void start(st, key); }} />
+              <PracticeSetup fleet={fleet} data={setup} busy={busy} preview={previewSrc} previewCapabilities={preview ? preview.capabilities ?? null : undefined} sandboxAgent={sandboxAgent ?? undefined} ownAgent={preview?.test === 'agent'} previewIndustry={preview?.industry} previewCliVersion={preview?.cliVersion} refresh={refreshKeys} onStart={(st, key) => { void start(st, key); }} />
               <PastTests preview={preview ? [] : undefined} practice={rows ?? undefined} />
             </>}
             {view === 'run' && run && (
               <PracticeRunView run={run} code={code} keyChoice={runKeyChoice(run) ?? keyChoice} now={now} heading={heading} busy={busy} onNewCode={() => { void renewCode(); }} onEnd={() => setConfirm({ kind: 'end', id: run.id })} />
             )}
-            {view === 'results' && run && <PracticeResults run={run} result={result} busy={busy} heading={heading} onAction={(a) => { void askRerun(a); }} onDownload={download} />}
+            {view === 'results' && run && <PracticeResults run={run} result={result} busy={busy} heading={heading} onAction={(a) => { void askRerun(a); }} onDownload={download}
+              review={{ ...reviewing, onStart: () => { if (!preview) void startReview(); } }} />}
           </div>
         </div>
       )}

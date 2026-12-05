@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Toggle } from '@whiteroom/ui';
 import { AppShell } from '@/components/AppShell';
@@ -7,12 +8,53 @@ import { PageHeader } from '@/components/citadel/PageChrome';
 import { AuditViewSwitch } from '@/components/audit/AuditTrailView';
 import { IndustryStatus } from '@/components/audit/IndustryChecks';
 import { ToolTags } from '@/components/audit/ToolTags';
+import { ReviewBodyView, ReviewsList } from '@/components/audit/Reviews';
 import { AgentReview } from '@/components/agent/AgentReview';
+import { WhiteRoomApiError } from '@/lib/whiteroom/client';
+import { INDUSTRY_HREF } from '@/lib/packs';
+import { allRows, reviewRefusal } from '@/lib/reviews';
 import { SAMPLE_AGENTS, SAMPLE_FLEET, SAMPLE_PACKS, sampleReview, sampleView } from './sample';
+import { REVIEW_STATES, SAMPLE_LINK_AGENTS, SAMPLE_NAMES, SAMPLE_REVIEWS, type ReviewSampleState } from './review-samples';
 
-/** ?review=<agent id> shows that agent's review; otherwise the Industry checks view. Nothing is fetched. */
+/** The forms a review page can open with (?form=): a refused sign-off, or exceptions filled in wrong. */
+const FORMS = {
+  errors: { outcome: 'approved_with_exceptions' as const, exceptions: { 'ins.tools_blocked': { reason: '', owner: 'x'.repeat(130), endsOn: '2026-01-01' } }, check: true },
+  approve: { outcome: 'approved' as const, check: true },
+  exceptions: { outcome: 'approved_with_exceptions' as const, exceptions: { 'ins.tools_blocked': { reason: 'cancel_policy is retired next sprint.', owner: 'Marcus Lee', endsOn: '' } } },
+};
+
+/**
+ * ?review=<agent id>: that agent's review. ?reviewPage=<state>: one review's
+ * page (&role=reviewer as a reviewer; &form=errors|approve|exceptions with the
+ * form filled in; &refuse=1 makes Sign off answer with the engine's refusal).
+ * Otherwise the Industry checks view with its reviews list. Nothing is fetched.
+ */
 export function IndustryPreview() {
-  const review = useSearchParams().get('review');
+  const q = useSearchParams();
+  const review = q.get('review');
+  const page = q.get('reviewPage') as ReviewSampleState | null;
+  if (page && Object.hasOwn(REVIEW_STATES, page)) {
+    const detail = REVIEW_STATES[page];
+    const reviewer = q.get('role') === 'reviewer';
+    const form = q.get('form') as keyof typeof FORMS | null;
+    const refuse = q.get('refuse') === '1';
+    return (
+      <AppShell>
+        <div className="wr-runs-page">
+          <div className="wr-agent-crumb"><Link href={INDUSTRY_HREF} className="wr-crumb">&larr; Industry checks</Link></div>
+          <PageHeader title="Audit" fleetId={SAMPLE_FLEET} badge={reviewer ? <span className="wr-agent-cap">Reviewer</span> : undefined} />
+          <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+            <div className="wr-agent-page">
+              <ReviewBodyView detail={detail} role={reviewer ? 'reviewer' : 'owner'} names={SAMPLE_NAMES} agents={SAMPLE_LINK_AGENTS}
+                formInitial={form && Object.hasOwn(FORMS, form) ? FORMS[form] : undefined}
+                onLink={async () => null}
+                onSignoff={async () => (refuse ? reviewRefusal(new WhiteRoomApiError('HTTP 409', 409, 'Each row that didn’t pass needs an exception.', 'exception_missing', 'ins.tools_blocked'), allRows(detail)) : null)} />
+            </div>
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
   if (review && SAMPLE_AGENTS.some((a) => a.agentId === review)) {
     return (
       <AppShell>
@@ -30,6 +72,7 @@ export function IndustryPreview() {
           <div className="wr-runs-filters"><AuditViewSwitch view="industry" packs={{ kind: 'ok', data: SAMPLE_PACKS }} /></div>
           <IndustryStatus view={sampleView()} toggle={<Toggle checked label="Insurance checks" onChange={() => {}} />}
             tools={<ToolTags fleetId={SAMPLE_FLEET} agents={SAMPLE_AGENTS.map((a) => a.agentId)} preview={{ tools: ['deny_claim', 'cancel_policy'], version: 3, seen: ['deny_claim', 'read_claim', 'save_note'] }} />} />
+          <ReviewsList fleetId={SAMPLE_FLEET} preview={q.get('reviews') === 'none' ? { kind: 'ok', reviews: [] } : q.get('reviews') === 'error' ? { kind: 'error' } : { kind: 'ok', reviews: SAMPLE_REVIEWS }} />
         </div>
       </div>
     </AppShell>

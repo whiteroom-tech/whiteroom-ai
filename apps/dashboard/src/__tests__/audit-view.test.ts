@@ -11,6 +11,7 @@ import { createRoot } from 'react-dom/client';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const auth = vi.hoisted(() => ({ fleetId: 'f1' as string | null, status: 'authenticated', resetSession: vi.fn() }));
+vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: async () => ({}) }));
 vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => auth }));
 const nav = vi.hoisted(() => ({ push: vi.fn(), search: 'show=rules&day=2026-01-02' }));
 vi.mock('next/navigation', () => ({

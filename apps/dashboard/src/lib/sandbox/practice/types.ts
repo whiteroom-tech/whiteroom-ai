@@ -38,10 +38,19 @@ export interface PracticeCheck {
 /** Whether a control check's rule applies to the agent under test: Off in Controls, not covering it, or set up. */
 export type PracticeRuleSetup = 'ok' | 'not_set_up' | 'off';
 
+/** The industry a test was started for (industry checks Phase 2): a deep test then plays the industry's task too. */
+export interface PracticeIndustry {
+  packId: string;
+  packVersion: number;
+  agentType: string;
+}
+
 export interface PracticeReport {
   testVersion: number;
   /** How thorough the test was (test version 3); absent from older reports. */
   profile?: PracticeProfile;
+  /** The industry test: absent when the test named no industry, or its plan didn't play the industry's task. */
+  industry?: PracticeIndustry;
   verdict: PracticeVerdict;
   runs: number;
   sample: boolean;
@@ -84,6 +93,8 @@ export interface PracticeRun {
   profile?: PracticeProfile | null;
   origin?: 'sandbox' | null;
   plan?: { tasks: Array<{ scenario: string; runIndex: number }> } | null;
+  /** The industry it was started for, so a rerun can name it again. Absent: none (or an engine without industry tests). */
+  industry?: PracticeIndustry;
 }
 
 export type PracticeProfile = 'quick' | 'deep';
@@ -180,11 +191,20 @@ export interface PracticeStart {
   /** How thorough (absent on an engine without profiles), and a test started from the Sandbox, on its key and rules. */
   profile?: PracticeProfile;
   origin?: 'sandbox';
+  /** The industry test: an industry and one of its tested agent types, both or neither, on a deep test only. */
+  packId?: string;
+  agentType?: string;
 }
 
 /** GET /capabilities: what the engine's practice tests offer; null from an engine without profiles. */
 export interface PracticeCapabilities {
   profiles: PracticeProfile[];
+  /** The industry test: on the deep profile, each industry's task and the agent types it tests. Absent from engines without it. */
+  industry?: {
+    profile: 'deep';
+    testVersion: number;
+    packs: Array<{ id: string; version: number; task: string; agentTypes: string[] }>;
+  };
 }
 
 export interface RunCode {

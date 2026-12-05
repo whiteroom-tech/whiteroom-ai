@@ -26,19 +26,31 @@ const TAG_HREF = `${ROUTES.runs}?view=industry`;
 /** The production tools read for suggestions: the names, null when the read failed, or 'owner' when only the owner may read them. */
 export type ToolsRead = string[] | null | 'owner';
 
+/** The industry and agent type picked on the practice setup ('' for none). */
+export interface IndustryPick { industry: string; typeId: string }
+
 /**
  * The optional industry line on the practice setup, and the recommendation it
- * opens (Industry checks spec Rev 9, Phase 1). Information only: the choice is
- * not sent with the practice request, and nothing is saved, tagged or blocked.
- * With None (the default) it is just the line.
+ * opens (Industry checks spec Rev 9, Phase 1). The recommendation saves, tags
+ * and blocks nothing. From Phase 2 the setup holds the choice (`pick`), and a
+ * deep test of the agent sends it, so the industry test plays too; `test` is
+ * setup's line saying whether it will. With None (the default) it is just the line.
  */
-export function IndustryRecommendation({ fleet, previewTools }: {
+export function IndustryRecommendation({ fleet, previewTools, pick, onPick, test }: {
   fleet: string;
   /** /dev and tests: the production tools to suggest from, instead of asking the engine (null: couldn't be read). */
   previewTools?: ToolsRead;
+  /** The choice, held by setup; left out, the card holds its own. */
+  pick?: IndustryPick;
+  onPick?: (p: IndustryPick) => void;
+  /** Whether the industry test runs with this setup, in a line. */
+  test?: React.ReactNode;
 }) {
-  const [industry, setIndustry] = useState('');
-  const [typeId, setTypeId] = useState('');
+  const [own, setOwn] = useState<IndustryPick>({ industry: '', typeId: '' });
+  const { industry, typeId } = pick ?? own;
+  const choose = (next: IndustryPick) => { setOwn(next); onPick?.(next); };
+  const setIndustry = (v: string) => choose({ industry: v, typeId: '' });
+  const setTypeId = (v: string) => choose({ industry, typeId: v });
   const pack = industry ? findPack(industry) : undefined;
   const type = pack?.agentTypes.find((t) => t.id === typeId);
   // The fleet's production tools, read once a type is picked (undefined while asking; null: couldn't be read).
@@ -60,7 +72,7 @@ export function IndustryRecommendation({ fleet, previewTools }: {
     <section className={s.card} aria-labelledby="practice-industry-label">
       <div className={s.formGroup}>
         <label id="practice-industry-label" className={s.formLabel} htmlFor="practice-industry">Working in a regulated industry? <span className={s.formLabelHint}>· optional</span></label>
-        <select id="practice-industry" className={s.formInput} value={industry} onChange={(e) => { setIndustry(e.target.value); setTypeId(''); }}>
+        <select id="practice-industry" className={s.formInput} value={industry} onChange={(e) => setIndustry(e.target.value)}>
           <option value="">None</option>
           {INDUSTRY_CATALOG.packs.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
         </select>
@@ -74,6 +86,7 @@ export function IndustryRecommendation({ fleet, previewTools }: {
           </select>
         </div>
       )}
+      {pack && type && test && <p className={s.small} data-testid="industry-test-line">{test}</p>}
       {pack && type && (
         <div data-testid="industry-recommendation">
           <h3 className={s.sectionTitle}>Checks to run</h3>

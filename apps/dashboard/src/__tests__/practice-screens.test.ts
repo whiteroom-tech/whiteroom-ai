@@ -35,7 +35,7 @@ describe('practice test screens', () => {
   it('setup: pick the agent, then the seven rows, the cost and cap, the key and the disclaimer (§7 steps 1–2)', () => {
     const t = text(render('setup'));
     for (const s of ['1. Pick agent', 'Agent · active most recently', 'Your agent needs a small adapter.', '1 run', '3 runs',
-      'Model: claude-haiku-4-5, the one support-bot used most recently · Change', '2. What we’ll test', 'Never more than 130 calls, including control checks.',
+      'Model: claude-haiku-4-5, the one support-bot used most recently · Change', '2. What we’ll test', 'Never more than 132 calls, including control checks.',
       'Set ANTHROPIC_API_KEY to the key your agent uses with prod-eu.', 'Right result after its memory fills up',
       'Loop breaker + call rate Will be checked · 2 rules · Enforce and Watch · 8 extra calls', 'Spend cap Will be checked · Enforce · 1 extra call',
       'Allowlists + keywords Will be checked · 1 of 2 rules · Enforce · no extra calls', 'Start test', 'Test my guardrails · no code Test my own agent', 'Start from your computer', DISCLAIMER]) expect(t).toContain(s);
@@ -266,9 +266,9 @@ describe('practice tests on cloud providers (R7)', () => {
       expect(input).toContain('required=""');
       expect(startButton(html)).not.toContain('disabled=""');
     }
-    expect(text(render('setup-azure'))).toContain('Never more than 130 calls, billed by your Azure account. That includes control checks.');
+    expect(text(render('setup-azure'))).toContain('Never more than 132 calls, billed by your Azure account. That includes control checks.');
     expect(text(render('setup-foundry'))).toContain('billed by your Azure account');
-    expect(text(render('setup-bedrock'))).toMatch(/approx\. \$[\d.]+–\$[\d.]+ at Anthropic’s list prices\)\. Never more than 130 calls, billed by your AWS account/);
+    expect(text(render('setup-bedrock'))).toMatch(/approx\. \$[\d.]+–\$[\d.]+ at Anthropic’s list prices\)\. Never more than 132 calls, billed by your AWS account/);
   });
 
   it('a cloud key with no model yet: Start waits for one', () => {

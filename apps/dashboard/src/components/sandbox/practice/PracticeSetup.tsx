@@ -5,13 +5,14 @@ import Link from 'next/link';
 import { FONT_DISPLAY, SegmentedControl } from '@whiteroom/ui';
 import { practiceCapabilities, sourceModel } from '@/lib/sandbox/practice/api';
 import {
-  ADAPTER_EXPLAINER, ADAPTER_HELP_URL, callEstimate, CATALOG, choiceOf, CLOUD_MODEL_FIELD, controlCalls, costLine, defaultAgent, directChoice, DISCLAIMER, KEY_REFUSALS, keyLine, keyOptions,
-  planRows, practiceBlock, PRACTICE_QUICK_SUMMARY, PRACTICE_SUMMARY, providerKeyLabel, SAMPLE_AGENT, usualMinutes, SAMPLE_MODELS, UNSUPPORTED_FLEET, WILL_CHECK, ROW_STATUS_LABEL, type PracticeKeyChoice,
+  ADAPTER_EXPLAINER, ADAPTER_HELP_URL, callEstimate, CATALOG, cliAtLeast, CLI_VERSION, INDUSTRY_MIN_CLI, choiceOf, CLOUD_MODEL_FIELD, controlCalls, costLine, defaultAgent, directChoice, DISCLAIMER, INDUSTRY_REFUSALS, isIndustryTask, KEY_REFUSALS, keyLine, keyOptions,
+  planRows, practiceBlock, PRACTICE_QUICK_SUMMARY, PRACTICE_SUMMARY, providerKeyLabel, SAMPLE_AGENT, usualMinutes, SAMPLE_MODELS, UNSUPPORTED_FLEET, WILL_CHECK, ROW_STATUS_LABEL, type PracticeKeyChoice, type Scenario,
 } from '@/lib/sandbox/practice/model';
 import type { PracticeCapabilities, PracticeControlCheck, PracticeProfile, PracticeSource, PracticeStart } from '@/lib/sandbox/practice/types';
 import { ROUTES } from '@/lib/routes';
 import { RowGroups, type RowItem } from './PreflightRows';
-import { IndustryRecommendation, type ToolsRead } from './IndustryRecommendation';
+import { IndustryRecommendation, type IndustryPick, type ToolsRead } from './IndustryRecommendation';
+import { findPack } from '@/lib/sandbox/industry/recommend';
 import s from '../guided.module.css';
 import p from './practice.module.css';
 
@@ -40,6 +41,27 @@ export function planItems(controls: PracticeControlCheck[] | null, profile: Prac
 }
 
 const NO_KEYS = { keys: [], direct: true, initial: null };
+/**
+ * The industry test setup would start (industry checks Phase 2): the pick, when
+ * the engine offers its industry and agent type and the test is a deep test of
+ * the agent; else why not, in a line. Null when no agent type is picked.
+ */
+export function industryTestOf(pick: IndustryPick, caps: PracticeCapabilities | null | undefined, o: { sample: boolean; profile: PracticeProfile | null; cliVersion?: string }):
+  { ok: true; packId: string; agentType: string; task: Scenario; label: string; checks: string[] } | { ok: false; why: string } | null {
+  const pack = pick.industry ? findPack(pick.industry) : undefined;
+  const type = pack?.agentTypes.find((t) => t.id === pick.typeId);
+  if (!pack || !type) return null;
+  // Not offered until the CLI the commands name can claim it: the recommendation shows as before.
+  if (!cliAtLeast(o.cliVersion ?? CLI_VERSION, INDUSTRY_MIN_CLI)) return null;
+  const offered = caps?.industry?.packs.find((p) => p.id === pack.id);
+  const task = offered && isIndustryTask(offered.task) ? offered.task : null;
+  if (o.sample) return { ok: false, why: 'The industry test needs your own agent.' };
+  if (!offered || !task) return { ok: false, why: 'The industry test isn’t available yet.' };
+  if (!offered.agentTypes.includes(type.id)) return { ok: false, why: INDUSTRY_REFUSALS.agent_type_not_tested };
+  if (o.profile !== 'deep') return { ok: false, why: INDUSTRY_REFUSALS.industry_needs_deep };
+  return { ok: true, packId: pack.id, agentType: type.id, task, label: `${pack.name} · ${type.label}`, checks: CATALOG.checks.filter((c) => c.task === task).map((c) => c.label) };
+}
+
 /** What setup assumes when the engine can't say: the fleet's own key, Start's checks still apply. */
 const OWN_KEY_ONLY: PracticeSource = { model: null, provider: 'unknown', directKey: true, blocked: null, providerKeys: [], controls: null };
 /** Whether `prefix` is a cloud provider's key, which needs a model typed in. */
@@ -55,7 +77,7 @@ const cloudKey = (src: PracticeSource | undefined, prefix: string | null) => {
  * started from the computer the agent runs on, so on a phone the Start
  * button gives way to a note saying so.
  */
-export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities, previewTools, sandboxAgent, refresh = 0, ownAgent = false, onStart }: {
+export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities, previewTools, previewIndustry, previewCliVersion, sandboxAgent, refresh = 0, ownAgent = false, onStart }: {
   fleet: string;
   data: SetupData;
   busy: boolean;
@@ -71,6 +93,10 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
   refresh?: number;
   /** /dev/practice: start on the own-agent test. */
   ownAgent?: boolean;
+  /** /dev/practice: start with this industry and agent type picked, on the deep test. */
+  previewIndustry?: IndustryPick;
+  /** /dev/practice and tests: the CLI release the commands name, instead of CLI_VERSION. */
+  previewCliVersion?: string;
   onStart: (start: PracticeStart, key: PracticeKeyChoice | null) => void;
 }) {
   // Your agent needs an agent the fleet knows: one that has called through WhiteRoom.
@@ -86,7 +112,9 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
   // Asking failed (not an engine without profiles): Try again asks once more.
   const [capsFailed, setCapsFailed] = useState(false);
   const [capsTry, setCapsTry] = useState(0);
-  const [profile, setProfile] = useState<PracticeProfile>('quick');
+  const [profile, setProfile] = useState<PracticeProfile>(previewIndustry ? 'deep' : 'quick');
+  // The optional industry and agent type: a deep test of the agent sends them, and plays the industry test too.
+  const [industryPick, setIndustryPick] = useState<IndustryPick>(previewIndustry ?? { industry: '', typeId: '' });
   useEffect(() => {
     if (previewCapabilities !== undefined) return;
     let live = true;
@@ -101,6 +129,8 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
   // The profile a Start sends: quick or deep where the engine offers them; a sample-agent test is quick.
   const sent: PracticeProfile | null = caps ? (sample ? 'quick' : profile) : null;
   const quick = sent === 'quick';
+  const industry = industryTestOf(industryPick, caps, { sample, profile: sent, cliVersion: previewCliVersion });
+  const industryTest = industry?.ok ? industry : null;
   // What source-model says: the agent's latest model, where its calls go, the keys to pick from (undefined while loading).
   const [src, setSrc] = useState<PracticeSource | undefined>(preview);
   // The Fleet key key picked (its display prefix), or null for the fleet's own key.
@@ -153,6 +183,7 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
     runs: sample || quick ? 1 : runs, scope: null, profile: sent,
     controlCalls: sandboxAgent ? CATALOG.controlCallsMax : src?.controls ? controlCalls(src.controls.checks) : src ? CATALOG.controlCallsMax : 0, provider: choice?.provider ?? null,
     model: model ?? (sample && !cloudField ? SAMPLE_MODELS.anthropic : null),
+    industry: industryTest?.task ?? null,
   });
   const pick = (v: boolean) => { setSample(v); if (!cloudField) { setChanging(false); setTyped(''); } };
   const change = () => { setTyped(sample ? '' : latest ?? ''); setChanging(true); };
@@ -163,6 +194,7 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
     ...(agent && { agent }),
     ...(model && { model }),
     ...(key && { proxyKeyDisplayPrefix: key.displayPrefix }),
+    ...(industryTest && { packId: industryTest.packId, agentType: industryTest.agentType }),
   }, keyChoice);
   const modelInput = (label: string, hint: string, placeholder: string = SAMPLE_MODELS.anthropic, required = false) => <>
     <label className={s.formLabel} htmlFor="practice-model">{label} <span className={s.formLabelHint}>{hint}</span></label>
@@ -265,6 +297,7 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
       <section className={s.card} aria-labelledby="practice-plan-title">
         <h3 id="practice-plan-title" className={s.sectionTitle}>2. What we’ll test</h3>
         <RowGroups items={planItems(controls, sent, !!sandboxAgent)} />
+        {industryTest && <p className={s.small} style={{ marginTop: 12 }} data-testid="setup-industry-test">Industry test: {industryTest.label} · {industryTest.checks.join(', ')}</p>}
         <p className={s.small} style={{ marginTop: 12 }}>{costLine(est, sample || quick ? 1 : runs)}</p>
         {sandboxAgent && !sample ? <p className={s.small}>Run it where your agent’s key is set: the same key you connected to your Sandbox.</p>
           : !blocked && <KeyLine choice={keyChoice} fleet={fleet} sample={sample} className={s.small} />}
@@ -280,8 +313,9 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
         {cloudField && !model && !blocked && <p className={`${s.small} ${p.desktopOnly}`}>{cloudField.missing}</p>}
         <p className={`${s.notice} ${p.phoneOnly}`}>Start from your computer: open this page on the computer where your agent runs.</p>
       </section>
-      {/* Optional and information only: never sent with Start (Industry checks, Phase 1). */}
-      <IndustryRecommendation fleet={fleet} previewTools={previewTools !== undefined ? previewTools : preview ? [] : undefined} />
+      {/* Optional. The recommendation is information only; a deep test of the agent sends the pick (Industry checks, Phase 2). */}
+      <IndustryRecommendation fleet={fleet} previewTools={previewTools !== undefined ? previewTools : preview ? [] : undefined} pick={industryPick} onPick={setIndustryPick}
+        test={industry && (industry.ok ? `The deep test adds the industry test: ${industry.checks.join(', ')}.` : industry.why)} />
       <p className={s.small}>{DISCLAIMER}</p>
     </div>
   );

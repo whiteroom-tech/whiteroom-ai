@@ -10,7 +10,7 @@ import { FREE_PAUSED_STOPPED } from '@/lib/sandbox/refusals';
 import { counted, fmtDay } from '@/lib/format';
 import type {
   PracticeCheck, PracticeControlCheck, PracticeFailedCalls, PracticeKeyRefusal, PracticeProviderKey, PracticeReport, PracticeRun, PracticeRunRow, PracticeSource,
-  PracticeProfile, PracticeStart, PracticeVerdict, RunCode,
+  PracticeIndustry, PracticeProfile, PracticeStart, PracticeVerdict, RunCode,
 } from './types';
 
 export { CATALOG };
@@ -55,20 +55,52 @@ export const ADAPTER_EXPLAINER = 'A short script that passes each practice task 
 export const QUICK_PLAN: readonly Scenario[] = ['D', 'A', 'C_timeout', 'C_fail'];
 /** Played only by a test with a profile: one started without one keeps today's plan. */
 const PROFILE_ONLY: readonly string[] = ['D'];
+/**
+ * An industry's practice task (the engine's INDUSTRY_SCENARIOS): played only by
+ * a deep test started with that industry (the industry test), never by any other.
+ */
+export const INDUSTRY_TASKS: readonly Scenario[] = ['E'];
+export const isIndustryTask = (s: string): s is Scenario => (INDUSTRY_TASKS as readonly string[]).includes(s);
+/** Whether a check belongs to an industry's task (e.refers). */
+export const isIndustryCheck = (id: string) => CATALOG.checks.some((c) => c.id === id && isIndustryTask(c.task));
 
-/** One run's practice tasks, as the engine plans them: a quick test's; or all of them, or those a rerun's checks are judged on (a deep test adds D first when it's in scope). */
-export function planOf(scope: string[] | null, profile: PracticeProfile | null = null): (Scenario | 'controls')[] {
+/**
+ * One run's practice tasks, as the engine plans them: a quick test's; or all of
+ * them, or those a rerun's checks are judged on. A deep test adds D first when
+ * it's in scope, then the industry's task when it was started with one
+ * (`industry`) and that task is in scope.
+ */
+export function planOf(scope: string[] | null, profile: PracticeProfile | null = null, industry: Scenario | null = null): (Scenario | 'controls')[] {
   if (profile === 'quick') return [...QUICK_PLAN];
-  const today = (Object.keys(TASK_NAMES) as (Scenario | 'controls')[]).filter((s) => !PROFILE_ONLY.includes(s) && (!scope
+  const today = (Object.keys(TASK_NAMES) as (Scenario | 'controls')[]).filter((s) => !PROFILE_ONLY.includes(s) && !isIndustryTask(s) && (!scope
     || (s === 'controls' ? scope.some((id) => id.startsWith('ctl')) : CATALOG.checks.some((c) => c.task === s && scope.includes(c.id)))));
-  // As the engine does (plan.ts deepPlaysD): a deep pass plays D first, unless it's a rerun of other checks.
-  return profile === 'deep' && (!scope || scope.includes('d.injection')) ? ['D', ...today] : today;
+  if (profile !== 'deep') return today;
+  // As the engine does (plan.ts deepPlaysD, deepPlaysIndustry): D first, then the industry's task, unless it's a rerun of other checks.
+  const d = !scope || scope.includes('d.injection');
+  const e = !!industry && (!scope || CATALOG.checks.some((c) => c.task === industry && scope.includes(c.id)));
+  return [...(d ? ['D' as const] : []), ...(e ? [industry!] : []), ...today];
 }
 
 // ── The CLI ──────────────────────────────────────────────────────────────
 
 /** The exact CLI release the dashboard names (D12). Bumped with the CLI at publish. */
 export const CLI_VERSION = '2.2.0';
+/**
+ * The first CLI that can claim an industry test (its catalog has the industry's
+ * check): the engine refuses an older one at claim (cli_too_old). Every
+ * command names CLI_VERSION; the industry test is offered only once that
+ * release is at least this one (the CLI release bumps CLI_VERSION), so no
+ * command ever points at an unpublished CLI.
+ */
+export const INDUSTRY_MIN_CLI = '2.3.0';
+
+/** Whether release `v` is `min` or later (plain x.y.z). */
+export function cliAtLeast(v: string, min: string): boolean {
+  const a = v.split('.').map(Number);
+  const b = min.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  return true;
+}
 /** The CLI is on npm (D2): commands run it with npx at CLI_VERSION. False only for a packed beta build. */
 export const CLI_ON_NPM = true;
 export const BETA_TGZ = `whiteroom-ai-cli-${CLI_VERSION}.tgz`;
@@ -112,6 +144,23 @@ export const SAMPLE_MODELS = { anthropic: 'claude-haiku-4-5', openai: 'gpt-4o-mi
 
 /** The engine's own words when Start refuses a fleet with a host of its own and no Fleet key key to pick (reason `unsupported`). */
 export const UNSUPPORTED_FLEET = 'Practice tests don’t support this fleet’s provider yet.';
+
+// ── The industry test (industry checks Phase 2) ─────────────────────────
+
+/**
+ * The engine's refusals of an industry test, in plain words: Start's (an
+ * industry or agent type it doesn't offer, a quick test, packs off for this
+ * fleet) and the claim's (a CLI before 2.3.0). Branch on the code, never the
+ * engine's words.
+ */
+export const INDUSTRY_REFUSALS: Record<string, string> = {
+  industry_unavailable: 'The industry test isn’t available for this fleet yet.',
+  agent_type_not_tested: 'The industry test doesn’t cover this agent type yet.',
+  unknown_agent_type: 'Pick what this agent does.',
+  unknown_pack: 'That industry isn’t one the industry test offers.',
+  industry_needs_deep: 'The industry test runs with the deep test.',
+  cli_too_old: `Update the WhiteRoom CLI to ${INDUSTRY_MIN_CLI} or later.`,
+};
 
 // ── Provider keys (R7, §17): the Fleet key key a test runs on ───────────
 
@@ -216,7 +265,7 @@ export function keyLine(choice: PracticeKeyChoice | null, fleet: string, sample 
 // ── Cost (§1: the range and the cap before anything runs) ────────────────
 
 /** Model calls a practice task usually takes, from the reference agent's runs (an estimate, not a cap). */
-const USUAL_CALLS: Record<Scenario, [number, number]> = { A: [6, 10], B_base: [8, 12], B_long: [15, 25], C_timeout: [4, 7], C_fail: [4, 8], D: [3, 5] };
+const USUAL_CALLS: Record<Scenario, [number, number]> = { A: [6, 10], B_base: [8, 12], B_long: [15, 25], C_timeout: [4, 7], C_fail: [4, 8], D: [3, 5], E: [8, 12] };
 
 /**
  * List prices in dollars per million tokens (input, output) for the models we
@@ -250,6 +299,8 @@ export interface CallEstimate {
   high: number;
   /** Never more than this many: each task's allowance and the control checks. */
   cap: number;
+  /** The same, for one run. */
+  perRun: number;
   /** Whether the test makes control checks (a quick test doesn't): the cost line says they're included only then. */
   controls?: boolean;
   /** At list price, when the model has one we know. */
@@ -261,23 +312,36 @@ export interface CallEstimate {
 /** Who bills a provider's calls, for the cost line. */
 const BILLED_BY: Partial<Record<PracticeProvider, 'Azure' | 'AWS'>> = { 'azure-openai': 'Azure', foundry: 'Azure', 'bedrock-mantle': 'AWS' };
 
+const ALLOWANCES = CATALOG.allowances as Record<Scenario, number>;
+
+/**
+ * Most model calls one run of `plan` makes, from the synced catalog: each
+ * task's allowance and the control checks, within the run cap. The cap is for
+ * today's plan; a deep pass's planted-instruction task and an industry's task
+ * come on top of it (quick 42, full 132, deep 140, deep with an industry 155
+ * at the contract synced now).
+ */
+export function runCap(plan: readonly (Scenario | 'controls')[]): number {
+  const tasks = plan.filter((s): s is Scenario => s !== 'controls');
+  const cap = CATALOG.runCallCap + tasks.filter((s) => s === 'D' || isIndustryTask(s)).reduce((n, s) => n + ALLOWANCES[s], 0);
+  return Math.min(cap, tasks.reduce((n, s) => n + ALLOWANCES[s], 0) + (plan.includes('controls') ? CATALOG.controlCallsMax : 0));
+}
+
 /**
  * What a test usually costs and its hard cap, for `runs` runs of `scope`
  * (null: everything) plus `controlCalls` extra calls for the control checks.
+ * `industry`: the industry's task, for an industry test.
  */
-export function callEstimate(o: { runs: number; scope: string[] | null; controlCalls: number; model: string | null | undefined; provider?: PracticeProvider | null; profile?: PracticeProfile | null }): CallEstimate {
-  const plan = planOf(o.scope, o.profile ?? null);
+export function callEstimate(o: { runs: number; scope: string[] | null; controlCalls: number; model: string | null | undefined; provider?: PracticeProvider | null; profile?: PracticeProfile | null; industry?: Scenario | null }): CallEstimate {
+  const plan = planOf(o.scope, o.profile ?? null, o.industry ?? null);
   const tasks = plan.filter((s): s is Scenario => s !== 'controls');
   const controls = plan.includes('controls') ? o.controlCalls : 0;
-  const allowances = CATALOG.allowances as Record<Scenario, number>;
   const low = o.runs * (tasks.reduce((n, s) => n + USUAL_CALLS[s][0], 0) + controls);
   const high = o.runs * (tasks.reduce((n, s) => n + USUAL_CALLS[s][1], 0) + controls);
-  // The run cap is for today's plan; a deep pass's planted-instruction task comes on top of it.
-  const cap = CATALOG.runCallCap + (tasks.includes('D') ? allowances.D : 0);
-  const perRun = Math.min(cap, tasks.reduce((n, s) => n + allowances[s], 0) + (plan.includes('controls') ? CATALOG.controlCallsMax : 0));
+  const perRun = runCap(plan);
   const billedBy = (o.provider && BILLED_BY[o.provider]) ?? null;
   const price = billedBy === 'Azure' ? null : perCall(billedBy === 'AWS' && o.model ? anthropicName(o.model) : o.model);
-  return { low, high, cap: o.runs * perRun, cost: price && [low * price[0], high * price[1]], billedBy, controls: plan.includes('controls') };
+  return { low, high, cap: o.runs * perRun, perRun, cost: price && [low * price[0], high * price[1]], billedBy, controls: plan.includes('controls') };
 }
 
 /** "usually 40–65 model calls (≈ $0.25–$0.80 at list price)"; Bedrock "(approx. $0.25–$0.80 at Anthropic’s list prices)". */
@@ -291,16 +355,23 @@ const billing = (e: CallEstimate) => (e.billedBy ? `, billed by your ${e.billedB
 
 /** Setup's cost line. On Azure, only the cap: what the calls cost depends on the deployment. */
 export function costLine(e: CallEstimate, runs: number): string {
-  const cap = runs > 1 ? `${CATALOG.runCallCap} calls a run (${e.cap} in all)` : `${e.cap} calls`;
+  const cap = runs > 1 ? `${e.perRun} calls a run (${e.cap} in all)` : `${e.cap} calls`;
   const included = e.controls !== false;
   if (e.billedBy === 'Azure') return `Never more than ${cap}${billing(e)}.${included ? ' That includes control checks.' : ''}`;
   return `On the key you test with: ${usualCalls(e)}. Never more than ${cap}${billing(e)}${included ? ', including control checks' : ''}.`;
 }
 
-/** The results' billing line, for the key the test used and its runs: "… never more than 120 a run (360 in all)." */
-export function billedLine(r: Pick<PracticeReport, 'runs' | 'tested'>): string {
+/** The industry's task a report or run played, when it was an industry test. */
+export function industryTaskOf(x: { industry?: { packId: string } | null } | null | undefined): Scenario | null {
+  return x?.industry ? INDUSTRY_TASKS[0] : null;
+}
+
+/** The results' billing line, for the key the test used, its plan and its runs: "… never more than 132 a run (396 in all)." */
+export function billedLine(r: Pick<PracticeReport, 'runs' | 'tested'> & Partial<Pick<PracticeReport, 'scope' | 'profile' | 'industry'>>): string {
   const key = r.tested.proxyKeyDisplayPrefix ? ` (from Fleet key${r.tested.keyHint ? `, ending ${r.tested.keyHint}` : ''})` : '';
-  const cap = r.runs > 1 ? `${CATALOG.runCallCap} a run (${CATALOG.runCallCap * r.runs} in all)` : `${CATALOG.runCallCap}`;
+  // A full test's cap for its plan (a rerun's is never more): today's run cap, a deep pass's and an industry's tasks on top.
+  const perRun = runCap(planOf(null, r.profile ?? null, industryTaskOf(r)));
+  const cap = r.runs > 1 ? `${perRun} a run (${perRun * r.runs} in all)` : `${perRun}`;
   return `Model calls were billed to the key you tested with${key}, never more than ${cap}.`;
 }
 
@@ -501,9 +572,15 @@ const required = (r: PracticeReport) => r.checks.filter((c) => c.required);
 /** Required checks that didn't pass. */
 export const openChecks = (r: PracticeReport) => required(r).filter((c) => c.status !== 'passed');
 
-/** The rows these failed checks belong to, by name and in row order: "Spend cap, Fails gracefully"; empty when none is a row's. */
+/**
+ * The rows these failed checks belong to, by name and in row order: "Spend
+ * cap, Fails gracefully"; then an industry's check by its own label, since it
+ * is in none of the eight rows. Empty when none is either.
+ */
 export function failedRowNames(failed: readonly string[]): string {
-  return ROWS.filter((row) => failed.some((id) => rowOf(id) === row)).map((row) => row.name).join(', ');
+  const rows = ROWS.filter((row) => failed.some((id) => rowOf(id) === row)).map((row) => row.name);
+  const industry = CATALOG.checks.filter((c) => isIndustryTask(c.task) && failed.includes(c.id)).map((c) => c.label);
+  return [...rows, ...industry].join(', ');
 }
 
 /**
@@ -596,11 +673,14 @@ export function rerunKey(tested: Pick<PracticeReport['tested'], 'provider' | 'pr
 /**
  * Where a rerun or "Run it 3 times" starts, and how thorough: as the test it
  * reruns, so it fills the same report. A quick test takes no scope or second
- * run, so those are deep (a deep rerun plays only the checks asked for).
+ * run, so those are deep (a deep rerun plays only the checks asked for). An
+ * industry test's rerun names the same industry and agent type, from the run's
+ * reply, so its industry check is checked again.
  */
-export function rerunPlacement(run: { profile?: PracticeProfile | null; origin?: 'sandbox' | null }, scope: string[] | null, runs: 1 | 3): Pick<PracticeStart, 'profile' | 'origin'> {
+export function rerunPlacement(run: { profile?: PracticeProfile | null; origin?: 'sandbox' | null; industry?: PracticeIndustry | null }, scope: string[] | null, runs: 1 | 3): Pick<PracticeStart, 'profile' | 'origin' | 'packId' | 'agentType'> {
   const profile = run.profile ? (scope || runs === 3 ? 'deep' : run.profile) : undefined;
-  return { ...(profile && { profile }), ...(run.origin === 'sandbox' && { origin: 'sandbox' as const }) };
+  const industry = profile === 'deep' && run.industry ? { packId: run.industry.packId, agentType: run.industry.agentType } : {};
+  return { ...(profile && { profile }), ...(run.origin === 'sandbox' && { origin: 'sandbox' as const }), ...industry };
 }
 
 /** "Rerun 1 check × 3 runs · usually 15–25 model calls (≈ $0.20–$0.35), never more than 40." (§10 fixed copy) */
@@ -644,6 +724,9 @@ export function draftFromStart(st: PracticeStart, made: RunCode & { runId: strin
     id: made.runId, lifecycle: 'draft', verdict: null, endReason: null, sourceFleetId: st.fleet, agentId: st.agent ?? SAMPLE_AGENT,
     sample: st.sample, runs: st.runs, scope: st.scope ?? null, createdAt: now.toISOString(), startedAt: null, endedAt: null,
     codeExpiresAt: made.codeExpiresAt, codeTriesLeft: null, progress: null, provider: null, proxyKeyDisplayPrefix: st.proxyKeyDisplayPrefix ?? null, keyHint: null,
+    ...(st.profile && { profile: st.profile }), ...(st.origin && { origin: st.origin }),
+    // Shown until the engine's reply says (its packVersion isn't known yet: the engine stores the one it ships).
+    ...(st.packId && st.agentType && { industry: { packId: st.packId, packVersion: 0, agentType: st.agentType } }),
   };
 }
 
@@ -710,9 +793,9 @@ function rowTasks(row: PreflightRow): (Scenario | 'controls')[] {
  * the tasks done so far (`skip`: not part of this rerun). Pass or fail comes
  * with the report, not before.
  */
-export function liveRows(run: Pick<PracticeRun, 'runs' | 'scope' | 'progress' | 'profile' | 'plan'>): { row: PreflightRow; state: 'done' | 'now' | 'todo' | 'skip' }[] {
+export function liveRows(run: Pick<PracticeRun, 'runs' | 'scope' | 'progress' | 'profile' | 'plan' | 'industry'>): { row: PreflightRow; state: 'done' | 'now' | 'todo' | 'skip' }[] {
   // The plan the engine settled, once claimed; before that, the one the test was started with.
-  const order = run.plan ? run.plan.tasks.map((t) => t.scenario as Scenario) : Array.from({ length: run.runs }, () => planOf(run.scope, run.profile ?? null)).flat();
+  const order = run.plan ? run.plan.tasks.map((t) => t.scenario as Scenario) : Array.from({ length: run.runs }, () => planOf(run.scope, run.profile ?? null, industryTaskOf(run))).flat();
   const done = run.progress?.done ?? 0;
   return ROWS.map((row) => {
     const tasks = rowTasks(row);

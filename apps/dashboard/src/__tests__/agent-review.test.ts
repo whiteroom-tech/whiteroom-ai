@@ -10,6 +10,7 @@ import { createRoot, type Root } from 'react-dom/client';
 
 const nav = vi.hoisted(() => ({ search: 'view=review&pack=insurance', agentId: 'renewals' }));
 const read = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: async () => ({}) }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => '/agents/renewals',
   useSearchParams: () => new URLSearchParams(nav.search), useParams: () => ({ agentId: nav.agentId }),
@@ -17,7 +18,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authenticated', fleetId: 'f1', resetSession: vi.fn() }) }));
 vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: read }));
 const packsGet = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), packsGet }));
+vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), packsGet, reviewsList: async (fleetId: string) => ({ fleetId, reviews: [], limit: 50 }) }));
 // The agent page's usual view isn't under test here.
 vi.mock('@/components/agent/AgentDetail', () => ({ AgentDetail: () => 'agent detail' }));
 

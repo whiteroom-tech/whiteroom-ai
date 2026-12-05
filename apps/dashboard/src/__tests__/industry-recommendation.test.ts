@@ -203,13 +203,18 @@ describe('the industry line on the practice setup', () => {
     expect(rec.textContent?.trim().endsWith(RECOMMENDATION_DISCLAIMER)).toBe(true);
     // No rule list while references are off.
     expect(rec.textContent).not.toMatch(/rules this kind of agent touches/i);
+    // A tested type (Claims, since the industry test): no "not tested" note.
+    const rowsOf = () => [...el.querySelector('[data-testid="industry-recommendation"]')!.querySelectorAll('li')].filter((li) => !li.textContent?.includes(SUGGESTION_SOURCE)).map((li) => li.textContent ?? '');
+    expect(type.tested).toBe(true);
+    expect(rowsOf().filter((r) => r.includes(NOT_TESTED_FOR_TYPE))).toHaveLength(0);
     // Untested type: the note sits beside each practice-test row, and only there.
-    const rows = [...rec.querySelectorAll('li')].filter((li) => !li.textContent?.includes(SUGGESTION_SOURCE)).map((li) => li.textContent ?? '');
-    const practice = PACK.checks.filter((c) => type.recommendedChecks.includes(c.id) && isPracticeCheck(c));
+    const untested = PACK.agentTypes.find((t) => !t.tested)!;
+    await pick('practice-agent-type', untested.id);
+    const practice = PACK.checks.filter((c) => untested.recommendedChecks.includes(c.id) && isPracticeCheck(c));
     expect(practice.length).toBeGreaterThan(0);
-    expect(type.tested).toBe(false);
-    for (const c of practice) expect(rows).toContain(`${c.label} · ${NOT_TESTED_FOR_TYPE}`);
-    expect(rows.filter((r) => r.includes(NOT_TESTED_FOR_TYPE))).toHaveLength(practice.length);
+    for (const c of practice) expect(rowsOf()).toContain(`${c.label} · ${NOT_TESTED_FOR_TYPE}`);
+    expect(rowsOf().filter((r) => r.includes(NOT_TESTED_FOR_TYPE))).toHaveLength(practice.length);
+    // Without the engine's capabilities the industry test isn't offered, so Start sends no industry.
     await act(async () => { [...el.querySelectorAll('button')].find((b) => b.textContent === 'Start test')!.click(); });
     const body = JSON.stringify(started);
     for (const w of [PACK.id, TYPE.id, 'industry', 'agentType']) expect(body).not.toContain(w);

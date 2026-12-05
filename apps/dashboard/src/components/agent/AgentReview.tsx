@@ -19,6 +19,8 @@ import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
 import { usePacks } from '@/hooks/usePacks';
 import { UNAVAILABLE, EVIDENCE_LABEL, groupByQuestion, INDUSTRY_HREF, notLiveYet, PASSED_ROW_NOTE, refText, reviewerIndustryHref, scoreGap, scoreLine } from '@/lib/packs';
 import { ROUTES } from '@/lib/routes';
+import { ReviewsList } from '@/components/audit/Reviews';
+import { PlanLine } from '@/components/audit/PlanLine';
 
 /** Reads one agent's review. A reply for another fleet, agent or pack (it landed after a switch) is dropped. */
 export function useAgentReview(fleetId: string, agentId: string, packId: string, read: typeof loadPackStatus = loadPackStatus, skip = false) {
@@ -77,20 +79,24 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, reviewer 
           ) : view.kind === 'error' ? (
             <Banner variant="error" actions={<Button size={28} onClick={retry}>Try again</Button>}>Couldn’t load the review.</Banner>
           ) : (
-            <Panel title="Review"><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{view.error}</p></Panel>
+            <Panel title="Review">{view.kind === 'plan' ? <PlanLine line={view.error} owner={!reviewer} /> : <p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{view.error}</p>}</Panel>
           )}
         </div>
       </>
     );
   }
-  return <>{crumb}{header}<div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}><ReviewBody agentId={agentId} view={view} industryHref={industryHref} /></div></>;
+  // Reviews linked to this agent (Phase 2), beside its rows. Not with sample data.
+  const reviews = preview ? undefined : <ReviewsList fleetId={fleetId} agentId={agentId} reviewer={reviewer} reviewFleet={reviewer ? fleetId : undefined} compact />;
+  return <>{crumb}{header}<div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}><ReviewBody agentId={agentId} view={view} industryHref={industryHref} reviews={reviews} /></div></>;
 }
 
 /** The review for a loaded reply. Pure, so /dev and the tests render it with sample data. */
-export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF }: {
+export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF, reviews }: {
   agentId: string; view: Extract<PackStatusView, { ok: true }>;
   /** Where "Industry checks" goes back to: a reviewer's names the fleet. */
   industryHref?: string;
+  /** The reviews linked to this agent (Phase 2), in the side column. */
+  reviews?: React.ReactNode;
 }) {
   const { status, contacts } = view;
   const item = status.agents.items.find((a) => a.agentId === agentId);
@@ -151,6 +157,7 @@ export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF }: {
         </section>
 
         <div style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {reviews}
           <Panel title="Tools that need a person">
             <div style={{ display: 'grid', gap: 10 }}>
               <p className="wr-agent-cap" style={{ margin: 0 }}>{view.reviewer ? 'The tools the owner’s policy says an agent must not run. The owner chooses them.' : 'The tools your own policy says an agent must not run. You choose them.'}</p>
