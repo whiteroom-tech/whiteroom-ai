@@ -13,7 +13,7 @@ import {
   adapterLabel, adapterProblem, chatCompletions, HIDDEN_RECEIVED, hiddenPrompt, Interrupted, keyFromEnv, keyHeader, keyShapeProblem, keyVarOf, nodeTooOld, providerByShape, targetOrigin, words,
 } from "../src/practice/preflight.js";
 import { finalText } from "../src/practice/run.js";
-import { clean, copy, hideSecret, parseRequire, results, type Report } from "../src/practice/text.js";
+import { clean, copy, hideSecret, parseRequire, requiredRowProblem, results, ROW_IDS, type Report } from "../src/practice/text.js";
 import { practice } from "../src/practice/index.js";
 import { fixture, startStub, type Stub } from "./stub.js";
 
@@ -322,8 +322,12 @@ describe("--require (pre-flight D6)", () => {
     const r = results(rep, ["keyword"]);
     assert.equal(r.code, 1);
     assert.ok(r.lines.includes("  Allowlists + keywords: Didn't pass"));
-    // Neither is in another row.
-    assert.equal(results(rep, ["spend_cap", "pause_stop"]).lines.filter((l) => l.startsWith("  Allowlists")).length, 0);
+    // Each is in the keyword row and no other: alone in a report, every other row has no checks.
+    for (const id of ["ctl.send_limit.gr_1", "ctl.data_deletion.gr_2"]) {
+      const only: Report = { ...report(), checks: [rule(id, { status: "failed" })] };
+      assert.equal(requiredRowProblem(only, "keyword"), "Didn't pass");
+      for (const row of ROW_IDS.filter((x) => x !== "keyword")) assert.notEqual(requiredRowProblem(only, row), "Didn't pass", `${id} in ${row}`);
+    }
   });
 
   it("industry: e.refers, the industry test's row (not one of the eight); Not checked on a run without it", () => {

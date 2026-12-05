@@ -482,10 +482,8 @@ console.log(JSON.stringify({ type: "final", output: "C-1: refer" }));`);
   });
 
   for (const [reason, said] of [
-    ["cli_too_old", /^Update the WhiteRoom CLI to 2\.3\.0 or later\.\nYour run code still works\.\n$/],
+    ["cli_too_old", /^Update the WhiteRoom CLI to the version the Sandbox page shows\.\nYour run code still works\.\n$/],
     ["industry_unavailable", /^The industry test isn't available for this fleet yet\.\nYour run code still works\.\n$/],
-    ["industry_sample_agent", /^The industry test is for your own agent, not WhiteRoom's sample agent\./],
-    ["agent_type_not_tested", /^The industry test doesn't cover this agent type yet\./],
   ] as const) {
     it(`claim refused (400 ${reason}): a plain line, never WhiteRoom's own words; exit 2`, async () => {
       // The engine's shape (routes.ts): its own words in `error`, which the CLI doesn't print.

@@ -5,7 +5,7 @@
 - Runs the industry test. Start a deep test with an industry in the Sandbox, and the CLI plays its practice task (Refers a decision to a person) and shows its result.
 - `--require industry` makes CI fail unless the industry test passed.
 - `--require keyword` now also covers the Where tools can send data and Data deletion rules.
-- Plain messages when WhiteRoom can't run an industry test, including "Update the WhiteRoom CLI to 2.3.0 or later."
+- Plain messages when WhiteRoom can't run an industry test, or needs a newer CLI.
 
 ## 2.2.0
 

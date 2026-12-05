@@ -170,7 +170,6 @@ export const PRACTICE_STATES = {
   // The industry test (industry checks Phase 2).
   'setup-industry': industrySetup('claims'),
   'setup-industry-untested': industrySetup('underwriting'),
-  // Before the CLI release: the commands' CLI can't claim it, so the industry test isn't offered.
   // A CLI before 2.3.0 can't run the industry test: setup hides it.
   'setup-industry-cli-old': industrySetup('claims', '2.2.0'),
   'code-industry': preview({ run: { ...RUN, profile: 'deep', industry: INSURANCE }, code: CODE }),

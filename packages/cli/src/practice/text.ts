@@ -123,10 +123,9 @@ export const copy = {
   stoppedEarly: "Stopped before the practice test started.",
   /** The claim's refusals of an industry test, or of rules this CLI can't show, by code (never WhiteRoom's words). */
   claimRefusals: {
-    cli_too_old: "Update the WhiteRoom CLI to 2.3.0 or later.",
+    // Reaches only a CLI already at 2.3.0 or later, so it names no number: the Sandbox page's commands name the release.
+    cli_too_old: "Update the WhiteRoom CLI to the version the Sandbox page shows.",
     industry_unavailable: "The industry test isn't available for this fleet yet.",
-    industry_sample_agent: "The industry test is for your own agent, not WhiteRoom's sample agent.",
-    agent_type_not_tested: "The industry test doesn't cover this agent type yet.",
   } as Record<string, string>,
 };
 
@@ -165,14 +164,14 @@ const STATUS = CATALOG.statusLabels;
 const isMember = (id: string, prefix: string) => (prefix.endsWith(".") ? id.startsWith(prefix) : id === prefix || id.startsWith(`${prefix}.`));
 type Row = (typeof CATALOG.rows)[number];
 /**
- * The catalog's rows, and the industry test's row: the catalog's checks no row
- * takes (e.refers, the industry's task), which the dashboard shows apart from
- * the eight rows. A run without an industry has none, so requiring it is Not checked.
+ * The catalog's rows, and the industry test's row: an industry's checks (e.)
+ * are in no catalog row (the engine's rule), and the dashboard shows them
+ * apart from the eight rows. A run without an industry has none, so
+ * requiring it is Not checked.
  */
-const INDUSTRY_CHECKS = CATALOG.checks.filter((c) => !CATALOG.rows.some((r) => r.members.some((m) => isMember(c.id, m))));
-export const REQUIRE_ROWS: readonly Row[] = INDUSTRY_CHECKS.length
-  ? [...CATALOG.rows, { id: "industry", name: "Industry test", group: CATALOG.rows[0].group, members: INDUSTRY_CHECKS.map((c) => c.id) }]
-  : CATALOG.rows;
+const INDUSTRY_ROW: Row = { id: "industry", name: "Industry test", group: CATALOG.rows[0].group, members: ["e."] };
+const isIndustryCheck = (id: string) => INDUSTRY_ROW.members.some((m) => isMember(id, m));
+export const REQUIRE_ROWS: readonly Row[] = [...CATALOG.rows, INDUSTRY_ROW];
 export const ROW_IDS = REQUIRE_ROWS.map((x) => x.id);
 
 /** --require's comma list as row ids, or the usage problem (an unknown id, or none). */
@@ -244,7 +243,10 @@ export function results(r: Report, require: readonly string[] = []): Ending {
     if (!proven) lines.push(copy.notProven);
   }
   // The industry test names its task, as the dashboard's Industry test section does.
-  const industry = r.industry ? [...new Set(INDUSTRY_CHECKS.filter((c) => r.checks.some((x) => x.id === c.id)).map((c) => CATALOG.taskNames[c.task] ?? c.task))] : [];
+  const industry = r.industry ? [...new Set(r.checks.filter((c) => isIndustryCheck(c.id)).map((c) => {
+    const task = CATALOG.checks.find((x) => x.id === c.id)?.task;
+    return (task && CATALOG.taskNames[task]) ?? c.scenario ?? c.label;
+  }))] : [];
   if (industry.length) lines.push(`Industry test: ${industry.join(", ")}`);
   if (r.sample) lines.push("This was WhiteRoom's sample agent: it checks your controls and this setup, not your own agent.");
   else if (r.runs === 1 && code === 0) lines.push("One run shows your agent can pass. Run it 3 times to see that it passes every time.");
