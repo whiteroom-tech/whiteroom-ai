@@ -33,6 +33,14 @@ export const EVIDENCE_LABEL: Record<PackEvidence, string> = {
   record: 'Record',
 };
 
+/** A practice row that ran and didn't pass: the pack's "run the test" line no longer fits. */
+export const PRACTICE_FAILED_FIX = 'See what to fix in the practice test, then run it again.';
+
+/** A row's "what to do" line: the pack's, except for a practice row that ran and didn't pass. */
+export function rowFix(r: { evidence: PackEvidence; status: string; fix: string | null }): string | null {
+  return r.evidence === 'practice' && r.status === 'not_passed' ? PRACTICE_FAILED_FIX : r.fix;
+}
+
 /** The tag the Phase 1 editor sets. */
 export const NEEDS_PERSON = 'needs_person';
 

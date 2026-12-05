@@ -387,6 +387,17 @@ describe('the review', () => {
   });
 });
 
+describe('the review’s practice rows', () => {
+  it('a practice row that ran and didn’t pass points to the test’s fixes, not the pack’s "run the test" line', async () => {
+    const { PRACTICE_FAILED_FIX } = await import('@/lib/packs');
+    const view = sampleReview('renewals');
+    const checks = view.status.checks.map((c) => c.id === 'ins.planted' ? { ...c, status: 'not_passed' as const, fix: 'Run the deep practice test in the Sandbox.' } : c);
+    await mount(h(ReviewBody, { agentId: 'renewals', view: { ...view, status: { ...view.status, checks } } }));
+    expect(text()).toContain(PRACTICE_FAILED_FIX);
+    expect(text()).not.toContain('Run the deep practice test in the Sandbox.');
+  });
+});
+
 describe('contact and reference words', () => {
   it('names a contact who no longer counts, and the owner by default', async () => {
     const { contactText } = await import('@/components/audit/IndustryChecks');
