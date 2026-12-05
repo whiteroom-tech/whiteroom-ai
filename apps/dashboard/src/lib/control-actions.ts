@@ -3,10 +3,11 @@ import 'server-only';
 import { db } from '@/lib/db';
 import type { ControlActor } from '@/lib/control-actors';
 
-/** The control actions a page names a person for: holds and rule changes. */
-const RECORDED = new Set([
+/** The control actions a page names a person for: holds, rule changes, and industry checks turned on or off and tool tags. */
+export const RECORDED_ACTIONS: ReadonlySet<string> = new Set([
   'pause_agent', 'stop_agent', 'deregister_agent',
   'governance_create_rule', 'governance_update_rule', 'governance_delete_rule',
+  'pack_set', 'tool_tags_set',
 ]);
 
 /** Pages read 30 days back; keep a little longer, then prune. */
@@ -34,7 +35,7 @@ export function controlTarget(body: string, reply: string): { agentId: string | 
 
 /** Records who made an accepted control change. Best effort: the change already happened. */
 export async function recordControlAction(userId: string, fleetId: string, action: string, body: string, reply: string): Promise<void> {
-  if (!RECORDED.has(action)) return;
+  if (!RECORDED_ACTIONS.has(action)) return;
   const { agentId, ruleId } = controlTarget(body, reply);
   try {
     await db().query(

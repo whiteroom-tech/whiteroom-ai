@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { FONT_MONO, Icon } from '@whiteroom/ui';
 import type { GovernanceScope, LadderEntry } from '@/lib/whiteroom/types';
 import { useCopy } from '@/components/citadel/CopyChip';
+import { TOOL_NAME_MAX } from '@/lib/whiteroom/client';
 import { markerShort } from '@/lib/controls-view';
 
 export const field = { background: 'var(--sunk)', border: '1px solid var(--line2)', borderRadius: 7, color: 'var(--tx)', fontSize: 'var(--fs-sm)', minHeight: '1.875rem', boxSizing: 'border-box' } as const;
@@ -82,7 +83,7 @@ export function MarkerChip({ code, onRemove }: { code: string; onRemove: () => v
 }
 
 /** Chosen values as chips, a grouped menu to add more, and "Other…" for one that isn't listed. */
-export function GroupPicker({ values, onChange, groups, addLabel, otherLabel, placeholder, ariaLabel = addLabel, chooseLabel = addLabel, maxLength = 64 }: {
+export function GroupPicker({ values, onChange, groups, addLabel, otherLabel, placeholder, ariaLabel = addLabel, chooseLabel = addLabel, maxLength = TOOL_NAME_MAX }: {
   values: string[];
   onChange: (next: string[]) => void;
   groups: PickGroup[];
@@ -93,7 +94,11 @@ export function GroupPicker({ values, onChange, groups, addLabel, otherLabel, pl
   ariaLabel?: string;
   /** The menu's first line, where it opens: never an option, so opening it adds nothing. */
   chooseLabel?: string;
-  /** The longest name it takes. */
+  /**
+   * The longest name it takes. The default is the engine's 128 (MAX_TAG): every
+   * list the picker fills (tools, agents, and model ids for Model allowlist and
+   * routing) goes through the engine's cleanList, which takes up to 128.
+   */
   maxLength?: number;
 }) {
   const [other, setOther] = useState<string | null>(null);

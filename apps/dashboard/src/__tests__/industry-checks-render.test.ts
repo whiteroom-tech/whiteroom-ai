@@ -1,0 +1,429 @@
+// @vitest-environment happy-dom
+// Audit › Industry checks (build spec Rev 9, Phase 1), rendered: the view
+// hides with packs off, says "couldn't load" on a failure, drops a reply
+// that lands after a fleet switch, shows no sign-off figures; the tool tag
+// editor reloads on a stale save; "Draft a Block tools rule" creates nothing
+// until confirmed, in Watch, never twice; a 128-character tool name survives
+// tagging, the draft and the saved rule; the review keeps its words.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement as h } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const api = vi.hoisted(() => ({
+  packSet: vi.fn(), toolTagsGet: vi.fn(), toolTagsSet: vi.fn(), toolsSeen: vi.fn(), governanceList: vi.fn(), governanceCreateRule: vi.fn(),
+}));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/runs', useSearchParams: () => new URLSearchParams('') }));
+vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authenticated', fleetId: 'f1' }) }));
+vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
+vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), ...api }));
+
+const { AuditViewSwitch } = await import('@/components/audit/AuditTrailView');
+const { IndustryChecksBody, IndustryStatus } = await import('@/components/audit/IndustryChecks');
+const { ToolTags, BlockToolsDraft, addBlockToolsRule } = await import('@/components/audit/ToolTags');
+const { ReviewBody } = await import('@/components/agent/AgentReview');
+const { SAMPLE_PACKS, sampleReview, sampleStatus, sampleView } = await import('@/app/dev/industry/sample');
+type View = import('@/lib/pack-actions').PackStatusView;
+
+let root: Root | null = null;
+let el: HTMLElement;
+async function mount(node: React.ReactElement) {
+  el = document.createElement('div');
+  document.body.appendChild(el);
+  root = createRoot(el);
+  await act(async () => { root!.render(node); });
+}
+const rerender = (node: React.ReactElement) => act(async () => { root!.render(node); });
+const flush = () => act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); });
+const text = () => el.textContent ?? '';
+const button = (label: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === label) as HTMLButtonElement | undefined;
+const click = (b: Element | undefined) => act(async () => { (b as HTMLElement).click(); });
+const choose = async (select: HTMLSelectElement, value: string) => act(async () => {
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, value);
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+});
+const type = async (input: HTMLInputElement, value: string) => act(async () => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+});
+const tagList = (tools: string[], version: number) => ({ fleetId: 'f1', tags: [{ tag: 'needs_person', tools, version, updatedBy: 'user:u1', updatedAt: '2026-12-01T00:00:00Z' }] });
+const LONG = `close_${'x'.repeat(122)}`;
+
+beforeEach(async () => {
+  (await import('@/hooks/usePacks')).forgetPacks();
+  for (const f of Object.values(api)) f.mockReset();
+  api.toolsSeen.mockResolvedValue([]);
+  api.toolTagsGet.mockResolvedValue(tagList(['deny_claim'], 2));
+  api.governanceList.mockResolvedValue({ fleetId: 'f1', rules: [], history: [] });
+});
+afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); });
+
+describe('the view and its switch', () => {
+  it('is hidden when packs are off or the engine has none: no switch option, and the view says so', async () => {
+    await mount(h(AuditViewSwitch, { view: 'runs', packs: { kind: 'hidden' } }));
+    expect(text()).toContain('Audit trail');
+    expect(text()).not.toContain('Industry checks');
+    await rerender(h(IndustryChecksBody, { fleetId: 'f1', load: { kind: 'hidden' }, onRetry: vi.fn(), onPacks: vi.fn() }));
+    expect(text()).toContain('Industry checks aren’t available for this fleet.');
+  });
+
+  it('is offered when a pack is available, and when the read failed (an outage never looks like "no checks")', async () => {
+    await mount(h(AuditViewSwitch, { view: 'runs', packs: { kind: 'ok', data: SAMPLE_PACKS } }));
+    expect(text()).toContain('Industry checks');
+    await rerender(h(AuditViewSwitch, { view: 'runs', packs: { kind: 'error' } }));
+    expect(text()).toContain('Industry checks');
+    const onRetry = vi.fn();
+    await rerender(h(IndustryChecksBody, { fleetId: 'f1', load: { kind: 'error' }, onRetry, onPacks: vi.fn() }));
+    expect(text()).toContain('Couldn’t load the industry checks.');
+    await click(button('Try again'));
+    expect(onRetry).toHaveBeenCalled();
+  });
+
+  it('turning a pack on creates and enforces no rule', async () => {
+    const off = { ...SAMPLE_PACKS, fleetId: 'f1', on: [] };
+    const onPacks = vi.fn();
+    api.packSet.mockResolvedValue(SAMPLE_PACKS.on);
+    const read = vi.fn();
+    await mount(h(IndustryChecksBody, { fleetId: 'f1', load: { kind: 'ok', data: off }, onRetry: vi.fn(), onPacks, read }));
+    expect(text()).toContain('Turning it on adds and enforces no rule.');
+    expect(read).not.toHaveBeenCalled();
+    await click(el.querySelector('[role="switch"]')!);
+    await flush();
+    expect(api.packSet).toHaveBeenCalledWith('f1', 'insurance', true);
+    expect(onPacks).toHaveBeenCalledWith({ ...off, on: SAMPLE_PACKS.on }, 'f1');
+    expect(api.governanceCreateRule).not.toHaveBeenCalled();
+  });
+
+  it('drops a reply that lands after the fleet changed: the last fleet’s rows never show', async () => {
+    const pending: Record<string, (v: View) => void> = {};
+    const read = vi.fn((fleetId: string) => new Promise<View>((r) => { pending[fleetId] = r; }));
+    const body = (fleetId: string) => h(IndustryChecksBody, { fleetId, load: { kind: 'ok', data: { ...SAMPLE_PACKS, fleetId } }, onRetry: vi.fn(), onPacks: vi.fn(), read });
+    await mount(body('f1'));
+    await rerender(body('f2'));
+    const old = sampleView({ agents: { total: 1, sort: 'attention_then_id', items: [{ ...sampleStatus().agents.items[1], agentId: 'old-fleet-agent', name: 'Old fleet agent' }] } });
+    await act(async () => { pending.f1(old); });
+    await flush();
+    expect(text()).not.toContain('old-fleet-agent');
+    await act(async () => { pending.f2(sampleView()); });
+    await flush();
+    expect(text()).toContain('claims-intake');
+    expect(text()).not.toContain('old-fleet-agent');
+  });
+
+  it('words the contacts notice by cause: too many to send, or not read', async () => {
+    const notSupplied = (partial: boolean) => ({ ...sampleView({ scope: { ...sampleStatus().scope, contacts: 'not_supplied' } }), contactsPartial: partial });
+    await mount(h(IndustryStatus, { view: notSupplied(true) }));
+    expect(text()).toContain('More than 2,500 agents have a contact set, so the contact row isn’t checked.');
+    document.body.innerHTML = '';
+    await mount(h(IndustryStatus, { view: notSupplied(false) }));
+    expect(text()).toContain('Contacts couldn’t be read, so the contact row isn’t checked.');
+  });
+
+  it('shows the engine’s counts, "N of 8 settings", no sign-off figures, and the passed-row line', async () => {
+    await mount(h(IndustryStatus, { view: sampleView() }));
+    expect(text()).toContain('6 agents evaluated · 1 not live yet');
+    expect(text()).toContain('7 of 8 settings');
+    expect(text()).toContain('5 of 8 settings');
+    expect(text()).not.toMatch(/of 14|signed off|Sign-off|changed since/i);
+    expect(text()).toContain('A passed row does not mean a rule is met.');
+    // An agent with no stored contact has the owner, as the agent page says; none reads "None set".
+    expect(text()).toContain('You, the owner');
+    expect(text()).not.toContain('None set');
+    // Tile references: each source once, its sections deduplicated.
+    expect(text()).toContain('23 NYCRR Part 500: 500.7(a), 500.13(a) · NAIC Model Bulletin: §3 3.5, 3.3(a), 2.3');
+    // The engine's order, as it came: the agent with a row that didn't pass first.
+    const ids = [...el.querySelectorAll('a[href*="view=review"]')].map((a) => a.getAttribute('href'));
+    expect(ids[0]).toBe('/agents/agent-7f3?view=review&pack=insurance');
+    // "Not live yet" only while stateCertain.
+    expect(text().match(/Not live yet/g)).toHaveLength(1);
+  });
+
+  it('leaves off "Not live yet" when recording has a gap', async () => {
+    const items = sampleStatus().agents.items.map((a) => ({ ...a, stateCertain: false }));
+    await mount(h(IndustryStatus, { view: sampleView({ agents: { total: items.length, sort: 'attention_then_id', items } }) }));
+    expect(text()).not.toContain('Not live yet');
+  });
+
+  it('pages the table in the browser over the one reply', async () => {
+    const base = sampleStatus().agents.items[1];
+    const items = Array.from({ length: 30 }, (_, i) => ({ ...base, agentId: `agent-${String(i).padStart(2, '0')}` }));
+    await mount(h(IndustryStatus, { view: sampleView({ agents: { total: 30, sort: 'attention_then_id', items } }) }));
+    expect(text()).toContain('agent-24');
+    expect(text()).not.toContain('agent-25');
+    expect(text()).toContain('1–25 of 30');
+    await click(button('Next'));
+    expect(text()).toContain('agent-29');
+    expect(text()).not.toContain('agent-00');
+  });
+});
+
+describe('Tools that need a person', () => {
+  it('on a stale save, reads the list again and says someone else changed it', async () => {
+    api.toolTagsSet.mockResolvedValue({ kind: 'stale', tools: ['deny_claim', 'rescind_coverage'], version: 5, error: 'stale' });
+    await mount(h(ToolTags, { fleetId: 'f1', agents: [] }));
+    await flush();
+    await click(button('Edit tools'));
+    api.toolTagsGet.mockResolvedValue(tagList(['deny_claim', 'rescind_coverage'], 5));
+    await click(button('Save'));
+    await flush();
+    expect(api.toolTagsSet).toHaveBeenCalledWith('f1', 'needs_person', ['deny_claim'], 2);
+    expect(api.toolTagsGet).toHaveBeenCalledTimes(2);
+    expect(text()).toContain('Someone else changed this list');
+    expect(text()).toContain('rescind_coverage');
+  });
+
+  it('a 128-character name survives tagging, the draft and the saved rule', async () => {
+    api.toolTagsGet.mockResolvedValue(tagList([], 0));
+    api.toolTagsSet.mockResolvedValue({ kind: 'saved', tag: 'needs_person', tools: [LONG], version: 1 });
+    api.governanceCreateRule.mockImplementation(async (_f: string, input: { params: unknown }) => ({ rule: { id: 'r1', ruleType: 'tool_list', mode: 'watch', appliesTo: 'all', params: input.params } }));
+    await mount(h(ToolTags, { fleetId: 'f1', agents: ['claims-intake'] }));
+    await flush();
+    await click(button('Edit tools'));
+    await choose(el.querySelector('select[aria-label="Add a tool that needs a person"]') as HTMLSelectElement, '__other__');
+    await type(el.querySelector('input[aria-label="Other (type tool name)…"]') as HTMLInputElement, LONG + 'zzz');
+    await click(button('Add'));
+    api.toolTagsGet.mockResolvedValue(tagList([LONG], 1));
+    await click(button('Save'));
+    await flush();
+    expect(LONG).toHaveLength(128);
+    expect(api.toolTagsSet).toHaveBeenCalledWith('f1', 'needs_person', [LONG], 0);
+    await click(button('Draft a Block tools rule'));
+    expect(el.querySelector('section[aria-label="Draft a Block tools rule"]')!.textContent).toContain(LONG);
+    await click(button('Add in Watch'));
+    await flush();
+    expect(api.governanceCreateRule).toHaveBeenCalledWith('f1', { ruleType: 'tool_list', mode: 'watch', response: 'block', params: { blockedTools: [LONG] }, appliesTo: 'all' });
+  });
+});
+
+describe('Draft a Block tools rule', () => {
+  it('shows the exact tools and agents, creates nothing until confirmed, and starts in Watch', async () => {
+    const create = vi.fn(async () => ({ rule: { id: 'r1' } as never }));
+    const list = vi.fn(async () => []);
+    await mount(h(BlockToolsDraft, { fleetId: 'f1', tools: ['deny_claim', 'cancel_policy'], agents: ['claims-intake', 'renewals'], onClose: vi.fn(), deps: { list, create } }));
+    expect(text()).toContain('deny_claim');
+    expect(text()).toContain('cancel_policy');
+    expect(text()).toContain('claims-intake, renewals');
+    expect(text()).toContain('Nothing is added until you confirm.');
+    const enforce = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Enforce') as HTMLButtonElement;
+    expect(enforce.disabled).toBe(true);
+    expect(create).not.toHaveBeenCalled();
+    expect(list).not.toHaveBeenCalled();
+    await click(button('Add in Watch'));
+    await flush();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith({ ruleType: 'tool_list', mode: 'watch', response: 'block', params: { blockedTools: ['deny_claim', 'cancel_policy'] }, appliesTo: 'all' });
+    expect(text()).toContain('added in Watch');
+  });
+
+  it('a retry after a lost answer finds the rule the first try made, and makes no second one', async () => {
+    const made: Array<{ id: string; ruleType: string; mode: string; response: string; appliesTo: 'all'; params: { blockedTools: string[] } }> = [];
+    const list = vi.fn(async () => made as never[]);
+    // A browser timeout (the BFF's 502) while the engine still commits: the retry lists first and finds it.
+    const create = vi.fn(async (input: { params: { blockedTools: string[] } }) => {
+      made.push({ id: 'r1', ruleType: 'tool_list', mode: 'watch', response: 'block', appliesTo: 'all', params: input.params });
+      throw new Error('timeout'); // the engine made it, the answer was lost
+    });
+    expect(await addBlockToolsRule({ list, create }, ['cancel_policy', 'deny_claim'])).toEqual({ ok: false });
+    expect(await addBlockToolsRule({ list, create }, ['cancel_policy', 'deny_claim'])).toEqual({ ok: true, ruleId: 'r1', existing: true, watching: true });
+    expect(create).toHaveBeenCalledTimes(1);
+    // The rules can't be read: nothing is made, since a duplicate can't be ruled out.
+    const create2 = vi.fn();
+    expect(await addBlockToolsRule({ list: async () => { throw new Error('down'); }, create: create2 }, ['x'])).toEqual({ ok: false });
+    expect(create2).not.toHaveBeenCalled();
+  });
+});
+
+describe('Draft a Block tools rule, existing rules', () => {
+  const rule = (x: Record<string, unknown>) => ({ id: 'r9', ruleType: 'tool_list', mode: 'enforce', response: 'block', appliesTo: 'all', params: { blockedTools: ['deny_claim'] }, ...x }) as never;
+
+  it('counts only a rule that isn’t Off, has no targets and blocks; names one that doesn’t, and makes no duplicate', async () => {
+    const create = vi.fn();
+    expect(await addBlockToolsRule({ list: async () => [rule({})], create }, ['deny_claim'])).toEqual({ ok: true, ruleId: 'r9', existing: true, watching: false });
+    expect(await addBlockToolsRule({ list: async () => [rule({ mode: 'off' })], create }, ['deny_claim'])).toEqual({ ok: false, ruleId: 'r9', why: 'is Off' });
+    expect(await addBlockToolsRule({ list: async () => [rule({ params: { blockedTools: ['deny_claim'], targets: ['prod-*'] } })], create }, ['deny_claim'])).toEqual({ ok: false, ruleId: 'r9', why: 'has targets' });
+    expect(await addBlockToolsRule({ list: async () => [rule({ response: 'notify' })], create }, ['deny_claim'])).toEqual({ ok: false, ruleId: 'r9', why: 'doesn’t block' });
+    // One that counts wins over one that doesn't.
+    expect(await addBlockToolsRule({ list: async () => [rule({ mode: 'off' }), rule({ id: 'r10' })], create }, ['deny_claim'])).toEqual({ ok: true, ruleId: 'r10', existing: true, watching: false });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('says which rule doesn’t count and links to it on Controls', async () => {
+    await mount(h(BlockToolsDraft, { fleetId: 'f1', tools: ['deny_claim'], agents: [], onClose: vi.fn(), deps: { list: async () => [rule({ mode: 'off' })], create: vi.fn() } }));
+    await click(button('Add in Watch'));
+    await flush();
+    expect(text()).toContain('but it is Off, so it doesn’t cover them. No second rule was added.');
+    expect(el.querySelector('a[href="/controls?rule=r9"]')).not.toBeNull();
+  });
+});
+
+describe('fleet switch, pack switch', () => {
+  it('a pack_set reply that lands after a fleet switch is dropped, and the new fleet reads nothing with the old list', async () => {
+    const { usePacks } = await import('@/hooks/usePacks');
+    const lists: Record<string, (v: unknown) => void> = {};
+    const get = vi.fn((fleetId: string) => new Promise((r) => { lists[fleetId] = r; })) as never;
+    let hook: ReturnType<typeof usePacks> | null = null;
+    function Probe({ fleetId }: { fleetId: string }) { hook = usePacks(fleetId, get); return h('span', null, hook.load.kind === 'ok' ? hook.load.data.fleetId : hook.load.kind); }
+    await mount(h(Probe, { fleetId: 'f1' }));
+    await act(async () => { lists.f1({ ...SAMPLE_PACKS, fleetId: 'f1' }); });
+    expect(text()).toBe('f1');
+    await rerender(h(Probe, { fleetId: 'f2' }));
+    // From its first render the new fleet reads loading, not f1's list.
+    expect(text()).toBe('loading');
+    // A late pack_set for f1 is dropped.
+    await act(async () => { hook!.set('f1', { kind: 'ok', data: { ...SAMPLE_PACKS, fleetId: 'f1' } }); });
+    expect(text()).toBe('loading');
+    await act(async () => { lists.f2({ ...SAMPLE_PACKS, fleetId: 'f2' }); });
+    expect(text()).toBe('f2');
+  });
+
+  it('the view never shows or reads with a list for another fleet', async () => {
+    const read = vi.fn();
+    await mount(h(IndustryChecksBody, { fleetId: 'f2', load: { kind: 'ok', data: { ...SAMPLE_PACKS, fleetId: 'f1' } }, onRetry: vi.fn(), onPacks: vi.fn(), read }));
+    expect(read).not.toHaveBeenCalled();
+    expect(text()).toContain('Loading');
+  });
+
+  it('a stale save whose re-read fails keeps the tools menu', async () => {
+    api.toolsSeen.mockResolvedValue(['read_claim']);
+    api.toolTagsSet.mockResolvedValue({ kind: 'stale', tools: ['deny_claim', 'x'], version: 5, error: 'stale' });
+    await mount(h(ToolTags, { fleetId: 'f1', agents: [] }));
+    await flush();
+    api.toolTagsGet.mockRejectedValue(new Error('down'));
+    await click(button('Edit tools'));
+    await click(button('Save'));
+    await flush();
+    expect(text()).toContain('Someone else changed this list');
+    await click(button('Edit tools'));
+    const opts = [...el.querySelectorAll('select[aria-label="Add a tool that needs a person"] option')].map((o) => o.textContent);
+    expect(opts).toContain('read_claim');
+  });
+});
+
+describe('one packs_get per fleet', () => {
+  it('two mounts in a row make one call; a fleet switch makes a new one; a failure is not kept', async () => {
+    const { usePacks } = await import('@/hooks/usePacks');
+    const get = vi.fn(async (fleetId: string) => ({ ...SAMPLE_PACKS, fleetId })) as never as typeof import('@/lib/whiteroom/client').packsGet;
+    const seen: string[] = [];
+    function Probe({ fleetId }: { fleetId: string }) { const p = usePacks(fleetId, get); seen.push(p.load.kind); return h('span', null, p.load.kind); }
+    await mount(h(Probe, { fleetId: 'f1' }));
+    await flush();
+    act(() => root!.unmount());
+    seen.length = 0;
+    await mount(h(Probe, { fleetId: 'f1' }));
+    await flush();
+    expect(text()).toBe('ok');
+    // The second mount shows the shared result from its first render: no loading flash.
+    expect(seen).not.toContain('loading');
+    expect(get).toHaveBeenCalledTimes(1);
+    await rerender(h(Probe, { fleetId: 'f2' }));
+    await flush();
+    expect(get).toHaveBeenCalledTimes(2);
+    expect((get as unknown as ReturnType<typeof vi.fn>).mock.calls[1][0]).toBe('f2');
+
+    const failing = vi.fn(async () => { throw new Error('down'); }) as never as typeof import('@/lib/whiteroom/client').packsGet;
+    function Failing() { const p = usePacks('f3', failing); return h('span', null, p.load.kind); }
+    act(() => root!.unmount());
+    await mount(h(Failing));
+    await flush();
+    expect(text()).toBe('error');
+    act(() => root!.unmount());
+    await mount(h(Failing));
+    await flush();
+    expect(failing).toHaveBeenCalledTimes(2);
+  });
+
+  it('a pack_set result becomes the shared read for its own fleet', async () => {
+    const { putPacks, sharedPacks } = await import('@/hooks/usePacks');
+    const get = vi.fn();
+    putPacks('f1', { kind: 'ok', data: { ...SAMPLE_PACKS, fleetId: 'f1', on: [] } });
+    expect(await sharedPacks('f1', get as never)).toMatchObject({ kind: 'ok', data: { on: [] } });
+    expect(get).not.toHaveBeenCalled();
+  });
+});
+
+describe('the review preview', () => {
+  it('reads nothing and renders once with sample data', async () => {
+    const { AgentReview } = await import('@/components/agent/AgentReview');
+    const read = vi.fn();
+    await mount(h(AgentReview, { fleetId: 'f1', agentId: 'renewals', packId: 'insurance', read, preview: sampleReview('renewals') }));
+    await flush();
+    expect(read).not.toHaveBeenCalled();
+    expect(text()).toContain('Insurance review of Renewals');
+  });
+});
+
+describe('the review', () => {
+  it('shows the eight settings with answers, the rest "Not checked yet", each beside the rule it relates to', async () => {
+    await mount(h(ReviewBody, { agentId: 'renewals', view: sampleReview('renewals') }));
+    const t = text();
+    expect(t).toContain('6 of 8 settings passed · 1 didn’t pass · 1 not set up · 6 not checked yet');
+    expect(t.match(/Not checked yet/g)!.length).toBe(6);
+    expect(t).toContain('Setting');
+    expect(t).toContain('Practice test');
+    expect(t).toContain('Your statement');
+    expect(t).toContain('Relates to 23 NYCRR Part 500 500.7(a) access privileges');
+    expect(t).toContain('Tools that need a person');
+    expect(t).toContain('What this review does not show');
+    expect(t).not.toMatch(/\bmeets\b|compliant|certif|Sign off/i);
+    // The record row (no question) isn't one of the rows.
+    expect(t).not.toContain('Go-live was signed off');
+  });
+});
+
+describe('contact and reference words', () => {
+  it('names a contact who no longer counts, and the owner by default', async () => {
+    const { contactText } = await import('@/components/audit/IndustryChecks');
+    await mount(h('div', null, contactText(undefined), ' | ', contactText({ label: 'Former Member', eligible: false })));
+    expect(text()).toBe('You, the owner | Former Member, no longer eligible');
+  });
+
+  it('groups references by source, each section once', async () => {
+    const { refsShort } = await import('@/lib/packs');
+    const sources = { a: { name: 'Bulletin: long title' }, b: { name: 'Part 500' }, c: { name: 'Act' } };
+    expect(refsShort(sources, [
+      { source: 'a', cite: '§3 3.1 controls' }, { source: 'a', cite: '§3 3.1 and 3.4' }, { source: 'b', cite: '500.7(a) access' }, { source: 'c', cite: 'review on request' },
+    ])).toBe('Bulletin: §3 3.1, 3.4 · Part 500: 500.7(a) · Act');
+  });
+});
+
+describe('contacts cut at the cap, and reads that are never kept', () => {
+  it('past the cap, an agent missing from the contacts is "Not checked", not the owner', async () => {
+    const { contactText } = await import('@/components/audit/IndustryChecks');
+    await mount(h('div', null, contactText(undefined, true), ' | ', contactText(undefined, false), ' | ', contactText({ label: 'Sample Person', eligible: true }, true)));
+    expect(text()).toBe('Not checked | You, the owner | Sample Person');
+    act(() => root!.unmount());
+    await mount(h(IndustryStatus, { view: { ...sampleView({ scope: { ...sampleStatus().scope, contacts: 'not_supplied' } }), contactsPartial: true } }));
+    expect(text()).toContain('Not checked');
+    expect(text()).not.toContain('You, the owner');
+    act(() => root!.unmount());
+    await mount(h(ReviewBody, { agentId: 'agent-7f3', view: { ...sampleReview('agent-7f3'), contactsPartial: true } }));
+    expect(text()).toContain('Contact: Not checked');
+  });
+
+  it('a signed-out or refused read is read again next time; packs off is kept', async () => {
+    const { sharedPacks } = await import('@/hooks/usePacks');
+    const { WhiteRoomApiError, ControlDeniedError } = await import('@/lib/whiteroom/client');
+    const flushAll = () => new Promise((r) => setTimeout(r, 0));
+    const signedOut = vi.fn(async () => { throw new WhiteRoomApiError('HTTP 401', 401); });
+    expect(await sharedPacks('s1', signedOut as never)).toEqual({ kind: 'hidden', unsure: true });
+    await flushAll();
+    await sharedPacks('s1', signedOut as never);
+    expect(signedOut).toHaveBeenCalledTimes(2);
+    const refused = vi.fn(async () => { throw new ControlDeniedError('Only this fleet’s owner…'); });
+    await sharedPacks('s2', refused as never);
+    await flushAll();
+    await sharedPacks('s2', refused as never);
+    expect(refused).toHaveBeenCalledTimes(2);
+    const off = vi.fn(async () => ({ ...SAMPLE_PACKS, fleetId: 's3', available: [] }));
+    expect(await sharedPacks('s3', off as never)).toEqual({ kind: 'hidden' });
+    await flushAll();
+    await sharedPacks('s3', off as never);
+    const older = vi.fn(async () => null);
+    await sharedPacks('s4', older as never);
+    await flushAll();
+    await sharedPacks('s4', older as never);
+    expect(off).toHaveBeenCalledTimes(1);
+    expect(older).toHaveBeenCalledTimes(1);
+  });
+});

@@ -7,6 +7,7 @@ import 'server-only';
 
 import { db } from '@/lib/db';
 import { fleetOwners } from '@/lib/control-auth';
+import { MAX_SENT_CONTACTS } from '@/lib/packs';
 
 type Queryable = Pick<ReturnType<typeof db>, 'query'>;
 
@@ -53,6 +54,29 @@ export async function isContactAllowed(ownerId: string, userId: string, q: Query
     [ownerId, userId],
   );
   return rows.length > 0;
+}
+
+/**
+ * The fleet's stored contacts, in one query, each with whether it still
+ * counts: the contact is the owner, or active in an organization the owner is
+ * active in (isContactAllowed's rule). An agent with no row has the owner, the
+ * default. With each, the contact's display name, for the owner's own
+ * Industry checks view.
+ */
+export async function fleetContacts(fleetId: string, ownerId: string, q: Queryable = db()): Promise<Array<{ agentId: string; label: string; eligible: boolean }>> {
+  const { rows } = await q.query(
+    `SELECT c.agent_id AS "agentId", COALESCE(NULLIF(u.name, ''), u.email, u.id) AS label,
+            (c.contact_user_id = $2
+             OR EXISTS (SELECT 1 FROM organization_members a
+                          JOIN organization_members b ON b.org_id = a.org_id
+                         WHERE a.user_id = $2 AND a.status = 'active'
+                           AND b.user_id = c.contact_user_id AND b.status = 'active')) AS eligible
+       FROM agent_contacts c JOIN users u ON u.id = c.contact_user_id
+      WHERE c.fleet_id = $1
+      ORDER BY c.agent_id LIMIT ${MAX_SENT_CONTACTS + 1}`,
+    [fleetId, ownerId],
+  );
+  return rows.map((r: { agentId: string; label: string; eligible: boolean }) => ({ agentId: r.agentId, label: r.label, eligible: r.eligible === true }));
 }
 
 export async function storedContact(fleetId: string, agentId: string, q: Queryable = db()): Promise<string | null> {

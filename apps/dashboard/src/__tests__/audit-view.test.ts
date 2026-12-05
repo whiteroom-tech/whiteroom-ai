@@ -22,12 +22,15 @@ vi.mock('@/lib/plan-retention', () => ({ planRetentionDays: async () => 90 }));
 const api = vi.hoisted(() => ({ verify: vi.fn(), build: vi.fn(), save: vi.fn(), integrity: vi.fn() }));
 vi.mock('@/lib/audit-export', async (orig) => ({ ...(await orig<typeof import('@/lib/audit-export')>()), buildAuditExport: api.build }));
 vi.mock('@/lib/download', () => ({ saveBlob: api.save }));
-vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), auditIntegrity: api.integrity, verifyAudit: api.verify }));
+// Industry checks: the server action is not reached from these tests; packs_get answers like an engine without packs.
+vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
+vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), auditIntegrity: api.integrity, verifyAudit: api.verify, packsGet: async () => null }));
 const INFO = (fleetId = 'f1') => ({ fleetId, mode: 'sequenced', headSeq: 2045, verifiedThroughSeq: 939, verifiedAt: null, prunedBeforeTracking: false, legacyEvents: 0, gaps: { count: 0, recent: [] }, anchoring: { enabled: false } });
 
 const { default: RunsPage } = await import('@/app/(citadel)/runs/page');
 const { RunsTable } = await import('@/components/runs/RunsTable');
 const { AuditTrailView, AuditViewSwitch } = await import('@/components/audit/AuditTrailView');
+const { IndustryChecksView } = await import('@/components/audit/IndustryChecks');
 const { auditViewFromParam, auditViewUrl } = await import('@/lib/audit-view');
 const { AuditIntegritySection } = await import('@/components/settings/AuditIntegritySection');
 const { WhiteRoomApiError } = await import('@/lib/whiteroom/client');
@@ -48,7 +51,7 @@ async function pageView(query: { [key: string]: string | string[] | undefined })
 
 describe('/runs picks its view from the address', () => {
   it('opens Runs with no view and with the query strings Runs already reads', async () => {
-    const queries: { [key: string]: string | string[] | undefined }[] = [{}, { show: 'rules', day: '2026-01-02' }, { range: '30d', agent: 'a1' }, { view: 'industry' }, { view: ['trail', 'trail'] }];
+    const queries: { [key: string]: string | string[] | undefined }[] = [{}, { show: 'rules', day: '2026-01-02' }, { range: '30d', agent: 'a1' }, { view: 'other' }, { view: ['trail', 'trail'] }];
     for (const q of queries) {
       const v = await pageView(q);
       expect(v.type).toBe(RunsTable);
@@ -59,7 +62,8 @@ describe('/runs picks its view from the address', () => {
     }
   });
 
-  it('opens the Audit trail for view=trail', async () => {
+  it('opens the Audit trail for view=trail, and Industry checks for view=industry', async () => {
+    expect((await pageView({ view: 'industry' })).type).toBe(IndustryChecksView);
     expect((await pageView({ view: 'trail' })).type).toBe(AuditTrailView);
     expect((await pageView({ view: 'trail', show: 'rules' })).type).toBe(AuditTrailView);
   });
@@ -68,6 +72,8 @@ describe('/runs picks its view from the address', () => {
     expect(auditViewFromParam(undefined)).toBe('runs');
     expect(auditViewFromParam('trail')).toBe('trail');
     expect(auditViewFromParam('runs')).toBe('runs');
+    expect(auditViewFromParam('industry')).toBe('industry');
+    expect(auditViewUrl('/runs', 'show=rules', 'industry')).toBe('/runs?show=rules&view=industry');
     expect(auditViewUrl('/runs', 'show=rules&day=2026-01-02', 'trail')).toBe('/runs?show=rules&day=2026-01-02&view=trail');
     expect(auditViewUrl('/runs', 'show=rules&view=trail', 'runs')).toBe('/runs?show=rules');
     expect(auditViewUrl('/runs', 'view=trail', 'runs')).toBe('/runs');

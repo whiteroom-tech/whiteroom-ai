@@ -58,6 +58,12 @@ import type {
   StoreBedrockRoleResult,
   StoreKeyResult,
   TokenLoginResult,
+  PackCheckResult,
+  PacksGetResult,
+  PackStatusResult,
+  ToolTagList,
+  ToolTagsGetResult,
+  ToolTagsSetResult,
 } from './types';
 import { viewerTimeZone } from '@/lib/runs';
 import { activeHold, activeHolds } from '@/lib/holds';
@@ -65,6 +71,9 @@ import { platform429Delay, withEngineReadRetry } from './engine-retry';
 import { ownerActionOf } from '@/lib/owner-actions';
 import { knownRulesOnly } from '@/lib/governance';
 import type { ReplayResult, ReplayRun } from '@/lib/replay';
+
+/** The longest tool name a rule, a tag or a picker takes: the engine's limit (MAX_TAG in its governance.ts). */
+export const TOOL_NAME_MAX = 128;
 
 export const PROXY_URL = process.env.NEXT_PUBLIC_PROXY_URL || 'https://proxy.whiteroom.tech';
 
@@ -80,12 +89,15 @@ export class WhiteRoomApiError extends Error {
   readonly status?: number;
   /** The engine's own reason for refusing a request it understood (400, 409, 422), to show people as is. */
   readonly reason?: string;
+  /** The engine's machine-readable code for a refusal, when it sends one (its `reason` field, e.g. "pack_off"). */
+  readonly code?: string;
 
-  constructor(message: string, status?: number, reason?: string) {
+  constructor(message: string, status?: number, reason?: string, code?: string) {
     super(message);
     this.name = 'WhiteRoomApiError';
     this.status = status;
     this.reason = reason;
+    this.code = code;
   }
 }
 
@@ -156,7 +168,7 @@ export function engineAuthHeaders(key?: string): Record<string, string> {
   return h;
 }
 
-interface PostOptions {
+export interface PostOptions {
   /**
    * Skip the BFF even when running keyless in the browser. token_login must
    * stay direct: it authenticates BY the token in its request body, before
@@ -180,6 +192,7 @@ const READ_ACTIONS: ReadonlySet<string> = new Set([
   'agent_budgets_get', 'agent_names_get', 'identity_mix', 'agent_key_rule_get', 'agent_key_readiness', 'replay_get', 'governance_list', 'get_diagnosis', 'audit_integrity', 'verify_audit', 'audit_summary',
   'rule_would_act', 'list_runs', 'rule_actions', 'run_days', 'get_run_events', 'alerts_get', 'health_history', 'job_outcomes',
   'fleet_data_settings_get', 'compression_preview', 'tools_seen', 'send_seen_list',
+  'packs_get', 'tool_tags_get', 'pack_status',
 ]);
 
 async function postRaw(
@@ -291,28 +304,32 @@ async function postOnce(
   }
 }
 
+/** The error a failed response throws: the dashboard's refusal, the engine's own reason, or the bare status. */
+async function failureOf(res: Response): Promise<WhiteRoomApiError> {
+  if (res.status === 403) {
+    const denied = await res.json().catch(() => null);
+    if (denied?.code === CONTROL_DENIED && typeof denied.error === 'string') return new ControlDeniedError(denied.error);
+    // The engine's own reason for a refusal, so a caller can tell its cases apart.
+    const reason = typeof denied?.error === 'string' && denied.error.length <= 300 ? denied.error : undefined;
+    return new WhiteRoomApiError(`HTTP ${res.status}`, res.status, reason);
+  }
+  // A request the engine understood and refused says why ("That looks like a key or password…").
+  if (res.status === 400 || res.status === 404 || res.status === 409 || res.status === 422) {
+    const refused = await res.json().catch(() => null);
+    const reason = typeof refused?.error === 'string' && refused.error.length <= 300 ? refused.error : undefined;
+    const code = typeof refused?.reason === 'string' && refused.reason.length <= 64 ? refused.reason : undefined;
+    return new WhiteRoomApiError(`HTTP ${res.status}`, res.status, reason, code);
+  }
+  return new WhiteRoomApiError(`HTTP ${res.status}`, res.status);
+}
+
 async function apiCall<T>(
   body: Record<string, unknown>,
   key?: string,
   opts?: PostOptions,
 ): Promise<T> {
   const res = await postRaw(body, key, opts);
-  if (!res.ok) {
-    if (res.status === 403) {
-      const denied = await res.json().catch(() => null);
-      if (denied?.code === CONTROL_DENIED && typeof denied.error === 'string') throw new ControlDeniedError(denied.error);
-      // The engine's own reason for a refusal, so a caller can tell its cases apart.
-      const reason = typeof denied?.error === 'string' && denied.error.length <= 300 ? denied.error : undefined;
-      throw new WhiteRoomApiError(`HTTP ${res.status}`, res.status, reason);
-    }
-    // A request the engine understood and refused says why ("That looks like a key or password…").
-    if (res.status === 400 || res.status === 409 || res.status === 422) {
-      const refused = await res.json().catch(() => null);
-      const reason = typeof refused?.error === 'string' && refused.error.length <= 300 ? refused.error : undefined;
-      throw new WhiteRoomApiError(`HTTP ${res.status}`, res.status, reason);
-    }
-    throw new WhiteRoomApiError(`HTTP ${res.status}`, res.status);
-  }
+  if (!res.ok) throw await failureOf(res);
   try {
     return (await res.json()) as T;
   } catch {
@@ -966,8 +983,8 @@ export async function governanceList(fleetId: string, key?: string): Promise<Gov
  * Tools the fleet's agents called lately, for the Controls tool pickers.
  * Dashboard only. An engine without tools_seen, or an odd reply, gives [],
  * which leaves the pickers as they were; any other failure throws, so the
- * caller can ask again later. Names over 64 characters are left out: the
- * picker keeps a name to 64, so one couldn't be added whole.
+ * caller can ask again later. Names over 128 characters (the engine's limit
+ * for a rule's tool) are left out, so every name listed can be added whole.
  */
 export async function toolsSeen(fleetId: string, key?: string): Promise<string[]> {
   let tools: unknown;
@@ -978,7 +995,7 @@ export async function toolsSeen(fleetId: string, key?: string): Promise<string[]
     throw e;
   }
   if (!Array.isArray(tools)) return [];
-  return [...new Set(tools.filter((t): t is string => typeof t === 'string' && t.trim() === t && t.length > 0 && t.length <= 64))];
+  return [...new Set(tools.filter((t): t is string => typeof t === 'string' && t.trim() === t && t.length > 0 && t.length <= TOOL_NAME_MAX))];
 }
 
 /**
@@ -1280,3 +1297,139 @@ export const compressionPreview = (fleetId: string) =>
   alertsAction<CompressionPreview>({ action: 'compression_preview', fleet_id: fleetId });
 export const compressionModeSet = (fleetId: string, mode: CompressionMode) =>
   alertsAction<Pick<CompressionPreview, 'compression_mode' | 'cleared'> & { success: boolean }>({ action: 'compression_mode_set', fleet_id: fleetId, compression_mode: mode });
+
+// -- Industry checks (build spec Rev 9) --
+//
+// Three outcomes are kept apart: an engine without packs answers 400 "Unknown
+// action." (packsGet gives null, and the view hides); a failed or unreadable
+// reply throws (the view says it couldn't load, with a retry); a good reply
+// is returned as the engine judged it. A failure never reads as "no packs".
+
+/** An engine that predates an action answers 400 "Unknown action." */
+export function isUnknownAction(e: unknown): boolean {
+  return e instanceof WhiteRoomApiError && e.status === 400 && /unknown action/i.test(e.reason ?? '');
+}
+
+const str = (v: unknown): v is string => typeof v === 'string';
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const strs = (v: unknown): v is string[] => Array.isArray(v) && v.every(str);
+const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const unreadable = (action: string) => new WhiteRoomApiError(`Unexpected ${action} reply`, 200);
+
+/** Every field PackOn declares. */
+function isPackOn(p: unknown): p is PacksGetResult['on'][number] {
+  return obj(p) && str(p.packId) && num(p.packVersion) && str(p.turnedOnAt) && str(p.turnedOnBy);
+}
+
+/** The packs the engine ships and the ones this fleet has on. Null: the engine has no packs (older). Dashboard only. */
+export async function packsGet(fleetId: string, key?: string): Promise<PacksGetResult | null> {
+  let res: unknown;
+  try {
+    res = await apiCall<unknown>({ action: 'packs_get', fleet_id: fleetId }, key);
+  } catch (e) {
+    if (isUnknownAction(e)) return null;
+    throw e;
+  }
+  const r = res as Partial<PacksGetResult> | null;
+  const ok = obj(r) && Array.isArray(r.available) && Array.isArray(r.on) && strs(r.tags)
+    && r.available.every((p) => obj(p) && str(p.id) && num(p.version) && str(p.name))
+    && r.on.every(isPackOn);
+  if (!ok) throw unreadable('packs_get');
+  return { fleetId, available: r.available!, on: r.on!, tags: r.tags! };
+}
+
+/** Turns a pack on or off for the fleet. The owner's call. Turning one on creates and enforces no rule. */
+export async function packSet(fleetId: string, packId: string, on: boolean, key?: string): Promise<PacksGetResult['on']> {
+  const res = await apiCall<{ success?: unknown; on?: unknown }>({ action: 'pack_set', fleet_id: fleetId, pack_id: packId, on }, key);
+  const list = res?.on;
+  if (res?.success !== true || !Array.isArray(list) || !list.every(isPackOn)) throw unreadable('pack_set');
+  return list as PacksGetResult['on'];
+}
+
+function isTagList(t: unknown): t is ToolTagList {
+  return obj(t) && str(t.tag) && strs(t.tools) && num(t.version) && str(t.updatedBy) && str(t.updatedAt);
+}
+
+/** The fleet's tagged tools, one list per tag. Dashboard only. */
+export async function toolTagsGet(fleetId: string, key?: string): Promise<ToolTagsGetResult> {
+  const res = await apiCall<{ tags?: unknown }>({ action: 'tool_tags_get', fleet_id: fleetId }, key);
+  if (!Array.isArray(res?.tags) || !res.tags.every(isTagList)) throw unreadable('tool_tags_get');
+  return { fleetId, tags: res.tags };
+}
+
+/**
+ * Replaces a tag's whole tool list. `baseVersion` is the version the list was
+ * read at (0 when there is none yet). A list someone else changed since comes
+ * back `stale` with their list; nothing is overwritten. The same list sent
+ * again succeeds and changes nothing, so a retry is safe.
+ */
+export async function toolTagsSet(fleetId: string, tag: string, tools: string[], baseVersion: number, key?: string): Promise<ToolTagsSetResult> {
+  const res = await postRaw({ action: 'tool_tags_set', fleet_id: fleetId, tag, tools, base_version: baseVersion }, key);
+  if (res.status === 409) {
+    const body = await res.clone().json().catch(() => null) as { reason?: unknown; tools?: unknown; version?: unknown; error?: unknown } | null;
+    if (body?.reason === 'stale' && strs(body.tools) && num(body.version)) {
+      return { kind: 'stale', tools: body.tools, version: body.version, error: str(body.error) ? body.error : 'Someone else changed this list.' };
+    }
+  }
+  if (!res.ok) throw await failureOf(res);
+  const body = await res.json().catch(() => null) as { success?: unknown; tag?: unknown; tools?: unknown; version?: unknown } | null;
+  if (body?.success !== true || !str(body.tag) || !strs(body.tools) || !num(body.version)) throw unreadable('tool_tags_set');
+  return { kind: 'saved', tag: body.tag, tools: body.tools, version: body.version };
+}
+
+const STATUSES = new Set(['passed', 'not_passed', 'not_set_up', 'incomplete', 'not_checked', 'you_confirm']);
+const EVIDENCE = new Set(['configuration', 'practice', 'record', 'owner_statement']);
+
+/** A row: exactly the fields the Audit view and the review read. */
+function isCheck(c: unknown): c is PackCheckResult {
+  if (!obj(c)) return false;
+  const a = c.agents;
+  return str(c.id) && str(c.label) && STATUSES.has(c.status as string) && EVIDENCE.has(c.evidence as string)
+    && (c.fix === null || str(c.fix)) && (c.reason === null || str(c.reason)) && (c.question === null || str(c.question))
+    && Array.isArray(c.refs) && c.refs.every((r) => obj(r) && str(r.source) && str(r.cite) && (r.note === undefined || str(r.note)))
+    && strs(c.limits)
+    && (a === null || (obj(a) && strs(a.notPassed) && num(a.more)));
+}
+
+const AGENT_STATES = new Set(['registered', 'live', 'seen_only', 'retired', 'retired_calling']);
+
+/**
+ * Whether a pack_status reply is one this build can show: exactly the fields
+ * the Audit view and the review read are checked, no more and no fewer.
+ * Anything else is "couldn't load".
+ */
+export function readPackStatus(r: unknown): PackStatusResult | null {
+  if (!obj(r)) return null;
+  const { pack, scope, questions, agents, checks, tagged } = r as Record<string, unknown>;
+  const ok = str(r.fleetId)
+    && obj(pack) && str(pack.id) && str(pack.name)
+    && obj(pack.sources) && Object.values(pack.sources).every((v) => obj(v) && str(v.name))
+    && obj(scope) && num(scope.evaluated) && typeof scope.gapsFound === 'boolean' && str(scope.contacts)
+    && Array.isArray(questions) && questions.every((q) => obj(q) && str(q.id) && str(q.label)
+      && (q.agents === null || (obj(q.agents) && num(q.agents.evaluated) && num(q.agents.allPassed))))
+    && obj(agents) && Array.isArray(agents.items) && agents.items.every((a) => obj(a) && str(a.agentId)
+      && (a.name === null || str(a.name)) && AGENT_STATES.has(a.state as string) && typeof a.stateCertain === 'boolean'
+      && obj(a.rows) && ['available', 'passed', 'notPassed', 'notSetUp', 'incomplete', 'later'].every((k) => num((a.rows as Record<string, unknown>)[k])))
+    && Array.isArray(checks) && checks.every(isCheck)
+    && Array.isArray(tagged) && tagged.every((t) => obj(t) && str(t.tool));
+  return ok ? r as unknown as PackStatusResult : null;
+}
+
+/**
+ * pack_status: the engine's answer for every evaluated agent, or one
+ * (`agentId`). Called from the dashboard's server only (lib/pack-actions.ts),
+ * which sends the agents whose contact is no longer eligible and the service secret. An
+ * unreadable reply throws.
+ */
+export async function packStatus(
+  fleetId: string, packId: string, opts: { agentId?: string; ineligibleContacts?: string[] }, key?: string, post?: PostOptions,
+): Promise<PackStatusResult> {
+  const res = await apiCall<unknown>({
+    action: 'pack_status', fleet_id: fleetId, pack_id: packId,
+    ...(opts.agentId !== undefined && { agent_id: opts.agentId }), ...(opts.ineligibleContacts && { ineligible_contacts: opts.ineligibleContacts }),
+  }, key, post);
+  const read = readPackStatus(res);
+  if (!read) throw unreadable('pack_status');
+  return read;
+}
+
