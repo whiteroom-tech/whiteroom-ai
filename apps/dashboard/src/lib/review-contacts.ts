@@ -13,12 +13,6 @@ import { MAX_SENT_CONTACTS } from '@/lib/packs';
 export const REVIEW_CONTACT_ACTIONS: ReadonlySet<string> = new Set(['review_get', 'review_signoff']);
 
 /**
- * The body with the server's ineligible_contacts for `fleetId` (its owner's
- * stored contacts). Past the cap, or when the read fails, none are sent, so
- * the engine reports the contact row as not checked rather than passed.
- * Other actions, and a body that isn't a JSON object, pass unchanged.
- */
-/**
  * The owner's contacts are kept for a few seconds per fleet, so a sign-off and
  * the review read the page makes right after it read them once.
  */
@@ -38,6 +32,12 @@ async function contactsOf(fleetId: string, ownerId: string, read: typeof fleetCo
   return contacts;
 }
 
+/**
+ * The body with the server's ineligible_contacts for `fleetId` (its owner's
+ * stored contacts). Past the cap, or when the read fails, none are sent, so
+ * the engine reports the contact row as not checked rather than passed.
+ * Other actions, and a body that isn't a JSON object, pass unchanged.
+ */
 export async function withReviewContacts(body: string, fleetId: string, ownerId: string, read: typeof fleetContacts = fleetContacts, now = Date.now()): Promise<string> {
   let parsed: unknown;
   try {

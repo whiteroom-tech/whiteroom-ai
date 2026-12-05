@@ -130,13 +130,10 @@ export const FORM_ERROR: Record<FormError, string> = {
   too_many_exceptions: `At most ${EXCEPTION_LIMITS.count} exceptions.`,
 };
 
-/** Today as the engine reads it (UTC), and the last end date an exception may have. */
 /**
  * Today (UTC, as the engine reads it) and the last end date an exception may
  * have: the same day a year on, clamped to the end of that month. On 29
- * February that is 28 February next year. (The engine's validDay rolls that
- * date over to 1 March; clamped here, the page is a day stricter, so it
- * never sends a date the engine refuses.)
+ * February that is 28 February next year, as the engine's validDay reads it.
  */
 export function exceptionWindow(now = new Date()): { today: string; last: string } {
   const today = now.toISOString().slice(0, 10);
