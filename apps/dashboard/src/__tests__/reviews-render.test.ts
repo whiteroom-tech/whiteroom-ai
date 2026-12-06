@@ -274,7 +274,7 @@ describe('the sign-off form', () => {
 describe('the reviews list', () => {
   it('lists each review with its state, latest sign-off and link', async () => {
     await mount(h(ReviewsList, { fleetId: 'sample-fleet', preview: { kind: 'ok', reviews: SAMPLE_REVIEWS } }));
-    for (const r of SAMPLE_REVIEWS) expect(el.querySelector(`a[href="/runs?view=industry&review=${r.id}"]`), r.id).not.toBeNull();
+    for (const r of SAMPLE_REVIEWS) expect(el.querySelector(`a[href="/compliance?review=${r.id}"]`), r.id).not.toBeNull();
     expect([...el.querySelectorAll('[data-state]')].map((b) => b.textContent)).toEqual(['Not signed off', 'Approved with exceptions', 'Review required', 'Not approved']);
     expect(text()).toContain('Not linked · tested as quote-assist in the Sandbox');
     expect(text()).toContain('Approved with exceptions on Dec 4, 2026');
@@ -282,7 +282,7 @@ describe('the reviews list', () => {
 
   it('names the fleet in a reviewer’s links, and lists only an agent’s reviews on its page', async () => {
     await mount(h(ReviewsList, { fleetId: 'sample-fleet', reviewFleet: 'sample-fleet', reviewer: true, preview: { kind: 'ok', reviews: SAMPLE_REVIEWS } }));
-    expect(el.querySelector('a')!.getAttribute('href')).toBe(`/runs?view=industry&review=${SAMPLE_REVIEWS[0].id}&fleet=sample-fleet`);
+    expect(el.querySelector('a')!.getAttribute('href')).toBe(`/compliance?review=${SAMPLE_REVIEWS[0].id}&fleet=sample-fleet`);
     act(() => root!.unmount());
     await mount(h(ReviewsList, { fleetId: 'sample-fleet', agentId: 'quote-assist', compact: true, preview: { kind: 'ok', reviews: SAMPLE_REVIEWS } }));
     expect(el.querySelectorAll('li')).toHaveLength(SAMPLE_REVIEWS.filter((r) => r.agentId === 'quote-assist').length);

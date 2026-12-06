@@ -7,31 +7,16 @@ import { FleetLogin } from '@/components/citadel/FleetLogin';
 import { PageHeader } from '@/components/citadel/PageChrome';
 import { AuditIntegritySection } from '@/components/settings/AuditIntegritySection';
 import { auditViewUrl, type AuditView } from '@/lib/audit-view';
-import { usePacks } from '@/hooks/usePacks';
-import type { PacksLoad } from '@/lib/packs';
 
-/**
- * Audit's views. A pick is a new history entry, so Back returns to the last
- * view. Industry checks is offered only when the engine ships a pack for this
- * fleet and the viewer owns it, or when that read failed (the view then says
- * it couldn't load); an older engine never shows it. `packs`: a read the page
- * already has, so the switch doesn't read again. For anyone who isn't the
- * fleet's owner, packs_get stops at the BFF's owner check (control-auth) and
- * never reaches the engine. The tab is the last one, so it appears after the
- * read without moving the others.
- */
-export function AuditViewSwitch({ view, packs }: { view: AuditView; packs?: PacksLoad }) {
+/** Audit's views: Runs and the Audit trail. A pick is a new history entry, so Back returns to the last view. */
+export function AuditViewSwitch({ view }: { view: AuditView }) {
   const router = useRouter();
   const path = usePathname();
   const params = useSearchParams();
-  const auth = useFleetAuth();
-  const own = usePacks(packs || auth.status !== 'authenticated' ? null : auth.fleetId);
-  const load = packs ?? own.load;
-  const industry = view === 'industry' || load.kind === 'ok' || load.kind === 'error';
   return (
     <SegmentedControl<AuditView> label="View" value={view} size={26}
       onChange={(v) => { if (v !== view) router.push(auditViewUrl(path, params.toString(), v)); }}
-      options={[{ value: 'runs', label: 'Runs' }, { value: 'trail', label: 'Audit trail' }, ...(industry ? [{ value: 'industry' as const, label: 'Industry checks' }] : [])]} />
+      options={[{ value: 'runs', label: 'Runs' }, { value: 'trail', label: 'Audit trail' }]} />
   );
 }
 

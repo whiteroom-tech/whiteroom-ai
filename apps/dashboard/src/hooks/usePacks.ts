@@ -23,8 +23,8 @@ const SHARED_MS = 60_000;
 const shared = new Map<string, { at: number; load: Promise<PacksLoad>; value?: PacksLoad }>();
 
 /**
- * One packs_get per fleet, shared by Audit's switch and the Industry checks
- * view across mounts: the read in flight, then its result for about a
+ * One packs_get per fleet, shared by the sidebar (useNavCaps) and the
+ * Compliance checks page across mounts: the read in flight, then its result for about a
  * minute. A failure, a signed-out read or a refused one is never kept, so the
  * next mount (or Try again) asks again.
  */
@@ -59,7 +59,7 @@ export function forgetPacks(fleetId?: string): void {
 }
 
 /**
- * The fleet's packs, for Audit's view switch and the Industry checks view.
+ * The fleet's packs, for the sidebar (useNavCaps) and the Compliance checks page.
  * The state carries the fleet it is for: a new fleet reads `loading` from its
  * first render (so nothing of the last fleet's is shown or acted on), and a
  * read or a `set` for a fleet that is no longer current is dropped.

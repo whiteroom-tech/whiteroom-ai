@@ -47,9 +47,10 @@ describe('review words', () => {
     expect(groups.at(-1)!.rows.map((r) => r.id)).toEqual(['x']);
   });
 
-  it('links a review in Audit › Industry checks, naming a reviewer’s fleet', () => {
-    expect(reviewPageHref('rv_1')).toBe('/runs?view=industry&review=rv_1');
-    expect(reviewPageHref('rv_1', 'f 1')).toBe('/runs?view=industry&review=rv_1&fleet=f%201');
+  it('links a review on Compliance checks, naming a reviewer’s fleet', () => {
+    expect(reviewPageHref('rv_1')).toBe('/compliance?review=rv_1');
+    expect(reviewPageHref('rv_1', 'f 1&x=y')).toBe('/compliance?review=rv_1&fleet=f+1%26x%3Dy');
+    expect(new URLSearchParams(reviewPageHref('rv_1', 'f 1&x=y').split('?')[1]).get('fleet')).toBe('f 1&x=y');
   });
 });
 

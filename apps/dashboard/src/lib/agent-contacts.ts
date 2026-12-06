@@ -61,7 +61,7 @@ export async function isContactAllowed(ownerId: string, userId: string, q: Query
  * counts: the contact is the owner, or active in an organization the owner is
  * active in (isContactAllowed's rule). An agent with no row has the owner, the
  * default. With each, the contact's display name, for the owner's own
- * Industry checks view.
+ * Compliance checks page.
  */
 export async function fleetContacts(fleetId: string, ownerId: string, q: Queryable = db()): Promise<Array<{ agentId: string; label: string; eligible: boolean }>> {
   const { rows } = await q.query(

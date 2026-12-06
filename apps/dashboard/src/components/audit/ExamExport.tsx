@@ -1,6 +1,6 @@
 'use client';
 
-// Audit › Industry checks › Exam export (Phase 4, PR 3). The fleet's owner
+// Compliance checks › Exam export (Phase 4, PR 3). The fleet's owner
 // downloads the signed exam export: the engine's pack_export reply, saved as
 // JSON exactly as it came. A readable copy (HTML, made from the same reply)
 // can be saved next to it, to open, print or save as PDF. Owner only (P4-2)

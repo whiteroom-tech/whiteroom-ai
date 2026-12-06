@@ -85,10 +85,10 @@ describe('AgentReview', () => {
     expect(text()).toContain('There’s no agent called nobody in this fleet.');
     expect(text()).toContain('Back to Overview');
     act(() => root!.unmount());
-    read.mockResolvedValueOnce({ ok: false, kind: 'hidden', error: 'Industry checks aren’t on for this fleet.' });
+    read.mockResolvedValueOnce({ ok: false, kind: 'hidden', error: 'Compliance checks aren’t on for this fleet.' });
     await mount(review('renewals'));
     await flush();
-    expect(text()).toContain('Industry checks aren’t on for this fleet.');
+    expect(text()).toContain('Compliance checks aren’t on for this fleet.');
   });
 
   it('drops a reply that lands after the page moved to another agent', async () => {
@@ -177,9 +177,9 @@ describe('a reviewer’s review (Rev 10, N7)', () => {
     // A reviewer reads the footprint on a review linked to the agent, which names the review; this page has none.
     expect(agentFootprint).not.toHaveBeenCalled();
     expect(el.querySelector('[data-footprint]')).toBeNull();
-    const back = [...el.querySelectorAll('a')].filter((a) => a.textContent?.includes('Industry checks'));
+    const back = [...el.querySelectorAll('a')].filter((a) => a.textContent?.includes('Compliance checks'));
     expect(back.length).toBeGreaterThan(0);
-    for (const a of back) expect(a.getAttribute('href')).toBe('/runs?view=industry&fleet=f9&pack=insurance');
+    for (const a of back) expect(a.getAttribute('href')).toBe('/compliance?fleet=f9&pack=insurance');
   });
 
   it('keeps the owner’s view when the address names the session’s own fleet', async () => {

@@ -1,7 +1,7 @@
 'use client';
 
 // One agent's review (build spec Rev 9, Phase 1): a view of the agent page,
-// opened from the agent's name in Audit › Industry checks. The eight setting
+// opened from the agent's name in Compliance checks. The eight setting
 // rows are answered; the practice-test rows and the owner's statement read
 // "Not checked yet". Each row relates to a rule; none is worded as meeting
 // one, and a setting is never worded as tested behaviour. Only registered
@@ -17,7 +17,7 @@ import { AgentTitle } from '@/components/agent/AgentTitle';
 import { contactText, NotLiveTag, StatusBadge } from '@/components/audit/IndustryChecks';
 import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
 import { usePacks } from '@/hooks/usePacks';
-import { UNAVAILABLE, EVIDENCE_LABEL, groupByQuestion, INDUSTRY_HREF, notLiveYet, PASSED_ROW_NOTE, refText, reviewerIndustryHref, rowFix, scoreGap, scoreLine } from '@/lib/packs';
+import { UNAVAILABLE, EVIDENCE_LABEL, groupByQuestion, complianceHref, notLiveYet, PASSED_ROW_NOTE, refText, reviewerIndustryHref, rowFix, scoreGap, scoreLine } from '@/lib/packs';
 import { ROUTES } from '@/lib/routes';
 import { ReviewsList } from '@/components/audit/Reviews';
 import { PlanLine } from '@/components/audit/PlanLine';
@@ -63,7 +63,7 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, previewFo
   const packs = usePacks(preview || reviewer ? null : fleetId);
   const gate: PackStatusView | 'ok' | null = preview || reviewer ? 'ok'
     : packs.load.kind === 'loading' ? null
-    : packs.load.kind === 'hidden' ? { ok: false, kind: 'hidden', error: 'Industry checks aren’t on for this fleet.' }
+    : packs.load.kind === 'hidden' ? { ok: false, kind: 'hidden', error: 'Compliance checks aren’t on for this fleet.' }
     : packs.load.kind === 'error' ? { ok: false, kind: 'error', error: 'Couldn’t load the review.' }
     : packs.load.data.available.some((p) => p.id === packId) ? 'ok' : { ok: false, kind: 'unavailable', error: UNAVAILABLE };
   const live = useAgentReview(fleetId, agentId, packId, read ?? loadPackStatus, gate !== 'ok' || !!preview);
@@ -74,8 +74,8 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, previewFo
   const registerView = previewRegister ?? (preview ? null : register.view);
   const view = preview ?? (gate === 'ok' ? live.view : gate);
   const retry = gate === 'ok' ? live.reload : packs.retry;
-  const industryHref = reviewer ? reviewerIndustryHref(fleetId, packId) : INDUSTRY_HREF;
-  const crumb = <div className="wr-agent-crumb"><Link href={industryHref} className="wr-crumb">&larr; Industry checks</Link></div>;
+  const industryHref = reviewer ? reviewerIndustryHref(fleetId, packId) : complianceHref({ pack: packId });
+  const crumb = <div className="wr-agent-crumb"><Link href={industryHref} className="wr-crumb">&larr; Compliance checks</Link></div>;
   const name = view?.ok ? view.status.agents.items.find((a) => a.agentId === agentId)?.name ?? null : null;
   const header = <PageHeader title={<AgentTitle agentId={agentId} name={name} />} fleetId={fleetId} />;
 
@@ -113,9 +113,9 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, previewFo
 }
 
 /** The review for a loaded reply. Pure, so /dev and the tests render it with sample data. */
-export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF, reviews, footprint = { kind: 'hidden' }, onFootprintRetry, register, labels = {} }: {
+export function ReviewBody({ agentId, view, industryHref = complianceHref(), reviews, footprint = { kind: 'hidden' }, onFootprintRetry, register, labels = {} }: {
   agentId: string; view: Extract<PackStatusView, { ok: true }>;
-  /** Where "Industry checks" goes back to: a reviewer's names the fleet. */
+  /** Where "Compliance checks" goes back to: a reviewer's names the fleet. */
   industryHref?: string;
   /** The reviews linked to this agent (Phase 2), in the side column. */
   reviews?: React.ReactNode;
@@ -139,7 +139,7 @@ export function ReviewBody({ agentId, view, industryHref = INDUSTRY_HREF, review
   return (
     <div className="wr-agent-page">
       <section aria-label="This review" className="wr-panel" style={{ padding: '16px 20px', display: 'grid', gap: 4 }}>
-        <div style={{ fontSize: 'var(--fs-sm)' }}><Link href={industryHref} className="wr-link" style={{ fontWeight: 600 }}>Industry checks</Link> <span aria-hidden="true" style={{ color: 'var(--tx2)' }}>/</span> <span style={{ color: 'var(--tx2)' }}>Review</span></div>
+        <div style={{ fontSize: 'var(--fs-sm)' }}><Link href={industryHref} className="wr-link" style={{ fontWeight: 600 }}>Compliance checks</Link> <span aria-hidden="true" style={{ color: 'var(--tx2)' }}>/</span> <span style={{ color: 'var(--tx2)' }}>Review</span></div>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 10px' }}>
           <h2 style={{ margin: 0, fontSize: 'var(--fs-card)', fontWeight: 600 }}>{status.pack.name} review of {item?.name ?? agentId}</h2>
           <code style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{agentId}</code>

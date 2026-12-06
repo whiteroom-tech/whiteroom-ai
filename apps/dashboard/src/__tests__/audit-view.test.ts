@@ -16,6 +16,7 @@ vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: async () => ({}) }))
 vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => auth }));
 const nav = vi.hoisted(() => ({ push: vi.fn(), search: 'show=rules&day=2026-01-02' }));
 vi.mock('next/navigation', () => ({
+  redirect: (to: string) => { throw new Redirect(to); },
   useRouter: () => ({ push: nav.push }),
   usePathname: () => '/runs',
   useSearchParams: () => new URLSearchParams(nav.search),
@@ -24,16 +25,14 @@ vi.mock('@/lib/plan-retention', () => ({ planRetentionDays: async () => 90 }));
 const api = vi.hoisted(() => ({ verify: vi.fn(), build: vi.fn(), save: vi.fn(), integrity: vi.fn() }));
 vi.mock('@/lib/audit-export', async (orig) => ({ ...(await orig<typeof import('@/lib/audit-export')>()), buildAuditExport: api.build }));
 vi.mock('@/lib/download', () => ({ saveBlob: api.save }));
-// Industry checks: the server action is not reached from these tests; packs_get answers like an engine without packs.
-vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
-vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), auditIntegrity: api.integrity, verifyAudit: api.verify, packsGet: async () => null }));
+vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), auditIntegrity: api.integrity, verifyAudit: api.verify }));
+class Redirect extends Error { constructor(readonly to: string) { super(`redirect ${to}`); } }
 const INFO = (fleetId = 'f1') => ({ fleetId, mode: 'sequenced', headSeq: 2045, verifiedThroughSeq: 939, verifiedAt: null, prunedBeforeTracking: false, legacyEvents: 0, gaps: { count: 0, recent: [] }, anchoring: { enabled: false } });
 
 const { default: RunsPage } = await import('@/app/(citadel)/runs/page');
 const { RunsTable } = await import('@/components/runs/RunsTable');
 const { AuditTrailView, AuditViewSwitch } = await import('@/components/audit/AuditTrailView');
-const { IndustryChecksView } = await import('@/components/audit/IndustryChecks');
-const { auditViewFromParam, auditViewUrl } = await import('@/lib/audit-view');
+const { auditViewFromParam, auditViewUrl, complianceRedirectOf } = await import('@/lib/audit-view');
 const { AuditIntegritySection } = await import('@/components/settings/AuditIntegritySection');
 const { WhiteRoomApiError } = await import('@/lib/whiteroom/client');
 const flush = () => act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
@@ -64,8 +63,7 @@ describe('/runs picks its view from the address', () => {
     }
   });
 
-  it('opens the Audit trail for view=trail, and Industry checks for view=industry', async () => {
-    expect((await pageView({ view: 'industry' })).type).toBe(IndustryChecksView);
+  it('opens the Audit trail for view=trail', async () => {
     expect((await pageView({ view: 'trail' })).type).toBe(AuditTrailView);
     expect((await pageView({ view: 'trail', show: 'rules' })).type).toBe(AuditTrailView);
   });
@@ -74,11 +72,53 @@ describe('/runs picks its view from the address', () => {
     expect(auditViewFromParam(undefined)).toBe('runs');
     expect(auditViewFromParam('trail')).toBe('trail');
     expect(auditViewFromParam('runs')).toBe('runs');
-    expect(auditViewFromParam('industry')).toBe('industry');
-    expect(auditViewUrl('/runs', 'show=rules', 'industry')).toBe('/runs?show=rules&view=industry');
+    // Industry checks moved to /compliance: the page redirects before reading the view.
+    expect(auditViewFromParam('industry')).toBe('runs');
     expect(auditViewUrl('/runs', 'show=rules&day=2026-01-02', 'trail')).toBe('/runs?show=rules&day=2026-01-02&view=trail');
     expect(auditViewUrl('/runs', 'show=rules&view=trail', 'runs')).toBe('/runs?show=rules');
     expect(auditViewUrl('/runs', 'view=trail', 'runs')).toBe('/runs');
+  });
+});
+
+/** Where the page redirects for `query`, or null when it renders. */
+async function redirectOf(query: { [key: string]: string | string[] | undefined }): Promise<string | null> {
+  try { await RunsPage({ searchParams: Promise.resolve(query) }); return null; } catch (e) { if (e instanceof Redirect) return e.to; throw e; }
+}
+
+describe('old /runs?view=industry links move to Compliance checks (Rev 8, 9.6)', () => {
+  it('redirects each old form, keeping pack, fleet and review as they came', async () => {
+    expect(await redirectOf({ view: 'industry' })).toBe('/compliance');
+    expect(await redirectOf({ view: 'industry', pack: 'p', fleet: 'f' })).toBe('/compliance?pack=p&fleet=f');
+    expect(await redirectOf({ view: 'industry', review: 'r' })).toBe('/compliance?review=r');
+    expect(await redirectOf({ view: 'industry', review: 'r', fleet: 'f', pack: 'p' })).toBe('/compliance?review=r&fleet=f&pack=p');
+    // The address order doesn't matter, and any other value is kept too.
+    expect(await redirectOf({ fleet: 'f', view: 'industry', utm: 'slack' })).toBe('/compliance?fleet=f&utm=slack');
+  });
+
+  it('carries bad values as they are, encoded, so the page refuses them rather than showing another fleet or review', async () => {
+    const to = (await redirectOf({ view: 'industry', fleet: 'f9&fleet=f1', review: '../x?y', pack: 'nope' }))!;
+    expect(to.startsWith('/compliance?')).toBe(true);
+    const sp = new URLSearchParams(to.split('?')[1]);
+    expect(sp.getAll('fleet')).toEqual(['f9&fleet=f1']);
+    expect(sp.get('review')).toBe('../x?y');
+    expect(sp.get('pack')).toBe('nope');
+    // Empty values stay empty: the page reads none, as before.
+    expect(await redirectOf({ view: 'industry', fleet: '', review: '' })).toBe('/compliance?fleet=&review=');
+    // Repeated values keep every one, in order: the page reads the first, as /runs did.
+    expect(await redirectOf({ view: 'industry', fleet: ['f2', 'f3'] })).toBe('/compliance?fleet=f2&fleet=f3');
+  });
+
+  it('only ever redirects to /compliance on this site', () => {
+    for (const q of [{ view: 'industry', next: 'https://evil.example' }, { view: 'industry', fleet: '//evil.example' }]) {
+      expect(complianceRedirectOf(q)!.startsWith('/compliance?')).toBe(true);
+    }
+  });
+
+  it('leaves every other /runs address alone', async () => {
+    for (const q of [{}, { view: 'trail' }, { view: 'runs' }, { view: 'Industry' }, { view: ['industry', 'trail'] }, { show: 'rules' }]) {
+      expect(complianceRedirectOf(q), JSON.stringify(q)).toBeNull();
+      expect(await redirectOf(q)).toBeNull();
+    }
   });
 });
 

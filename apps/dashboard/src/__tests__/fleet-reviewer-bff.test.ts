@@ -277,7 +277,7 @@ describe('a fleet’s reviewer through the BFF', () => {
       for (const b of GATED) {
         const res = await call(b);
         expect(res.status, b.action).toBe(403);
-        expect(await res.json()).toEqual({ error: 'Industry checks and sign-off are on the Individual plan and above.', reason: 'plan_required' });
+        expect(await res.json()).toEqual({ error: 'Compliance checks and sign-off are on the Individual plan and above.', reason: 'plan_required' });
       }
       expect(fetchMock).not.toHaveBeenCalled();
       expect(plan).toHaveBeenCalledWith('owner');

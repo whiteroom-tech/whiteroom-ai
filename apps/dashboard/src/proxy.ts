@@ -27,7 +27,7 @@ const ADMIN_HOST_ALLOWED = ['/admin', ...AUTH_PATHS];
 const CONSOLE_HOST_ALLOWED = [ROUTES.organization, ...AUTH_PATHS];
 
 const SESSION_PROTECTED = [
-  ROUTES.home, ROUTES.runs, ROUTES.performance, ROUTES.controls, ROUTES.sandbox, ROUTES.fleetKey,
+  ROUTES.home, ROUTES.runs, ROUTES.performance, ROUTES.controls, ROUTES.compliance, ROUTES.sandbox, ROUTES.fleetKey,
   ROUTES.settings, ROUTES.organization, '/admin',
   // Agent detail stays under /agents (only the bare path redirects).
   '/agents',

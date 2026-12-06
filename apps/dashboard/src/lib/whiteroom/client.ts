@@ -5,6 +5,7 @@
 //   - anything else (fleet tokens) -> Authorization: Bearer
 //   - no key -> unauthenticated (e.g. token_login)
 
+import { complianceWords } from '@/lib/packs';
 import { exportRefusal, LEFT_OUT_HEADER, leftOutOf, readSignedExport, type ExportRefusal, type LeftOut, type SignedExport } from '@/lib/industry-export';
 import { AGENT_KEY_MODES, IDENTITY_CREDENTIALS, IDENTITY_NAME_SOURCES, UNBOUND_CREDENTIALS, type AgentKeyMode, type AgentKeyReadiness, type AgentKeyRuleResult, type IdentityMixRow, type ReadinessBlocker, type UnboundCredential } from '@/lib/agent-identity';
 import type {
@@ -325,19 +326,22 @@ const codeOf = (body: unknown): string | undefined => {
   return typeof r === 'string' && r.length <= 64 ? r : undefined;
 };
 
-/** The error a failed response throws: the dashboard's refusal, the engine's own reason, or the bare status. */
+/**
+ * The error a failed response throws: the dashboard's refusal, the engine's own reason, or the bare status.
+ * The reason says Compliance checks where an older engine still says Industry checks.
+ */
 async function failureOf(res: Response): Promise<WhiteRoomApiError> {
   if (res.status === 403) {
     const denied = await res.json().catch(() => null);
     if (denied?.code === CONTROL_DENIED && typeof denied.error === 'string') return new ControlDeniedError(denied.error);
     // The engine's own reason for a refusal, so a caller can tell its cases apart.
-    const reason = typeof denied?.error === 'string' && denied.error.length <= 300 ? denied.error : undefined;
+    const reason = typeof denied?.error === 'string' && denied.error.length <= 300 ? complianceWords(denied.error) : undefined;
     return new WhiteRoomApiError(`HTTP ${res.status}`, res.status, reason, codeOf(denied));
   }
   // A request the engine understood and refused says why ("That looks like a key or password…").
   if (res.status === 400 || res.status === 404 || res.status === 409 || res.status === 422) {
     const refused = await res.json().catch(() => null);
-    const reason = typeof refused?.error === 'string' && refused.error.length <= 300 ? refused.error : undefined;
+    const reason = typeof refused?.error === 'string' && refused.error.length <= 300 ? complianceWords(refused.error) : undefined;
     const detail = typeof refused?.detail === 'string' && refused.detail.length <= 4000 ? refused.detail : undefined;
     return new WhiteRoomApiError(`HTTP ${res.status}`, res.status, reason, codeOf(refused), detail);
   }

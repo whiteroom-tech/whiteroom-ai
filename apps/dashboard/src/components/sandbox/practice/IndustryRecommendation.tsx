@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { toolsSeen, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { type CatalogAgentType, type CatalogPack, findPack, INDUSTRY_CATALOG, isPracticeCheck, NOT_TESTED_FOR_TYPE, RECOMMENDATION_DISCLAIMER, recommendedByQuestion, suggestTools, SUGGESTION_SOURCE } from '@/lib/sandbox/industry/recommend';
-import { ROUTES } from '@/lib/routes';
+import { complianceHref } from '@/lib/packs';
 import s from '../guided.module.css';
 import p from './practice.module.css';
 
@@ -20,8 +20,8 @@ export function RecommendedChecks({ pack, type }: { pack: CatalogPack; type: Cat
   </>;
 }
 
-/** Where tagging happens: Audit's Industry checks view. */
-const TAG_HREF = `${ROUTES.runs}?view=industry`;
+/** Where tagging happens: Compliance checks. */
+const TAG_HREF = complianceHref();
 
 /** The production tools read for suggestions: the names, null when the read failed, or 'owner' when only the owner may read them. */
 export type ToolsRead = string[] | null | 'owner';
@@ -100,7 +100,7 @@ export function IndustryRecommendation({ fleet, previewTools, pick, onPick, test
             : suggestions.length === 0 ? <p className={s.small}>None of the tools seen on your production calls look like this kind of agent’s, so there are no suggestions.</p>
             : <>
               <ul className={p.list}>{suggestions.map((t) => <li key={t}><code>{t}</code> <span className={p.meta}>· {SUGGESTION_SOURCE}</span></li>)}</ul>
-              <p className={s.small}>Nothing is tagged here. Tag tools in <Link href={TAG_HREF}>Audit › Industry checks</Link>.</p>
+              <p className={s.small}>Nothing is tagged here. Tag tools in <Link href={TAG_HREF}>Compliance checks</Link>.</p>
             </>}
           <p className={s.small} style={{ marginTop: 12 }}>{RECOMMENDATION_DISCLAIMER}</p>
         </div>

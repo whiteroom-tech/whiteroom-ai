@@ -323,7 +323,7 @@ export function PracticeTest({ preview }: { preview?: PracticePreview }) {
     setConfirm({ kind: 'rerun', start: st, key: choice, text: rerunConfirm(scope, runs, callEstimate({ runs, scope, profile, industry, controlCalls: calls, model: model ?? r.tested.modelsUsed[0] ?? null, provider: choice?.provider })) });
   });
 
-  // An industry test's "Start a review": a review of this run, then its page in Audit › Industry checks.
+  // An industry test's "Start a review": a review of this run, then its page in Compliance checks.
   const [reviewing, setReviewing] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const startReview = async () => {
     if (!run || reviewing.busy) return;
