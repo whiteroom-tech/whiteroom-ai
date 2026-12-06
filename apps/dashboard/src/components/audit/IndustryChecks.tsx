@@ -380,14 +380,14 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
       </section>
 
       <section aria-label="Agents by status" data-count-line className={`wr-panel ${css.count}`}>
-        <div className={css.words}>
+        {line.parts.length > 0 && <div className={css.words}>
           {line.parts.map((p) => (
             <button key={p.status} type="button" className={css.word} aria-pressed={filter === p.status} onClick={() => pick(filter === p.status ? null : p.status)}>
               <StatusPill label={p.label} tone={TONE_PILL[STANDING_TONE[p.status]]} /><strong>{p.count.toLocaleString('en-US')}</strong>
             </button>
           ))}
           {filter && <span className={css.all}><Button size={28} onClick={() => pick(null)}>Show all</Button></span>}
-        </div>
+        </div>}
         <SplitBar label="Agents by status"
           parts={line.parts.map((p) => ({ label: STANDING_LABEL[p.status], value: p.count, token: TONE_TOKEN[STANDING_TONE[p.status]] }))} />
         <p className={css.notes}>
