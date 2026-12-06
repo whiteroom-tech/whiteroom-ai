@@ -141,7 +141,7 @@ export function AgentActions({ agent, fleetId, authKey, onChanged, onAuthError, 
       if (guard && !(await guard())) return;
       const res: { hold?: AgentHold | null } = preview
         ? { hold: (previewHold.current = act === 'resume' ? null : { state: act === 'stop' ? 'stopped' : 'paused', by: 'preview', reason: null, at: new Date().toISOString() }) }
-        : act === 'resume' && typeof expected === 'number' ? await resumeAgent(fleetId, agent.agentId, authKey, expected)
+        : act === 'resume' ? await resumeAgent(fleetId, agent.agentId, authKey, expected)
         : await CALL[act](fleetId, agent.agentId, authKey);
       if (act === 'pause') ownHold.current = ownPause(res.hold);
       const t = actToast(agent.agentId, act, res.hold);

@@ -91,7 +91,7 @@ describe('the agent page header', () => {
     expect(banner()).toMatch(/It refuses every call until someone resumes it, even after a restart\.$/);
     await click(button('Resume'));
     expect(api.resume).toHaveBeenCalledTimes(1);
-    expect(api.resume).toHaveBeenCalledWith('f1', 'claims-intake', 'k');
+    expect(api.resume).toHaveBeenCalledWith('f1', 'claims-intake', 'k', undefined);
     expect(api.get).not.toHaveBeenCalled();
     expect(heldDialog().open).toBe(false);
   });
@@ -180,7 +180,7 @@ describe('Home’s ⋯ menu', () => {
     await mount({ state: 'paused', by: 'user:u1', reason: null, at: '2026-12-06T10:00:00Z' });
     await click(button('Resume'));
     expect(api.watch).not.toHaveBeenCalled();
-    expect(api.resume).toHaveBeenCalledWith('f1', 'claims-intake', undefined);
+    expect(api.resume).toHaveBeenCalledWith('f1', 'claims-intake', undefined, undefined);
     expect(el.querySelector('[role="status"]')?.textContent).toContain('claims-intake resumed.');
   });
 
@@ -199,7 +199,7 @@ describe('Home’s ⋯ menu', () => {
     expect(api.watch).toHaveBeenCalledTimes(1);
     expect(api.get).not.toHaveBeenCalled();
     expect(api.resume).toHaveBeenCalledTimes(1);
-    expect(api.resume).toHaveBeenCalledWith('f1', 'claims-intake', undefined);
+    expect(api.resume).toHaveBeenCalledWith('f1', 'claims-intake', undefined, undefined);
     expect(el.querySelector('[role="alert"]')).toBeNull();
     expect(el.querySelector('[role="status"]')?.textContent).toContain('claims-intake resumed.');
     expect(heldDialog().open).toBe(false);

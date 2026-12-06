@@ -77,7 +77,7 @@ describe('Agent detail header', () => {
     expect(m.toast()?.textContent).toContain('scout paused. It makes no calls until you resume it.');
     expect(m.toast()?.textContent).toContain('can’t tie to an agent');
     await m.click([...m.toast()!.querySelectorAll('button')].find((b) => b.textContent === 'Undo'));
-    expect(api.resume).toHaveBeenCalledWith('f1', 'scout', 'k');
+    expect(api.resume).toHaveBeenCalledWith('f1', 'scout', 'k', undefined);
     expect(m.toast()).toBeNull();
     m.root.unmount();
   });

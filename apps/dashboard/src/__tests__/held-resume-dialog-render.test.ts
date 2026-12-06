@@ -331,6 +331,32 @@ describe('results', () => {
     expect(out.plain).not.toHaveBeenCalled();
   });
 
+  it('503, and the reload finds the agent no longer held: "Someone already resumed claims-intake.", never "may not have been saved"', async () => {
+    api.approve.mockResolvedValueOnce({ kind: 'unavailable', error: null });
+    await ready();
+    api.get.mockResolvedValueOnce({ kind: 'ok', held: null, hold: null });
+    await approve();
+    expect(out.closed).toHaveBeenCalledTimes(1);
+    expect(out.closed).toHaveBeenCalledWith('Someone already resumed claims-intake.', false);
+    expect(dialog().open).toBe(false);
+  });
+
+  it('503, and the reload finds a Stop: "claims-intake was stopped."', async () => {
+    api.approve.mockResolvedValueOnce({ kind: 'unavailable', error: null });
+    await ready();
+    api.get.mockResolvedValueOnce({ kind: 'ok', held: null, hold: STOP });
+    await approve();
+    expect(out.closed).toHaveBeenCalledWith('claims-intake was stopped.', false);
+  });
+
+  it('no answer to the approval at all, and the agent is no longer held: "The change may not have been saved."', async () => {
+    api.approve.mockRejectedValueOnce(new WhiteRoomApiError('Network error'));
+    await ready();
+    api.get.mockResolvedValueOnce({ kind: 'ok', held: null, hold: null });
+    await approve();
+    expect(out.closed).toHaveBeenCalledWith('The change may not have been saved.', false);
+  });
+
   it('the reply was lost after the engine accepted (502 outcome_unknown): "The change may not have been saved."', async () => {
     api.approve.mockResolvedValueOnce({ kind: 'unknown' });
     await ready();

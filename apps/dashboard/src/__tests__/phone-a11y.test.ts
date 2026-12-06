@@ -197,7 +197,7 @@ describe('Pause from Home', () => {
     expect(el.querySelector('[role="status"]')?.textContent).toContain('code-reviewer paused.');
     await act(async () => { button('Undo')!.click(); });
     await flush();
-    expect(api.resume).toHaveBeenCalledWith('f1', 'code-reviewer', undefined);
+    expect(api.resume).toHaveBeenCalledWith('f1', 'code-reviewer', undefined, undefined);
     expect(el.querySelector('[role="status"]')?.textContent).toContain('code-reviewer resumed.');
     expect(button('Undo')).toBeUndefined();
   });

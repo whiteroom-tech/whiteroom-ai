@@ -333,7 +333,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     resumeSent.current = false;
     setPending('resuming');
     try {
-      await (typeof expected === 'number' ? resumeAgent(fleetId, agentId, authKey, expected) : resumeAgent(fleetId, agentId, authKey));
+      await resumeAgent(fleetId, agentId, authKey, expected);
       resumeSent.current = true;
       refresh();
     } catch (e) {

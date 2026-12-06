@@ -116,6 +116,8 @@ describe('resumeAgent', () => {
     fetchMock.mockImplementation(async () => json({ success: true, hold: null }));
     await resumeAgent('f1', 'a', 'k');
     expect(sentBody()).toEqual({ action: 'resume_agent', fleet_id: 'f1', agent_id: 'a' });
+    await resumeAgent('f1', 'a', 'k', undefined);
+    expect(sentBody()).toEqual({ action: 'resume_agent', fleet_id: 'f1', agent_id: 'a' });
     await resumeAgent('f1', 'a', 'k', null);
     expect(sentBody()).toEqual({ action: 'resume_agent', fleet_id: 'f1', agent_id: 'a' });
     await resumeAgent('f1', 'a', 'k', 7);

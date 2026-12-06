@@ -10,7 +10,7 @@ const APPROVE_FAILED = 'Couldn’t approve. Try again.';
 const MAYBE_SAVED = 'The change may not have been saved.';
 
 /** What led to a reload of the dialog: the engine's refusal, or a failure with what to say about it. Null: the first check. */
-type After = { conflict: HeldReplyConflict } | { note: string } | null;
+type After = { conflict: HeldReplyConflict } | { note: string; unsure?: true } | null;
 
 /**
  * The Resume dialog's state for one agent (Hold for approval spec §2, §4):
@@ -85,7 +85,9 @@ export function useHeldResume({ fleetId, agentId, authKey, resumePlain, onClosed
     }
     // Nothing kept. On the first check Resume happens at once, as it always has.
     if (!why) { close(); cb.current.resumePlain(version.current); return; }
-    if ('note' in why && !got.hold) { close(); cb.current.onClosed(MAYBE_SAVED, false); return; }
+    // The approval got no answer at all and the agent is no longer held: it may have been this approval that resumed it.
+    if ('note' in why && why.unsure && !got.hold) { close(); cb.current.onClosed(MAYBE_SAVED, false); return; }
+    // A 503 changed nothing: whatever the agent's state is now, someone else made it so.
     await settle(afterConflict(agentId, 'note' in why ? { reason: 'gone', resumed: false } : why.conflict, got.hold), false, my);
   }, [fleetId, agentId, authKey, close, settle]);
 
@@ -101,18 +103,21 @@ export function useHeldResume({ fleetId, agentId, authKey, resumePlain, onClosed
     const my = ++seq.current;
     setBusy('approve');
     let res: Awaited<ReturnType<typeof heldReplyApprove>>;
+    // No answer came back (network, timeout, a 5xx that isn't the engine's 503): the approval may or may not have landed.
+    let unsure = false;
     try {
       res = await heldReplyApprove(fleetId, agentId, phase.held.approvalId, phase.held.replyDigest, authKey);
     } catch (e) {
       if (my !== seq.current) return;
       if (controlFailure(e) !== 'failed') { close(); cb.current.onFailure(e); return; }
       res = { kind: 'unavailable', error: null };
+      unsure = true;
     }
     if (my !== seq.current) return;
     if (res.kind === 'approved') { close(); cb.current.onClosed(`Approved. ${agentId} resumed.`, true); return; }
     if (res.kind === 'unknown') { close(); cb.current.onClosed(MAYBE_SAVED, false); return; }
     // The engine was briefly down: state is read again before anything is offered.
-    if (res.kind === 'unavailable') { await load({ note: res.error ?? APPROVE_FAILED }); return; }
+    if (res.kind === 'unavailable') { await load({ note: res.error ?? APPROVE_FAILED, ...(unsure && { unsure: true as const }) }); return; }
     if (res.resumed || res.reason === 'already_resumed') { await settle(afterConflict(agentId, res, null), res.resumed, my); return; }
     // Gone, and the engine said what holds the agent now: no second read needed.
     if (res.reason === 'gone' && res.hold !== undefined) { await settle(afterConflict(agentId, res, res.hold), false, my); return; }
