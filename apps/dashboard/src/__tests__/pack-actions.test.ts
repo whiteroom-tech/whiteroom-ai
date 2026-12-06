@@ -66,6 +66,15 @@ describe('loadPackStatus', () => {
       { headers: { 'x-wr-dashboard-secret': 'test-secret', 'x-wr-dashboard-user': 'owner' } });
   });
 
+  it('asks for the sign-off summary only when told to, with exactly true', async () => {
+    await loadPackStatus('f1', 'insurance', undefined, true);
+    expect(m.status.mock.calls.at(-1)![2]).toEqual({ agentId: undefined, ineligibleContacts: ['renewals'], includeSignoff: true });
+    for (const v of [false, undefined, 'true', 1] as unknown as boolean[]) {
+      await loadPackStatus('f1', 'insurance', undefined, v);
+      expect(m.status.mock.calls.at(-1)![2]).toEqual({ agentId: undefined, ineligibleContacts: ['renewals'] });
+    }
+  });
+
   it('sends no agents when none has a stored contact: every agent has the owner', async () => {
     // No stored rows: every agent has the owner, so nothing is sent (agent-contacts.db.test.ts covers the query).
     m.contacts.mockResolvedValue([]);

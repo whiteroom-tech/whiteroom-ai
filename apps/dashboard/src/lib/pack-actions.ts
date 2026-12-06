@@ -48,8 +48,11 @@ const COULD_NOT_LOAD = 'Couldn’t load the compliance checks. Try again.';
 /** A fleet the viewer holds, opened from an address while another of their fleets is signed in. */
 const OWN_FLEET = 'This is one of your own fleets, not one you review. Sign in to it to see its compliance checks here.';
 
-/** Every evaluated agent's rows (or one agent's, with `agentId`), for the fleet's owner or one of its reviewers. */
-export async function loadPackStatus(fleetId: string, packId: string, agentId?: string): Promise<PackStatusView> {
+/**
+ * Every evaluated agent's rows (or one agent's, with `agentId`), for the fleet's owner or one of its reviewers.
+ * `includeSignoff`: also each agent's sign-off summary, for a view that shows a status (same access as the rows).
+ */
+export async function loadPackStatus(fleetId: string, packId: string, agentId?: string, includeSignoff = false): Promise<PackStatusView> {
   if (typeof fleetId !== 'string' || !fleetId) return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
   if (typeof packId !== 'string' || !PACK_ID.test(packId)) return { ok: false, kind: 'unavailable', error: UNAVAILABLE };
   if (agentId !== undefined && (typeof agentId !== 'string' || !AGENT_ID.test(agentId))) return { ok: false, kind: 'not_found', error: 'Agent not found.' };
@@ -113,7 +116,7 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
     const partial = contacts.length > MAX_SENT_CONTACTS;
     if (partial) contacts = contacts.slice(0, MAX_SENT_CONTACTS);
     const ineligibleContacts = partial || contactsUnread ? undefined : contacts.filter((c) => !c.eligible).map((c) => c.agentId);
-    const status = await packStatus(fleetId, packId, { agentId, ineligibleContacts }, token, { headers });
+    const status = await packStatus(fleetId, packId, { agentId, ineligibleContacts, ...(includeSignoff === true && { includeSignoff: true }) }, token, { headers });
     // A reply for another fleet is never shown.
     if (status.fleetId !== fleetId) return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
     return {
