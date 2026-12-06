@@ -8,6 +8,7 @@ import { agentTotalsFromBuckets } from '@/lib/analytics-metrics';
 import { HOUR_MS } from '@/lib/format';
 import { addDays, dayStart, localDay } from '@/lib/runs';
 import { inputTokensOf } from '@/lib/performance-overview';
+import { weekDayTotals, type WeekDayTotals } from '@/lib/home-week-chart';
 import { auditSummary, performanceAgent, performanceAgentScores, performanceFleetHourly, ruleActions } from '@/lib/whiteroom/client';
 import type { AgentInfo, AgentPerformanceResult, AgentScore, FleetHourlyResult } from '@/lib/whiteroom/types';
 
@@ -143,6 +144,11 @@ export interface HomeWeek {
   /** Some calls had no price on file, or were dropped: the spend is a lower bound. */
   partial: boolean;
   rules: GovernanceTally | null;
+  /**
+   * The same hourly read by the viewer's day, for the This week chart and the tile lines.
+   * Absent when the hourly read failed (the chart says so; a day is never shown as 0).
+   */
+  days?: Record<string, WeekDayTotals>;
 }
 
 /** The week from what came back; anything that failed is left out, never shown as zero. */
@@ -173,8 +179,13 @@ export function homeWeek(
   }
   if (scores && !scores.error) for (const s of scores.agents) (agents[key(s.agentId)] ??= {}).score = s;
   if (inputs) for (const [id, n] of Object.entries(inputs.byAgent)) (agents[id] ??= {}).input = n;
-  const totals = hourly && !hourly.error && Array.isArray(hourly.hourly) ? hourTotals(hourly.hourly, Math.floor(since / HOUR_MS) * HOUR_MS) : null;
-  return { agents, calls: totals?.calls ?? null, costUsd: totals?.costUsd ?? null, partial: totals?.partial ?? false, rules: okRules ? tallyFromRuleActions(okRules.totals) : null };
+  const hours = hourly && !hourly.error && Array.isArray(hourly.hourly) ? hourly.hourly : null;
+  const from = Math.floor(since / HOUR_MS) * HOUR_MS;
+  const totals = hours ? hourTotals(hours, from) : null;
+  return {
+    agents, calls: totals?.calls ?? null, costUsd: totals?.costUsd ?? null, partial: totals?.partial ?? false, rules: okRules ? tallyFromRuleActions(okRules.totals) : null,
+    ...(hours && { days: weekDayTotals(hours, from) }),
+  };
 }
 
 /** Which of the week's reads failed (null or an error); an engine that doesn't support a read hasn't failed. */
@@ -217,12 +228,14 @@ export function keepLastGood(prev: HomeWeek | null, next: HomeWeek, failed: Week
     if (score) w.score = score;
     if (Object.keys(w).length) agents[id] = w;
   }
+  const days = failed.hourly ? prev.days : next.days;
   return {
     agents,
     calls: failed.hourly ? prev.calls : next.calls,
     costUsd: failed.hourly ? prev.costUsd : next.costUsd,
     partial: failed.hourly ? prev.partial : next.partial,
     rules: failed.rules ? prev.rules : next.rules,
+    ...(days && { days }),
   };
 }
 

@@ -1,0 +1,23 @@
+/* Overview's charts (Dashboard UX spec C1). Page-scoped: nothing here is used elsewhere. */
+
+/* Tile lines: the line takes the room left beside the figure and goes when
+   there isn't enough (a narrow tile, a long figure), so no tile grows or overflows. */
+.strip :global(.wr-stat-card__trend) { min-width: 0; container-type: inline-size; }
+@container (max-width: 59px) { .spark { display: none; } }
+
+/* This week: the day line above the bars. */
+.weekLine { margin: 0 0 10px; font-size: var(--fs-md); font-weight: 500; color: var(--tx); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* An agent row's bars: a thin bar over each figure (input sent, input saved, rule activity).
+   The words under it carry the value, so the bars stay thin on touch screens too. */
+.bit { display: inline-flex; flex-direction: column; gap: 3px; min-width: 0; vertical-align: bottom; }
+.bitBar { display: block; height: 6px; }
+.bit :global(.wr-meter), .bit :global(.wr-split) { padding-block: 0; min-height: 0; }
+.bit :global(.wr-meter__track) { min-height: 0; height: 6px; }
+/* SplitBar's own height stops at 10px; these sit at the meters' 6px. */
+.bit :global(.wr-split__bar) { min-height: 0; height: 6px !important; }
+/* In the table the bar sits in the cell's own top padding, so no row grows and no column widens. */
+.inCell { margin-top: -9px; min-width: 48px; }
+
+.legend { margin-top: 10px; }
+.legend :global(.wr-legend) { padding: 0; }

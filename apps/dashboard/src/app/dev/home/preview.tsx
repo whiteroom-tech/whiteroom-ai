@@ -14,7 +14,10 @@ import type { AgentHold, AgentInfo, AuditEntry, FleetReport } from '@/lib/whiter
 // Sample fleets for /dev/home. The default is a quiet day like the mockup's
 // (seven agents waiting, nothing on hold); ?busy=1 is a working day with a
 // paused agent, a stopped one and one removed while held; ?view=table opens
-// the table; ?empty=1 is the no-agents state.
+// the table; ?empty=1 is the no-agents state. The This week card: ?week=loading
+// (the week's first read still out), ?week=failed (its hourly read failed),
+// ?week=none (no calls in 7 days); ?dots=off hides the earlier days' flagged dots
+// (a failed 7-day read).
 const t = (hhmm: string) => `${new Date().toISOString().slice(0, 10)}T${hhmm}:00Z`;
 const ago = (days: number, hhmm = '15:00') => `${addDays(localDay(), -days)}T${hhmm}:00Z`;
 const BASE = {
@@ -87,13 +90,23 @@ const BUSY_WEEK = {
   },
 };
 
-export function HomePreview({ empty = false, busy = false, view: initialView = 'cards' }: { empty?: boolean; busy?: boolean; view?: AgentsView }) {
+// The six days before today, oldest first: calls, spend and flagged runs per day.
+const EARLIER = [[212, 2.61, 0], [148, 1.74, 1], [0, 0, 0], [301, 3.92, 3], [96, 0.88, 0], [250, 2.68, 0]] as const;
+const weekDays = () => Object.fromEntries(EARLIER.map(([calls, costUsd], i) => [addDays(localDay(), i - 6), { calls, costUsd, partial: false }]));
+const flaggedDays = () => Object.fromEntries(EARLIER.map(([, , flagged], i) => [addDays(localDay(), i - 6), flagged]));
+export type WeekState = 'ok' | 'loading' | 'failed' | 'none';
+
+export function HomePreview({ empty = false, busy = false, view: initialView = 'cards', weekState = 'ok', dots = true }: { empty?: boolean; busy?: boolean; view?: AgentsView; weekState?: WeekState; dots?: boolean }) {
   const [view, setView] = useState<AgentsView>(initialView);
   // Pause, Stop and Resume change the sample agents in place; nothing is sent.
   const [holds, setHolds] = useState<Record<string, AgentHold | null>>({});
   const base = busy ? BUSY_AGENTS : QUIET_AGENTS;
   const agents = base.map((a) => (a.agentId in holds ? { ...a, hold: holds[a.agentId] } : a));
   const report = busy ? BUSY : QUIET;
+  const baseWeek = busy ? BUSY_WEEK : QUIET_WEEK;
+  const week = weekState === 'loading' ? null
+    : weekState === 'failed' ? { ...baseWeek, calls: null, costUsd: null }
+    : { ...baseWeek, days: weekState === 'none' ? {} : weekDays() };
   const reportHolds = Object.fromEntries(Object.entries({ ...report.holds, ...holds }).filter((e): e is [string, AgentHold] => !!e[1]));
   if (empty) {
     return (
@@ -114,12 +127,13 @@ export function HomePreview({ empty = false, busy = false, view: initialView = '
         changes={latestChanges(CHANGES, ACTORS, 4)}
         flaggedToday={busy ? 2 : 0}
         lastActive={{ day: addDays(localDay(), -3), runs: 47 }}
-        today={busy ? { calls: 173, costUsd: 2.37 } : { calls: 0, costUsd: 0 }}
+        today={busy && weekState !== 'none' ? { calls: 173, costUsd: 2.37 } : { calls: 0, costUsd: 0 }}
         failing={false}
         view={view}
         onViewChange={setView}
         todayRules={busy ? tally(2, 47) : tally(0, 0)}
-        week={busy ? BUSY_WEEK : QUIET_WEEK}
+        week={week}
+        flaggedDays={dots && weekState !== 'loading' ? flaggedDays() : null}
         liveFeed={<LiveFeedPanel fleetId="preview" refreshSignal={0} preview={LIVE} previewOpen={busy} />}
         fleet={{ fleetId: 'preview', preview: true }}
         onActed={(id, hold) => { if (id) setHolds((h) => ({ ...h, [id]: hold ?? null })); }}

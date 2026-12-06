@@ -42,6 +42,7 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({
 const { FIRST_AGENTS_WAIT_MS, HomeContent } = await import('@/components/home/HomeContent');
 const { resetBatchSupport } = await import('@/lib/batched-reads');
 const { CHANGE_TYPES } = await import('@/lib/home-changes');
+const { addDays } = await import('@/lib/runs');
 
 const ruleAdded = () => ({ id: 'g1', type: 'governance_rule_changed', timestamp: new Date().toISOString(), ruleId: 'gr_1', ruleType: 'spend_cap', message: 'Spend cap: Added new Spend cap rule', by: 'api' });
 /** An engine from before engine PR 345 ignores `types`: every type, its default limit, no top-level `types`. */
@@ -52,6 +53,11 @@ const newEngineLog = async ({ types, limitPerType }: { types: string[]; limitPer
 const flush = () => act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
 const isToday = (q: { fromDay: string; toDay: string }) => q.fromDay === q.toDay;
 const dayReads = () => api.rules.mock.calls.filter(([, q]) => isToday(q)).length;
+// Home reads run_days twice, told apart by range: the last 7 days for the This week dots, the last 30 for the quiet-day box.
+const dayRangeReads = (back: number) => api.days.mock.calls.filter(([, q]) => q.fromDay === addDays(q.toDay, -back)).length;
+const dotReads = () => dayRangeReads(6);
+const lastActiveReads = () => dayRangeReads(29);
+const hourNow = () => new Date().toISOString().slice(0, 13) + ':00:00Z';
 const weekRuleReads = () => api.rules.mock.calls.filter(([, q]) => !isToday(q)).length;
 
 afterEach(() => { vi.useRealTimers(); for (const f of Object.values(api)) if (typeof f === 'function') f.mockReset(); api.ids = ['lead-agent']; api.gate = null; resetBatchSupport(); });
@@ -326,11 +332,14 @@ describe('Home conditional polls', () => {
     api.hourly.mockResolvedValue({ hourly: [{ hour: new Date().toISOString().slice(0, 13) + ':00:00Z', calls: 7, costMicros: 0 }] });
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const busy = await mountWith();
-    expect(api.days).not.toHaveBeenCalled();
+    // run_days is read on a busy day, but only the 7-day range for the This week dots.
+    expect(lastActiveReads()).toBe(0);
+    expect(dotReads()).toBe(1);
     // Not on the header's Refresh either.
     await busy.render(1);
     await flush();
-    expect(api.days).not.toHaveBeenCalled();
+    expect(lastActiveReads()).toBe(0);
+    expect(api.days.mock.calls.length).toBe(dotReads());
     expect(busy.text()).not.toContain('Last activity');
     busy.root.unmount();
   });
@@ -354,8 +363,87 @@ describe('Home last active day', () => {
     expect(m.text()).toContain('Last activity Sat, Oct 24: 47 runs.');
     api.days.mockRejectedValue(new Error('down'));
     await m.advance(5 * 60_000);
-    expect(api.days.mock.calls.length).toBeGreaterThan(1);
+    expect(lastActiveReads()).toBeGreaterThan(1);
     expect(m.text()).toContain('Last activity Sat, Oct 24: 47 runs.');
+    m.root.unmount();
+  });
+
+  it('a failed run_days read hides only the earlier days’ dots: the quiet-day box keeps its day and agent status still shows', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    // A quiet today, calls yesterday, and flagged runs yesterday.
+    const yesterday = addDays(new Date().toISOString().slice(0, 10), -1);
+    api.hourly.mockResolvedValue({ hourly: [{ hour: `${yesterday}T12:00:00Z`, calls: 40, costMicros: 0 }] });
+    api.days.mockImplementation(async (_f: string, q: { fromDay: string; toDay: string }) => ({ fleetId: 'f1', days: [{ day: q.fromDay === addDays(q.toDay, -6) ? addDays(q.toDay, -1) : '2026-10-24', runs: 47, flagged: 2 }] }));
+    const m = await mountWith();
+    const dots = () => document.querySelectorAll('.wr-bars__mark').length;
+    expect(m.text()).toContain('Last activity Sat, Oct 24: 47 runs.');
+    // Yesterday's dot from the 7-day read, today's from the fact line's count (3 flagged runs today).
+    expect(dots()).toBe(2);
+    api.days.mockRejectedValue(new Error('down'));
+    await m.advance(5 * 60_000);
+    expect(dotReads()).toBe(2);
+    expect(m.text()).toContain('Last activity Sat, Oct 24: 47 runs.');
+    expect(dots()).toBe(1);
+    expect(m.text()).toContain('3 flagged runs today');
+    expect(m.text()).toContain('· 3 flagged');
+    expect(m.text()).toContain('Waiting');
+    expect(m.text()).toContain('lead-agent');
+    m.root.unmount();
+  });
+});
+
+describe('Home This week (UX spec C1)', () => {
+  it('reads the 7-day run_days once per week poll, quiet day or not, and never the 30-day range for the dots', async () => {
+    // Quiet day: one 7-day read and one 30-day read on load.
+    const quiet = await mount();
+    expect([dotReads(), lastActiveReads()]).toEqual([1, 1]);
+    const weekReads = () => api.audit.mock.calls.length;
+    await quiet.advance(60_000);
+    expect([dotReads(), weekReads()]).toEqual([1, 1]);
+    await quiet.advance(4 * 60_000);
+    expect([dotReads(), weekReads()]).toEqual([2, 2]);
+    // The header's Refresh rereads the week, and the dots with it.
+    await quiet.render(1);
+    await flush();
+    expect([dotReads(), weekReads()]).toEqual([3, 3]);
+    expect(api.days.mock.calls.length).toBe(dotReads() + lastActiveReads());
+    quiet.root.unmount();
+    vi.useRealTimers();
+    api.days.mockClear();
+    api.audit.mockClear();
+    // Busy day: the same one read per week poll.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    api.hourly.mockResolvedValue({ hourly: [{ hour: hourNow(), calls: 7, costMicros: 0 }] });
+    const busy = await mountWith();
+    expect([dotReads(), lastActiveReads(), weekReads()]).toEqual([1, 0, 1]);
+    await busy.advance(5 * 60_000);
+    expect([dotReads(), lastActiveReads(), weekReads()]).toEqual([2, 0, 2]);
+    busy.root.unmount();
+  });
+
+  it('today’s bar and flagged count are the tiles’ and the fact line’s own values, and move with the 30-second refresh', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: new Date('2026-10-27T12:00:00') });
+    api.hourly.mockResolvedValue({ hourly: [{ hour: hourNow(), calls: 7, costMicros: 2_370_000 }] });
+    const m = await mountWith();
+    expect(m.text()).toContain('Model calls7');
+    expect(m.text()).toContain('· 7 calls · 3 flagged');
+    expect(m.text()).toContain('3 flagged runs today');
+    // The next 30-second read: the tile and today's bar move together; the week isn't reread.
+    api.hourly.mockResolvedValue({ hourly: [{ hour: hourNow(), calls: 9, costMicros: 3_000_000 }] });
+    const weekReads = api.audit.mock.calls.length;
+    await m.advance(30_000);
+    expect(m.text()).toContain('Model calls9');
+    expect(m.text()).toContain('· 9 calls · 3 flagged');
+    expect(m.text()).toContain('Spend$3.00');
+    expect(api.audit.mock.calls.length).toBe(weekReads);
+    m.root.unmount();
+  });
+
+  it('a slow or hanging run_days read doesn’t hold the week’s figures back', async () => {
+    api.days.mockImplementation(() => new Promise(() => {}));
+    const m = await mount();
+    expect(m.text()).toContain('1K input sent · 5 blocked');
+    expect(m.text()).toContain('Waiting');
     m.root.unmount();
   });
 });
