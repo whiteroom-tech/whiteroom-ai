@@ -94,7 +94,7 @@ describe('single-host mode (ADMIN_HOST unset)', () => {
   it('sends signed-out visitors on Citadel routes to sign-in', () => {
     // Without this the Citadel pages rendered the fleet API-key card to a
     // signed-out visitor instead of sending them to sign in.
-    for (const path of ['/home', '/runs', '/performance', '/controls', '/sandbox', '/fleet-key', '/agents/lead-agent']) {
+    for (const path of ['/home', '/runs', '/performance', '/controls', '/sandbox', '/fleet-key', '/compliance', '/agents/lead-agent']) {
       expect(verdict(proxy(req(APP, path)))).toBe('redirect:/sign-in');
       expect(verdict(proxy(req(APP, path, { withSession: true })))).toBe('pass');
     }

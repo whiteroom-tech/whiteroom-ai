@@ -25,9 +25,7 @@ vi.mock('@/lib/plan-retention', () => ({ planRetentionDays: async () => 90 }));
 const api = vi.hoisted(() => ({ verify: vi.fn(), build: vi.fn(), save: vi.fn(), integrity: vi.fn() }));
 vi.mock('@/lib/audit-export', async (orig) => ({ ...(await orig<typeof import('@/lib/audit-export')>()), buildAuditExport: api.build }));
 vi.mock('@/lib/download', () => ({ saveBlob: api.save }));
-// Industry checks: the server action is not reached from these tests; packs_get answers like an engine without packs.
-vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
-vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), auditIntegrity: api.integrity, verifyAudit: api.verify, packsGet: async () => null }));
+vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), auditIntegrity: api.integrity, verifyAudit: api.verify }));
 class Redirect extends Error { constructor(readonly to: string) { super(`redirect ${to}`); } }
 const INFO = (fleetId = 'f1') => ({ fleetId, mode: 'sequenced', headSeq: 2045, verifiedThroughSeq: 939, verifiedAt: null, prunedBeforeTracking: false, legacyEvents: 0, gaps: { count: 0, recent: [] }, anchoring: { enabled: false } });
 

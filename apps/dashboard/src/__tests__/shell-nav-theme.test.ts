@@ -12,6 +12,11 @@ describe('nav matching', () => {
     expect(isNavActive('/fleet', ROUTES.home, ['/fleet'])).toBe(true);
     expect(isNavActive('/runs', ROUTES.home, ['/fleet'])).toBe(false);
   });
+
+  it('lights Compliance checks on its page, whatever review or pack it shows, and not Audit', () => {
+    expect(isNavActive('/compliance', ROUTES.compliance)).toBe(true);
+    expect(isNavActive('/compliance', ROUTES.runs)).toBe(false);
+  });
 });
 
 // lib/theme.ts reads localStorage and writes data attributes; give it small
