@@ -70,9 +70,9 @@ async function loadRegistered(fleetId: string, reads: RiskAgentReads): Promise<R
  * The agent list for Data and Risk. `packId`: the industry pack that is on
  * for the fleet, or null when none is on or none is offered. The owner and
  * plan check comes first on both paths, and a refusal reads nothing. After
- * it, a status read refused as off (`hidden`) can only mean the pack is off,
- * so it falls back to the registered agents: a pack turned off a moment ago
- * still gives a list.
+ * it, only a status read the engine refused as off (`hidden` with `off`)
+ * falls back to the registered agents, so a pack turned off a moment ago
+ * still gives a list. Any other refusal is a failed read.
  */
 export async function loadRiskAgents(fleetId: string, packId: string | null, reads: RiskAgentReads): Promise<RiskAgentsLoad> {
   const access = await reads.access(fleetId).catch(() => null);
@@ -84,7 +84,8 @@ export async function loadRiskAgents(fleetId: string, packId: string | null, rea
   const view = await reads.loadPackStatus(fleetId, packId).catch(() => null);
   if (!view) return { kind: 'error' };
   if (!view.ok) {
-    if (view.kind === 'hidden') return loadRegistered(fleetId, reads);
+    // Only the engine's own "off" answer: any other reason to hide is not a reason to list agents.
+    if (view.kind === 'hidden' && view.off === true) return loadRegistered(fleetId, reads);
     return view.kind === 'plan' ? { kind: 'plan', error: view.error } : { kind: 'error' };
   }
   // The access check already said owner; a status read as a reviewer is not shown as the owner's.

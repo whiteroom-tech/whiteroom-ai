@@ -7,7 +7,7 @@
 // suggestion never changes the owner's rating, the register or a sign-off.
 // It is a first guess, always said as "Suggested". No server-only imports.
 
-import type { RiskInputs, RiskRating } from '@/lib/agent-register';
+import { RISK_ROWS_PER_PAGE, type RiskInputs, type RiskRating } from '@/lib/agent-register';
 import { count, type FootprintLoad } from '@/lib/footprint';
 import type { AgentFootprint } from '@/lib/whiteroom/types';
 
@@ -74,8 +74,14 @@ function askedFor(f: AgentFootprint): AgentFootprint['tools'] {
   return f.tools.filter((t) => t.requested > 0).sort((a, b) => b.requested - a.requested || bytes(a.name, b.name));
 }
 
-/** Tools asked for with no guard at all. The engine's own `guards`: Watch-mode rules and provider-run tools a rule can't stop are already left out. */
+/**
+ * Tools asked for with no guard at all. The engine's own `guards`: Watch-mode
+ * rules and provider-run tools a rule can't stop are already left out. None
+ * while rules are off for the server: the engine then sends no guard for any
+ * tool, which says nothing about one tool. "Rules are off" is the message.
+ */
 export function unguardedTools(f: AgentFootprint): string[] {
+  if (!f.rulesOn) return [];
   return askedFor(f).filter((t) => t.guards.length === 0).map((t) => t.name);
 }
 
@@ -95,8 +101,8 @@ function footprintSigns(f: AgentFootprint, register: RiskInputs | null): RiskSig
   }
   // Seen asking to send includes calls WhiteRoom blocked: a risk signal, not proof data left.
   if (f.destinations.length > 0) out.push({ id: 'sent_off_list', level: 'medium', reason: 'A tool was seen asking to send to a place not on the list.' });
-  const open = asked.find((t) => t.guards.length === 0);
-  if (open) out.push({ id: 'tool_unguarded', level: 'medium', tool: open.name, reason: `${open.name} has no rule guarding it.` });
+  const open = unguardedTools(f)[0];
+  if (open !== undefined) out.push({ id: 'tool_unguarded', level: 'medium', tool: open, reason: `${open} has no rule guarding it.` });
   return out;
 }
 
@@ -217,9 +223,6 @@ export function gapText(gap: Gap): string | null {
 export const hasGap = (gap: Gap): boolean => gap.kind === 'rating_lower' || gap.kind === 'unguarded';
 
 // ── Bounded footprint loading (section 8.5) ───────────────────────────────
-
-/** Rows a page of Data and Risk shows, and the most agents one risk inputs read takes. */
-export const RISK_ROWS_PER_PAGE = 25;
 
 /**
  * Footprint reads in flight at once. Each reads up to 2,000 calls and the

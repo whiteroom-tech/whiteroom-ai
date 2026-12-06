@@ -16,9 +16,8 @@ import { getFleetAuthCookie } from '@/lib/fleet-session';
 import { reviewerAccess } from '@/lib/fleet-reviewers';
 import { industryPlanAllows } from '@/lib/industry-plan';
 import { INDUSTRY_PLAN_LINE, INDUSTRY_PLAN_LINE_REVIEWER } from '@/lib/industry-plan-words';
-import { BAD_AGENT_ID, checkEntry, isRegisterAgentId, type RegisterEntry, type RegisterSummaryRow, type RiskInputsRow } from '@/lib/agent-register';
+import { BAD_AGENT_ID, checkEntry, isRegisterAgentId, RISK_ROWS_PER_PAGE, type RegisterEntry, type RegisterSummaryRow, type RiskInputsRow } from '@/lib/agent-register';
 import { fleetRegisterSummary, fleetRiskInputs, readRegister, writeRegister } from '@/lib/agent-register-store';
-import { RISK_ROWS_PER_PAGE } from '@/lib/suggested-risk';
 
 /**
  * - `ok`: the entry (null: none saved yet), whether its hash is in the audit trail, and the viewer's role.

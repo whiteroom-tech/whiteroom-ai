@@ -90,6 +90,9 @@ export interface RegisterEntry {
 /** The contract's bounds. */
 export const LIMITS = { useCase: 500, testedWhat: 200, evidence: 10, evidenceName: 120, evidenceWhere: 300, tools: 500, tool: 200, system: 80 } as const;
 
+/** Rows a page of Data and Risk shows, and the most agents one risk inputs read takes. */
+export const RISK_ROWS_PER_PAGE = 25;
+
 /** The marks and words the panel, the footprint and the report share. */
 export const TOLD = 'You told us';
 export const REGISTER_TITLE = 'Register';

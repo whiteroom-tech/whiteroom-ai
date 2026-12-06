@@ -7,9 +7,9 @@ import { describe, expect, it } from 'vitest';
 // `destinationsElsewhere`; these cover what the dashboard makes of them.
 import {
   elsewhereLine, FOOTPRINTS_AT_ONCE, footprintLoadPlan, gapOf, gapText, hasGap, keepsFootprintReply, NEEDS_NEWER_SERVER, nextFootprintLoads,
-  ratingIsLower, RISK_ROWS_PER_PAGE, SUGGESTED_LABEL, suggestedRisk, unguardedTools, type RegisterRead, type SuggestedLevel,
+  ratingIsLower, SUGGESTED_LABEL, suggestedRisk, unguardedTools, type RegisterRead, type SuggestedLevel,
 } from '@/lib/suggested-risk';
-import type { RiskInputs, RiskRating } from '@/lib/agent-register';
+import { RISK_ROWS_PER_PAGE, type RiskInputs, type RiskRating } from '@/lib/agent-register';
 import type { FootprintLoad } from '@/lib/footprint';
 import type { AgentFootprint } from '@/lib/whiteroom/types';
 
@@ -104,6 +104,23 @@ describe('suggested risk: warning signs', () => {
     expect(r.reason).toBe(r.signs[0].reason);
     expect(r.unguarded).toBe(2);
     expect(unguardedTools({ ...CLEAN, tools: [tool('b', { guards: [] }), tool('a', { guards: [], requested: 50 }), tool('c', { guards: [], requested: 0 })] })).toEqual(['a', 'b']);
+  });
+
+  it('with rules off for the server, calls no tool unguarded: the message is that rules are off', () => {
+    // The engine sends no guard for any tool while rules are off, so empty guards say nothing about one tool.
+    const off = fp({ rulesOn: false, tools: [tool('read_claim', { guards: [], requested: 860 }), tool('send_email', { guards: [], requested: 92 })] });
+    const r = suggestedRisk(off, reg());
+    expect(r).toEqual({ level: 'not_enough', reason: 'Rules are off for this WhiteRoom server.', signs: [], unguarded: 0, missing: 'Rules are off for this WhiteRoom server.' });
+    expect(unguardedTools((off as Extract<FootprintLoad, { kind: 'ok' }>).footprint)).toEqual([]);
+    for (const rating of ['low', 'medium', 'high', null] as const) expect(gapText(gapOf(r, rating))).toBe('Not enough data');
+    // A sign that doesn't rest on the guards still counts, with no unguarded count beside it.
+    const sent = suggestedRisk(fp({ rulesOn: false, tools: [tool('send_email', { guards: [] })], destinations: [{ domain: 'partner.example', tool: 'send_email', ...SEEN }] }), reg());
+    expect(sent).toMatchObject({ level: 'medium', reason: 'A tool was seen asking to send to a place not on the list.', unguarded: 0, missing: 'Rules are off for this WhiteRoom server.' });
+    expect(sent.signs.map((s) => s.id)).toEqual(['sent_off_list']);
+    expect(gapText(gapOf(sent, 'medium'))).toBe('Not enough data');
+    // A "needs a person" tool that was asked for is still High: with rules off, nothing blocks it.
+    expect(suggestedRisk(fp({ rulesOn: false, tools: [tool('deny_claim', { guards: [], tags: ['needs_person'], requested: 2 })] }), reg()))
+      .toMatchObject({ level: 'high', reason: 'deny_claim needs a person, was asked for 2 times, and no rule blocks it.', unguarded: 0 });
   });
 
   it('says Checking while the footprint or the register is still loading', () => {

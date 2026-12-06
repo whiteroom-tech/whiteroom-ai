@@ -13,7 +13,7 @@ const NAMES = { 'quote-assist': 'Quote assist', 'claims-intake': 'Claims intake'
 const REVIEWER_LINE = 'Data and Risk is for the fleet’s owner. You can see an agent’s footprint in its review.';
 const reads = (over: Partial<RiskAgentReads> = {}) => ({
   access: vi.fn(async (fleetId: string): Promise<Awaited<ReturnType<RiskAgentReads['access']>>> => ({ ok: true, fleetId })),
-  loadPackStatus: vi.fn(async (): Promise<PackStatusView> => ({ ok: false, kind: 'hidden', error: 'Compliance checks aren’t on for this fleet.' })),
+  loadPackStatus: vi.fn(async (): Promise<PackStatusView> => ({ ok: false, kind: 'hidden', error: 'Compliance checks aren’t on for this fleet.', off: true })),
   fleetReport: vi.fn(async () => REPORT),
   agentNamesGet: vi.fn(async (): Promise<Record<string, string> | null> => NAMES),
   ...over,
@@ -80,6 +80,11 @@ describe('loadRiskAgents', () => {
     const plan = reads({ loadPackStatus: vi.fn(async (): Promise<PackStatusView> => ({ ok: false, kind: 'plan', error: 'On Individual and above.' })) });
     expect(await loadRiskAgents('f1', 'insurance', plan)).toEqual({ kind: 'plan', error: 'On Individual and above.' });
     expect(plan.fleetReport).not.toHaveBeenCalled();
+    // Hidden for any reason but the engine's "off" is not a reason to list agents.
+    const hidden = reads({ loadPackStatus: vi.fn(async (): Promise<PackStatusView> => ({ ok: false, kind: 'hidden', error: 'This engine has no compliance checks yet.' })) });
+    expect(await loadRiskAgents('f1', 'insurance', hidden)).toEqual({ kind: 'error' });
+    expect(hidden.fleetReport).not.toHaveBeenCalled();
+    expect(hidden.agentNamesGet).not.toHaveBeenCalled();
     for (const kind of ['error', 'unavailable', 'not_found'] as const) {
       expect(await loadRiskAgents('f1', 'insurance', reads({ loadPackStatus: vi.fn(async (): Promise<PackStatusView> => ({ ok: false, kind, error: 'x' })) }))).toEqual({ kind: 'error' });
     }
