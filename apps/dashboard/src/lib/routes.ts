@@ -5,6 +5,7 @@ export const ROUTES = {
   runs: '/runs',
   performance: '/performance',
   controls: '/controls',
+  compliance: '/compliance',
   sandbox: '/sandbox',
   practiceTest: '/sandbox/practice',
   /** The connection test, for fleets the pre-flight refuses: /sandbox without the redirect (§7 Redirect). */

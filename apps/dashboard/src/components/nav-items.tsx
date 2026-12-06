@@ -7,6 +7,7 @@ export const ICON_PATHS = {
   runs: 'M4 6h16M4 12h16M4 18h10',
   performance: 'M13 2L3 14h9l-1 8 10-12h-9l1-8z',
   controls: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
+  compliance: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2M9 14l2 2 4-4',
   sandbox: 'M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16zM3.3 7l8.7 5 8.7-5M12 22V12',
   fleetKey: 'M15 7a4 4 0 11-3.9 5H3v3h3v3h3v-3h2.1A4 4 0 0115 7zM16 10h.01',
   settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z',
@@ -24,10 +25,20 @@ interface NavItem {
   short?: string;
   /** Extra paths that count as this page, e.g. old routes. */
   also?: string[];
+  /** Shown only when the fleet can use it (NavCaps). */
+  needs?: keyof NavCaps;
 }
 
-/** The sidebar's groups, top to bottom. The first has no heading: the two pages people open most. */
-export const NAV: { group: string | null; items: NavItem[] }[] = [
+/** What the fleet can use, as far as the nav needs to know (hooks/useNavCaps). */
+export interface NavCaps {
+  /** Compliance checks: the engine ships a pack for this fleet and the viewer owns it, its read failed, or the page is open. */
+  compliance: boolean;
+}
+
+type NavGroup = { group: string | null; items: NavItem[] };
+
+/** Every page, in the sidebar's groups, top to bottom. The first has no heading: the two pages people open most. */
+export const NAV: NavGroup[] = [
   {
     group: null,
     items: [
@@ -46,6 +57,7 @@ export const NAV: { group: string | null; items: NavItem[] }[] = [
     group: 'Readiness',
     items: [
       { key: 'sandbox', href: ROUTES.sandbox, label: 'Sandbox', tip: 'Try an agent on a test task before it touches real work' },
+      { key: 'compliance', href: ROUTES.compliance, label: 'Compliance checks', tip: 'Each agent against your industry’s checks, and its sign-off', needs: 'compliance' },
     ],
   },
   {
@@ -56,6 +68,11 @@ export const NAV: { group: string | null; items: NavItem[] }[] = [
     ],
   },
 ];
+
+/** The groups this fleet's nav shows: an item that needs something the fleet can't use is left out, and an empty group with it. */
+export function navFor(caps: NavCaps): NavGroup[] {
+  return NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.needs || caps[i.needs]) })).filter((g) => g.items.length > 0);
+}
 
 export function NavIcon({ name, size = 15 }: { name: NavKey; size?: number }) {
   return (

@@ -6,7 +6,7 @@
 
 import { WhiteRoomApiError } from '@/lib/whiteroom/client';
 import type { ChangeGapReason, ChangeReason, ReviewDetail, ReviewOutcome, ReviewRequiredReason, ReviewRowResult, ReviewSignoffInput, ReviewState } from '@/lib/whiteroom/types';
-import { INDUSTRY_HREF } from '@/lib/packs';
+import { complianceHref } from '@/lib/packs';
 import { findPack, type CatalogQuestion } from '@/lib/sandbox/industry/recommend';
 import { formatInZone } from '@/lib/zone-time';
 
@@ -61,7 +61,7 @@ export const CHANGE_LIMITS = 'Checked every 15 minutes. A reordered tool list re
 
 /** Why a signed review reads Review required, in plain words. */
 export const REQUIRED_REASON: Record<ReviewRequiredReason, string> = {
-  pack_version_changed: 'The industry checks changed since the sign-off.',
+  pack_version_changed: 'The compliance checks changed since the sign-off.',
   settings_changed: 'Rules, tool tags, One key per agent or data settings changed since the sign-off.',
   evidence_changed: 'The rules or tool tags the practice test ran with changed since the sign-off.',
   ...CHANGE_REASON,
@@ -82,9 +82,9 @@ export const OWNER_STATEMENT = 'I confirm calls cannot go around WhiteRoom.';
 /** The engine's limits on an exception (concepts/reviews.ts EXCEPTION_LIMITS). */
 export const EXCEPTION_LIMITS = { count: 50, reason: 500, owner: 128, years: 1 } as const;
 
-/** The address of one review, in Audit › Industry checks. `fleet`: a reviewer's, for the fleet they review. */
+/** The address of one review, in Compliance checks. `fleet`: a reviewer's, for the fleet they review. */
 export function reviewPageHref(reviewId: string, fleet?: string): string {
-  return `${INDUSTRY_HREF}&review=${encodeURIComponent(reviewId)}${fleet ? `&fleet=${encodeURIComponent(fleet)}` : ''}`;
+  return complianceHref({ review: reviewId, fleet });
 }
 
 /** A review id as the engine makes them ("rv_" and hex); anything else from an address isn't asked about. */
@@ -246,7 +246,7 @@ export const REVIEW_REFUSALS: Record<string, string> = {
   rows_not_passed: 'Some rows didn’t pass or aren’t set up. Approve with exceptions, or don’t approve.',
   exception_missing: 'Each row that didn’t pass or isn’t set up needs an exception.',
   evidence_stale: 'The rules or tool tags changed since this practice test. Run it again.',
-  pack_version_changed: 'The industry checks changed since this practice test. Run it again.',
+  pack_version_changed: 'The compliance checks changed since this practice test. Run it again.',
   run_too_old: 'That practice test ended more than 30 days ago. Run it again.',
   pack_unavailable: 'This industry isn’t available any more.',
   review_not_found: 'Review not found.',

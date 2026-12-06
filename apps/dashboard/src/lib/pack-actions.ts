@@ -40,9 +40,9 @@ export type PackStatusView =
   | { ok: false; kind: 'hidden' | 'not_found' | 'unavailable' | 'error' | 'plan'; error: string };
 
 const PACK_ID = /^[a-z0-9_-]{1,40}$/;
-const COULD_NOT_LOAD = 'Couldn’t load the industry checks. Try again.';
+const COULD_NOT_LOAD = 'Couldn’t load the compliance checks. Try again.';
 /** A fleet the viewer holds, opened from an address while another of their fleets is signed in. */
-const OWN_FLEET = 'This is one of your own fleets, not one you review. Sign in to it to see its industry checks here.';
+const OWN_FLEET = 'This is one of your own fleets, not one you review. Sign in to it to see its compliance checks here.';
 
 /** Every evaluated agent's rows (or one agent's, with `agentId`), for the fleet's owner or one of its reviewers. */
 export async function loadPackStatus(fleetId: string, packId: string, agentId?: string): Promise<PackStatusView> {
@@ -52,10 +52,10 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
 
   const session = await auth().catch(() => null);
   const userId = session?.user?.id;
-  if (!userId) return { ok: false, kind: 'hidden', error: 'Sign in with your WhiteRoom account to see industry checks.' };
+  if (!userId) return { ok: false, kind: 'hidden', error: 'Sign in with your WhiteRoom account to see compliance checks.' };
   let token = await getFleetAuthCookie(session);
   // The owner of this fleet, checked on the server: a teammate, an unlinked fleet or another fleet's token is refused.
-  let denied = token ? await controlAccessError(fleetId, token, session) : { status: 403 as const, error: 'Open this fleet again to see industry checks.' };
+  let denied = token ? await controlAccessError(fleetId, token, session) : { status: 403 as const, error: 'Open this fleet again to see compliance checks.' };
   // Else a reviewer of this fleet, checked now: their calls go with the owner's stored token, and the owner's contacts.
   let ownerId = userId;
   let reviewer = false;
@@ -119,7 +119,7 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
   } catch (e) {
     // The engine rejected the owner's stored token: the owner's to fix, never the reviewer's sign-in.
     if (reviewer && e instanceof WhiteRoomApiError && e.status === 401) return { ok: false, kind: 'hidden', error: OWNER_MUST_REOPEN };
-    if (isUnknownAction(e)) return { ok: false, kind: 'hidden', error: 'This engine has no industry checks yet.' };
+    if (isUnknownAction(e)) return { ok: false, kind: 'hidden', error: 'This engine has no compliance checks yet.' };
     // Any other 400 is a request the engine won't take (a pack id it doesn't ship): a retry can't fix it.
     if (e instanceof WhiteRoomApiError && e.status === 400) return { ok: false, kind: 'unavailable', error: UNAVAILABLE };
     // Branch on the engine's reason code only, never its words.
@@ -127,7 +127,7 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
     if (code === 'agent_not_found') return { ok: false, kind: 'not_found', error: 'Agent not found.' };
     // Off for this fleet, a fleet that isn't saved, or this pack turned off: nothing to show.
     if (code === 'not_available' || code === 'no_fleet' || code === 'pack_off') {
-      return { ok: false, kind: 'hidden', error: 'Industry checks aren’t on for this fleet.' };
+      return { ok: false, kind: 'hidden', error: 'Compliance checks aren’t on for this fleet.' };
     }
     return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
   }

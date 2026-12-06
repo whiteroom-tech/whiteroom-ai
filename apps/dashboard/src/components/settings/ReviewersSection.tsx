@@ -73,8 +73,8 @@ export function ReviewersSection() {
 
   return (
     <SettingsCard id="reviewers" anchor title="Reviewers" sub={owner || ownerFailed
-      ? 'People who can read this fleet’s industry checks and reviews and sign off. They can’t change rules, tags or keys.'
-      : 'Fleets whose industry checks and reviews you can read and sign off.'}>
+      ? 'People who can read this fleet’s compliance checks and reviews and sign off. They can’t change rules, tags or keys.'
+      : 'Fleets whose compliance checks and reviews you can read and sign off.'}>
       <div style={{ display: 'grid', gap: 12 }}>
         {ownerFailed && (
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>

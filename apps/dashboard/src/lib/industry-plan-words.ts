@@ -13,9 +13,9 @@ export const INDUSTRY_PLANS: readonly PlanId[] = ['starter', 'pro', 'enterprise'
 export const PLAN_REQUIRED = 'plan_required';
 
 /** The one line shown below Individual. */
-export const INDUSTRY_PLAN_LINE = `Industry checks and sign-off are on the ${PLANS.starter.name} plan and above.`;
+export const INDUSTRY_PLAN_LINE = `Compliance checks and sign-off are on the ${PLANS.starter.name} plan and above.`;
 /** A reviewer can't change the owner's plan: they're told whose it is. */
-export const INDUSTRY_PLAN_LINE_REVIEWER = `Industry checks and sign-off need the fleet owner to be on the ${PLANS.starter.name} plan or above.`;
+export const INDUSTRY_PLAN_LINE_REVIEWER = `Compliance checks and sign-off need the fleet owner to be on the ${PLANS.starter.name} plan or above.`;
 
 /** Where the owner picks a plan (the existing "Choose a plan" link). */
 export const PLAN_HREF = `${ROUTES.settings}#plan`;

@@ -1,6 +1,7 @@
 'use client';
 
-// Audit › Industry checks (build spec Rev 9, Phase 1). Which settings are in
+// Compliance checks, at /compliance (build spec Rev 9, Phase 1; moved out of
+// Audit and renamed on screen in Rev 8 step 3). Which settings are in
 // place for each agent under the industry's four questions, each beside the
 // rule it relates to. The fleet's owner, and (Rev 10, N7) a reviewer of the
 // fleet, read-only: no On switch, no tool editor or rule draft. Everything shown is the
@@ -17,18 +18,17 @@ import { useFleetAuth } from '@/hooks/useFleetAuth';
 import { usePacks } from '@/hooks/usePacks';
 import { FleetLogin } from '@/components/citadel/FleetLogin';
 import { PageHeader } from '@/components/citadel/PageChrome';
-import { AuditViewSwitch } from '@/components/audit/AuditTrailView';
 import { ToolTags } from '@/components/audit/ToolTags';
 import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
 import { changeFailureText, packSet } from '@/lib/whiteroom/client';
 import type { PackAgentItem, PacksGetResult } from '@/lib/whiteroom/types';
 import {
   AGENTS_PER_PAGE, agentPage, groupByQuestion, notLiveYet, PASSED_ROW_NOTE, pickPack, questionGap, refsShort, reviewHref, scoreGap, scoreLine,
-  MAX_SENT_CONTACTS, reviewFleetOf, reviewerIndustryHref, type PacksLoad,
+  complianceWords, MAX_SENT_CONTACTS, reviewFleetOf, reviewerIndustryHref, type PacksLoad,
 } from '@/lib/packs';
 import { INDUSTRY_CATALOG } from '@/lib/sandbox/industry/recommend';
 import { ReviewsList, ReviewView } from '@/components/audit/Reviews';
-import { CHANGE_LIMITS, REVIEW_ID_RE } from '@/lib/reviews';
+import { CHANGE_LIMITS } from '@/lib/reviews';
 import { PlanLine } from '@/components/audit/PlanLine';
 import { ChangeCell } from '@/components/audit/ChangeWatch';
 import { ExamExportPanel } from '@/components/audit/ExamExport';
@@ -69,21 +69,21 @@ export function usePackStatus(fleetId: string, packId: string | null, on: boolea
   const load = useCallback(async () => {
     if (!packId || !on) return;
     const asked = key;
-    const view = await read(fleetId, packId).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the industry checks. Try again.' }));
+    const view = await read(fleetId, packId).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the compliance checks. Try again.' }));
     if (current.current === asked) setState({ key: asked, view });
   }, [fleetId, packId, on, key, read]);
   useEffect(() => { setState(null); void load(); }, [load]);
   return { view: state?.key === key ? state.view : null, reload: load };
 }
 
-/** Audit › Industry checks, the page. */
+/** Compliance checks, the page. */
 export function IndustryChecksView() {
   const auth = useFleetAuth();
   const search = useSearchParams();
   const reviewFleet = auth.status === 'checking' ? null : reviewFleetOf(search.get('fleet'), auth.fleetId);
-  // One review's page (Phase 2): ?review=<id>, in the fleet's Industry checks.
-  const askedReview = search.get('review');
-  const reviewId = askedReview && REVIEW_ID_RE.test(askedReview) ? askedReview : null;
+  // One review's page (Phase 2): ?review=<id>, on the fleet's Compliance checks.
+  // A malformed id opens its page too, which says it isn't found: never the list instead.
+  const reviewId = search.get('review') || null;
   const packs = usePacks(auth.status === 'authenticated' && !reviewFleet && !reviewId ? auth.fleetId : null);
   // A fleet the viewer reviews: no fleet session of theirs is needed, only their account (the server checks the grant).
   if (reviewFleet && auth.needs !== 'sign_in') {
@@ -94,17 +94,16 @@ export function IndustryChecksView() {
   if (reviewId) return <div className="wr-runs-page"><ReviewView key={`${auth.fleetId}/${reviewId}`} fleetId={auth.fleetId!} reviewId={reviewId} /></div>;
   return (
     <div className="wr-runs-page">
-      <PageHeader title="Audit" fleetId={auth.fleetId} />
+      <PageHeader title="Compliance checks" fleetId={auth.fleetId} />
       <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
-        <div className="wr-runs-filters"><AuditViewSwitch view="industry" packs={packs.load} /></div>
-        <IndustryChecksBody key={auth.fleetId} fleetId={auth.fleetId!} load={packs.load} onRetry={packs.retry} onPacks={(data, forFleet) => packs.set(forFleet, { kind: 'ok', data })} />
+        <IndustryChecksBody key={auth.fleetId} fleetId={auth.fleetId!} load={packs.load} askedPack={search.get('pack')} onRetry={packs.retry} onPacks={(data, forFleet) => packs.set(forFleet, { kind: 'ok', data })} />
       </div>
     </div>
   );
 }
 
 /**
- * Industry checks for a fleet the viewer reviews (Rev 10, N7), read-only.
+ * Compliance checks for a fleet the viewer reviews (Rev 10, N7), read-only.
  * A reviewer can't read the owner's packs list (packs_get), so each pack the
  * dashboard's catalog knows is asked with pack_status, and only the ones the
  * fleet has on are offered. The pack shown follows the address's `pack`. The
@@ -118,7 +117,7 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
   const current = useRef(fleetId);
   current.current = fleetId;
   const readOne = useCallback((asking: string, id: string) =>
-    read(asking, id).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the industry checks. Try again.' })), [read]);
+    read(asking, id).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the compliance checks. Try again.' })), [read]);
   const load = useCallback(async () => {
     const asking = fleetId;
     setProbe(null);
@@ -152,7 +151,7 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
     ? `${askedProbe?.name ?? asked} isn’t turned on for this fleet.` : null;
   return (
     <div className="wr-runs-page">
-      <PageHeader title="Audit" fleetId={fleetId} badge={<span className="wr-agent-cap">Reviewer</span>} />
+      <PageHeader title="Compliance checks" fleetId={fleetId} badge={<span className="wr-agent-cap">Reviewer</span>} />
       <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
         {!views ? <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p> : (
           <>
@@ -161,9 +160,9 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
             ))}
             {pending.length > 0 && <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>}
             {shown?.view?.ok ? <><IndustryStatus view={shown.view} chooser={chooser || null} reviewFleet={fleetId} /><ReviewsList fleetId={fleetId} reviewFleet={fleetId} reviewer /></>
-              : askedLine ? <Panel title="Industry checks" actions={chooser || undefined}><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{askedLine}</p></Panel>
+              : askedLine ? <Panel title="Compliance checks" actions={chooser || undefined}><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{askedLine}</p></Panel>
               : on.length === 0 && failed.length === 0 && pending.length === 0
-                ? <Panel title="Industry checks"><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{refusal?.error ?? 'Industry checks aren’t available for this fleet.'}</p></Panel>
+                ? <Panel title="Compliance checks"><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{refusal?.error ?? 'Compliance checks aren’t available for this fleet.'}</p></Panel>
                 : null}
           </>
         )}
@@ -173,25 +172,28 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
 }
 
 /** What the packs read came to: loading, hidden, couldn't load, or the view. */
-export function IndustryChecksBody({ fleetId, load, onRetry, onPacks, read }: {
-  fleetId: string; load: PacksLoad; onRetry: () => void; onPacks: (data: PacksGetResult, fleetId: string) => void; read?: typeof loadPackStatus;
+export function IndustryChecksBody({ fleetId, load, askedPack = null, onRetry, onPacks, read }: {
+  /** `askedPack`: the address's `pack`, shown first when the engine ships it. */
+  fleetId: string; load: PacksLoad; askedPack?: string | null; onRetry: () => void; onPacks: (data: PacksGetResult, fleetId: string) => void; read?: typeof loadPackStatus;
 }) {
   if (load.kind === 'loading') return <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>;
-  if (load.kind === 'hidden') return <Panel title="Industry checks"><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>Industry checks aren’t available for this fleet.</p></Panel>;
+  if (load.kind === 'hidden') return <Panel title="Compliance checks"><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>Compliance checks aren’t available for this fleet.</p></Panel>;
   if (load.kind === 'error') {
-    return <Banner variant="error" actions={<Button size={28} onClick={onRetry}>Try again</Button>}>Couldn’t load the industry checks.</Banner>;
+    return <Banner variant="error" actions={<Button size={28} onClick={onRetry}>Try again</Button>}>Couldn’t load the compliance checks.</Banner>;
   }
   // A list read for another fleet never reaches this one's view.
   if (load.data.fleetId !== fleetId) return <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>;
   return <>
-    <IndustryPacks fleetId={fleetId} data={load.data} onPacks={onPacks} read={read} />
+    <IndustryPacks fleetId={fleetId} data={load.data} asked={askedPack} onPacks={onPacks} read={read} />
     {/* Reviews (Phase 2): made from industry tests in the Sandbox, whether or not a pack is on here. */}
     <ReviewsList fleetId={fleetId} />
   </>;
 }
 
-function IndustryPacks({ fleetId, data, onPacks, read }: { fleetId: string; data: PacksGetResult; onPacks: (d: PacksGetResult, fleetId: string) => void; read?: typeof loadPackStatus }) {
-  const [asked, setAsked] = useState<string | null>(null);
+function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
+  fleetId: string; data: PacksGetResult; asked: string | null; onPacks: (d: PacksGetResult, fleetId: string) => void; read?: typeof loadPackStatus;
+}) {
+  const [asked, setAsked] = useState<string | null>(fromAddress);
   const packId = pickPack(data, asked);
   const pack = data.available.find((p) => p.id === packId)!;
   const on = data.on.some((o) => o.packId === packId);
@@ -208,7 +210,7 @@ function IndustryPacks({ fleetId, data, onPacks, read }: { fleetId: string; data
       // Named with its fleet: after a fleet switch the page drops it.
       onPacks({ ...data, on: list }, fleetId);
     } catch (e) {
-      setNote(changeFailureText(e, 'Couldn’t change it. Nothing changed. Try again.'));
+      setNote(complianceWords(changeFailureText(e, 'Couldn’t change it. Nothing changed. Try again.')));
     }
     setSwitching(false);
   }
@@ -222,7 +224,7 @@ function IndustryPacks({ fleetId, data, onPacks, read }: { fleetId: string; data
 
   if (!on) {
     return (
-      <Panel title="Industry checks" actions={chooser || undefined}>
+      <Panel title="Compliance checks" actions={chooser || undefined}>
         <div style={{ display: 'grid', gap: 10 }}>
           <p style={{ margin: 0, fontSize: 'var(--fs-md)' }}>Shows which controls are configured for {pack.name.toLowerCase()} agents, each beside the rule it relates to. Turning it on adds and enforces no rule.</p>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-sm)', fontWeight: 600 }}>{toggle}Turn on {pack.name} checks</label>
@@ -238,7 +240,7 @@ function IndustryPacks({ fleetId, data, onPacks, read }: { fleetId: string; data
       {!view ? <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>
         : !view.ok ? (
           view.kind === 'error'
-            ? <Banner variant="error" actions={<Button size={28} onClick={() => void status.reload()}>Try again</Button>}>Couldn’t load the industry checks.</Banner>
+            ? <Banner variant="error" actions={<Button size={28} onClick={() => void status.reload()}>Try again</Button>}>Couldn’t load the compliance checks.</Banner>
             : <Panel title={pack.name}>{view.kind === 'plan' ? <PlanLine line={view.error} owner /> : <p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{view.error}</p>}</Panel>
         ) : (
           <>

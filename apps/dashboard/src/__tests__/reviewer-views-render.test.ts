@@ -70,7 +70,7 @@ afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); });
 
 const onlyInsurance = (fleetId: string, packId: string): Promise<View> => Promise.resolve(packId === 'insurance'
   ? { ...sampleView({ fleetId }), reviewer: true }
-  : { ok: false, kind: 'hidden', error: 'Industry checks aren’t on for this fleet.' });
+  : { ok: false, kind: 'hidden', error: 'Compliance checks aren’t on for this fleet.' });
 
 describe('a reviewer’s Industry checks', () => {
   it('asks pack_status for each pack and offers only the ones the fleet has on', async () => {
@@ -90,13 +90,13 @@ describe('a reviewer’s Industry checks', () => {
     // The pack that is on is offered to pick.
     const ins = [...el.querySelectorAll('button, [role="radio"]')].find((b) => b.textContent === 'Insurance') as HTMLElement;
     await click(ins);
-    expect(m.replace).toHaveBeenCalledWith('/runs?view=industry&fleet=f9&pack=insurance');
+    expect(m.replace).toHaveBeenCalledWith('/compliance?fleet=f9&pack=insurance');
   });
 
   it('says one pack couldn’t load, with Try again for it, beside the view of the other', async () => {
     const read = vi.fn(async (fleetId: string, packId: string): Promise<View> => (packId === 'insurance'
       ? { ...sampleView({ fleetId }), reviewer: true }
-      : { ok: false, kind: 'error', error: 'Couldn’t load the industry checks. Try again.' }));
+      : { ok: false, kind: 'error', error: 'Couldn’t load the compliance checks. Try again.' }));
     await mount(h(ReviewerIndustryView, { fleetId: 'f9', asked: null, read }));
     await flush();
     expect(text()).toContain('Couldn’t load the RIA checks.');
@@ -112,7 +112,7 @@ describe('a reviewer’s Industry checks', () => {
   it('says the address’s pack couldn’t load rather than showing another one', async () => {
     const read = vi.fn(async (fleetId: string, packId: string): Promise<View> => (packId === 'insurance'
       ? { ...sampleView({ fleetId }), reviewer: true }
-      : { ok: false, kind: 'error', error: 'Couldn’t load the industry checks. Try again.' }));
+      : { ok: false, kind: 'error', error: 'Couldn’t load the compliance checks. Try again.' }));
     await mount(h(ReviewerIndustryView, { fleetId: 'f9', asked: 'ria', read }));
     await flush();
     expect(text()).toContain('Couldn’t load the RIA checks.');
@@ -127,7 +127,7 @@ describe('a reviewer’s Industry checks', () => {
     const ria = [...el.querySelectorAll('button, [role="radio"]')].find((b) => b.textContent === 'RIA') as HTMLElement;
     expect(ria).toBeTruthy();
     await click(ria);
-    expect(m.replace).toHaveBeenCalledWith('/runs?view=industry&fleet=f9&pack=ria');
+    expect(m.replace).toHaveBeenCalledWith('/compliance?fleet=f9&pack=ria');
     // The address changing is what moves the view; no new reads are needed.
     const calls = read.mock.calls.length;
     await rerender(h(ReviewerIndustryView, { fleetId: 'f9', asked: 'ria', read }));
@@ -189,7 +189,7 @@ describe('Settings › Reviewers', () => {
     m.fleetsIReview.mockResolvedValue({ ok: true, fleets: [{ fleetId: 'f9', owner: 'Owner', ownerMustReopen: true }], listed: 1, total: 1 });
     await mount(h(ReviewersSection));
     await flush();
-    expect(el.querySelector('a')?.getAttribute('href')).toBe('/runs?view=industry&fleet=f9');
+    expect(el.querySelector('a')?.getAttribute('href')).toBe('/compliance?fleet=f9');
     expect(text()).toContain('The owner needs to open this fleet again');
     expect(text()).not.toContain('Showing');
   });
