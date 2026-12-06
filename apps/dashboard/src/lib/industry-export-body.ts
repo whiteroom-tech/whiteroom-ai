@@ -2,9 +2,10 @@ import 'server-only';
 
 // pack_export through the BFF (industry checks Phase 4, PR 3). The owner's
 // browser names only the pack. The BFF sends the engine every register entry
-// the dashboard holds for the fleet, exactly as stored, so each one hashes to
-// the hash the engine noted when it was saved. Nothing from the browser goes
-// into the entries.
+// the engine has recorded for the fleet, exactly as stored, so each one hashes
+// to the hash the engine noted (fleetRegisterEntries). A refusal of one entry
+// is named by agent (namedBadEntry). Nothing from the browser goes into the
+// entries.
 
 import { fleetRegisterEntries } from '@/lib/agent-register-store';
 import { EXPORT_TOO_LARGE } from '@/lib/industry-export';

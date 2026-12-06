@@ -36,8 +36,9 @@
 //
 // The exam export (pack_export, Phase 4) is the owner's too (P4-2): the
 // browser names only the pack, and this route sends every register entry the
-// dashboard holds for the fleet, as stored, so each hashes to what the engine
-// noted. The engine may take up to 25 s on it, so it gets a longer wait.
+// engine has recorded for the fleet, as stored, so each hashes to what the
+// engine noted. A refused entry is named by agent. The engine may take up to
+// 25 s on it, so it gets a longer wait.
 //
 // Industry checks, reviews and sign-off are on Individual and above (D5): the review reads,
 // link and sign-off, and pack_status, are refused below it (403
