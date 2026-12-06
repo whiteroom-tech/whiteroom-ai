@@ -5,7 +5,7 @@
 import type { AgentState, TagTone } from '@whiteroom/ui';
 import type { AgentHold, AgentInfo, AuditEntry, FleetHourlyDataPoint, FleetReport, ShiftMeasures } from '@/lib/whiteroom/types';
 import { deriveDisplayStatus } from '@/lib/fleet-helpers';
-import { fmtDay, fmtTime, fmtWhen, plural, HOUR_MS } from '@/lib/format';
+import { fmtDay, fmtTime, fmtWhen, plural, usd, HOUR_MS } from '@/lib/format';
 import { dayKey, startOfDay } from '@/lib/zone-time';
 import { classifyAction, eventModel, prettyToolName, shortArg } from '@/lib/activity';
 import { MODE_LABEL } from '@/lib/vocab';
@@ -442,13 +442,6 @@ export function hourTotals(hourly: FleetHourlyDataPoint[], since = 0): { calls: 
 }
 
 // ── Money ────────────────────────────────────────────────────────────────
-
-/** "$2.37"; "<$0.01" for a real but tiny amount; "$0.00" for none. */
-export function usd(n: number): string {
-  if (!Number.isFinite(n) || n <= 0) return '$0.00';
-  if (n < 0.01) return '<$0.01';
-  return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
 
 /** The engine reports savings as a string like "$1.7805"; null when there are none. */
 export function parseUsd(s: unknown): number | null {

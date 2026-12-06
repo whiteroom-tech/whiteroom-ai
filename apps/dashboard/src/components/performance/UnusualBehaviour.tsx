@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useReducer } from 'react';
 import { listRuns } from '@/lib/whiteroom/client';
 import type { RunSummary } from '@/lib/whiteroom/types';
-import { addDays, collectRuns, dayLabel, ignoresFlagged, localDay, unusualSummary } from '@/lib/runs';
+import { addDays, collectRuns, runDayLabel, ignoresFlagged, localDay, unusualSummary } from '@/lib/runs';
 import { formatDayKey } from '@/lib/zone-time';
 
 const DAYS = 7;
@@ -80,9 +80,9 @@ export function weekday(day: string): string {
  */
 export function DayBars({ agentId, perDay, days, max }: { agentId: string; perDay: number[]; days: string[]; max: number }) {
   return (
-    <span role="img" className="wr-hba__bars" aria-label={`Flagged runs per day for ${agentId}: ${perDay.map((n, i) => `${dayLabel(days[i])} ${n}`).join(', ')}`}>
+    <span role="img" className="wr-hba__bars" aria-label={`Flagged runs per day for ${agentId}: ${perDay.map((n, i) => `${runDayLabel(days[i])} ${n}`).join(', ')}`}>
       {perDay.map((n, i) => (
-        <span key={days[i]} title={`${dayLabel(days[i])}: ${n} flagged`} style={{ height: n ? `${Math.max(18, (n / max) * 100)}%` : 2, background: n ? 'var(--warn)' : 'var(--line2)', borderRadius: n ? '2px 2px 0 0' : 0 }} />
+        <span key={days[i]} title={`${runDayLabel(days[i])}: ${n} flagged`} style={{ height: n ? `${Math.max(18, (n / max) * 100)}%` : 2, background: n ? 'var(--warn)' : 'var(--line2)', borderRadius: n ? '2px 2px 0 0' : 0 }} />
       ))}
     </span>
   );

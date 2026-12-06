@@ -11,16 +11,16 @@ import { safeGet, safeSet } from '@/lib/safe-storage';
 import { HELP } from '@/lib/metric-definitions';
 import { ROUTED_WORDS, tallyFromRuleActions, tallyTotal, type GovernanceTally } from '@/lib/governance';
 import { AGENT_SORTS, FIND_FROM, homeWeek, keepLastGood, loadWeekReads, weekFailures, shownAgents, TABLE_FROM, WEEK_POLL_MS, type AgentSort, type AgentWeek, type HomeWeek } from '@/lib/home-agents';
-import { CHANGE_TYPES, dayLabel, lastActiveDay, latestChanges, ruleOutcomes, type ChangeRow } from '@/lib/home-changes';
+import { CHANGE_TYPES, lastActiveDay, latestChanges, ruleOutcomes, type ChangeRow } from '@/lib/home-changes';
 import { auditLogByType } from '@/lib/batched-reads';
 import { fetchControlActors, oldestTime, type ControlActor } from '@/lib/control-actors';
 import { addDays, ignoresFlagged, localDay, runHref, runsDays, zoneName } from '@/lib/runs';
 import { ROUTES } from '@/lib/routes';
 import {
-  afterFanOut, agentState, inferredNameNote, fanOutDue, FANOUT_START, hasUnknownAgents, mergeFanOut, overlayStatuses, reportStatuses, hoursSinceLocalMidnight, runLine, runRest, todayLeadMinutes, savedByWhiteRoom, savedByWhiteRoomHint, stateSummary, todayTotals, usd
+  afterFanOut, agentState, inferredNameNote, fanOutDue, FANOUT_START, hasUnknownAgents, mergeFanOut, overlayStatuses, reportStatuses, hoursSinceLocalMidnight, runLine, runRest, todayLeadMinutes, savedByWhiteRoom, savedByWhiteRoomHint, stateSummary, todayTotals
 } from '@/lib/home';
 import { LiveFeedPanel } from './LiveFeedPanel';
-import { fmtCount, fmtTokens, partialMark, plural } from '@/lib/format';
+import { dayLabel, fmtCount, fmtTokens, partialMark, plural, usd } from '@/lib/format';
 import { RULE_ACTIVITY } from '@/lib/vocab';
 import { auditViewUrl } from '@/lib/audit-view';
 import { SectionHeader } from '@/components/citadel/PageChrome';

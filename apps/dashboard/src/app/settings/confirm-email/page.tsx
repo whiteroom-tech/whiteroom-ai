@@ -110,7 +110,7 @@ function Shell({ heading, children }: { heading: string; children: React.ReactNo
       >
         <h1
           style={{
-            fontFamily: "'Chakra Petch', sans-serif",
+            fontFamily: 'var(--font-display)',
             fontSize: 'var(--fs-card)',
             fontWeight: 700,
             color: 'var(--tx)',

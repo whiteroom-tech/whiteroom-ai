@@ -63,9 +63,24 @@ describe('keyboard', () => {
 
     key(group, 'Escape');
     expect(tip()).toBeNull();
-    // A closed bubble has no highlighted point, so Enter selects nothing.
+    // A closed bubble has no highlighted point, focus ring or reading, so Enter selects nothing.
+    expect(live()).toBe('');
+    expect(el.querySelector('.is-focus')).toBeNull();
     key(group, 'Enter');
     expect(onSelect).toHaveBeenCalledTimes(1);
+
+    // Arrow reopens where it was; Space selects like Enter.
+    key(group, 'ArrowRight');
+    key(group, ' ');
+    expect(onSelect).toHaveBeenLastCalledWith('d2');
+  });
+
+  it('selects the point that is clicked', () => {
+    const onSelect = vi.fn();
+    render(h(BarSeries, { bars: BARS, format: fmtCount, label: 'Calls by day', onSelect }));
+    act(() => { (el.querySelectorAll('.wr-bars__col')[2] as HTMLElement).click(); });
+    expect(onSelect).toHaveBeenCalledWith('d3');
+    expect(tip()?.textContent).toContain('Fri, Dec 4');
   });
 
   it('opens the bubble on hover and closes it when the pointer leaves', () => {

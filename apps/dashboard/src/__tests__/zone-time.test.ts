@@ -5,7 +5,7 @@ import {
   addDays, browserZone, clockOf, dayKey, daysBetween, formatDayKey, hourOf, offsetLabel, offsetMinutes,
   savedViewerZone, setViewerZone, startOfDay, viewerZone, zoneAbbr,
 } from '@/lib/zone-time';
-import { localDay, localHour, runsDays, runsExportHeader, runsExportRow, validDay, viewInstants, viewerTimeZone, exportZoneLabel, zoneName, dayLabel } from '@/lib/runs';
+import { localDay, localHour, runsDays, runsExportHeader, runsExportRow, validDay, viewInstants, viewerTimeZone, exportZoneLabel, zoneName, runDayLabel } from '@/lib/runs';
 import { hoursSinceLocalMidnight, todayLeadMinutes } from '@/lib/home';
 import { weekWindow } from '@/lib/home-agents';
 import { getCutoff, localDayFromTs } from '@/lib/analytics-metrics';
@@ -113,7 +113,7 @@ describe('call sites follow the saved zone, not the browser’s', () => {
     expect(runsDays('7d', now)).toEqual({ fromDay: '2026-10-21', toDay: '2026-10-27' });
     expect(validDay('2026-10-28', now)).toBeNull(); // tomorrow in New York
     expect(localHour('2026-10-28T03:30:00Z')).toBe(23);
-    expect(dayLabel('2026-10-27', now)).toBe('Today · Tue, Oct 27');
+    expect(runDayLabel('2026-10-27', now)).toBe('Today · Tue, Oct 27');
   });
 
   it('Runs export: Started is in the saved zone and named by it', () => {

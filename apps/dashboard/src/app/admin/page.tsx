@@ -118,7 +118,7 @@ export default async function AdminUsersPage({
         </div>
       )}
 
-      <h2 style={{ fontFamily: "'Chakra Petch', sans-serif", fontSize: 'var(--fs-md)', fontWeight: 700, margin: '36px 0 10px' }}>
+      <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--fs-md)', fontWeight: 700, margin: '36px 0 10px' }}>
         Recent admin activity
       </h2>
       {audit.length === 0 ? (

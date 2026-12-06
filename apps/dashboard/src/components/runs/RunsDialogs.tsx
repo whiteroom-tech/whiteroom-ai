@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Button, SelectChip } from '@whiteroom/ui';
 import { DialogFrame } from '@/components/citadel/DialogFrame';
-import { dayLabel, exportDays, zoneName, type ExportSpan } from '@/lib/runs';
+import { runDayLabel, exportDays, zoneName, type ExportSpan } from '@/lib/runs';
 
 /**
  * Runs › Export .xlsx: which days (yesterday, last 7, last 30), which agents,
@@ -30,13 +30,13 @@ export function ExportRunsDialog({ open, agents, initialAgent, shown, busy, erro
   const [span, setSpan] = useState<ExportSpan>(first);
   const [agent, setAgent] = useState(initialAgent);
   const now = Date.now();
-  const md = (d: string) => dayLabel(d, now, false).replace(/^\w+, /, '');
+  const md = (d: string) => runDayLabel(d, now, false).replace(/^\w+, /, '');
   const y = exportDays('yesterday', now);
   const w = exportDays('7d', now);
   const m = exportDays('30d', now);
   const options: { value: ExportSpan; label: string; sub: string }[] = [
     ...(shown ? [{ value: 'shown' as const, label: 'What’s shown now', sub: shown }] : []),
-    { value: 'yesterday', label: 'Yesterday', sub: dayLabel(y.fromDay, now, false) },
+    { value: 'yesterday', label: 'Yesterday', sub: runDayLabel(y.fromDay, now, false) },
     { value: '7d', label: 'Last 7 days', sub: `${md(w.fromDay)} – ${md(w.toDay)}` },
     { value: '30d', label: 'Last 30 days', sub: `${md(m.fromDay)} – ${md(m.toDay)}` },
   ];

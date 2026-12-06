@@ -30,7 +30,7 @@ export function StatCard({ label, value, variant = 'tile', hint, suffix, sub, su
     );
   }
   const figure = (
-    <div style={{ fontFamily: FONT_DISPLAY, fontSize: 'var(--fs-num, 2.375rem)', fontWeight: 600, lineHeight: 1.2, marginTop: 6, color: color.tx, fontVariantNumeric: 'tabular-nums' }}>
+    <div style={{ fontFamily: FONT_DISPLAY, fontSize: 'var(--fs-num, 2.375rem)', fontWeight: 600, lineHeight: 1.2, marginTop: 6, color: color.tx, fontVariantNumeric: 'tabular-nums lining-nums' }}>
       {value}{suffix != null && <span style={{ color: color.tx2, fontWeight: 600 }}> {suffix}</span>}
     </div>
   );

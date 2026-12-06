@@ -1,6 +1,12 @@
-// Shared typography tokens. Matches the fonts loaded in app/layout.tsx.
-export const FONT_DISPLAY = "'Chakra Petch', sans-serif";
-export const FONT_MONO = "'JetBrains Mono', monospace";
+// Shared typography tokens. The families load through next/font in the
+// dashboard's app/layout.tsx; globals.css maps them to --font-sans/-mono.
+/** Headings and figures. Same family as body text (Jost) since B1; kept as its own name so headings can change in one place. */
+export const FONT_DISPLAY = 'var(--font-sans)';
+export const FONT_MONO = 'var(--font-mono)';
+/** The "WhiteRoom" wordmark only (Chakra Petch 700). A brand asset: never use it for other text. */
+export const FONT_WORDMARK = 'var(--font-wordmark), sans-serif';
+/** BrandLink's wordmark only (Inter 900). A brand asset: never use it for other text. */
+export const FONT_WORDMARK_BRAND = 'var(--font-wordmark-brand), sans-serif';
 
 // Color tokens from the redesign handoff (README › Design tokens). Values live
 // in the dashboard's app/globals.css under .wr-shell, per theme; components

@@ -105,7 +105,7 @@ export function useChartPoints({ n, tip, onSelect }: {
     if (!open) return;
     let frame = 0;
     const follow = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => reposition((t) => t + 1)); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); setKbd(false); } };
     window.addEventListener('scroll', follow, true);
     window.addEventListener('resize', follow);
     window.addEventListener('keydown', onKey);
@@ -127,7 +127,7 @@ export function useChartPoints({ n, tip, onSelect }: {
   const frameProps = {
     tabIndex: n > 0 ? 0 : -1,
     onKeyDown: (e: React.KeyboardEvent) => {
-      if (e.key === 'Escape') { setOpen(false); return; }
+      if (e.key === 'Escape') { setOpen(false); setKbd(false); return; }
       if ((e.key === 'Enter' || e.key === ' ') && onSelect && open && at >= 0) {
         e.preventDefault();
         onSelect(at);

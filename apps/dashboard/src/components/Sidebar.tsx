@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Logo, FONT_DISPLAY, FONT_MONO } from '@whiteroom/ui';
+import { Logo, FONT_MONO, FONT_WORDMARK } from '@whiteroom/ui';
 import { myOrganizationSummary } from '@/lib/organization-actions';
 import { safeGet } from '@/lib/safe-storage';
 import { isNavActive } from '@/lib/routes';
@@ -49,7 +49,7 @@ export function Sidebar() {
       <div className="wr-sidebar__brand">
         <Logo width={22} height={30} gradientId="wr-sidebar-mark" />
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontFamily: FONT_DISPLAY, fontSize: 16, fontWeight: 700, letterSpacing: '.02em', lineHeight: 1.1, color: 'var(--tx)' }}>WhiteRoom</div>
+          <div style={{ fontFamily: FONT_WORDMARK, fontSize: 16, fontWeight: 700, letterSpacing: '.02em', lineHeight: 1.1, color: 'var(--tx)' }}>WhiteRoom</div>
           {fleetId && (
             <div title={fleetId} style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)', marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{fleetId}</div>
           )}
