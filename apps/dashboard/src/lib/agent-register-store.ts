@@ -6,7 +6,7 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 import { db } from '@/lib/db';
-import type { RegisterEntry } from '@/lib/agent-register';
+import { ratingOf, riskInputsOf, type RegisterEntry, type RegisterSummaryRow, type RiskInputsRow } from '@/lib/agent-register';
 
 type Queryable = Pick<ReturnType<typeof db>, 'query'>;
 
@@ -76,6 +76,40 @@ export async function fleetRegisterEntries(fleetId: string, q: Queryable = db())
     entries: rows.filter((r) => r.noted === true).map((r) => r.entry as RegisterEntry),
     leftOut: rows.filter((r) => r.noted !== true).map((r) => r.agentId as string),
   };
+}
+
+/**
+ * The fleet register summary (sidebar and Readiness spec Rev 8, section 4.4):
+ * each agent's risk rating, whether the engine has recorded the entry, and
+ * when it was last saved. Every saved entry, recorded or not (unlike
+ * fleetRegisterEntries, which leaves those out). No other register field is
+ * read. A stored rating that isn't one of the three reads as not rated.
+ */
+export async function fleetRegisterSummary(fleetId: string, q: Queryable = db()): Promise<RegisterSummaryRow[]> {
+  const { rows } = await q.query(
+    `SELECT agent_id AS "agentId", entry->>'riskRating' AS "riskRating", noted_hash IS NOT DISTINCT FROM hash AS noted, updated_at AS "updatedAt"
+       FROM agent_register WHERE fleet_id = $1 ORDER BY agent_id LIMIT $2`,
+    [fleetId, MAX_REGISTER_PER_FLEET],
+  );
+  return rows.map((r) => ({
+    agentId: r.agentId as string, riskRating: ratingOf(r.riskRating), noted: r.noted === true, updatedAt: new Date(r.updatedAt).toISOString(),
+  }));
+}
+
+/**
+ * The risk inputs for the agents named (Rev 8, section 8.5, read 2): only the
+ * four answers the suggested risk reads, for this fleet's entries, recorded
+ * or not. An agent with no entry has no row. The caller bounds `agentIds`.
+ */
+export async function fleetRiskInputs(fleetId: string, agentIds: string[], q: Queryable = db()): Promise<RiskInputsRow[]> {
+  if (!agentIds.length) return [];
+  const { rows } = await q.query(
+    `SELECT agent_id AS "agentId", entry->'decisionRole' AS "decisionRole", entry->'consumerImpact' AS "consumerImpact",
+            entry->'financialImpact' AS "financialImpact", entry->'tools' AS tools
+       FROM agent_register WHERE fleet_id = $1 AND agent_id = ANY($2::text[]) ORDER BY agent_id`,
+    [fleetId, agentIds],
+  );
+  return rows.map((r) => ({ agentId: r.agentId as string, ...riskInputsOf(r) }));
 }
 
 /**

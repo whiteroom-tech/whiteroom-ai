@@ -91,6 +91,8 @@ export function sampleStatus(x: Partial<PackStatusResult> = {}): PackStatusResul
     ],
     agents: { total: items.length, sort: 'attention_then_id', items },
     checks: SAMPLE_CHECKS,
+    signoffAsOf: null, signoffComplete: false,
+    flags: { signoff: false, recordingOn: true, agentsMayBeMissing: false, lookbackDays: 30 },
     ...x,
   };
 }
