@@ -8,7 +8,7 @@ import 'server-only';
 // entries.
 
 import { fleetRegisterEntries } from '@/lib/agent-register-store';
-import { EXPORT_TOO_LARGE } from '@/lib/industry-export';
+import { EXPORT_LIMITS, EXPORT_TOO_LARGE } from '@/lib/industry-export';
 export { LEFT_OUT_HEADER, leftOutHeader } from '@/lib/industry-export';
 
 export const PACK_EXPORT = 'pack_export';
@@ -17,7 +17,7 @@ export const PACK_EXPORT = 'pack_export';
 export const PACK_EXPORT_TIMEOUT_MS = 40_000;
 
 /** The engine reads a management request of at most 2 MB (WR_BODY_MAX_BYTES). A bigger one is refused here, with the same reason it would give. */
-export const MAX_EXPORT_BODY_BYTES = 2 * 1024 * 1024;
+export const MAX_EXPORT_BODY_BYTES = EXPORT_LIMITS.bytes;
 
 const PACK_ID = /^[a-z0-9_-]{1,40}$/;
 

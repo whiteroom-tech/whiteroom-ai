@@ -14,7 +14,7 @@ import { Banner, Button, Panel } from '@whiteroom/ui';
 import { packExport } from '@/lib/whiteroom/client';
 import { saveBlob } from '@/lib/download';
 import { reviewHref } from '@/lib/packs';
-import { DOWNLOAD_EXPORT, DRAFT_LINE, EXPORT_LINE, DOWNLOADED_LINE, exportFileName, leftOutText, type LeftOut, type ExportRefusal, type SignedExport } from '@/lib/industry-export';
+import { DOWNLOAD_EXPORT, DRAFT_LINE, EXPORT_LINE, DOWNLOADED_LINE, exportFileName, LEFT_OUT_NAMED, leftOutText, type LeftOut, type ExportRefusal, type SignedExport } from '@/lib/industry-export';
 import { examExportHtml } from '@/lib/exam-export-report';
 
 export type ExamExportState =
@@ -67,12 +67,12 @@ export function ExamExportPanel({ fleetId, packId, run = packExport, save = save
   return <ExamExportView state={state} packId={packId} onDownload={() => void download()} onReadable={readable} />;
 }
 
-/** "Open <id>" for each agent named (at most 20), to its review, where the register is saved. */
+/** "Open <id>" for each agent named (at most LEFT_OUT_NAMED, the most the BFF's header names), to its review, where the register is saved. */
 function AgentLinks({ ids, packId }: { ids: readonly string[]; packId: string }) {
   if (!ids.length) return null;
   return (
     <span style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', marginTop: 6 }}>
-      {ids.slice(0, 20).map((id) => (
+      {ids.slice(0, LEFT_OUT_NAMED).map((id) => (
         <Link key={id} href={reviewHref(id, packId)} className="wr-link" style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>Open {id}</Link>
       ))}
     </span>

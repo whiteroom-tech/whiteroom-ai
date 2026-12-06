@@ -101,7 +101,13 @@ export const SOURCE_LABEL: Record<ExportSource, string> = {
 };
 export const SIGNED_RECORD_LINE = 'The JSON file is the signed record. This page is a readable copy of it.';
 export const DOWNLOADED_LINE = 'Downloaded. The JSON file is the signed record; the readable copy is for reading or printing.';
-export const EXPORT_TOO_LARGE = 'The export is too big to sign: at most 500 agents and 2 MB.';
+/**
+ * The engine's export bounds (EXPORT_LIMITS in its concepts/industry-export.ts): at most this many agents and bytes
+ * signed. The BFF's request cap is the same 2 MB (the engine's WR_BODY_MAX_BYTES default). Every message here reads them.
+ */
+export const EXPORT_LIMITS = { agents: 500, bytes: 2 * 1024 * 1024 } as const;
+const MB = `${EXPORT_LIMITS.bytes / (1024 * 1024)} MB`;
+export const EXPORT_TOO_LARGE = `The export is too big to sign: at most ${EXPORT_LIMITS.agents} agents and ${MB}.`;
 
 // ── The reply ─────────────────────────────────────────────────────────────
 
@@ -220,8 +226,8 @@ export function exportRefusal(status: number, body: unknown): ExportRefusal {
     };
   }
   if (reason === 'export_too_large') {
-    if (detail.includes('agents')) return { reason, text: 'The export is too big: it covers at most 500 agents.' };
-    if (detail.includes('bytes')) return { reason, text: 'The export is too big to sign: at most 2 MB.' };
+    if (detail.includes('agents')) return { reason, text: `The export is too big: it covers at most ${EXPORT_LIMITS.agents} agents.` };
+    if (detail.includes('bytes')) return { reason, text: `The export is too big to sign: at most ${MB}.` };
     return { reason, text: EXPORT_TOO_LARGE };
   }
   // The engine makes one export at a time for everyone, so the owner may have nothing running.
