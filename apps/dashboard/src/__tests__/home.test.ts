@@ -240,11 +240,11 @@ describe('formatting', () => {
   });
   it('explains saved by WhiteRoom in the Spend card ⓘ, keeping the agents\' own caching out', () => {
     expect(savedByWhiteRoomHint({ usd: 6.14, handover: 4.22, cache: 1.92, partial: false, agentCache: null }))
-      .toBe('Saved by WhiteRoom: est. $6.14 = $4.22 from smaller context + $1.92 from caching WhiteRoom added, across everything stored. Performance shows the same sum for the last 24h, 3d or 7d.');
+      .toBe('Saved by WhiteRoom: est. $6.14 = $4.22 from smaller context + $1.92 from caching WhiteRoom added, across everything stored. Performance and Cost shows the same sum for the last 24h, 3d or 7d.');
     expect(savedByWhiteRoomHint({ usd: 4.22, handover: 4.22, cache: 0, partial: false, agentCache: 2.5 }))
-      .toBe('Saved by WhiteRoom: est. $4.22 = $4.22 from smaller context, across everything stored. Your agents\' own caching saved a further $2.50, which isn\'t counted. Performance shows the same sum for the last 24h, 3d or 7d.');
+      .toBe('Saved by WhiteRoom: est. $4.22 = $4.22 from smaller context, across everything stored. Your agents\' own caching saved a further $2.50, which isn\'t counted. Performance and Cost shows the same sum for the last 24h, 3d or 7d.');
     expect(savedByWhiteRoomHint({ usd: 4.22, handover: 4.22, cache: null, partial: true, agentCache: null }))
-      .toBe('Saved by WhiteRoom: est. $4.22+ = $4.22 from smaller context, across everything stored. Performance shows the same sum for the last 24h, 3d or 7d. "+" means some tokens had no price on file.');
+      .toBe('Saved by WhiteRoom: est. $4.22+ = $4.22 from smaller context, across everything stored. Performance and Cost shows the same sum for the last 24h, 3d or 7d. "+" means some tokens had no price on file.');
   });
 });
 

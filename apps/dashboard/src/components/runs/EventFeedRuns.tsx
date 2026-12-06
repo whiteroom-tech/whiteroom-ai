@@ -152,7 +152,7 @@ export function EventFeedRuns() {
           <Banner variant="warn">Partial range: history is only kept from {partialSince}, so this range and its export start there.</Banner>
         )}
         <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
-          Totals, the daily savings chart and the per-agent table are on <Link href={ROUTES.performance} className="wr-link">Performance &rarr;</Link>
+          Totals, the daily savings chart and the per-agent table are on <Link href={ROUTES.performance} className="wr-link">Performance and Cost &rarr;</Link>
         </p>
 
         <Panel

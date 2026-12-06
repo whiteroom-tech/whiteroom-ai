@@ -466,7 +466,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
               <p className="wr-agent-health" data-tone={health.tone}>
                 <span className="wr-agent-health__label">Health check</span>
                 <span>{health.text}</span>
-                <Link href={`${ROUTES.performance}#agent-health-heading`} className="wr-link">Details on Performance &rarr;</Link>
+                <Link href={`${ROUTES.performance}#agent-health-heading`} className="wr-link">Details on Performance and Cost &rarr;</Link>
               </p>
             )}
             <JobOutcomes fleetId={fleetId} agentId={agentId} authKey={authKey} preview={preview ? preview.jobs ?? null : undefined} />
@@ -495,7 +495,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
 
                 <Panel title="Task type">
                   <p className="wr-agent-cap" style={{ margin: '0 0 6px' }}>
-                    {taskNote ? <span role="status" style={{ color: taskNote.ok ? 'var(--ok)' : 'var(--bad)' }}>{taskNote.text}</span> : 'Used to estimate cost per task on Performance'}
+                    {taskNote ? <span role="status" style={{ color: taskNote.ok ? 'var(--ok)' : 'var(--bad)' }}>{taskNote.text}</span> : 'Used to estimate cost per task on Performance and Cost'}
                   </p>
                   <div ref={taskInput} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
