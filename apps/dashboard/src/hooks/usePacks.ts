@@ -12,7 +12,7 @@ export async function readPacks(fleetId: string, get: typeof packsGet = packsGet
     if (e instanceof ControlDeniedError) return packsLoadOf('denied');
     if (isUnknownAction(e)) return packsLoadOf(null);
     // A signed-out session is the page's to handle; here it hides, as for anyone who isn't the owner.
-    if (e instanceof WhiteRoomApiError && e.status === 401) return packsLoadOf('denied');
+    if (e instanceof WhiteRoomApiError && e.status === 401) return { kind: 'hidden', unsure: true, signedOut: true };
     return packsLoadOf('failed');
   }
 }
@@ -25,18 +25,19 @@ const shared = new Map<string, { at: number; load: Promise<PacksLoad>; value?: P
 /**
  * One packs_get per fleet, shared by the sidebar (useNavCaps) and the
  * Compliance checks page across mounts: the read in flight, then its result for about a
- * minute. A failure, a signed-out read or a refused one is never kept, so the
- * next mount (or Try again) asks again.
+ * minute. A refusal (not the owner) is kept the same minute, so a reviewer's
+ * sidebar doesn't ask on every page. A failure or a signed-out read is never
+ * kept, so the next mount (or Try again) asks again.
  */
 export function sharedPacks(fleetId: string, get: typeof packsGet = packsGet, now = Date.now()): Promise<PacksLoad> {
   const hit = shared.get(fleetId);
   if (hit && now - hit.at < SHARED_MS) return hit.load;
   const entry: { at: number; load: Promise<PacksLoad>; value?: PacksLoad } = { at: now, load: readPacks(fleetId, get) };
   shared.set(fleetId, entry);
-  // Kept: a good reply, or packs off / an older engine. Never a failure or an auth refusal.
+  // Kept: a good reply, packs off / an older engine, or a not-the-owner refusal. Never a failure or a signed-out read.
   void entry.load.then((l) => {
     if (shared.get(fleetId) !== entry) return;
-    if (l.kind === 'error' || (l.kind === 'hidden' && l.unsure)) shared.delete(fleetId);
+    if (l.kind === 'error' || (l.kind === 'hidden' && l.signedOut)) shared.delete(fleetId);
     else entry.value = l;
   });
   return entry.load;

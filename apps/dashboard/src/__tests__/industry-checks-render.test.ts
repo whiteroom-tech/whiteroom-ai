@@ -434,12 +434,12 @@ describe('contacts cut at the cap, and reads that are never kept', () => {
     expect(text()).not.toContain('You, the owner');
   });
 
-  it('a signed-out or refused read is read again next time; packs off is kept', async () => {
+  it('a signed-out read is read again next time; a not-the-owner refusal and packs off are kept', async () => {
     const { sharedPacks } = await import('@/hooks/usePacks');
     const { WhiteRoomApiError, ControlDeniedError } = await import('@/lib/whiteroom/client');
     const flushAll = () => new Promise((r) => setTimeout(r, 0));
     const signedOut = vi.fn(async () => { throw new WhiteRoomApiError('HTTP 401', 401); });
-    expect(await sharedPacks('s1', signedOut as never)).toEqual({ kind: 'hidden', unsure: true });
+    expect(await sharedPacks('s1', signedOut as never)).toEqual({ kind: 'hidden', unsure: true, signedOut: true });
     await flushAll();
     await sharedPacks('s1', signedOut as never);
     expect(signedOut).toHaveBeenCalledTimes(2);
@@ -447,7 +447,7 @@ describe('contacts cut at the cap, and reads that are never kept', () => {
     await sharedPacks('s2', refused as never);
     await flushAll();
     await sharedPacks('s2', refused as never);
-    expect(refused).toHaveBeenCalledTimes(2);
+    expect(refused).toHaveBeenCalledTimes(1);
     const off = vi.fn(async () => ({ ...SAMPLE_PACKS, fleetId: 's3', available: [] }));
     expect(await sharedPacks('s3', off as never)).toEqual({ kind: 'hidden' });
     await flushAll();
