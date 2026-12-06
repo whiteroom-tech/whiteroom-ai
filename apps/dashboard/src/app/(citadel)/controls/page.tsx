@@ -21,7 +21,7 @@ import { AddRuleDialog } from "./_components/AddRuleDialog";
 import { RuleCategory } from "./_components/RuleCategory";
 import { ChoiceDialog } from "./_components/ChoiceDialog";
 import { OneKeyPerAgent } from "./_components/OneKeyPerAgent";
-import { RowMeter, RuleFigures } from "./_components/RuleFigures";
+import { MeterColumn, RowMeter, RuleFigures } from "./_components/RuleFigures";
 import { useFleetAuth } from "@/hooks/useFleetAuth";
 import {
   WhiteRoomApiError, alertsGet, controlFailure, governanceCreateRule, governanceDeleteRule, governanceList, governanceUpdateRule, isAuthError,
@@ -288,6 +288,9 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   // Rule actions over the last 7 days, as Performance counts them. Optional: no card line without them.
   useEffect(() => {
     let cancelled = false;
+    // Another fleet or session key: never the last one's counts under this one, and the card loads again.
+    setActions(null);
+    setActionsDone(false);
     const from = Date.now() - ACTIONS_HOURS * HOUR_MS;
     fetchRuleActions(fleetId, { fromDay: localDay(from), toDay: localDay() }, authKey, ACTIONS_HOURS)
       .then((d) => { if (!cancelled && !("unsupported" in d)) setActions(d); }, () => {})
@@ -1065,9 +1068,9 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const ownMeters = rowMeters(groups.byAgent.flatMap((g) => g.rules), countCtx);
   const lists = !agentFilter ? (
     <>
-      {card("Rules for all agents", groups.all.length ? "New agents get these too." : "No rules cover every agent.", <div>{groups.all.map((r) => row(r, false, r.id, allMeters))}</div>)}
+      {card("Rules for all agents", groups.all.length ? "New agents get these too." : "No rules cover every agent.", <MeterColumn>{groups.all.map((r) => row(r, false, r.id, allMeters))}</MeterColumn>)}
       {card("Rules for specific agents", groups.byAgent.length ? `Only ${groups.byAgent.map((g) => g.agent).join(", ")} ${groups.byAgent.length > 1 ? "have" : "has"} extra rules` : "No agent has extra rules.",
-        groups.byAgent.map((g) => (
+        <MeterColumn>{groups.byAgent.map((g) => (
           <div key={g.agent}>
             <div className="ctl-owner">
               <Link href={`/agents/${encodeURIComponent(g.agent)}`} style={{ fontFamily: FONT_MONO }}>{g.agent}</Link>
@@ -1075,7 +1078,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
             </div>
             {g.rules.map((r) => row(r, false, `${g.agent}:${r.id}`, ownMeters))}
           </div>
-        )))}
+        ))}</MeterColumn>)}
       {offCard}
     </>
   ) : (

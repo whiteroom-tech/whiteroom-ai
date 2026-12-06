@@ -2,7 +2,7 @@
 
 import { SrOnly, useChartPoints } from './interaction';
 import { clean } from './scale';
-import { partPaint, type ChartToken, type PartPattern } from './tokens';
+import { partMark, partPaint, type ChartToken, type PartPattern } from './tokens';
 
 export type StripSegment = { count: number; token: ChartToken; label: string; pattern?: PartPattern };
 
@@ -24,7 +24,7 @@ export function SegmentStrip({ segments, label }: {
   const cells = total <= MAX_CELLS;
   const pts = useChartPoints({
     n: segs.length,
-    tip: (i) => ({ label: segs[i].label, rows: [{ name: `of ${total}`, value: String(segs[i].count), token: segs[i].token, kind: segs[i].pattern === 'outline' ? 'outline' : 'block' }] }),
+    tip: (i) => ({ label: segs[i].label, rows: [{ name: `of ${total}`, value: String(segs[i].count), token: segs[i].token, kind: partMark(segs[i].pattern) }] }),
   });
   const reading = total ? segs.map((s) => `${s.count} ${s.label}`).join(', ') + ` (of ${total})` : 'none';
   return (

@@ -57,6 +57,8 @@ const api = vi.hoisted(() => ({
   listGate: null as Promise<void> | null,
   /** governance_list fails (an engine outage). */
   listFail: false,
+  /** Holds rule_actions until resolved, to see the page while the week's counts load. */
+  actionsGate: null as Promise<void> | null,
   /** The fleet has no rules at all. */
   empty: false,
   /** rule_would_act's byAgent per rule id (default: none). */
@@ -123,7 +125,7 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({
   performanceAgent: async (_f: string, agentId: string) => ({ fleetId: 'f1', agentId, hourly: [], totals: { calls: api.agentCalls[agentId] ?? 0, costMicros: 0 } }),
   auditIntegrity: async () => ({ fleetId: 'f1', mode: 'sequenced', headSeq: 2045, verifiedThroughSeq: 2045, verifiedAt: new Date().toISOString(), prunedBeforeTracking: true, legacyEvents: 0, gaps: { count: 0, recent: [] }, anchoring: { enabled: false } }),
   verifyAudit: async () => ({ valid: true, eventsVerified: 2045, message: '' }),
-  ruleActions: async () => ({ fleetId: 'f1', totals: api.totals ?? { blocked: 2, paused: 0, stopped: 0, toldYou: 0, wouldAct: 5 }, byAgent: {}, byRule: { loop_breaker: { blocked: 2, paused: 0, stopped: 0, toldYou: 0, wouldAct: 0 }, ...api.byRule } }),
+  ruleActions: async () => { if (api.actionsGate) await api.actionsGate; return actionsReply(); },
   performanceIndex: async () => { if (!api.models) throw new Error('no store'); return { summary: { models: api.models.map((model) => ({ model, calls: 3 })) } }; },
   performanceFleetHourly: async () => { if (!api.models) throw new Error('no store'); return { hourly: api.hourly }; },
   governanceUpdateRule: api.update,
@@ -135,6 +137,7 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({
   toolsSeen: async () => { api.toolsAsked++; if (api.toolsHang) await new Promise(() => {}); if (api.toolsReplies) return new Promise<string[]>((r) => api.toolsReplies!.push(r)); if (api.toolsFail) throw new Error('down'); return api.tools; },
 }));
 
+const actionsReply = () => ({ fleetId: 'f1', totals: api.totals ?? { blocked: 2, paused: 0, stopped: 0, toldYou: 0, wouldAct: 5 }, byAgent: {}, byRule: { loop_breaker: { blocked: 2, paused: 0, stopped: 0, toldYou: 0, wouldAct: 0 }, ...api.byRule } });
 const { default: ControlsPage } = await import('@/app/(citadel)/controls/page');
 const { resetBatchSupport } = await import('@/lib/batched-reads');
 const { RULE_CATEGORY, RULE_LABELS } = await import('@/lib/governance');
@@ -177,7 +180,7 @@ beforeEach(() => {
   // An unsaved edit is kept in sessionStorage across visits (controls-draft): each test starts with none.
   sessionStorage.clear();
   nav.params = new URLSearchParams(); nav.replace.mockClear(); nav.push.mockClear();
-  api.update.mockReset(); api.remove.mockClear(); api.create.mockReset(); api.created = []; api.saved = {}; api.lists = 0; api.alerts = { slack: null, teams: null }; api.govV1 = false; api.models = null; api.hourly = []; api.listGate = null; api.listFail = false; api.empty = false; api.would = {}; api.agentCalls = {}; api.history = []; api.totals = null; api.byRule = {}; api.unknown = []; api.tools = []; api.toolsAsked = 0; api.toolsFail = false; api.toolsHang = false; api.toolsReplies = null; api.replayStarts = []; session.key = 'k';
+  api.update.mockReset(); api.remove.mockClear(); api.create.mockReset(); api.created = []; api.saved = {}; api.lists = 0; api.alerts = { slack: null, teams: null }; api.govV1 = false; api.models = null; api.hourly = []; api.listGate = null; api.actionsGate = null; api.listFail = false; api.empty = false; api.would = {}; api.agentCalls = {}; api.history = []; api.totals = null; api.byRule = {}; api.unknown = []; api.tools = []; api.toolsAsked = 0; api.toolsFail = false; api.toolsHang = false; api.toolsReplies = null; api.replayStarts = []; session.key = 'k';
   api.ruleTypes = undefined; api.routeEnforce = false; api.routePlan = undefined; api.skipped = undefined; api.seenRows = {}; api.seenFull = false; api.seenAsked = []; api.seenFail = false;
   api.oldEngine = false; api.wouldBatches = []; api.wouldSingle = 0; resetBatchSupport();
   document.body.innerHTML = '';
@@ -3530,6 +3533,33 @@ describe('Controls page, figure cards and row bars (UX spec C3)', () => {
     const f = await mount();
     expect(f.el.querySelector('.wr-chart-card')).toBeNull();
     f.root.unmount();
+  });
+
+  it('a new fleet or session key: the old counts go, the lead line leaves caught out and the card loads until the new ones are in', async () => {
+    const m = await mount();
+    expect(m.text()).toContain('7 caught, 2 blocked this week');
+    expect(m.row('100×').textContent).toContain('2 blocked · 7 days');
+    let open!: () => void;
+    api.actionsGate = new Promise<void>((r) => { open = r; });
+    api.totals = { blocked: 1, paused: 0, stopped: 0, toldYou: 0, wouldAct: 0 };
+    session.key = 'k2';
+    await act(async () => { m.root.render(h(ControlsPage)); });
+    await flush();
+    // Nothing of the last session's counts while the new ones load.
+    expect(m.el.querySelector('.ctl-lead')!.textContent).toBe('5 rules · 2 Enforce · 3 Watch');
+    expect(m.row('100×').textContent).not.toContain('blocked · 7 days');
+    expect(m.el.querySelector('.ctl-row [role="meter"]')).toBeNull();
+    const caught = figure(m, 'Caught this week')!;
+    expect(caught.getAttribute('aria-busy')).toBe('true');
+    expect(caught.querySelector('.wr-num')).toBeNull();
+    expect(caught.textContent).not.toContain('aren’t available');
+    // Rules by mode needs no counts: it stays.
+    expect(figure(m, 'Rules by mode')!.querySelector('.wr-num')?.textContent).toBe('5');
+    await act(async () => { open(); });
+    await flush();
+    expect(m.text()).toContain('1 caught, 1 blocked this week');
+    expect(figure(m, 'Caught this week')!.querySelector('.wr-num')?.textContent).toBe('1');
+    m.root.unmount();
   });
 
   it('nothing caught this week: 0, an empty bar and "None this week."', async () => {
