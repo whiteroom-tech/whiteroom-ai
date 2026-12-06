@@ -16,7 +16,7 @@ import { toolLabelsOf } from '@/lib/agent-register';
 import { ExamExportView, saveReadableCopy } from '@/components/audit/ExamExport';
 import { examExportHtml } from '@/lib/exam-export-report';
 import { EXPORT_STATES, sampleSignedExport } from './export-samples';
-import { SAMPLE_AGENTS, SAMPLE_FLEET, olderEngine, sampleReview, sampleStatusView, sampleView, withChanges } from './sample';
+import { SAMPLE_AGENTS, SAMPLE_FLEET, olderEngine, SAMPLE_NOW, sampleReview, sampleStatusView, sampleView, withChanges } from './sample';
 import { REVIEW_STATES, SAMPLE_LINK_AGENTS, SAMPLE_NAMES, SAMPLE_REVIEWS, sampleFootprint, sampleRegister, SAMPLE_REGISTER, type ReviewSampleState } from './review-samples';
 
 /** The forms a review page can open with (?form=): a refused sign-off, or exceptions filled in wrong. */
@@ -46,8 +46,8 @@ const FORMS = {
  * exam export panel: &export=idle|busy|done|reviewed|left-out|changed|too-many|too-big|running|timed-out|unreadable
  * for its states, or &export=html for the readable copy (&draft=0: counsel reviewed). Nothing is fetched.
  */
-/** The page's status props for ?status=: nothing on main's page, which takes none. */
-const statusProps = (_state: string | null) => ({});
+/** The page's status props for ?status=: the summary still being read, or its read failed. Sample dates are read against SAMPLE_NOW. */
+const statusProps = (state: string | null) => ({ now: SAMPLE_NOW, signoff: state === 'reading' ? 'reading' as const : state === 'failed' ? 'failed' as const : 'read' as const });
 
 export function IndustryPreview() {
   const q = useSearchParams();
@@ -93,7 +93,8 @@ export function IndustryPreview() {
   const reviewer = q.get('role') === 'reviewer';
   const count = Math.min(2000, Math.max(0, Number(q.get('agents')) || 0));
   const summary = sampleStatusView(count || 10, q.get('status') === 'gaps');
-  const view = shown(q.get('statuses') === '1' ? summary : count ? olderEngine(summary) : sampleView());
+  const noSummary = q.get('status') === 'reading' || q.get('status') === 'failed';
+  const view = shown(q.get('statuses') === '1' ? (noSummary ? olderEngine(summary) : summary) : count ? olderEngine(summary) : sampleView());
   return (
     <AppShell>
       <div className="wr-runs-page">

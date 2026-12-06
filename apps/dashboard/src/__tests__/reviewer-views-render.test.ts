@@ -72,12 +72,17 @@ const onlyInsurance = (fleetId: string, packId: string): Promise<View> => Promis
   ? { ...sampleView({ fleetId }), reviewer: true }
   : { ok: false, kind: 'hidden', error: 'Compliance checks aren’t on for this fleet.' });
 
+/** The reads that ask which packs are on: every call but the sign-off summary's (a fourth argument, true). */
+const probes = (read: { mock: { calls: unknown[][] } }) => read.mock.calls.filter((c) => c[3] !== true);
+
 describe('a reviewer’s Industry checks', () => {
   it('asks pack_status for each pack and offers only the ones the fleet has on', async () => {
     const read = vi.fn(onlyInsurance);
     await mount(h(ReviewerIndustryView, { fleetId: 'f9', asked: null, read }));
     await flush();
-    expect(read.mock.calls.map((c) => c[1]).sort()).toEqual(['insurance', 'ria']);
+    expect(probes(read).map((c) => c[1]).sort()).toEqual(['insurance', 'ria']);
+    // Then the sign-off summary, for the pack shown only.
+    expect((read.mock.calls as unknown[][]).filter((c) => c[3] === true).map((c) => [c[0], c[1]])).toEqual([['f9', 'insurance']]);
     expect(text()).toContain('evaluated');
     expect([...el.querySelectorAll('button, [role="radio"]')].some((b) => b.textContent === 'RIA')).toBe(false);
   });
@@ -105,7 +110,7 @@ describe('a reviewer’s Industry checks', () => {
     await click(button('Try again'));
     await flush();
     // Only the failed pack is read again.
-    expect(read.mock.calls.slice(2).map((c) => c[1])).toEqual(['ria']);
+    expect(probes(read).slice(2).map((c) => c[1])).toEqual(['ria']);
     expect(text()).not.toContain('Couldn’t load the RIA checks.');
   });
 
@@ -128,10 +133,10 @@ describe('a reviewer’s Industry checks', () => {
     expect(ria).toBeTruthy();
     await click(ria);
     expect(m.replace).toHaveBeenCalledWith('/compliance?fleet=f9&pack=ria');
-    // The address changing is what moves the view; no new reads are needed.
-    const calls = read.mock.calls.length;
+    // The address changing is what moves the view; no pack is asked again.
+    const calls = probes(read).length;
     await rerender(h(ReviewerIndustryView, { fleetId: 'f9', asked: 'ria', read }));
-    expect(read.mock.calls.length).toBe(calls);
+    expect(probes(read).length).toBe(calls);
   });
 
   it('shows the server’s words when the viewer isn’t a reviewer, or the owner must open the fleet again', async () => {

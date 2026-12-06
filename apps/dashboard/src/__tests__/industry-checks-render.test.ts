@@ -128,12 +128,13 @@ describe('the view and its switch', () => {
     expect(text()).not.toContain('You, the owner');
   });
 
-  it('shows the engine’s counts, "N of 8 settings", no sign-off figures, and the passed-row line', async () => {
+  it('shows the engine’s counts, "N of 8 settings", no made-up sign-off figures, and the passed-row line', async () => {
     await mount(h(IndustryStatus, { view: sampleView() }));
     expect(text()).toContain('6 agents evaluated · 1 not live yet');
     expect(text()).toContain('7 of 8 settings');
     expect(text()).toContain('5 of 8 settings');
-    expect(text()).not.toMatch(/of 14|signed off|Sign-off|changed since/i);
+    // An engine with no sign-off summary: every agent reads Unknown, never a sign-off state or a zero.
+    expect(text()).not.toMatch(/of 14|signed off|changed since/i);
     expect(text()).toContain('A passed row does not mean a rule is met.');
     // An agent with no stored contact has the owner, as the agent page says; none reads "None set".
     expect(text()).toContain('You, the owner');

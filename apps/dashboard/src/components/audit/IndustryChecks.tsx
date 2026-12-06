@@ -6,14 +6,19 @@
 // rule it relates to. The fleet's owner, and (Rev 10, N7) a reviewer of the
 // fleet, read-only: no On switch, no tool editor or rule draft. Everything shown is the
 // engine's pack_status reply as it came: totals, the contact row and the
-// sort are the engine's. Phase 1 has no sign-off or change figures, and
-// hides them rather than showing zero. The owner also gets the exam export
+// contact row are the engine's. The owner also gets the exam export
 // (Phase 4, ExamExport.tsx).
+//
+// Agent status (Rev 8 step 5, Dashboard UX spec D1): one word per agent, from
+// lib/agent-standing.ts over the engine's sign-off summary. The summary is a
+// second read, asked for once the page's own content is showing, so it never
+// holds the page back. Without it (an older engine, a failed read) every
+// agent reads Unknown and the rest of the page is as it was.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Banner, Button, DataTable, FONT_MONO, Panel, SegmentedControl, Toggle, type Column } from '@whiteroom/ui';
+import { Banner, Button, DataTable, FONT_MONO, Panel, ProgressRing, SegmentedControl, SegmentStrip, SplitBar, StatusPill, StatusWord, Toggle, type ChartToken, type Column, type PillTone, type StripSegment } from '@whiteroom/ui';
 import { useFleetAuth } from '@/hooks/useFleetAuth';
 import { usePacks } from '@/hooks/usePacks';
 import { FleetLogin } from '@/components/citadel/FleetLogin';
@@ -23,9 +28,11 @@ import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
 import { changeFailureText, packSet } from '@/lib/whiteroom/client';
 import type { PackAgentItem, PacksGetResult } from '@/lib/whiteroom/types';
 import {
-  AGENTS_PER_PAGE, agentPage, groupByQuestion, notLiveYet, PASSED_ROW_NOTE, pickPack, questionGap, refsShort, reviewHref, scoreGap, scoreLine,
+  AGENTS_PER_PAGE, agentPage, groupByQuestion, notLiveYet, PASSED_ROW_NOTE, pickPack, questionGap, questionShort, questionTileId, refsShort, reviewHref, scoreGap, scoreLine,
   MAX_SENT_CONTACTS, reviewFleetOf, reviewerIndustryHref, type PacksLoad,
 } from '@/lib/packs';
+import { countLine, fleetStandings, SIGNOFFS_UNREAD, STANDING_LABEL, STANDING_TONE, standingFilter, type AgentStanding, type Standing } from '@/lib/agent-standing';
+import css from './industry-checks.module.css';
 import { INDUSTRY_CATALOG } from '@/lib/sandbox/industry/recommend';
 import { ReviewsList, ReviewView } from '@/components/audit/Reviews';
 import { CHANGE_LIMITS } from '@/lib/reviews';
@@ -74,6 +81,32 @@ export function usePackStatus(fleetId: string, packId: string | null, on: boolea
   }, [fleetId, packId, on, key, read]);
   useEffect(() => { setState(null); void load(); }, [load]);
   return { view: state?.key === key ? state.view : null, reload: load };
+}
+
+/** Where the sign-off summary stands: still being read, read, or the read failed. */
+export type SignoffRead = 'reading' | 'read' | 'failed';
+
+/**
+ * The second read, with each agent's sign-off summary, for the agent status.
+ * It starts only once `base` (the page's own read) is showing, and replaces it
+ * when it lands; a failed one leaves `base` as it is. A reply for a `base`
+ * that has since changed (another fleet, another pack, a reload) is dropped.
+ */
+export function useSignoffView(fleetId: string, packId: string | null, base: PackStatusView | null, read: typeof loadPackStatus = loadPackStatus): {
+  view: PackStatusView | null; signoff: SignoffRead;
+} {
+  const [got, setGot] = useState<{ base: PackStatusView; view: PackStatusView | null } | null>(null);
+  const current = useRef(base);
+  current.current = base;
+  useEffect(() => {
+    if (!base?.ok || !packId) return;
+    void read(fleetId, packId, undefined, true).catch(() => null).then((view) => {
+      if (current.current === base) setGot({ base, view: view?.ok && view.status.fleetId === base.status.fleetId ? view : null });
+    });
+  }, [fleetId, packId, base, read]);
+  if (!base?.ok) return { view: base, signoff: 'read' };
+  if (got?.base !== base) return { view: base, signoff: 'reading' };
+  return got.view ? { view: got.view, signoff: 'read' } : { view: base, signoff: 'failed' };
 }
 
 /** Compliance checks, the page. */
@@ -141,6 +174,7 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
   // The address's pack is shown only if it's on; the first one on otherwise, only when the address names none.
   const askedProbe = asked ? views?.find((v) => v.id === asked) : undefined;
   const shown = asked ? on.find((v) => v.id === asked) : on[0];
+  const status = useSignoffView(fleetId, shown?.id ?? null, shown?.view ?? null, read);
   // Nothing on and nothing failed: the server's own words (not a reviewer, the owner must reopen, none on).
   const refusal = views?.map((v) => v.view).find((v): v is Extract<PackStatusView, { ok: false }> => !!v && !v.ok && v.kind !== 'error');
   const chooser = on.length > (shown ? 1 : 0) && (
@@ -159,7 +193,7 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
               <Banner key={f.id} variant="error" actions={<Button size={28} onClick={() => void retryOne(f.id)}>Try again</Button>}>Couldn’t load the {f.name} checks.</Banner>
             ))}
             {pending.length > 0 && <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>}
-            {shown?.view?.ok ? <><IndustryStatus view={shown.view} chooser={chooser || null} reviewFleet={fleetId} /><ReviewsList fleetId={fleetId} reviewFleet={fleetId} reviewer /></>
+            {status.view?.ok ? <><IndustryStatus view={status.view} signoff={status.signoff} chooser={chooser || null} reviewFleet={fleetId} /><ReviewsList fleetId={fleetId} reviewFleet={fleetId} reviewer /></>
               : askedLine ? <Panel title="Compliance checks" actions={chooser || undefined}><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{askedLine}</p></Panel>
               : on.length === 0 && failed.length === 0 && pending.length === 0
                 ? <Panel title="Compliance checks"><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{refusal?.error ?? 'Compliance checks aren’t available for this fleet.'}</p></Panel>
@@ -201,6 +235,7 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
   const pack = data.available.find((p) => p.id === packId)!;
   const on = data.on.some((o) => o.packId === packId);
   const status = usePackStatus(fleetId, packId, on, read);
+  const withSignoff = useSignoffView(fleetId, packId, on ? status.view : null, read);
   const [switching, setSwitching] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
@@ -237,7 +272,7 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
     );
   }
 
-  const view = status.view;
+  const view = withSignoff.view;
   return (
     <>
       {!view ? <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>
@@ -247,7 +282,7 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
             : <Panel title={pack.name}>{view.kind === 'plan' ? <PlanLine line={view.error} owner /> : <p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{view.error}</p>}</Panel>
         ) : (
           <>
-            <IndustryStatus view={view} chooser={chooser || null} toggle={toggle}
+            <IndustryStatus view={view} signoff={withSignoff.signoff} chooser={chooser || null} toggle={toggle}
               tools={<ToolTags fleetId={fleetId} agents={view.status.agents.items.map((a) => a.agentId)} onSaved={() => void status.reload()} />} />
             {/* The exam export (Phase 4): the owner's only (P4-2). A loaded view has passed the plan gate (P4-1). */}
             {showExamExport(view) && <ExamExportPanel key={`${fleetId}/${packId}`} fleetId={fleetId} packId={packId} />}
@@ -263,28 +298,67 @@ export function showExamExport(view: PackStatusView | null): boolean {
   return !!view && view.ok && !view.reviewer;
 }
 
-/** The view for a loaded reply. Pure, so /dev and the tests render it with sample data. */
-export function IndustryStatus({ view, chooser = null, toggle = null, tools = null, reviewFleet }: {
+/** A status's colour in a chart: the word's tone, and neutral for the plain ones. */
+const TONE_TOKEN: Record<(typeof STANDING_TONE)[Standing], ChartToken> = { ok: 'ok', warn: 'warn', bad: 'bad', plain: 'chart-neutral' };
+const TONE_PILL: Record<(typeof STANDING_TONE)[Standing], PillTone> = { ok: 'ok', warn: 'warn', bad: 'bad', plain: 'muted' };
+
+/** The line under the count words when the engine has no sign-off summary to give. */
+export const STATUS_OLD_ENGINE = 'Agent status needs a newer WhiteRoom server.';
+export const OUR_CHECKS_NOTE = `Our checks only. ${PASSED_ROW_NOTE}`;
+
+/** An agent's eight settings as a strip: passed, didn't pass, not set up, incomplete. */
+function settingsStrip(a: PackAgentItem): StripSegment[] {
+  return [
+    { count: a.rows.passed, token: 'ok', label: 'passed' },
+    { count: a.rows.notPassed, token: 'bad', label: 'didn’t pass' },
+    { count: a.rows.notSetUp, token: 'warn', label: 'not set up' },
+    { count: a.rows.incomplete, token: 'chart-neutral', label: 'incomplete', pattern: 'outline' },
+  ];
+}
+
+type AgentRow = { agent: PackAgentItem; standing: AgentStanding | null };
+
+/**
+ * The view for a loaded reply. Pure, so /dev and the tests render it with sample data.
+ * `signoff`: where the sign-off summary's read stands (default: `view` is the
+ * answer). `now`: the clock an exception's end date is read against.
+ */
+export function IndustryStatus({ view, chooser = null, toggle = null, tools = null, reviewFleet, signoff = 'read', now }: {
   view: Extract<PackStatusView, { ok: true }>;
   chooser?: React.ReactNode;
   toggle?: React.ReactNode;
   tools?: React.ReactNode;
   /** Shown to a reviewer of this fleet: each review link names it. */
   reviewFleet?: string;
+  signoff?: SignoffRead;
+  now?: Date;
 }) {
   const { status, contacts, contactsPartial } = view;
   const [page, setPage] = useState(0);
+  const [picked, setPicked] = useState<Standing | null>(null);
+  const [clock] = useState(() => now ?? new Date());
   const items = status.agents.items;
-  const shown = agentPage(items, page);
+  // Until the summary is read the table keeps the engine's order and no agent has a status yet.
+  const reading = signoff === 'reading';
+  const rows = useMemo<AgentRow[]>(() => (reading ? items.map((agent) => ({ agent, standing: null })) : fleetStandings(status, clock)), [reading, items, status, clock]);
+  const line = useMemo(() => (reading ? null : countLine(status, rows as Array<{ standing: AgentStanding }>)), [reading, status, rows]);
+  // A word that no agent has any more (after a reload) filters nothing.
+  const filter = line?.parts.some((p) => p.status === picked) ? picked : null;
+  const listed = filter ? rows.filter((r) => r.standing && standingFilter(filter)({ standing: r.standing })) : rows;
+  const shown = agentPage(listed, page);
   const notLive = items.filter(notLiveYet).length;
   const sources = status.pack.sources;
   const groups = groupByQuestion(status);
   // Change detection (Phase 3): a column only when the engine sends it for some agent.
   const changes = items.some((a) => a.changed);
+  const pick = (s: Standing | null) => { setPicked(s); setPage(0); };
+  // An engine without the summary: said once, in place of "some sign-offs couldn't be read".
+  const oldEngine = signoff === 'read' && !status.flags.signoff;
+  const notes = line ? (oldEngine ? [...line.notes.filter((n) => n !== SIGNOFFS_UNREAD), STATUS_OLD_ENGINE] : line.notes) : [];
 
-  const columns: Column<PackAgentItem>[] = [
+  const columns: Column<AgentRow>[] = [
     {
-      key: 'agent', header: 'Agent', width: 'minmax(200px, 1.5fr)', render: (a) => (
+      key: 'agent', header: 'Agent', width: 'minmax(200px, 1.5fr)', render: ({ agent: a }) => (
         <span style={{ display: 'grid', minWidth: 0, padding: '6px 0' }}>
           <Link href={reviewHref(a.agentId, status.pack.id, reviewFleet)} className="wr-link" style={{ fontWeight: 600, color: a.name ? undefined : 'var(--warn-tx)', whiteSpace: 'normal' }}>{a.name ?? 'No name'}</Link>
           <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 8px' }}>
@@ -294,16 +368,26 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
         </span>
       ),
     },
-    { key: 'contact', header: 'Contact', width: 'minmax(140px, 1fr)', render: (a) => contactText(contacts[a.agentId], view) },
     {
-      key: 'review', header: 'Review', width: 'minmax(220px, 1.4fr)', render: (a) => (
-        <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '2px 10px' }}>
-          <span style={{ fontFamily: FONT_MONO, fontWeight: 600 }}>{scoreLine(a)}</span>
-          {scoreGap(a) && <span style={{ fontSize: 'var(--fs-sm)', color: a.rows.notPassed ? 'var(--bad)' : 'var(--warn-tx)' }}>{scoreGap(a)}</span>}
+      key: 'status', header: 'Status', width: 'minmax(170px, 1.2fr)', render: ({ standing }) => (
+        <span className={css.status}>
+          {standing ? <StatusWord status={standing.status} reason={standing.reason && standing.reason !== STANDING_LABEL[standing.status] ? standing.reason : undefined} /> : <span className={css.wait}>Reading…</span>}
         </span>
       ),
     },
-    ...(changes ? [{ key: 'changed', header: 'Since sign-off', width: 'minmax(200px, 1.3fr)', render: (a: PackAgentItem) => <ChangeCell watch={a.changed} /> }] : []),
+    { key: 'contact', header: 'Contact', width: 'minmax(140px, 1fr)', render: ({ agent: a }) => contactText(contacts[a.agentId], view) },
+    {
+      key: 'review', header: 'Review', width: 'minmax(220px, 1.4fr)', render: ({ agent: a }) => (
+        <span className={css.review}>
+          <SegmentStrip label="Settings" segments={settingsStrip(a)} />
+          <span className={css.reviewText}>
+            <span style={{ fontFamily: FONT_MONO, fontWeight: 600 }}>{scoreLine(a)}</span>
+            {scoreGap(a) && <span style={{ fontSize: 'var(--fs-sm)', color: a.rows.notPassed ? 'var(--bad)' : 'var(--warn-tx)' }}>{scoreGap(a)}</span>}
+          </span>
+        </span>
+      ),
+    },
+    ...(changes ? [{ key: 'changed', header: 'Since sign-off', width: 'minmax(200px, 1.3fr)', render: ({ agent: a }: AgentRow) => <ChangeCell watch={a.changed} /> }] : []),
   ];
 
   return (
@@ -323,37 +407,67 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
           : 'Contacts couldn’t be read, so the contact row isn’t checked.'}</span>}
       </section>
 
-      <section aria-label="By question" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-        {groups.map((g) => {
-          const q = g.question.agents;
-          const all = q !== null && q.evaluated > 0 && q.allPassed === q.evaluated;
-          return (
-            <div key={g.question.id} className="wr-panel" style={{ padding: '14px 18px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <div style={{ fontWeight: 600 }}>{g.question.label}</div>
-              {q && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', marginTop: -4 }}>passing every setting</div>}
-              {q ? (
-                <div style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-xl)', fontWeight: 600, color: all ? 'var(--ok)' : 'var(--warn-tx)' }}>
-                  {q.allPassed} <span style={{ fontFamily: 'var(--font-sans)', fontSize: 'var(--fs-sm)', fontWeight: 400, color: 'var(--tx2)' }}>of {q.evaluated} {q.evaluated === 1 ? 'agent' : 'agents'}</span>
-                </div>
-              ) : <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Not checked yet</div>}
-              <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{questionGap(g)}</div>
-              <div style={{ marginTop: 'auto', paddingTop: 6, fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{refsShort(sources, g.checks.flatMap((c) => c.refs))}</div>
-            </div>
-          );
-        })}
+      <section aria-label="Agents by status" data-count-line className={`wr-panel ${css.count}`}>
+        <div className={css.words}>
+          {!line ? <span className={css.wait}>Reading sign-offs…</span> : line.parts.map((p) => (
+            <button key={p.status} type="button" className={css.word} aria-pressed={filter === p.status} onClick={() => pick(filter === p.status ? null : p.status)}>
+              <StatusPill label={p.label} tone={TONE_PILL[STANDING_TONE[p.status]]} /><strong>{p.count.toLocaleString('en-US')}</strong>
+            </button>
+          ))}
+          {filter && <span className={css.all}><Button size={28} onClick={() => pick(null)}>Show all</Button></span>}
+        </div>
+        <SplitBar label="Agents by status" total={line ? undefined : 1}
+          parts={(line?.parts ?? []).map((p) => ({ label: STANDING_LABEL[p.status], value: p.count, token: TONE_TOKEN[STANDING_TONE[p.status]] }))} />
+        <p className={css.notes}>
+          {notes.map((n) => <span key={n} className={css.amber}>{n}</span>)}
+          <span>{OUR_CHECKS_NOTE}</span>
+        </p>
       </section>
 
-      <DataTable caption="By agent" columns={columns} rows={shown.rows} rowKey={(a) => a.agentId} rowHeight={64}
+      <p aria-label="By question, in short" data-question-strip className={css.questions}>
+        {groups.map(({ question: q }) => {
+          const n = q.agents;
+          return (
+            <span key={q.id}>
+              <a href={`#${questionTileId(q.id)}`}>
+                {questionShort(q)}{' '}
+                {n ? <><strong>{n.allPassed}/{n.evaluated}</strong>{(n.allPassed < n.evaluated || n.evaluated === 0) && <span className={css.amber} role="img" aria-label="not every agent"> ⚠</span>}</> : 'Not checked yet'}
+              </a>
+            </span>
+          );
+        })}
+      </p>
+
+      <DataTable caption="By agent" columns={columns} rows={shown.rows} rowKey={(r) => r.agent.agentId} rowHeight={64}
         empty="No agents yet. Agents show here once they’re registered or make a production call."
         footer={shown.pages > 1 ? (
           <span style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-sm)' }}>
-            <span>{shown.page * AGENTS_PER_PAGE + 1}–{Math.min(items.length, (shown.page + 1) * AGENTS_PER_PAGE)} of {items.length}</span>
+            <span>{shown.page * AGENTS_PER_PAGE + 1}–{Math.min(listed.length, (shown.page + 1) * AGENTS_PER_PAGE)} of {listed.length}</span>
             <Button size={28} disabled={shown.page === 0} onClick={() => setPage(shown.page - 1)}>Previous</Button>
             <Button size={28} disabled={shown.page >= shown.pages - 1} onClick={() => setPage(shown.page + 1)}>Next</Button>
           </span>
         ) : undefined} />
 
       <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>An agent’s name opens its review, with every row and the rule it relates to. {PASSED_ROW_NOTE}{changes ? ` ${CHANGE_LIMITS}` : ''}</p>
+
+      <section aria-label="By question" className={css.tiles}>
+        {groups.map((g) => {
+          const q = g.question.agents;
+          const all = q !== null && q.evaluated > 0 && q.allPassed === q.evaluated;
+          return (
+            <div key={g.question.id} id={questionTileId(g.question.id)} className={`wr-panel ${css.tile}`}>
+              <div style={{ fontWeight: 600 }}>{g.question.label}</div>
+              {q && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', marginTop: -4 }}>passing every setting</div>}
+              <div className={css.tileFigure}>
+                <ProgressRing value={q ? q.allPassed : null} total={q ? q.evaluated : 0} label={`${g.question.label} Agents passing every setting`} token={all ? 'ok' : 'warn'} size={48} />
+                <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{q ? ` of ${q.evaluated} ${q.evaluated === 1 ? 'agent' : 'agents'}` : 'Not checked yet'}</span>
+              </div>
+              <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{questionGap(g)}</div>
+              <div style={{ marginTop: 'auto', paddingTop: 6, fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{refsShort(sources, g.checks.flatMap((c) => c.refs))}</div>
+            </div>
+          );
+        })}
+      </section>
 
       {tools}
     </>

@@ -165,13 +165,31 @@ export function scoreGap(a: PackAgentItem): string {
   return parts.join(' · ');
 }
 
+/**
+ * A short name per question, for the one-line strip of question counts above
+ * the agent table. A question with none (another industry's) shows its full label.
+ */
+export const QUESTION_SHORT: Record<string, string> = {
+  owner: 'Owner',
+  touches: 'Touches',
+  alone: 'Can’t act alone',
+  stopped: 'Can be stopped',
+};
+
+export function questionShort(q: Pick<PackQuestionResult, 'id' | 'label'>): string {
+  return Object.hasOwn(QUESTION_SHORT, q.id) ? QUESTION_SHORT[q.id] : q.label;
+}
+
+/** A question's tile on Compliance checks: the strip's counts link to it. */
+export const questionTileId = (questionId: string) => `q-${questionId}`;
+
 /** "Not live yet": registered, no production call seen, and only while WhiteRoom found no gap in what it saw. */
 export function notLiveYet(a: PackAgentItem): boolean {
   return a.state === 'registered' && a.stateCertain;
 }
 
 /** One page of the agent list, in the engine's order. `page` is clamped to the pages there are. */
-export function agentPage(items: PackAgentItem[], page: number, per = AGENTS_PER_PAGE): { rows: PackAgentItem[]; page: number; pages: number } {
+export function agentPage<T = PackAgentItem>(items: T[], page: number, per = AGENTS_PER_PAGE): { rows: T[]; page: number; pages: number } {
   const pages = Math.max(1, Math.ceil(items.length / per));
   const p = Math.min(Math.max(0, page), pages - 1);
   return { rows: items.slice(p * per, p * per + per), page: p, pages };
