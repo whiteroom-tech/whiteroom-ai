@@ -32,7 +32,7 @@ import { EmptyHome } from './EmptyHome';
 import { flaggedByDay, ruleBarTotal, weekChartDays } from '@/lib/home-week-chart';
 import { useHomeReadiness } from '@/hooks/useHomeReadiness';
 import { READINESS_OFF, type Readiness } from '@/lib/home-readiness';
-import { MoreColumns, ReadinessCells, ReadinessHead, ReadinessLine, readinessTableClass, useTableScroll } from './HomeReadiness';
+import { ReadinessCell, ReadinessHead, ReadinessMark, readinessTableClass } from './HomeReadiness';
 import { hasTileTrend, homeChartCss, InputMeter, RuleBar, RuleBarLegend, SavedMeter, ThisWeekCard, TileTrend, type AgentBarMax } from './HomeCharts';
 
 export type AgentsView = 'cards' | 'table';
@@ -156,7 +156,7 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
   const agentIdsRef = useRef(agentIds);
   agentIdsRef.current = agentIds;
   const agentsKey = idsKey(agentIds);
-  // The Readiness line's reads (owner, your risk, compliance status) are their own: sent when the page opens and on
+  // The compliance mark's reads (owner, your risk, compliance status) are their own: sent when the page opens and on
   // Refresh, never by the 30-second poll below, and a failure there changes nothing else on the page.
   const readiness = useHomeReadiness(fleetId, agentIds, refreshSignal);
   // The agents the last week read asked about; null before the first.
@@ -326,7 +326,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   onViewChange: (v: AgentsView) => void;
   /** The last 7 days; null until it loads (or if it can't). */
   week?: HomeWeek | null;
-  /** The Readiness line (owner, your risk, compliance status), from its own reads; off by default. */
+  /** The compliance mark (status, with owner and your risk in its bubble), from its own reads; off by default. */
   readiness?: Readiness;
   /** Today's rule activity; null when unknown. */
   todayRules?: GovernanceTally | null;
@@ -362,8 +362,6 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
     const w = weekOf(a.agentId);
     return { input: Math.max(m.input, w?.input ?? 0), saved: Math.max(m.saved, w?.saved ?? 0), rules: Math.max(m.rules, w?.rules ? ruleBarTotal(w.rules) : 0) };
   }, { input: 0, saved: 0, rules: 0 });
-  const wide = readinessTableClass(readiness);
-  const side = useTableScroll(!!wide.table && view === 'table');
   const canAct = (a: AgentInfo) => !!fleet && (report.govV1 || a.govV1);
   const actions = (a: AgentInfo) => canAct(a)
     ? <AgentActions agent={a} fleetId={fleet!.fleetId} authKey={fleet!.authKey} onChanged={(c) => onActed?.(a.agentId, c?.hold)} onAuthError={onAuthError} preview={fleet!.preview} toasts={toasts} />
@@ -439,6 +437,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
                       <span className="wr-agent-card__who">
                         <Link prefetch={false} href={agentHref(a.agentId)} className="wr-agent-card__name">{a.agentId}</Link>
                         <StatusPill state={agentState(a)} />
+                        <ReadinessMark agentId={a.agentId} readiness={readiness} />
                       </span>
                       <span className="wr-agent-card__end">
                         {w?.score?.score != null && <ScoreRing score={w.score.score} />}
@@ -449,20 +448,19 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
                       {line.label}{line.run !== null && <> <Link prefetch={false} href={runHref(`${a.agentId}~${line.run}`)} className="wr-link">#{line.run}</Link></>} · {runRest(line)}
                     </div>
                     {w && <WeekLine agentId={a.agentId} w={w} max={barMax} />}
-                    <ReadinessLine agentId={a.agentId} readiness={readiness} />
                   </div>
                 );
               })}
             </div>
           ) : (
-            <div ref={wide.box ? side.ref : undefined} data-more={side.more} className={`wr-home-card wr-home-tablebox${wide.box}`}>
-              <table className={`wr-home-table${wide.table}`}>
+            <div className="wr-home-card wr-home-tablebox">
+              <table className={`wr-home-table${readinessTableClass(readiness)}`}>
                 <caption className="wr-sr-only">Agents</caption>
                 <thead>
                   <tr>
                     <th scope="col">Agent</th><th scope="col">Status</th><th scope="col">Last run</th>
                     <th scope="col" className="is-num">Input sent</th><th scope="col" className="is-num">Input saved, est.</th>
-                    <th scope="col">{RULE_ACTIVITY}</th><th scope="col">Score</th><ReadinessHead readiness={readiness} /><th scope="col"><span className="wr-sr-only">Actions</span>{wide.table && <MoreColumns more={side.more} onJump={side.jump} />}</th>
+                    <th scope="col">{RULE_ACTIVITY}</th><th scope="col">Score</th><ReadinessHead readiness={readiness} /><th scope="col"><span className="wr-sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -481,7 +479,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
                         <td className="is-num" style={{ color: w?.saved ? 'var(--ok)' : undefined }} title={w ? savedTitle(w) : undefined}>{w?.saved ? <Bit inCell end bar={<SavedMeter agentId={a.agentId} value={w.saved} max={barMax.saved} />}>{fmtTokens(w.saved)}</Bit> : '—'}</td>
                         <td className="wr-home-table__cap" style={{ color: outcomes ? 'var(--tx)' : undefined }}>{outcomes && w?.rules ? <Bit inCell bar={<RuleBar agentId={a.agentId} rules={w.rules} max={barMax.rules} />}>{outcomes}</Bit> : '—'}</td>
                         <td>{w?.score?.score != null ? <span className="wr-home-table__score"><ScoreRing score={w.score.score} />{speed != null && <span className="wr-home-table__cap">Speed {(speed / 10).toFixed(1).replace(/\.0$/, '')}</span>}</span> : <span className="wr-home-muted">—</span>}</td>
-                        <ReadinessCells agentId={a.agentId} readiness={readiness} />
+                        <ReadinessCell agentId={a.agentId} readiness={readiness} />
                         <td className="is-num">{actions(a)}</td>
                       </tr>
                     );

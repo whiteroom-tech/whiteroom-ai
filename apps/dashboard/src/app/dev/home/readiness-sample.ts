@@ -1,4 +1,4 @@
-// Sample reads for /dev/home's Readiness line (Rev 8 section 4.3). Made-up
+// Sample reads for /dev/home's compliance mark (Rev 8 section 4.3). Made-up
 // agents and people. Each state goes through the page's own readinessOf, so
 // the preview shows what the real reads would.
 
@@ -17,7 +17,7 @@ import type { AgentSignoff, AgentSignoffSigned, PackAgentItem } from '@/lib/whit
  * - `old`: an engine before the sign-off summary. Every status is Unknown.
  * - `cut`: the contacts read was cut at its cap.
  * - `new-agent`: the last agent isn't in the status read yet.
- * - `off`: industry checks off or not offered. `free`: the plan line's case. `reviewer`: not the owner. No line in all three.
+ * - `off`: industry checks off or not offered. `free`: the plan line's case. `reviewer`: not the owner. No mark in all three.
  */
 export const READY_STATES = ['ok', 'loading', 'failed', 'checks-failed', 'risk-failed', 'old', 'cut', 'new-agent', 'off', 'free', 'reviewer'] as const;
 export type ReadyState = (typeof READY_STATES)[number];
@@ -58,7 +58,7 @@ function agentWith(agentId: string, want: Standing): PackAgentItem {
   }
 }
 
-/** The sample reads for these agents, as the line would get them. */
+/** The sample reads for these agents, as the mark would get them. */
 export function sampleReadiness(agentIds: readonly string[], state: ReadyState): Readiness {
   if (state === 'off') return READINESS_OFF;
   if (state === 'loading') return { kind: 'loading' };

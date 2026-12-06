@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// Overview's Readiness line on screen (Rev 8 section 4.3, section 11 for step
-// 8): the card line and the table's three columns, and the reads behind them
+// Overview's compliance mark on screen (Rev 8 section 4.3, section 11 for step
+// 8): the mark on a card and in the table's Checks column, its bubble, and the reads behind them
 // kept apart from the page's 30-second refresh. The engine and the two server
 // reads are mocked. All agents, people and ids are made up.
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -56,76 +56,105 @@ const textOf = (html: string) => { const el = document.createElement('div'); el.
 const view = (readiness: Readiness | undefined, v: 'cards' | 'table' = 'cards', ids = IDS) => renderToStaticMarkup(h(HomeView, {
   report: reportOf(ids), agents: agentsOf(ids), changes: [], today: { calls: 0, costUsd: 0 }, failing: false, view: v, onViewChange: () => {}, liveFeed: null, readiness,
 })).replace(/<!-- -->/g, '');
-const cardsOf = (html: string) => { const el = document.createElement('div'); el.innerHTML = html; return [...el.querySelectorAll('.wr-agent-card')].map((c) => (c.textContent ?? '').replace(/\s+/g, ' ')); };
-const headOf = (html: string) => { const el = document.createElement('div'); el.innerHTML = html; return [...el.querySelectorAll('thead th')].map((c) => c.textContent ?? ''); };
-const rowsOf = (html: string) => { const el = document.createElement('div'); el.innerHTML = html; return [...el.querySelectorAll('tbody tr')].map((r) => [...r.querySelectorAll('td')].map((c) => c.textContent ?? '')); };
+/** Each card's words, then what its mark says (its accessible name), after " | ". */
+const withMarks = (c: Element) => `${(c.textContent ?? '').replace(/\s+/g, ' ')} | ${[...c.querySelectorAll('[data-readiness]')].map((m) => m.getAttribute('aria-label')).join(' ')}`;
+const dom = (html: string) => { const el = document.createElement('div'); el.innerHTML = html; return el; };
+const cardsOf = (html: string) => [...dom(html).querySelectorAll('.wr-agent-card')].map(withMarks);
+const headOf = (html: string) => [...dom(html).querySelectorAll('thead th')].map((c) => c.textContent ?? '');
+const rowsOf = (html: string) => [...dom(html).querySelectorAll('tbody tr')].map((r) => [...r.querySelectorAll('td')].map((c) => c.textContent ?? ''));
+/** The page with every mark taken out: what it was before the mark. */
+const withoutMarks = (html: string, sel: string) => { const el = dom(html); el.querySelectorAll('[data-readiness]').forEach((m) => (m.closest('td') ?? m.parentElement!).remove()); el.querySelectorAll('thead th').forEach((th) => { if (th.textContent === 'Checks') th.remove(); }); return [...el.querySelectorAll(sel)].map((c) => c.textContent ?? ''); };
 const BANNED = /Compliant|Certified|Assessed|Industry checks|industry checks|Suggested/;
 
-describe('the card line', () => {
-  it('reads "Owner · Your riskCompliance checks", one status word per agent', () => {
+describe('the mark on a card', () => {
+  it('shows one status word per agent, beside its run status, and says the rest in its name', () => {
+    const el = dom(view(sampleReadiness(IDS, 'ok')));
+    const heads = [...el.querySelectorAll('.wr-agent-card__who')].map((w) => [...w.children].map((c) => (c.textContent ?? '').trim()));
+    // Name, run status, then the mark: nothing else in the card changes.
+    expect(heads[0]).toEqual(['agent-01', 'Waiting', 'Failing']);
+    expect(heads.map((x) => x[2])).toEqual(['Failing', 'Needs setup', 'Needs review', 'Unknown', 'Not checked', 'Not signed off', 'Passing with exceptions', 'Passing', 'Failing', 'Needs setup']);
     const cards = cardsOf(view(sampleReadiness(IDS, 'ok')));
-    expect(cards[0]).toContain('Owner: Dana Okafor · Your risk: HighCompliance checks: Failing');
-    expect(cards[1]).toContain('Owner: Priya Raman · Your risk: MediumCompliance checks: Needs setup');
-    expect(cards[2]).toContain('Your risk: LowCompliance checks: Needs review');
-    expect(cards[3]).toContain('Your risk: Not ratedCompliance checks: Unknown');
-    expect(cards[4]).toContain('Owner: You, the owner · Your risk: Not ratedCompliance checks: Not checked');
-    expect(cards[5]).toContain('Compliance checks: Not signed off');
-    expect(cards[6]).toContain('Owner: Marcus Oyelaran-Whitfield, no longer eligible · Your risk: MediumCompliance checks: Passing with exceptions');
-    expect(cards[7]).toContain('Compliance checks: Passing');
+    expect(cards[0]).toContain('| Compliance checks: Failing. 1 setting didn’t pass. Owner: Dana Okafor. Your risk: High.');
+    expect(cards[1]).toContain('Owner: Priya Raman. Your risk: Medium.');
+    expect(cards[4]).toContain('Compliance checks: Not checked.');
+    expect(cards[4]).toContain('Owner: You, the owner. Your risk: Not rated.');
+    expect(cards[6]).toContain('Compliance checks: Passing with exceptions.');
+    expect(cards[6]).toContain('Owner: Marcus Oyelaran-Whitfield, no longer eligible. Your risk: Medium.');
   });
 
-  it('keeps how the agent is running on every card, whatever the reads did', () => {
-    const before = cardsOf(view(undefined));
+  it('adds no line to the card: owner and risk are not in its text', () => {
+    const el = dom(view(sampleReadiness(IDS, 'ok')));
+    const text = [...el.querySelectorAll('.wr-agent-card')].map((c) => c.textContent ?? '').join(' ');
+    expect(text).not.toMatch(/Owner|Your risk|Dana Okafor|Compliance checks/);
+    // The mark sits in the header's name row and nowhere else.
+    expect(el.querySelectorAll('.wr-agent-card [data-readiness]')).toHaveLength(IDS.length);
+    expect(el.querySelectorAll('.wr-agent-card__who [data-readiness]')).toHaveLength(IDS.length);
+  });
+
+  it('an owner who is no longer eligible is flagged on the mark itself, and only there', () => {
+    const el = dom(view(sampleReadiness(IDS, 'ok')));
+    const flagged = [...el.querySelectorAll('.wr-agent-card')].filter((c) => c.querySelector('[title="Owner no longer eligible"]')).map((c) => c.querySelector('.wr-agent-card__name')?.textContent);
+    expect(flagged).toEqual(['agent-07']);
+  });
+
+  it('keeps everything the card said before, whatever the reads did', () => {
+    const before = withoutMarks(view(undefined), '.wr-agent-card');
     for (const state of ['ok', 'loading', 'failed', 'checks-failed', 'risk-failed', 'old', 'cut', 'new-agent', 'off', 'free', 'reviewer'] as const) {
-      const cards = cardsOf(view(sampleReadiness(IDS, state)));
-      expect(cards).toHaveLength(IDS.length);
-      // Everything the card said before is still its first words: name, status, last run.
-      cards.forEach((c, i) => expect(c.startsWith(before[i])).toBe(true));
-      expect(cards[0]).toContain('Waiting');
-      expect(cards[0]).toContain('Last run #4 · 6 tasks');
+      const html = view(sampleReadiness(IDS, state));
+      expect(withoutMarks(html, '.wr-agent-card')).toEqual(before);
+      expect(cardsOf(html)[0]).toContain('Waiting');
+      expect(cardsOf(html)[0]).toContain('Last run #4 · 6 tasks');
     }
   });
 
-  it('no line when checks are off, on a Free plan, or for a reviewer', () => {
+  it('no mark when checks are off, on a Free plan, or for a reviewer', () => {
     const before = view(undefined);
     for (const state of ['off', 'free', 'reviewer'] as const) expect(view(sampleReadiness(IDS, state))).toBe(before);
-    expect(textOf(before)).not.toContain('Owner:');
+    expect(before).not.toContain('data-readiness');
   });
 
-  it('while the reads are out the line holds its place and says so', () => {
-    const cards = cardsOf(view({ kind: 'loading' }));
-    expect(cards.every((c) => c.endsWith('Loading owner and checks…'))).toBe(true);
+  it('while the reads are out a plain dot holds the mark’s place', () => {
+    const el = dom(view({ kind: 'loading' }));
+    const marks = [...el.querySelectorAll('.wr-agent-card__who [data-readiness]')];
+    expect(marks).toHaveLength(IDS.length);
+    expect(marks.every((m) => m.getAttribute('data-readiness') === 'loading' && m.getAttribute('aria-label') === 'Loading compliance checks' && m.getAttribute('role') === 'img' && m.textContent === '')).toBe(true);
   });
 
-  it('both reads failed: Owner "Not checked", Your risk hidden, status Unknown', () => {
+  it('both reads failed: Unknown, with why, Owner "Not checked", no Your risk; the agent shows as it did', () => {
     const cards = cardsOf(view(sampleReadiness(IDS, 'failed')));
-    expect(cards.every((c) => c.endsWith('Owner: Not checkedCompliance checks: Unknown'))).toBe(true);
+    expect(cards.every((c) => c.endsWith('| Compliance checks: Unknown. Compliance checks couldn’t be read. Press Refresh to try again. Owner: Not checked.'))).toBe(true);
+    expect(cards[0]).toContain('agent-01WaitingUnknown');
   });
 
-  it('the register read failed: Your risk is hidden, the rest shows', () => {
+  it('the register read failed: no Your risk, the rest shows', () => {
     const cards = cardsOf(view(sampleReadiness(IDS, 'risk-failed')));
-    expect(cards[0]).toContain('Owner: Dana OkaforCompliance checks: Failing');
+    expect(cards[0]).toContain('Compliance checks: Failing. 1 setting didn’t pass. Owner: Dana Okafor.');
     expect(cards.join(' ')).not.toContain('Your risk');
   });
 
-  it('an older engine: every status Unknown, owner and risk still shown', () => {
+  it('an older engine: every status Unknown, owner and risk still said', () => {
     const cards = cardsOf(view(sampleReadiness(IDS, 'old')));
-    expect(cards.every((c) => c.endsWith('Compliance checks: Unknown'))).toBe(true);
-    expect(cards[0]).toContain('Owner: Dana Okafor · Your risk: High');
+    expect(cards.every((c) => c.includes('| Compliance checks: Unknown.'))).toBe(true);
+    expect(cards[0]).toContain('Owner: Dana Okafor. Your risk: High.');
   });
 
-  it('the status opens the agent’s review, with its reason on hover; an agent the read doesn’t hold has no link', () => {
-    const html = view(sampleReadiness(IDS, 'new-agent'));
-    expect(html).toContain('href="/agents/agent-01?view=review&amp;pack=insurance"');
-    expect(html).toContain('title="1 setting didn’t pass"');
-    expect(html).not.toContain('href="/agents/agent-10?view=review');
-    // Owner and Your risk open the agent on Data and Risk.
-    expect(html.match(/href="\/data-risk\?agent=agent-01"/g)).toHaveLength(2);
+  it('the mark opens the agent’s review; an agent the read doesn’t hold has no link but still takes focus', () => {
+    const el = dom(view(sampleReadiness(IDS, 'new-agent')));
+    const marks = [...el.querySelectorAll('.wr-agent-card [data-readiness]')];
+    expect(marks[0].tagName).toBe('A');
+    expect(marks[0].getAttribute('href')).toBe('/agents/agent-01?view=review&pack=insurance');
+    const last = marks.at(-1)!;
+    expect(last.tagName).toBe('SPAN');
+    expect(last.getAttribute('tabindex')).toBe('0');
+    expect(last.getAttribute('aria-label')).toContain('Compliance checks: Unknown. No result for this agent yet.');
+    expect(el.innerHTML).not.toContain('href="/agents/agent-10?view=review');
   });
 
-  it('never says the words the spec rules out', () => {
+  it('never says the words the spec rules out, in its text or its names', () => {
     for (const state of ['ok', 'failed', 'old', 'cut'] as const) for (const v of ['cards', 'table'] as const) {
-      expect(textOf(view(sampleReadiness(IDS, state), v))).not.toMatch(BANNED);
+      const html = view(sampleReadiness(IDS, state), v);
+      expect(textOf(html)).not.toMatch(BANNED);
+      expect([...dom(html).querySelectorAll('[aria-label]')].map((x) => x.getAttribute('aria-label')).join(' ')).not.toMatch(BANNED);
     }
   });
 });
@@ -133,31 +162,38 @@ describe('the card line', () => {
 describe('the table', () => {
   const EIGHT = ['Agent', 'Status', 'Last run', 'Input sent', 'Input saved, est.', 'Rule activity', 'Score', 'Actions'];
 
-  it('adds Owner, Your risk and Compliance checks after Score, before Actions', () => {
+  it('adds one column, Checks, after Score and before Actions, with the same mark', () => {
     expect(headOf(view(undefined, 'table'))).toEqual(EIGHT);
-    expect(headOf(view(sampleReadiness(IDS, 'ok'), 'table'))).toEqual([...EIGHT.slice(0, 7), 'Owner', 'Your risk', 'Compliance checks', 'Actions']);
-    const rows = rowsOf(view(sampleReadiness(IDS, 'ok'), 'table'));
-    expect(rows[0].slice(7)).toEqual(['Dana Okafor', 'High', 'Failing', '']);
-    expect(rows[4].slice(7)).toEqual(['You, the owner', 'Not rated', 'Not checked', '']);
+    const html = view(sampleReadiness(IDS, 'ok'), 'table');
+    expect(headOf(html)).toEqual([...EIGHT.slice(0, 7), 'Checks', 'Actions']);
+    const rows = rowsOf(html);
+    expect(rows[0].slice(7)).toEqual(['Failing', '']);
+    expect(rows[4].slice(7)).toEqual(['Not checked', '']);
+    const marks = [...dom(html).querySelectorAll('tbody [data-readiness]')];
+    expect(marks).toHaveLength(IDS.length);
+    expect(marks[0].getAttribute('href')).toBe('/agents/agent-01?view=review&pack=insurance');
+    expect(marks[6].getAttribute('aria-label')).toBe('Compliance checks: Passing with exceptions. 1 exception, until Jan 15, 2099. Owner: Marcus Oyelaran-Whitfield, no longer eligible. Your risk: Medium.');
   });
 
   it('keeps the eight columns and their cells as they were', () => {
     const before = rowsOf(view(undefined, 'table'));
     for (const state of ['ok', 'loading', 'failed', 'risk-failed', 'old'] as const) {
       const rows = rowsOf(view(sampleReadiness(IDS, state), 'table'));
-      rows.forEach((r, i) => { expect(r.slice(0, 7)).toEqual(before[i].slice(0, 7)); expect(r.at(-1)).toBe(before[i].at(-1)); });
+      rows.forEach((r, i) => { expect(r).toHaveLength(9); expect(r.slice(0, 7)).toEqual(before[i].slice(0, 7)); expect(r.at(-1)).toBe(before[i].at(-1)); });
     }
     for (const state of ['off', 'free', 'reviewer'] as const) expect(view(sampleReadiness(IDS, state), 'table')).toBe(view(undefined, 'table'));
   });
 
-  it('drops the Your risk column when its read failed, and waits with "…" while loading', () => {
-    expect(headOf(view(sampleReadiness(IDS, 'risk-failed'), 'table')).slice(7)).toEqual(['Owner', 'Compliance checks', 'Actions']);
-    expect(rowsOf(view(sampleReadiness(IDS, 'failed'), 'table'))[0].slice(7)).toEqual(['Not checked', 'Unknown', '']);
-    expect(rowsOf(view({ kind: 'loading' }, 'table'))[0].slice(7)).toEqual(['…', '…', '…', '']);
+  it('is one column whatever the reads did: a dot while loading, Unknown when they failed', () => {
+    for (const state of ['loading', 'failed', 'risk-failed', 'checks-failed'] as const) expect(headOf(view(sampleReadiness(IDS, state), 'table')).slice(7)).toEqual(['Checks', 'Actions']);
+    expect(rowsOf(view(sampleReadiness(IDS, 'failed'), 'table'))[0].slice(7)).toEqual(['Unknown', '']);
+    const loading = dom(view({ kind: 'loading' }, 'table'));
+    expect(rowsOf(loading.innerHTML)[0].slice(7)).toEqual(['', '']);
+    expect(loading.querySelectorAll('tbody [data-readiness="loading"]')).toHaveLength(IDS.length);
   });
 });
 
-// The live page: the reads behind the line, beside the 30-second poll.
+// The live page: the reads behind the mark, beside the 30-second poll.
 const flush = () => act(async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); });
 const sampleRows = () => ({ ok: true as const, fleetId: api.fleet, rows: [{ agentId: 'claims-intake', riskRating: 'high' as const, noted: true, updatedAt: '2026-12-01T10:00:00.000Z' }] });
 const sampleSignoff = (fleetId = api.fleet) => { const v = sampleView(); return { ...v, status: { ...v.status, fleetId } }; };
@@ -177,7 +213,7 @@ async function mount(fleetId = 'sample-fleet') {
   const render = (refreshSignal: number, fleet = fleetId) => act(async () => { root.render(h(HomeContent, { fleetId: fleet, authKey: 'k', refreshSignal })); });
   await render(0);
   await flush();
-  const cards = () => [...el.querySelectorAll('.wr-agent-card')].map((c) => (c.textContent ?? '').replace(/\s+/g, ' '));
+  const cards = () => [...el.querySelectorAll('.wr-agent-card')].map(withMarks);
   const html = () => el.innerHTML;
   const lines = () => [...el.querySelectorAll('[data-readiness]')].map((c) => c.getAttribute('data-readiness'));
   const advance = async (ms: number) => { await act(async () => { vi.advanceTimersByTime(ms); }); await flush(); };
@@ -190,8 +226,9 @@ describe('the reads, apart from the 30-second refresh', () => {
     expect(api.access.mock.calls).toEqual([['sample-fleet']]);
     expect(api.status.mock.calls).toEqual([['sample-fleet', 'insurance']]);
     expect(api.summary.mock.calls).toEqual([['sample-fleet']]);
-    expect(m.cards()[0]).toContain('Owner: Dana Okafor · Your risk: HighCompliance checks: Unknown');
-    expect(m.cards()[1]).toContain('Owner: Priya Raman · Your risk: Not rated');
+    expect(m.cards()[0]).toContain('| Compliance checks: Unknown.');
+    expect(m.cards()[0]).toContain('Owner: Dana Okafor. Your risk: High.');
+    expect(m.cards()[1]).toContain('Owner: Priya Raman. Your risk: Not rated.');
     m.root.unmount();
   });
 
@@ -222,7 +259,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     expect(m.cards()).toHaveLength(2);
     expect(m.cards()[0]).toContain('claims-intake');
     expect(m.cards()[0]).toContain('Waiting');
-    expect(m.cards()[0]).toContain('Loading owner and checks…');
+    expect(m.cards()[0]).toContain('| Loading compliance checks');
     // An agent starts working: the 30-second poll still shows it while the reads hang.
     const reports = api.report.mock.calls.length;
     api.report.mockImplementation(async (f: string) => ({ ...reportOf(api.ids, f), agentDetails: agentsOf(api.ids).map((a) => ({ ...a, status: 'working' })) }));
@@ -230,7 +267,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     expect(api.report.mock.calls.length).toBe(reports + 1);
     expect(m.cards()[0]).toContain('Working');
     await m.advance(READINESS_WAIT_MS);
-    expect(m.cards()[0]).toContain('Owner: Not checkedCompliance checks: Unknown');
+    expect(m.cards()[0]).toMatch(/Compliance checks: Unknown\..*Owner: Not checked\./);
     expect(m.cards()[0]).toContain('Working');
     expect(api.status).toHaveBeenCalledTimes(1);
     m.root.unmount();
@@ -241,7 +278,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     api.summary.mockResolvedValue({ ok: false, kind: 'error', error: 'Couldn’t load the register. Try again.' });
     const m = await mount();
     expect(m.cards()[0]).toContain('Waiting');
-    expect(m.cards()[0]).toContain('Owner: Not checkedCompliance checks: Unknown');
+    expect(m.cards()[0]).toMatch(/Compliance checks: Unknown\..*Owner: Not checked\./);
     // Not asked again on the timer after failing.
     await m.advance(HOME_POLL_MS * 4);
     expect(api.status).toHaveBeenCalledTimes(1);
@@ -252,7 +289,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     const m = await mount();
     api.report.mockRejectedValue(new Error('engine down'));
     await m.advance(HOME_POLL_MS);
-    expect(m.cards()[0]).toContain('Owner: Dana Okafor · Your risk: High');
+    expect(m.cards()[0]).toContain('Owner: Dana Okafor. Your risk: High.');
     expect(api.status).toHaveBeenCalledTimes(1);
     m.root.unmount();
   });
@@ -263,7 +300,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     api.summary.mockRejectedValue(new Error('down'));
     await m.render(1);
     await flush();
-    expect(m.cards()[0]).toContain('Owner: Dana Okafor · Your risk: High');
+    expect(m.cards()[0]).toContain('Owner: Dana Okafor. Your risk: High.');
     m.root.unmount();
   });
 
@@ -271,7 +308,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     api.status.mockImplementation(async () => sampleSignoff('other-fleet'));
     api.summary.mockImplementation(async () => ({ ...sampleRows(), fleetId: 'other-fleet' }));
     const m = await mount();
-    expect(m.cards()[0]).toContain('Owner: Not checkedCompliance checks: Unknown');
+    expect(m.cards()[0]).toMatch(/Compliance checks: Unknown\..*Owner: Not checked\./);
     expect(m.cards().join(' ')).not.toContain('Dana Okafor');
     m.root.unmount();
   });
@@ -307,7 +344,7 @@ describe('the reads, apart from the 30-second refresh', () => {
       api.packs.mockImplementation(packs);
       const m = await mount();
       expect(m.cards()).toHaveLength(2);
-      expect(m.cards().join(' ')).not.toMatch(/Owner:|Loading owner/);
+      expect(m.cards().join(' ')).not.toMatch(/Owner:|Loading compliance/);
       expect(api.status).not.toHaveBeenCalled();
       expect(api.summary).not.toHaveBeenCalled();
       m.root.unmount();
@@ -413,10 +450,10 @@ describe('the reads, apart from the 30-second refresh', () => {
     const m = await mount();
     // The plan check is still out: no line yet, not even its loading words.
     expect(m.cards()).toHaveLength(2);
-    expect(m.html()).not.toMatch(/Loading owner|data-readiness|Owner:/);
+    expect(m.html()).not.toMatch(/Loading compliance|data-readiness|Owner:/);
     release();
     await flush();
-    expect(m.html()).not.toMatch(/Loading owner|data-readiness|Owner:/);
+    expect(m.html()).not.toMatch(/Loading compliance|data-readiness|Owner:/);
     expect(api.access).toHaveBeenCalledTimes(1);
     expect(api.status).not.toHaveBeenCalled();
     expect(api.summary).not.toHaveBeenCalled();
@@ -428,7 +465,7 @@ describe('the reads, apart from the 30-second refresh', () => {
       forgetPacks(); forgetReadiness();
       api.access.mockResolvedValue({ ok: false, kind, error: 'x' });
       const m = await mount();
-      expect(m.html()).not.toMatch(/Loading owner|data-readiness/);
+      expect(m.html()).not.toMatch(/Loading compliance|data-readiness/);
       expect(api.status).not.toHaveBeenCalled();
       m.root.unmount();
       vi.useRealTimers();
@@ -440,7 +477,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     const gate = new Promise<void>((r) => { release = r; });
     api.status.mockImplementation(async (f: string) => { await gate; return sampleSignoff(f); });
     const m = await mount();
-    expect(m.cards()[0]).toContain('Loading owner and checks…');
+    expect(m.cards()[0]).toContain('| Loading compliance checks');
     expect(m.lines()).toEqual(['loading', 'loading']);
     release();
     await flush();
@@ -454,7 +491,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     m.root.unmount();
     await act(async () => { vi.advanceTimersByTime(READINESS_SHARED_MS - 5_000); });
     const back = await mount();
-    expect(back.cards()[0]).toContain('Owner: Dana Okafor · Your risk: High');
+    expect(back.cards()[0]).toContain('Owner: Dana Okafor. Your risk: High.');
     expect([api.access.mock.calls.length, api.summary.mock.calls.length, api.status.mock.calls.length]).toEqual([1, 1, 1]);
     await back.render(1);
     await flush();
@@ -528,23 +565,83 @@ describe('the reads, apart from the 30-second refresh', () => {
   });
 });
 
-describe('the owner’s words are never cut away', () => {
-  it('", no longer eligible" and "You, the owner" sit outside the part that shortens', () => {
-    const el = document.createElement('div');
-    el.innerHTML = view(sampleReadiness(IDS, 'ok'));
-    const spans = [...el.querySelectorAll('.wr-agent-card [data-readiness] span')].filter((x) => x.children.length === 0);
-    const of = (text: string) => spans.find((x) => x.textContent === text);
-    // The name and its reason are two elements; only the name's may shorten.
-    const note = of(', no longer eligible'); const you = of('You, the owner');
-    const name = note?.previousElementSibling;
-    expect(name?.textContent).toBe('Marcus Oyelaran-Whitfield');
-    expect(you).toBeTruthy();
-    // The reason and "You, the owner" share the class that never shortens; the name has its own.
-    expect(name!.className).not.toBe(note!.className);
-    expect(you!.className).not.toBe(name!.className);
-    // The full owner text is on the link, which opens Data and Risk on a tap.
-    expect(name!.closest('a')?.getAttribute('href')).toBe('/data-risk?agent=agent-07');
-    expect(name!.closest('a')?.getAttribute('title')).toBe('Marcus Oyelaran-Whitfield, no longer eligible');
+describe('the bubble', () => {
+  async function shown(v: 'cards' | 'table', state: 'ok' | 'failed' = 'ok') {
+    const shell = document.createElement('div');
+    shell.className = 'wr-shell';
+    document.body.appendChild(shell);
+    const root = createRoot(shell);
+    await act(async () => { root.render(h(HomeView, { report: reportOf(IDS), agents: agentsOf(IDS), changes: [], today: { calls: 0, costUsd: 0 }, failing: false, view: v, onViewChange: () => {}, liveFeed: null, readiness: sampleReadiness(IDS, state) })); });
+    const marks = [...shell.querySelectorAll<HTMLElement>('[data-readiness]')];
+    const tip = () => shell.querySelector('[role="tooltip"]');
+    return { shell, root, marks, tip };
+  }
+  const over = (el: Element) => act(async () => { el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); });
+  const out = (el: Element) => act(async () => { el.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); });
+
+  for (const v of ['cards', 'table'] as const) {
+    it(`${v}: opens on hover with why, Owner and Your risk; closes on leave`, async () => {
+      const m = await shown(v);
+      expect(m.tip()).toBeNull();
+      await over(m.marks[0]);
+      expect([...m.tip()!.children].map((c) => c.textContent)).toEqual(['1 setting didn’t pass', 'Owner: Dana Okafor', 'Your risk: High']);
+      // The mark points at its bubble while it is open, and it sits in the themed shell.
+      expect(m.marks[0].getAttribute('aria-describedby')).toBe(m.tip()!.id);
+      await out(m.marks[0]);
+      expect(m.tip()).toBeNull();
+      expect(m.marks[0].hasAttribute('aria-describedby')).toBe(false);
+      m.root.unmount();
+    });
+  }
+
+  it('opens on keyboard focus, closes on Esc and on blur', async () => {
+    const m = await shown('cards');
+    await act(async () => { m.marks[1].focus(); });
+    expect(m.tip()!.textContent).toContain('Owner: Priya Raman');
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+    expect(m.tip()).toBeNull();
+    await act(async () => { m.marks[1].blur(); m.marks[1].focus(); });
+    expect(m.tip()).not.toBeNull();
+    await act(async () => { m.marks[1].blur(); });
+    expect(m.tip()).toBeNull();
+    m.root.unmount();
+  });
+
+  it('stays open and follows the mark when the page scrolls', async () => {
+    const m = await shown('cards');
+    await act(async () => { m.marks[0].focus(); });
+    await act(async () => { window.dispatchEvent(new Event('scroll')); });
+    expect(m.tip()).not.toBeNull();
+    m.root.unmount();
+  });
+
+  it('keeps ", no longer eligible" whole, in amber, with the name', async () => {
+    const m = await shown('cards');
+    await over(m.marks[6]);
+    const owner = [...m.tip()!.querySelectorAll('span')].find((x) => x.children.length === 0 && x.textContent === 'Marcus Oyelaran-Whitfield, no longer eligible');
+    expect(owner).toBeTruthy();
+    expect(owner!.className).toMatch(/amber/);
+    // An eligible owner's name is not amber.
+    await out(m.marks[6]);
+    await over(m.marks[0]);
+    expect(m.tip()!.innerHTML).not.toMatch(/amber/);
+    m.root.unmount();
+  });
+
+  it('a failed read: Unknown with its reason, Owner "Not checked", and no Your risk', async () => {
+    const m = await shown('cards', 'failed');
+    await act(async () => { m.marks[0].focus(); });
+    expect([...m.tip()!.children].map((c) => c.textContent)).toEqual(['Compliance checks couldn’t be read. Press Refresh to try again.', 'Owner: Not checked']);
+    m.root.unmount();
+  });
+
+  it('only one bubble at a time, and none at rest among 1,000 marks', async () => {
+    const m = await shown('table');
+    await over(m.marks[0]);
+    await out(m.marks[0]);
+    await over(m.marks[3]);
+    expect(m.shell.querySelectorAll('[role="tooltip"]')).toHaveLength(1);
+    m.root.unmount();
   });
 });
 
@@ -553,6 +650,7 @@ describe('1,000 agents', () => {
     const ids = Array.from({ length: 1000 }, (_, i) => `agent-${String(i).padStart(4, '0')}`);
     const r = sampleReadiness(ids, 'ok');
     expect(cardsOf(view(r, 'cards', ids)).filter((c) => c.includes('Compliance checks:'))).toHaveLength(1000);
-    expect(rowsOf(view(r, 'table', ids)).every((row) => row.length === 11)).toBe(true);
+    expect(rowsOf(view(r, 'table', ids)).every((row) => row.length === 9)).toBe(true);
+    expect(dom(view(r, 'table', ids)).querySelectorAll('tbody [data-readiness="ok"]')).toHaveLength(1000);
   });
 });

@@ -1,156 +1,135 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { StatusWord } from '@whiteroom/ui';
-import { dataRiskHref, readinessParts, type Readiness, type ReadinessParts } from '@/lib/home-readiness';
+import { COMPLIANCE_STATUS, Icon } from '@whiteroom/ui';
+import { readinessParts, type Readiness, type ReadinessParts } from '@/lib/home-readiness';
 import css from './home-readiness.module.css';
 
-// Overview's Readiness line (Rev 8 section 4.3, UX spec D5): Owner, Your risk
-// and Compliance checks, as two rows on a card and three cells in the table.
-// It says nothing about how the agent is running: that stays where it was.
+// Overview's compliance mark (Rev 8 section 4.3, UX spec D5; one compact mark
+// by the founder's decision): the agent's Compliance checks status as a dot
+// and a word, beside its run status on a card and in the table's Checks
+// column. Its owner and the owner's own risk rating are in the mark's bubble,
+// on hover or keyboard focus. It says nothing about how the agent is running.
 
 const cx = (...names: Array<string | false | undefined>) => names.filter(Boolean).join(' ');
+const GAP = 8;
+const EDGE = 8;
 
-/** Between Owner and Your risk; hidden on a narrow card, where each has a row of its own. */
-const DOT = <span className={css.sep}> · </span>;
+/** The owner as words: "Dana Okafor, no longer eligible". */
+const ownerText = (owner: ReadinessParts['owner']) => `${owner.text}${owner.note ?? ''}`;
 
-/** Owner and Your risk open the agent on Data and Risk; plain text if that page has no route. */
-function ToDataRisk({ agentId, label, children }: { agentId: string; label?: string; children: React.ReactNode }) {
-  const href = dataRiskHref(agentId);
-  return href ? <Link prefetch={false} href={href} className={css.link} title={label}>{children}</Link> : <>{children}</>;
+/** Everything the mark says, for a screen reader and for a card too narrow for the word. */
+export function markLabel(parts: ReadinessParts): string {
+  const word = (COMPLIANCE_STATUS[parts.status.status] ?? COMPLIANCE_STATUS.unknown).word;
+  return [`Compliance checks: ${word}`, parts.why, `Owner: ${ownerText(parts.owner)}`, parts.risk && `Your risk: ${parts.risk.text}`]
+    .filter(Boolean).map((s) => String(s).replace(/\.$/, '')).join('. ') + '.';
 }
 
-/** The owner: a person's name may be shortened to fit; the words after it, and "You, the owner", never are. */
-function Owner({ agentId, owner }: { agentId: string; owner: ReadinessParts['owner'] }) {
-  const tone = cx(css.value, owner.tone === 'muted' && css.muted, owner.tone === 'warn' && css.warn);
-  return (
-    <ToDataRisk agentId={agentId} label={owner.named ? `${owner.text}${owner.note ?? ''}` : undefined}>
-      <span className={cx(tone, owner.named ? css.name : css.fixed)}>{owner.text}</span>
-      {owner.note && <span className={cx(tone, css.fixed)}>{owner.note}</span>}
-    </ToDataRisk>
-  );
-}
-
-function Risk({ agentId, risk }: { agentId: string; risk: NonNullable<ReadinessParts['risk']> }) {
-  return <ToDataRisk agentId={agentId}><span className={cx(css.risk, css[`risk_${risk.rating ?? 'none'}`])}>{risk.text}</span></ToDataRisk>;
-}
-
-/** The status word; it opens the agent's review, and its reason shows on hover. Without a review page it is plain. */
-function Status({ parts }: { parts: ReadinessParts }) {
-  const word = <StatusWord status={parts.status.status} />;
-  return (
-    <span className={css.status}>
-      {parts.reviewHref
-        ? <Link prefetch={false} href={parts.reviewHref} className={css.link} title={parts.status.reason ?? undefined}>{word}</Link>
-        : word}
-    </span>
-  );
-}
-
-/**
- * A card's two rows: "Owner: Dana Okafor · Your risk: High" and "Compliance checks: Needs review".
- * The same height while the reads are out. Nothing when the line is off.
- */
-export function ReadinessLine({ agentId, readiness }: { agentId: string; readiness: Readiness }) {
-  if (readiness.kind === 'off') return null;
-  if (readiness.kind === 'loading') return <div className={css.line} data-readiness="loading"><div className={css.rows}><div className={css.row}>Loading owner and checks&hellip;</div></div></div>;
-  const parts = readinessParts(agentId, readiness);
-  return (
-    <div className={css.line} data-readiness="ok">
-      <div className={css.rows}>
-        <div className={cx(css.row, css.first)}>
-          <span className={cx(css.part, parts.owner.named && css.ownerNamed)}><span>Owner: </span><Owner agentId={agentId} owner={parts.owner} />{parts.risk && DOT}</span>
-          {parts.risk && <span className={css.part}><span>Your risk: </span><Risk agentId={agentId} risk={parts.risk} /></span>}
-        </div>
-        <div className={css.row}>
-          <span className={css.part}><span>Compliance checks: </span><Status parts={parts} /></span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-const OWNER = `${css.cell} ${css.cOwner}`;
-const RISK = `${css.cell} ${css.cRisk}`;
-const CHECKS = `${css.cell} ${css.cChecks}`;
-
-/** Whether the table has the columns, and whether Your risk is one of them (hidden when its read failed). */
-export function readinessColumns(readiness: Readiness): { shown: boolean; risk: boolean } {
-  return { shown: readiness.kind !== 'off', risk: readiness.kind === 'loading' || (readiness.kind === 'ok' && readiness.register !== 'failed') };
-}
-
-/** The table's header cells, after Score and before Actions. */
-export function ReadinessHead({ readiness }: { readiness: Readiness }) {
-  const cols = readinessColumns(readiness);
-  if (!cols.shown) return null;
-  return <><th scope="col" className={OWNER}>Owner</th>{cols.risk && <th scope="col" className={RISK}>Your risk</th>}<th scope="col" className={CHECKS}>Compliance checks</th></>;
-}
-
-/** One row's cells: the same three values as the card's line. */
-export function ReadinessCells({ agentId, readiness }: { agentId: string; readiness: Readiness }) {
-  const cols = readinessColumns(readiness);
-  if (!cols.shown) return null;
-  if (readiness.kind !== 'ok') {
-    const wait = <span className={css.muted} role="img" aria-label="Loading">&hellip;</span>;
-    return <><td className={OWNER}>{wait}</td>{cols.risk && <td className={RISK}>{wait}</td>}<td className={CHECKS}>{wait}</td></>;
-  }
-  const parts = readinessParts(agentId, readiness);
+/** The bubble's lines: why the status is what it is, then Owner, then Your risk. */
+function BubbleLines({ parts }: { parts: ReadinessParts }) {
   return (
     <>
-      <td className={OWNER}><span className={css.cellOwner}><Owner agentId={agentId} owner={parts.owner} /></span></td>
-      {parts.risk && <td className={RISK}><Risk agentId={agentId} risk={parts.risk} /></td>}
-      <td className={CHECKS}><Status parts={parts} /></td>
+      {parts.why && <span>{parts.why}</span>}
+      <span><span className={css.label}>Owner: </span><span className={cx(parts.owner.tone === 'warn' && css.amber, parts.owner.tone === 'muted' && css.quiet)}>{ownerText(parts.owner)}</span></span>
+      {parts.risk && <span><span className={css.label}>Your risk: </span>{parts.risk.text}</span>}
     </>
   );
 }
 
-/** Classes for the table and its scroll box while the columns show: the ⋯ column stays pinned at the right edge. */
-export function readinessTableClass(readiness: Readiness): { table: string; box: string } {
-  return readinessColumns(readiness).shown ? { table: ` ${css.wide}`, box: ` ${css.box}` } : { table: '', box: '' };
-}
-
 /**
- * The table's sideways scroll, while the columns show: which way there is more
- * (for the pinned column's fading edge), and a jump to the far columns and back.
- * `more` is undefined when the whole table fits.
+ * Opens the bubble on hover or keyboard focus; closes on leave, blur or Esc.
+ * The bubble is fixed and in a portal, so no card or table box can cut it
+ * off: below the mark, above it when there is no room, and it follows the
+ * mark when the page scrolls (as it does when focus moves to a mark off screen).
  */
-export function useTableScroll(on: boolean): { ref: (el: HTMLDivElement | null) => void; more: string | undefined; jump: () => void } {
-  const [el, setEl] = useState<HTMLDivElement | null>(null);
-  const [more, setMore] = useState<string | undefined>(undefined);
+function useBubble() {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const anchor = useRef<HTMLElement | null>(null);
+  const bubble = useRef<HTMLSpanElement>(null);
+  const id = useId();
+
+  const place = useCallback(() => {
+    const a = anchor.current?.getBoundingClientRect();
+    const b = bubble.current?.getBoundingClientRect();
+    if (!a || !b) return;
+    let top = a.bottom + GAP;
+    if (top + b.height > window.innerHeight - EDGE && a.top - GAP - b.height >= EDGE) top = a.top - GAP - b.height;
+    setPos({ top, left: Math.max(EDGE, Math.min(a.left, window.innerWidth - EDGE - b.width)) });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (open) place();
+    else setPos(null);
+  }, [open, place]);
+
   useEffect(() => {
-    if (!el || !on) { setMore(undefined); return; }
-    const read = () => {
-      const left = el.scrollLeft > 1;
-      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-      setMore(left && right ? 'left right' : right ? 'right' : left ? 'left' : undefined);
-    };
-    read();
-    el.addEventListener('scroll', read, { passive: true });
-    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read);
-    watch?.observe(el);
-    if (el.firstElementChild) watch?.observe(el.firstElementChild);
-    return () => { el.removeEventListener('scroll', read); watch?.disconnect(); };
-  }, [el, on]);
-  const jump = useCallback(() => {
-    if (!el) return;
-    const toEnd = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-    // No glide for someone who has asked for less motion.
-    const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el.scrollTo({ left: toEnd ? el.scrollWidth : 0, behavior: still ? 'auto' : 'smooth' });
-  }, [el]);
-  return { ref: setEl, more, jump };
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place); window.removeEventListener('keydown', onKey); };
+  }, [open, place]);
+
+  const show = useCallback(() => setOpen(true), []);
+  const hide = useCallback(() => setOpen(false), []);
+  const ref = useCallback((el: HTMLElement | null) => { anchor.current = el; }, []);
+  const on = { ref, onMouseEnter: show, onMouseLeave: hide, onFocus: show, onBlur: hide, 'aria-describedby': open ? id : undefined };
+  const render = (children: React.ReactNode) => open && typeof document !== 'undefined' && createPortal(
+    <span ref={bubble} id={id} role="tooltip" className={css.bubble} style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999, visibility: pos ? 'visible' : 'hidden' }}>{children}</span>,
+    // Inside the mark's own themed shell, so the bubble gets that theme's colours.
+    anchor.current?.closest('.wr-shell') ?? document.body,
+  );
+  return { on, render };
 }
 
-/** In the pinned header cell: brings Owner, Your risk and Compliance checks into view, then goes back. Shown only while the table scrolls sideways. */
-export function MoreColumns({ more, onJump }: { more: string | undefined; onJump: () => void }) {
-  const toEnd = !!more && more.includes('right');
-  const label = toEnd ? 'Show Owner, Your risk and Compliance checks' : 'Back to the first columns';
-  return (
-    <button type="button" className={css.more} aria-label={label} title={label} onClick={onJump}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        {toEnd ? <path d="m6 6 6 6-6 6M13 6l6 6-6 6" /> : <path d="m18 6-6 6 6 6M11 6l-6 6 6 6" />}
-      </svg>
-    </button>
+/** The mark itself. A link to the agent's review when there is one; otherwise it still takes focus, for its bubble. */
+function Mark({ agentId, readiness }: { agentId: string; readiness: Extract<Readiness, { kind: 'ok' }> }) {
+  const parts = readinessParts(agentId, readiness);
+  const s = COMPLIANCE_STATUS[parts.status.status] ?? COMPLIANCE_STATUS.unknown;
+  const bubble = useBubble();
+  const inner = (
+    <>
+      <span className={cx(css.dot, s.tone !== 'muted' && css.fill)} aria-hidden="true" />
+      {parts.owner.tone === 'warn' && <span className={css.flag} title="Owner no longer eligible" aria-hidden="true"><Icon name="alert" size={13} /></span>}
+      <span className={css.word} aria-hidden="true">{s.word}</span>
+    </>
   );
+  const shared = { className: cx(css.mark, css[s.tone], !parts.reviewHref && css.plain), 'aria-label': markLabel(parts), 'data-readiness': 'ok', 'data-status': parts.status.status, ...bubble.on };
+  return (
+    <>
+      {parts.reviewHref
+        ? <Link prefetch={false} href={parts.reviewHref} {...shared}>{inner}</Link>
+        : <span tabIndex={0} role="img" {...shared}>{inner}</span>}
+      {bubble.render(<BubbleLines parts={parts} />)}
+    </>
+  );
+}
+
+/** While the reads are out: a plain dot in the mark's place. */
+const LOADING = <span className={cx(css.mark, css.muted, css.plain)} role="img" aria-label="Loading compliance checks" data-readiness="loading"><span className={css.dot} aria-hidden="true" /></span>;
+
+/** On a card, after the run status. Nothing when it's off. Takes no room of its own, so the card is laid out as without it. */
+export function ReadinessMark({ agentId, readiness }: { agentId: string; readiness: Readiness }) {
+  if (readiness.kind === 'off') return null;
+  return <span className={css.slot}>{readiness.kind === 'ok' ? <Mark agentId={agentId} readiness={readiness} /> : LOADING}</span>;
+}
+
+/** The table's header cell, after Score and before Actions. */
+export function ReadinessHead({ readiness }: { readiness: Readiness }) {
+  return readiness.kind === 'off' ? null : <th scope="col" className={css.cell}>Checks</th>;
+}
+
+/** One row's cell: the same mark as on the card. */
+export function ReadinessCell({ agentId, readiness }: { agentId: string; readiness: Readiness }) {
+  if (readiness.kind === 'off') return null;
+  return <td className={css.cell}>{readiness.kind === 'ok' ? <Mark agentId={agentId} readiness={readiness} /> : LOADING}</td>;
+}
+
+/** The table's class while the Checks column shows: slightly tighter cells, so nine columns fit where eight did. */
+export function readinessTableClass(readiness: Readiness): string {
+  return readiness.kind === 'off' ? '' : ` ${css.checks}`;
 }

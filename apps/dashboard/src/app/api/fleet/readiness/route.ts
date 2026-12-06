@@ -1,4 +1,4 @@
-// Overview's Readiness line reads (Rev 8, sections 4.3 and 4.4), over plain
+// Overview's compliance mark reads (Rev 8, sections 4.3 and 4.4), over plain
 // requests so they never queue behind, or hold up, the page's server
 // functions. Each read is the same server function the Compliance checks and
 // Data and Risk pages use, called here as it is: the owner, plan, fleet and

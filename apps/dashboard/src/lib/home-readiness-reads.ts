@@ -1,4 +1,4 @@
-// Overview's Readiness line reads, from the browser: plain requests to
+// Overview's compliance mark reads, from the browser: plain requests to
 // /api/fleet/readiness, as the page's other reads go to the BFF. Not server
 // functions: the client sends those one at a time, so a slow status read
 // would hold up every other one on the page. A failed request, or a reply

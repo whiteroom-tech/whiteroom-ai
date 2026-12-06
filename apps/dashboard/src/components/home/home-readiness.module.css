@@ -1,77 +1,49 @@
-/* Overview's Readiness line (Rev 8 section 4.3, UX spec D5). Page-scoped: nothing here is used elsewhere. */
+/* Overview's compliance mark (Rev 8 section 4.3, UX spec D5). Page-scoped: nothing here is used elsewhere. */
 
-/* On a card: a block under the week bars whose height depends only on the card's width, never on what the
-   reads bring, and is the same while they are out: no card moves when they land.
-   A card wide enough: two rows. Row one: Owner and Your risk. Row two: Compliance checks.
-   A narrow card (a phone): three rows, one each. */
-.line { margin-top: 3px; container-type: inline-size; font-size: var(--fs-sm); font-weight: 500; line-height: 1.25; color: var(--tx2); min-width: 0; }
-.rows { display: grid; align-content: start; min-height: 2.5em; min-width: 0; }
-.row { display: flex; flex-wrap: nowrap; align-items: center; column-gap: 5px; min-width: 0; height: 1.25em; }
-.part { display: inline-flex; align-items: center; gap: 4px; flex: none; min-width: 0; max-width: 100%; white-space: nowrap; }
-/* Only a person's name gives way to keep the row: never "You, the owner", and never the words after
-   the name that say why it is amber. The name opens Data and Risk, which shows it whole. */
-.ownerNamed { flex: 0 1 auto; }
-.name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@container (max-width: 28em) {
-  .rows { min-height: 3.75em; }
-  .row.first { flex-wrap: wrap; height: 2.5em; align-content: start; }
-  .row.first > .part { flex-basis: 100%; height: 1.25em; }
-  .row.first .sep { display: none; }
-}
-.fixed { flex: none; white-space: nowrap; }
-.sep { flex: none; color: var(--tx2); }
-.value { color: var(--tx); }
+/* On a card: beside the run status in the header's name row, taking only the room that row has left.
+   It asks for no width of its own (a zero basis, and a margin that cancels the row's gap), so the name and
+   run status wrap exactly as they do without it, and it is no taller than the run status: the card's height
+   is the same with it, without it and while it loads. */
+/* The margins reach back over the row's gap and on into the header's gap before the score, so even when the
+   name and run status fill the row there is room for the dot. */
+.slot { flex: 1 1 0; min-width: 0; margin-inline: -10px; display: flex; }
+/* One row high; what doesn't fit wraps under and is cut off whole. The dot comes first, then the amber
+   owner sign, then the word: on a narrow card the word goes and the dot stays (its name is on the link). */
+.mark { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; padding-left: 10px; min-width: 0; height: 1.2em; overflow: hidden; font-size: var(--fs-sm); line-height: 1.2; color: var(--tx2); text-decoration: none; border-radius: 3px; cursor: pointer; }
+.mark:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+a.mark:hover .word { text-decoration: underline; }
+.plain { cursor: default; }
+.dot { width: 8px; height: 8px; margin-block: calc((1.2em - 8px) / 2); flex: none; border-radius: 99px; border: 1.5px solid currentColor; box-sizing: border-box; }
+.fill { background: currentColor; }
+/* The word keeps the header's gap clear: it shows only where it fits with that room after it. */
+.word { flex: none; white-space: nowrap; font-weight: 500; margin-right: 10px; }
+.ok { color: var(--ok); }
+.warn { color: var(--warn); }
+.bad { color: var(--bad); }
+.warn .word, .bad .word { font-weight: 600; }
 .muted { color: var(--tx2); }
-.warn { color: var(--warn-tx); }
-.link { display: inline-flex; min-width: 0; color: inherit; text-decoration: none; border-radius: 3px; }
-.link:hover { text-decoration: underline; }
-.link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* The owner no longer counts as this agent's contact: seen without hovering. */
+.flag { flex: none; display: inline-flex; color: var(--warn); }
 
-/* Your risk: the owner's own rating, always as a word. */
-.risk { font-weight: 600; }
-.risk_high { color: var(--bad); }
-.risk_medium { color: var(--warn); }
-.risk_low { color: var(--ok); }
-.risk_none { font-weight: 500; color: var(--tx2); }
-
-/* The status word sits on the row: no second line under it here (its reason is the link's hover text). */
-.status { display: inline-flex; align-items: center; }
-.status :global(.wr-status-word) { display: inline-flex; }
-.status :global(.wr-pill) { line-height: inherit; }
-
-/* In the table: three compact cells. Only a very long name is cut, and never the words after it. */
-.wide td.cell, .wide th.cell { padding-inline: 10px; }
-.cell { font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
-/* Each column's width is set, not left to its contents, so the table is the same while the reads are out as after. */
-.wide .cOwner { min-width: 23em; }
-.wide .cRisk { min-width: 6.5em; }
-.wide .cChecks { min-width: 13.5em; }
-.cellOwner { display: inline-flex; align-items: center; max-width: 100%; }
-.cellOwner .name { max-width: 18ch; }
-
-/* With the three columns the table is wider than its card at 1440px, so the ⋯ column stays pinned
-   at the right edge (as the Agent column is at the left): Pause, Stop and Resume never scroll away.
-   Not on a phone, where the table scrolls inside its card as it always has and a second pinned
-   column would leave too little room to read the rest. */
-.more { display: none; }
-@container (min-width: 720px) {
-  .wide td:last-child, .wide th:last-child { position: sticky; right: 0; z-index: 1; background: var(--card); --pin: var(--card); }
-  .wide tbody tr:hover td:last-child { background: var(--sunk); --pin: var(--sunk); }
-  /* A row's open menu, note or toast sits over the rows under it. */
-  .wide td:last-child:has(:global(.wr-agent-actions__btn[aria-expanded="true"]), :global(.wr-agent-actions__error), :global(.wr-toast)) { z-index: 3; }
-  /* While there are columns to the right, the pinned column's edge fades over the one passing under it,
-     so no cut-off letter shows beside it, and the header carries a button that brings them into view. */
-  .box[data-more~="right"] .wide :is(td, th):last-child::before { content: ""; position: absolute; top: 0; bottom: 0; right: 100%; width: 44px; background: linear-gradient(to right, transparent, var(--pin) 60%); pointer-events: none; }
-  .box:not([data-more~="right"]) .wide :is(td, th):last-child { box-shadow: -1px 0 0 var(--line); }
-  /* Out of the flow, so the header row is no taller for it. */
-  .box[data-more] .more { position: absolute; top: 50%; right: 16px; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 28px; border-radius: 8px; border: 1px solid var(--line2); background: var(--sunk); color: var(--tx); cursor: pointer; }
-  .more:hover { background: var(--card); }
-  .more:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* In the table: the Checks column, before the ⋯ column.
+   The eight existing columns need about 1,095px for their own contents, and the table card is 1,110px in a
+   1440px window, so there is no room for a word here: the mark is its dot (and the amber owner sign), with
+   its words in its name and its bubble, and every cell's side padding goes from 16px to 12px to make the
+   room. No text is narrowed, nothing wraps and no row changes height. */
+.checks.checks :is(th, td) { padding-inline: 12px; }
+.cell { width: 1%; }
+.cell .mark { padding-left: 0; flex-wrap: nowrap; overflow: visible; }
+.cell .word { margin-right: 0; }
+.cell .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A table card wide enough for the longest word (a window of about 1,700px and up): the usual padding, and the word. */
+@container (min-width: 1340px) {
+  .checks.checks :is(th, td) { padding-inline: 16px; }
+  .cell .mark { min-width: 13.8em; }
+  .cell .word { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
 }
-/* The wider table keeps its scroll box at every width (globals.css drops the box at 1160px, where the
-   eight-column table fits): it scrolls only where it doesn't fit, and only then do the fade and the button
-   show. And the room under one or two rows for an open menu, as below 1160px. */
-@container (min-width: 1160px) {
-  .box.box { overflow-x: auto; }
-  .box.box:has(tbody > tr:last-child:nth-child(-n+2)) { padding-bottom: 132px; }
-}
+
+/* The bubble: on hover or keyboard focus, over everything, in the theme's own card colours so amber reads as amber. */
+.bubble { position: fixed; z-index: 1000; display: grid; gap: 2px; max-width: min(400px, calc(100vw - 16px)); box-sizing: border-box; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card); color: var(--tx); box-shadow: var(--shadow); font-family: var(--font-sans); font-size: var(--fs-sm); font-weight: 400; line-height: 1.45; white-space: normal; pointer-events: none; }
+.bubble .label { color: var(--tx2); }
+.bubble .amber { color: var(--warn-tx); font-weight: 600; }
+.bubble .quiet { color: var(--tx2); }

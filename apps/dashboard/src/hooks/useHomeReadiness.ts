@@ -29,7 +29,7 @@ const keepLastGood = (prev: Ok | null, next: Ok): Ok => (prev ? {
  * One fleet and pack's reads, shared by every visit to Overview:
  * - `checking`: the owner and plan check is out. Nothing shows yet.
  * - `off`: not the owner's to see (a reviewer, a teammate, a plan without it), or that check failed.
- * - `loading`: the check passed and the first reads are out. The line shows at its final height.
+ * - `loading`: the check passed and the first reads are out. A plain dot holds the mark's place.
  * - `ok`: the reads are back, each good or failed.
  */
 interface Shared {
@@ -64,7 +64,7 @@ async function run(e: Shared, fleetId: string, packId: string, reads: ReadinessR
   e.busy = true;
   try {
     // First, the one cheap check: this fleet's owner, on a plan that includes it. Until it says yes
-    // nothing shows and neither read is sent, so a Free fleet never sees the line come and go.
+    // nothing shows and neither read is sent, so a Free fleet never sees the mark come and go.
     const access = await settled(() => reads.access(fleetId), READINESS_WAIT_MS);
     if (e.gone) return;
     if (!access || !access.ok || access.fleetId !== fleetId) {
@@ -104,7 +104,7 @@ function ensure(fleetId: string, packId: string, reads: ReadinessReads, fresh: b
 }
 
 /**
- * Overview's Readiness line reads (Rev 8, section 4.3), apart from the page's
+ * Overview's compliance mark reads (Rev 8, section 4.3), apart from the page's
  * 30-second refresh. Nothing shows, and nothing is read, until the nav's
  * shared packs read says this owner's fleet has a pack on and one cheap check
  * says the plan includes it. Then two fleet-level reads go out: the register

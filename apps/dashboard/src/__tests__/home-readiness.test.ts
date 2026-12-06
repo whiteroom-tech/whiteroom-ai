@@ -1,12 +1,11 @@
-// Overview's Readiness line (sidebar and Readiness build spec Rev 8, sections
-// 4.3 and 4.4; UX spec D5): what each read's outcome puts on the line. Plain
+// Overview's compliance mark (sidebar and Readiness build spec Rev 8, sections
+// 4.3 and 4.4; UX spec D5): what each read's outcome puts on the mark. Plain
 // functions, no reads. All agents, people and ids are made up.
 import { describe, expect, it } from 'vitest';
-import { READINESS_OFF, dataRiskHref, readinessMissingIds, readinessOf, readinessPack, readinessParts, type Readiness } from '@/lib/home-readiness';
+import { AGENT_UNREAD, CHECKS_UNREAD, READINESS_OFF, readinessMissingIds, readinessOf, readinessPack, readinessParts, type Readiness } from '@/lib/home-readiness';
 import { READY_STATES, sampleReadiness } from '@/app/dev/home/readiness-sample';
 import { SAMPLE_PACKS, sampleStatus } from '@/app/dev/industry/sample';
 import { STANDING_ORDER } from '@/lib/agent-standing';
-import { ROUTES } from '@/lib/routes';
 import type { RegisterSummaryView } from '@/lib/agent-register-actions';
 import type { PackStatusView } from '@/lib/pack-actions';
 
@@ -46,7 +45,7 @@ describe('each read fails on its own', () => {
   it('both back: the contact, the rating and the status', () => {
     const r = ok(readinessOf(FLEET, 'insurance', statusView(), summaryView(), NOW));
     const p = readinessParts('claims-intake', r);
-    expect(p.owner).toEqual({ text: 'Dana Okafor', named: true, tone: 'plain' });
+    expect(p.owner).toEqual({ text: 'Dana Okafor', tone: 'plain' });
     expect(p.risk).toEqual({ text: 'High', rating: 'high' });
     expect(p.reviewHref).toBe('/agents/claims-intake?view=review&pack=insurance');
   });
@@ -54,7 +53,7 @@ describe('each read fails on its own', () => {
   it('a failed, thrown or timed-out status read: Owner "Not checked", status Unknown with no link, Your risk still shown', () => {
     for (const status of [null, { ok: false, kind: 'error', error: 'x' }, { ok: false, kind: 'unavailable', error: 'x' }] as const) {
       const p = readinessParts('claims-intake', ok(readinessOf(FLEET, 'insurance', status, summaryView(), NOW)));
-      expect(p.owner).toEqual({ text: 'Not checked', named: false, tone: 'muted' });
+      expect(p.owner).toEqual({ text: 'Not checked', tone: 'muted' });
       expect(p.status.status).toBe('unknown');
       expect(p.reviewHref).toBeNull();
       expect(p.risk?.text).toBe('High');
@@ -83,13 +82,13 @@ describe('each read fails on its own', () => {
 describe('the words (Rev 8, section 4.3)', () => {
   it('Owner: "You, the owner" only when the contacts were read and there is none; "Not checked" when they were cut or unread', () => {
     const none = ok(readinessOf(FLEET, 'insurance', statusView({ contacts: {} }), summaryView(), NOW));
-    expect(readinessParts('claims-intake', none).owner).toEqual({ text: 'You, the owner', named: false, tone: 'plain' });
+    expect(readinessParts('claims-intake', none).owner).toEqual({ text: 'You, the owner', tone: 'plain' });
     for (const cut of [{ contactsPartial: true }, { contactsUnread: true }]) {
       const r = ok(readinessOf(FLEET, 'insurance', statusView({ contacts: {}, ...cut }), summaryView(), NOW));
-      expect(readinessParts('claims-intake', r).owner).toEqual({ text: 'Not checked', named: false, tone: 'muted' });
+      expect(readinessParts('claims-intake', r).owner).toEqual({ text: 'Not checked', tone: 'muted' });
     }
     const gone = ok(readinessOf(FLEET, 'insurance', statusView({ contacts: { 'claims-intake': { label: 'Dana Okafor', eligible: false } } }), summaryView(), NOW));
-    expect(readinessParts('claims-intake', gone).owner).toEqual({ text: 'Dana Okafor', note: ', no longer eligible', named: true, tone: 'warn' });
+    expect(readinessParts('claims-intake', gone).owner).toEqual({ text: 'Dana Okafor', note: ', no longer eligible', tone: 'warn' });
     // A contact key that is an object's own built-in name is not a contact.
     expect(readinessParts('constructor', none).owner.text).toBe('You, the owner');
   });
@@ -129,12 +128,16 @@ describe('the words (Rev 8, section 4.3)', () => {
   });
 });
 
-describe('the Data and Risk link', () => {
-  it('is an address only once the route exists, with the agent in it', () => {
-    expect(dataRiskHref('a b', { dataRisk: '/data-risk' })).toBe('/data-risk?agent=a%20b');
-    expect(dataRiskHref('a', {})).toBeNull();
-    // Today's routes: the Data and Risk page's own address.
-    expect(dataRiskHref('claims-intake')).toBe(`${ROUTES.dataRisk}?agent=claims-intake`);
+describe('why a status reads as it does (the bubble’s first line)', () => {
+  it('is the status’s own reason when it was read', () => {
+    const r = ok(sampleReadiness(IDS, 'ok'));
+    expect(readinessParts('agent-1', r).why).toBe('1 setting didn’t pass');
+  });
+
+  it('says the read failed, or that this agent isn’t in it yet', () => {
+    expect(readinessParts('agent-1', ok(sampleReadiness(IDS, 'checks-failed'))).why).toBe(CHECKS_UNREAD);
+    expect(readinessParts('agent-10', ok(sampleReadiness(IDS, 'new-agent'))).why).toBe(AGENT_UNREAD);
+    expect(readinessParts('agent-10', ok(sampleReadiness(IDS, 'new-agent'))).status.status).toBe('unknown');
   });
 });
 

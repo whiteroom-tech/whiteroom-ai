@@ -1,4 +1,4 @@
-// /api/fleet/readiness: Overview's Readiness line reads as plain requests.
+// /api/fleet/readiness: Overview's compliance mark reads as plain requests.
 // The route decides nothing about access itself: each read is the page's own
 // server function, with its owner, plan and fleet checks. Made-up ids.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
