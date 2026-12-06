@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { chartColor, type ChartToken, type MarkKind } from './tokens';
+import { chartColor, partPaint, type ChartToken, type MarkKind } from './tokens';
 import { colX, stepIndex, valY } from './scale';
 
 const GAP = 8;
@@ -26,6 +26,7 @@ export function MarkKey({ token, kind = 'solid', size = 12 }: { token: ChartToke
   const c = chartColor(token);
   if (kind === 'dot') return <span aria-hidden="true" className="wr-chart-key" style={{ width: 8, height: 8, borderRadius: 99, background: c }} />;
   if (kind === 'block') return <span aria-hidden="true" className="wr-chart-key" style={{ width: size * 0.75, height: size * 0.75, borderRadius: 2, background: c }} />;
+  if (kind === 'dashedBlock') return <span aria-hidden="true" className="wr-chart-key" style={{ width: size, height: size * 0.75, borderRadius: 2, ...partPaint(token, 'dashed') }} />;
   if (kind === 'outline') return <span aria-hidden="true" className="wr-chart-key" style={{ width: size, height: size * 0.75, borderRadius: 2, boxShadow: `inset 0 0 0 2px ${c}` }} />;
   return <span aria-hidden="true" className="wr-chart-key" style={{ width: size + 4, height: 0, borderTop: `2px ${kind === 'dashed' ? 'dashed' : 'solid'} ${c}` }} />;
 }

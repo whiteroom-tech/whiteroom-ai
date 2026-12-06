@@ -6,7 +6,7 @@ import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   BarSeries, ChartCard, GapArea, Legend, MeterBar, ProgressRing, SegmentStrip, SplitBar, StatCard, StatusWord, TrendLine,
-  chartColor, tipText,
+  MarkKey, chartColor, partMark, partPaint, tipText,
 } from '@whiteroom/ui';
 import { allZero, bandPath, linePath, loneIndexes, maxOf, shares, stepIndex } from '@whiteroom/ui/charts/scale';
 import { fmtCount, fmtTokens } from '@/lib/format';
@@ -185,6 +185,35 @@ describe('SplitBar', () => {
     const out = html(h(SplitBar, { parts: p([1, 1]), total: 4, label: 'Agents' }));
     expect(out).toContain('wr-split__rest');
     expect(out).toContain(LONG);
+  });
+});
+
+describe('part patterns', () => {
+  it('dashed: the fill with a dashed edge drawn as a border, so the focus outline still shows', () => {
+    const paint = partPaint('chart-track', 'dashed');
+    expect(paint).toEqual({ background: 'var(--chart-track)', border: '1px dashed var(--chart-neutral)', boxSizing: 'border-box' });
+    expect(paint).not.toHaveProperty('outline');
+    // The other patterns never set an outline either: .is-focus owns it.
+    for (const p of ['solid', 'outline', 'hatch'] as const) expect(partPaint('chart-1', p)).not.toHaveProperty('outline');
+    expect(partPaint('chart-1')).toEqual({ background: 'var(--chart-1)' });
+  });
+  it('each pattern has its own swatch for legends and hovers', () => {
+    expect([partMark(), partMark('solid'), partMark('hatch'), partMark('outline'), partMark('dashed')]).toEqual(['block', 'block', 'block', 'outline', 'dashedBlock']);
+    const swatch = html(h(MarkKey, { token: 'chart-track', kind: 'dashedBlock' }));
+    expect(swatch).toContain('border:1px dashed var(--chart-neutral)');
+    expect(swatch).toContain('background:var(--chart-track)');
+  });
+  it('a split bar’s end parts carry the rounded ends, so an edged last part closes inside the bar', () => {
+    const out = html(h(SplitBar, { label: 'Rules by mode', parts: [{ label: 'Enforce', value: 2, token: 'chart-1' }, { label: 'Watch', value: 8, token: 'chart-neutral' }, { label: 'Off', value: 1, token: 'chart-track', pattern: 'dashed' }] }));
+    const parts = [...out.matchAll(/class="wr-split__part" style="([^"]*)"/g)].map((m) => m[1]);
+    expect(parts).toHaveLength(3);
+    expect(parts[0]).toContain('border-radius:99px 0px 0px 99px');
+    expect(parts[1]).not.toContain('border-radius');
+    expect(parts[2]).toContain('border-radius:0px 99px 99px 0px');
+    expect(parts[2]).toContain('border:1px dashed var(--chart-neutral)');
+    // With track after the last part, the bar's own end is the track's: the part stays square.
+    const short = html(h(SplitBar, { label: 'x', total: 10, parts: [{ label: 'Off', value: 1, token: 'chart-track', pattern: 'dashed' }] }));
+    expect(short).toContain('border-radius:99px 0px 0px 99px');
   });
 });
 

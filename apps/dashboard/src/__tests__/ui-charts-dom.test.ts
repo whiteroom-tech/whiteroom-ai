@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { BarSeries, ChartCard, GapArea, MeterBar, ProgressRing, SplitBar, barFoot, type BarPoint } from '@whiteroom/ui';
+import { BarSeries, ChartCard, GapArea, MeterBar, ProgressRing, SegmentStrip, SplitBar, barFoot, type BarPoint } from '@whiteroom/ui';
 import { fmtCount } from '@/lib/format';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -188,6 +188,29 @@ describe('keyboard', () => {
     const group = el.querySelector('[role="group"]')!;
     key(group, 'End');
     expect(live()).toBe('Failing. 25% 1');
+  });
+
+  it('a dashed part: its hover swatch shows the dashed edge, and arrowing onto it shows the focus ring', () => {
+    render(h(SplitBar, { parts: [{ label: 'Watch', value: 8, token: 'chart-neutral' }, { label: 'Off', value: 1, token: 'chart-track', pattern: 'dashed' }], label: 'Rules by mode' }));
+    const group = el.querySelector('[role="group"]')!;
+    key(group, 'End');
+    const off = [...el.querySelectorAll<HTMLElement>('.wr-split__part')][1];
+    expect(off.classList.contains('is-focus')).toBe(true);
+    // No inline outline on the part: .wr-split__part.is-focus draws the ring.
+    expect(off.style.outline).toBe('');
+    // Drawn inside the part, where the bar's rounded clip can't cut it off.
+    expect(off.style.outlineOffset).toBe('-2px');
+    expect([...el.querySelectorAll<HTMLElement>('.wr-split__part')][0].style.outlineOffset).toBe('');
+    expect(off.style.border).toContain('dashed');
+    const swatch = tip()!.querySelector<HTMLElement>('.wr-chart-key')!;
+    expect(swatch.style.border).toContain('dashed');
+    expect(swatch.style.background).toContain('--chart-track');
+  });
+
+  it('a dashed cell in a segment strip gets the same hover swatch', () => {
+    render(h(SegmentStrip, { label: 'Settings', segments: [{ count: 3, token: 'ok', label: 'Passed' }, { count: 2, token: 'chart-track', label: 'Off', pattern: 'dashed' }] }));
+    key(el.querySelector('[role="group"]')!, 'End');
+    expect(tip()!.querySelector<HTMLElement>('.wr-chart-key')!.style.border).toContain('dashed');
   });
 
   it('never reads a part just short of whole as 100%', () => {

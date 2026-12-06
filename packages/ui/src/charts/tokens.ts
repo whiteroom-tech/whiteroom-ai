@@ -23,12 +23,13 @@ export const CHART_TRACK = color.chartTrack;
  * How a mark is drawn, so a series never relies on colour alone, and the
  * legend swatch mirrors it: solid line, dashed line (prior period,
  * estimates), block (a bar or filled part), outline (an empty box in the
- * series colour, "saved" or "incomplete"), dot (markers).
+ * series colour, "saved" or "incomplete"), dot (markers), dashedBlock (a
+ * filled box with a dashed edge, a part that is switched off).
  */
-export type MarkKind = 'solid' | 'dashed' | 'block' | 'outline' | 'dot';
+export type MarkKind = 'solid' | 'dashed' | 'block' | 'outline' | 'dot' | 'dashedBlock';
 
-/** Fill style for a part of a bar or strip. */
-export type PartPattern = 'solid' | 'outline' | 'hatch';
+/** Fill style for a part of a bar or strip. `dashed`: the fill with a dashed edge, for a part that is switched off. */
+export type PartPattern = 'solid' | 'outline' | 'hatch' | 'dashed';
 
 /** Inline paint for a bar part, strip cell or legend swatch with `pattern`. */
 export function partPaint(token: ChartToken, pattern: PartPattern = 'solid'): React.CSSProperties {
@@ -40,5 +41,12 @@ export function partPaint(token: ChartToken, pattern: PartPattern = 'solid'): Re
       boxShadow: `inset 0 0 0 1px ${c}`,
     };
   }
+  // A border, not an outline: the focus ring is an outline, and an inline one here would hide it.
+  if (pattern === 'dashed') return { background: c, border: `1px dashed ${chartColor('chart-neutral')}`, boxSizing: 'border-box' };
   return { background: c };
+}
+
+/** The legend or hover swatch that matches a part drawn with `pattern`. */
+export function partMark(pattern: PartPattern = 'solid'): MarkKind {
+  return pattern === 'outline' ? 'outline' : pattern === 'dashed' ? 'dashedBlock' : 'block';
 }

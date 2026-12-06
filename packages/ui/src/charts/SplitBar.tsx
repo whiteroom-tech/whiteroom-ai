@@ -2,7 +2,7 @@
 
 import { SrOnly, useChartPoints } from './interaction';
 import { clean, shares } from './scale';
-import { CHART_TRACK, partPaint, type ChartToken, type PartPattern } from './tokens';
+import { CHART_TRACK, partMark, partPaint, type ChartToken, type PartPattern } from './tokens';
 
 export type SplitPart = { label: string; value: number | null; token: ChartToken; pattern?: PartPattern };
 
@@ -33,9 +33,15 @@ export function SplitBar({ parts, total, height = 12, label, format = (v) => v.t
     n: shown.length,
     tip: (k) => {
       const { p, f: share } = shown[k];
-      return { label: p.label, rows: [{ name: pctText(share), value: format(clean(p.value) ?? 0), token: p.token, kind: p.pattern === 'outline' ? 'outline' : 'block' }] };
+      return { label: p.label, rows: [{ name: pctText(share), value: format(clean(p.value) ?? 0), token: p.token, kind: partMark(p.pattern) }] };
     },
   });
+  // The end parts take the bar's rounded ends themselves, so an edged part (outline, dashed) closes cleanly instead of being cut off.
+  const END = 99;
+  const ends = (k: number): React.CSSProperties => {
+    const left = k === 0 ? END : 0, right = k === shown.length - 1 && rest <= 0.0005 ? END : 0;
+    return left || right ? { borderRadius: `${left}px ${right}px ${right}px ${left}px` } : {};
+  };
   const reading = parts.map((p, i) => `${p.label} ${format(clean(p.value) ?? 0)} (${pctText(f[i])})`).join(', ');
 
   return (
@@ -46,7 +52,8 @@ export function SplitBar({ parts, total, height = 12, label, format = (v) => v.t
             key={`${p.label}-${k}`}
             {...pts.pointProps(k)}
             className={`wr-split__part${pts.focused === k ? ' is-focus' : ''}`}
-            style={{ flexGrow: share, ...partPaint(p.token, p.pattern) }}
+            // The bar clips what's outside it, so the focused part's ring is drawn just inside its own edge.
+            style={{ flexGrow: share, ...ends(k), ...partPaint(p.token, p.pattern), ...(pts.focused === k ? { outlineOffset: -2 } : {}) }}
           />
         ))}
         {shown.length > 0 && rest > 0.0005 && <span className="wr-split__part wr-split__rest" style={{ flexGrow: rest, background: CHART_TRACK }} />}
