@@ -1,0 +1,121 @@
+// @vitest-environment happy-dom
+// Chart interaction (Dashboard UX spec B3): one tab stop, arrows, Home/End,
+// Enter to select, Esc to close; hover opens the same bubble; Table view
+// shows the same values, in the same format, as the chart's bubble.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement as h } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { BarSeries, ChartCard, GapArea, SplitBar, type BarPoint } from '@whiteroom/ui';
+import { fmtCount } from '@/lib/format';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root;
+let el: HTMLElement;
+beforeEach(() => {
+  el = document.createElement('div');
+  el.className = 'wr-shell';
+  document.body.appendChild(el);
+  root = createRoot(el);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  el.remove();
+});
+
+const render = (node: React.ReactElement) => act(() => root.render(node));
+const key = (target: Element, k: string) => act(() => { target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); });
+const tip = () => document.querySelector('[role="tooltip"]');
+const live = () => el.querySelector('[aria-live="polite"]')?.textContent ?? '';
+
+const BARS: BarPoint[] = [
+  { key: 'd1', label: 'Wed, Dec 2', value: 1200 },
+  { key: 'd2', label: 'Thu, Dec 3', value: null },
+  { key: 'd3', label: 'Fri, Dec 4', value: 34567, foot: 100, marks: ['chart-3'] },
+];
+
+describe('keyboard', () => {
+  it('moves with arrows, jumps with Home/End, selects with Enter, closes with Esc', () => {
+    const onSelect = vi.fn();
+    render(h(BarSeries, { bars: BARS, format: fmtCount, label: 'Calls by day', onSelect, footName: 'Blocked', markNames: { 'chart-3': 'Flagged' } }));
+    const group = el.querySelector('[role="group"]')!;
+    expect(group.getAttribute('aria-label')).toBe('Calls by day');
+    expect(group.getAttribute('tabindex')).toBe('0');
+
+    key(group, 'ArrowRight');
+    expect(tip()?.textContent).toContain('Wed, Dec 2');
+    expect(tip()?.textContent).toContain('1,200');
+    expect(live()).toContain('Wed, Dec 2. Total 1,200');
+    expect(el.querySelectorAll('.wr-bars__col')[0].className).toContain('is-focus');
+
+    key(group, 'ArrowRight');
+    expect(tip()?.textContent).toContain('No data');
+
+    key(group, 'End');
+    expect(live()).toBe('Fri, Dec 4. Total 34,567, Blocked 100, Flagged');
+    key(group, 'Home');
+    expect(live()).toContain('Wed, Dec 2');
+    key(group, 'ArrowLeft');
+    expect(live()).toContain('Wed, Dec 2');
+
+    key(group, 'Enter');
+    expect(onSelect).toHaveBeenCalledWith('d1');
+
+    key(group, 'Escape');
+    expect(tip()).toBeNull();
+  });
+
+  it('opens the bubble on hover and closes it when the pointer leaves', () => {
+    render(h(GapArea, { days: [{ key: 'a', label: 'Dec 1', upper: 10, lower: 4 }, { key: 'b', label: 'Dec 2', upper: 8, lower: 5 }], format: fmtCount, label: 'Input' }));
+    const cols = el.querySelectorAll('.wr-chart__col');
+    act(() => { cols[1].dispatchEvent(new PointerEvent('pointerover', { bubbles: true, relatedTarget: document.body })); });
+    expect(tip()?.textContent).toContain('Dec 2');
+    expect(tip()?.textContent).toContain('3'); // the gap: 8 - 5
+    expect(el.querySelector('.wr-chart__guide')).not.toBeNull();
+    // A hover isn't announced.
+    expect(live()).toBe('');
+    // React derives leave from pointerout with a target outside the chart.
+    act(() => { cols[1].dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body })); });
+    expect(tip()).toBeNull();
+  });
+
+  it('steps between the parts of a split bar', () => {
+    render(h(SplitBar, { parts: [{ label: 'Passing', value: 3, token: 'ok' }, { label: 'Failing', value: 1, token: 'bad' }], label: 'Agents by status' }));
+    const group = el.querySelector('[role="group"]')!;
+    key(group, 'End');
+    expect(live()).toBe('Failing. 25% 1');
+  });
+});
+
+describe('Table view', () => {
+  it('swaps the chart for a table with the values the bubble shows', () => {
+    render(h(ChartCard<BarPoint>, {
+      title: 'Calls by day',
+      table: {
+        rowKey: (r) => r.key,
+        rows: BARS,
+        columns: [
+          { key: 'day', header: 'Day', width: 'minmax(0,1fr)', render: (r) => r.label },
+          { key: 'calls', header: 'Calls', width: '96px', numeric: true, render: (r) => (r.value == null ? 'No data' : fmtCount(r.value)) },
+        ],
+      },
+    }, h(BarSeries, { bars: BARS, format: fmtCount, label: 'Calls by day' })));
+
+    const group = el.querySelector('[role="group"]')!;
+    const chartValues: string[] = [];
+    for (let i = 0; i < BARS.length; i++) {
+      key(group, i === 0 ? 'Home' : 'ArrowRight');
+      chartValues.push(tip()!.querySelector('strong')!.textContent!);
+    }
+
+    const toggle = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Table view')!;
+    act(() => toggle.click());
+    expect(el.querySelector('[role="group"]')).toBeNull();
+    const cells = [...el.querySelectorAll('[role="row"]')].slice(1).map((r) => r.querySelectorAll('[role="cell"]')[1].textContent);
+    expect(cells).toEqual(chartValues);
+    expect(cells).toEqual(['1,200', 'No data', '34,567']);
+
+    act(() => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Chart view')!.click());
+    expect(el.querySelector('[role="group"]')).not.toBeNull();
+  });
+});

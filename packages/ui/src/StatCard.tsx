@@ -7,7 +7,7 @@ import { Hint } from './primitives/Hint';
  * - `card`: the redesign's stat card (README › Shared components): label with
  *   an optional ⓘ, a 38px value and a sub-caption that can be a link.
  */
-export function StatCard({ label, value, variant = 'tile', hint, suffix, sub, subHref }: {
+export function StatCard({ label, value, variant = 'tile', hint, suffix, sub, subHref, trend }: {
   label: string;
   value: React.ReactNode;
   variant?: 'tile' | 'card';
@@ -18,6 +18,8 @@ export function StatCard({ label, value, variant = 'tile', hint, suffix, sub, su
   sub?: React.ReactNode;
   /** Turns the sub-caption into a link, e.g. "up to $2.17 saved →". */
   subHref?: string;
+  /** A small chart on the right of the value (a `TrendLine`), card variant only. */
+  trend?: React.ReactNode;
 }) {
   if (variant === 'tile') {
     return (
@@ -27,6 +29,11 @@ export function StatCard({ label, value, variant = 'tile', hint, suffix, sub, su
       </div>
     );
   }
+  const figure = (
+    <div style={{ fontFamily: FONT_DISPLAY, fontSize: 'var(--fs-num, 2.375rem)', fontWeight: 600, lineHeight: 1.2, marginTop: 6, color: color.tx, fontVariantNumeric: 'tabular-nums' }}>
+      {value}{suffix != null && <span style={{ color: color.tx2, fontWeight: 600 }}> {suffix}</span>}
+    </div>
+  );
   // The caption wraps as far as it needs and is never cut, so a key figure always reads whole.
   const subStyle: React.CSSProperties = { display: 'block', fontSize: 'var(--fs-sm, 0.96875rem)', fontWeight: 500, marginTop: 6, overflowWrap: 'anywhere' };
   return (
@@ -35,9 +42,7 @@ export function StatCard({ label, value, variant = 'tile', hint, suffix, sub, su
       <div style={{ display: 'flex', alignItems: 'center', fontSize: 'var(--fs-sm, 0.96875rem)', fontWeight: 500, color: color.tx2 }}>
         {label}{hint && <Hint text={hint} />}
       </div>
-      <div style={{ fontFamily: FONT_DISPLAY, fontSize: 'var(--fs-num, 2.375rem)', fontWeight: 600, lineHeight: 1.2, marginTop: 6, color: color.tx, fontVariantNumeric: 'tabular-nums' }}>
-        {value}{suffix != null && <span style={{ color: color.tx2, fontWeight: 600 }}> {suffix}</span>}
-      </div>
+      {trend == null ? figure : <div className="wr-stat-card__row">{figure}<div className="wr-stat-card__trend">{trend}</div></div>}
       {sub != null && (subHref
         ? <a href={subHref} className="wr-stat-link wr-stat-sub" style={{ ...subStyle, color: color.brand, textDecoration: 'none' }}>{sub}</a>
         : <span className="wr-stat-sub" style={{ ...subStyle, color: color.tx2 }}>{sub}</span>)}

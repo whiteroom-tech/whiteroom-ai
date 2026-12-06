@@ -1,0 +1,100 @@
+'use client';
+
+import { XLabels, YMax } from './axes';
+import { SrOnly, useChartPoints, type TipRow } from './interaction';
+import { allZero, clean, maxOf, type Maybe } from './scale';
+import { chartColor, type ChartToken } from './tokens';
+
+export type BarPoint = {
+  key: string;
+  label: string;
+  /** The bar's whole height; null is a missing day, drawn as a gap. */
+  value: Maybe;
+  /** The part of `value` drawn at the bar's foot in the second colour. */
+  foot?: Maybe;
+  /** Dots above the bar, one per token (e.g. a flagged call). */
+  marks?: ChartToken[];
+};
+
+/**
+ * Vertical bars by day or hour: bars at most 24px wide with a 4px rounded top
+ * and a square foot, an optional stacked foot segment, optional marker dots
+ * above a bar, a highlighted range (`highlight`) and a selected bar
+ * (`selectedKey`, `onSelect`). On a phone a long series scrolls sideways
+ * inside its card, each bar keeping a 44px tap target.
+ */
+export function BarSeries({ bars, format, highlight, selectedKey, onSelect, label, height = 160, token = 'chart-1', footToken = 'chart-2', valueName = 'Total', footName = 'Part', markNames = {} }: {
+  bars: BarPoint[];
+  format: (v: number) => string;
+  highlight?: Set<string>;
+  selectedKey?: string;
+  onSelect?: (key: string) => void;
+  /** The chart's accessible name. */
+  label: string;
+  height?: number;
+  token?: ChartToken;
+  footToken?: ChartToken;
+  /** How the hover names the bar's value and its foot. */
+  valueName?: string;
+  footName?: string;
+  /** How the hover names each marker, by token ("Flagged"). */
+  markNames?: Partial<Record<ChartToken, string>>;
+}) {
+  const n = bars.length;
+  const values = bars.map((b) => b.value);
+  const max = maxOf(values);
+  const fmt = (v: Maybe) => { const c = clean(v); return c == null ? 'No data' : format(c); };
+  const hasFoot = bars.some((b) => b.foot != null);
+  const pts = useChartPoints({
+    n,
+    tip: (i) => {
+      const b = bars[i];
+      const rows: TipRow[] = [{ name: valueName, value: fmt(b.value), token, kind: 'block' }];
+      // A bar without a foot has none of it (0); a missing day has neither.
+      if (hasFoot) rows.push({ name: footName, value: clean(b.value) == null ? 'No data' : format(clean(b.foot) ?? 0), token: footToken, kind: 'block' });
+      for (const m of b.marks ?? []) rows.push({ name: markNames[m] ?? 'Marker', value: '', token: m, kind: 'dot' });
+      return { label: b.label, rows, note: b.key === selectedKey ? 'Selected' : undefined };
+    },
+    onSelect: onSelect ? (i) => onSelect(bars[i].key) : undefined,
+  });
+  if (n === 0) return null;
+  const zero = allZero(values);
+
+  return (
+    <div className="wr-chart wr-bars" role="group" aria-label={zero ? `${label}. None in this range` : label} {...pts.frameProps}>
+      <YMax text={format(max)} />
+      <div className="wr-bars__scroll">
+        <div className="wr-bars__inner" style={{ ['--n' as string]: n }}>
+          <div className="wr-chart__plot wr-bars__plot" style={{ height }}>
+            {bars.map((b, i) => {
+              const v = clean(b.value);
+              const foot = v == null ? null : Math.min(v, clean(b.foot) ?? 0);
+              const pct = v == null || max <= 0 ? 0 : (v / max) * 100;
+              const cls = ['wr-bars__col', highlight?.has(b.key) && 'is-hl', b.key === selectedKey && 'is-selected', pts.focused === i && 'is-focus', pts.active === i && 'is-active', onSelect && 'is-link'].filter(Boolean).join(' ');
+              return (
+                <div key={b.key} {...pts.pointProps(i)} className={cls}>
+                  {!!b.marks?.length && (
+                    <span className="wr-bars__marks" aria-hidden="true" style={{ bottom: `calc(${pct}% + 4px)` }}>
+                      {b.marks.map((m, k) => <span key={k} className="wr-bars__mark" style={{ background: chartColor(m) }} />)}
+                    </span>
+                  )}
+                  {pct > 0 && (
+                    <span className="wr-bars__bar" aria-hidden="true" style={{ height: `${pct}%`, background: chartColor(token) }}>
+                      {foot != null && foot > 0 && v! > 0 && (
+                        <span className="wr-bars__foot" style={{ height: `${(foot / v!) * 100}%`, background: chartColor(footToken) }} />
+                      )}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+            {zero && <p className="wr-chart__zero">None in this range</p>}
+          </div>
+          <XLabels labels={bars.map((b) => b.label)} every={n <= 12 ? 12 : 8} />
+        </div>
+      </div>
+      <SrOnly live>{pts.live}</SrOnly>
+      {pts.tipNode}
+    </div>
+  );
+}

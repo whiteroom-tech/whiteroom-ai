@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { MODE_LABEL } from '@/lib/vocab';
+import { ChartsBoard, TextSizeSwitch } from './charts-gallery';
 import {
   Banner, Button, DataTable, Hint, Panel, SegmentedControl, SelectChip, StatusPill, Tag, Toggle, type AgentState,
 } from '@whiteroom/ui';
@@ -93,18 +94,23 @@ function Board() {
           footer={<span>1–3 of 3</span>}
         />
       </Panel>
+
+      <ChartsBoard />
     </div>
   );
 }
 
 export function Gallery() {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', minHeight: '100vh' }}>
-      {(['dark', 'light'] as const).map((t) => (
-        <div key={t} className="wr-shell" data-theme={t} style={{ background: 'var(--bg)', color: 'var(--tx)', minHeight: '100vh' }}>
-          <Board />
-        </div>
-      ))}
-    </div>
+    <>
+      <div className="wr-shell" style={{ padding: '12px 24px', background: 'var(--bg)' }}><TextSizeSwitch /></div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', minHeight: '100vh' }}>
+        {(['dark', 'light'] as const).map((t) => (
+          <div key={t} className="wr-shell" data-theme={t} style={{ background: 'var(--bg)', color: 'var(--tx)', minHeight: '100vh', minWidth: 0 }}>
+            <Board />
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
