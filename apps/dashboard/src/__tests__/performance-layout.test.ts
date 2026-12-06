@@ -160,6 +160,18 @@ describe('Input sent to your models', () => {
     // Without the week's input by hour, By day isn't drawn (it can't say input per day).
     expect(text({ savingsDays: week, hourlyData: rangeHours(1_000_000), govSavings: { tokensSaved: 3_000_000, costSaved: 1, partial: false } })).not.toMatch(/By day/);
   });
+  it('keeps By day closed by default, so Agent health keeps its place: the chart is drawn only once it is opened', () => {
+    const week = [{ day: '2026-10-26', used: 0, saved: 3_000_000 }, { day: '2026-10-27', used: 0, saved: 0 }];
+    const weekHourly = { hourly: [{ hour: new Date(2026, 9, 26, 12).toISOString(), calls: 1, costMicros: 0, errorCount: 0, inputTokens: 1_000_000, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 }] };
+    const html = renderToStaticMarkup(h(IndexView, { ...props(), savingsDays: week, weekHourly, hourlyData: rangeHours(1_000_000), govSavings: { tokensSaved: 3_000_000, costSaved: 1, partial: false } } as never));
+    const cost = html.slice(html.indexOf('id="perf-cost"'), html.indexOf('id="agent-health-heading"'));
+    const fold = cost.slice(cost.lastIndexOf('<button', cost.indexOf('By day · last 7 days')), cost.indexOf('By day · last 7 days'));
+    expect(fold).toContain('aria-expanded="false"');
+    expect(cost).not.toContain('wr-gap');
+    expect(cost).not.toContain('wr-tokens__daynotes');
+    // Every fold under Cost starts closed.
+    expect(cost).not.toContain('aria-expanded="true"');
+  });
   it('says it is unknown, never 0, when the savings failed to load; what Spend is missing stays on the Spend tile', () => {
     const failed = text({ auditFailed: true, hourlyData: rangeHours(1_000_000) });
     expect(failed).toMatch(/Saved by WhiteRoom — couldn’t load, retrying on the next refresh/);
