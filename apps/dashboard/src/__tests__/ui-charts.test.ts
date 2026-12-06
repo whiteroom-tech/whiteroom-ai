@@ -186,6 +186,16 @@ describe('BarSeries small bars and ticks', () => {
     expect(foot[1]).toContain('min-height:2px');
     expect(foot[1]).toContain('border-top:0');
   });
+  it('keeps a value label and a marker clear of a bar drawn at its 3px floor', () => {
+    const bars = [{ key: 'a', label: '1 am', value: 300 }, { key: 'b', label: '2 am', value: 1 }, { key: 'c', label: '3 am', value: 2, marks: ['chart-2' as const] }];
+    const out = html(h(BarSeries, { bars, format: fmtCount, label: 'Runs', showValues: true }));
+    const val = [...out.matchAll(/wr-bars__val"[^>]*style="([^"]*)"/g)].map((m) => m[1].match(/bottom:([^;"]*)/)![1]);
+    // From the top of the bar as drawn: its share, or 3px when that is taller.
+    expect(val[0]).toBe('calc(max(100%, 3px) + 2px)');
+    expect(val[1]).toBe(`calc(max(${(1 / 300) * 100}%, 3px) + 2px)`);
+    expect(val[2]).toBe(`calc(max(${(2 / 300) * 100}%, 3px) + 16px)`);
+    expect(out).toContain(`bottom:calc(max(${(2 / 300) * 100}%, 3px) + 4px)`);
+  });
   it('labels the bars named by ticks, each under its own column', () => {
     const bars = days(Array.from({ length: 30 }, (_, i) => i));
     const out = html(h(BarSeries, { bars, format: fmtCount, label: 'Runs', ticks: [0, 7, 14, 21, 29, 99, -1] }));

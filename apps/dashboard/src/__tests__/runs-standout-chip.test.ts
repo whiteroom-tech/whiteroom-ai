@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
 // "What stood out" as one chip per run (Dashboard UX spec, C4): the chip's
-// words are standOut()'s, unchanged; a flag keeps its ⚠ icon, a block its
-// shield (and its red), a Watch "would have acted" gets a dot, and a clean run
-// stays "—".
+// words are standOut()'s, unchanged; a flag keeps its ⚠ icon, a rule its
+// shield (red when it blocked), and a clean run stays "—".
 import { describe, expect, it, vi } from 'vitest';
 import { act, createElement as h } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -60,14 +59,13 @@ describe('What stood out chip', () => {
     expect(out.paths).toHaveLength(1);
     expect(out.paths[0].startsWith(ALERT)).toBe(true);
   });
-  it('a block keeps its shield and failed calls their icon, as on main; a would-act gets a dot', async () => {
-    const blocked = await cell(CASES[2][1]);
-    expect(blocked.paths).toHaveLength(1);
-    expect(blocked.paths[0].startsWith(SHIELD)).toBe(true);
-    expect(blocked.dots).toBe(0);
-    const rule = await cell(CASES[3][1]);
-    expect(rule.paths).toHaveLength(0);
-    expect(rule.dots).toBe(1);
+  it('a block and a would-have-acted keep their shield, and failed calls their icon, as on main', async () => {
+    for (const i of [2, 3]) {
+      const out = await cell(CASES[i][1]);
+      expect(out.paths).toHaveLength(1);
+      expect(out.paths[0].startsWith(SHIELD)).toBe(true);
+      expect(out.dots).toBe(0);
+    }
     const failed = await cell(CASES[4][1]);
     expect(failed.paths).toHaveLength(1);
     expect(failed.paths[0].startsWith(CIRCLE)).toBe(true);

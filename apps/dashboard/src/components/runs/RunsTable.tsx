@@ -34,18 +34,16 @@ const STRIP_DAYS = 30;
 
 /**
  * What stood out, as the table and phone list show it: one chip with the run's
- * one stand-out text, toned by kind. A flag keeps its ⚠ in the warn colour; a
- * block stays red with its shield, and failed calls red with their icon, as
- * they always were; a Watch "would have acted" gets a neutral dot. A clean
- * run is "—".
+ * one stand-out text. Every mark and colour is as it always was: a flag's ⚠ in
+ * the warn colour, a shield for a rule (red when it blocked), red with its
+ * icon for failed calls. A clean run is "—".
  */
 export function StandOutCell({ run }: { run: RunSummary }) {
   const s = standOut(run);
   if (s.tone === 'clean') return <span style={{ color: 'var(--tx3)' }}>—</span>;
   return (
     <span className={`wr-standout ${css.chip} ${css[s.tone]}`}>
-      {s.tone === 'blocked' ? <span className={css.icon}><ShieldIcon /></span>
-        : s.tone === 'rule' ? <span className={css.dot} aria-hidden="true" />
+      {s.tone === 'blocked' || s.tone === 'rule' ? <span className={css.icon}><ShieldIcon /></span>
         : s.tone === 'flag' ? <span className={css.icon}><Icon name="alert" size={14} /></span>
         : s.tone === 'failed' ? <span className={css.icon}><Icon name="alertCircle" size={14} /></span> : null}
       <span className="wr-standout__text">{s.text}</span>

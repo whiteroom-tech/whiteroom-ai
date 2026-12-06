@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { BarSeries, Button, ChartCard, barFoot, type BarPoint, type ChartTable, type LegendItem } from '@whiteroom/ui';
 import type { RunDayCount } from '@/lib/whiteroom/types';
 import { counted, fmtCount } from '@/lib/format';
-import { localDay, runDayLabel } from '@/lib/runs';
+import { runDayLabel } from '@/lib/runs';
 import { centreBar, dayBars, EARLIER, FLAGGED, IN_RANGE, RULE_MARK, tickIndexes } from './strip';
 import css from './runs.module.css';
 
@@ -41,10 +41,8 @@ export function DayStrip({ days, selected, inRange, onPick, title, legend, flagg
   const busiest = days.reduce<RunDayCount | null>((b, d) => (!b || d.runs > b.runs ? d : b), null);
   // The engine counts rule activity per day (engine PR 298): a dot above those days, as on the hour chart.
   const ruleKnown = days.some((d) => d.ruleActivity !== undefined);
-  // Relative labels ("Today · …") follow the viewer's day, so the bars are rebuilt when it turns over.
-  const today = localDay();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const bars = useMemo(() => dayBars(days, { flaggedKnown, inRange, pending, now: Date.now() }), [days, flaggedKnown, inRange, pending, today]);
+  // Built on every render (30 small objects): relative labels ("Today · …") then always follow the viewer's day.
+  const bars = dayBars(days, { flaggedKnown, inRange, pending, now: Date.now() });
   const keys: LegendItem[] = [
     { label: legend, token: IN_RANGE, kind: 'block' },
     ...(bars.some((b) => b.token === EARLIER) ? [{ label: 'Earlier', token: EARLIER, kind: 'block' as const }] : []),

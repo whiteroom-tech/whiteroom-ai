@@ -23,18 +23,16 @@
 .paging [aria-disabled="true"] { opacity: .6; cursor: default; }
 .note { font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
 
-/* What stood out: one chip per run, toned by kind. */
+/* What stood out: one chip per run; icons and colours as before the chip. */
 .chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--sunk); font-size: var(--fs-sm); font-weight: 500; line-height: 1.35; color: var(--tx); }
 .chip.failed, .chip.blocked { color: var(--bad); }
 .chip.coverage { color: var(--tx2); }
 .icon { display: flex; flex: none; }
 .chip.flag .icon { color: var(--warn); }
-.dot { width: 8px; height: 8px; flex: none; border-radius: 99px; }
-.rule .dot { background: var(--chart-neutral); }
 /* Phones: the text wraps, so the chip is a rounded box, not a pill. */
 @media (max-width: 639px) {
   .chip { border-radius: 10px; align-items: flex-start; align-self: flex-start; }
-  .chip .icon, .chip .dot { margin-top: .35em; }
+  .chip .icon { margin-top: .35em; }
 }
 
 /* A picked day or hour with no runs has no bar to ring: mark its place on the baseline. */
