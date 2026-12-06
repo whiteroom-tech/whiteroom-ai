@@ -85,6 +85,8 @@ export function weekChartDays(o: {
   daysBefore?: string;
   today: { calls: number; costUsd: number; partial?: boolean } | null;
   flaggedDays?: Record<string, number> | null;
+  /** The day the flagged read took as today: its counts stand for the days before it. A later day is unknown (no dot, no 0) until the next read. */
+  flaggedBefore?: string;
   flaggedToday?: number | null;
   now?: number;
   zone?: string;
@@ -99,7 +101,7 @@ export function weekChartDays(o: {
     }
     const covered = !!o.days && (!o.daysBefore || day < o.daysBefore);
     const t = covered ? o.days![day] ?? { calls: 0, costUsd: 0, partial: false } : null;
-    return { ...base, isToday: false, calls: t?.calls ?? null, costUsd: t?.costUsd ?? null, partial: !!t?.partial, flagged: o.flaggedDays ? o.flaggedDays[day] ?? 0 : null };
+    return { ...base, isToday: false, calls: t?.calls ?? null, costUsd: t?.costUsd ?? null, partial: !!t?.partial, flagged: o.flaggedDays && (!o.flaggedBefore || day < o.flaggedBefore) ? o.flaggedDays[day] ?? 0 : null };
   });
 }
 

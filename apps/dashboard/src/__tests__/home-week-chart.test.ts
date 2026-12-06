@@ -9,6 +9,7 @@ vi.mock('@/auth', () => ({ auth: async () => null, signIn: vi.fn(), signOut: vi.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
 
 import { HomeView } from '@/components/home/HomeContent';
+import { weekDayLine } from '@/components/home/HomeCharts';
 import { homeWeek, keepLastGood } from '@/lib/home-agents';
 import { flaggedByDay, ruleBarParts, ruleBarTotal, weekChartDays, weekDayTotals, weekSum } from '@/lib/home-week-chart';
 import { hourTotals, localTodayStart, todayTotals } from '@/lib/home';
@@ -119,6 +120,20 @@ describe('the 7 days the charts draw', () => {
     // A failed 7-day read hides the earlier dots only.
     const today = weekChartDays({ days: {}, today: { calls: 1, costUsd: 0 }, flaggedDays: null, flaggedToday: 2, now: NOW });
     expect(today.map((d) => d.flagged)).toEqual([null, null, null, null, null, null, 2]);
+  });
+
+  it('after midnight, a day the flagged read took as today is unknown until the next read: no dot, no 0', () => {
+    setViewerZone('America/New_York');
+    // Read on Dec 3 (its today); now it is Dec 4 and the week poll hasn't run again.
+    const o = { days: {}, today: { calls: 1, costUsd: 0 }, flaggedDays: { '2026-12-01': 2, '2026-12-03': 1 }, flaggedToday: 0, now: NOW };
+    const stale = weekChartDays({ ...o, flaggedBefore: '2026-12-03' });
+    expect(stale.map((d) => d.flagged)).toEqual([0, 0, 0, 2, 0, null, 0]);
+    // The next read, made today, covers yesterday.
+    expect(weekChartDays({ ...o, flaggedBefore: '2026-12-04' }).map((d) => d.flagged)).toEqual([0, 0, 0, 2, 0, 1, 0]);
+    // On screen: the unknown day has no dot, and Table view and the day line say nothing of flagged runs for it.
+    const day = stale[5];
+    expect(weekDayLine(day)).toBe('Thu, Dec 3 · 0 calls');
+    expect(weekDayLine(stale[3])).toBe('Tue, Dec 1 · 0 calls · 2 flagged');
   });
 
   it('hides the dots when the engine can’t count flagged runs', () => {

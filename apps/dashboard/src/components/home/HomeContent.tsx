@@ -74,7 +74,8 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
   const [flaggedToday, setFlaggedToday] = useState<{ day: string; count: number } | null>(null);
   const [lastActive, setLastActive] = useState<LastActive | null>(null);
   // Flagged runs on each of the last 7 days, for the This week dots; null hides the earlier days' dots.
-  const [flaggedDays, setFlaggedDays] = useState<Record<string, number> | null>(null);
+  // They carry the day they were read for: after midnight that day is unknown until the next read, never 0.
+  const [flaggedDays, setFlaggedDays] = useState<{ before: string; byDay: Record<string, number> } | null>(null);
   const [today, setToday] = useState<{ day: string; calls: number; costUsd: number; partial: boolean } | null>(null);
   const [todayFailing, setTodayFailing] = useState(false);
   const [failing, setFailing] = useState(false);
@@ -163,7 +164,7 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
     // The This week dots: one 7-day run_days read with each week read, quiet day or not. It never
     // holds the week's figures back, and a failed read hides only the earlier days' dots.
     const dotsTo = localDay();
-    void runDays(fleetId, { fromDay: addDays(dotsTo, -6), toDay: dotsTo }, authKey).catch(() => null).then((res) => { if (!stale()) setFlaggedDays(flaggedByDay(res)); });
+    void runDays(fleetId, { fromDay: addDays(dotsTo, -6), toDay: dotsTo }, authKey).catch(() => null).then((res) => { if (stale()) return; const byDay = flaggedByDay(res); setFlaggedDays(byDay && { before: dotsTo, byDay }); });
     const { start, audit, scores, rules, hourly, inputs } = await loadWeekReads(fleetId, authKey, {
       hourly: true, agentIds, onHourly: (read) => { weekHourly.current = { at: Date.now(), read }; },
     });
@@ -275,7 +276,8 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
       changesFailing={changesFailing}
       flaggedToday={flaggedToday?.day === day ? flaggedToday.count : null}
       lastActive={lastActive}
-      flaggedDays={flaggedDays}
+      flaggedDays={flaggedDays?.byDay ?? null}
+      flaggedBefore={flaggedDays?.before}
       today={today?.day === day ? today : null}
       todayFailing={todayFailing}
       failing={failing}
@@ -295,7 +297,7 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
  * Home's layout from plain data, so it can be previewed with sample data
  * (/dev/home) without a fleet.
  */
-export function HomeView({ report, agents, changes, changesFailing = false, flaggedToday = null, lastActive = null, flaggedDays = null, today, todayFailing = false, failing, view: viewPref, onViewChange, week = null, todayRules = null, liveFeed, fleet, onActed, onAuthError }: {
+export function HomeView({ report, agents, changes, changesFailing = false, flaggedToday = null, lastActive = null, flaggedDays = null, flaggedBefore, today, todayFailing = false, failing, view: viewPref, onViewChange, week = null, todayRules = null, liveFeed, fleet, onActed, onAuthError }: {
   report: FleetReport;
   agents: AgentInfo[];
   /** Latest rule and agent changes; null while the first load is pending. */
@@ -307,6 +309,8 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   lastActive?: LastActive | null;
   /** Flagged runs on each of the last 7 days (the This week dots); null when unknown. */
   flaggedDays?: Record<string, number> | null;
+  /** The day that read took as today; later days' flagged runs are unknown. */
+  flaggedBefore?: string;
   today: { calls: number; costUsd: number; partial?: boolean } | null;
   todayFailing?: boolean;
   failing: boolean;
@@ -342,7 +346,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   const saved = savedByWhiteRoom(report.energySavings);
   const todaySub = todayFailing ? 'not updated, retrying' : 'counted hourly';
   // The charts: the week's hourly read by day, ending on today's own figures (the tiles').
-  const chartDays = weekChartDays({ days: week?.days, daysBefore: week?.daysBefore, today, flaggedDays, flaggedToday });
+  const chartDays = weekChartDays({ days: week?.days, daysBefore: week?.daysBefore, today, flaggedDays, flaggedBefore, flaggedToday });
   const tileDays = week?.days ? chartDays : null;
   // Each bar column is scaled to the largest value in it, over the whole fleet (a search doesn't rescale it).
   const barMax = agents.reduce<AgentBarMax>((m, a) => {
