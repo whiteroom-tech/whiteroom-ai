@@ -6,7 +6,7 @@ import type {
   BlockStreakParams, CallRateParams, GovernanceMode, GovernanceParams, GovernanceResponse, GovernanceRule, GovernanceRuleType,
   DataDeletionParams, GovernanceScope, KeywordParams, KeywordWhere, LadderEntry, LoopBreakerParams, ModelAllowlistParams, ModelRouteParams, OutsideThenSendParams, RuleActionCounts, SendLimitParams, SendSeenRow, SpendCapParams, ToolListParams, TrimResultsParams,
 } from '@/lib/whiteroom/types';
-import { convertSpendCap, engineTakes, RULE_CATEGORY, UNKNOWN_RULE, unhandledType } from '@/lib/governance';
+import { convertSpendCap, engineTakes, RULE_CATEGORY, tallyTotal, UNKNOWN_RULE, unhandledType, type GovernanceTally } from '@/lib/governance';
 import { MODE_LABEL, NOTIFY } from '@/lib/vocab';
 import { DAY_MS, fmtCount, fmtDay, ordinal, plural } from '@/lib/format';
 
@@ -987,6 +987,34 @@ export function leadCounts(rules: readonly GovernanceRule[]): { total: number; e
   return { total: set.length, enforce: set.filter((r) => actsAs(r) === 'enforce').length - alert, alert, watch: set.filter((r) => actsAs(r) === 'watch').length, off: set.filter((r) => r.mode === 'off').length };
 }
 
+/** The Rules by mode figure: the lead line's counts as the parts of one bar. They add up to its total. */
+export function modeParts(lead: ReturnType<typeof leadCounts>): { key: 'enforce' | 'alert' | 'watch' | 'off'; label: string; value: number }[] {
+  return [
+    { key: 'enforce', label: MODE_LABEL.enforce, value: lead.enforce },
+    { key: 'alert', label: NOTIFY.tag, value: lead.alert },
+    { key: 'watch', label: MODE_LABEL.watch, value: lead.watch },
+    { key: 'off', label: MODE_LABEL.off, value: lead.off },
+  ];
+}
+
+/**
+ * The Caught this week figure, from the tally the lead line reads: the total
+ * (tallyTotal), its two parts (rules that acted, and Watch rules that would
+ * have), and the six counts behind them. Calls sent to a cheaper model aren't
+ * caught, so they aren't here.
+ */
+export function caughtParts(t: GovernanceTally): { total: number; acted: number; would: number; rows: { word: string; count: number }[] } {
+  const rows = [
+    { word: 'blocked', count: t.blocks },
+    { word: 'paused', count: t.paused ?? 0 },
+    { word: 'stopped', count: t.stopped ?? 0 },
+    { word: NOTIFY.done, count: t.toldYou ?? 0 },
+    { word: 'trimmed', count: t.trimmed ?? 0 },
+  ];
+  const acted = rows.reduce((a, r) => a + r.count, 0);
+  return { total: tallyTotal(t), acted, would: t.wouldBlocks, rows: [...rows, { word: 'would have acted', count: t.wouldBlocks }] };
+}
+
 /** When the one rule that blocks acts, for the amber box: "only after 100 repeated calls". */
 export function blocksWhen(rule: Pick<GovernanceRule, 'ruleType' | 'params' | 'appliesTo'>): string {
   const only = rule.appliesTo === 'all' ? '' : `, for ${whoFor(rule.appliesTo)}`;
@@ -1018,14 +1046,7 @@ export type RowCount = { text: string; tone: 'plain' | 'hot' | 'warn'; label?: s
 const NONE_SINCE_EDIT: RowCount = { text: '0', tone: 'plain', label: 'None since edit' };
 const NONE_CAUGHT: RowCount = { text: '0', tone: 'plain', label: 'None caught · 7 days' };
 
-/**
- * The count at the right of a row: "60 caught · 7 days", "0" (None since edit),
- * "Never triggers ($190 cap first)". Seven-day counts are per rule id
- * (rule_actions byRuleId); "since edit" comes from rule_would_act. Viewing
- * one agent, a Watch rule counts that agent's calls since its last
- * change, and an Enforce rule shows its count only when it covers just them.
- */
-export function rowCount(rule: GovernanceRule, ctx: {
+export type RowCountCtx = {
   byRuleId?: Record<string, RuleActionCounts>;
   byRuleType?: Record<string, RuleActionCounts>;
   onlyOfItsType: boolean;
@@ -1033,7 +1054,40 @@ export function rowCount(rule: GovernanceRule, ctx: {
   agent?: string | null;
   /** This spend cap never triggers: the cap that catches it first. */
   neverFirst?: string | null;
-}): RowCount {
+};
+
+/**
+ * The count at the right of a row: "60 caught · 7 days", "0" (None since edit),
+ * "Never triggers ($190 cap first)". Seven-day counts are per rule id
+ * (rule_actions byRuleId); "since edit" comes from rule_would_act. Viewing
+ * one agent, a Watch rule counts that agent's calls since its last
+ * change, and an Enforce rule shows its count only when it covers just them.
+ */
+export function rowCount(rule: GovernanceRule, ctx: RowCountCtx): RowCount {
+  const { week: _week, ...count } = rowCountWeek(rule, ctx);
+  return count;
+}
+
+/**
+ * The number for a row's count bar: the 7-day count its text shows, 0 where
+ * the text says none in 7 days. Null where the row shows no 7-day count (off,
+ * not set up, suspended, "since edit"), and always with an agent picked: a
+ * Watch row then counts "since edit", a different window, so no row gets a bar.
+ */
+export function rowMeter(rule: GovernanceRule, ctx: RowCountCtx): number | null {
+  if (ctx.agent) return null;
+  return rowCountWeek(rule, ctx).week ?? null;
+}
+
+/** A group of rows' bars: each row's number, and the largest, which a full bar stands for. */
+export function rowMeters(rules: readonly GovernanceRule[], ctx: (rule: GovernanceRule) => RowCountCtx): { byId: Record<string, number>; max: number } {
+  const byId: Record<string, number> = {};
+  for (const r of rules) { const n = rowMeter(r, ctx(r)); if (n !== null) byId[r.id] = n; }
+  return { byId, max: Math.max(0, ...Object.values(byId)) };
+}
+
+/** `week`: the 7-day number in `text`, when that is what the text counts. */
+function rowCountWeek(rule: GovernanceRule, ctx: RowCountCtx): RowCount & { week?: number } {
   if (rule.mode === 'off') return { text: '', tone: 'plain' };
   const nothingPicked = emptyPick(rule);
   if (nothingPicked) return { text: `Does nothing until you add ${nothingPicked}`, tone: 'warn' };
@@ -1047,14 +1101,14 @@ export function rowCount(rule: GovernanceRule, ctx: {
     if (!justThem || !week) return { text: '', tone: 'plain' };
     const n = enforcedCount(rule, week);
     // Nothing was wrong with a call Model routing moved: said plainly, never as caught.
-    if (routes(rule)) return { text: n ? `${fmtCount(n)} sent to a cheaper model · 7 days` : 'None yet · 7 days', tone: 'plain' };
-    return n ? { text: `${fmtCount(n)} ${trims(rule) ? 'trimmed' : TALLY_WORD[response]} · 7 days`, tone: 'hot' } : NONE_CAUGHT;
+    if (routes(rule)) return { text: n ? `${fmtCount(n)} sent to a cheaper model · 7 days` : 'None yet · 7 days', tone: 'plain', week: n };
+    return n ? { text: `${fmtCount(n)} ${trims(rule) ? 'trimmed' : TALLY_WORD[response]} · 7 days`, tone: 'hot', week: n } : { ...NONE_CAUGHT, week: 0 };
   }
   if (routes(rule)) {
     // Not caught: nothing was wrong with these calls. The count is the rule's, so it shows only where that is the view's: the fleet, or the one agent it covers.
     const justThem = !ctx.agent || (rule.appliesTo !== 'all' && rule.appliesTo.length === 1 && rule.appliesTo[0] === ctx.agent);
     if (!justThem || !week) return { text: '', tone: 'plain' };
-    return { text: week.wouldRoute ? `${fmtCount(week.wouldRoute)} could use a cheaper model · 7 days` : 'None yet · 7 days', tone: 'plain' };
+    return { text: week.wouldRoute ? `${fmtCount(week.wouldRoute)} could use a cheaper model · 7 days` : 'None yet · 7 days', tone: 'plain', week: week.wouldRoute ?? 0 };
   }
   const since = ctx.wouldAct && !ctx.wouldAct.unversioned ? ctx.wouldAct : null;
   const sinceN = since ? (ctx.agent ? since.byAgent[ctx.agent] ?? 0 : Object.values(since.byAgent).reduce((a, b) => a + b, 0)) : null;
@@ -1062,8 +1116,9 @@ export function rowCount(rule: GovernanceRule, ctx: {
     if (sinceN === null) return { text: '', tone: 'plain' };
     return sinceN ? { text: `${fmtCount(sinceN)} caught since edit`, tone: 'hot' } : NONE_SINCE_EDIT;
   }
-  if (week.wouldAct) return { text: `${fmtCount(week.wouldAct)} caught · 7 days`, tone: 'hot' };
-  return sinceN === 0 ? NONE_SINCE_EDIT : NONE_CAUGHT;
+  if (week.wouldAct) return { text: `${fmtCount(week.wouldAct)} caught · 7 days`, tone: 'hot', week: week.wouldAct };
+  // Nothing in 7 days either way: the words differ, the bar is the same empty one.
+  return { ...(sinceN === 0 ? NONE_SINCE_EDIT : NONE_CAUGHT), week: 0 };
 }
 
 const WOULD_VERB: Record<GovernanceResponse, (who: string) => string> = {
