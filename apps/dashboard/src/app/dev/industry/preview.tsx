@@ -91,8 +91,9 @@ export function IndustryPreview() {
   const asked = q.get('agents');
   const count = asked === null ? null : Math.min(2000, Math.max(0, Math.floor(Number(asked)) || 0));
   const state = q.get('status');
-  const summary = state === 'failed' ? summaryFailed(sampleStatusView(count ?? 10)) : sampleStatusView(count ?? 10, state === 'gaps');
-  const view = shown(q.get('statuses') === '1' ? summary : count !== null ? olderEngine(summary) : sampleView());
+  // Built only when a status sample is asked for.
+  const summary = () => (state === 'failed' ? summaryFailed(sampleStatusView(count ?? 10)) : sampleStatusView(count ?? 10, state === 'gaps'));
+  const view = shown(q.get('statuses') === '1' ? summary() : count !== null ? olderEngine(summary()) : sampleView());
   return (
     <AppShell>
       <div className="wr-runs-page">
