@@ -53,10 +53,11 @@ describe('the nav item’s rule', () => {
   });
 
   it('leaves the item out, never the rest of Readiness', () => {
-    const off = navFor({ compliance: false });
+    const off = navFor({ compliance: false, dataRisk: false });
     expect(off.find((g) => g.group === 'Readiness')!.items.map((i) => i.key)).toEqual(['sandbox']);
-    expect(navFor({ compliance: true })).toEqual(NAV);
-    expect(NAV.find((g) => g.group === 'Readiness')!.items.map((i) => [i.label, i.href])).toEqual([['Sandbox', '/sandbox'], ['Compliance checks', '/compliance']]);
+    expect(navFor({ compliance: true, dataRisk: true })).toEqual(NAV);
+    // Rev 8 step 6 adds Data and Risk between the two (nav-data-risk.test.ts).
+    expect(NAV.find((g) => g.group === 'Readiness')!.items.map((i) => [i.label, i.href])).toEqual([['Sandbox', '/sandbox'], ['Data and Risk', '/data-risk'], ['Compliance checks', '/compliance']]);
   });
 });
 
@@ -65,7 +66,7 @@ describe('the sidebar, per state', () => {
     api.packsGet.mockResolvedValue(PACKS());
     await render();
     expect(api.packsGet).toHaveBeenCalledWith('f1');
-    expect(labels()).toEqual(['Overview', 'Controls', 'Performance and Cost', 'Audit', 'Sandbox', 'Compliance checks', 'Fleet key', 'Settings']);
+    expect(labels()).toEqual(['Overview', 'Controls', 'Performance and Cost', 'Audit', 'Sandbox', 'Data and Risk', 'Compliance checks', 'Fleet key', 'Settings']);
     expect(item()!.title).toBe('Each agent against your industry’s checks, and its sign-off');
   });
 

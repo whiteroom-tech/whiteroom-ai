@@ -1,0 +1,108 @@
+// Data and Risk, the page's words and small rules (sidebar and Readiness spec
+// Rev 8, sections 8.1 and 8.4 to 8.6; UX spec D2 and D4). The suggestion and
+// the Gap themselves are in lib/suggested-risk.ts. No server-only imports.
+
+import { RISK_ROWS_PER_PAGE, type RiskRating } from '@/lib/agent-register';
+import type { RiskAgent } from '@/lib/data-risk';
+import { count, type FootprintLoad } from '@/lib/footprint';
+import { PLANS } from '@/lib/plans';
+import { hasGap, type Gap, type SuggestedLevel } from '@/lib/suggested-risk';
+import type { PacksLoad } from '@/lib/packs';
+
+export const DATA_RISK_TITLE = 'Data and Risk';
+export const DATA_RISK_LEAD = 'What each agent touches, and how risky it is. From calls that went through WhiteRoom.';
+export const SEEN_USING_NOTE = '“Seen using” is what WhiteRoom saw, not a full list of the agent’s data.';
+export const ORDER_NOTE = 'Checked agents with a gap first. The order covers the checked agents on this page only.';
+export const NO_AGENTS = 'No agents connected yet. They appear here on their first call through WhiteRoom.';
+/** Rev 8, section 8.4, word for word. */
+export const REVIEWER_LINE = 'Data and Risk is for the fleet’s owner. You can see an agent’s footprint in its review.';
+export const OWNER_ONLY_LINE = 'Data and Risk is for the fleet’s owner.';
+export const DATA_RISK_PLAN_LINE = `Data and Risk is on the ${PLANS.starter.name} plan and above.`;
+/** The list is the registered agents only (section 8.5). The checks are named as the screen names them. */
+export const REGISTERED_ONLY_OFF = 'Registered agents only while compliance checks are off.';
+export const REGISTERED_ONLY_NOT_OFFERED = 'Registered agents only. Compliance checks aren’t available for this fleet.';
+export const REGISTER_UNREAD = 'Couldn’t read the register, so the suggestions use calls only.';
+export const NEEDS_NEWER_SERVER_LINE = 'Footprints need a newer WhiteRoom server. Suggestions use the register only.';
+export const DIFFERENT_THINGS = 'Your rating and ours measure different things. A difference is worth a look, not a mistake.';
+export const NOT_RATED = 'Not rated';
+
+/**
+ * Which pack the agent list reads from, from the shared packs read:
+ * - `wait`: not read yet.
+ * - `error`: the read failed. That is not "not offered": the page says so.
+ * - `on`: a pack is on; the list is every evaluated agent.
+ * - `off`: packs are offered and none is on. `not_offered`: none for this fleet, or an engine without them.
+ */
+export type PackChoice = { kind: 'wait' } | { kind: 'error' } | { kind: 'on'; packId: string } | { kind: 'off' } | { kind: 'not_offered' };
+export function packChoice(load: PacksLoad, fleetId: string): PackChoice {
+  if (load.kind === 'loading') return { kind: 'wait' };
+  if (load.kind === 'error') return { kind: 'error' };
+  // Hidden for a viewer who isn't the owner reads as not offered here; the server's access check then says who they are.
+  if (load.kind === 'hidden') return { kind: 'not_offered' };
+  // A list read for another fleet is never used.
+  if (load.data.fleetId !== fleetId) return { kind: 'wait' };
+  const on = load.data.on.find((o) => load.data.available.some((p) => p.id === o.packId));
+  return on ? { kind: 'on', packId: on.packId } : load.data.available.length ? { kind: 'off' } : { kind: 'not_offered' };
+}
+
+/** One page of the list, in its base order. `page` is clamped to the pages there are. */
+export function riskPage<T>(items: readonly T[], page: number, per = RISK_ROWS_PER_PAGE): { rows: T[]; page: number; pages: number; from: number; to: number } {
+  const pages = Math.max(1, Math.ceil(items.length / per));
+  const p = Math.min(Math.max(0, Math.trunc(page) || 0), pages - 1);
+  return { rows: items.slice(p * per, p * per + per), page: p, pages, from: items.length ? p * per + 1 : 0, to: Math.min(items.length, p * per + per) };
+}
+
+/** The page an agent is on, or 0 when it isn't in the list. */
+export function pageOfAgent(agents: readonly RiskAgent[], agentId: string | null, per = RISK_ROWS_PER_PAGE): number {
+  const i = agentId ? agents.findIndex((a) => a.agentId === agentId) : -1;
+  return i < 0 ? 0 : Math.floor(i / per);
+}
+
+const nameOf = (a: RiskAgent) => a.name ?? a.agentId;
+/** The list's base order: by name, then id. Pages are cut from this, so a page never changes as footprints load. */
+export function byName(agents: readonly RiskAgent[]): RiskAgent[] {
+  return [...agents].sort((a, b) => nameOf(a).localeCompare(nameOf(b)) || (a.agentId < b.agentId ? -1 : a.agentId > b.agentId ? 1 : 0));
+}
+
+/**
+ * One page's rows in the order shown: checked agents with a gap first, then
+ * the other checked agents, and agents still loading last; by name inside
+ * each. Only this page's rows are ordered, so sorting never needs a footprint
+ * the page hasn't read.
+ */
+export function orderRows<T extends { agent: RiskAgent; level: SuggestedLevel; gap: Gap }>(rows: readonly T[]): T[] {
+  const rank = (r: T) => (r.level === 'checking' ? 2 : hasGap(r.gap) ? 0 : 1);
+  // Array.prototype.sort is stable: rows arrive by name and keep that order inside a rank.
+  return [...rows].sort((a, b) => rank(a) - rank(b));
+}
+
+const n = (k: number, one: string, many: string) => `${count(k)} ${k === 1 ? one : many}`;
+
+/**
+ * "2 models · 5 tools · 1 place off the list", or "No calls yet". Null while
+ * loading (the row shows a placeholder). Tools are every tool the footprint
+ * lists, as its Tools table does. A list the engine cut reads "5+".
+ */
+export function seenUsingText(load: FootprintLoad): string | null {
+  if (load.kind === 'loading') return null;
+  if (load.kind === 'error') return 'Couldn’t load';
+  if (load.kind === 'hidden') return 'Not available';
+  const f = load.footprint;
+  if (f.calls.read === 0) return 'No calls yet';
+  const plus = (text: string, cut: boolean) => (cut ? text.replace(/^(\S+)/, '$1+') : text);
+  const parts = [plus(n(f.models.length, 'model', 'models'), f.modelsCut), plus(n(f.tools.length, 'tool', 'tools'), f.toolsCut)];
+  if (f.destinations.length > 0) parts.push(plus(n(f.destinations.length, 'place off the list', 'places off the list'), f.destinationsCut));
+  return parts.join(' · ');
+}
+
+/** The owner's rating and the suggestion name different levels: only High and Medium are compared, and only with a rating. */
+export function ratingDiffers(level: SuggestedLevel, rating: RiskRating | null): boolean {
+  return rating !== null && (level === 'high' || level === 'medium') && rating !== level;
+}
+
+/** The address of an agent on Data and Risk. */
+export function dataRiskHref(base: string, params: URLSearchParams | { toString(): string }, agentId: string): string {
+  const q = new URLSearchParams(params.toString());
+  q.set('agent', agentId);
+  return `${base}?${q.toString()}`;
+}

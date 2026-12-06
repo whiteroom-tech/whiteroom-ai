@@ -5,6 +5,7 @@ export const ROUTES = {
   runs: '/runs',
   performance: '/performance',
   controls: '/controls',
+  dataRisk: '/data-risk',
   compliance: '/compliance',
   sandbox: '/sandbox',
   practiceTest: '/sandbox/practice',

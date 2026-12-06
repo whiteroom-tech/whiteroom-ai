@@ -1,0 +1,352 @@
+// @vitest-environment happy-dom
+// Data and Risk on screen (Rev 8, section 8 and the section 11 lists "Access
+// and tenancy" and "Suggested risk"; UX spec D2 and D4): every state has its
+// own line, nothing is read before the server's owner and plan check, a reply
+// for another fleet is never shown, footprint loading is bounded, and the
+// words the page may not say are never said.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement as h } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock('@/lib/agent-register-actions', () => ({ loadAgentRegister: vi.fn(), saveAgentRegister: vi.fn(), checkDataRiskAccess: vi.fn(), loadFleetRegisterSummary: vi.fn(), loadRiskInputs: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => '/data-risk', useSearchParams: () => new URLSearchParams('') }));
+vi.mock('next-auth/react', () => ({ useSession: () => ({ data: null }) }));
+vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'checking', fleetId: null, needs: null }), useSharedFleetAuth: () => null }));
+vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: async () => ({}) }));
+vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
+
+const { DataRiskPage, OtherFleet } = await import('@/components/data-risk/DataRiskView');
+const { ToolsAskedFor } = await import('@/components/data-risk/ToolsAskedFor');
+const { DATA_RISK_READS } = await import('@/components/data-risk/useDataRisk');
+const actions = await import('@/lib/agent-register-actions');
+const view = await import('@/lib/data-risk-view');
+const { RISK_ROWS_PER_PAGE } = await import('@/lib/agent-register');
+const { FOOTPRINTS_AT_ONCE, SUGGESTED_LABEL } = await import('@/lib/suggested-risk');
+const { SAMPLE_FLEET, SAMPLE_USER, SAMPLES, samplePacks, sampleReads } = await import('@/app/dev/data-risk/sample');
+type SampleState = import('@/app/dev/data-risk/sample').SampleState;
+type Opts = Parameters<typeof sampleReads>[0] & { agent?: string | null };
+
+let root: Root | null = null;
+let el: HTMLElement;
+const settle = () => act(async () => { for (let i = 0; i < 60; i++) await new Promise((r) => setTimeout(r, 0)); });
+const newCalls = () => ({ footprint: [] as string[], inputs: [] as string[][], summary: 0, inFlight: 0, maxInFlight: 0 });
+async function mount(opts: Opts = {}, patch?: (r: ReturnType<typeof sampleReads>) => void) {
+  const sample = sampleReads(opts);
+  patch?.(sample);
+  el = document.createElement('div');
+  document.body.appendChild(el);
+  root = createRoot(el);
+  await act(async () => {
+    root!.render(h(DataRiskPage, {
+      fleetId: SAMPLE_FLEET, userId: SAMPLE_USER, packs: samplePacks(opts.state ?? 'owner'), onRetryPacks: () => {}, selectedParam: opts.agent ?? null, onSelect: () => {},
+      reads: sample.reads, readRegister: sample.readRegister,
+    }));
+  });
+  await settle();
+}
+afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); vi.clearAllMocks(); });
+
+const text = () => el.textContent ?? '';
+const all = (sel: string) => [...el.querySelectorAll<HTMLElement>(sel)];
+const state = (name: string) => el.querySelector(`[data-state="${name}"]`)?.textContent ?? null;
+const rowOf = (agentId: string) => all('[role="row"]').find((r) => r.textContent?.includes(agentId))!;
+/** Words the page never says. "Low" is the owner's own rating only: it is checked apart, where the suggestion is shown. */
+const NEVER = /Compliant|Certified|Assessed|Score|Industry checks/i;
+const suggestedWords = () => [...all('[data-suggested]').map((e) => e.textContent ?? ''), (el.querySelector('[data-why] p')?.textContent ?? '').replace(/· your rating.*/, ''), el.querySelector('[data-why-reason]')?.textContent ?? ''];
+
+describe('the owner’s page', () => {
+  it('shows every suggested-risk level it can settle on and every Gap value, by word', async () => {
+    await mount();
+    expect(new Set(all('[data-suggested]').map((e) => e.getAttribute('data-suggested')))).toEqual(new Set(['high', 'medium', 'no_signs', 'not_enough']));
+    expect(new Set(all('[data-gap]').map((e) => `${e.getAttribute('data-gap')}: ${e.textContent}`))).toEqual(new Set([
+      'rating_lower: Your rating is lower', 'unguarded: 1 tool unguarded', 'none: None', 'not_enough: Not enough data', 'unnamed: —',
+    ]));
+    expect(rowOf('quote-assist').textContent).toContain('2 models · 4 tools · 1 place off the list');
+    expect(rowOf('fx-checker').textContent).toContain('No calls yet');
+    expect(rowOf('fx-checker').textContent).toContain(view.NOT_RATED);
+    expect(text()).toContain(view.DATA_RISK_LEAD);
+    expect(text()).toContain(view.SEEN_USING_NOTE);
+  });
+
+  it('never says “Low” for the suggestion, nor the words the page may not use', async () => {
+    for (const agent of SAMPLES.map((s) => s.agent.agentId)) {
+      await mount({ agent });
+      for (const w of suggestedWords()) expect(w).not.toMatch(/\bLow\b/);
+      expect(text()).not.toMatch(NEVER);
+      act(() => root?.unmount()); root = null; el.remove();
+    }
+    expect(Object.values(SUGGESTED_LABEL).join(' ')).not.toMatch(/\bLow\b/);
+    for (const s of ['pack-off', 'not-offered', 'reviewer', 'free', 'hidden', 'older-engine', 'register-unread', 'empty'] as SampleState[]) {
+      await mount({ state: s });
+      expect(text()).not.toMatch(NEVER);
+      for (const w of suggestedWords()) expect(w).not.toMatch(/\bLow\b/);
+      act(() => root?.unmount()); root = null; el.remove();
+    }
+  });
+
+  it('orders checked agents with a gap first and says what the order covers', async () => {
+    await mount();
+    const kinds = all('[data-gap]').map((e) => e.getAttribute('data-gap'));
+    const gapRows = kinds.filter((k) => k === 'rating_lower' || k === 'unguarded').length;
+    expect(gapRows).toBe(2);
+    expect(kinds.slice(0, gapRows).every((k) => k === 'rating_lower' || k === 'unguarded')).toBe(true);
+    expect(text()).toContain(view.ORDER_NOTE);
+  });
+
+  it('the selected agent: the suggestion line, its reason, and the line when the two ratings differ', async () => {
+    await mount({ agent: 'quote-assist' });
+    const why = all('[data-why] p').map((p) => p.textContent);
+    expect(why[0]).toBe('Quote assist: suggested High · your rating Medium');
+    expect(why[1]).toMatch(/^Why: /);
+    expect(why[2]).toBe(view.DIFFERENT_THINGS);
+    expect(rowOf('quote-assist').getAttribute('aria-selected') ?? rowOf('quote-assist').className).toBeTruthy();
+    // The register beside it: five lines, and Edit for the owner.
+    expect(all('[data-register-summary] dt').map((d) => d.textContent)).toEqual(['Status', 'Use case', 'Role in decisions', 'Your risk', 'Last test']);
+    expect(el.querySelector('[data-register-summary]')!.textContent).toContain('Nov 30 · Quote accuracy on 200 sample applications');
+    expect(all('button').some((b) => b.textContent === 'Edit')).toBe(true);
+  });
+
+  it('the same rating has no “differ” line; an agent that automates with no impact reads as no warning sign', async () => {
+    await mount({ agent: 'doc-router' });
+    expect(el.querySelector('[data-why-differs]')).toBeNull();
+    expect(el.querySelector('[data-why] p')!.textContent).toBe('Document router: suggested No warning signs seen · your rating Low');
+  });
+
+  it('tools asked for: one bar per tool, its length the times asked for, guarded or not by word', async () => {
+    await mount({ agent: 'quote-assist' });
+    expect(all('[data-tool]').map((t) => [t.getAttribute('data-tool'), t.getAttribute('data-requested')])).toEqual([['lookup_policy', '120'], ['get_account_summary', '61'], ['send_email', '33'], ['deny_claim', '14']]);
+    const bars = all('[data-tool] .wr-meter');
+    expect(bars).toHaveLength(4);
+    const guard = all('[data-tool]').map((t) => t.lastElementChild!.textContent);
+    expect(guard).toEqual(['Blocked', 'No guard', 'Send limited', 'No guardneeds a person']);
+    expect(el.querySelector('[data-tools-asked] h3')!.textContent).toBe('Tools asked for · last 30 days');
+  });
+
+  it('places kept under another agent: the owner gets the line; a reviewer’s view never does', async () => {
+    await mount({ agent: 'renewals' });
+    expect(el.querySelector('[data-elsewhere]')!.textContent).toMatch(/2 /);
+    const f = (await sampleReads().reads.footprint(SAMPLE_FLEET, 'renewals'));
+    act(() => root?.unmount()); el.remove();
+    el = document.createElement('div'); document.body.appendChild(el); root = createRoot(el);
+    await act(async () => { root!.render(h(ToolsAskedFor, { load: { kind: 'ok', footprint: f }, role: 'reviewer' })); });
+    expect(el.querySelector('[data-elsewhere]')).toBeNull();
+    expect(el.querySelector('[data-tools-asked]')).not.toBeNull();
+  });
+});
+
+describe('states, each with its own line', () => {
+  it('a reviewer: the one line, and nothing of the fleet is read', async () => {
+    const calls = newCalls();
+    const spies = { pack: vi.fn(), report: vi.fn(), names: vi.fn() };
+    await mount({ state: 'reviewer', calls }, (s) => { s.reads.loadPackStatus = spies.pack; s.reads.fleetReport = spies.report; s.reads.agentNamesGet = spies.names; });
+    expect(state('reviewer')).toBe(view.REVIEWER_LINE);
+    expect([calls.footprint.length, calls.inputs.length, calls.summary]).toEqual([0, 0, 0]);
+    for (const s of Object.values(spies)) expect(s).not.toHaveBeenCalled();
+    expect(el.querySelector('[data-suggested]')).toBeNull();
+  });
+
+  it('a Free fleet: the plan line, and nothing is read', async () => {
+    const calls = newCalls();
+    await mount({ state: 'free', calls });
+    expect(el.querySelector('[data-state="plan"]')!.textContent).toContain(view.DATA_RISK_PLAN_LINE);
+    expect([calls.footprint.length, calls.inputs.length, calls.summary]).toEqual([0, 0, 0]);
+  });
+
+  it('not the owner: the owner-only line, and nothing is read', async () => {
+    const calls = newCalls();
+    await mount({ state: 'hidden', calls });
+    expect(state('hidden')).toBe(view.OWNER_ONLY_LINE);
+    expect(calls.footprint).toEqual([]);
+  });
+
+  it('packs off: registered agents only, said plainly; no “Your risk” column and no register', async () => {
+    const calls = newCalls();
+    await mount({ state: 'pack-off', calls });
+    expect(state('pack-off')).toBe(view.REGISTERED_ONLY_OFF);
+    expect(text()).not.toContain('Your risk');
+    expect(el.querySelector('[data-register-summary]')).toBeNull();
+    expect([calls.inputs.length, calls.summary]).toEqual([0, 0]);
+    expect(all('[data-suggested]')).toHaveLength(10);
+    // With no register read, nothing reads "No warning signs seen".
+    expect(all('[data-suggested="no_signs"]')).toHaveLength(0);
+  });
+
+  it('packs not offered: its own line', async () => {
+    await mount({ state: 'not-offered' });
+    expect(state('not-offered')).toBe(view.REGISTERED_ONLY_NOT_OFFERED);
+    expect(state('pack-off')).toBeNull();
+  });
+
+  it('the register unread: said once; no agent reads “No warning signs seen”', async () => {
+    await mount({ state: 'register-unread' });
+    expect(state('register-unread')).toBe(view.REGISTER_UNREAD);
+    expect(all('[data-suggested="no_signs"]')).toHaveLength(0);
+    expect(all('[data-suggested]')).toHaveLength(10);
+  });
+
+  it('an older engine (no footprint): one line, one read, and no row left waiting', async () => {
+    const calls = newCalls();
+    await mount({ state: 'older-engine', calls });
+    expect(state('older-engine')).toBe(view.NEEDS_NEWER_SERVER_LINE);
+    expect(calls.footprint.length).toBeLessThanOrEqual(FOOTPRINTS_AT_ONCE);
+    expect(all('[data-suggested="checking"]')).toHaveLength(0);
+    expect(all('[data-suggested="no_signs"]')).toHaveLength(0);
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('an engine without the count of places kept elsewhere: never “No warning signs seen”', async () => {
+    await mount({ state: 'no-elsewhere' });
+    expect(all('[data-suggested="no_signs"]')).toHaveLength(0);
+    expect(text()).toContain('Needs a newer WhiteRoom server');
+  });
+
+  it('no agents: the empty line', async () => {
+    await mount({ state: 'empty' });
+    expect(text()).toContain(view.NO_AGENTS);
+    expect(el.querySelector('[data-why]')).toBeNull();
+  });
+
+  it('the list or the packs read failed: an error with Try again, not a broken page', async () => {
+    await mount({ state: 'list-error' });
+    expect(el.querySelector('[role="alert"]')!.textContent).toContain('Couldn’t load the agents.');
+    act(() => root?.unmount()); el.remove();
+    await mount({ state: 'packs-error' });
+    expect(el.querySelector('[role="alert"]')!.textContent).toContain('Couldn’t load Data and Risk.');
+  });
+
+  it('footprints still loading: “Checking” with placeholders; a failed one says so and keeps the rest', async () => {
+    await mount({ footprints: 'loading' });
+    expect(all('[data-suggested]').every((e) => e.getAttribute('data-suggested') === 'checking')).toBe(true);
+    expect(all('[data-suggested]')[0].textContent).toBe('Checking');
+    expect(el.querySelector('[data-tools-asked="loading"]')).not.toBeNull();
+    act(() => root?.unmount()); el.remove();
+    await mount({ agent: 'ria-client-chat' });
+    expect(rowOf('ria-client-chat').textContent).toContain('Couldn’t load');
+    expect(rowOf('ria-client-chat').querySelector('[data-gap]')!.textContent).toBe('Not enough data');
+    expect(all('button').some((b) => b.textContent === 'Try again')).toBe(true);
+    expect(rowOf('quote-assist').querySelector('[data-suggested]')!.textContent).toBe('High');
+  });
+});
+
+describe('access and tenancy', () => {
+  it('the page’s access read is the server’s owner and plan check', () => {
+    expect(DATA_RISK_READS.access).toBe(actions.checkDataRiskAccess);
+    expect(DATA_RISK_READS.riskInputs).toBe(actions.loadRiskInputs);
+    expect(DATA_RISK_READS.summary).toBe(actions.loadFleetRegisterSummary);
+  });
+
+  it('the access check comes first: nothing else is asked until it answers', async () => {
+    const calls = newCalls();
+    const pack = vi.fn();
+    await mount({ state: 'loading', calls }, (s) => { s.reads.loadPackStatus = pack; });
+    expect(pack).not.toHaveBeenCalled();
+    expect([calls.footprint.length, calls.inputs.length, calls.summary]).toEqual([0, 0, 0]);
+    expect(el.querySelector('[data-suggested]')).toBeNull();
+  });
+
+  it('a footprint that names another fleet or agent is never shown', async () => {
+    await mount({ agent: 'quote-assist' }, (s) => {
+      const real = s.reads.footprint;
+      s.reads.footprint = async (fleetId, agentId) => ({ ...(await real(fleetId, 'quote-assist')), fleetId: agentId === 'quote-assist' ? 'another-fleet' : fleetId, agentId: agentId === 'payout-bot' ? 'quote-assist' : agentId });
+    });
+    for (const id of ['quote-assist', 'payout-bot']) {
+      expect(rowOf(id).textContent).toContain('Couldn’t load');
+      expect(rowOf(id).textContent).not.toContain('4 tools');
+    }
+    expect(el.querySelector('[data-tool]')).toBeNull();
+  });
+
+  it('register replies that name another fleet are never shown', async () => {
+    await mount({}, (s) => {
+      const { riskInputs, summary } = s.reads;
+      s.reads.riskInputs = async (f, ids) => { const r = await riskInputs(f, ids); return r.ok ? { ...r, fleetId: 'another-fleet' } : r; };
+      s.reads.summary = async (f) => { const r = await summary(f); return r.ok ? { ...r, fleetId: 'another-fleet' } : r; };
+    });
+    expect(state('register-unread')).toBe(view.REGISTER_UNREAD);
+    // Only the selected agent's own register read (this fleet's) can give a rating.
+    expect(all('[role="row"]').filter((r) => /Medium|High/.test(r.children[2]?.textContent ?? ''))).toHaveLength(0);
+  });
+
+  it('an agent list that names another fleet is an error, not a list', async () => {
+    await mount({}, (s) => { s.reads.access = async () => ({ ok: true, fleetId: 'another-fleet' }); });
+    expect(el.querySelector('[data-suggested]')).toBeNull();
+    expect(el.querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  it('a fleet named in the address that isn’t the one signed in to: only the access check runs', async () => {
+    const access = vi.fn(async () => ({ ok: false as const, kind: 'reviewer' as const, error: '' }));
+    el = document.createElement('div'); document.body.appendChild(el); root = createRoot(el);
+    await act(async () => { root!.render(h(OtherFleet, { fleetId: 'reviewed-fleet', access })); });
+    await settle();
+    expect(access).toHaveBeenCalledWith('reviewed-fleet');
+    expect(state('reviewer')).toBe(view.REVIEWER_LINE);
+    for (const f of [actions.loadRiskInputs, actions.loadFleetRegisterSummary, actions.loadAgentRegister]) expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe('bounded loading', () => {
+  it('1,000 agents: one page of rows, one register read for it, and footprints two at a time for that page only', async () => {
+    const calls = newCalls();
+    await mount({ agents: 1000, calls, delay: 1 });
+    await settle(); await settle();
+    expect(all('[data-suggested]')).toHaveLength(RISK_ROWS_PER_PAGE);
+    expect(text()).toContain('1–25 of 1,000');
+    expect(calls.maxInFlight).toBeLessThanOrEqual(FOOTPRINTS_AT_ONCE);
+    expect(calls.footprint.length).toBeLessThanOrEqual(RISK_ROWS_PER_PAGE + 1);
+    expect(new Set(calls.footprint).size).toBe(calls.footprint.length);
+    expect(calls.inputs).toHaveLength(1);
+    expect(calls.inputs[0].length).toBeLessThanOrEqual(RISK_ROWS_PER_PAGE);
+    expect(calls.summary).toBe(1);
+  });
+
+  it('the selected agent’s footprint is asked for first, and its panel uses the same read', async () => {
+    const calls = newCalls();
+    await mount({ agents: 25, calls, agent: 'renewals', delay: 1 });
+    await settle();
+    expect(calls.footprint[0]).toBe('renewals');
+    expect(calls.footprint.filter((a) => a === 'renewals')).toHaveLength(1);
+  });
+
+  it('the next page reads its own rows only', async () => {
+    const calls = newCalls();
+    await mount({ agents: 60, calls });
+    const before = calls.footprint.length;
+    await act(async () => { all('button').find((b) => b.textContent === 'Next')!.click(); });
+    await settle();
+    expect(text()).toContain('26–50 of 60');
+    expect(calls.footprint.length - before).toBeLessThanOrEqual(RISK_ROWS_PER_PAGE);
+    expect(calls.inputs).toHaveLength(2);
+    expect(calls.summary).toBe(1);
+  });
+});
+
+describe('small rules', () => {
+  it('pages, the page of an agent, and the address', () => {
+    expect(view.riskPage(Array.from({ length: 60 }, (_, i) => i), 9)).toMatchObject({ page: 2, pages: 3, from: 51, to: 60 });
+    expect(view.riskPage([], 3)).toMatchObject({ page: 0, pages: 1, from: 0, to: 0, rows: [] });
+    const agents = Array.from({ length: 60 }, (_, i) => ({ agentId: `a${i}`, name: null }));
+    expect(view.pageOfAgent(agents, 'a30')).toBe(1);
+    expect(view.pageOfAgent(agents, 'gone')).toBe(0);
+    expect(view.dataRiskHref('/data-risk', new URLSearchParams('agent=a&x=1'), 'b c')).toBe('/data-risk?agent=b+c&x=1');
+  });
+
+  it('the two ratings differ only for High or Medium against a rating', () => {
+    expect(view.ratingDiffers('high', 'medium')).toBe(true);
+    expect(view.ratingDiffers('medium', 'low')).toBe(true);
+    expect(view.ratingDiffers('high', 'high')).toBe(false);
+    expect(view.ratingDiffers('high', null)).toBe(false);
+    expect(view.ratingDiffers('no_signs', 'low')).toBe(false);
+    expect(view.ratingDiffers('not_enough', 'high')).toBe(false);
+  });
+
+  it('which pack the list reads from', () => {
+    expect(view.packChoice({ kind: 'loading' }, SAMPLE_FLEET).kind).toBe('wait');
+    expect(view.packChoice({ kind: 'error' }, SAMPLE_FLEET).kind).toBe('error');
+    expect(view.packChoice({ kind: 'hidden' }, SAMPLE_FLEET).kind).toBe('not_offered');
+    expect(view.packChoice(samplePacks('owner'), SAMPLE_FLEET)).toEqual({ kind: 'on', packId: 'insurance' });
+    expect(view.packChoice(samplePacks('pack-off'), SAMPLE_FLEET).kind).toBe('off');
+    expect(view.packChoice(samplePacks('owner'), 'another-fleet').kind).toBe('wait');
+  });
+});
