@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { RunsPreview } from './preview';
 
@@ -6,5 +7,5 @@ export const metadata = { title: 'Runs preview' };
 
 export default function Page() {
   if (process.env.NODE_ENV === 'production') notFound();
-  return <RunsPreview />;
+  return <Suspense><RunsPreview /></Suspense>;
 }

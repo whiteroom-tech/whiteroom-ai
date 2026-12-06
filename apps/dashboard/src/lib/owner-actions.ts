@@ -58,6 +58,8 @@ export const DASHBOARD_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'pack_export',
   // Compliance events on Audit trail (Rev 8, section 6): the owner's only. Not a reviewer action.
   'compliance_events',
+  // Hold for approval: reading the call a rule's Pause kept, and approving it, are the owner's only. Not reviewer actions.
+  'held_reply_get', 'held_reply_approve',
 ]);
 
 /**

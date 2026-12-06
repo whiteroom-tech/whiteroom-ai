@@ -109,6 +109,7 @@ export function ChartsBoard() {
           <Row label="bars · zeros"><BarSeries bars={bars([0, 0, 0, 0])} format={fmtCount} label="Calls, all zero" height={100} /></Row>
           <Row label="bars · long labels"><BarSeries bars={bars([3, 5, 2], () => LONG)} format={fmtCount} label="Calls by agent" height={100} /></Row>
           <Row label="bars · hours"><BarSeries bars={bars(Array.from({ length: 24 }, (_, h) => (h > 7 && h < 20 ? h * 3 : 0)), (h) => `${h}:00`)} format={fmtCount} label="Calls by hour" height={100} /></Row>
+          <Row label="bars · values, own colours"><BarSeries bars={bars([3, 9, 0, 5, 2], (i) => `${i + 9} am`).map((b, i) => ({ ...b, token: i < 2 ? 'chart-neutral' as const : undefined, marks: i === 1 ? ['chart-2' as const] : undefined }))} format={fmtCount} label="Runs by hour" height={100} showValues /></Row>
         </div>
       </Panel>
 

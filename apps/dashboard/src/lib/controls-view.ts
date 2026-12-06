@@ -640,9 +640,26 @@ export function sendsAlert(d: Pick<RuleDraft, 'mode' | 'response' | 'alsoNotify'
   return d.mode === 'enforce' && !changesRequest(d) && (d.response !== 'block' || d.alsoNotify);
 }
 
+/** Whether the draft can carry "Resume can approve the held call": a Tool list rule on Enforce · Pause the agent. */
+export function canResumeApprove(d: Pick<RuleDraft, 'ruleType' | 'mode' | 'response'>): boolean {
+  return d.ruleType === 'tool_list' && d.mode === 'enforce' && d.response === 'pause';
+}
+
+/** The draft with the held-call option set or cleared. The engine stores true or nothing. */
+export function setResumeApproves(d: RuleDraft, on: boolean): RuleDraft {
+  if (d.ruleType !== 'tool_list') return d;
+  const { resumeApproves: _had, ...rest } = d.params as ToolListParams;
+  return { ...d, params: on ? { ...rest, resumeApproves: true } : rest };
+}
+
+/** The held-call option goes when the action moves off Pause or the mode off Enforce (the engine clears it too). */
+function clearResumeApproves(d: RuleDraft): RuleDraft {
+  return d.ruleType === 'tool_list' && (d.params as ToolListParams).resumeApproves !== undefined && !canResumeApprove(d) ? setResumeApproves(d, false) : d;
+}
+
 /** A new response; "Also alert me" only applies to Block, so it's cleared otherwise. */
 export function changeResponse(d: RuleDraft, response: GovernanceResponse): RuleDraft {
-  return { ...d, response, alsoNotify: response === 'block' ? d.alsoNotify : false };
+  return clearResumeApproves({ ...d, response, alsoNotify: response === 'block' ? d.alsoNotify : false });
 }
 
 /** What Save sends, from a valid draft: only what changed. Null when nothing did. */
@@ -1316,7 +1333,7 @@ export function chooseMode(
   actions: readonly GovernanceResponse[] = responseChoices(true, d.ruleType), canPick: (r: GovernanceResponse) => boolean = () => true,
 ): RuleDraft {
   if (mode !== 'enforce') {
-    return d.mode === 'enforce' ? { ...d, mode, response: typeResponse(d.ruleType, saved.response), alsoNotify: !!saved.alsoNotify } : { ...d, mode };
+    return clearResumeApproves(d.mode === 'enforce' ? { ...d, mode, response: typeResponse(d.ruleType, saved.response), alsoNotify: !!saved.alsoNotify } : { ...d, mode });
   }
   if (d.mode === 'enforce') return d;
   const pick = [d.response, ...actions].find((r) => actions.includes(r) && canPick(r)) ?? d.response;

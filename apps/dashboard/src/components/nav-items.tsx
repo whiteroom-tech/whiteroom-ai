@@ -7,6 +7,8 @@ export const ICON_PATHS = {
   runs: 'M4 6h16M4 12h16M4 18h10',
   performance: 'M13 2L3 14h9l-1 8 10-12h-9l1-8z',
   controls: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
+  // A table in a frame with a warning mark: what each agent touches, and how risky it is.
+  dataRisk: 'M4 5h16v14H4zM4 10h16M9 10v9M14.5 13.5v2M14.5 17.2v.01',
   compliance: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2M9 14l2 2 4-4',
   sandbox: 'M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16zM3.3 7l8.7 5 8.7-5M12 22V12',
   fleetKey: 'M15 7a4 4 0 11-3.9 5H3v3h3v3h3v-3h2.1A4 4 0 0115 7zM16 10h.01',
@@ -33,6 +35,8 @@ interface NavItem {
 export interface NavCaps {
   /** Compliance checks: the engine ships a pack for this fleet and the viewer owns it, its read failed, or the page is open. */
   compliance: boolean;
+  /** Data and Risk: the viewer owns this fleet (its packs read went through or failed), or the page is open. */
+  dataRisk: boolean;
 }
 
 type NavGroup = { group: string | null; items: NavItem[] };
@@ -57,6 +61,7 @@ export const NAV: NavGroup[] = [
     group: 'Readiness',
     items: [
       { key: 'sandbox', href: ROUTES.sandbox, label: 'Sandbox', tip: 'Try an agent on a test task before it touches real work' },
+      { key: 'dataRisk', href: ROUTES.dataRisk, label: 'Data and Risk', tip: 'What each agent touches, and how risky it is', needs: 'dataRisk' },
       { key: 'compliance', href: ROUTES.compliance, label: 'Compliance checks', tip: 'Each agent against your industry’s checks, and its sign-off', needs: 'compliance' },
     ],
   },

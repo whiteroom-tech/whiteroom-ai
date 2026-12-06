@@ -45,7 +45,7 @@ describe('phone tab bar', () => {
     expect(TABS.map((t) => t.short ?? t.label)).toEqual(['Overview', 'Controls', 'Performance', 'Audit']);
     // Runs was renamed Audit in the label only: the key and the route stay.
     expect(TABS.find((t) => t.key === 'runs')?.href).toBe('/runs');
-    expect(MORE.map((t) => t.label)).toEqual(['Sandbox', 'Compliance checks', 'Fleet key', 'Settings']);
+    expect(MORE.map((t) => t.label)).toEqual(['Sandbox', 'Data and Risk', 'Compliance checks', 'Fleet key', 'Settings']);
     // Same order as the sidebar, so a page sits in the same place on every screen size.
     expect([...TABS, ...MORE].map((t) => t.key)).toEqual(NAV.flatMap((g) => g.items).map((i) => i.key));
   });
@@ -197,7 +197,7 @@ describe('Pause from Home', () => {
     expect(el.querySelector('[role="status"]')?.textContent).toContain('code-reviewer paused.');
     await act(async () => { button('Undo')!.click(); });
     await flush();
-    expect(api.resume).toHaveBeenCalledWith('f1', 'code-reviewer', undefined);
+    expect(api.resume).toHaveBeenCalledWith('f1', 'code-reviewer', undefined, undefined);
     expect(el.querySelector('[role="status"]')?.textContent).toContain('code-reviewer resumed.');
     expect(button('Undo')).toBeUndefined();
   });

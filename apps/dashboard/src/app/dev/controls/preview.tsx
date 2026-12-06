@@ -26,6 +26,9 @@ import { newMarker } from '@/lib/controls-view';
 // Data deletion (data_deletion): ?state=deletion adds one in Watch for all
 // agents, one blocking in Enforce for ops-scheduler, and one with no tools
 // (Not set up); ?state=deletion-old is an engine that doesn't take it.
+// Hold for approval: ?state=held adds a Tool list rule on Enforce · Pause the
+// agent with "Resume can approve the held call" ticked, on an engine that
+// reports support (the checkbox shows only then).
 // Repeated blocks (block_streak) and Old tool results (trim_results) are always
 // there: one pausing in Watch, one trimming in Enforce for market-researcher.
 const state = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('state') : null;
@@ -48,6 +51,8 @@ let rules: GovernanceRule[] = state === 'empty' ? [] : [
   ...(state?.startsWith('send') ? sendRules() : []),
   ...(state === 'flow' ? flowRules() : []),
   ...(state === 'deletion' ? deletionRules() : []),
+  // Hold for approval: a Tool list rule on Enforce · Pause the agent, on a fleet whose engine supports keeping the held call.
+  ...(state === 'held' ? [{ ...base, id: 'h1', version: 1, ruleType: 'tool_list', mode: 'enforce', response: 'pause', appliesTo: 'all', params: { blockedTools: ['approve_payment'], resumeApproves: true } } as GovernanceRule] : []),
   ...(state === 'unknown' ? [{ ...base, id: 'r12', version: 1, ruleType: 'made_up_type', mode: 'enforce', response: 'block', appliesTo: 'all', params: {} } as unknown as GovernanceRule] : []),
 ];
 function sendRules(): GovernanceRule[] {
@@ -105,7 +110,7 @@ const counts = (n: Partial<Record<'blocked' | 'paused' | 'stopped' | 'toldYou' |
 
 function engine(body: Record<string, unknown>): unknown {
   switch (body.action) {
-    case 'governance_list': if (state === 'fail') throw new Error('down'); return { fleetId: base.fleetId, rules, history, agents: AGENTS, govV1: true, ruleTypes: RULE_TYPES };
+    case 'governance_list': if (state === 'fail') throw new Error('down'); return { fleetId: base.fleetId, rules, history, agents: AGENTS, govV1: true, ruleTypes: RULE_TYPES, ...(state === 'held' && { heldReplies: 'supported' }) };
     case 'governance_create_rule': {
       const type = body.rule_type as GovernanceRule['ruleType'];
       const defaults: Record<string, GovernanceRule['params']> = {
