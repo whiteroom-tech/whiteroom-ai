@@ -5,8 +5,8 @@
 // place for each agent under the industry's four questions, each beside the
 // rule it relates to. The fleet's owner, and (Rev 10, N7) a reviewer of the
 // fleet, read-only: no On switch, no tool editor or rule draft. Everything shown is the
-// engine's pack_status reply as it came: totals, the contact row and the
-// contact row are the engine's. The owner also gets the exam export
+// engine's pack_status reply as it came: totals and the contact row
+// are the engine's. The owner also gets the exam export
 // (Phase 4, ExamExport.tsx).
 //
 // Agent status (Rev 8 step 5, Dashboard UX spec D1): one word per agent, from
