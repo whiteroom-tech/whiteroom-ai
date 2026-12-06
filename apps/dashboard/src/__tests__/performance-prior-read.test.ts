@@ -155,12 +155,14 @@ describe('Performance: the prior-period read behind the dashed lines', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(6 * 60_000); });
     await settle();
     expect(priorCalls()).toHaveLength(1);
-    // A window is asked once: switching away and back doesn't ask the refused one again.
+    // Not kept: it is asked again when its window is shown again (away and back), and still not each minute.
     await act(async () => { radio(el, '30 days').click(); });
     await vi.waitFor(() => expect(priorCalls()).toHaveLength(2));
     await act(async () => { radio(el, '7 days').click(); });
+    await vi.waitFor(() => expect(priorCalls()).toHaveLength(3));
+    await act(async () => { await vi.advanceTimersByTimeAsync(6 * 60_000); });
     await settle();
-    expect(priorCalls()).toHaveLength(2);
+    expect(priorCalls()).toHaveLength(3);
     expect(dashed(el)).toBe(0);
     root.unmount();
   });
@@ -236,6 +238,31 @@ describe('Performance: the prior-period read behind the dashed lines', () => {
     await vi.waitFor(() => expect(dashed(el)).toBeGreaterThan(0));
     await settle();
     expect(priorCalls()).toHaveLength(2);
+    root.unmount();
+  });
+
+  it('a refused window is asked again after showing a window whose reply was kept', async () => {
+    let refuse = false;
+    api.hourly.mockImplementation(async (_f: string, _h: number | undefined, _k: string, w?: { from: Date; to: Date | null }) => {
+      if (w && w.to !== null && refuse) throw new WhiteRoomApiError('HTTP 400', 400, 'from is before the history kept.');
+      return w ? hourlyFor(w) : { hourly: [] };
+    });
+    const { el, root } = await open('', 'prior-j');
+    // 7 days is read and kept.
+    await vi.waitFor(() => expect(dashed(el)).toBeGreaterThan(0));
+    refuse = true;
+    await act(async () => { radio(el, '30 days').click(); });
+    await vi.waitFor(() => expect(priorCalls()).toHaveLength(2));
+    await settle();
+    expect(dashed(el)).toBe(0);
+    // Away to the kept window (nothing sent), then back: the refused one is tried again, and now answers.
+    await act(async () => { radio(el, '7 days').click(); });
+    await vi.waitFor(() => expect(dashed(el)).toBeGreaterThan(0));
+    expect(priorCalls()).toHaveLength(2);
+    refuse = false;
+    await act(async () => { radio(el, '30 days').click(); });
+    await vi.waitFor(() => expect(priorCalls()).toHaveLength(3));
+    await vi.waitFor(() => expect(dashed(el)).toBeGreaterThan(0));
     root.unmount();
   });
 });

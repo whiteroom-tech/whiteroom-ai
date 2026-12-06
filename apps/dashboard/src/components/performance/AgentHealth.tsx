@@ -86,6 +86,8 @@ export function HealthByAgent({ flagged, diagnosis, state, line, onOpenRec, onSe
   const problems = (summary?.openFindings ?? 0) > 0;
   const warn = problems || (count ?? 0) > 0;
   if (!title && !flags) return null;
+  // The flagged-runs line: beside the health line, or the banner's own text when there is no health line.
+  const flagsLine = flags ? <span className="wr-cap" style={{ color: flags.tone === 'warn' ? 'var(--warn-tx)' : undefined, fontWeight: flags.tone === 'warn' ? 600 : undefined }}>{flags.text}</span> : undefined;
 
   const rows = all ? table.rows : table.rows.slice(0, HEALTH_ROW_CAP);
   const cols = `wr-hba__row${table.showProblems ? ' wr-hba__row--checks' : ' wr-hba__row--noproblems'}${table.showFlags ? '' : ' wr-hba__row--noflags'}`;
@@ -96,7 +98,7 @@ export function HealthByAgent({ flagged, diagnosis, state, line, onOpenRec, onSe
       <div className={`wr-hba__top${warn ? ' wr-hba__top--warn' : headline ? ' wr-hba__top--ok' : ''}`}>
         <Banner
           variant={warn ? 'warn' : 'info'} icon={!failed && headline && !problems ? 'check' : undefined}
-          actions={title && flags ? <span className="wr-cap" style={{ color: flags.tone === 'warn' ? 'var(--warn-tx)' : undefined, fontWeight: flags.tone === 'warn' ? 600 : undefined }}>{flags.text}</span> : undefined}
+          actions={title ? flagsLine : undefined}
         >
           {title ? (
             <span className="wr-hba__headline">
@@ -105,7 +107,7 @@ export function HealthByAgent({ flagged, diagnosis, state, line, onOpenRec, onSe
                 {headline?.sub && <span className="wr-cap" style={{ display: 'block' }}>{headline.sub}</span>}
               </span>
             </span>
-          ) : flags && <span className="wr-cap" style={{ color: flags.tone === 'warn' ? 'var(--warn-tx)' : undefined, fontWeight: flags.tone === 'warn' ? 600 : undefined }}>{flags.text}</span>}
+          ) : flagsLine}
         </Banner>
       </div>
 

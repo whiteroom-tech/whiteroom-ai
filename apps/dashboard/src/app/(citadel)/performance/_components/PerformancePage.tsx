@@ -337,12 +337,14 @@ export function PerformancePage({ retentionDays }: {
   // so a reply is kept per fleet and window and read again only when the range, the fleet or
   // the local day changes. It is sent once the tiles are on screen (never with the first reads),
   // and only when the index, loaded for this fleet, has a prior period. A refused or failed read (an engine near its
-  // history limit, or one older than windows) means no dashed line and no error; it isn't kept.
-  // Each window is asked once (`priorAsked`, by window id), so a refresh, a failure retry, or switching
-  // away and back sends nothing more; a reply is kept for its own window and drawn if that window is the one on screen.
+  // history limit, or one older than windows) means no dashed line and no error; it isn't kept,
+  // and isn't tried again until its window is shown again (switch away and back), so a refresh or a failure retry sends nothing.
+  // A read still out is waited for, never asked twice (`priorAsked`, by window id); a good reply is kept
+  // for its own window and drawn if that window is the one on screen.
   const priorReads = useRef(new Map<string, FleetHourlyResult>());
   const priorAsked = useRef(new Map<string, Promise<void>>());
   const priorWanted = useRef<string | null>(null);
+  const priorRefused = useRef<string | null>(null);
   const [priorHourly, setPriorHourly] = useState<{ id: string; data: FleetHourlyResult } | null>(null);
   // Only for the fleet whose overview is on screen: after a fleet switch, the last fleet's tiles stay (dimmed) until the new index lands.
   const indexIsFleets = !!indexData && (indexData.fleetId ?? fleetId) === fleetId;
@@ -354,18 +356,22 @@ export function PerformancePage({ retentionDays }: {
   useEffect(() => {
     if (!authenticated || view !== 'index' || legacyAgent || !fleetId || !priorId || !shownFrom || !shownTo || shownKey !== currentKey || !hasPrevious) return;
     priorWanted.current = priorId;
+    if (priorRefused.current !== priorId) priorRefused.current = null;
     const kept = priorReads.current.get(priorId);
     if (kept) { setPriorHourly((p) => (p?.id === priorId ? p : { id: priorId, data: kept })); return; }
-    if (priorAsked.current.has(priorId)) return;
+    if (priorAsked.current.has(priorId) || priorRefused.current === priorId) return;
     const w = priorWindow({ fromDay: shownFrom, toDay: shownTo }, zone ?? undefined);
+    // Refused while its window is still on screen: not asked again until the window is shown again.
+    const refused = () => { if (priorWanted.current === priorId) priorRefused.current = priorId; };
     // No hours_back: an engine that reads only that would answer with the current window.
     priorAsked.current.set(priorId, performanceFleetHourly(fleetId, undefined, authKey, w).then(
       (res) => {
-        if (!res || res.error || !priorFits(res.period, w)) return;
+        priorAsked.current.delete(priorId);
+        if (!res || res.error || !priorFits(res.period, w)) { refused(); return; }
         priorReads.current.set(priorId, res);
         if (priorWanted.current === priorId) setPriorHourly({ id: priorId, data: res });
       },
-      () => {},
+      () => { priorAsked.current.delete(priorId); refused(); },
     ));
   }, [authenticated, view, legacyAgent, fleetId, authKey, priorId, shownKey, shownFrom, shownTo, currentKey, hasPrevious, zone]);
 

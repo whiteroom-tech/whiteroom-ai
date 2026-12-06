@@ -51,8 +51,8 @@ export function SavedInTotal({ whiteRoomMicros, partial, route }: { whiteRoomMic
         <span className="wr-ctrl__name">Saved in total</span>
         <span className="wr-cap">
           <strong className="wr-strong" style={{ color: total > 0 ? 'var(--ok)' : undefined }}>{total < 0 && '−'}{fmtCost(Math.abs(total))}{partialMark(partial || route.partial)}</strong>
-          {' '}· {bar && whiteRoomMicros > 0 && <><MarkKey token="chart-1" kind="block" />{' '}</>}{fmtCost(whiteRoomMicros)} from less input sent and caching
-          {' '}· {bar && route.micros > 0 && <><MarkKey token="chart-3" kind="block" />{' '}</>}{fmtCost(Math.abs(route.micros))} {route.micros < 0 ? 'more spent by' : 'from'} Model routing{partialMark(route.partial)}{!route.measured && ' (estimate)'}
+          {' '}· {whiteRoomMicros > 0 && <><MarkKey token="chart-1" kind="block" />{' '}</>}{fmtCost(whiteRoomMicros)} from less input sent and caching
+          {' '}· {route.micros > 0 && <><MarkKey token="chart-3" kind="block" />{' '}</>}{fmtCost(Math.abs(route.micros))} {route.micros < 0 ? 'more spent by' : 'from'} Model routing{partialMark(route.partial)}{!route.measured && ' (estimate)'}
         </span>
       </div>
       {/* The same two figures as one bar. Routing that cost more isn't a share of what was saved: it stays in words. */}
