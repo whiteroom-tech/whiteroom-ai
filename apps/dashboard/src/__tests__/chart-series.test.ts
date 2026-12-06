@@ -31,6 +31,11 @@ describe('dailyFrom', () => {
     expect(out.get('2026-12-05')).toBe(1);
     expect(hourSplitsDays('Asia/Kolkata')).toBe(true);
     expect(hourSplitsDays('America/New_York')).toBe(false);
+    // Lord Howe is +11 in January and +10:30 in July: a range touching either season splits.
+    const jan = Date.UTC(2026, 0, 15), jul = Date.UTC(2026, 6, 15);
+    expect(hourSplitsDays('Australia/Lord_Howe', jan)).toBe(false);
+    expect(hourSplitsDays('Australia/Lord_Howe', jul)).toBe(true);
+    expect(hourSplitsDays('Australia/Lord_Howe', jan, jul)).toBe(true);
   });
 
   it('skips unreadable hours and non-finite values', () => {

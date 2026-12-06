@@ -18,7 +18,9 @@ export function ProgressRing({ value, total, label, nullText = 'Not checked yet'
   size?: number;
 }) {
   const t = Math.round(clean(total) ?? 0);
-  const v = value == null ? null : Math.min(t, Math.round(clean(value) ?? 0));
+  // A value that isn't a finite number is missing, as in the other charts.
+  const shown = clean(value);
+  const v = shown == null ? null : Math.min(t, Math.round(shown));
   const frac = v == null || t <= 0 ? 0 : v / t;
   const reading = v == null ? nullText : `${v} of ${t}`;
   const pts = useChartPoints({ n: 1, tip: () => ({ label, rows: [v == null ? { name: nullText, value: '' } : { name: `of ${t}`, value: String(v), token, kind: 'block' }] }) });

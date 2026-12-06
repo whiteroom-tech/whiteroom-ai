@@ -38,7 +38,12 @@ export function daySeries(days: readonly string[], totals: ReadonlyMap<string, n
   return days.map((d) => (startOfDay(d, zone) < readFrom ? null : totals.get(d) ?? 0));
 }
 
-/** True when `zone` isn't a whole number of hours from UTC at `ms`, so an engine hour can span two local days. */
-export function hourSplitsDays(zone: string, ms: number = Date.now()): boolean {
-  return offsetMinutes(ms, zone) % 60 !== 0;
+/**
+ * True when `zone` isn't a whole number of hours from UTC at either end of
+ * the charted range, so an engine hour can span two local days. Both ends are
+ * checked because a few zones change between a whole and a half hour with the
+ * season (Lord Howe: +10:30 and +11).
+ */
+export function hourSplitsDays(zone: string, fromMs: number = Date.now(), toMs: number = fromMs): boolean {
+  return offsetMinutes(fromMs, zone) % 60 !== 0 || offsetMinutes(toMs, zone) % 60 !== 0;
 }

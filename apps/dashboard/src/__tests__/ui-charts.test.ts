@@ -233,6 +233,11 @@ describe('ProgressRing', () => {
     expect(out).toContain('aria-label="Passed: Not checked yet"');
     expect(out.match(/<circle/g)).toHaveLength(1);
   });
+  it('treats a value that is not a finite number as missing, not as 0', () => {
+    for (const bad of [NaN, Infinity]) {
+      expect(html(h(ProgressRing, { value: bad, total: 4, label: 'Passed', nullText: 'Not checked yet' }))).toContain('aria-label="Passed: Not checked yet"');
+    }
+  });
   it('draws 0 of 0 as an empty ring', () => {
     const out = html(h(ProgressRing, { value: 0, total: 0, label: 'Passed' }));
     expect(out).toContain('Passed: 0 of 0');
