@@ -90,6 +90,9 @@ export interface RegisterEntry {
 /** The contract's bounds. */
 export const LIMITS = { useCase: 500, testedWhat: 200, evidence: 10, evidenceName: 120, evidenceWhere: 300, tools: 500, tool: 200, system: 80 } as const;
 
+/** Rows a page of Data and Risk shows, and the most agents one risk inputs read takes. */
+export const RISK_ROWS_PER_PAGE = 25;
+
 /** The marks and words the panel, the footprint and the report share. */
 export const TOLD = 'You told us';
 export const REGISTER_TITLE = 'Register';
@@ -228,3 +231,47 @@ export function toolLabelsOf(entry: RegisterEntry | null | undefined): ToolLabel
 export const systemText = (l: ToolLabels[string] | undefined): string | null => (l?.system ? l.system : null);
 /** "Loss experience, Income", or null when none picked. */
 export const dataText = (l: ToolLabels[string] | undefined): string | null => (l?.dataTypes.length ? l.dataTypes.map(dataTypeLabel).join(', ') : null);
+
+/** One agent's line in the fleet register summary (Rev 8, section 4.4): its rating, whether the engine has recorded the entry, and when it was last saved. */
+export interface RegisterSummaryRow { agentId: string; riskRating: RiskRating | null; noted: boolean; updatedAt: string }
+
+/** The data types that make a tool's label sensitive for the suggested risk: medical (d16) and personal financial (d19). */
+export const SENSITIVE_DATA_TYPES: readonly DataType[] = ['d16', 'd19'];
+
+/**
+ * What the suggested risk reads from one register entry (Rev 8, section 8.5):
+ * role in decisions and the two impact answers (null: not answered), and the
+ * names of the tools the owner labelled with medical or personal financial
+ * data. Nothing else from the entry.
+ */
+export interface RiskInputs {
+  decisionRole: DecisionRole | null;
+  consumerImpact: boolean | null;
+  financialImpact: boolean | null;
+  sensitiveTools: string[];
+}
+export interface RiskInputsRow extends RiskInputs { agentId: string }
+
+/** A stored rating, or null for anything that isn't one of the three. */
+export const ratingOf = (v: unknown): RiskRating | null => (oneOf(RISK_RATINGS, v) ? v : null);
+
+/**
+ * The risk inputs in an entry (or in the four fields read from one). Strict:
+ * a value that isn't the contract's reads as not answered, and a tool row
+ * that isn't in the contract's form is left out, so an odd stored row can
+ * never add a warning sign or stand in for an answer.
+ */
+export function riskInputsOf(entry: unknown): RiskInputs {
+  const e = isObj(entry) ? entry : {};
+  const sensitive = new Set<string>();
+  for (const t of Array.isArray(e.tools) ? (e.tools as unknown[]) : []) {
+    if (!isObj(t) || typeof t.tool !== 'string' || !t.tool || !Array.isArray(t.dataTypes)) continue;
+    if (t.dataTypes.some((d) => (SENSITIVE_DATA_TYPES as readonly unknown[]).includes(d))) sensitive.add(t.tool);
+  }
+  return {
+    decisionRole: oneOf(DECISION_ROLES, e.decisionRole) ? e.decisionRole : null,
+    consumerImpact: isBool(e.consumerImpact) ? e.consumerImpact : null,
+    financialImpact: isBool(e.financialImpact) ? e.financialImpact : null,
+    sensitiveTools: [...sensitive].sort(),
+  };
+}

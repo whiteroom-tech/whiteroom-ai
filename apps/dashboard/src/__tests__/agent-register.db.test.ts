@@ -71,6 +71,46 @@ suite('agent register against Postgres', () => {
     expect(await store.fleetRegisterEntries('f3')).toEqual({ entries: [], leftOut: [] });
   });
 
+  // Sidebar and Readiness spec Rev 8, sections 4.4 and 8.5; section 11: "Register reads return only this fleet's entries, including saved but not recorded".
+  it('summarises this fleet’s entries only, saved but not recorded included, with nothing but the rating, recorded and last saved', async () => {
+    const rated = (id: string, riskRating: 'low' | 'medium' | 'high' | null) => ({ ...emptyEntry(id), riskRating, useCase: 'Never in the summary.' });
+    const w = (await store.writeRegister('f1', rated('b2', 'high'), 'owner')) as { hash: string; updatedAt: string };
+    await store.markRegisterNoted('f1', 'b2', w.hash);
+    const unrecorded = (await store.writeRegister('f1', rated('a1', 'low'), 'owner')) as { updatedAt: string };
+    const unrated = (await store.writeRegister('f1', rated('c3', null), 'owner')) as { updatedAt: string };
+    await store.writeRegister('f2', rated('z9', 'medium'), 'owner');
+    expect(await store.fleetRegisterSummary('f1')).toEqual([
+      { agentId: 'a1', riskRating: 'low', noted: false, updatedAt: unrecorded.updatedAt },
+      { agentId: 'b2', riskRating: 'high', noted: true, updatedAt: w.updatedAt },
+      { agentId: 'c3', riskRating: null, noted: false, updatedAt: unrated.updatedAt },
+    ]);
+    // The export's list leaves a1 and c3 out; the summary doesn't.
+    expect((await store.fleetRegisterEntries('f1')).leftOut).toEqual(['a1', 'c3']);
+    expect(await store.fleetRegisterSummary('f3')).toEqual([]);
+    // A stored rating that isn't one of the three reads as not rated.
+    await q(`UPDATE agent_register SET entry = jsonb_set(entry, '{riskRating}', '"extreme"') WHERE fleet_id = 'f1' AND agent_id = 'a1'`);
+    expect((await store.fleetRegisterSummary('f1'))[0]).toMatchObject({ agentId: 'a1', riskRating: null });
+  });
+
+  it('reads the risk inputs for the agents asked, this fleet’s only, recorded or not', async () => {
+    const full = {
+      ...emptyEntry('b2'), consumerImpact: true, financialImpact: false, decisionRole: 'automates' as const, riskRating: 'high' as const,
+      tools: [{ tool: 'read_claim', system: 'Claims', dataTypes: ['d15' as const, 'd16' as const] }, { tool: 'send_email', system: 'Email', dataTypes: ['d19' as const] }, { tool: 'weather', system: '', dataTypes: ['d24' as const] }],
+    };
+    await store.writeRegister('f1', full, 'owner');
+    await store.writeRegister('f1', emptyEntry('a1'), 'owner');
+    await store.writeRegister('f1', { ...emptyEntry('c3'), decisionRole: 'supports' }, 'owner');
+    // Another fleet's agent with the same id.
+    await store.writeRegister('f2', { ...full, decisionRole: 'augments' }, 'owner');
+    expect(await store.fleetRiskInputs('f1', ['b2', 'a1', 'no-entry'])).toEqual([
+      { agentId: 'a1', decisionRole: null, consumerImpact: null, financialImpact: null, sensitiveTools: [] },
+      { agentId: 'b2', decisionRole: 'automates', consumerImpact: true, financialImpact: false, sensitiveTools: ['read_claim', 'send_email'] },
+    ]);
+    expect(await store.fleetRiskInputs('f2', ['b2'])).toMatchObject([{ agentId: 'b2', decisionRole: 'augments' }]);
+    expect(await store.fleetRiskInputs('f1', [])).toEqual([]);
+    expect(await store.fleetRiskInputs('f3', ['b2'])).toEqual([]);
+  });
+
   it('is noted only for the hash the engine accepted, and every save clears it', async () => {
     const A = emptyEntry('a1');
     const { hash: hashA } = (await store.writeRegister('f1', A, 'owner')) as { hash: string };

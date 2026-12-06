@@ -37,15 +37,22 @@ export type PackStatusView =
     /** Read as the fleet's reviewer, not its owner: the view offers no changes. */
     reviewer?: boolean;
   }
-  | { ok: false; kind: 'hidden' | 'not_found' | 'unavailable' | 'error' | 'plan'; error: string };
+  | {
+    ok: false; kind: 'hidden' | 'not_found' | 'unavailable' | 'error' | 'plan'; error: string;
+    /** With `hidden`: the engine said, by its reason code, that the checks are off for this fleet or this pack. Not set for any other reason to hide. */
+    off?: true;
+  };
 
 const PACK_ID = /^[a-z0-9_-]{1,40}$/;
 const COULD_NOT_LOAD = 'Couldn’t load the compliance checks. Try again.';
 /** A fleet the viewer holds, opened from an address while another of their fleets is signed in. */
 const OWN_FLEET = 'This is one of your own fleets, not one you review. Sign in to it to see its compliance checks here.';
 
-/** Every evaluated agent's rows (or one agent's, with `agentId`), for the fleet's owner or one of its reviewers. */
-export async function loadPackStatus(fleetId: string, packId: string, agentId?: string): Promise<PackStatusView> {
+/**
+ * Every evaluated agent's rows (or one agent's, with `agentId`), for the fleet's owner or one of its reviewers.
+ * `includeSignoff`: also each agent's sign-off summary, for a view that shows a status (same access as the rows).
+ */
+export async function loadPackStatus(fleetId: string, packId: string, agentId?: string, includeSignoff = false): Promise<PackStatusView> {
   if (typeof fleetId !== 'string' || !fleetId) return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
   if (typeof packId !== 'string' || !PACK_ID.test(packId)) return { ok: false, kind: 'unavailable', error: UNAVAILABLE };
   if (agentId !== undefined && (typeof agentId !== 'string' || !AGENT_ID.test(agentId))) return { ok: false, kind: 'not_found', error: 'Agent not found.' };
@@ -109,7 +116,7 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
     const partial = contacts.length > MAX_SENT_CONTACTS;
     if (partial) contacts = contacts.slice(0, MAX_SENT_CONTACTS);
     const ineligibleContacts = partial || contactsUnread ? undefined : contacts.filter((c) => !c.eligible).map((c) => c.agentId);
-    const status = await packStatus(fleetId, packId, { agentId, ineligibleContacts }, token, { headers });
+    const status = await packStatus(fleetId, packId, { agentId, ineligibleContacts, ...(includeSignoff === true && { includeSignoff: true }) }, token, { headers });
     // A reply for another fleet is never shown.
     if (status.fleetId !== fleetId) return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
     return {
@@ -127,7 +134,7 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
     if (code === 'agent_not_found') return { ok: false, kind: 'not_found', error: 'Agent not found.' };
     // Off for this fleet, a fleet that isn't saved, or this pack turned off: nothing to show.
     if (code === 'not_available' || code === 'no_fleet' || code === 'pack_off') {
-      return { ok: false, kind: 'hidden', error: 'Compliance checks aren’t on for this fleet.' };
+      return { ok: false, kind: 'hidden', error: 'Compliance checks aren’t on for this fleet.', off: true };
     }
     return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
   }
