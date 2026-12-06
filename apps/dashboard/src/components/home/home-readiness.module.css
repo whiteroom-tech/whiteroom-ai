@@ -1,15 +1,26 @@
 /* Overview's Readiness line (Rev 8 section 4.3, UX spec D5). Page-scoped: nothing here is used elsewhere. */
 
-/* On a card: one line under the week bars. Where the card is too narrow for all three parts
-   (a phone, or the longest status), the last part moves to a second line whole. */
-.line { margin-top: 3px; display: flex; flex-wrap: wrap; align-items: center; column-gap: 5px; font-size: var(--fs-sm); font-weight: 500; line-height: 1.25; color: var(--tx2); min-width: 0; }
+/* On a card: a block under the week bars whose height depends only on the card's width, never on what the
+   reads bring, and is the same while they are out: no card moves when they land.
+   A card wide enough: two rows. Row one: Owner and Your risk. Row two: Compliance checks.
+   A narrow card (a phone): three rows, one each. */
+.line { margin-top: 3px; container-type: inline-size; font-size: var(--fs-sm); font-weight: 500; line-height: 1.25; color: var(--tx2); min-width: 0; }
+.rows { display: grid; align-content: start; min-height: 2.5em; min-width: 0; }
+.row { display: flex; flex-wrap: nowrap; align-items: center; column-gap: 5px; min-width: 0; height: 1.25em; }
 .part { display: inline-flex; align-items: center; gap: 4px; flex: none; min-width: 0; max-width: 100%; white-space: nowrap; }
-/* A long owner name gives way a little when that keeps the line to one row: it never drops below about nine
-   letters, and takes whatever room the line has left. Its full text is the hover text, and the table shows it too. */
-.ownerPart { flex: 1 1 calc(3.6em + 9ch); max-width: max-content; }
-.ownerPart .owner { flex: 0 1 auto; }
+/* Only a person's name gives way to keep the row: never "You, the owner", and never the words after
+   the name that say why it is amber. The name opens Data and Risk, which shows it whole. */
+.ownerNamed { flex: 0 1 auto; }
+.name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container (max-width: 28em) {
+  .rows { min-height: 3.75em; }
+  .row.first { flex-wrap: wrap; height: 2.5em; align-content: start; }
+  .row.first > .part { flex-basis: 100%; height: 1.25em; }
+  .row.first .sep { display: none; }
+}
+.fixed { flex: none; white-space: nowrap; }
 .sep { flex: none; color: var(--tx2); }
-.value { color: var(--tx); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.value { color: var(--tx); }
 .muted { color: var(--tx2); }
 .warn { color: var(--warn-tx); }
 .link { display: inline-flex; min-width: 0; color: inherit; text-decoration: none; border-radius: 3px; }
@@ -23,25 +34,40 @@
 .risk_low { color: var(--ok); }
 .risk_none { font-weight: 500; color: var(--tx2); }
 
-/* The status word sits on the line: no second row under it here (its reason is the link's hover text). */
+/* The status word sits on the row: no second line under it here (its reason is the link's hover text). */
 .status { display: inline-flex; align-items: center; }
 .status :global(.wr-status-word) { display: inline-flex; }
 .status :global(.wr-pill) { line-height: inherit; }
 
-/* In the table: three compact cells. A long owner name is cut, with its full text on hover. */
+/* In the table: three compact cells. Only a very long name is cut, and never the words after it. */
 .wide td.cell, .wide th.cell { padding-inline: 10px; }
 .cell { font-size: var(--fs-sm); font-weight: 500; }
-.cell .owner { display: inline-block; max-width: 14ch; vertical-align: bottom; }
+/* Each column's width is set, not left to its contents, so the table is the same while the reads are out as after. */
+.wide .cOwner { min-width: 23em; }
+.wide .cRisk { min-width: 6.5em; }
+.wide .cChecks { min-width: 13.5em; }
+.cell { white-space: nowrap; }
+.cellOwner { display: inline-flex; align-items: center; max-width: 100%; }
+.cellOwner .name { max-width: 18ch; }
 
 /* With the three columns the table is wider than its card at 1440px, so the ⋯ column stays pinned
    at the right edge (as the Agent column is at the left): Pause, Stop and Resume never scroll away.
    Not on a phone, where the table scrolls inside its card as it always has and a second pinned
    column would leave too little room to read the rest. */
+.more { display: none; }
 @container (min-width: 720px) {
-  .wide td:last-child, .wide th:last-child { position: sticky; right: 0; z-index: 1; background: var(--card); box-shadow: -1px 0 0 var(--line); }
-  .wide tbody tr:hover td:last-child { background: var(--sunk); }
+  .wide td:last-child, .wide th:last-child { position: sticky; right: 0; z-index: 1; background: var(--card); --pin: var(--card); }
+  .wide tbody tr:hover td:last-child { background: var(--sunk); --pin: var(--sunk); }
   /* A row's open menu, note or toast sits over the rows under it. */
   .wide td:last-child:has(:global(.wr-agent-actions__btn[aria-expanded="true"]), :global(.wr-agent-actions__error), :global(.wr-toast)) { z-index: 3; }
+  /* While there are columns to the right, the pinned column's edge fades over the one passing under it,
+     so no cut-off letter shows beside it, and the header carries a button that brings them into view. */
+  .box[data-more~="right"] .wide :is(td, th):last-child::before { content: ""; position: absolute; top: 0; bottom: 0; right: 100%; width: 44px; background: linear-gradient(to right, transparent, var(--pin) 60%); pointer-events: none; }
+  .box:not([data-more~="right"]) .wide :is(td, th):last-child { box-shadow: -1px 0 0 var(--line); }
+  /* Out of the flow, so the header row is no taller for it. */
+  .box[data-more] .more { position: absolute; top: 50%; right: 16px; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 28px; border-radius: 8px; border: 1px solid var(--line2); background: var(--sunk); color: var(--tx); cursor: pointer; }
+  .more:hover { background: var(--card); }
+  .more:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 }
 /* The wider table needs its scroll box up to a wider card than the eight-column one does (globals.css
    drops the box at 1160px): keep it, and the room under one or two rows for an open menu. */

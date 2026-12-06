@@ -32,7 +32,7 @@ import { EmptyHome } from './EmptyHome';
 import { flaggedByDay, ruleBarTotal, weekChartDays } from '@/lib/home-week-chart';
 import { useHomeReadiness } from '@/hooks/useHomeReadiness';
 import { READINESS_OFF, type Readiness } from '@/lib/home-readiness';
-import { ReadinessCells, ReadinessHead, ReadinessLine, readinessTableClass } from './HomeReadiness';
+import { MoreColumns, ReadinessCells, ReadinessHead, ReadinessLine, readinessTableClass, useTableScroll } from './HomeReadiness';
 import { hasTileTrend, homeChartCss, InputMeter, RuleBar, RuleBarLegend, SavedMeter, ThisWeekCard, TileTrend, type AgentBarMax } from './HomeCharts';
 
 export type AgentsView = 'cards' | 'table';
@@ -363,6 +363,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
     return { input: Math.max(m.input, w?.input ?? 0), saved: Math.max(m.saved, w?.saved ?? 0), rules: Math.max(m.rules, w?.rules ? ruleBarTotal(w.rules) : 0) };
   }, { input: 0, saved: 0, rules: 0 });
   const wide = readinessTableClass(readiness);
+  const side = useTableScroll(!!wide.table && view === 'table');
   const canAct = (a: AgentInfo) => !!fleet && (report.govV1 || a.govV1);
   const actions = (a: AgentInfo) => canAct(a)
     ? <AgentActions agent={a} fleetId={fleet!.fleetId} authKey={fleet!.authKey} onChanged={(c) => onActed?.(a.agentId, c?.hold)} onAuthError={onAuthError} preview={fleet!.preview} toasts={toasts} />
@@ -454,14 +455,14 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
               })}
             </div>
           ) : (
-            <div className={`wr-home-card wr-home-tablebox${wide.box}`}>
+            <div ref={wide.box ? side.ref : undefined} data-more={side.more} className={`wr-home-card wr-home-tablebox${wide.box}`}>
               <table className={`wr-home-table${wide.table}`}>
                 <caption className="wr-sr-only">Agents</caption>
                 <thead>
                   <tr>
                     <th scope="col">Agent</th><th scope="col">Status</th><th scope="col">Last run</th>
                     <th scope="col" className="is-num">Input sent</th><th scope="col" className="is-num">Input saved, est.</th>
-                    <th scope="col">{RULE_ACTIVITY}</th><th scope="col">Score</th><ReadinessHead readiness={readiness} /><th scope="col"><span className="wr-sr-only">Actions</span></th>
+                    <th scope="col">{RULE_ACTIVITY}</th><th scope="col">Score</th><ReadinessHead readiness={readiness} /><th scope="col"><span className="wr-sr-only">Actions</span>{wide.table && <MoreColumns more={side.more} onJump={side.jump} />}</th>
                   </tr>
                 </thead>
                 <tbody>

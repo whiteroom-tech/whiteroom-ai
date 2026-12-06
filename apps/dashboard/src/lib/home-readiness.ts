@@ -17,8 +17,10 @@ import type { PackStatusView } from '@/lib/pack-actions';
 
 /** How long a read may take before the line stops waiting for it and shows what a failed read shows. */
 export const READINESS_WAIT_MS = 30_000;
-/** A reread for an agent the last read didn't hold (a new agent) waits at least this long after that read. */
+/** A reread for an agent the last read didn't hold (a new agent) comes this long after that read, no sooner. */
 export const READINESS_REREAD_MS = 5 * 60_000;
+/** How long one fleet's reads are shared across visits to Overview before they are read again. */
+export const READINESS_SHARED_MS = 60_000;
 
 type Contact = { label: string; eligible: boolean };
 
@@ -34,7 +36,8 @@ export type ReadinessRegister = 'failed' | ReadonlyMap<string, RiskRating | null
  * What Overview knows for the line:
  * - `off`: no line and no columns. Industry checks aren't on or aren't offered, the viewer isn't the
  *   fleet's owner (a reviewer, a teammate, a fleet-key session), or the plan doesn't include them.
- * - `loading`: the first reads are out. The line holds its place; the cards don't wait.
+ * - `loading`: this is the owner's fleet with a pack on, on a plan that includes it, and the first reads are
+ *   out. The line is there at its final height; the cards don't wait.
  * - `ok`: both reads came back, each either good or failed.
  */
 export type Readiness =
@@ -83,8 +86,12 @@ export function readinessOf(fleetId: string, packId: string, status: PackStatusV
 }
 
 export interface ReadinessParts {
-  /** Owner: the contact's name; "Not checked" when the read was cut or failed; "You, the owner" only when it was read and there is none. */
-  owner: { text: string; tone: 'plain' | 'muted' | 'warn' };
+  /**
+   * Owner: the contact's name; "Not checked" when the read was cut or failed; "You, the owner" only when it was
+   * read and there is none. `note`: why a named contact is amber (", no longer eligible"); it is never cut away.
+   * `named`: a person's name, the only owner text that may be shortened to fit.
+   */
+  owner: { text: string; note?: string; named: boolean; tone: 'plain' | 'muted' | 'warn' };
   /** Your risk: the owner's own rating, or "Not rated". null: the register read failed, so the part is hidden. */
   risk: { text: string; rating: RiskRating | null } | null;
   /** Compliance checks: the status word, with its one-line reason for the hover. "Unknown" when it can't be worked out. */
@@ -93,6 +100,9 @@ export interface ReadinessParts {
   reviewHref: string | null;
 }
 
+/** After an owner who no longer counts as the agent's contact. */
+export const NO_LONGER_ELIGIBLE = ', no longer eligible';
+
 const UNREAD: AgentStanding = { status: 'unknown', reason: null, rule: 1 };
 
 /** One agent's three values. Only for `ok`: a loading line shows no values. */
@@ -100,8 +110,8 @@ export function readinessParts(agentId: string, r: Extract<Readiness, { kind: 'o
   const { checks, register } = r;
   const contact = checks === 'failed' || !Object.hasOwn(checks.contacts, agentId) ? undefined : checks.contacts[agentId];
   const owner: ReadinessParts['owner'] = contact
-    ? (contact.eligible ? { text: contact.label, tone: 'plain' } : { text: `${contact.label}, no longer eligible`, tone: 'warn' })
-    : checks === 'failed' || checks.contactsCut ? { text: 'Not checked', tone: 'muted' } : { text: 'You, the owner', tone: 'plain' };
+    ? (contact.eligible ? { text: contact.label, named: true, tone: 'plain' } : { text: contact.label, note: NO_LONGER_ELIGIBLE, named: true, tone: 'warn' })
+    : checks === 'failed' || checks.contactsCut ? { text: 'Not checked', named: false, tone: 'muted' } : { text: 'You, the owner', named: false, tone: 'plain' };
   const rating = register === 'failed' ? null : register.get(agentId) ?? null;
   const standing = checks === 'failed' ? undefined : checks.standings.get(agentId);
   return {
@@ -120,9 +130,9 @@ export function readinessMissing(agentIds: readonly string[], r: Readiness): boo
 }
 
 /**
- * An agent on Data and Risk, where Owner and Your risk link. null until that
- * page's route is in ROUTES: the two parts are plain text until then, never a
- * dead link (Rev 8, section 3: an item appears only with its page).
+ * An agent on Data and Risk, where Owner and Your risk link (and where a
+ * shortened owner name reads in full). null without that page's route: the
+ * two parts are then plain text, never a dead link.
  */
 export function dataRiskHref(agentId: string, routes: Readonly<Record<string, string>> = ROUTES): string | null {
   const base = routes.dataRisk;

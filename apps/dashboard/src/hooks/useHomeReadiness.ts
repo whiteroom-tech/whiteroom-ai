@@ -1,24 +1,19 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePacks } from '@/hooks/usePacks';
-import { loadFleetRegisterSummary } from '@/lib/agent-register-actions';
-import { loadPackStatus } from '@/lib/pack-actions';
-import { READINESS_OFF, READINESS_REREAD_MS, READINESS_WAIT_MS, readinessMissing, readinessOf, readinessPack, type Readiness } from '@/lib/home-readiness';
+import { READINESS_READS, type ReadinessReads } from '@/lib/home-readiness-reads';
+import {
+  READINESS_OFF, READINESS_REREAD_MS, READINESS_SHARED_MS, READINESS_WAIT_MS, readinessMissing, readinessOf, readinessPack, type Readiness,
+} from '@/lib/home-readiness';
 import type { packsGet } from '@/lib/whiteroom/client';
 
-export interface ReadinessReads {
-  status: typeof loadPackStatus;
-  summary: typeof loadFleetRegisterSummary;
-  packsGet?: typeof packsGet;
-}
-const READS: ReadinessReads = { status: loadPackStatus, summary: loadFleetRegisterSummary };
-
 /** The read's answer, or null when it threw or took longer than `ms`: a slow read is shown as a failed one, never waited on for ever. */
-function settled<T>(read: Promise<T>, ms: number): Promise<T | null> {
+function settled<T>(start: () => Promise<T>, ms: number): Promise<T | null> {
   return new Promise((done) => {
     const timer = setTimeout(() => done(null), ms);
-    read.then((v) => { clearTimeout(timer); done(v); }, () => { clearTimeout(timer); done(null); });
+    // Started inside a promise, so a read that throws before it returns one is a failed read too.
+    Promise.resolve().then(start).then((v) => { clearTimeout(timer); done(v); }, () => { clearTimeout(timer); done(null); });
   });
 }
 
@@ -31,60 +26,123 @@ const keepLastGood = (prev: Ok | null, next: Ok): Ok => (prev ? {
 } : next);
 
 /**
- * Overview's Readiness line reads (Rev 8, section 4.3), apart from the page's
- * 30-second refresh. Whether there is a line at all comes from the nav's
- * shared packs read (no read added). With a pack on, two fleet-level reads go
- * out once: the register summary, then the industry status with its sign-off
- * summary. They go again only on the header's Refresh (`refreshSignal`), or
- * when an agent shows up that the last read didn't hold, at most once every
- * five minutes. Never on a timer, and never one read per agent.
- *
- * A reply for a fleet or pack that is no longer current is dropped, and a new
- * fleet starts empty, so nothing of the last fleet's shows.
+ * One fleet and pack's reads, shared by every visit to Overview:
+ * - `checking`: the owner and plan check is out. Nothing shows yet.
+ * - `off`: not the owner's to see (a reviewer, a teammate, a plan without it), or that check failed.
+ * - `loading`: the check passed and the first reads are out. The line shows at its final height.
+ * - `ok`: the reads are back, each good or failed.
  */
-export function useHomeReadiness(fleetId: string | null, agentIds: readonly string[], refreshSignal: number, reads: ReadinessReads = READS): Readiness {
-  const { load: packs } = usePacks(fleetId, reads.packsGet);
+interface Shared {
+  stage: 'checking' | 'off' | 'loading' | 'ok';
+  value: Ok | null;
+  /** When the last reads came back whole; 0 when there is nothing to keep (a failure is never kept). */
+  at: number;
+  /** When the last reads came back at all, for the new-agent reread. */
+  readAt: number;
+  busy: boolean;
+  /** A Refresh asked while a read was out: it goes once that read ends. */
+  again: boolean;
+  listeners: Set<() => void>;
+}
+const shared = new Map<string, Shared>();
+
+/** Forgets every fleet's shared reads (tests). */
+export function forgetReadiness(): void { shared.clear(); }
+
+function entry(key: string): Shared {
+  let e = shared.get(key);
+  if (!e) { e = { stage: 'checking', value: null, at: 0, readAt: 0, busy: false, again: false, listeners: new Set() }; shared.set(key, e); }
+  return e;
+}
+
+async function run(e: Shared, fleetId: string, packId: string, reads: ReadinessReads): Promise<void> {
+  const tell = () => { for (const l of e.listeners) l(); };
+  e.busy = true;
+  try {
+    // First, the one cheap check: this fleet's owner, on a plan that includes it. Until it says yes
+    // nothing shows and neither read is sent, so a Free fleet never sees the line come and go.
+    const access = await settled(() => reads.access(fleetId), READINESS_WAIT_MS);
+    if (!access || !access.ok || access.fleetId !== fleetId) {
+      // A refusal is kept for the shared minute. A check that failed is not: it keeps what was showing, and asks again next time.
+      const refused = !!access && !access.ok && access.kind !== 'error';
+      if (refused || !e.value) { e.stage = 'off'; e.value = null; }
+      e.at = refused ? Date.now() : 0;
+      tell();
+      return;
+    }
+    if (e.stage !== 'ok') { e.stage = 'loading'; tell(); }
+    // Two fleet-level reads, side by side. Each fails on its own.
+    const [summary, status] = await Promise.all([settled(() => reads.summary(fleetId), READINESS_WAIT_MS), settled(() => reads.status(fleetId, packId), READINESS_WAIT_MS)]);
+    const next = readinessOf(fleetId, packId, status, summary, new Date());
+    if (next.kind !== 'ok') { e.stage = 'off'; e.value = null; e.at = Date.now(); tell(); return; }
+    e.value = keepLastGood(e.value, next);
+    e.stage = 'ok';
+    e.readAt = Date.now();
+    e.at = next.checks === 'failed' || next.register === 'failed' ? 0 : e.readAt;
+    tell();
+  } finally {
+    e.busy = false;
+    if (e.again) { e.again = false; void run(e, fleetId, packId, reads); }
+  }
+}
+
+/** Reads for this fleet and pack unless a shared answer is fresh. `fresh`: read anyway (Refresh, a new agent). */
+function ensure(fleetId: string, packId: string, reads: ReadinessReads, fresh: boolean): void {
+  // Another fleet's answers go when the fleet changes.
+  for (const k of shared.keys()) if (!k.startsWith(`${fleetId}/`)) shared.delete(k);
+  const e = entry(`${fleetId}/${packId}`);
+  if (e.busy) { if (fresh) e.again = true; return; }
+  if (!fresh && e.at && Date.now() - e.at < READINESS_SHARED_MS) return;
+  void run(e, fleetId, packId, reads);
+}
+
+/**
+ * Overview's Readiness line reads (Rev 8, section 4.3), apart from the page's
+ * 30-second refresh. Nothing shows, and nothing is read, until the nav's
+ * shared packs read says this owner's fleet has a pack on and one cheap check
+ * says the plan includes it. Then two fleet-level reads go out: the register
+ * summary and the industry status with its sign-off summary. They go again
+ * only on the header's Refresh (`refreshSignal`), or five minutes after a read
+ * that didn't hold an agent now shown. Never on the page's timer, never one
+ * read per agent, and not again within a minute of coming back to the page.
+ *
+ * The answers are kept per fleet and pack: a reply for a fleet that is no
+ * longer current is never shown, and a new fleet starts empty.
+ */
+export function useHomeReadiness(fleetId: string | null, agentIds: readonly string[], refreshSignal: number, reads: ReadinessReads = READINESS_READS, get?: typeof packsGet): Readiness {
+  const { load: packs } = usePacks(fleetId, get);
   const packId = fleetId ? readinessPack(packs) : null;
   const key = fleetId && packId ? `${fleetId}/${packId}` : null;
-  // `value` null: a read said the line isn't this viewer's to see (not the owner, the plan, checks off).
-  const [state, setState] = useState<{ key: string; value: Ok | null; at: number } | null>(null);
-  const current = useRef(key);
-  current.current = key;
-  const inFlight = useRef<string | null>(null);
+  const [, bump] = useState(0);
 
-  const load = useCallback(async () => {
-    if (!fleetId || !packId || !key || inFlight.current === key) return;
-    inFlight.current = key;
-    // The client sends server functions one at a time: the quick database read first, so it never waits on the engine's.
-    const summary = settled(reads.summary(fleetId), READINESS_WAIT_MS);
-    const status = settled(reads.status(fleetId, packId, undefined, true), READINESS_WAIT_MS);
-    const s = await summary;
-    // Not the owner, or a plan without it: the line goes at once, without waiting for the slower read.
-    if (current.current === key && s && !s.ok && s.kind !== 'error') setState({ key, value: null, at: Date.now() });
-    const p = await status;
-    if (inFlight.current === key) inFlight.current = null;
-    if (current.current !== key) return;
-    const next = readinessOf(fleetId, packId, p, s, new Date());
-    setState((prev) => ({ key, value: next.kind === 'ok' ? keepLastGood(prev?.key === key ? prev.value : null, next) : null, at: Date.now() }));
-  }, [fleetId, packId, key, reads]);
-
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!fleetId || !packId) return;
+    ensure(fleetId, packId, reads, false);
+    const e = entry(`${fleetId}/${packId}`);
+    const listener = () => bump((n) => n + 1);
+    e.listeners.add(listener);
+    listener();
+    return () => { e.listeners.delete(listener); };
+  }, [fleetId, packId, reads]);
 
   const firstSignal = useRef(refreshSignal);
   useEffect(() => {
-    if (refreshSignal !== firstSignal.current) { firstSignal.current = refreshSignal; void load(); }
-  }, [refreshSignal, load]);
+    if (refreshSignal === firstSignal.current) return;
+    firstSignal.current = refreshSignal;
+    if (fleetId && packId) ensure(fleetId, packId, reads, true);
+  }, [refreshSignal, fleetId, packId, reads]);
 
-  const mine = state && state.key === key ? state : null;
+  const e = key ? shared.get(key) : undefined;
+  // An agent the last read didn't hold (a new one): read again five minutes after that read, however soon it appeared.
   const agentsKey = [...agentIds].sort().join('\n');
-  const idsRef = useRef(agentIds);
-  idsRef.current = agentIds;
+  const readAt = e?.readAt ?? 0;
+  const missing = !!e?.value && readinessMissing(agentIds, e.value);
   useEffect(() => {
-    if (mine?.value && readinessMissing(idsRef.current, mine.value) && Date.now() - mine.at >= READINESS_REREAD_MS) void load();
-    // Only a change in which agents are shown asks again, not each render.
-  }, [agentsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!missing || !readAt || !fleetId || !packId) return;
+    const timer = setTimeout(() => ensure(fleetId, packId, reads, true), Math.max(0, READINESS_REREAD_MS - (Date.now() - readAt)));
+    return () => clearTimeout(timer);
+  }, [missing, readAt, agentsKey, fleetId, packId, reads]);
 
-  if (!key) return READINESS_OFF;
-  if (!mine) return { kind: 'loading' };
-  return mine.value ?? READINESS_OFF;
+  if (!e || e.stage === 'checking' || e.stage === 'off') return READINESS_OFF;
+  return e.stage === 'ok' && e.value ? e.value : { kind: 'loading' };
 }
