@@ -29,7 +29,7 @@ Before writing any markup, styling, or a shared token:
 Current inventory (snapshot — always re-check `index.ts`):
 
 - **Components:** `Logo`, `BrandLink`, `StatCard`, `CopyButton`
-- **Typography tokens (`theme.ts`):** `FONT_DISPLAY`, `FONT_MONO`
+- **Typography tokens (`theme.ts`):** `FONT_DISPLAY`, `FONT_MONO` (`FONT_DISPLAY` is headings and figures, the same Jost family as body text; `FONT_WORDMARK*` is the brand wordmark only)
 
 ## 2. Hoist new reusable components
 
