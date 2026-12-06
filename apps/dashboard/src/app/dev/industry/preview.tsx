@@ -16,7 +16,7 @@ import { toolLabelsOf } from '@/lib/agent-register';
 import { ExamExportView, saveReadableCopy } from '@/components/audit/ExamExport';
 import { examExportHtml } from '@/lib/exam-export-report';
 import { EXPORT_STATES, sampleSignedExport } from './export-samples';
-import { SAMPLE_AGENTS, SAMPLE_FLEET, sampleReview, sampleView, withChanges } from './sample';
+import { SAMPLE_AGENTS, SAMPLE_FLEET, olderEngine, sampleReview, sampleStatusView, sampleView, withChanges } from './sample';
 import { REVIEW_STATES, SAMPLE_LINK_AGENTS, SAMPLE_NAMES, SAMPLE_REVIEWS, sampleFootprint, sampleRegister, SAMPLE_REGISTER, type ReviewSampleState } from './review-samples';
 
 /** The forms a review page can open with (?form=): a refused sign-off, or exceptions filled in wrong. */
@@ -37,10 +37,18 @@ const FORMS = {
  * &register=empty|full|not-noted|reviewer: an agent's review with its register
  * panel (reviewer: read-only); a review's page shows the full register's tool
  * labels in the footprint with any value.
+ * &statuses=1: an engine with the sign-off summary, every agent status shown
+ * (&agents=25|1000 for that many agents; &status=reading|failed|gaps for the
+ * summary still being read, a failed read, or agents that may be missing).
+ * Without it the reply is an older engine's. &role=reviewer: the page as a
+ * fleet's reviewer sees it.
  * Otherwise the Compliance checks page with its reviews list, and the owner's
  * exam export panel: &export=idle|busy|done|reviewed|left-out|changed|too-many|too-big|running|timed-out|unreadable
  * for its states, or &export=html for the readable copy (&draft=0: counsel reviewed). Nothing is fetched.
  */
+/** The page's status props for ?status=: nothing on main's page, which takes none. */
+const statusProps = (_state: string | null) => ({});
+
 export function IndustryPreview() {
   const q = useSearchParams();
   const review = q.get('review');
@@ -82,19 +90,26 @@ export function IndustryPreview() {
       </AppShell>
     );
   }
+  const reviewer = q.get('role') === 'reviewer';
+  const count = Math.min(2000, Math.max(0, Number(q.get('agents')) || 0));
+  const summary = sampleStatusView(count || 10, q.get('status') === 'gaps');
+  const view = shown(q.get('statuses') === '1' ? summary : count ? olderEngine(summary) : sampleView());
   return (
     <AppShell>
       <div className="wr-runs-page">
-        <PageHeader title="Compliance checks" fleetId={SAMPLE_FLEET} />
+        <PageHeader title="Compliance checks" fleetId={SAMPLE_FLEET} badge={reviewer ? <span className="wr-agent-cap">Reviewer</span> : undefined} />
         <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
-          <IndustryStatus view={shown(sampleView())} toggle={<Toggle checked label="Insurance checks" onChange={() => {}} />}
-            tools={<ToolTags fleetId={SAMPLE_FLEET} agents={SAMPLE_AGENTS.map((a) => a.agentId)} preview={{ tools: ['deny_claim', 'cancel_policy'], version: 3, seen: ['deny_claim', 'read_claim', 'save_note'] }} />} />
-          <ExamExportView state={(Object.hasOwn(EXPORT_STATES, exportState) ? EXPORT_STATES[exportState] : EXPORT_STATES.idle)()} packId="insurance"
-            onDownload={() => {}} onReadable={(done) => saveReadableCopy(done.signed, undefined, done.leftOut ?? null)} />
+          {reviewer ? <IndustryStatus view={{ ...view, reviewer: true }} reviewFleet={SAMPLE_FLEET} {...statusProps(q.get('status'))} /> : (
+            <IndustryStatus view={view} toggle={<Toggle checked label="Insurance checks" onChange={() => {}} />} {...statusProps(q.get('status'))}
+              tools={<ToolTags fleetId={SAMPLE_FLEET} agents={SAMPLE_AGENTS.map((a) => a.agentId)} preview={{ tools: ['deny_claim', 'cancel_policy'], version: 3, seen: ['deny_claim', 'read_claim', 'save_note'] }} />} />
+          )}
+          {!reviewer && <ExamExportView state={(Object.hasOwn(EXPORT_STATES, exportState) ? EXPORT_STATES[exportState] : EXPORT_STATES.idle)()} packId="insurance"
+            onDownload={() => {}} onReadable={(done) => saveReadableCopy(done.signed, undefined, done.leftOut ?? null)} />}
           {exportState === 'html' && (
             <iframe title="Exam export, readable copy" srcDoc={examExportHtml(sampleSignedExport(q.get('draft') !== '0'))} sandbox="" style={{ width: '100%', height: 900, border: '1px solid var(--line)', borderRadius: 14 }} />
           )}
-          <ReviewsList fleetId={SAMPLE_FLEET} preview={q.get('reviews') === 'none' ? { kind: 'ok', reviews: [] } : q.get('reviews') === 'error' ? { kind: 'error' } : { kind: 'ok', reviews: SAMPLE_REVIEWS }} />
+          <ReviewsList fleetId={SAMPLE_FLEET} reviewFleet={reviewer ? SAMPLE_FLEET : undefined} reviewer={reviewer}
+            preview={q.get('reviews') === 'none' ? { kind: 'ok', reviews: [] } : q.get('reviews') === 'error' ? { kind: 'error' } : { kind: 'ok', reviews: SAMPLE_REVIEWS }} />
         </div>
       </div>
     </AppShell>

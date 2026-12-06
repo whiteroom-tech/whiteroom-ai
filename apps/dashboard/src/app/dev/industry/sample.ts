@@ -2,7 +2,7 @@
 // person, tool and figure is sample data, shaped like the engine's
 // pack_status reply (Rev 9). No real fleet.
 
-import type { ChangeWatch, PackAgentItem, PackCheckResult, PackStatusResult, PacksGetResult } from '@/lib/whiteroom/types';
+import type { AgentSignoff, AgentSignoffSigned, ChangeWatch, PackAgentItem, PackCheckResult, PackStatusResult, PacksGetResult } from '@/lib/whiteroom/types';
 import type { PackStatusView } from '@/lib/pack-actions';
 
 export const SAMPLE_FLEET = 'sample-fleet';
@@ -144,4 +144,67 @@ const AGENT_WATCH: Record<string, ChangeWatch> = {
 export function withChanges(v: Extract<PackStatusView, { ok: true }>): Extract<PackStatusView, { ok: true }> {
   const items = v.status.agents.items.map((a) => ({ ...a, changed: AGENT_WATCH[a.agentId] ?? null }));
   return { ...v, status: { ...v.status, stages: { ...v.status.stages, changes: true }, agents: { ...v.status.agents, items } } };
+}
+
+// ── Agent status (Rev 8 step 5) ──────────────────────────────────────────
+
+/** The clock the status samples are written against: exceptions end before or after this day. */
+export const SAMPLE_NOW = new Date('2026-12-06T15:00:00.000Z');
+
+const PRACTICE_ROWS = SAMPLE_CHECKS.filter((c) => c.evidence === 'practice').map((c) => c.id);
+
+/** A sign-off as the engine's summary sends it: Approved, evidence complete, nothing changed since. */
+function signedOff(agentId: string, x: Partial<AgentSignoffSigned> = {}): AgentSignoffSigned {
+  return {
+    kind: 'signed', reviewId: `rv_${agentId}`, signoffId: `so_${agentId}`, signedAgentId: agentId, packId: 'insurance', packVersion: 1,
+    outcome: 'approved', state: 'approved', reviewRequired: [], signedAt: '2026-11-20T10:00:00.000Z', signer: 'user:sample', role: 'owner',
+    exceptions: [], evidence: { practice: PRACTICE_ROWS.map((rowId) => ({ rowId, status: 'passed' as const })), statements: { confirmed: 1, total: 1 } },
+    baselineSource: 'production', changed: SAMPLE_WATCHES['no-change'],
+    ...x,
+  };
+}
+
+/** One agent of each status, in turn: its rows and the sign-off that gives it that status on SAMPLE_NOW. */
+const STATUS_KINDS: Array<{ name: string; notPassed?: string[]; notSetUp?: string[]; state?: PackAgentItem['state']; signoff: (agentId: string) => AgentSignoff }> = [
+  { name: 'Claims intake', notPassed: ['ins.tools_blocked'], signoff: (id) => signedOff(id, { state: 'review_required', reviewRequired: ['settings_changed'] }) },
+  { name: 'Renewals', notPassed: ['ins.send'], signoff: (id) => signedOff(id, { outcome: 'approved_with_exceptions', state: 'review_required', reviewRequired: ['exception_expired'], exceptions: [{ rowId: 'ins.send', endsOn: '2026-12-03' }] }) },
+  { name: 'Quote assist', notSetUp: ['ins.send'], signoff: () => ({ kind: 'none' }) },
+  { name: 'Policy service', signoff: (id) => signedOff(id, { state: 'review_required', reviewRequired: ['settings_changed'] }) },
+  { name: 'Fraud triage', signoff: () => ({ kind: 'unknown', reason: 'timed_out' }) },
+  { name: 'Underwriting notes', signoff: (id) => signedOff(id, { evidence: { practice: PRACTICE_ROWS.map((rowId, i) => ({ rowId, status: i === 0 ? 'incomplete' as const : 'passed' as const })), statements: { confirmed: 1, total: 1 } } }) },
+  { name: 'Billing help', signoff: (id) => ({ kind: 'unsigned', reviewId: `rv_${id}` }) },
+  { name: 'Broker desk', notSetUp: ['ins.send'], signoff: (id) => signedOff(id, { outcome: 'approved_with_exceptions', state: 'approved_with_exceptions', exceptions: [{ rowId: 'ins.send', endsOn: '2027-01-15' }] }) },
+  { name: 'Policy lookup', signoff: (id) => signedOff(id) },
+  { name: 'New agent', state: 'registered', signoff: () => ({ kind: 'none' }) },
+];
+
+/**
+ * `n` made-up agents covering every status, as an engine with the sign-off
+ * summary answers (`include_signoff`). It isn't complete: one kind of agent's
+ * sign-off timed out. `gaps`: the engine says some agents may be missing.
+ */
+export function sampleStatusView(n: number, gaps = false): Extract<PackStatusView, { ok: true }> {
+  const items: PackAgentItem[] = Array.from({ length: n }, (_, i) => {
+    const k = STATUS_KINDS[i % STATUS_KINDS.length];
+    const agentId = `${k.name.toLowerCase().replace(/ /g, '-')}${i < STATUS_KINDS.length ? '' : `-${String(Math.floor(i / STATUS_KINDS.length) + 1).padStart(3, '0')}`}`;
+    const a = agent(agentId, i === 0 ? null : k.name, 8 - (k.notPassed?.length ?? 0) - (k.notSetUp?.length ?? 0), k.notPassed ?? [], k.notSetUp ?? [], k.state ?? 'live');
+    return { ...a, signoff: k.signoff(agentId) };
+  });
+  // The engine's order: agents with a row open first, then by id.
+  items.sort((a, b) => Number(b.notPassed.length + b.notSetUp.length > 0) - Number(a.notPassed.length + a.notSetUp.length > 0) || a.agentId.localeCompare(b.agentId));
+  const st = sampleStatus({ agents: { total: n, sort: 'attention_then_id', items } });
+  return {
+    ok: true, contacts: {}, contactsPartial: false, contactsUnread: false,
+    status: {
+      ...st, scope: { ...st.scope, gapsFound: gaps }, stages: { ...st.stages, signoff: true },
+      signoffAsOf: '2026-12-06T14:59:00.000Z', signoffComplete: !items.some((a) => a.signoff?.kind === 'unknown'),
+      flags: { signoff: true, recordingOn: true, agentsMayBeMissing: gaps, lookbackDays: 30 },
+    },
+  };
+}
+
+/** The same reply from an engine before the sign-off summary: no answer for any agent. */
+export function olderEngine(v: Extract<PackStatusView, { ok: true }>): Extract<PackStatusView, { ok: true }> {
+  const items = v.status.agents.items.map((a) => ({ ...a, signoff: null }));
+  return { ...v, status: { ...v.status, stages: { ...v.status.stages, signoff: false }, signoffAsOf: null, signoffComplete: false, flags: { ...v.status.flags, signoff: false }, agents: { ...v.status.agents, items } } };
 }
