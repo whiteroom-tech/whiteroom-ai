@@ -29,7 +29,8 @@ describe('B1 fonts', () => {
     const used = [...read(join(SRC, 'app/globals.css')).matchAll(/var\((--font-[a-z-]+)\)/g)].map((m) => m[1]);
     for (const v of used) expect(theme.has(v) || defined.includes(v), v).toBe(true);
     // Fonts are self-hosted by next/font: no Google stylesheet link is left.
-    expect(layout).not.toMatch(/https:\/\/fonts\.googleapis\.com\//);
+    const hosts = [...layout.matchAll(/https?:\/\/[^\s'"`)]+/g)].map((m) => new URL(m[0]).hostname);
+    expect(hosts).not.toContain('fonts.googleapis.com');
   });
 
   it.each([
