@@ -310,7 +310,8 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
   const { status, contacts, contactsPartial } = view;
   const [page, setPage] = useState(0);
   const [picked, setPicked] = useState<Standing | null>(null);
-  const [clock] = useState(() => now ?? new Date());
+  // Read again with each reply, so an exception that ended while the page was open stops counting.
+  const clock = useMemo(() => now ?? new Date(), [status, now]);
   const items = status.agents.items;
   const rows = useMemo<AgentRow[]>(() => fleetStandings(status, clock), [status, clock]);
   const line = useMemo(() => countLine(status, rows), [status, rows]);
@@ -396,7 +397,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
         </p>
       </section>
 
-      <p aria-label="By question, in short" data-question-strip className={css.questions}>
+      <nav aria-label="By question, in short" data-question-strip className={css.questions}>
         {groups.map(({ question: q }) => {
           const n = q.agents;
           return (
@@ -408,7 +409,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
             </span>
           );
         })}
-      </p>
+      </nav>
 
       <DataTable caption="By agent" columns={columns} rows={shown.rows} rowKey={(r) => r.agent.agentId} rowHeight={64}
         empty="No agents yet. Agents show here once they’re registered or make a production call."
