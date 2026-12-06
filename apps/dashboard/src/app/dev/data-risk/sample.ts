@@ -103,15 +103,15 @@ const wait = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
 
 /** The states the preview and the tests ask for. */
 export type SampleState =
-  | 'owner' | 'reviewer' | 'free' | 'hidden' | 'pack-off' | 'not-offered' | 'older-engine' | 'no-elsewhere'
-  | 'register-unread' | 'empty' | 'list-error' | 'packs-error' | 'loading';
+  | 'owner' | 'reviewer' | 'free' | 'hidden' | 'pack-off' | 'not-offered' | 'older-engine' | 'older-engine-pack-off' | 'no-elsewhere'
+  | 'register-unread' | 'ratings-unread' | 'empty' | 'list-error' | 'packs-error' | 'loading';
 export type SampleFootprints = 'ok' | 'slow' | 'failed' | 'loading';
 
 export function samplePacks(state: SampleState): PacksLoad {
   const data: PacksGetResult = { fleetId: SAMPLE_FLEET, available: [{ id: 'insurance', version: 1, name: 'Insurance' }], on: [{ packId: 'insurance', packVersion: 1, turnedOnAt: '2026-12-01T10:00:00.000Z', turnedOnBy: 'user:sample' }], tags: ['needs_person'] };
   if (state === 'packs-error') return { kind: 'error' };
   if (state === 'not-offered') return { kind: 'hidden' };
-  if (state === 'pack-off') return { kind: 'ok', data: { ...data, on: [] } };
+  if (state === 'pack-off' || state === 'older-engine-pack-off') return { kind: 'ok', data: { ...data, on: [] } };
   return { kind: 'ok', data };
 }
 
@@ -127,6 +127,7 @@ export function sampleReads({ state = 'owner', agents = 10, footprints = 'ok', d
   const samples = state === 'empty' ? [] : sampleAgents(agents);
   const by = new Map(samples.map((s) => [s.agent.agentId, s]));
   const never = new Promise<never>(() => {});
+  const older = state === 'older-engine' || state === 'older-engine-pack-off';
   const reads: DataRiskReads = {
     access: async (fleetId) => {
       if (state === 'loading') return never;
@@ -144,7 +145,7 @@ export function sampleReads({ state = 'owner', agents = 10, footprints = 'ok', d
     },
     fleetReport: async () => { if (state === 'list-error') throw new Error('sample'); return report(samples); },
     // An engine without names: ids show.
-    agentNamesGet: async () => (state === 'older-engine' ? null : Object.fromEntries(samples.filter((s) => s.agent.name).map((s) => [s.agent.agentId, s.agent.name!]))),
+    agentNamesGet: async () => (older ? null : Object.fromEntries(samples.filter((s) => s.agent.name).map((s) => [s.agent.agentId, s.agent.name!]))),
     riskInputs: async (fleetId, ids) => {
       calls?.inputs.push(ids);
       if (state === 'register-unread') return { ok: false, kind: 'error', error: 'Couldn’t load the register. Try again.' };
@@ -152,7 +153,8 @@ export function sampleReads({ state = 'owner', agents = 10, footprints = 'ok', d
     },
     summary: async (fleetId) => {
       if (calls) calls.summary++;
-      if (state === 'register-unread') return { ok: false, kind: 'error', error: 'Couldn’t load the register. Try again.' };
+      // ratings-unread: only this read fails; the risk inputs still answer.
+      if (state === 'register-unread' || state === 'ratings-unread') return { ok: false, kind: 'error', error: 'Couldn’t load the register. Try again.' };
       return { ok: true, fleetId, rows: samples.flatMap((s) => { const e = entryOf(s); return e ? [{ agentId: s.agent.agentId, riskRating: e.riskRating, noted: true, updatedAt: '2026-12-05T10:00:00.000Z' }] : []; }) };
     },
     footprint: async (fleetId, agentId) => {
@@ -162,7 +164,7 @@ export function sampleReads({ state = 'owner', agents = 10, footprints = 'ok', d
         if (footprints === 'loading') await never;
         if (delay || footprints === 'slow') await wait(footprints === 'slow' ? 1500 : delay);
         // An engine without the action answers "Unknown action".
-        if (state === 'older-engine') throw new WhiteRoomApiError('HTTP 400', 400, 'Unknown action.');
+        if (older) throw new WhiteRoomApiError('HTTP 400', 400, 'Unknown action.');
         const s = by.get(agentId);
         if (!s || s.footprint === 'error' || footprints === 'failed') throw new WhiteRoomApiError('HTTP 503', 503, 'The footprint couldn’t be read. Try again.');
         const f: AgentFootprint = { ...CLEAN, ...s.footprint, fleetId, agentId };

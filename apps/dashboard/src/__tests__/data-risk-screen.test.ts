@@ -86,12 +86,12 @@ describe('the owner’s page', () => {
     }
   });
 
-  it('orders checked agents with a gap first and says what the order covers', async () => {
+  it('says what the order covers, and once settled puts checked agents with a gap first', async () => {
     await mount();
     const kinds = all('[data-gap]').map((e) => e.getAttribute('data-gap'));
-    const gapRows = kinds.filter((k) => k === 'rating_lower' || k === 'unguarded').length;
-    expect(gapRows).toBe(2);
-    expect(kinds.slice(0, gapRows).every((k) => k === 'rating_lower' || k === 'unguarded')).toBe(true);
+    expect(kinds.slice(0, 2).every((k) => k === 'rating_lower' || k === 'unguarded')).toBe(true);
+    expect(kinds.slice(2).some((k) => k === 'rating_lower' || k === 'unguarded')).toBe(false);
+    expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
     expect(text()).toContain(view.ORDER_NOTE);
   });
 
@@ -101,7 +101,9 @@ describe('the owner’s page', () => {
     expect(why[0]).toBe('Quote assist: suggested High · your rating Medium');
     expect(why[1]).toMatch(/^Why: /);
     expect(why[2]).toBe(view.DIFFERENT_THINGS);
-    expect(rowOf('quote-assist').getAttribute('aria-selected') ?? rowOf('quote-assist').className).toBeTruthy();
+    expect(rowOf('quote-assist').getAttribute('aria-selected')).toBe('true');
+    expect(all('[role="row"][aria-selected="true"]')).toHaveLength(1);
+    expect(rowOf('payout-bot').getAttribute('aria-selected')).toBe('false');
     // The register beside it: five lines, and Edit for the owner.
     expect(all('[data-register-summary] dt').map((d) => d.textContent)).toEqual(['Status', 'Use case', 'Role in decisions', 'Your risk', 'Last test']);
     expect(el.querySelector('[data-register-summary]')!.textContent).toContain('Nov 30 · Quote accuracy on 200 sample applications');
@@ -154,11 +156,15 @@ describe('states, each with its own line', () => {
     expect([calls.footprint.length, calls.inputs.length, calls.summary]).toEqual([0, 0, 0]);
   });
 
-  it('not the owner: the owner-only line, and nothing is read', async () => {
+  it('not the owner: the owner-only line, and nothing is read (no list, register or footprint)', async () => {
     const calls = newCalls();
-    await mount({ state: 'hidden', calls });
+    const spies = { pack: vi.fn(), report: vi.fn(), names: vi.fn() };
+    const register = vi.fn();
+    await mount({ state: 'hidden', calls }, (s) => { s.reads.loadPackStatus = spies.pack; s.reads.fleetReport = spies.report; s.reads.agentNamesGet = spies.names; s.readRegister = register; });
     expect(state('hidden')).toBe(view.OWNER_ONLY_LINE);
-    expect(calls.footprint).toEqual([]);
+    expect([calls.footprint.length, calls.inputs.length, calls.summary]).toEqual([0, 0, 0]);
+    for (const f of [...Object.values(spies), register]) expect(f).not.toHaveBeenCalled();
+    expect(el.querySelector('[data-suggested]')).toBeNull();
   });
 
   it('packs off: registered agents only, said plainly; no “Your risk” column and no register', async () => {
@@ -189,11 +195,43 @@ describe('states, each with its own line', () => {
   it('an older engine (no footprint): one line, one read, and no row left waiting', async () => {
     const calls = newCalls();
     await mount({ state: 'older-engine', calls });
-    expect(state('older-engine')).toBe(view.NEEDS_NEWER_SERVER_LINE);
+    expect(state('older-engine')).toBe('Footprints need a newer WhiteRoom server. Suggestions use the register only.');
+    // The reason says the same, not that a read failed.
+    expect(el.querySelector('[data-why-reason]')!.textContent).toBe(`Why: ${view.FOOTPRINT_NEEDS_NEWER}`);
+    expect(text()).not.toContain('couldn’t be loaded');
     expect(calls.footprint.length).toBeLessThanOrEqual(FOOTPRINTS_AT_ONCE);
     expect(all('[data-suggested="checking"]')).toHaveLength(0);
     expect(all('[data-suggested="no_signs"]')).toHaveLength(0);
     expect(el.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('an older engine with packs off: no register is read, so the line doesn’t say one is used', async () => {
+    const calls = newCalls();
+    await mount({ state: 'older-engine-pack-off', calls });
+    expect(state('older-engine')).toBe('Footprints need a newer WhiteRoom server.');
+    expect(text()).not.toContain('use the register');
+    expect(state('pack-off')).toBe(view.REGISTERED_ONLY_OFF);
+    expect([calls.inputs.length, calls.summary]).toEqual([0, 0]);
+  });
+
+  it('only the ratings unread: says so, keeps the register’s signs, and no Gap reads as if a rating was compared', async () => {
+    await mount({ state: 'ratings-unread', agent: 'ria-visitor-chat' });
+    expect(state('ratings-unread')).toBe(view.RATINGS_UNREAD);
+    expect(state('register-unread')).toBeNull();
+    // Payout bot is High from the register alone: the register is still used.
+    expect(rowOf('payout-bot').querySelector('[data-suggested]')!.textContent).toBe('High');
+    expect(rowOf('payout-bot').textContent).toContain('Not read');
+    // High or Medium against a rating nobody read: "Not enough data", never a dash or a tool count.
+    for (const id of ['payout-bot', 'claims-intake', 'quote-assist', 'lead-agent-bench']) expect(rowOf(id).querySelector('[data-gap]')!.textContent).toBe('Not enough data');
+    expect(all('[data-gap="unnamed"], [data-gap="unguarded"], [data-gap="rating_lower"]')).toHaveLength(0);
+    // The selected agent's own register was read, so its rating shows.
+    expect(rowOf('ria-visitor-chat').querySelector('[data-gap]')!.textContent).toBe('None');
+  });
+
+  it('both register reads failed: the calls-only line, and the same Gap rule', async () => {
+    await mount({ state: 'register-unread' });
+    expect(state('ratings-unread')).toBeNull();
+    expect(all('[data-gap="unnamed"], [data-gap="rating_lower"]')).toHaveLength(0);
   });
 
   it('an engine without the count of places kept elsewhere: never “No warning signs seen”', async () => {
@@ -319,6 +357,142 @@ describe('bounded loading', () => {
     expect(calls.footprint.length - before).toBeLessThanOrEqual(RISK_ROWS_PER_PAGE);
     expect(calls.inputs).toHaveLength(2);
     expect(calls.summary).toBe(1);
+  });
+});
+
+describe('rows don’t move under the pointer', () => {
+  type Pending = { fleetId: string; agentId: string; land: () => Promise<void> };
+  /** Footprint reads that answer only when told to. */
+  const held = (pending: Pending[]) => (s: ReturnType<typeof sampleReads>) => {
+    const real = s.reads.footprint;
+    s.reads.footprint = (fleetId, agentId) => new Promise((res, rej) => { pending.push({ fleetId, agentId, land: async () => { await real(fleetId, agentId).then(res, rej); } }); });
+  };
+  const ids = () => all('[role="row"]').slice(1).map((r) => r.querySelector('[data-suggested]') && (r.textContent ?? '')).filter(Boolean).map((t) => SAMPLES.find((x) => t!.includes(x.agent.agentId))!.agent.agentId);
+  const landAll = async (pending: Pending[]) => { while (pending.length) { const p = pending.shift()!; await act(async () => { await p.land(); }); await settle(); } };
+  const byName = [...SAMPLES].map((x) => x.agent).sort((a, b) => (a.name ?? a.agentId).localeCompare(b.name ?? b.agentId)).map((a) => a.agentId);
+
+  it('name order while any footprint is loading; the gap-first order once, when the page settles; then never again', async () => {
+    const pending: Pending[] = [];
+    await mount({}, held(pending));
+    expect(ids()).toEqual(byName);
+    expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('by-name');
+    // Each landing changes a row's words, never its place.
+    let landed = 0;
+    while (pending.length) {
+      const p = pending.shift()!;
+      await act(async () => { await p.land(); }); await settle();
+      landed++;
+      if (landed < SAMPLES.length) expect(ids()).toEqual(byName);
+    }
+    expect(landed).toBe(SAMPLES.length);
+    const settledOrder = ids();
+    expect(settledOrder.slice(0, 2).sort()).toEqual(['lead-agent-bench', 'quote-assist']);
+    expect(settledOrder).not.toEqual(byName);
+    expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
+    // The selection didn't change when the order was applied.
+    expect(all('[role="row"][aria-selected="true"]')).toHaveLength(1);
+    expect(all('[role="row"][aria-selected="true"]')[0].textContent).toContain(byName[0]);
+    // A retry puts a row back to loading: it stays where it is, and so does every other row.
+    await act(async () => { all('button').find((b) => b.textContent === 'Try again')?.click(); });
+    await settle();
+    expect(ids()).toEqual(settledOrder);
+    await landAll(pending);
+    expect(ids()).toEqual(settledOrder);
+  });
+
+  it('a new page starts in name order again', async () => {
+    const pending: Pending[] = [];
+    await mount({ agents: 30 }, held(pending));
+    await landAll(pending);
+    expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
+    await act(async () => { all('button').find((b) => b.textContent === 'Next')!.click(); });
+    await settle();
+    expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('by-name');
+  });
+});
+
+describe('late replies are dropped', () => {
+  type Pending = { fleetId: string; agentId: string; land: () => Promise<void> };
+  const pending: Pending[] = [];
+  const calls = { started: 0 };
+  const held = (s: ReturnType<typeof sampleReads>) => {
+    const real = s.reads.footprint;
+    s.reads.footprint = (fleetId, agentId) => { calls.started++; return new Promise((res, rej) => { pending.push({ fleetId, agentId, land: async () => { await real(fleetId, agentId).then(res, rej); } }); }); };
+  };
+  const packsFor = (fleetId: string) => { const p = samplePacks('owner'); return p.kind === 'ok' ? { ...p, data: { ...p.data, fleetId } } : p; };
+  const page = (fleetId: string, sample: ReturnType<typeof sampleReads>) => h(DataRiskPage, {
+    fleetId, userId: SAMPLE_USER, packs: packsFor(fleetId), onRetryPacks: () => {}, selectedParam: null, onSelect: () => {}, reads: sample.reads, readRegister: sample.readRegister,
+  });
+  const start = async (agents: number) => {
+    pending.length = 0; calls.started = 0;
+    const sample = sampleReads({ agents }); held(sample);
+    el = document.createElement('div'); document.body.appendChild(el); root = createRoot(el);
+    await act(async () => { root!.render(page(SAMPLE_FLEET, sample)); });
+    await settle();
+    return sample;
+  };
+
+  it('after a page change: a reply for the page left is not shown, and starts no read for it', async () => {
+    await start(60);
+    const old = pending.splice(0);
+    expect(old).toHaveLength(FOOTPRINTS_AT_ONCE);
+    await act(async () => { all('button').find((b) => b.textContent === 'Next')!.click(); });
+    await settle();
+    const before = calls.started;
+    for (const p of old) await act(async () => { await p.land(); });
+    await settle();
+    expect(text()).toContain('26–50 of 60');
+    // Every row on the new page still waits for its own read; none shows the old page's answer.
+    expect(all('[data-suggested]').every((e) => e.getAttribute('data-suggested') === 'checking')).toBe(true);
+    expect(pending.every((p) => !old.some((o) => o.agentId === p.agentId))).toBe(true);
+    expect(calls.started - before).toBeLessThanOrEqual(FOOTPRINTS_AT_ONCE);
+  });
+
+  it('after a fleet change: the old fleet’s reply is not shown for the same agent id', async () => {
+    const sample = await start(10);
+    const old = pending.splice(0);
+    await act(async () => { root!.render(page('fleet-b', sample)); });
+    await settle();
+    expect(pending.every((p) => p.fleetId === 'fleet-b')).toBe(true);
+    for (const p of old) await act(async () => { await p.land(); });
+    await settle();
+    expect(all('[data-suggested]').length).toBe(10);
+    expect(all('[data-suggested]').every((e) => e.getAttribute('data-suggested') === 'checking')).toBe(true);
+    expect(el.querySelector('[data-tool]')).toBeNull();
+  });
+
+  it('after the page is gone: a reply changes nothing and starts nothing', async () => {
+    await start(10);
+    const old = pending.splice(0);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    act(() => root!.unmount()); root = null;
+    const before = calls.started;
+    for (const p of old) await p.land();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(calls.started).toBe(before);
+    expect(pending).toHaveLength(0);
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
+  it('a fleet in the address the viewer owns but hasn’t opened: the fleet login, not the owner-only line', async () => {
+    const auth = { status: 'unauthenticated', fleetId: null, needs: null, retryableError: null, loginError: '', loginLoading: false, login: vi.fn(), logout: vi.fn(), retry: vi.fn() } as unknown as NonNullable<Parameters<typeof OtherFleet>[0]['auth']>;
+    el = document.createElement('div'); document.body.appendChild(el); root = createRoot(el);
+    for (const reply of [{ ok: true as const, fleetId: 'my-fleet' }, { ok: false as const, kind: 'hidden' as const, error: '' }]) {
+      await act(async () => { root!.render(h(OtherFleet, { key: JSON.stringify(reply), fleetId: 'my-fleet', auth, access: async () => reply })); });
+      await settle();
+      expect(text()).not.toContain(view.OWNER_ONLY_LINE);
+      expect(el.querySelector('[data-state]')).toBeNull();
+      expect(el.querySelector('input, form, button, a')).not.toBeNull();
+    }
+    // A reviewer still gets their line, with or without a fleet open.
+    await act(async () => { root!.render(h(OtherFleet, { key: 'r', fleetId: 'my-fleet', auth, access: async () => ({ ok: false as const, kind: 'reviewer' as const, error: '' }) })); });
+    await settle();
+    expect(state('reviewer')).toBe(view.REVIEWER_LINE);
+    // With another fleet open: a line, not a login over the open session.
+    await act(async () => { root!.render(h(OtherFleet, { key: 'o', fleetId: 'my-fleet', auth: { ...auth, status: 'authenticated', fleetId: 'open-fleet' }, access: async () => ({ ok: true as const, fleetId: 'my-fleet' }) })); });
+    await settle();
+    expect(state('own-fleet')).toBe(view.OWN_FLEET_LINE);
   });
 });
 

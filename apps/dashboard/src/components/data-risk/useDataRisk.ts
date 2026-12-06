@@ -59,6 +59,9 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, reads = DATA
   const scope = `${userId}\u0000${fleetId}\u0000${packKey}`;
   const scopeNow = useRef(scope);
   scopeNow.current = scope;
+  // A reply that lands after the page has gone is dropped, and starts nothing.
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const ready = pack.kind === 'on' || pack.kind === 'off' || pack.kind === 'not_offered';
 
   // 1. The agent list.
@@ -68,7 +71,7 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, reads = DATA
     if (!ready) return;
     const asked = scope;
     void loadRiskAgents(fleetId, pack.kind === 'on' ? pack.packId : null, reads).catch((): RiskAgentsLoad => ({ kind: 'error' })).then((value) => {
-      if (scopeNow.current === asked) setAgents({ key: asked, value });
+      if (alive.current && scopeNow.current === asked) setAgents({ key: asked, value });
     });
     // `pack` is covered by `scope`.
   }, [scope, ready, fleetId, reads, attempt]);
@@ -96,7 +99,7 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, reads = DATA
     const asked = scope;
     const key = summaryKey;
     void reads.summary(fleetId).catch((): RegisterSummaryView => ({ ok: false, kind: 'error', error: '' })).then((value) => {
-      if (scopeNow.current === asked) setSummary({ key, value });
+      if (alive.current && scopeNow.current === asked) setSummary({ key, value });
     });
   }, [registerOffered, scope, summaryKey, fleetId, reads]);
   // After a save the last summary stays on screen until the new one lands.
@@ -111,7 +114,7 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, reads = DATA
     const asked = inputsKey;
     // One call per page: only ids the register can hold are sent.
     void reads.riskInputs(fleetId, visibleKey.split('\u0000').filter(isRegisterAgentId)).catch((): RiskInputsView => ({ ok: false, kind: 'error', error: '' })).then((value) => {
-      if (inputsNow.current === asked) setInputs({ key: asked, value });
+      if (alive.current && inputsNow.current === asked) setInputs({ key: asked, value });
     });
   }, [registerOffered, inputsKey, visibleKey, fleetId, reads, saves]);
   const inputs = inputsState?.key === inputsKey ? inputsState.value : null;
@@ -159,6 +162,7 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, reads = DATA
         (e): { load: FootprintLoad; older: boolean } => ({ load: footprintLoadOf(e), older: isUnknownAction(e) }),
       ).then(({ load, older }) => {
         flights.current = flights.current.filter((f) => f !== flight);
+        if (!alive.current) return;
         // A reply for an old fleet, agent or session is dropped; its place in the queue is free again either way.
         if (scopeNow.current === flight.scope && keepsFootprintReply(asked, view.current)) {
           setPrints((p) => {

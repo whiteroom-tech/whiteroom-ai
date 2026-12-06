@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { Banner, Button, DataTable, Panel, Skeleton, SkeletonCard, StatusPill, type Column, type PillTone } from '@whiteroom/ui';
-import { useFleetAuth } from '@/hooks/useFleetAuth';
+import { useFleetAuth, type FleetAuthState } from '@/hooks/useFleetAuth';
 import { usePacks } from '@/hooks/usePacks';
 import { FleetLogin } from '@/components/citadel/FleetLogin';
 import { PageHeader } from '@/components/citadel/PageChrome';
@@ -23,8 +23,8 @@ import { checkDataRiskAccess, type RegisterView } from '@/lib/agent-register-act
 import { RISK_LABEL, riskInputsOf, toolLabelsOf, TOLD, type RiskRating } from '@/lib/agent-register';
 import type { RiskAgent } from '@/lib/data-risk';
 import {
-  DATA_RISK_LEAD, DATA_RISK_PLAN_LINE, DATA_RISK_TITLE, dataRiskHref, DIFFERENT_THINGS, NEEDS_NEWER_SERVER_LINE, NO_AGENTS, NOT_RATED, ORDER_NOTE, orderRows, OWNER_ONLY_LINE,
-  packChoice, ratingDiffers, REGISTER_UNREAD, REGISTERED_ONLY_NOT_OFFERED, REGISTERED_ONLY_OFF, REVIEWER_LINE, SEEN_USING_NOTE, seenUsingText, type PackChoice,
+  DATA_RISK_LEAD, DATA_RISK_PLAN_LINE, DATA_RISK_TITLE, dataRiskHref, DIFFERENT_THINGS, FOOTPRINT_NEEDS_NEWER, inKeptOrder, needsNewerServerLine, NO_AGENTS, NOT_RATED, ORDER_NOTE, orderRows, OWN_FLEET_LINE, OWNER_ONLY_LINE, pageSettled,
+  packChoice, RATINGS_UNREAD, ratingDiffers, REGISTER_UNREAD, REGISTERED_ONLY_NOT_OFFERED, REGISTERED_ONLY_OFF, REVIEWER_LINE, SCROLL_NOTE, SEEN_USING_NOTE, seenUsingText, type PackChoice,
 } from '@/lib/data-risk-view';
 import { SAW, type FootprintLoad } from '@/lib/footprint';
 import { reviewFleetOf, type PacksLoad } from '@/lib/packs';
@@ -50,7 +50,7 @@ export function GapCell({ gap }: { gap: Gap }) {
   return <span className={hasGap(gap) ? styles.gapWarn : styles.gapPlain} data-gap={gap.kind}>{text}</span>;
 }
 
-type Row = { agent: RiskAgent; footprint: FootprintLoad; suggested: SuggestedRisk; level: SuggestedLevel; your: YourRisk; gap: Gap };
+type Row = { agent: RiskAgent; footprint: FootprintLoad; suggested: SuggestedRisk; level: SuggestedLevel; reason: string | null; your: YourRisk; gap: Gap };
 
 const head = (label: string, source?: string) => (
   <span className={styles.head}><span>{label}</span>{source && <span className={styles.source}>{source}</span>}</span>
@@ -87,9 +87,28 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
     const suggested = suggestedRisk(footprint, (mine && selectedRegister) || registerRead(agent.agentId));
     const your: YourRisk = mine && selectedRating !== undefined ? { kind: 'ok', rating: selectedRating } : yourRisk(agent.agentId);
     // While the rating is still being read, the Gap waits with it rather than guessing.
-    const gap: Gap = d.registerOffered && your.kind === 'loading' && suggested.level !== 'checking' ? { kind: 'checking' } : gapOf(suggested, your.kind === 'ok' ? your.rating : null);
-    return { agent, footprint, suggested, level: suggested.level, your, gap };
+    // A rating that couldn't be read was never compared: High or Medium against it is "Not enough data".
+    const named = suggested.level === 'high' || suggested.level === 'medium';
+    const gap: Gap = d.registerOffered && your.kind === 'loading' && suggested.level !== 'checking' ? { kind: 'checking' }
+      : d.registerOffered && your.kind === 'unread' && named ? { kind: 'not_enough' }
+        : gapOf(suggested, your.kind === 'ok' ? your.rating : null);
+    // An engine without the footprint: say so, not that a read failed.
+    const reason = d.olderEngine && footprint.kind === 'hidden' && suggested.level === 'not_enough' ? FOOTPRINT_NEEDS_NEWER : suggested.reason;
+    return { agent, footprint, suggested, level: suggested.level, reason, your, gap };
   };
+
+  // The page keeps name order while anything on it is loading. Rev 8's order
+  // (gap first) is applied once, when the page has settled, and then kept:
+  // no row moves again until the page, the pack or the fleet changes.
+  const pageRows = d.page.rows.map(rowOf);
+  const pageKey = `${pack.kind === 'on' ? pack.packId : pack.kind}\u0000${d.page.rows.map((a) => a.agentId).join('\u0000')}`;
+  const settled = !!d.list && pageRows.length > 0 && pageSettled(pageRows);
+  const settledIds = settled ? orderRows(pageRows).map((r) => r.agent.agentId).join('\u0000') : null;
+  const [kept, setKept] = useState<{ key: string; ids: string[] } | null>(null);
+  useEffect(() => {
+    if (settledIds === null) return;
+    setKept((k) => (k?.key === pageKey ? k : { key: pageKey, ids: settledIds.split('\u0000') }));
+  }, [pageKey, settledIds]);
 
   if (pack.kind === 'error') {
     return <Banner variant="error" actions={<Button size={28} onClick={onRetryPacks}>Try again</Button>}>Couldn’t load Data and Risk.</Banner>;
@@ -104,7 +123,7 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
   }
 
   const list = d.list;
-  const rows = orderRows(d.page.rows.map(rowOf));
+  const rows = inKeptOrder(pageRows, kept?.key === pageKey ? kept.ids : null);
   const selectedAgent = d.agents.find((a) => a.agentId === selected) ?? null;
   const sel = selectedAgent ? rows.find((r) => r.agent.agentId === selected) ?? rowOf(selectedAgent) : null;
   const contacts = list.source === 'checks' ? list : null;
@@ -143,9 +162,11 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
     <>
       <p className="wr-page-lead">{DATA_RISK_LEAD}</p>
       {list.source === 'registered' && <p className={styles.note} data-state={pack.kind === 'off' ? 'pack-off' : 'not-offered'}>{pack.kind === 'off' ? REGISTERED_ONLY_OFF : REGISTERED_ONLY_NOT_OFFERED}</p>}
-      {d.olderEngine && <p className={styles.note} data-state="older-engine">{NEEDS_NEWER_SERVER_LINE}</p>}
-      {(d.inputsFailed || d.summaryFailed) && <p className={styles.note} data-state="register-unread">{REGISTER_UNREAD}</p>}
+      {d.olderEngine && <p className={styles.note} data-state="older-engine">{needsNewerServerLine(d.registerOffered)}</p>}
+      {d.inputsFailed ? <p className={styles.note} data-state="register-unread">{REGISTER_UNREAD}</p>
+        : d.summaryFailed && <p className={styles.note} data-state="ratings-unread">{RATINGS_UNREAD}</p>}
 
+      <div className={d.registerOffered ? styles.tableRated : styles.tableUnrated} data-ordered={kept?.key === pageKey ? 'settled' : 'by-name'}>
       <DataTable caption="Agents" columns={columns} rows={rows} rowKey={(r) => r.agent.agentId} rowHeight={64}
         onOpen={(r) => onSelect(r.agent.agentId)} selectedKey={selected ?? undefined} empty={NO_AGENTS}
         footer={d.agents.length > 0 ? (
@@ -158,6 +179,8 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
             <span>{ORDER_NOTE}</span>
           </span>
         ) : undefined} />
+      </div>
+      {d.agents.length > 0 && <p className={`${styles.note} ${styles.phoneOnly}`}>{d.registerOffered ? SCROLL_NOTE : SCROLL_NOTE.replace(', Your risk', '')}</p>}
       {d.agents.length > 0 && <p className={styles.note}>{SEEN_USING_NOTE}</p>}
 
       {sel && (
@@ -168,7 +191,7 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
                 {sel.agent.name ? <strong style={{ fontWeight: 600 }}>{sel.agent.name}</strong> : <span className={styles.whyId}>{sel.agent.agentId}</span>}: suggested <strong style={{ fontWeight: 600 }}>{SUGGESTED_LABEL[sel.level]}</strong>
                 {d.registerOffered && sel.your.kind === 'ok' && <> · your rating <strong style={{ fontWeight: 600 }}>{sel.your.rating ? RISK_LABEL[sel.your.rating] : NOT_RATED}</strong></>}
               </p>
-              {sel.suggested.reason && <p className={styles.note} data-why-reason>Why: {sel.suggested.reason}</p>}
+              {sel.reason && <p className={styles.note} data-why-reason>Why: {sel.reason}</p>}
               {sel.your.kind === 'ok' && ratingDiffers(sel.level, sel.your.rating) && <p className={styles.note} data-why-differs>{DIFFERENT_THINGS}</p>}
             </div>
           </Panel>
@@ -176,7 +199,7 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
           <div className={styles.two}>
             <div className={styles.col}>
               {selFootprint.kind === 'hidden' ? (
-                <Panel title="Footprint"><p className={styles.note} data-state="no-footprint">{d.olderEngine ? 'The footprint needs a newer WhiteRoom server.' : 'The footprint isn’t available for this fleet.'}</p></Panel>
+                <Panel title="Footprint"><p className={styles.note} data-state="no-footprint">{d.olderEngine ? FOOTPRINT_NEEDS_NEWER : 'The footprint isn’t available for this fleet.'}</p></Panel>
               ) : (
                 <Panel bodyPadding={0}>
                   {selFootprint.kind !== 'error' && <div style={{ padding: '16px 20px 4px' }}><ToolsAskedFor load={selFootprint} role="owner" /></div>}
@@ -205,22 +228,28 @@ const shell = (fleetId: string | null | undefined, body: React.ReactNode, badge?
 
 /**
  * A fleet named in the address that isn't the one signed in to (a reviewer's
- * link, or a changed address). Nothing of it is read: the server says who the
- * viewer is to it, and the page says whose it is.
+ * link, the owner's own link before they open the fleet, or a changed
+ * address). Nothing of it is read: the server says who the viewer is to it.
+ * A reviewer gets their line. Anyone else with no fleet open gets the fleet
+ * login, as on other pages; with another fleet open, a line saying whose it is.
  */
-export function OtherFleet({ fleetId, access = checkDataRiskAccess }: { fleetId: string; access?: typeof checkDataRiskAccess }) {
-  const [state, setState] = useState<{ fleetId: string; kind: 'reviewer' | 'other' } | null>(null);
+export function OtherFleet({ fleetId, auth, access = checkDataRiskAccess }: { fleetId: string; auth?: FleetAuthState; access?: typeof checkDataRiskAccess }) {
+  const [state, setState] = useState<{ fleetId: string; kind: 'reviewer' | 'own' | 'other' } | null>(null);
   const current = useRef(fleetId);
   current.current = fleetId;
   useEffect(() => {
     const asked = fleetId;
-    void access(asked).then((a) => (!a.ok && a.kind === 'reviewer' ? 'reviewer' as const : 'other' as const), () => 'other' as const).then((kind) => {
-      if (current.current === asked) setState({ fleetId: asked, kind });
+    let live = true;
+    // The owner on a paid plan or a Free one: theirs either way, and not open here.
+    void access(asked).then((a) => (a.ok || a.kind === 'plan' ? 'own' as const : a.kind === 'reviewer' ? 'reviewer' as const : 'other' as const), () => 'other' as const).then((kind) => {
+      if (live && current.current === asked) setState({ fleetId: asked, kind });
     });
+    return () => { live = false; };
   }, [fleetId, access]);
   const kind = state?.fleetId === fleetId ? state.kind : null;
+  if (kind && kind !== 'reviewer' && auth && auth.status !== 'authenticated') return <FleetLogin auth={auth} />;
   return shell(fleetId, !kind ? <SkeletonCard label="Loading Data and Risk" height={120} />
-    : <Panel title={DATA_RISK_TITLE}><p className={styles.line} data-state={kind === 'reviewer' ? 'reviewer' : 'hidden'}>{kind === 'reviewer' ? REVIEWER_LINE : OWNER_ONLY_LINE}</p></Panel>);
+    : <Panel title={DATA_RISK_TITLE}><p className={styles.line} data-state={kind === 'reviewer' ? 'reviewer' : kind === 'own' ? 'own-fleet' : 'hidden'}>{kind === 'reviewer' ? REVIEWER_LINE : kind === 'own' ? OWN_FLEET_LINE : OWNER_ONLY_LINE}</p></Panel>);
 }
 
 /** Data and Risk, the page. */
@@ -233,7 +262,7 @@ export function DataRiskView() {
   const otherFleet = auth.status === 'checking' ? null : reviewFleetOf(search.get('fleet'), auth.fleetId);
   const fleetId = auth.status === 'authenticated' && !otherFleet ? auth.fleetId : null;
   const packs = usePacks(fleetId);
-  if (otherFleet && auth.needs !== 'sign_in') return <OtherFleet fleetId={otherFleet} />;
+  if (otherFleet && auth.needs !== 'sign_in') return <OtherFleet fleetId={otherFleet} auth={auth} />;
   if (auth.status !== 'authenticated' || !fleetId) return <FleetLogin auth={auth} />;
   return shell(fleetId, (
     <DataRiskPage key={fleetId} fleetId={fleetId} userId={session?.user?.id ?? ''} packs={packs.load} onRetryPacks={packs.retry}

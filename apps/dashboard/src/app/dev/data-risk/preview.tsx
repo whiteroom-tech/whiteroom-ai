@@ -8,15 +8,15 @@ import { DataRiskPage, OtherFleet } from '@/components/data-risk/DataRiskView';
 import { DATA_RISK_TITLE, dataRiskHref } from '@/lib/data-risk-view';
 import { SAMPLE_FLEET, SAMPLE_USER, samplePacks, sampleReads, type SampleFootprints, type SampleState } from './sample';
 
-const STATES: SampleState[] = ['owner', 'reviewer', 'free', 'hidden', 'pack-off', 'not-offered', 'older-engine', 'no-elsewhere', 'register-unread', 'empty', 'list-error', 'packs-error', 'loading'];
+const STATES: SampleState[] = ['owner', 'reviewer', 'free', 'hidden', 'pack-off', 'not-offered', 'older-engine', 'older-engine-pack-off', 'no-elsewhere', 'register-unread', 'ratings-unread', 'empty', 'list-error', 'packs-error', 'loading'];
 const FOOTPRINTS: SampleFootprints[] = ['ok', 'slow', 'failed', 'loading'];
 
 /**
- * ?state=owner|reviewer|free|hidden|pack-off|not-offered|older-engine|no-elsewhere|register-unread|empty|list-error|packs-error|loading
+ * ?state=owner|reviewer|free|hidden|pack-off|not-offered|older-engine|older-engine-pack-off|no-elsewhere|register-unread|ratings-unread|empty|list-error|packs-error|loading
  * (older-engine: no footprint action and no names; no-elsewhere: footprints without the count of places kept under another agent).
  * &agents=<n>: how many agents, 10 by default (25 fills a page; 1000 pages).
  * &footprints=slow|failed|loading: each footprint read takes 1.5 s, fails, or never answers; &delay=<ms> for any other pace.
- * &agent=<id>: the selected agent. &other=reviewer|other: a fleet named in the address that isn't the one signed in to.
+ * &agent=<id>: the selected agent. &other=reviewer|own|other: a fleet named in the address that isn't the one signed in to.
  * Nothing is fetched, and a save stays in the page.
  */
 export function DataRiskPreview() {
@@ -33,7 +33,7 @@ export function DataRiskPreview() {
     return (
       <AppShell>
         <OtherFleet fleetId="another-sample-fleet" access={async () => (other === 'reviewer'
-          ? { ok: false, kind: 'reviewer', error: '' } : { ok: false, kind: 'hidden', error: '' })} />
+          ? { ok: false, kind: 'reviewer', error: '' } : other === 'own' ? { ok: true, fleetId: 'another-sample-fleet' } : { ok: false, kind: 'hidden', error: '' })} />
       </AppShell>
     );
   }

@@ -12,7 +12,7 @@ import type { PacksLoad } from '@/lib/packs';
 export const DATA_RISK_TITLE = 'Data and Risk';
 export const DATA_RISK_LEAD = 'What each agent touches, and how risky it is. From calls that went through WhiteRoom.';
 export const SEEN_USING_NOTE = '“Seen using” is what WhiteRoom saw, not a full list of the agent’s data.';
-export const ORDER_NOTE = 'Checked agents with a gap first. The order covers the checked agents on this page only.';
+export const ORDER_NOTE = 'Once this page has loaded, checked agents with a gap come first. The order covers this page only.';
 export const NO_AGENTS = 'No agents connected yet. They appear here on their first call through WhiteRoom.';
 /** Rev 8, section 8.4, word for word. */
 export const REVIEWER_LINE = 'Data and Risk is for the fleet’s owner. You can see an agent’s footprint in its review.';
@@ -22,7 +22,15 @@ export const DATA_RISK_PLAN_LINE = `Data and Risk is on the ${PLANS.starter.name
 export const REGISTERED_ONLY_OFF = 'Registered agents only while compliance checks are off.';
 export const REGISTERED_ONLY_NOT_OFFERED = 'Registered agents only. Compliance checks aren’t available for this fleet.';
 export const REGISTER_UNREAD = 'Couldn’t read the register, so the suggestions use calls only.';
-export const NEEDS_NEWER_SERVER_LINE = 'Footprints need a newer WhiteRoom server. Suggestions use the register only.';
+/** Only the ratings read failed: the suggestions still use the register's answers. */
+export const RATINGS_UNREAD = 'Couldn’t read your risk ratings, so the Gap can’t compare them. Suggestions still use the register.';
+export const FOOTPRINT_NEEDS_NEWER = 'The footprint needs a newer WhiteRoom server.';
+/** An engine without the footprint. The second sentence only when a register is read. */
+export function needsNewerServerLine(registerRead: boolean): string {
+  return `Footprints need a newer WhiteRoom server.${registerRead ? ' Suggestions use the register only.' : ''}`;
+}
+export const OWN_FLEET_LINE = 'This is one of your own fleets. Open it to see Data and Risk.';
+export const SCROLL_NOTE = 'Scroll the table sideways for Owner, Your risk and Seen using.';
 export const DIFFERENT_THINGS = 'Your rating and ours measure different things. A difference is worth a look, not a mistake.';
 export const NOT_RATED = 'Not rated';
 
@@ -65,15 +73,31 @@ export function byName(agents: readonly RiskAgent[]): RiskAgent[] {
 }
 
 /**
- * One page's rows in the order shown: checked agents with a gap first, then
- * the other checked agents, and agents still loading last; by name inside
- * each. Only this page's rows are ordered, so sorting never needs a footprint
- * the page hasn't read.
+ * One page's rows in Rev 8's order: checked agents with a gap first, then the
+ * other checked agents, and agents still loading last; by name inside each.
+ * Only this page's rows are ordered, so sorting never needs a footprint the
+ * page hasn't read. The page applies it once (settledOrder), not per render.
  */
 export function orderRows<T extends { agent: RiskAgent; level: SuggestedLevel; gap: Gap }>(rows: readonly T[]): T[] {
   const rank = (r: T) => (r.level === 'checking' ? 2 : hasGap(r.gap) ? 0 : 1);
   // Array.prototype.sort is stable: rows arrive by name and keep that order inside a rank.
   return [...rows].sort((a, b) => rank(a) - rank(b));
+}
+
+/** Nothing on the page is still loading: every row has its suggestion and its Gap. */
+export function pageSettled(rows: readonly { level: SuggestedLevel; gap: Gap }[]): boolean {
+  return rows.every((r) => r.level !== 'checking' && r.gap.kind !== 'checking');
+}
+
+/**
+ * The rows in a kept order (agent ids, set once when the page settled). With
+ * none kept yet they stay as they came, by name, so no row moves while
+ * footprints land. An id the kept order doesn't hold goes last.
+ */
+export function inKeptOrder<T extends { agent: RiskAgent }>(rows: readonly T[], kept: readonly string[] | null): T[] {
+  if (!kept) return [...rows];
+  const at = new Map(kept.map((id, i) => [id, i]));
+  return [...rows].sort((a, b) => (at.get(a.agent.agentId) ?? kept.length) - (at.get(b.agent.agentId) ?? kept.length));
 }
 
 const n = (k: number, one: string, many: string) => `${count(k)} ${k === 1 ? one : many}`;

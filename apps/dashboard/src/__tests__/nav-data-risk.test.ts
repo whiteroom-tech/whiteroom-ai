@@ -5,6 +5,8 @@
 // always shown on the page itself. No other item moves, and the nav starts
 // none of the page's reads.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
@@ -94,8 +96,20 @@ describe('the sidebar, per state', () => {
     expect(item()).not.toBeNull();
   });
 
-  it('Free plan: shown (the packs read isn’t plan-gated); the page says what the plan allows', async () => {
-    api.packsGet.mockResolvedValue(PACKS());
+  it('Free plan: shown. The packs read is not plan-gated, so a Free owner gets an owner’s reply (nothing on); a plan refusal, if one came, is not “not the owner”', async () => {
+    const { PLAN_REQUIRED } = await import('@/lib/industry-plan-words');
+    // The plan-gated list (server-only, so read as text here; industry-plan.test.ts holds the list itself).
+    const gated = /PLAN_GATED_ACTIONS[^\n]*new Set\(\[([^\]]*)\]/.exec(readFileSync(join(process.cwd(), 'src/lib/industry-plan.ts'), 'utf8'))![1];
+    expect(gated).toContain('pack_status');
+    expect(gated).not.toContain('packs_get');
+    // What a Free fleet has: packs offered, none on (turning one on is what the plan gates).
+    api.packsGet.mockResolvedValue(PACKS([]));
+    await render();
+    expect(item()).not.toBeNull();
+    // Were the read ever plan-gated, the refusal is a failed read for the nav: still shown, and the page gives the plan line.
+    forgetPacks();
+    api.packsGet.mockRejectedValue(new WhiteRoomApiError('HTTP 402', 402, 'Plan required.', PLAN_REQUIRED));
+    await act(async () => { root.unmount(); }); root = createRoot(el);
     await render();
     expect(item()).not.toBeNull();
   });

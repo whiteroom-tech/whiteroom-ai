@@ -47,3 +47,32 @@
 .summary > div:first-child { border-top: 0; padding-top: 0; }
 .summary dt { color: var(--tx2); }
 .summary dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+/* Phones: Suggested risk and Gap sit straight after Agent, and the three fit
+   the first screen at 360 and 390; Owner, Your risk and Seen using follow, a
+   sideways scroll away. Wider screens keep the table as it is. The shared
+   table sets each row's columns inline, so the phone columns override them. */
+.phoneOnly { display: none; }
+@media (max-width: 720px) {
+  .phoneOnly { display: block; }
+  .tableRated :global(.wr-table__row), .tableUnrated :global(.wr-table__row) { gap: 10px; padding: 0 12px; }
+  .tableRated :global(.wr-table__row) { grid-template-columns: minmax(100px, 1.2fr) minmax(88px, 1fr) minmax(80px, 1fr) 130px 110px 190px !important; }
+  .tableUnrated :global(.wr-table__row) { grid-template-columns: minmax(100px, 1.2fr) minmax(88px, 1fr) minmax(80px, 1fr) 130px 190px !important; }
+  /* Rated: Agent, Owner, Your risk, Suggested risk, Seen using, Gap. */
+  .tableRated :global(.wr-table__row) > :nth-child(1) { order: 1; }
+  .tableRated :global(.wr-table__row) > :nth-child(4) { order: 2; }
+  .tableRated :global(.wr-table__row) > :nth-child(6) { order: 3; }
+  .tableRated :global(.wr-table__row) > :nth-child(2) { order: 4; }
+  .tableRated :global(.wr-table__row) > :nth-child(3) { order: 5; }
+  .tableRated :global(.wr-table__row) > :nth-child(5) { order: 6; }
+  /* Unrated: Agent, Owner, Suggested risk, Seen using, Gap. */
+  .tableUnrated :global(.wr-table__row) > :nth-child(1) { order: 1; }
+  .tableUnrated :global(.wr-table__row) > :nth-child(3) { order: 2; }
+  .tableUnrated :global(.wr-table__row) > :nth-child(5) { order: 3; }
+  .tableUnrated :global(.wr-table__row) > :nth-child(2) { order: 4; }
+  .tableUnrated :global(.wr-table__row) > :nth-child(4) { order: 5; }
+  /* Words wrap in the narrow columns instead of being cut. */
+  .tableRated :global(.wr-table__row) > *, .tableUnrated :global(.wr-table__row) > * { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+  .tableRated :global(.wr-table__row):not(:global(.wr-table__row--head)), .tableUnrated :global(.wr-table__row):not(:global(.wr-table__row--head)) { padding-top: 6px; padding-bottom: 6px; }
+  .tableRated :global(.wr-pill), .tableUnrated :global(.wr-pill) { white-space: normal; flex: initial; align-items: baseline; }
+}
