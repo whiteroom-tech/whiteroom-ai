@@ -16,7 +16,7 @@
 import { useEffect, useState } from 'react';
 import { ROUTES } from '@/lib/routes';
 import type { FleetAuthNeeds, FleetAuthState } from '@/hooks/useFleetAuth';
-import { Logo, FONT_DISPLAY, FONT_MONO } from '@whiteroom/ui';
+import { Logo, FONT_MONO, FONT_WORDMARK } from '@whiteroom/ui';
 
 /** Where a session-less visitor is sent instead of the key form. */
 export function redirectFor(needs: FleetAuthNeeds, here: string): string | null {
@@ -45,11 +45,11 @@ export function FleetLogin({ auth }: { auth: FleetAuthState }) {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--bg)', fontFamily: "'Inter', system-ui, sans-serif" }}>
+    <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--bg)', fontFamily: 'var(--font-sans)' }}>
       <div className="w-full max-w-md rounded-xl p-10 text-center" style={{ background: 'var(--card)', border: '1px solid var(--line)' }}>
         <div className="flex items-center justify-center gap-2.5 mb-1">
           <Logo width={22} height={30} gradientId="wr-l" />
-          <span style={{ fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 700, letterSpacing: 0.5, color: 'var(--tx)' }}>WhiteRoom</span>
+          <span style={{ fontFamily: FONT_WORDMARK, fontSize: 26, fontWeight: 700, letterSpacing: 0.5, color: 'var(--tx)' }}>WhiteRoom</span>
         </div>
         <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', marginBottom: 32 }}>Sign in to your fleet</p>
 

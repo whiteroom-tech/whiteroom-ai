@@ -1,7 +1,7 @@
 .shell {
   background: var(--bg);
   color: var(--tx);
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: var(--font-sans);
   font-size: var(--fs-md);
   display: grid;
   grid-template-columns: 212px 1fr;

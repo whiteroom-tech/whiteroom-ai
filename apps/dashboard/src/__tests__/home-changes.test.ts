@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { changeRow, dayLabel, lastActiveDay, latestChanges, ruleOutcomes } from '@/lib/home-changes';
+import { changeRow, lastActiveDay, latestChanges, ruleOutcomes } from '@/lib/home-changes';
+import { dayLabel } from '@/lib/format';
 import type { AuditEntry } from '@/lib/whiteroom/types';
 
 const NOW = Date.parse('2026-10-27T15:00:00');

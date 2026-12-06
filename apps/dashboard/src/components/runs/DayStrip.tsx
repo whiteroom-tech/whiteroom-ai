@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { Button } from '@whiteroom/ui';
 import type { RunDayCount } from '@/lib/whiteroom/types';
 import { counted } from '@/lib/format';
-import { dayLabel, localDay } from '@/lib/runs';
+import { runDayLabel, localDay } from '@/lib/runs';
 import { barHeight, barLabel, centreBar, tickIndexes } from './strip';
 
 /**
@@ -81,11 +81,11 @@ export function DayStrip({ days, selected, inRange, onPick, title, legend, flagg
           <div
             className="wr-runchart__bars"
             role="group"
-            aria-label={`Runs per day${busiest && max > 0 ? `. Busiest day ${dayLabel(busiest.day, Date.now(), false)} with ${counted(max, 'run')}.` : ''}`}
+            aria-label={`Runs per day${busiest && max > 0 ? `. Busiest day ${runDayLabel(busiest.day, Date.now(), false)} with ${counted(max, 'run')}.` : ''}`}
             style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}
           >
             {days.map((d) => {
-              const label = barLabel(dayLabel(d.day), d.runs, { flagged: flaggedKnown ? d.flagged : undefined, ruleActivity: d.ruleActivity });
+              const label = barLabel(runDayLabel(d.day), d.runs, { flagged: flaggedKnown ? d.flagged : undefined, ruleActivity: d.ruleActivity });
               const on = d.day === selected;
               const flagged = flaggedKnown && d.flagged ? Math.min(d.flagged, d.runs) : 0;
               return (
@@ -109,7 +109,7 @@ export function DayStrip({ days, selected, inRange, onPick, title, legend, flagg
         <div className="wr-runchart__ticks" aria-hidden="true" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
           {ticks.map((i, k) => (
             <span key={days[i].day} style={{ gridColumn: `${i + 1} / span 1`, justifySelf: k === 0 ? 'start' : k === ticks.length - 1 ? 'end' : 'center' }}>
-              {days[i].day === today ? 'Today' : dayLabel(days[i].day, Date.now(), false).replace(/^\w+, /, '')}
+              {days[i].day === today ? 'Today' : runDayLabel(days[i].day, Date.now(), false).replace(/^\w+, /, '')}
             </span>
           ))}
         </div>
