@@ -30,9 +30,9 @@ const counts = (n: Partial<RuleActionCounts> = {}): RuleActionCounts => ({ block
 const text = (s: { pre: string; val: string; post: string }) => s.pre + s.val + s.post;
 
 describe('names and sentences', () => {
-  it('names both, under Cost & reliability', () => {
-    expect([RULE_LABELS.block_streak, RULE_CATEGORY.block_streak]).toEqual(['Repeated blocks', 'Cost & reliability']);
-    expect([RULE_LABELS.trim_results, RULE_CATEGORY.trim_results]).toEqual(['Old tool results', 'Cost & reliability']);
+  it('names both, under Reliability and Cost', () => {
+    expect([RULE_LABELS.block_streak, RULE_CATEGORY.block_streak]).toEqual(['Repeated blocks', 'Reliability']);
+    expect([RULE_LABELS.trim_results, RULE_CATEGORY.trim_results]).toEqual(['Old tool results', 'Cost']);
   });
 
   it('Repeated blocks reads as one sentence in the row, under When and in full, by mode and action', () => {
@@ -64,7 +64,7 @@ describe('names and sentences', () => {
     const types = (ruleTypes?: string[]) => offeredTemplates(ruleTypes).map((t) => t.type);
     expect(types(undefined)).not.toContain('block_streak');
     expect(types(undefined)).not.toContain('trim_results');
-    expect(types(['spend_cap', 'send_limit', 'outside_then_send'])).toEqual(['spend_cap', 'send_limit', 'outside_then_send']);
+    expect(types(['spend_cap', 'send_limit', 'outside_then_send'])).toEqual(['send_limit', 'outside_then_send', 'spend_cap']);
     expect(offeredTemplates(['block_streak', 'trim_results'])).toEqual([
       { type: 'block_streak', title: 'Act on repeated blocks', desc: 'Catch an agent that keeps making calls your rules block.' },
       { type: 'trim_results', title: 'Trim old tool results', desc: 'Keep long conversations short by removing old tool results before they go to the model.' },

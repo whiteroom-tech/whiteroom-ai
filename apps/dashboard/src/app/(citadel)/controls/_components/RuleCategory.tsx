@@ -1,4 +1,4 @@
-// A rule's category label ("Data protection", "Cost & reliability"), shown on
+// A rule's category label ("Data protection", "Reliability", "Cost"), shown on
 // Controls rows, in the editor and in Add a rule. Upper-cased by .ctl-cat.
 
 import type { GovernanceRuleType } from '@/lib/whiteroom/types';

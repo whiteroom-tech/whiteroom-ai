@@ -381,7 +381,7 @@ export function rulesFor<R extends Pick<GovernanceRule, 'appliesTo'>>(rules: rea
   return agent === null ? [...rules] : rules.filter((r) => r.appliesTo === 'all' || r.appliesTo.includes(agent));
 }
 
-/** Category first (Cost & reliability, then Data protection), then how strongly the rule acts, then its type. */
+/** Category first (Data protection, Reliability, then Cost), then how strongly the rule acts, then its type. */
 function ruleOrder(a: GovernanceRule, b: GovernanceRule): number {
   const by = categoryRank(a.ruleType) - categoryRank(b.ruleType) || strengthRank(a) - strengthRank(b) || typeRank(a.ruleType) - typeRank(b.ruleType);
   if (by || a.ruleType !== 'spend_cap') return by;
@@ -390,10 +390,10 @@ function ruleOrder(a: GovernanceRule, b: GovernanceRule): number {
 }
 
 /** The order rules of equal strength are listed in on Controls: each category's types together. Its own list, so the Add-a-rule choices can change without moving rows. */
-export const RULE_ROW_ORDER: readonly GovernanceRuleType[] = ['spend_cap', 'call_rate', 'model_allowlist', 'loop_breaker', 'block_streak', 'trim_results', 'model_route', 'tool_list', 'keyword', 'send_limit', 'outside_then_send', 'data_deletion'];
+export const RULE_ROW_ORDER: readonly GovernanceRuleType[] = ['tool_list', 'model_allowlist', 'keyword', 'send_limit', 'outside_then_send', 'data_deletion', 'spend_cap', 'call_rate', 'loop_breaker', 'block_streak', 'trim_results', 'model_route'];
 
 /** The categories in the order Controls lists them. A type this build doesn't know goes last. */
-export const CATEGORY_ORDER: readonly string[] = ['Cost & reliability', 'Data protection'];
+export const CATEGORY_ORDER: readonly string[] = ['Data protection', 'Reliability', 'Cost'];
 
 function categoryRank(t: GovernanceRuleType): number {
   const i = CATEGORY_ORDER.indexOf(RULE_CATEGORY[t]);
@@ -715,20 +715,20 @@ export function draftProblem(d: RuleDraft, opts: { /** Whether the engine takes 
 
 // ── Add a rule ──────────────────────────────────────────────────────
 
-/** "Add a rule" choices, by category in the order the rows use (Cost & reliability, then Data protection), then by goal. */
+/** "Add a rule" choices, by category in the order the rows use (Data protection, Reliability, then Cost), then by goal. */
 export const RULE_TEMPLATES: { type: GovernanceRuleType; title: string; desc: string }[] = [
-  { type: 'spend_cap', title: 'Cap spending', desc: 'Block calls once an agent spends more than you set in a run or a day.' },
-  { type: 'call_rate', title: 'Limit calls per minute', desc: 'Block calls once an agent makes too many in a minute.' },
-  { type: 'model_allowlist', title: 'Allow only certain models', desc: 'Block calls to any model you haven’t picked.' },
-  { type: 'loop_breaker', title: 'Break loops', desc: 'Catch an agent making the same call over and over.' },
-  { type: 'block_streak', title: 'Act on repeated blocks', desc: 'Catch an agent that keeps making calls your rules block.' },
-  { type: 'trim_results', title: 'Trim old tool results', desc: 'Keep long conversations short by removing old tool results before they go to the model.' },
-  { type: 'model_route', title: 'Find calls that could use a cheaper model', desc: 'List the models your agents may use, strongest first, and see which calls could use a cheaper one.' },
   { type: 'tool_list', title: 'Block tools', desc: 'Keep agents from running tools you name.' },
+  { type: 'model_allowlist', title: 'Allow only certain models', desc: 'Block calls to any model you haven’t picked.' },
   { type: 'keyword', title: 'Flag keywords', desc: 'Get an alert, or block the call, when words you pick show up.' },
   { type: 'send_limit', title: 'Limit where tools can send data', desc: 'For example, email only to your own domain.' },
   { type: 'outside_then_send', title: 'Flag sends after outside content', desc: 'Get an alert when an agent reads a web page, email or file, then tries to send data out.' },
   { type: 'data_deletion', title: 'Stop agents deleting data', desc: 'For example, a dropped table or an emptied storage bucket.' },
+  { type: 'spend_cap', title: 'Cap spending', desc: 'Block calls once an agent spends more than you set in a run or a day.' },
+  { type: 'call_rate', title: 'Limit calls per minute', desc: 'Block calls once an agent makes too many in a minute.' },
+  { type: 'loop_breaker', title: 'Break loops', desc: 'Catch an agent making the same call over and over.' },
+  { type: 'block_streak', title: 'Act on repeated blocks', desc: 'Catch an agent that keeps making calls your rules block.' },
+  { type: 'trim_results', title: 'Trim old tool results', desc: 'Keep long conversations short by removing old tool results before they go to the model.' },
+  { type: 'model_route', title: 'Find calls that could use a cheaper model', desc: 'List the models your agents may use, strongest first, and see which calls could use a cheaper one.' },
 ];
 
 /** The Add a rule choices this engine takes (governance_list ruleTypes): an engine without a new type never gets offered it. */
