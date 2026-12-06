@@ -1478,6 +1478,8 @@ export function readAgentSignoff(v: unknown, practice: readonly string[], statem
     && strs(why) && why.every(id) && (why.length > 0) === required
     && isoish(v.signedAt) && str(v.signer) && (v.role === 'owner' || v.role === 'reviewer')
     && Array.isArray(exceptions) && exceptions.length <= MAX_EXCEPTIONS && exceptions.every((e) => obj(e) && id(e.rowId) && utcDay(e.endsOn))
+    // The engine takes exceptions only with that outcome, and then at least one.
+    && (exceptions.length > 0) === (v.outcome === 'approved_with_exceptions')
     && obj(evidence) && Array.isArray(evidence.practice)
     && evidence.practice.every((p) => obj(p) && id(p.rowId) && STATUSES.has(p.status as string))
     && evidence.practice.length === practice.length && new Set(evidence.practice.map((p) => (p as { rowId: string }).rowId)).size === practice.length

@@ -304,6 +304,13 @@ describe('readPackStatus and the sign-off summary', () => {
     const bad = clean(reply({ 'claims-intake': { kind: 'signed' }, 'policy-service': signed({ signedAgentId: 'policy-service' }) }));
     expect(signoffOf(bad)).toEqual({ kind: 'unknown', reason: 'unreadable' });
     expect(statusOf(bad)).toBe('unknown');
+
+    // "With exceptions" that lists none, or exceptions on a plain approval: not a shape the engine sends, so Unknown.
+    const none = clean(reply({ 'claims-intake': signed({ outcome: 'approved_with_exceptions', state: 'approved_with_exceptions', exceptions: [] }) }));
+    expect(signoffOf(none)).toEqual({ kind: 'unknown', reason: 'unreadable' });
+    expect(statusOf(none)).toBe('unknown');
+    const stray = clean(reply({ 'claims-intake': signed({ outcome: 'approved', state: 'approved', exceptions: [{ rowId: 'ins.named', endsOn: '2027-01-31' }] }) }));
+    expect(signoffOf(stray)).toEqual({ kind: 'unknown', reason: 'unreadable' });
     expect(statusOf(bad, 'policy-service')).toBe('passing');
     expect(readPackStatus(bad)!.signoffComplete).toBe(false);
   });
