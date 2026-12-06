@@ -83,6 +83,7 @@ describe('AgentReview', () => {
     await flush();
     expect(text()).toContain('Agent not found');
     expect(text()).toContain('There’s no agent called nobody in this fleet.');
+    expect(text()).toContain('Back to Overview');
     act(() => root!.unmount());
     read.mockResolvedValueOnce({ ok: false, kind: 'hidden', error: 'Industry checks aren’t on for this fleet.' });
     await mount(review('renewals'));
