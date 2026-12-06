@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { BarSeries, ChartCard, GapArea, SplitBar, barFoot, type BarPoint } from '@whiteroom/ui';
+import { BarSeries, ChartCard, GapArea, MeterBar, ProgressRing, SplitBar, barFoot, type BarPoint } from '@whiteroom/ui';
 import { fmtCount } from '@/lib/format';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -131,6 +131,24 @@ describe('keyboard', () => {
     const group = el.querySelector('[role="group"]')!;
     key(group, 'End');
     expect(live()).toBe('Failing. 25% 1');
+  });
+
+  it('never reads a part just short of whole as 100%', () => {
+    render(h(SplitBar, { parts: [{ label: 'Passing', value: 998, token: 'ok' }, { label: 'Failing', value: 2, token: 'bad' }], label: 'Agents by status' }));
+    const group = el.querySelector('[role="group"]')!;
+    expect(group.getAttribute('aria-label')).toContain('Passing 998 (>99%)');
+    expect(group.getAttribute('aria-label')).toContain('Failing 2 (<1%)');
+  });
+
+  it('announces a meter and a ring when the keyboard steps onto them', () => {
+    render(h(MeterBar, { value: 4, max: 10, label: 'lead-agent' }));
+    key(el.querySelector('[role="meter"]')!, 'ArrowRight');
+    expect(live()).toContain('lead-agent');
+    expect(live()).toContain('of 10');
+    render(h(ProgressRing, { value: 3, total: 4, label: 'Passed' }));
+    key(el.querySelector('[role="img"]')!, 'ArrowRight');
+    expect(live()).toContain('Passed');
+    expect(live()).toContain('of 4');
   });
 });
 

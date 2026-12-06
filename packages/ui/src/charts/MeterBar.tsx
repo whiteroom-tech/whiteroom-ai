@@ -1,6 +1,6 @@
 'use client';
 
-import { useChartPoints } from './interaction';
+import { SrOnly, useChartPoints } from './interaction';
 import { clean } from './scale';
 import { CHART_TRACK, chartColor, type ChartToken } from './tokens';
 
@@ -23,7 +23,7 @@ export function MeterBar({ value, max, token = 'chart-1', label, format = (v) =>
   const m = clean(max) ?? 0;
   const pct = v == null || m <= 0 ? 0 : Math.min(1, v / m) * 100;
   const text = v == null ? 'No data' : format(v);
-  const pts = useChartPoints({ n: interactive ? 1 : 0, tip: () => ({ label, rows: [{ name: `of ${format(m)}`, value: text, token, kind: 'block' }] }) });
+  const pts = useChartPoints({ n: interactive ? 1 : 0, tip: () => ({ label, rows: [{ name: m > 0 ? `of ${format(m)}` : 'Amount', value: text, token, kind: 'block' }] }) });
   return (
     <div
       className="wr-chart wr-meter"
@@ -39,6 +39,7 @@ export function MeterBar({ value, max, token = 'chart-1', label, format = (v) =>
       <span {...(interactive ? pts.pointProps(0) : {})} className="wr-meter__track" style={{ background: CHART_TRACK }}>
         {pct > 0 && <span className="wr-meter__fill" style={{ width: `${pct}%`, background: chartColor(token) }} />}
       </span>
+      {interactive && <SrOnly live>{pts.live}</SrOnly>}
       {interactive && pts.tipNode}
     </div>
   );

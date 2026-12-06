@@ -1,6 +1,6 @@
 'use client';
 
-import { useChartPoints } from './interaction';
+import { SrOnly, useChartPoints } from './interaction';
 import { clean } from './scale';
 import { CHART_TRACK, chartColor, type ChartToken } from './tokens';
 
@@ -39,6 +39,7 @@ export function ProgressRing({ value, total, label, nullText = 'Not checked yet'
         <span className="wr-ring__num" aria-hidden="true">{v == null ? '–' : v}</span>
       </span>
       {v == null && <span className="wr-ring__null">{nullText}</span>}
+      <SrOnly live>{pts.live}</SrOnly>
       {pts.tipNode}
     </div>
   );

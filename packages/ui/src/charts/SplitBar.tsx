@@ -6,7 +6,8 @@ import { CHART_TRACK, partPaint, type ChartToken, type PartPattern } from './tok
 
 export type SplitPart = { label: string; value: number | null; token: ChartToken; pattern?: PartPattern };
 
-const pctText = (f: number) => (f > 0 && f < 0.01 ? '<1%' : `${Math.round(f * 100)}%`);
+// A share just short of whole never reads as 100%, and a sliver never as 0%.
+const pctText = (f: number) => (f > 0 && f < 0.01 ? '<1%' : f >= 0.995 && f < 1 ? '>99%' : `${Math.round(f * 100)}%`);
 
 /**
  * One horizontal bar split into parts in proportion, a 2px gap between them.
