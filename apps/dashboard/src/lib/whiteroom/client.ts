@@ -75,6 +75,9 @@ import type {
   ToolTagList,
   ToolTagsGetResult,
   ToolTagsSetResult,
+  ComplianceCursor,
+  ComplianceEvent,
+  ComplianceEventsPage,
 } from './types';
 import { viewerTimeZone } from '@/lib/runs';
 import { activeHold, activeHolds } from '@/lib/holds';
@@ -208,7 +211,7 @@ const READ_ACTIONS: ReadonlySet<string> = new Set([
   'agent_budgets_get', 'agent_names_get', 'identity_mix', 'agent_key_rule_get', 'agent_key_readiness', 'replay_get', 'governance_list', 'get_diagnosis', 'audit_integrity', 'verify_audit', 'audit_summary',
   'rule_would_act', 'list_runs', 'rule_actions', 'run_days', 'get_run_events', 'alerts_get', 'health_history', 'job_outcomes',
   'fleet_data_settings_get', 'compression_preview', 'tools_seen', 'send_seen_list',
-  'packs_get', 'tool_tags_get', 'pack_status', 'reviews_list', 'review_get',
+  'packs_get', 'tool_tags_get', 'pack_status', 'reviews_list', 'review_get', 'compliance_events',
 ]);
 
 async function postRaw(
@@ -1644,4 +1647,50 @@ export async function reviewSignoff(fleetId: string, reviewId: string, input: Re
   const r = await apiCall<{ success?: unknown; state?: unknown; signoff?: unknown }>({ action: 'review_signoff', fleet_id: fleetId, review_id: reviewId, ...input });
   if (r?.success !== true || !REVIEW_STATES.has(r.state as string) || !isSignoff(r.signoff)) throw unreadable('review_signoff');
   return { state: r.state as ReviewState, signoff: r.signoff };
+}
+
+// -- Compliance events on Audit trail (Rev 8, section 6) --
+
+const COMPLIANCE_TYPES: ReadonlySet<string> = new Set(['agent_signed_off', 'review_change_found', 'agent_register_changed']);
+/** The payload fields kept per type, by kind: nothing else from a reply reaches the page. */
+const COMPLIANCE_FIELDS = {
+  agentId: str, reviewId: str, outcome: str, packId: str, packVersion: num, by: str, role: str, signoffId: str, reasons: strs, registerHash: str,
+} as const;
+const isCursor = (v: unknown): v is ComplianceCursor => obj(v) && str(v.at) && !Number.isNaN(Date.parse(v.at)) && Number.isSafeInteger(v.seq);
+
+/**
+ * Whether a compliance_events reply is one this build can show. An event of a
+ * type this build doesn't list is dropped; any other odd shape (a missing
+ * time or seq, a field of the wrong kind, a bad cursor) makes the whole page
+ * unreadable (null), never a partial or empty list.
+ */
+export function readComplianceEvents(r: unknown): ComplianceEventsPage | null {
+  if (!obj(r) || !str(r.fleetId) || !Array.isArray(r.events) || typeof r.legacy !== 'boolean') return null;
+  if (r.nextCursor !== null && !isCursor(r.nextCursor)) return null;
+  const events: ComplianceEvent[] = [];
+  for (const e of r.events) {
+    if (!obj(e) || !str(e.type)) return null;
+    if (!COMPLIANCE_TYPES.has(e.type)) continue;
+    if (!isCursor({ at: e.at, seq: e.seq })) return null;
+    const out: ComplianceEvent = { type: e.type as ComplianceEvent['type'], at: e.at as string, seq: e.seq as number };
+    for (const [f, ok] of Object.entries(COMPLIANCE_FIELDS)) {
+      const v = e[f];
+      if (v === undefined || v === null) continue;
+      if (!ok(v)) return null;
+      (out as unknown as Record<string, unknown>)[f] = v;
+    }
+    events.push(out);
+  }
+  return { fleetId: r.fleetId, events, nextCursor: r.nextCursor === null ? null : { at: r.nextCursor.at, seq: r.nextCursor.seq }, legacy: r.legacy };
+}
+
+/**
+ * One page of the fleet's compliance events, newest first, from `cursor` (the
+ * last row's time and seq) or the newest. Owner only, through the BFF, on the
+ * plan. An engine without the action answers "Unknown action" (isUnknownAction).
+ */
+export async function complianceEvents(fleetId: string, cursor?: ComplianceCursor): Promise<ComplianceEventsPage> {
+  const read = readComplianceEvents(await apiCall<unknown>({ action: 'compliance_events', fleet_id: fleetId, ...(cursor && { cursor: { at: cursor.at, seq: cursor.seq } }) }));
+  if (!read || read.fleetId !== fleetId) throw unreadable('compliance_events');
+  return read;
 }

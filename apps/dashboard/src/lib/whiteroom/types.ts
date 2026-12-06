@@ -1386,3 +1386,35 @@ export interface AgentFootprint {
   destinations: Array<{ domain: string; tool: string; firstSeen: string; lastSeen: string }>;
   destinationsCut: boolean;
 }
+
+/** The compliance event types the Audit trail lists (Rev 8, section 6). Any other type in a reply is dropped. */
+export type ComplianceEventType = 'agent_signed_off' | 'review_change_found' | 'agent_register_changed';
+
+/** Where the next page of compliance events starts: the last row's time and seq. */
+export interface ComplianceCursor { at: string; seq: number }
+
+/** One stored compliance event, with only the payload fields the engine sends for its type. */
+export interface ComplianceEvent {
+  type: ComplianceEventType;
+  at: string;
+  seq: number;
+  agentId?: string;
+  reviewId?: string;
+  outcome?: string;
+  packId?: string;
+  packVersion?: number;
+  /** The dashboard user id who acted (a sign-off's signer, the register's saver). */
+  by?: string;
+  role?: string;
+  signoffId?: string;
+  reasons?: string[];
+  registerHash?: string;
+}
+
+/** One page of the compliance_events read, newest first. `nextCursor` null: the start of the trail. `legacy`: some events were moved to the legacy table and aren't listed. */
+export interface ComplianceEventsPage {
+  fleetId: string;
+  events: ComplianceEvent[];
+  nextCursor: ComplianceCursor | null;
+  legacy: boolean;
+}

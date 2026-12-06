@@ -25,7 +25,8 @@ vi.mock('@/lib/plan-retention', () => ({ planRetentionDays: async () => 90 }));
 const api = vi.hoisted(() => ({ verify: vi.fn(), build: vi.fn(), save: vi.fn(), integrity: vi.fn() }));
 vi.mock('@/lib/audit-export', async (orig) => ({ ...(await orig<typeof import('@/lib/audit-export')>()), buildAuditExport: api.build }));
 vi.mock('@/lib/download', () => ({ saveBlob: api.save }));
-vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), auditIntegrity: api.integrity, verifyAudit: api.verify }));
+// Compliance events below the trail: its own tests (compliance-events.test.ts). Here the owner check never settles, so it stays out.
+vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), auditIntegrity: api.integrity, verifyAudit: api.verify, packsGet: () => new Promise(() => {}) }));
 class Redirect extends Error { constructor(readonly to: string) { super(`redirect ${to}`); } }
 const INFO = (fleetId = 'f1') => ({ fleetId, mode: 'sequenced', headSeq: 2045, verifiedThroughSeq: 939, verifiedAt: null, prunedBeforeTracking: false, legacyEvents: 0, gaps: { count: 0, recent: [] }, anchoring: { enabled: false } });
 

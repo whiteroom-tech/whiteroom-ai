@@ -29,8 +29,8 @@ describe('industryPlanAllows', () => {
     expect(resolve).toHaveBeenCalledTimes(2);
   });
 
-  it('gates the review reads, link, sign-off, pack_status and the exam export; never review_create', () => {
-    expect([...PLAN_GATED_ACTIONS].sort()).toEqual(['agent_footprint', 'agent_register_noted', 'pack_export', 'pack_status', 'review_get', 'review_link', 'review_signoff', 'reviews_list']);
+  it('gates the review reads, link, sign-off, pack_status, the exam export and compliance events; never review_create', () => {
+    expect([...PLAN_GATED_ACTIONS].sort()).toEqual(['agent_footprint', 'agent_register_noted', 'compliance_events', 'pack_export', 'pack_status', 'review_get', 'review_link', 'review_signoff', 'reviews_list']);
     expect(PLAN_GATED_ACTIONS.has('review_create')).toBe(false);
   });
 });
