@@ -12,12 +12,20 @@ import { createRoot, type Root } from 'react-dom/client';
 
 vi.mock('@/lib/agent-register-actions', () => ({ loadAgentRegister: vi.fn(), saveAgentRegister: vi.fn(), checkDataRiskAccess: vi.fn(), loadFleetRegisterSummary: vi.fn(), loadRiskInputs: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => '/data-risk', useSearchParams: () => new URLSearchParams('') }));
-vi.mock('next-auth/react', () => ({ useSession: () => ({ data: null }) }));
-vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'checking', fleetId: null, needs: null }), useSharedFleetAuth: () => null }));
+const live = vi.hoisted(() => ({
+  session: { data: null, status: 'unauthenticated' } as { data: { user: { id: string } } | null; status: string },
+  auth: { status: 'checking', fleetId: null, needs: null } as { status: string; fleetId: string | null; needs: string | null },
+  api: { packsGet: vi.fn(), agentFootprint: vi.fn(), fleetReport: vi.fn(), agentNamesGet: vi.fn() },
+}));
+vi.mock('next-auth/react', () => ({ useSession: () => live.session }));
+vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => live.auth, useSharedFleetAuth: () => null }));
+vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), ...live.api }));
 vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: async () => ({}) }));
 vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
 
-const { DataRiskPage, OtherFleet } = await import('@/components/data-risk/DataRiskView');
+const { DataRiskPage, DataRiskView, OtherFleet } = await import('@/components/data-risk/DataRiskView');
+const { forgetPacks } = await import('@/hooks/usePacks');
+const packActions = await import('@/lib/pack-actions');
 const { ToolsAskedFor } = await import('@/components/data-risk/ToolsAskedFor');
 const { DATA_RISK_READS } = await import('@/components/data-risk/useDataRisk');
 const actions = await import('@/lib/agent-register-actions');
@@ -26,7 +34,7 @@ const { RISK_ROWS_PER_PAGE } = await import('@/lib/agent-register');
 const { FOOTPRINTS_AT_ONCE, SUGGESTED_LABEL } = await import('@/lib/suggested-risk');
 const { SAMPLE_FLEET, SAMPLE_USER, SAMPLES, samplePacks, sampleReads } = await import('@/app/dev/data-risk/sample');
 type SampleState = import('@/app/dev/data-risk/sample').SampleState;
-type Opts = Parameters<typeof sampleReads>[0] & { agent?: string | null };
+type Opts = Parameters<typeof sampleReads>[0] & { agent?: string | null; registerDeps?: Parameters<typeof DataRiskPage>[0]['registerDeps'] };
 
 let root: Root | null = null;
 let el: HTMLElement;
@@ -41,7 +49,7 @@ async function mount(opts: Opts = {}, patch?: (r: ReturnType<typeof sampleReads>
   await act(async () => {
     root!.render(h(DataRiskPage, {
       fleetId: SAMPLE_FLEET, userId: SAMPLE_USER, packs: samplePacks(opts.state ?? 'owner'), onRetryPacks: () => {}, selectedParam: opts.agent ?? null, onSelect: () => {},
-      reads: sample.reads, readRegister: sample.readRegister,
+      reads: sample.reads, readRegister: sample.readRegister, registerDeps: opts.registerDeps,
     }));
   });
   await settle();
@@ -373,7 +381,8 @@ describe('rows don’t move under the pointer', () => {
 
   it('name order while any footprint is loading; the gap-first order once, when the page settles; then never again', async () => {
     const pending: Pending[] = [];
-    await mount({}, held(pending));
+    // The selected agent is the one whose footprint fails, so its Try again is on screen.
+    await mount({ agent: 'ria-client-chat' }, held(pending));
     expect(ids()).toEqual(byName);
     expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('by-name');
     // Each landing changes a row's words, never its place.
@@ -391,10 +400,14 @@ describe('rows don’t move under the pointer', () => {
     expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
     // The selection didn't change when the order was applied.
     expect(all('[role="row"][aria-selected="true"]')).toHaveLength(1);
-    expect(all('[role="row"][aria-selected="true"]')[0].textContent).toContain(byName[0]);
+    expect(all('[role="row"][aria-selected="true"]')[0].textContent).toContain('ria-client-chat');
     // A retry puts a row back to loading: it stays where it is, and so does every other row.
-    await act(async () => { all('button').find((b) => b.textContent === 'Try again')?.click(); });
+    const again = all('button').find((b) => b.textContent === 'Try again');
+    expect(again).toBeTruthy();
+    await act(async () => { again!.click(); });
     await settle();
+    expect(pending.map((p) => p.agentId)).toEqual(['ria-client-chat']);
+    expect(rowOf('ria-client-chat').querySelector('[data-suggested]')!.textContent).toBe('Checking');
     expect(ids()).toEqual(settledOrder);
     await landAll(pending);
     expect(ids()).toEqual(settledOrder);
@@ -493,6 +506,138 @@ describe('late replies are dropped', () => {
     await act(async () => { root!.render(h(OtherFleet, { key: 'o', fleetId: 'my-fleet', auth: { ...auth, status: 'authenticated', fleetId: 'open-fleet' }, access: async () => ({ ok: true as const, fleetId: 'my-fleet' }) })); });
     await settle();
     expect(state('own-fleet')).toBe(view.OWN_FLEET_LINE);
+  });
+});
+
+describe('reading again', () => {
+  const button = (label: string, within: ParentNode = el) => {
+    const b = [...within.querySelectorAll('button')].find((x) => x.textContent === label);
+    expect(b, `a "${label}" button`).toBeTruthy();
+    return b!;
+  };
+  const click = async (b: HTMLElement) => { await act(async () => { b.click(); }); await settle(); };
+
+  it('the agent list: Try again reads it again and shows the rows', async () => {
+    const list = vi.fn();
+    await mount({}, (s) => {
+      const real = s.reads.loadPackStatus;
+      s.reads.loadPackStatus = (...a) => { list(); return list.mock.calls.length === 1 ? Promise.resolve({ ok: false as const, kind: 'error' as const, error: 'x' }) : real(...a); };
+    });
+    expect(el.querySelector('[role="alert"]')!.textContent).toContain('Couldn’t load the agents.');
+    expect(all('[data-suggested]')).toHaveLength(0);
+    await click(button('Try again'));
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect(all('[data-suggested]')).toHaveLength(10);
+  });
+
+  it('the register: Try again reads the selected agent’s entry again and shows its five lines', async () => {
+    const read = vi.fn();
+    await mount({ agent: 'quote-assist' }, (s) => {
+      const real = s.readRegister;
+      s.readRegister = (f, a) => { read(a); return read.mock.calls.length === 1 ? Promise.resolve({ ok: false as const, kind: 'error' as const, error: 'x' }) : real(f, a); };
+    });
+    const alert = all('[role="alert"]').find((a) => a.textContent?.includes('Couldn’t load the register.'))!;
+    expect(alert).toBeTruthy();
+    expect(el.querySelector('[data-register-summary]')).toBeNull();
+    await click(button('Try again', alert));
+    expect(read.mock.calls).toEqual([['quote-assist'], ['quote-assist']]);
+    expect(all('[data-register-summary] dt')).toHaveLength(5);
+    expect(all('[role="alert"]').some((a) => a.textContent?.includes('register'))).toBe(false);
+  });
+
+  it('Edit, then Save: the summary and the risk inputs are read again and the row shows the new rating', async () => {
+    const calls = newCalls();
+    const saved = { rating: 'medium' as 'medium' | 'high' };
+    const save = vi.fn(async (_f: string, _a: string, input: unknown) => { saved.rating = 'high'; return { ok: true as const, entry: { ...(input as object), riskRating: 'high' } as never, updatedAt: '2026-12-06T12:00:00.000Z' }; });
+    await mount({ agent: 'quote-assist', calls, registerDeps: { save, note: async () => {} } }, (s) => {
+      const { summary } = s.reads;
+      s.reads.summary = async (f) => { const r = await summary(f); return r.ok ? { ...r, rows: r.rows.map((x) => (x.agentId === 'quote-assist' ? { ...x, riskRating: saved.rating } : x)) } : r; };
+    });
+    expect(rowOf('quote-assist').querySelector('[data-gap]')!.textContent).toBe('Your rating is lower');
+    expect([calls.summary, calls.inputs.length]).toEqual([1, 1]);
+    const place = all('[role="row"]').indexOf(rowOf('quote-assist'));
+    await click(button('Edit'));
+    expect(el.querySelector('[data-register-editing]')).not.toBeNull();
+    await click(button('Save'));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0].slice(0, 2)).toEqual([SAMPLE_FLEET, 'quote-assist']);
+    expect([calls.summary, calls.inputs.length]).toEqual([2, 2]);
+    // The row: the new rating, a Gap that follows it, and the same place in the list.
+    expect(rowOf('quote-assist').children[2].textContent).toBe('High');
+    expect(rowOf('quote-assist').querySelector('[data-gap]')!.textContent).toBe('2 tools unguarded');
+    expect(all('[role="row"]').indexOf(rowOf('quote-assist'))).toBe(place);
+    expect(el.querySelector('[data-why] p')!.textContent).toBe('Quote assist: suggested High · your rating High');
+    // No footprint is read again for a register save.
+    expect(new Set(calls.footprint).size).toBe(calls.footprint.length);
+    await click(button('Done'));
+    expect(el.querySelector('[data-register-summary]')!.textContent).toContain('High');
+  });
+
+  it('one agent’s footprint: Try again reads that agent only and the row fills in', async () => {
+    const calls = newCalls();
+    let failed = false;
+    await mount({ agent: 'quote-assist', calls }, (s) => {
+      const real = s.reads.footprint;
+      s.reads.footprint = async (f, a) => { if (a === 'quote-assist' && !failed) { failed = true; calls.footprint.push(a); throw new Error('sample'); } return real(f, a); };
+    });
+    expect(rowOf('quote-assist').textContent).toContain('Couldn’t load');
+    expect(el.querySelector('[data-tool]')).toBeNull();
+    const before = [...calls.footprint];
+    const alert = all('[role="alert"]').find((a) => a.textContent?.includes('Couldn’t load the footprint.'))!;
+    expect(alert).toBeTruthy();
+    await click(button('Try again', alert));
+    expect(calls.footprint.slice(before.length)).toEqual(['quote-assist']);
+    expect(rowOf('quote-assist').textContent).toContain('2 models · 4 tools · 1 place off the list');
+    expect(rowOf('quote-assist').querySelector('[data-suggested]')!.textContent).toBe('High');
+    expect(all('[data-tool]')).toHaveLength(4);
+    expect(all('[role="alert"]')).toHaveLength(0);
+  });
+});
+
+describe('the session', () => {
+  const pageReads = () => [actions.checkDataRiskAccess, actions.loadFleetRegisterSummary, actions.loadRiskInputs, actions.loadAgentRegister, packActions.loadPackStatus, live.api.agentFootprint, live.api.fleetReport, live.api.agentNamesGet] as ReturnType<typeof vi.fn>[];
+  const render = async () => { await act(async () => { root!.render(h(DataRiskView)); }); await settle(); };
+
+  it('while the session loads nothing is asked; once it is known each read goes out once', async () => {
+    forgetPacks();
+    const sample = sampleReads({ agents: 3 });
+    const packs = samplePacks('owner');
+    live.auth = { status: 'authenticated', fleetId: SAMPLE_FLEET, needs: null };
+    live.session = { data: null, status: 'loading' };
+    live.api.packsGet.mockResolvedValue(packs.kind === 'ok' ? packs.data : null);
+    vi.mocked(actions.checkDataRiskAccess).mockImplementation(sample.reads.access);
+    vi.mocked(packActions.loadPackStatus).mockImplementation((f, p) => sample.reads.loadPackStatus(f, p));
+    vi.mocked(actions.loadFleetRegisterSummary).mockImplementation(sample.reads.summary);
+    vi.mocked(actions.loadRiskInputs).mockImplementation(sample.reads.riskInputs);
+    vi.mocked(actions.loadAgentRegister).mockImplementation(sample.readRegister);
+    live.api.agentFootprint.mockImplementation((f: string, a: string) => sample.reads.footprint(f, a));
+    el = document.createElement('div'); document.body.appendChild(el); root = createRoot(el);
+    try {
+      await render();
+      for (const f of pageReads()) expect(f).not.toHaveBeenCalled();
+      expect(el.querySelector('[data-suggested]')).toBeNull();
+      expect(el.querySelector('[aria-busy="true"], [role="status"]')).not.toBeNull();
+
+      live.session = { data: { user: { id: 'user-1' } }, status: 'authenticated' };
+      await render();
+      expect(all('[data-suggested]')).toHaveLength(3);
+      expect(actions.checkDataRiskAccess).toHaveBeenCalledTimes(1);
+      expect(packActions.loadPackStatus).toHaveBeenCalledTimes(1);
+      expect(actions.loadFleetRegisterSummary).toHaveBeenCalledTimes(1);
+      expect(actions.loadRiskInputs).toHaveBeenCalledTimes(1);
+      expect(actions.loadAgentRegister).toHaveBeenCalledTimes(1);
+      // One footprint read per agent, none twice.
+      expect(live.api.agentFootprint.mock.calls.map((c) => c[1]).sort()).toEqual(SAMPLES.slice(0, 3).map((x) => x.agent.agentId).sort());
+      // A later render with the same session asks nothing more.
+      await render();
+      expect(actions.checkDataRiskAccess).toHaveBeenCalledTimes(1);
+      expect(live.api.agentFootprint).toHaveBeenCalledTimes(3);
+    } finally {
+      live.auth = { status: 'checking', fleetId: null, needs: null };
+      live.session = { data: null, status: 'unauthenticated' };
+      forgetPacks();
+    }
   });
 });
 

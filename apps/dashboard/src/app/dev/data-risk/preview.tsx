@@ -3,9 +3,8 @@
 import { useMemo } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
-import { PageHeader } from '@/components/citadel/PageChrome';
-import { DataRiskPage, OtherFleet } from '@/components/data-risk/DataRiskView';
-import { DATA_RISK_TITLE, dataRiskHref } from '@/lib/data-risk-view';
+import { DataRiskPage, DataRiskShell, OtherFleet } from '@/components/data-risk/DataRiskView';
+import { dataRiskHref } from '@/lib/data-risk-view';
 import { SAMPLE_FLEET, SAMPLE_USER, samplePacks, sampleReads, type SampleFootprints, type SampleState } from './sample';
 
 const STATES: SampleState[] = ['owner', 'reviewer', 'free', 'hidden', 'pack-off', 'not-offered', 'older-engine', 'older-engine-pack-off', 'no-elsewhere', 'register-unread', 'ratings-unread', 'empty', 'list-error', 'packs-error', 'loading'];
@@ -39,15 +38,12 @@ export function DataRiskPreview() {
   }
   return (
     <AppShell>
-      <div className="wr-runs-page">
-        <PageHeader title={DATA_RISK_TITLE} fleetId={SAMPLE_FLEET} />
-        <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
-          <DataRiskPage key={`${state}/${agents}/${footprints}/${delay}`} fleetId={SAMPLE_FLEET} userId={SAMPLE_USER} packs={samplePacks(state)} onRetryPacks={() => {}}
-            selectedParam={q.get('agent')} onSelect={(id) => router.replace(dataRiskHref(pathname, q, id), { scroll: false })}
-            reads={sample.reads} readRegister={sample.readRegister}
-            registerDeps={{ save: async (_f, _a, input) => ({ ok: true, entry: input as never, updatedAt: '2026-12-06T12:00:00.000Z' }), note: async () => {} }} />
-        </div>
-      </div>
+      <DataRiskShell fleetId={SAMPLE_FLEET}>
+        <DataRiskPage key={`${state}/${agents}/${footprints}/${delay}`} fleetId={SAMPLE_FLEET} userId={SAMPLE_USER} packs={samplePacks(state)} onRetryPacks={() => {}}
+          selectedParam={q.get('agent')} onSelect={(id) => router.replace(dataRiskHref(pathname, q, id), { scroll: false })}
+          reads={sample.reads} readRegister={sample.readRegister}
+          registerDeps={{ save: async (_f, _a, input) => ({ ok: true, entry: input as never, updatedAt: '2026-12-06T12:00:00.000Z' }), note: async () => {} }} />
+      </DataRiskShell>
     </AppShell>
   );
 }

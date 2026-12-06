@@ -219,12 +219,15 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
   );
 }
 
-const shell = (fleetId: string | null | undefined, body: React.ReactNode, badge?: React.ReactNode) => (
-  <div className="wr-runs-page">
-    <PageHeader title={DATA_RISK_TITLE} fleetId={fleetId} badge={badge} />
-    <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>{body}</div>
-  </div>
-);
+/** The page's frame: its header and scrolling body. The preview uses it too. */
+export function DataRiskShell({ fleetId, children }: { fleetId: string | null | undefined; children: React.ReactNode }) {
+  return (
+    <div className="wr-runs-page">
+      <PageHeader title={DATA_RISK_TITLE} fleetId={fleetId} />
+      <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>{children}</div>
+    </div>
+  );
+}
 
 /**
  * A fleet named in the address that isn't the one signed in to (a reviewer's
@@ -248,8 +251,12 @@ export function OtherFleet({ fleetId, auth, access = checkDataRiskAccess }: { fl
   }, [fleetId, access]);
   const kind = state?.fleetId === fleetId ? state.kind : null;
   if (kind && kind !== 'reviewer' && auth && auth.status !== 'authenticated') return <FleetLogin auth={auth} />;
-  return shell(fleetId, !kind ? <SkeletonCard label="Loading Data and Risk" height={120} />
-    : <Panel title={DATA_RISK_TITLE}><p className={styles.line} data-state={kind === 'reviewer' ? 'reviewer' : kind === 'own' ? 'own-fleet' : 'hidden'}>{kind === 'reviewer' ? REVIEWER_LINE : kind === 'own' ? OWN_FLEET_LINE : OWNER_ONLY_LINE}</p></Panel>);
+  return (
+    <DataRiskShell fleetId={fleetId}>
+      {!kind ? <SkeletonCard label="Loading Data and Risk" height={120} />
+        : <Panel title={DATA_RISK_TITLE}><p className={styles.line} data-state={kind === 'reviewer' ? 'reviewer' : kind === 'own' ? 'own-fleet' : 'hidden'}>{kind === 'reviewer' ? REVIEWER_LINE : kind === 'own' ? OWN_FLEET_LINE : OWNER_ONLY_LINE}</p></Panel>}
+    </DataRiskShell>
+  );
 }
 
 /** Data and Risk, the page. */
@@ -258,14 +265,19 @@ export function DataRiskView() {
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
-  const { data: session } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   const otherFleet = auth.status === 'checking' ? null : reviewFleetOf(search.get('fleet'), auth.fleetId);
   const fleetId = auth.status === 'authenticated' && !otherFleet ? auth.fleetId : null;
   const packs = usePacks(fleetId);
   if (otherFleet && auth.needs !== 'sign_in') return <OtherFleet fleetId={otherFleet} auth={auth} />;
   if (auth.status !== 'authenticated' || !fleetId) return <FleetLogin auth={auth} />;
-  return shell(fleetId, (
-    <DataRiskPage key={fleetId} fleetId={fleetId} userId={session?.user?.id ?? ''} packs={packs.load} onRetryPacks={packs.retry}
-      selectedParam={search.get('agent')} onSelect={(agentId) => router.replace(dataRiskHref(pathname, search, agentId), { scroll: false })} />
-  ));
+  // Every read is keyed by the signed-in user. Until the session is known nothing is asked,
+  // so the reads go out once, not once for "nobody" and again for the user.
+  if (sessionStatus === 'loading') return <DataRiskShell fleetId={fleetId}><SkeletonCard label="Loading Data and Risk" height={320} /></DataRiskShell>;
+  return (
+    <DataRiskShell fleetId={fleetId}>
+      <DataRiskPage key={fleetId} fleetId={fleetId} userId={session?.user?.id ?? ''} packs={packs.load} onRetryPacks={packs.retry}
+        selectedParam={search.get('agent')} onSelect={(agentId) => router.replace(dataRiskHref(pathname, search, agentId), { scroll: false })} />
+    </DataRiskShell>
+  );
 }

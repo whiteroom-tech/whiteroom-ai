@@ -5,8 +5,6 @@
 // always shown on the page itself. No other item moves, and the nav starts
 // none of the page's reads.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
@@ -16,6 +14,8 @@ const nav = vi.hoisted(() => ({ path: '/home' }));
 const auth = vi.hoisted(() => ({ shared: { status: 'authenticated', fleetId: 'f1' } as { status: string; fleetId: string | null } | null }));
 const api = vi.hoisted(() => ({ packsGet: vi.fn(), agentFootprint: vi.fn(), fleetReport: vi.fn(), agentNamesGet: vi.fn() }));
 const actions = vi.hoisted(() => ({ checkDataRiskAccess: vi.fn(), loadFleetRegisterSummary: vi.fn(), loadRiskInputs: vi.fn(), loadAgentRegister: vi.fn(), saveAgentRegister: vi.fn() }));
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/entitlements', () => ({ resolvePlan: vi.fn() }));
 vi.mock('next/navigation', () => ({ usePathname: () => nav.path }));
 vi.mock('next-auth/react', () => ({ useSession: () => ({ data: null }) }));
 vi.mock('@/lib/organization-actions', () => ({ myOrganizationSummary: async () => null }));
@@ -98,10 +98,9 @@ describe('the sidebar, per state', () => {
 
   it('Free plan: shown. The packs read is not plan-gated, so a Free owner gets an owner’s reply (nothing on); a plan refusal, if one came, is not “not the owner”', async () => {
     const { PLAN_REQUIRED } = await import('@/lib/industry-plan-words');
-    // The plan-gated list (server-only, so read as text here; industry-plan.test.ts holds the list itself).
-    const gated = /PLAN_GATED_ACTIONS[^\n]*new Set\(\[([^\]]*)\]/.exec(readFileSync(join(process.cwd(), 'src/lib/industry-plan.ts'), 'utf8'))![1];
-    expect(gated).toContain('pack_status');
-    expect(gated).not.toContain('packs_get');
+    const { PLAN_GATED_ACTIONS } = await import('@/lib/industry-plan');
+    expect(PLAN_GATED_ACTIONS.has('pack_status')).toBe(true);
+    expect(PLAN_GATED_ACTIONS.has('packs_get')).toBe(false);
     // What a Free fleet has: packs offered, none on (turning one on is what the plan gates).
     api.packsGet.mockResolvedValue(PACKS([]));
     await render();
