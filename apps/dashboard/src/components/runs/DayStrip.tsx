@@ -1,21 +1,23 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { Button } from '@whiteroom/ui';
+import { useEffect, useMemo, useRef } from 'react';
+import { BarSeries, Button, ChartCard, barFoot, type BarPoint, type ChartTable, type LegendItem } from '@whiteroom/ui';
 import type { RunDayCount } from '@/lib/whiteroom/types';
-import { counted } from '@/lib/format';
-import { runDayLabel, localDay } from '@/lib/runs';
-import { barHeight, barLabel, centreBar, tickIndexes } from './strip';
+import { counted, fmtCount } from '@/lib/format';
+import { runDayLabel } from '@/lib/runs';
+import { centreBar, dayBars, EARLIER, FLAGGED, IN_RANGE, RULE_MARK } from './strip';
+import css from './runs.module.css';
 
 /**
- * Runs per day: a card with 30 of the viewer's days, one bar each, at true
- * heights against the busiest day (its count sits top left). Bars for the
- * days listed below are brand-coloured, the picked day is solid text colour,
- * and flagged runs show as an amber segment at the foot of a bar when the
- * engine counts them. Picking a bar shows that day; picking it again goes back.
- * ‹ › page the chart 30 days at a time.
+ * Runs per day: a chart card with 30 of the viewer's days, one bar each, at
+ * true heights against the busiest day (its count sits top left). Bars for
+ * the days listed below are in the first chart colour, earlier days neutral,
+ * and the picked day is ringed. Flagged runs show as an amber segment at the
+ * foot of a bar, and a dot marks days with rule activity, when the engine
+ * counts them. Picking a bar shows that day; picking it again goes back.
+ * ‹ › page the chart 30 days at a time. Table view lists the same counts.
  */
-export function DayStrip({ days, selected, inRange, onPick, title, legend, flaggedKnown, onEarlier, onLater, note }: {
+export function DayStrip({ days, selected, inRange, onPick, title, legend, flaggedKnown, onEarlier, onLater, note, pending = false }: {
   days: RunDayCount[];
   selected: string | null;
   inRange: (day: string) => boolean;
@@ -32,6 +34,8 @@ export function DayStrip({ days, selected, inRange, onPick, title, legend, flagg
   onLater?: () => void;
   /** In place of the bars: the counts for these days couldn't be loaded. The header (and ‹ ›) stays. */
   note?: string;
+  /** The counts for these days haven't loaded yet: the days stay, with no bars and no counts. */
+  pending?: boolean;
 }) {
   // Phones scroll the chart sideways so each bar stays a tappable width. A new window opens on
   // the picked day, else the newest; picking a day centres it; un-picking leaves the strip where it is.
@@ -40,8 +44,8 @@ export function DayStrip({ days, selected, inRange, onPick, title, legend, flagg
   const wrap = useRef<HTMLDivElement>(null);
   const shownWindow = useRef<string | undefined>(undefined);
   useEffect(() => {
-    const el = wrap.current;
-    // Under a note there are no bars: when they come back, they open like a new window.
+    const el = wrap.current?.querySelector<HTMLElement>('.wr-bars__scroll');
+    // Under a note (or in Table view) there are no bars: when they come back, they open like a new window.
     if (!el) { shownWindow.current = undefined; return; }
     if (el.scrollWidth <= el.clientWidth) return;
     const i = selected ? days.findIndex((d) => d.day === selected) : -1;
@@ -55,66 +59,61 @@ export function DayStrip({ days, selected, inRange, onPick, title, legend, flagg
   }, [first, selected, days.length, noted]);
   const max = Math.max(0, ...days.map((d) => d.runs));
   const busiest = days.reduce<RunDayCount | null>((b, d) => (!b || d.runs > b.runs ? d : b), null);
-  const today = localDay();
-  const ticks = tickIndexes(days.length);
-  // The engine counts rule activity per day (engine PR 298): an amber cap on those days, as on the hour chart.
+  // The engine counts rule activity per day (engine PR 298): a dot above those days, as on the hour chart.
   const ruleKnown = days.some((d) => d.ruleActivity !== undefined);
+  const bars = useMemo(() => dayBars(days, { flaggedKnown, inRange, pending }), [days, flaggedKnown, inRange, pending]);
+  const keys: LegendItem[] = [
+    { label: legend, token: IN_RANGE, kind: 'block' },
+    ...(bars.some((b) => b.token === EARLIER) ? [{ label: 'Earlier', token: EARLIER, kind: 'block' as const }] : []),
+    ...(flaggedKnown ? [{ label: 'Flagged', token: FLAGGED, kind: 'block' as const }] : []),
+    ...(ruleKnown ? [{ label: 'Rule activity', token: RULE_MARK, kind: 'dot' as const }] : []),
+  ];
+  // The same rows as the bars: what the chart draws and its hover reads.
+  const table: ChartTable<BarPoint> = {
+    rowKey: (b) => b.key,
+    rows: bars,
+    columns: [
+      { key: 'day', header: 'Day', width: 'minmax(160px, 2fr)', render: (b) => b.label },
+      { key: 'runs', header: 'Runs', width: 'minmax(70px, 1fr)', numeric: true, render: (b) => (b.value == null ? '—' : fmtCount(b.value)) },
+      ...(flaggedKnown ? [{ key: 'flagged', header: 'Flagged', width: 'minmax(80px, 1fr)', numeric: true, render: (b: BarPoint) => { const f = barFoot(b); return f == null ? '—' : fmtCount(f); } }] : []),
+      ...(ruleKnown ? [{ key: 'rules', header: 'Rule activity', width: 'minmax(120px, 1fr)', render: (b: BarPoint) => (b.marks?.length ? 'Yes' : '—') }] : []),
+    ],
+  };
   return (
-    <section className="wr-panel wr-runchart" aria-labelledby="runs-per-day">
-      <div className="wr-runchart__head">
-        <h2 id="runs-per-day" className="wr-panel__title" tabIndex={-1}>{title}</h2>
-        <span className="wr-runchart__legend">
-          <span><span className="wr-runchart__key is-in" aria-hidden="true" />{legend}</span>
-          {flaggedKnown && <span><span className="wr-runchart__key is-flag" aria-hidden="true" />Flagged</span>}
-          {ruleKnown && <span><span className="wr-runchart__key is-rule" aria-hidden="true" />Rule activity</span>}
-          <span className="wr-runchart__paging">
+    <div className={`${css.card} ${css.days}`} ref={wrap}>
+      <ChartCard<BarPoint>
+        title={<span id="runs-per-day" tabIndex={-1} className={css.title}>{title}</span>}
+        name={title}
+        legend={keys}
+        table={table}
+        state={note ? 'error' : 'ready'}
+        errorText={note}
+        height={DAY_PLOT}
+        actions={(
+          <span className={css.paging}>
             {/* aria-disabled, not disabled: a button that turns off as it's used keeps focus. */}
             <Button variant="ghost" size={28} aria-label="Earlier 30 days" title="Earlier 30 days" aria-disabled={!onEarlier} onClick={() => onEarlier?.()}>&lsaquo;</Button>
             <Button variant="ghost" size={28} aria-label="Later 30 days" title="Later 30 days" aria-disabled={!onLater} onClick={() => onLater?.()}>&rsaquo;</Button>
           </span>
-        </span>
-      </div>
-      {note ? <p className="wr-runchart__note" style={{ margin: 0 }}>{note}</p> : (
-      <div className="wr-strip-scroll" ref={wrap}>
-        <div className="wr-runchart__plot">
-          {max > 0 && <span className="wr-runchart__max" aria-hidden="true">{max}</span>}
-          <div
-            className="wr-runchart__bars"
-            role="group"
-            aria-label={`Runs per day${busiest && max > 0 ? `. Busiest day ${runDayLabel(busiest.day, Date.now(), false)} with ${counted(max, 'run')}.` : ''}`}
-            style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}
-          >
-            {days.map((d) => {
-              const label = barLabel(runDayLabel(d.day), d.runs, { flagged: flaggedKnown ? d.flagged : undefined, ruleActivity: d.ruleActivity });
-              const on = d.day === selected;
-              const flagged = flaggedKnown && d.flagged ? Math.min(d.flagged, d.runs) : 0;
-              return (
-                <button
-                  key={d.day}
-                  type="button"
-                  className={`wr-runchart__day${on ? ' is-selected' : ''}${inRange(d.day) ? ' is-in' : ''}`}
-                  aria-pressed={on}
-                  aria-label={label}
-                  title={label}
-                  onClick={() => onPick(on ? null : d.day)}
-                >
-                  <span className={`wr-runchart__bar${d.ruleActivity ? ' has-rule' : ''}`} style={{ height: barHeight(d.runs, max) }}>
-                    {flagged > 0 && <span className="wr-runchart__flag" style={{ height: `max(2px, ${(flagged / d.runs) * 100}%)` }} />}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <div className="wr-runchart__ticks" aria-hidden="true" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
-          {ticks.map((i, k) => (
-            <span key={days[i].day} style={{ gridColumn: `${i + 1} / span 1`, justifySelf: k === 0 ? 'start' : k === ticks.length - 1 ? 'end' : 'center' }}>
-              {days[i].day === today ? 'Today' : runDayLabel(days[i].day, Date.now(), false).replace(/^\w+, /, '')}
-            </span>
-          ))}
-        </div>
-      </div>
-      )}
-    </section>
+        )}
+      >
+        <BarSeries
+          bars={bars}
+          format={fmtCount}
+          label={`Runs per day${busiest && max > 0 ? `. Busiest day ${runDayLabel(busiest.day, Date.now(), false)} with ${counted(max, 'run')}.` : ''}`}
+          height={DAY_PLOT}
+          token={IN_RANGE}
+          footToken={FLAGGED}
+          valueName="Runs"
+          footName="Flagged"
+          markNames={{ [RULE_MARK]: 'Rule activity' }}
+          selectedKey={selected ?? undefined}
+          onSelect={(day) => onPick(day === selected ? null : day)}
+        />
+      </ChartCard>
+    </div>
   );
 }
+
+/** The bars' height, as before the shared chart: the table below keeps its place on the page. */
+const DAY_PLOT = 72;

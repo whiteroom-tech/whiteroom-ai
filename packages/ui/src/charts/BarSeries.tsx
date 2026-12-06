@@ -14,6 +14,8 @@ export type BarPoint = {
   foot?: Maybe;
   /** Dots above the bar, one per token (e.g. a flagged call). */
   marks?: ChartToken[];
+  /** This bar's colour, in place of the chart's `token` (e.g. days outside the picked range). */
+  token?: ChartToken;
 };
 
 /**
@@ -26,14 +28,23 @@ export function barFoot(b: Pick<BarPoint, 'value' | 'foot'>): number | null {
   return v == null ? null : Math.min(v, clean(b.foot) ?? 0);
 }
 
+// A value above its bar (`showValues`): small text in the caption colour, and the room the plot keeps for it
+// (one line of it, plus a marker dot).
+const VALUE_STYLE: React.CSSProperties = {
+  position: 'absolute', left: '50%', transform: 'translateX(-50%)', fontSize: 'var(--fs-sm)', lineHeight: 1.3,
+  color: 'var(--tx2)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', pointerEvents: 'none',
+};
+const VALUE_ROOM = 'calc(var(--fs-sm) * 1.3 + 18px)';
+
 /**
  * Vertical bars by day or hour: bars at most 24px wide with a 4px rounded top
  * and a square foot, an optional stacked foot segment, optional marker dots
  * above a bar, a highlighted range (`highlight`) and a selected bar
- * (`selectedKey`, `onSelect`). On a phone a long series scrolls sideways
+ * (`selectedKey`, `onSelect`). `showValues` writes each bar's value above it
+ * (zero and missing bars get none). On a phone a long series scrolls sideways
  * inside its card, each bar keeping a 44px tap target.
  */
-export function BarSeries({ bars, format, highlight, selectedKey, onSelect, label, height = 160, token = 'chart-1', footToken = 'chart-2', valueName = 'Total', footName = 'Part', markNames = {} }: {
+export function BarSeries({ bars, format, highlight, selectedKey, onSelect, label, height = 160, token = 'chart-1', footToken = 'chart-2', valueName = 'Total', footName = 'Part', markNames = {}, showValues = false }: {
   bars: BarPoint[];
   format: (v: number) => string;
   highlight?: Set<string>;
@@ -49,6 +60,8 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
   footName?: string;
   /** How the hover names each marker, by token ("Flagged"). */
   markNames?: Partial<Record<ChartToken, string>>;
+  /** Writes each bar's value above it, with room kept at the top of the plot. */
+  showValues?: boolean;
 }) {
   const n = bars.length;
   const values = bars.map((b) => b.value);
@@ -59,7 +72,7 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
     n,
     tip: (i) => {
       const b = bars[i];
-      const rows: TipRow[] = [{ name: valueName, value: fmt(b.value), token, kind: 'block' }];
+      const rows: TipRow[] = [{ name: valueName, value: fmt(b.value), token: b.token ?? token, kind: 'block' }];
       if (hasFoot) rows.push({ name: footName, value: fmt(barFoot(b)), token: footToken, kind: 'block' });
       for (const m of b.marks ?? []) rows.push({ name: markNames[m] ?? 'Marker', value: '', token: m, kind: 'dot' });
       return { label: b.label, rows, note: b.key === selectedKey ? 'Selected' : undefined };
@@ -74,7 +87,7 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
       <YMax text={format(max)} />
       <div className="wr-bars__scroll">
         <div className="wr-bars__inner" style={{ ['--n' as string]: n }}>
-          <div className="wr-chart__plot wr-bars__plot" style={{ height }}>
+          <div className="wr-chart__plot wr-bars__plot" style={{ height, paddingTop: showValues ? VALUE_ROOM : undefined }}>
             {bars.map((b, i) => {
               const v = clean(b.value);
               const foot = barFoot(b);
@@ -87,8 +100,11 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
                       {b.marks.map((m, k) => <span key={k} className="wr-bars__mark" style={{ background: chartColor(m) }} />)}
                     </span>
                   )}
+                  {showValues && pct > 0 && (
+                    <span className="wr-bars__val" aria-hidden="true" style={{ ...VALUE_STYLE, bottom: `calc(${pct}% + ${b.marks?.length ? b.marks.length * 10 + 6 : 2}px)` }}>{format(v!)}</span>
+                  )}
                   {pct > 0 && (
-                    <span className="wr-bars__bar" aria-hidden="true" style={{ height: `${pct}%`, background: chartColor(token) }}>
+                    <span className="wr-bars__bar" aria-hidden="true" style={{ height: `${pct}%`, background: chartColor(b.token ?? token) }}>
                       {foot != null && foot > 0 && v! > 0 && (
                         <span className="wr-bars__foot" style={{ height: `${(foot / v!) * 100}%`, background: chartColor(footToken) }} />
                       )}

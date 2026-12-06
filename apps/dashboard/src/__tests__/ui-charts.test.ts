@@ -158,6 +158,17 @@ describe('BarSeries', () => {
     expect(out).toMatch(/wr-bars__col[^"]*is-hl/);
     expect(out).toContain(LONG);
   });
+  it('colours a bar by its own token, and the rest by the chart token', () => {
+    const out = html(h(BarSeries, { bars: [{ key: 'a', label: 'Dec 1', value: 4, token: 'chart-neutral' }, { key: 'b', label: 'Dec 2', value: 8 }], format: fmtCount, label: 'Calls' }));
+    expect(out).toMatch(/wr-bars__bar"[^>]*height:50%;background:var\(--chart-neutral\)/);
+    expect(out).toMatch(/wr-bars__bar"[^>]*height:100%;background:var\(--chart-1\)/);
+  });
+  it('writes each value above its bar with showValues, none for zero or missing', () => {
+    const bars = [{ key: 'a', label: '1 am', value: 9, marks: ['chart-2' as const] }, { key: 'b', label: '2 am', value: 0 }, { key: 'c', label: '3 am', value: null }, { key: 'd', label: '4 am', value: 1234 }];
+    const out = html(h(BarSeries, { bars, format: fmtCount, label: 'Runs', showValues: true }));
+    expect([...out.matchAll(/wr-bars__val"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(['9', '1,234']);
+    expect(html(h(BarSeries, { bars, format: fmtCount, label: 'Runs' }))).not.toContain('wr-bars__val');
+  });
 });
 
 describe('SplitBar', () => {
