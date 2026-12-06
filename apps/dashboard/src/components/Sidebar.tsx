@@ -8,7 +8,8 @@ import { Logo, FONT_DISPLAY, FONT_MONO } from '@whiteroom/ui';
 import { myOrganizationSummary } from '@/lib/organization-actions';
 import { safeGet } from '@/lib/safe-storage';
 import { isNavActive } from '@/lib/routes';
-import { NAV, NavIcon } from '@/components/nav-items';
+import { navFor, NavIcon } from '@/components/nav-items';
+import { useNavCaps } from '@/hooks/useNavCaps';
 import { APP_VERSION } from '@/components/citadel/PageChrome';
 import { SidebarPreferences } from '@/components/SidebarPreferences';
 
@@ -26,6 +27,9 @@ export function Sidebar() {
     window.addEventListener('focus', read);
     return () => { window.removeEventListener('storage', read); window.removeEventListener('focus', read); };
   }, []);
+
+  // What the fleet can use: read once here, for the sidebar and the phone's More menu (the same panel).
+  const nav = navFor(useNavCaps(fleetId));
 
   // Re-read on navigation so accepting or leaving an organization updates the
   // account menu without a reload.
@@ -53,7 +57,7 @@ export function Sidebar() {
       </div>
 
       <nav aria-label="Pages" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        {NAV.map(({ group, items }) => (
+        {nav.map(({ group, items }) => (
           <div key={group ?? 'top'} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {group && <div className="wr-sidebar__eyebrow">{group}</div>}
             {items.map((item) => {

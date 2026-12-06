@@ -198,7 +198,7 @@ describe('the industry line on the practice setup', () => {
     const items = [...rec.querySelectorAll('li')].map((li) => li.textContent);
     expect(items).toContain(`${HINTED} · ${SUGGESTION_SOURCE}`);
     for (const t of ['lookup_example', ...PRACTICE]) expect(items).not.toContain(`${t} · ${SUGGESTION_SOURCE}`);
-    expect(rec.querySelector('a')?.getAttribute('href')).toBe('/runs?view=industry');
+    expect(rec.querySelector('a')?.getAttribute('href')).toBe('/compliance');
     expect(rec.textContent).toContain('Nothing is tagged here.');
     expect(rec.textContent?.trim().endsWith(RECOMMENDATION_DISCLAIMER)).toBe(true);
     // No rule list while references are off.

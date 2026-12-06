@@ -19,10 +19,10 @@ import { StatusBadge } from '@/components/audit/StatusBadge';
 import { reviewSignerNames } from '@/lib/review-actions';
 import { agentNamesGet, ControlDeniedError, governanceList, isUnknownAction, reviewGet, reviewLink, reviewSignoff, reviewsList, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import type { ReviewDetail, ReviewListItem, ReviewOutcome, ReviewRowResult, ReviewSignoffInput, ReviewState } from '@/lib/whiteroom/types';
-import { EVIDENCE_LABEL, INDUSTRY_HREF, rowFix, PASSED_ROW_NOTE, reviewerIndustryHref } from '@/lib/packs';
+import { complianceHref, EVIDENCE_LABEL, rowFix, PASSED_ROW_NOTE, reviewerIndustryHref } from '@/lib/packs';
 import {
   allRows, checkSignoff, EXCEPTION_ERROR, EXCEPTION_LIMITS, exceptionWindow, failingRows, FORM_ERROR, groupReviewRows, OUTCOME_LABEL, OWNER_STATEMENT, requiredReasonText,
-  reviewDay as day, reviewPageHref, reviewRefusal, reviewTitle, rowCounts, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE, type ExceptionDraft, type SignoffCheck, type SignoffDraft,
+  reviewDay as day, REVIEW_ID_RE, reviewPageHref, reviewRefusal, reviewTitle, rowCounts, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE, type ExceptionDraft, type SignoffCheck, type SignoffDraft,
 } from '@/lib/reviews';
 import { ROUTES } from '@/lib/routes';
 import { INDUSTRY_PLAN_LINE, PLAN_REQUIRED } from '@/lib/industry-plan-words';
@@ -168,7 +168,7 @@ function reviewLoadOf(e: unknown): ReviewLoad {
 export type LinkAgents = Array<{ agentId: string; name: string | null }> | null | undefined;
 
 /**
- * One review's page, in Audit › Industry checks. `reviewer`: opened as a
+ * One review's page, in Compliance checks. `reviewer`: opened as a
  * reviewer of this fleet (the address names it): no link, no owner's
  * statement, and links back name the fleet.
  */
@@ -184,6 +184,8 @@ export function ReviewView({ fleetId, reviewId, reviewer = false }: { fleetId: s
   const load = useCallback(async (quiet = false) => {
     const asked = key;
     if (!quiet) { setState({ key: asked, load: { kind: 'loading' } }); setNames({ key: asked, names: {} }); }
+    // An id from an address that isn't one the engine makes: not found, without asking.
+    if (!REVIEW_ID_RE.test(reviewId)) { setState({ key: asked, load: { kind: 'not_found' } }); return; }
     const next = await reviewGet(fleetId, reviewId).then((detail): ReviewLoad => ({ kind: 'ok', detail }), reviewLoadOf);
     if (current.current !== asked) return;
     setState({ key: asked, load: next });
@@ -216,12 +218,12 @@ export function ReviewView({ fleetId, reviewId, reviewer = false }: { fleetId: s
   const register = useAgentRegister(fleetId, detail?.review.agentId ?? null);
   const labels = toolLabelsOf(register.view?.ok ? register.view.entry : null);
   const names = signers.key === key ? signers.names : {};
-  const industryHref = reviewer ? reviewerIndustryHref(fleetId) : INDUSTRY_HREF;
-  const crumb = <div className="wr-agent-crumb"><Link href={industryHref} className="wr-crumb">&larr; Industry checks</Link></div>;
-  const header = <PageHeader title="Audit" fleetId={fleetId} badge={reviewer ? <span className="wr-agent-cap">Reviewer</span> : undefined} />;
+  const industryHref = reviewer ? reviewerIndustryHref(fleetId) : complianceHref();
+  const crumb = <div className="wr-agent-crumb"><Link href={industryHref} className="wr-crumb">&larr; Compliance checks</Link></div>;
+  const header = <PageHeader title="Compliance checks" fleetId={fleetId} badge={reviewer ? <span className="wr-agent-cap">Reviewer</span> : undefined} />;
   const s = state?.key === key ? state.load : { kind: 'loading' as const };
   const body = s.kind === 'loading' ? <p style={cap}>Loading the review…</p>
-    : s.kind === 'not_found' ? <Panel title="Review not found"><p style={{ margin: 0, color: 'var(--tx2)' }}>There’s no such review in this fleet. <Link href={industryHref} className="wr-link">Back to Industry checks &rarr;</Link></p></Panel>
+    : s.kind === 'not_found' ? <Panel title="Review not found"><p style={{ margin: 0, color: 'var(--tx2)' }}>There’s no such review in this fleet. <Link href={industryHref} className="wr-link">Back to Compliance checks &rarr;</Link></p></Panel>
       : s.kind === 'hidden' ? <Panel title="Review"><p style={{ margin: 0, color: 'var(--tx2)' }}>{s.error}</p></Panel>
         : s.kind === 'plan' ? <Panel title="Review"><PlanLine line={s.error} owner={!reviewer} /></Panel>
         : s.kind === 'error' ? <Banner variant="error" actions={<Button size={28} onClick={() => void load()}>Try again</Button>}>Couldn’t load the review.</Banner>
@@ -263,7 +265,7 @@ function ReviewRow({ r }: { r: ReviewRowResult }) {
 }
 
 /** One loaded review. Pure, so /dev and the tests render it with sample data. */
-export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUSTRY_HREF, agents, onLink, onSignoff, now, formInitial, onDownload, footprint = { kind: 'hidden' }, onFootprintRetry, labels = {} }: {
+export function ReviewBodyView({ detail, role, names = {}, industryHref = complianceHref(), agents, onLink, onSignoff, now, formInitial, onDownload, footprint = { kind: 'hidden' }, onFootprintRetry, labels = {} }: {
   detail: ReviewDetail;
   role: 'owner' | 'reviewer';
   /** Signers' names by user id. */
@@ -297,7 +299,7 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = INDUST
   return (
     <>
       <section aria-label="This review" className="wr-panel" style={{ padding: '16px 20px', display: 'grid', gap: 4 }}>
-        <div style={{ fontSize: 'var(--fs-sm)' }}><Link href={industryHref} className="wr-link" style={{ fontWeight: 600 }}>Industry checks</Link> <span aria-hidden="true" style={{ color: 'var(--tx2)' }}>/</span> <span style={{ color: 'var(--tx2)' }}>Review</span></div>
+        <div style={{ fontSize: 'var(--fs-sm)' }}><Link href={industryHref} className="wr-link" style={{ fontWeight: 600 }}>Compliance checks</Link> <span aria-hidden="true" style={{ color: 'var(--tx2)' }}>/</span> <span style={{ color: 'var(--tx2)' }}>Review</span></div>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 10px' }}>
           <h2 style={{ margin: 0, fontSize: 'var(--fs-card)', fontWeight: 600 }}>Review: {reviewTitle(review.packId, review.agentType)}</h2>
           <code style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{review.agentId ?? review.practiceAgentId}</code>

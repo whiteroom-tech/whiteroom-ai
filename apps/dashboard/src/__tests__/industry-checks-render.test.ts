@@ -62,22 +62,21 @@ beforeEach(async () => {
 afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); });
 
 describe('the view and its switch', () => {
-  it('is hidden when packs are off or the engine has none: no switch option, and the view says so', async () => {
-    await mount(h(AuditViewSwitch, { view: 'runs', packs: { kind: 'hidden' } }));
+  it('is no longer a view of Audit: the switch offers Runs and Audit trail only', async () => {
+    await mount(h(AuditViewSwitch, { view: 'runs' }));
     expect(text()).toContain('Audit trail');
-    expect(text()).not.toContain('Industry checks');
-    await rerender(h(IndustryChecksBody, { fleetId: 'f1', load: { kind: 'hidden' }, onRetry: vi.fn(), onPacks: vi.fn() }));
-    expect(text()).toContain('Industry checks aren’t available for this fleet.');
+    expect(text()).not.toMatch(/industry|compliance/i);
   });
 
-  it('is offered when a pack is available, and when the read failed (an outage never looks like "no checks")', async () => {
-    await mount(h(AuditViewSwitch, { view: 'runs', packs: { kind: 'ok', data: SAMPLE_PACKS } }));
-    expect(text()).toContain('Industry checks');
-    await rerender(h(AuditViewSwitch, { view: 'runs', packs: { kind: 'error' } }));
-    expect(text()).toContain('Industry checks');
+  it('says so when packs are off or the engine has none', async () => {
+    await mount(h(IndustryChecksBody, { fleetId: 'f1', load: { kind: 'hidden' }, onRetry: vi.fn(), onPacks: vi.fn() }));
+    expect(text()).toContain('Compliance checks aren’t available for this fleet.');
+  });
+
+  it('says it couldn’t load when the read failed (an outage never looks like "no checks")', async () => {
     const onRetry = vi.fn();
-    await rerender(h(IndustryChecksBody, { fleetId: 'f1', load: { kind: 'error' }, onRetry, onPacks: vi.fn() }));
-    expect(text()).toContain('Couldn’t load the industry checks.');
+    await mount(h(IndustryChecksBody, { fleetId: 'f1', load: { kind: 'error' }, onRetry, onPacks: vi.fn() }));
+    expect(text()).toContain('Couldn’t load the compliance checks.');
     await click(button('Try again'));
     expect(onRetry).toHaveBeenCalled();
   });

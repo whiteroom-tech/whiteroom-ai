@@ -1,8 +1,10 @@
-// Industry checks (build spec Rev 9): the words and grouping the Audit view
-// and the agent review use. The engine's reply is shown as it is: the
+// Compliance checks (build spec Rev 9; on screen as Compliance checks since
+// Rev 8 step 3, code names unchanged): the words and grouping the page and
+// the agent review use. The engine's reply is shown as it is: the
 // contact row, the totals and the sort are the engine's, never worked out a
 // second time here. A plain module: no server-only imports.
 
+import { ROUTES } from '@/lib/routes';
 import type {
   PackAgentItem, PackCheckResult, PackCheckStatus, PackEvidence, PackQuestionResult, PackRef, PackSource, PacksGetResult, PackStatusResult,
 } from '@/lib/whiteroom/types';
@@ -183,12 +185,31 @@ export function reviewHref(agentId: string, packId: string, fleet?: string): str
   return `/agents/${encodeURIComponent(agentId)}?view=review&pack=${encodeURIComponent(packId)}${reviewFleetParam(fleet)}`;
 }
 
-/** The address of the Industry checks view. */
-export const INDUSTRY_HREF = '/runs?view=industry';
+/**
+ * The address of Compliance checks: the one builder every link to the page
+ * goes through. `pack`: the industry shown; `fleet`: a reviewer's, for the
+ * fleet they review; `review`: one review's page. Empty values are left out.
+ */
+export function complianceHref({ pack, fleet, review }: { pack?: string | null; fleet?: string | null; review?: string | null } = {}): string {
+  const sp = new URLSearchParams();
+  if (review) sp.set('review', review);
+  if (fleet) sp.set('fleet', fleet);
+  if (pack) sp.set('pack', pack);
+  const qs = sp.toString();
+  return qs ? `${ROUTES.compliance}?${qs}` : ROUTES.compliance;
+}
 
-/** The Industry checks view for a fleet the viewer reviews (Rev 10, N7), optionally on one pack. */
+/** Compliance checks for a fleet the viewer reviews (Rev 10, N7), optionally on one pack. */
 export function reviewerIndustryHref(fleet: string, packId?: string): string {
-  return `${INDUSTRY_HREF}${reviewFleetParam(fleet)}${packId ? `&pack=${encodeURIComponent(packId)}` : ''}`;
+  return complianceHref({ fleet, pack: packId });
+}
+
+/**
+ * The engine's own words on screen, with the page's name as the dashboard
+ * says it: the engine still writes "Industry checks" in some refusals.
+ */
+export function complianceWords(text: string): string {
+  return text.replace(/Industry checks/g, 'Compliance checks').replace(/industry checks/g, 'compliance checks');
 }
 
 /**
