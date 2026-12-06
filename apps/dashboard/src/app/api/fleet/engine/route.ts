@@ -34,6 +34,12 @@
 // owner's: this route sends the hash stored with the entry, never the
 // browser's, and marks the entry noted once the engine accepts.
 //
+// The exam export (pack_export, Phase 4) is the owner's too (P4-2): the
+// browser names only the pack, and this route sends every register entry the
+// engine has recorded for the fleet, as stored, so each hashes to what the
+// engine noted. A refused entry is named by agent. The engine may take up to
+// 25 s on it, so it gets a longer wait.
+//
 // Industry checks, reviews and sign-off are on Individual and above (D5): the review reads,
 // link and sign-off, and pack_status, are refused below it (403
 // plan_required), on the fleet owner's plan for a reviewer too. Creating a
@@ -57,6 +63,7 @@ import { REVIEW_CONTACT_ACTIONS, withReviewContacts } from '@/lib/review-contact
 import { industryPlanAllows, PLAN_GATED_ACTIONS } from '@/lib/industry-plan';
 import { INDUSTRY_PLAN_LINE, INDUSTRY_PLAN_LINE_REVIEWER, PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import { afterRegisterNoted, REGISTER_NOTED, registerNotedBody } from '@/lib/agent-register-noted';
+import { LEFT_OUT_HEADER, leftOutHeader, namedBadEntry, PACK_EXPORT, PACK_EXPORT_TIMEOUT_MS, packExportBody } from '@/lib/industry-export-body';
 
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -109,6 +116,10 @@ export async function POST(req: Request) {
   let ownerId: string | null = null;
   // The register entry being noted: marked noted once the engine accepts.
   let noted: { agentId: string; hash: string } | null = null;
+  // The agents whose entries an export sent, in order: a refused entry is named by its index.
+  let exported: string[] | null = null;
+  // Agents whose register the engine hasn't recorded, so the export left them out: told to the page in a header.
+  let leftOut: string[] = [];
   if (control) {
     let denied: ControlDenial | null = token ? await controlAccessError(control.fleetId, token, session) : { status: 403, error: 'Open this fleet again.' };
     // Not the owner: a reviewer of this fleet may send exactly REVIEWER_ACTIONS, with the owner's stored token.
@@ -149,6 +160,17 @@ export async function POST(req: Request) {
       if ('error' in built) return Response.json({ error: built.error, ...(built.reason && { reason: built.reason }) }, { status: built.status, headers: { 'Cache-Control': 'no-store' } });
       body = built.body;
       noted = built;
+    }
+    if (control.action === PACK_EXPORT) {
+      // Only ever the owner (it isn't a reviewer action), for the fleet the check passed on, with the stored entries.
+      const built = allowed && !asReviewer ? await packExportBody(body, allowed.fleetId) : { status: 400 as const, error: 'Name the fleet.' };
+      if ('error' in built) {
+        const { status, ...refusal } = built;
+        return Response.json(refusal, { status, headers: { 'Cache-Control': 'no-store' } });
+      }
+      body = built.body;
+      exported = built.agentIds;
+      leftOut = built.leftOut;
     }
     // Unset during rollout: the request goes without it, which engines from
     // before R1 accept and engines with R1 refuse (fail closed).
@@ -192,7 +214,7 @@ export async function POST(req: Request) {
   try {
     upstream = await fetch(`${PROXY_URL}/api/white-room`, {
       method: 'POST',
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(allowed?.action === PACK_EXPORT ? PACK_EXPORT_TIMEOUT_MS : 15_000),
       redirect: 'error',
       cache: 'no-store',
       headers,
@@ -235,8 +257,22 @@ export async function POST(req: Request) {
     if (noted) await afterRegisterNoted(allowed.fleetId, noted, reply);
     return new Response(reply, {
       status: upstream.status,
-      headers: { 'Content-Type': upstream.headers.get('content-type') ?? 'application/json', 'Cache-Control': 'no-store' },
+      headers: {
+        'Content-Type': upstream.headers.get('content-type') ?? 'application/json', 'Cache-Control': 'no-store',
+        ...(exported && leftOut.length > 0 && { [LEFT_OUT_HEADER]: leftOutHeader(leftOut) }),
+      },
     });
+  }
+
+  // An export the engine refused for one entry: the refusal names the agent, not only the index.
+  if (exported && upstream.status === 400) {
+    let reply: string;
+    try {
+      reply = await upstream.text();
+    } catch {
+      return Response.json({ error: 'Couldn’t read WhiteRoom’s answer. Try again.' }, { status: 502, headers: { 'Cache-Control': 'no-store' } });
+    }
+    return new Response(namedBadEntry(reply, exported), { status: 400, headers: { 'Content-Type': upstream.headers.get('content-type') ?? 'application/json', 'Cache-Control': 'no-store' } });
   }
 
   // Pass the engine's status and body through unchanged (a 401 here means

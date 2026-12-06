@@ -6,7 +6,8 @@
 // fleet, read-only: no On switch, no tool editor or rule draft. Everything shown is the
 // engine's pack_status reply as it came: totals, the contact row and the
 // sort are the engine's. Phase 1 has no sign-off or change figures, and
-// hides them rather than showing zero.
+// hides them rather than showing zero. The owner also gets the exam export
+// (Phase 4, ExamExport.tsx).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -30,6 +31,7 @@ import { ReviewsList, ReviewView } from '@/components/audit/Reviews';
 import { CHANGE_LIMITS, REVIEW_ID_RE } from '@/lib/reviews';
 import { PlanLine } from '@/components/audit/PlanLine';
 import { ChangeCell } from '@/components/audit/ChangeWatch';
+import { ExamExportPanel } from '@/components/audit/ExamExport';
 
 // The status badge lives in its own file so the Sandbox can use it without this view's server actions.
 export { StatusBadge } from '@/components/audit/StatusBadge';
@@ -239,12 +241,21 @@ function IndustryPacks({ fleetId, data, onPacks, read }: { fleetId: string; data
             ? <Banner variant="error" actions={<Button size={28} onClick={() => void status.reload()}>Try again</Button>}>Couldn’t load the industry checks.</Banner>
             : <Panel title={pack.name}>{view.kind === 'plan' ? <PlanLine line={view.error} owner /> : <p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{view.error}</p>}</Panel>
         ) : (
-          <IndustryStatus view={view} chooser={chooser || null} toggle={toggle}
-            tools={<ToolTags fleetId={fleetId} agents={view.status.agents.items.map((a) => a.agentId)} onSaved={() => void status.reload()} />} />
+          <>
+            <IndustryStatus view={view} chooser={chooser || null} toggle={toggle}
+              tools={<ToolTags fleetId={fleetId} agents={view.status.agents.items.map((a) => a.agentId)} onSaved={() => void status.reload()} />} />
+            {/* The exam export (Phase 4): the owner's only (P4-2). A loaded view has passed the plan gate (P4-1). */}
+            {showExamExport(view) && <ExamExportPanel key={`${fleetId}/${packId}`} fleetId={fleetId} packId={packId} />}
+          </>
         )}
       {failed}
     </>
   );
+}
+
+/** Whether the exam export is offered: a loaded view (so the plan allows it), read as the fleet's owner, never as a reviewer. */
+export function showExamExport(view: PackStatusView | null): boolean {
+  return !!view && view.ok && !view.reviewer;
 }
 
 /** The view for a loaded reply. Pure, so /dev and the tests render it with sample data. */

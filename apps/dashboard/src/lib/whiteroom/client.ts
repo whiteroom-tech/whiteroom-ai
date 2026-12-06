@@ -5,6 +5,7 @@
 //   - anything else (fleet tokens) -> Authorization: Bearer
 //   - no key -> unauthenticated (e.g. token_login)
 
+import { exportRefusal, LEFT_OUT_HEADER, leftOutOf, readSignedExport, type ExportRefusal, type LeftOut, type SignedExport } from '@/lib/industry-export';
 import { AGENT_KEY_MODES, IDENTITY_CREDENTIALS, IDENTITY_NAME_SOURCES, UNBOUND_CREDENTIALS, type AgentKeyMode, type AgentKeyReadiness, type AgentKeyRuleResult, type IdentityMixRow, type ReadinessBlocker, type UnboundCredential } from '@/lib/agent-identity';
 import type {
   AgentFootprint,
@@ -189,6 +190,8 @@ export interface PostOptions {
   direct?: boolean;
   /** Server-side only: extra headers for a direct call (the dashboard's service secret). */
   headers?: Record<string, string>;
+  /** A longer wait than the usual one, for an action the engine takes longer on (pack_export). */
+  timeoutMs?: number;
 }
 
 /**
@@ -215,7 +218,7 @@ async function postRaw(
   // One timeout for the whole call, retries included, so a retry never stretches it.
   // The BFF's own upstream timeout is 15s; give it headroom so its 502 arrives
   // instead of racing it with our own abort.
-  const timeoutMs = viaBff(key, opts) ? 20_000 : 15_000;
+  const timeoutMs = opts?.timeoutMs ?? (viaBff(key, opts) ? 20_000 : 15_000);
   const time: CallTime = { signal: AbortSignal.timeout(timeoutMs), deadline: Date.now() + timeoutMs };
   if (typeof body.action !== 'string' || !READ_ACTIONS.has(body.action)) return postHandoff(body, key, opts, time);
   // One retry round in all: a read already sent again below isn't asked a second round.
@@ -1595,6 +1598,41 @@ export async function agentFootprint(fleetId: string, agentId: string, reviewId?
 export async function agentRegisterNoted(fleetId: string, agentId: string): Promise<void> {
   const r = await apiCall<{ success?: unknown; error?: unknown }>({ action: 'agent_register_noted', fleet_id: fleetId, agent_id: agentId });
   if (!r || typeof r !== 'object' || r.error || r.success === false) throw unreadable('agent_register_noted');
+}
+
+/**
+ * The BFF waits up to 40 s for the engine on pack_export, but only after its
+ * own checks (sign-in, owner, plan, the register read). The browser's wait
+ * starts before all of that, so it allows 15 s more: the BFF's answer arrives first.
+ */
+const PACK_EXPORT_BROWSER_MS = 55_000;
+
+/**
+ * The signed exam export (pack_export, Phase 4). Owner only, through the BFF,
+ * which sends the register entries it holds. `file` is the reply exactly as
+ * the engine signed it, to save unchanged; `signed` is the same reply read;
+ * `leftOut` names registers the export couldn't include (the BFF's header).
+ * A refusal comes back as words to show (exportRefusal), never thrown.
+ */
+export async function packExport(fleetId: string, packId: string): Promise<{ ok: true; file: string; signed: SignedExport; leftOut: LeftOut | null } | ({ ok: false } & ExportRefusal)> {
+  let res: Response;
+  try {
+    res = await postRaw({ action: 'pack_export', fleet_id: fleetId, pack_id: packId }, undefined, { timeoutMs: PACK_EXPORT_BROWSER_MS });
+  } catch {
+    return { ok: false, ...exportRefusal(0, null) };
+  }
+  let file: string;
+  try {
+    file = await res.text();
+  } catch {
+    return { ok: false, ...exportRefusal(0, null) };
+  }
+  let parsed: unknown = null;
+  try { parsed = JSON.parse(file); } catch { /* read as a failure below */ }
+  if (!res.ok) return { ok: false, ...exportRefusal(res.status, parsed) };
+  const signed = readSignedExport(parsed);
+  if (!signed || signed.export.fleetId !== fleetId) return { ok: false, ...exportRefusal(0, null) };
+  return { ok: true, file, signed, leftOut: leftOutOf(res.headers.get(LEFT_OUT_HEADER)) };
 }
 
 /** Signs a review off as the signed-in person. The engine recomputes the rows and may refuse (rows_not_passed, exception_missing…). */

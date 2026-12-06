@@ -15,7 +15,8 @@ import { count, cutNote, RULES_OFF, seenDay, FOOTPRINT_QUESTION, FOOTPRINT_TITLE
 import { formatInZone } from '@/lib/zone-time';
 import { dataText, systemText, TOLD, type ToolLabels } from '@/lib/agent-register';
 
-const when = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) || iso;
+/** A time in a report: "Dec 5, 2026, 10:00 AM EST". Shared with the exam export's readable copy. */
+export const when = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) || iso;
 const day = (d: string) => formatInZone(`${d}T12:00:00Z`, { month: 'short', day: 'numeric', year: 'numeric' }) || d;
 const TONE = { ok: 'ok', bad: 'bad', warn: 'wait', muted: 'muted' } as const;
 const ROW_TONE = { passed: 'ok', not_passed: 'bad', not_set_up: 'wait', incomplete: 'wait', not_checked: 'muted', you_confirm: 'muted' } as const;
