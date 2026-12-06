@@ -119,7 +119,7 @@ describe('Add a rule offers it only when the engine takes it', () => {
     const types = (ruleTypes?: string[]) => offeredTemplates(ruleTypes).map((t) => t.type);
     expect(types(undefined)).not.toContain('outside_then_send');
     expect(types(['spend_cap', 'loop_breaker', 'model_allowlist', 'tool_list', 'call_rate', 'keyword', 'send_limit'])).not.toContain('outside_then_send');
-    expect(types(['spend_cap', 'outside_then_send'])).toEqual(['spend_cap', 'outside_then_send']);
+    expect(types(['spend_cap', 'outside_then_send'])).toEqual(['outside_then_send', 'spend_cap']);
     const entry = offeredTemplates(['outside_then_send'])[0];
     expect(entry.title).toBe('Flag sends after outside content');
     expect(entry.desc).toBe('Get an alert when an agent reads a web page, email or file, then tries to send data out.');

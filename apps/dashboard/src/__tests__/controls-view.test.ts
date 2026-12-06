@@ -105,10 +105,10 @@ describe('the agent filter and groups', () => {
     const day200 = rule({ params: { dailyCap: 200, scope: 'day', unit: 'dollars' } });
     const day190 = rule({ params: { dailyCap: 190, scope: 'day', unit: 'dollars' } });
     const run50k = rule({ params: { dailyCap: 50000, scope: 'run', unit: 'tokens' } });
-    expect(ruleGroups([kw, allow, day200, loop, run50k, rate, day190]).all).toEqual([day190, day200, run50k, rate, allow, loop, kw]);
+    expect(ruleGroups([kw, allow, day200, loop, run50k, rate, day190]).all).toEqual([allow, kw, day190, day200, run50k, rate, loop]);
   });
 
-  it('lists Cost & reliability before Data protection, and the strongest rule first in each', () => {
+  it('lists Data protection before Reliability, and the strongest rule first in each', () => {
     const cap = (id: string, over: Partial<GovernanceRule>) => rule({ id, mode: 'enforce', ...over });
     const kw = (id: string, over: Partial<GovernanceRule>) => rule({ id, mode: 'enforce', ruleType: 'keyword', params: { where: 'incoming', keywords: ['x'], wholeWord: true }, ...over });
     const rules = [
@@ -116,16 +116,16 @@ describe('the agent filter and groups', () => {
       cap('cap-watch', { mode: 'watch' }), cap('cap-alert', { response: 'notify' }), cap('cap-block', { response: 'block' }), cap('cap-pause', { response: 'pause' }), cap('cap-stop', { response: 'stop' }),
       rule({ id: 'trim', mode: 'enforce', ruleType: 'trim_results', params: { keepRecent: 5, minTokens: 50_000 } }),
     ];
-    const want = ['cap-stop', 'cap-pause', 'cap-block', 'trim', 'cap-alert', 'cap-watch', 'kw-stop', 'kw-block', 'kw-alert', 'kw-watch'];
+    const want = ['kw-stop', 'kw-block', 'kw-alert', 'kw-watch', 'cap-stop', 'cap-pause', 'cap-block', 'cap-alert', 'cap-watch', 'trim'];
     expect(ruleGroups(rules).all.map((r) => r.id)).toEqual(want);
     expect(ruleGroups([...rules].reverse()).all.map((r) => r.id)).toEqual(want);
     // The same order under an agent's name and in the Off card.
     expect(ruleGroups(rules.map((r) => ({ ...r, appliesTo: ['a'] }))).byAgent[0].rules.map((r) => r.id)).toEqual(want);
-    expect(ruleGroups([kw('kw-off', { mode: 'off' }), cap('cap-off', { mode: 'off' })]).off.map((r) => r.id)).toEqual(['cap-off', 'kw-off']);
+    expect(ruleGroups([cap('cap-off', { mode: 'off' }), kw('kw-off', { mode: 'off' })]).off.map((r) => r.id)).toEqual(['kw-off', 'cap-off']);
   });
 
   it('keeps rows in the row order whatever order the Add a rule choices are in', () => {
-    expect(RULE_ROW_ORDER).toEqual(['spend_cap', 'call_rate', 'model_allowlist', 'loop_breaker', 'block_streak', 'trim_results', 'model_route', 'tool_list', 'keyword', 'send_limit', 'outside_then_send', 'data_deletion']);
+    expect(RULE_ROW_ORDER).toEqual(['tool_list', 'model_allowlist', 'keyword', 'send_limit', 'outside_then_send', 'data_deletion', 'spend_cap', 'call_rate', 'loop_breaker', 'block_streak', 'trim_results', 'model_route']);
     expect([...RULE_ROW_ORDER].sort()).toEqual(Object.keys(RULE_LABELS).sort());
     // Each category's types sit together, in the category order.
     expect([...new Set(RULE_ROW_ORDER.map((t) => RULE_CATEGORY[t]))]).toEqual(CATEGORY_ORDER);
@@ -148,21 +148,20 @@ describe('the agent filter and groups', () => {
 
   it('lists the choices by category, in the order the rows use', () => {
     expect(RULE_TEMPLATES.map((t) => [t.type, t.title])).toEqual([
-      ['spend_cap', 'Cap spending'], ['call_rate', 'Limit calls per minute'], ['model_allowlist', 'Allow only certain models'],
-      ['loop_breaker', 'Break loops'], ['block_streak', 'Act on repeated blocks'], ['trim_results', 'Trim old tool results'],
-      ['model_route', 'Find calls that could use a cheaper model'],
-      ['tool_list', 'Block tools'], ['keyword', 'Flag keywords'], ['send_limit', 'Limit where tools can send data'],
-      ['outside_then_send', 'Flag sends after outside content'], ['data_deletion', 'Stop agents deleting data'],
+      ['tool_list', 'Block tools'], ['model_allowlist', 'Allow only certain models'], ['keyword', 'Flag keywords'],
+      ['send_limit', 'Limit where tools can send data'], ['outside_then_send', 'Flag sends after outside content'], ['data_deletion', 'Stop agents deleting data'],
+      ['spend_cap', 'Cap spending'], ['call_rate', 'Limit calls per minute'], ['loop_breaker', 'Break loops'], ['block_streak', 'Act on repeated blocks'],
+      ['trim_results', 'Trim old tool results'], ['model_route', 'Find calls that could use a cheaper model'],
     ]);
     const categories = RULE_TEMPLATES.map((t) => RULE_CATEGORY[t.type]);
     expect(categories).toEqual([...categories].sort((x, y) => CATEGORY_ORDER.indexOf(x) - CATEGORY_ORDER.indexOf(y)));
   });
 
-  it('puts every rule type in one of two categories', () => {
+  it('puts every rule type in one of three categories', () => {
     expect(RULE_CATEGORY).toEqual({
-      spend_cap: 'Cost & reliability', call_rate: 'Cost & reliability', model_allowlist: 'Cost & reliability', loop_breaker: 'Cost & reliability',
-      tool_list: 'Data protection', keyword: 'Data protection', send_limit: 'Data protection', outside_then_send: 'Data protection', data_deletion: 'Data protection',
-      block_streak: 'Cost & reliability', trim_results: 'Cost & reliability', model_route: 'Cost & reliability',
+      tool_list: 'Data protection', model_allowlist: 'Data protection', keyword: 'Data protection', send_limit: 'Data protection', outside_then_send: 'Data protection', data_deletion: 'Data protection',
+      spend_cap: 'Reliability', call_rate: 'Reliability', loop_breaker: 'Reliability', block_streak: 'Reliability',
+      trim_results: 'Cost', model_route: 'Cost',
     });
   });
 

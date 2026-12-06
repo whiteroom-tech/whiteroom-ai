@@ -36,18 +36,18 @@ export const RULE_LABELS: Record<GovernanceRuleType, string> = {
 
 /** Each rule's category label on Controls, in sentence case (.ctl-cat upper-cases it). */
 export const RULE_CATEGORY: Record<GovernanceRuleType, string> = {
-  spend_cap: 'Cost & reliability',
-  loop_breaker: 'Cost & reliability',
-  model_allowlist: 'Cost & reliability',
+  spend_cap: 'Reliability',
+  loop_breaker: 'Reliability',
+  model_allowlist: 'Data protection',
   tool_list: 'Data protection',
-  call_rate: 'Cost & reliability',
+  call_rate: 'Reliability',
   keyword: 'Data protection',
   send_limit: 'Data protection',
   outside_then_send: 'Data protection',
-  block_streak: 'Cost & reliability',
-  trim_results: 'Cost & reliability',
+  block_streak: 'Reliability',
+  trim_results: 'Cost',
   data_deletion: 'Data protection',
-  model_route: 'Cost & reliability',
+  model_route: 'Cost',
 };
 
 /** What a rule of a type this build doesn't know shows as, wherever rules are listed. */

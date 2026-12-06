@@ -62,7 +62,7 @@ describe('Where tools can send data: names and sentences', () => {
 describe('Add a rule offers it only when the engine takes it', () => {
   it('follows governance_list ruleTypes, and an engine that doesn’t say gets the first six', () => {
     const types = (ruleTypes?: string[]) => offeredTemplates(ruleTypes).map((t) => t.type);
-    expect(types(undefined)).toEqual(['spend_cap', 'call_rate', 'model_allowlist', 'loop_breaker', 'tool_list', 'keyword']);
+    expect(types(undefined)).toEqual(['tool_list', 'model_allowlist', 'keyword', 'spend_cap', 'call_rate', 'loop_breaker']);
     expect(types(['spend_cap', 'loop_breaker', 'model_allowlist', 'tool_list', 'call_rate', 'keyword'])).not.toContain('send_limit');
     expect(types(['spend_cap', 'loop_breaker', 'model_allowlist', 'tool_list', 'call_rate', 'keyword', 'send_limit'])).toContain('send_limit');
     expect(engineTakes('send_limit', undefined)).toBe(false);
