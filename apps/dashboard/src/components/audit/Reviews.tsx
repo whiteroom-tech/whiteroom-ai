@@ -2,7 +2,7 @@
 
 // Reviews and sign-off (industry checks build spec Rev 10, Phase 2: N7, N13,
 // D7). A review is made from a finished industry test ("Start a review" in
-// the Sandbox) and lives in Audit › Industry checks: a list of the fleet's
+// the Sandbox) and lives in Compliance checks: a list of the fleet's
 // reviews, and one review's page with its practice-test rows, its setting
 // rows, its state and why it needs another look, the sign-off form and the
 // sign-off history. The owner links a review to the production agent it is
@@ -52,7 +52,7 @@ export function ReviewStateBadge({ state }: { state: ReviewState }) {
 export type ReviewsLoad = { kind: 'loading' } | { kind: 'hidden' } | { kind: 'error' } | { kind: 'ok'; reviews: ReviewListItem[] };
 
 export function reviewsLoadOf(e: unknown): ReviewsLoad {
-  // Below Individual (D5): the Industry checks view and the agent's review already say so in their one line.
+  // Below Individual (D5): the Compliance checks page and the agent's review already say so in their one line.
   if (e instanceof WhiteRoomApiError && e.code === PLAN_REQUIRED) return { kind: 'hidden' };
   if (isUnknownAction(e) || e instanceof ControlDeniedError) return { kind: 'hidden' };
   if (e instanceof WhiteRoomApiError && (e.code === 'not_available' || e.status === 401 || e.status === 403)) return { kind: 'hidden' };

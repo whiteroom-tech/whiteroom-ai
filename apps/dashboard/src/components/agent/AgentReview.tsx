@@ -1,7 +1,7 @@
 'use client';
 
 // One agent's review (build spec Rev 9, Phase 1): a view of the agent page,
-// opened from the agent's name in Audit › Industry checks. The eight setting
+// opened from the agent's name in Compliance checks. The eight setting
 // rows are answered; the practice-test rows and the owner's statement read
 // "Not checked yet". Each row relates to a rule; none is worded as meeting
 // one, and a setting is never worded as tested behaviour. Only registered
