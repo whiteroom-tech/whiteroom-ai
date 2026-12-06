@@ -10,6 +10,7 @@ import { createRoot, type Root } from 'react-dom/client';
 
 const nav = vi.hoisted(() => ({ search: 'view=review&pack=insurance', agentId: 'renewals' }));
 const read = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/agent-register-actions', () => ({ loadAgentRegister: async () => ({ ok: false, kind: 'hidden', error: 'test' }), saveAgentRegister: async () => ({ ok: false, error: 'test' }) }));
 vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: async () => ({}) }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => '/agents/renewals',

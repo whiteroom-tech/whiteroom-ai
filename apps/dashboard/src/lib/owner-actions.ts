@@ -52,6 +52,8 @@ export const DASHBOARD_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'reviews_list', 'review_get', 'review_signoff', 'review_create', 'review_link',
   // One agent's footprint names the places its tools sent to: the owner's, and a reviewer's for a linked review's agent.
   'agent_footprint',
+  // The agent register's hash, recorded in the audit trail on each save (Phase 4): the owner's.
+  'agent_register_noted',
 ]);
 
 /**

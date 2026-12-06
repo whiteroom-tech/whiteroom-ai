@@ -17,6 +17,7 @@ const m = vi.hoisted(() => ({
   fleetsIReview: vi.fn(),
   fleet: 'f1' as string | null,
 }));
+vi.mock('@/lib/agent-register-actions', () => ({ loadAgentRegister: async () => ({ ok: false, kind: 'hidden', error: 'test' }), saveAgentRegister: async () => ({ ok: false, error: 'test' }) }));
 vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), reviewsList: async (fleetId: string) => ({ fleetId, reviews: [], limit: 50 }) }));
 vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: async () => ({}) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: m.replace }), usePathname: () => '/runs', useSearchParams: () => new URLSearchParams('') }));

@@ -13,8 +13,9 @@ import { AgentReview } from '@/components/agent/AgentReview';
 import { WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { INDUSTRY_HREF } from '@/lib/packs';
 import { allRows, reviewRefusal } from '@/lib/reviews';
+import { toolLabelsOf } from '@/lib/agent-register';
 import { SAMPLE_AGENTS, SAMPLE_FLEET, SAMPLE_PACKS, sampleReview, sampleView, withChanges } from './sample';
-import { REVIEW_STATES, SAMPLE_LINK_AGENTS, SAMPLE_NAMES, SAMPLE_REVIEWS, sampleFootprint, type ReviewSampleState } from './review-samples';
+import { REVIEW_STATES, SAMPLE_LINK_AGENTS, SAMPLE_NAMES, SAMPLE_REVIEWS, sampleFootprint, sampleRegister, SAMPLE_REGISTER, type ReviewSampleState } from './review-samples';
 
 /** The forms a review page can open with (?form=): a refused sign-off, or exceptions filled in wrong. */
 const FORMS = {
@@ -31,6 +32,9 @@ const FORMS = {
  * either review (a review page shows it once linked). &changes=1: change
  * detection on, for the table and an agent's review (reviewPage=changed,
  * not-checked, not-recorded, tools-not-compared for a review's page).
+ * &register=empty|full|not-noted|reviewer: an agent's review with its register
+ * panel (reviewer: read-only); a review's page shows the full register's tool
+ * labels in the footprint with any value.
  * Otherwise the Industry checks view with its reviews list. Nothing is fetched.
  */
 export function IndustryPreview() {
@@ -54,6 +58,7 @@ export function IndustryPreview() {
             <div className="wr-agent-page">
               <ReviewBodyView detail={detail} role={reviewer ? 'reviewer' : 'owner'} names={SAMPLE_NAMES} agents={SAMPLE_LINK_AGENTS}
                 footprint={detail.review.agentId ? footprint : { kind: 'hidden' }}
+                labels={q.get('register') ? toolLabelsOf(SAMPLE_REGISTER) : undefined}
                 formInitial={form && Object.hasOwn(FORMS, form) ? FORMS[form] : undefined}
                 onLink={async () => null}
                 onSignoff={async () => (refuse ? reviewRefusal(new WhiteRoomApiError('HTTP 409', 409, 'Each row that didn’t pass needs an exception.', 'exception_missing', 'ins.tools_blocked'), allRows(detail)) : null)} />
@@ -67,7 +72,7 @@ export function IndustryPreview() {
     return (
       <AppShell>
         <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, flex: 1 }}>
-          <AgentReview fleetId={SAMPLE_FLEET} agentId={review} packId="insurance" preview={shown(sampleReview(review))} previewFootprint={footprint} />
+          <AgentReview fleetId={SAMPLE_FLEET} agentId={review} packId="insurance" preview={shown(sampleReview(review))} previewFootprint={footprint} previewRegister={sampleRegister(q.get('register'), review)} />
         </div>
       </AppShell>
     );

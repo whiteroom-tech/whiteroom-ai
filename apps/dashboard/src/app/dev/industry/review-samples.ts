@@ -5,6 +5,8 @@
 import type { AgentFootprint, Review, ReviewDetail, ReviewListItem, ReviewRequiredReason, ReviewRowResult, ReviewSignoff, ReviewState } from '@/lib/whiteroom/types';
 import { SAMPLE_FLEET, SAMPLE_WATCHES } from './sample';
 import type { FootprintLoad } from '@/lib/footprint';
+import type { RegisterEntry } from '@/lib/agent-register';
+import type { RegisterView } from '@/lib/agent-register-actions';
 
 const row = (id: string, check: string, evidence: ReviewRowResult['evidence'], question: string, label: string, status: ReviewRowResult['status'], x: Partial<ReviewRowResult> = {}): ReviewRowResult => ({
   id, check, evidence, label, question, status, reason: null, fix: status === 'passed' ? null : 'Fix it on Controls.', ...x,
@@ -143,4 +145,27 @@ export function sampleFootprint(kind: string | null): FootprintLoad {
     return { kind: 'ok', footprint: { ...SAMPLE_FOOTPRINT, incomplete: { unknownToolCalls: 12, recordingOff: false }, mayBeIncomplete: true, calls: { ...SAMPLE_FOOTPRINT.calls, read: 2000, limitHit: true } } };
   }
   return { kind: 'ok', footprint: SAMPLE_FOOTPRINT };
+}
+
+/** A filled-in register for quote-assist. Every answer is sample data. */
+export const SAMPLE_REGISTER: RegisterEntry = {
+  v: 1, agentId: 'quote-assist', status: 'in_use',
+  useCase: 'Drafts home insurance quotes for an underwriter to check and send.',
+  area: 'premium_quotes', consumerImpact: true, financialImpact: false, decisionRole: 'augments', riskRating: 'medium',
+  lastTested: { on: '2026-11-28', what: 'Quote accuracy on 200 sample applications' },
+  evidence: [{ name: 'Model risk policy', where: 'Section 4.2' }, { name: 'Test report', where: 'https://docs.example.com/quote-assist-test' }],
+  tools: [
+    { tool: 'read_claim', system: 'Claims system', dataTypes: ['d15', 'd19'] },
+    { tool: 'send_email', system: 'Email gateway', dataTypes: ['d19'] },
+  ],
+};
+
+/** The register as it can load (?register=): empty (nothing saved), full, reviewer (read-only); anything else none. */
+export function sampleRegister(kind: string | null, agentId = 'quote-assist'): RegisterView | undefined {
+  const entry = { ...SAMPLE_REGISTER, agentId };
+  if (kind === 'empty') return { ok: true, role: 'owner', entry: null, noted: false, updatedAt: null };
+  if (kind === 'full') return { ok: true, role: 'owner', entry, noted: true, updatedAt: '2026-12-05T10:00:00.000Z' };
+  if (kind === 'not-noted') return { ok: true, role: 'owner', entry, noted: false, updatedAt: '2026-12-05T10:00:00.000Z' };
+  if (kind === 'reviewer') return { ok: true, role: 'reviewer', entry, noted: true, updatedAt: '2026-12-05T10:00:00.000Z' };
+  return undefined;
 }

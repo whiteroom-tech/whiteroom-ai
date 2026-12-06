@@ -23,6 +23,7 @@ import { JobOutcomes } from '@/components/agent/JobOutcomes';
 import { RulesOnAgent } from '@/components/agent/RulesOnAgent';
 import { AgentNamePanel } from '@/components/identity/AgentNamePanel';
 import { AgentContactPanel } from '@/components/identity/AgentContactPanel';
+import { AgentRegisterPanel } from '@/components/identity/AgentRegisterPanel';
 import { AgentTitle } from '@/components/agent/AgentTitle';
 import { AgentIdentityPanel } from '@/components/identity/IdentityMix';
 import { fetchControlActors, holdWho, type ControlActor } from '@/lib/control-actors';
@@ -489,6 +490,8 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
                 {!preview && namesOn && <AgentNamePanel fleetId={fleetId} agentId={agentId} authKey={authKey} name={name} onSaved={setName} />}
 
                 {!preview && <AgentContactPanel key={`${fleetId}/${agentId}`} fleetId={fleetId} agentId={agentId} />}
+
+                {!preview && <AgentRegisterPanel key={`${fleetId}/${agentId}/register`} fleetId={fleetId} agentId={agentId} />}
 
                 <Panel title="Task type">
                   <p className="wr-agent-cap" style={{ margin: '0 0 6px' }}>

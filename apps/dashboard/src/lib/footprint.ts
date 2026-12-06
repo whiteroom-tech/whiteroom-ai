@@ -1,8 +1,9 @@
 // The footprint's words (industry checks Rev 10, the footprint): one agent's
 // models, tools and places as WhiteRoom saw them, shown on its review and in
 // the downloaded report. An inventory: no line passes or fails. The system and
-// data-type columns are the owner's labels, which come with the register
-// (Phase 4); until then they read "Not labeled yet". No server-only imports.
+// data-type columns are the owner's labels from the agent register (Phase 4),
+// marked "You told us"; a tool with none reads "Not labeled yet". No
+// server-only imports.
 
 import type { AgentFootprint, FootprintGuard, FootprintTag } from '@/lib/whiteroom/types';
 import { formatInZone } from '@/lib/zone-time';
@@ -79,7 +80,7 @@ export function footprintLimits(f: Pick<AgentFootprint, 'window'>): string[] {
     'That a tool was called, not which record or customer.',
     'Places only for tools on a “Where tools can send data” rule, and only places not on its list. If two agents sent to the same place, only the first is shown.',
     `Up to the latest ${count(f.window.calls)} calls in ${f.window.days} days, and ${count(f.window.toolsPerCall)} tools per call. Not seen doesn’t mean not used.`,
-    'System and data type will be your own labels. WhiteRoom won’t check them.',
+    'System and data type are the owner’s labels, marked “You told us”. WhiteRoom doesn’t check them.',
   ];
 }
 

@@ -14,6 +14,7 @@ import { createRoot, type Root } from 'react-dom/client';
 const api = vi.hoisted(() => ({
   packSet: vi.fn(), toolTagsGet: vi.fn(), toolTagsSet: vi.fn(), toolsSeen: vi.fn(), governanceList: vi.fn(), governanceCreateRule: vi.fn(),
 }));
+vi.mock('@/lib/agent-register-actions', () => ({ loadAgentRegister: async () => ({ ok: false, kind: 'hidden', error: 'test' }), saveAgentRegister: async () => ({ ok: false, error: 'test' }) }));
 vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: async () => ({}) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/runs', useSearchParams: () => new URLSearchParams('') }));
 vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authenticated', fleetId: 'f1' }) }));

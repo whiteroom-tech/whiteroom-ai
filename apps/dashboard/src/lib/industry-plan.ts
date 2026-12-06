@@ -41,5 +41,8 @@ export function industryPlanAllows(ownerId: string): Promise<boolean | 'unknown'
 /** Tests: forget every kept answer. */
 export function _forgetPlans(): void { kept.clear(); }
 
-/** The BFF actions gated on the plan: the reviews' reads, link and sign-off, pack_status, and the footprint the review shows. review_create stays free (Start a review). */
-export const PLAN_GATED_ACTIONS: ReadonlySet<string> = new Set(['reviews_list', 'review_get', 'review_link', 'review_signoff', 'pack_status', 'agent_footprint']);
+/**
+ * The BFF actions gated on the plan: the reviews' reads, link and sign-off, pack_status, the footprint the review shows,
+ * and noting the agent register. review_create stays free (Start a review).
+ */
+export const PLAN_GATED_ACTIONS: ReadonlySet<string> = new Set(['reviews_list', 'review_get', 'review_link', 'review_signoff', 'pack_status', 'agent_footprint', 'agent_register_noted']);

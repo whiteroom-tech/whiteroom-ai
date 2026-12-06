@@ -1586,6 +1586,17 @@ export async function agentFootprint(fleetId: string, agentId: string, reviewId?
   return read;
 }
 
+/**
+ * Asks the engine to record the agent's register entry in the audit trail
+ * (agent_register_noted, Phase 4). Owner only, through the BFF, which sends
+ * the hash stored with the entry. An engine without the action answers
+ * "Unknown action" (isUnknownAction); the save itself already stands.
+ */
+export async function agentRegisterNoted(fleetId: string, agentId: string): Promise<void> {
+  const r = await apiCall<{ success?: unknown; error?: unknown }>({ action: 'agent_register_noted', fleet_id: fleetId, agent_id: agentId });
+  if (!r || typeof r !== 'object' || r.error || r.success === false) throw unreadable('agent_register_noted');
+}
+
 /** Signs a review off as the signed-in person. The engine recomputes the rows and may refuse (rows_not_passed, exception_missing…). */
 export async function reviewSignoff(fleetId: string, reviewId: string, input: ReviewSignoffInput): Promise<{ state: ReviewState; signoff: ReviewSignoff }> {
   const r = await apiCall<{ success?: unknown; state?: unknown; signoff?: unknown }>({ action: 'review_signoff', fleet_id: fleetId, review_id: reviewId, ...input });

@@ -4,13 +4,15 @@
 // places its tools sent to, as WhiteRoom saw them, shown on its review under
 // "What does it touch, and where does its data go?". Every line is marked
 // "WhiteRoom saw". An inventory: no line passes or fails. The system and data
-// columns are the owner's labels, which come later ("Not labeled yet").
+// columns are the owner's labels from the agent register, marked "You told
+// us"; a tool with none reads "Not labeled yet".
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Banner, Button, DataTable, FONT_MONO, Tag, type Column } from '@whiteroom/ui';
 import { agentFootprint, ControlDeniedError, isUnknownAction, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import type { AgentFootprint } from '@/lib/whiteroom/types';
+import { dataText, systemText, TOLD, type ToolLabels } from '@/lib/agent-register';
 import { count, cutNote, RULES_OFF, seenDay, FOOTPRINT_TITLE, footprintLimits, guardText, incompleteText, tagText, modelText, NOT_LABELED, SAW, scopeText, type FootprintLoad } from '@/lib/footprint';
 
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
@@ -52,9 +54,17 @@ export function useFootprint(fleetId: string, agentId: string | null, reviewId?:
 
 const saw = <Tag tone="muted">{SAW}</Tag>;
 const notLabeled = <span style={{ ...cap, whiteSpace: 'normal' }}>{NOT_LABELED}</span>;
+/** The owner's label for a tool, marked "You told us"; "Not labeled yet" when there is none. */
+const toldCell = (text: string | null) => (text
+  ? <span style={{ display: 'grid', gap: 2, padding: '6px 0', minWidth: 0 }} data-told><span style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{text}</span><span style={{ ...cap, whiteSpace: 'normal' }}>{TOLD}</span></span>
+  : notLabeled);
 
 /** The footprint block for a loaded (or loading) read. Pure, so /dev and the tests render it with sample data. */
-export function FootprintSection({ load, onRetry }: { load: FootprintLoad; onRetry?: () => void }) {
+export function FootprintSection({ load, onRetry, labels = {} }: {
+  load: FootprintLoad; onRetry?: () => void;
+  /** The owner's tool labels from the agent register, by tool name. */
+  labels?: ToolLabels;
+}) {
   if (load.kind === 'hidden') return null;
   return (
     <div aria-label={FOOTPRINT_TITLE} role="region" data-footprint style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, padding: '14px 20px 16px', borderTop: '1px solid var(--line)' }}>
@@ -64,12 +74,12 @@ export function FootprintSection({ load, onRetry }: { load: FootprintLoad; onRet
       </div>
       {load.kind === 'loading' ? <p style={cap}>Loading the footprint…</p>
         : load.kind === 'error' ? <Banner variant="error" actions={onRetry && <Button size={28} onClick={onRetry}>Try again</Button>}>Couldn’t load the footprint.</Banner>
-          : <FootprintBody f={load.footprint} />}
+          : <FootprintBody f={load.footprint} labels={labels} />}
     </div>
   );
 }
 
-function FootprintBody({ f }: { f: AgentFootprint }) {
+function FootprintBody({ f, labels }: { f: AgentFootprint; labels: ToolLabels }) {
   const incomplete = incompleteText(f);
   type M = AgentFootprint['models'][number];
   type T = AgentFootprint['tools'][number];
@@ -91,8 +101,8 @@ function FootprintBody({ f }: { f: AgentFootprint }) {
       ); },
     },
     { key: 'guard', header: 'Guarded by', width: 'minmax(110px, 1fr)', render: (t) => <span style={{ whiteSpace: 'normal', color: t.guards.length ? undefined : 'var(--tx2)' }}>{guardText(t.guards)}</span> },
-    { key: 'system', header: 'System', width: 'minmax(84px, .6fr)', render: () => notLabeled },
-    { key: 'data', header: 'Data', width: 'minmax(84px, .6fr)', render: () => notLabeled },
+    { key: 'system', header: 'System', width: 'minmax(96px, .7fr)', render: (t) => toldCell(systemText(Object.hasOwn(labels, t.name) ? labels[t.name] : undefined)) },
+    { key: 'data', header: 'Data', width: 'minmax(110px, .9fr)', render: (t) => toldCell(dataText(Object.hasOwn(labels, t.name) ? labels[t.name] : undefined)) },
     { key: 'saw', header: 'Source', width: 'max-content', render: () => saw },
   ];
   const places: Column<D>[] = [
