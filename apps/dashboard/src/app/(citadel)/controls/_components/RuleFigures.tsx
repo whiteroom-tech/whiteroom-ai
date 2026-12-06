@@ -6,11 +6,10 @@
 
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { ChartCard, MeterBar, SplitBar, partPaint, type ChartToken, type PartPattern } from "@whiteroom/ui";
+import { fmtCount } from "@/lib/format";
 import type { GovernanceTally } from "@/lib/governance";
 import { caughtParts, modeParts, type leadCounts } from "@/lib/controls-view";
 import styles from "./figures.module.css";
-
-const num = (n: number) => n.toLocaleString("en-US");
 
 type Key = { label: string; value: number; token: ChartToken; pattern?: PartPattern };
 
@@ -28,7 +27,7 @@ function Keys({ items }: { items: Key[] }) {
       {items.map((k) => (
         <li key={k.label}>
           <span aria-hidden="true" className={styles.swatch} style={partPaint(k.token, k.pattern)} />
-          <span><strong>{num(k.value)}</strong> {k.label}</span>
+          <span><strong>{fmtCount(k.value)}</strong> {k.label}</span>
         </li>
       ))}
     </ul>
@@ -39,7 +38,7 @@ type Row = { name: string; count: number };
 const tableOf = (first: string, second: string, rows: Row[]) => ({
   columns: [
     { key: "name", header: first, width: "minmax(140px,1fr)", render: (r: Row) => r.name },
-    { key: "count", header: second, width: "96px", numeric: true, render: (r: Row) => num(r.count) },
+    { key: "count", header: second, width: "96px", numeric: true, render: (r: Row) => fmtCount(r.count) },
   ],
   rows,
   rowKey: (r: Row) => r.name,
@@ -53,12 +52,12 @@ const tableOf = (first: string, second: string, rows: Row[]) => ({
 export function RuleFigures({ lead, tally, loading }: { lead: ReturnType<typeof leadCounts>; tally: GovernanceTally | null; loading: boolean }) {
   const modes = modeParts(lead).map((m) => ({ ...m, ...MODE_PAINT[m.key] }));
   const caught = tally ? caughtParts(tally) : null;
-  const actedLabel = caught ? `Acted: ${caught.rows.slice(0, 5).map((r) => `${num(r.count)} ${r.word}`).join(", ")}` : "Acted";
+  const actedLabel = caught ? `Acted: ${caught.rows.slice(0, 5).map((r) => `${fmtCount(r.count)} ${r.word}`).join(", ")}` : "Acted";
   return (
     <div className={styles.figs}>
       <ChartCard title="Rules by mode" height={64} table={tableOf("Mode", "Rules", modes.map((m) => ({ name: m.label, count: m.value })))}>
         <div className={styles.fig}>
-          <p className={`wr-num ${styles.num}`}>{num(lead.total)}</p>
+          <p className={`wr-num ${styles.num}`}>{fmtCount(lead.total)}</p>
           <SplitBar label="Rules by mode" height={14} parts={modes.map((m) => ({ label: m.label, value: m.value, token: m.token, pattern: m.pattern }))} />
           {/* As the lead line: Alert only and Off are named only when there are some. */}
           <Keys items={modes.filter((m) => m.key === "enforce" || m.key === "watch" || m.value > 0)} />
@@ -73,7 +72,7 @@ export function RuleFigures({ lead, tally, loading }: { lead: ReturnType<typeof 
       >
         {caught && (
           <div className={styles.fig}>
-            <p className={`wr-num ${styles.num}`}>{num(caught.total)}</p>
+            <p className={`wr-num ${styles.num}`}>{fmtCount(caught.total)}</p>
             <SplitBar label="Caught this week" height={14} parts={[
               { label: actedLabel, value: caught.acted, token: "chart-2" },
               { label: "Would have acted (Watch)", value: caught.would, token: "chart-neutral" },
