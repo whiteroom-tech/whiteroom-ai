@@ -111,6 +111,29 @@ describe('downloading', () => {
     expect(el.querySelector('[data-draft]')).toBeNull();
   });
 
+  it('never sticks on Preparing: a failed call or save can be tried again, and so can the readable copy', async () => {
+    const signed = sampleSignedExport(true);
+    const run = vi.fn().mockRejectedValueOnce(new Error('network')).mockResolvedValue({ ok: true as const, file: '{}', signed });
+    const save = vi.fn().mockImplementationOnce(() => { throw new Error('blocked'); });
+    await mount(h(ExamExportPanel, { fleetId: 'f1', packId: 'insurance', run, save }));
+    await click(button('Download exam export'));
+    await flush();
+    expect(text()).toContain('Couldn’t make the export. Try again.');
+    await click(button('Download exam export'));
+    await flush();
+    expect(text()).toContain('Couldn’t make the export. Try again.');
+    expect(button('Download exam export')?.disabled).toBe(false);
+    await click(button('Download exam export'));
+    await flush();
+    expect(text()).toContain('Downloaded.');
+    save.mockImplementationOnce(() => { throw new Error('blocked'); });
+    await click(button('Download readable copy'));
+    expect(text()).toContain('Couldn’t save the readable copy. Try again.');
+    await click(button('Download readable copy'));
+    expect(text()).not.toContain('Couldn’t save the readable copy.');
+    expect(run).toHaveBeenCalledTimes(3);
+  });
+
   it('a refusal saves nothing and says why', async () => {
     const run = vi.fn(async () => ({ ok: false as const, ...exportRefusal(429, { reason: 'export_busy' }) }));
     const save = vi.fn();

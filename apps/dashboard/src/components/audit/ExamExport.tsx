@@ -20,8 +20,11 @@ import { examExportHtml } from '@/lib/exam-export-report';
 export type ExamExportState =
   | { kind: 'idle' }
   | { kind: 'busy' }
-  | { kind: 'done'; signed: SignedExport }
+  | { kind: 'done'; signed: SignedExport; readableFailed?: boolean }
   | { kind: 'refused'; refusal: ExportRefusal };
+
+/** The call or the browser's save failed outright. */
+const SAVE_FAILED = 'Couldn’t make the export. Try again.';
 
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
 
@@ -38,17 +41,30 @@ export function ExamExportPanel({ fleetId, packId, run = packExport, save = save
   async function download() {
     if (state.kind === 'busy') return;
     setState({ kind: 'busy' });
-    const got = await run(fleetId, packId);
-    if (!got.ok) {
-      const { ok: _ok, ...refusal } = got;
-      setState({ kind: 'refused', refusal });
-      return;
+    // Whatever fails (the call, or the browser saving the file), the panel leaves busy and can be tried again.
+    try {
+      const got = await run(fleetId, packId);
+      if (!got.ok) {
+        const { ok: _ok, ...refusal } = got;
+        setState({ kind: 'refused', refusal });
+        return;
+      }
+      // The signed file, unchanged: what the engine signed is what is saved.
+      save(new Blob([got.file], { type: 'application/json' }), exportFileName(got.signed, 'json'));
+      setState({ kind: 'done', signed: got.signed });
+    } catch {
+      setState({ kind: 'refused', refusal: { reason: 'failed', text: SAVE_FAILED } });
     }
-    // The signed file, unchanged: what the engine signed is what is saved.
-    save(new Blob([got.file], { type: 'application/json' }), exportFileName(got.signed, 'json'));
-    setState({ kind: 'done', signed: got.signed });
   }
-  return <ExamExportView state={state} packId={packId} onDownload={() => void download()} onReadable={(s) => saveReadableCopy(s, save)} />;
+  function readable(signed: SignedExport) {
+    try {
+      saveReadableCopy(signed, save);
+      setState({ kind: 'done', signed });
+    } catch {
+      setState({ kind: 'done', signed, readableFailed: true });
+    }
+  }
+  return <ExamExportView state={state} packId={packId} onDownload={() => void download()} onReadable={readable} />;
 }
 
 /** The panel for a state. Pure, so /dev and the tests render each one. */
@@ -68,6 +84,7 @@ export function ExamExportView({ state, packId, onDownload, onReadable }: {
           <>
             {state.signed.export.draft && <p data-draft style={{ margin: 0, fontSize: 'var(--fs-sm)', fontWeight: 600, color: 'var(--warn-tx)' }}>{DRAFT_LINE}</p>}
             <p style={cap}>{DOWNLOADED_LINE}</p>
+            {state.readableFailed && <p role="alert" style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>Couldn’t save the readable copy. Try again.</p>}
           </>
         )}
         {state.kind === 'refused' && (
