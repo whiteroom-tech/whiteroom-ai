@@ -2,7 +2,7 @@
 // 4.3 and 4.4; UX spec D5): what each read's outcome puts on the line. Plain
 // functions, no reads. All agents, people and ids are made up.
 import { describe, expect, it } from 'vitest';
-import { READINESS_OFF, dataRiskHref, readinessMissing, readinessOf, readinessPack, readinessParts, type Readiness } from '@/lib/home-readiness';
+import { READINESS_OFF, dataRiskHref, readinessMissingIds, readinessOf, readinessPack, readinessParts, type Readiness } from '@/lib/home-readiness';
 import { READY_STATES, sampleReadiness } from '@/app/dev/home/readiness-sample';
 import { SAMPLE_PACKS, sampleStatus } from '@/app/dev/industry/sample';
 import { STANDING_ORDER } from '@/lib/agent-standing';
@@ -116,11 +116,11 @@ describe('the words (Rev 8, section 4.3)', () => {
     const p = readinessParts('agent-10', r);
     expect(p.status.status).toBe('unknown');
     expect(p.reviewHref).toBeNull();
-    expect(readinessMissing(IDS, r)).toBe(true);
-    expect(readinessMissing(IDS.slice(0, 9), r)).toBe(false);
+    expect(readinessMissingIds(IDS, r)).toHaveLength(1);
+    expect(readinessMissingIds(IDS.slice(0, 9), r)).toEqual([]);
     // Nothing to reread for while the status read is failed, loading or off.
-    expect(readinessMissing(IDS, sampleReadiness(IDS, 'checks-failed'))).toBe(false);
-    expect(readinessMissing(IDS, { kind: 'loading' })).toBe(false);
+    expect(readinessMissingIds(IDS, sampleReadiness(IDS, 'checks-failed'))).toEqual([]);
+    expect(readinessMissingIds(IDS, { kind: 'loading' })).toEqual([]);
   });
 
   it('the preview’s states: no line for off, Free and a reviewer', () => {

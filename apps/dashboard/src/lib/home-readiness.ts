@@ -129,11 +129,6 @@ export function readinessMissingIds(agentIds: readonly string[], r: Readiness): 
   return [...new Set(agentIds.filter((id) => !standings.has(id)))].sort();
 }
 
-/** Whether the last read holds none of these agents' statuses for at least one of them. */
-export function readinessMissing(agentIds: readonly string[], r: Readiness): boolean {
-  return readinessMissingIds(agentIds, r).length > 0;
-}
-
 /**
  * An agent on Data and Risk, where Owner and Your risk link (and where a
  * shortened owner name reads in full). null without that page's route: the

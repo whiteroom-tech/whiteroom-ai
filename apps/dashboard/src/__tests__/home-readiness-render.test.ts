@@ -493,6 +493,30 @@ describe('the reads, apart from the 30-second refresh', () => {
     m.root.unmount();
   });
 
+  it('a fleet left mid-read: its run stops, its reply is never shown, and coming back reads afresh', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    // The first fleet's access check hangs until released; a Refresh is queued behind it.
+    api.access.mockImplementation(async (f: string) => ({ ok: true, fleetId: f }));
+    api.access.mockImplementationOnce(async (f: string) => { await gate; return { ok: true, fleetId: f }; });
+    const m = await mount();
+    await m.render(1);
+    await m.render(1, 'fleet-b');
+    await flush();
+    expect(api.status.mock.calls.map((c) => c[0])).toEqual(['fleet-b']);
+    release();
+    await flush();
+    // The dropped run sent neither read, and its queued Refresh never ran.
+    expect(api.status.mock.calls.map((c) => c[0])).toEqual(['fleet-b']);
+    expect(api.access.mock.calls.map((c) => c[0])).toEqual(['sample-fleet', 'fleet-b']);
+    // Back on the first fleet: a new read, not the old one's leftovers.
+    await m.render(1, 'sample-fleet');
+    await flush();
+    expect(api.status.mock.calls.map((c) => c[0])).toEqual(['fleet-b', 'sample-fleet']);
+    expect(m.lines()).toEqual(['ok', 'ok']);
+    m.root.unmount();
+  });
+
   it('another fleet’s shared answers go when the fleet changes', async () => {
     const m = await mount();
     await m.render(0, 'fleet-b');

@@ -92,7 +92,7 @@ export function ReadinessCells({ agentId, readiness }: { agentId: string; readin
   const cols = readinessColumns(readiness);
   if (!cols.shown) return null;
   if (readiness.kind !== 'ok') {
-    const wait = <span className={css.muted} aria-label="Loading">&hellip;</span>;
+    const wait = <span className={css.muted} role="img" aria-label="Loading">&hellip;</span>;
     return <><td className={OWNER}>{wait}</td>{cols.risk && <td className={RISK}>{wait}</td>}<td className={CHECKS}>{wait}</td></>;
   }
   const parts = readinessParts(agentId, readiness);

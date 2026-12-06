@@ -42,6 +42,8 @@ interface Shared {
   busy: boolean;
   /** A Refresh asked while a read was out: it goes once that read ends. */
   again: boolean;
+  /** Dropped (the fleet changed, perhaps mid-read): its run stops at its next step and nothing it brings back is kept or shown. */
+  gone: boolean;
   /** The missing agents the last new-agent reread was for: the same ones are never asked for twice. */
   rereadFor: string;
   listeners: Set<() => void>;
@@ -49,11 +51,11 @@ interface Shared {
 const shared = new Map<string, Shared>();
 
 /** Forgets every fleet's shared reads (tests). */
-export function forgetReadiness(): void { shared.clear(); }
+export function forgetReadiness(): void { for (const e of shared.values()) e.gone = true; shared.clear(); }
 
 function entry(key: string): Shared {
   let e = shared.get(key);
-  if (!e) { e = { stage: 'checking', value: null, at: 0, readAt: 0, busy: false, again: false, rereadFor: '', listeners: new Set() }; shared.set(key, e); }
+  if (!e) { e = { stage: 'checking', value: null, at: 0, readAt: 0, busy: false, again: false, gone: false, rereadFor: '', listeners: new Set() }; shared.set(key, e); }
   return e;
 }
 
@@ -64,6 +66,7 @@ async function run(e: Shared, fleetId: string, packId: string, reads: ReadinessR
     // First, the one cheap check: this fleet's owner, on a plan that includes it. Until it says yes
     // nothing shows and neither read is sent, so a Free fleet never sees the line come and go.
     const access = await settled(() => reads.access(fleetId), READINESS_WAIT_MS);
+    if (e.gone) return;
     if (!access || !access.ok || access.fleetId !== fleetId) {
       // A refusal is kept for the shared minute. A check that failed is not: it keeps what was showing, and asks again next time.
       const refused = !!access && !access.ok && access.kind !== 'error';
@@ -75,6 +78,7 @@ async function run(e: Shared, fleetId: string, packId: string, reads: ReadinessR
     if (e.stage !== 'ok') { e.stage = 'loading'; tell(); }
     // Two fleet-level reads, side by side. Each fails on its own.
     const [summary, status] = await Promise.all([settled(() => reads.summary(fleetId), READINESS_WAIT_MS), settled(() => reads.status(fleetId, packId), READINESS_WAIT_MS)]);
+    if (e.gone) return;
     const next = readinessOf(fleetId, packId, status, summary, new Date());
     if (next.kind !== 'ok') { e.stage = 'off'; e.value = null; e.at = Date.now(); tell(); return; }
     e.value = keepLastGood(e.value, next);
@@ -84,14 +88,15 @@ async function run(e: Shared, fleetId: string, packId: string, reads: ReadinessR
     tell();
   } finally {
     e.busy = false;
-    if (e.again) { e.again = false; void run(e, fleetId, packId, reads); }
+    if (e.again && !e.gone) { e.again = false; void run(e, fleetId, packId, reads); }
   }
 }
 
 /** Reads for this fleet and pack unless a shared answer is fresh. `fresh`: read anyway (Refresh, a new agent). */
 function ensure(fleetId: string, packId: string, reads: ReadinessReads, fresh: boolean): void {
   // Another fleet's answers go when the fleet changes.
-  for (const k of shared.keys()) if (!k.startsWith(`${fleetId}/`)) shared.delete(k);
+  // One still being read is marked, so its run ends without a second read and its reply is thrown away.
+  for (const [k, other] of shared) if (!k.startsWith(`${fleetId}/`)) { other.gone = true; shared.delete(k); }
   const e = entry(`${fleetId}/${packId}`);
   if (e.busy) { if (fresh) e.again = true; return; }
   if (!fresh && e.at && Date.now() - e.at < READINESS_SHARED_MS) return;
