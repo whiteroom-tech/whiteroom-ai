@@ -359,7 +359,7 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
         <RulesSummary counts={govCounts ? { ...govCounts, blocks: blocked } : null} byRuleId={byRuleId} rules={rules} unknownRules={unknownRules} unavailable={auditFailed} routeWatch={routeWatch} />
       </section>
 
-      <p className="wr-cap" style={{ margin: '24px 0 0' }}>Per-agent numbers and scores are on <Link href={ROUTES.home} className="wr-link">Home → Agents</Link>.</p>
+      <p className="wr-cap" style={{ margin: '24px 0 0' }}>Per-agent numbers and scores are on <Link href={ROUTES.home} className="wr-link">Overview → Agents</Link>.</p>
     </>
   );
 }

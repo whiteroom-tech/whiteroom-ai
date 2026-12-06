@@ -9,7 +9,7 @@ export default function NotFound() {
       <BrandLink />
       <h1 className="wr-stop__title">Page not found</h1>
       <p className="wr-stop__text">This address doesn’t match a page. It may have moved.</p>
-      <Link href={ROUTES.home} className="wr-btn wr-btn--primary wr-btn--h32">Go to Home</Link>
+      <Link href={ROUTES.home} className="wr-btn wr-btn--primary wr-btn--h32">Go to Overview</Link>
     </main>
   );
 }

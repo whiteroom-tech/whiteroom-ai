@@ -88,7 +88,7 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, previewFo
           {view.kind === 'not_found' ? (
             <Panel title="Agent not found">
               <p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>
-                There’s no agent called <span style={{ fontFamily: FONT_MONO, color: 'var(--tx)' }}>{agentId}</span> in this fleet. <Link href={ROUTES.home} className="wr-link">Back to Home &rarr;</Link>
+                There’s no agent called <span style={{ fontFamily: FONT_MONO, color: 'var(--tx)' }}>{agentId}</span> in this fleet. <Link href={ROUTES.home} className="wr-link">Back to Overview &rarr;</Link>
               </p>
             </Panel>
           ) : view.kind === 'error' ? (

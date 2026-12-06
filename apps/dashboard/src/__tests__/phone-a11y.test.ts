@@ -40,7 +40,9 @@ const render = async (node: React.ReactElement) => { await act(async () => { roo
 
 describe('phone tab bar', () => {
   it('has the four everyday pages and More for the rest', () => {
-    expect(TABS.map((t) => t.label)).toEqual(['Home', 'Controls', 'Performance', 'Audit']);
+    expect(TABS.map((t) => t.label)).toEqual(['Overview', 'Controls', 'Performance and Cost', 'Audit']);
+    // The phone bar shows the short label where the full one won't fit.
+    expect(TABS.map((t) => t.short ?? t.label)).toEqual(['Overview', 'Controls', 'Performance', 'Audit']);
     // Runs was renamed Audit in the label only: the key and the route stay.
     expect(TABS.find((t) => t.key === 'runs')?.href).toBe('/runs');
     expect(MORE.map((t) => t.label)).toEqual(['Sandbox', 'Fleet key', 'Settings']);
@@ -78,7 +80,7 @@ describe('phone menu (AppShell)', () => {
   const more = () => el.querySelector('.wr-tabbar button') as HTMLButtonElement;
   const shell = () => h(AppShell, null, h('div', null, 'page'));
 
-  it('lists Home and Controls first with no heading, then Monitor and Setup', async () => {
+  it('lists Overview and Controls first with no heading, then Monitor, Readiness and Setup', async () => {
     nav.path = '/home';
     await render(shell());
     const groups = [...el.querySelectorAll('#wr-main-nav nav > div')].map((g) => ({
@@ -86,9 +88,10 @@ describe('phone menu (AppShell)', () => {
       links: [...g.querySelectorAll('a')].map((a) => a.textContent),
     }));
     expect(groups).toEqual([
-      { heading: null, links: ['Home', 'Controls'] },
-      { heading: 'Monitor', links: ['Performance', 'Audit'] },
-      { heading: 'Setup', links: ['Sandbox', 'Fleet key', 'Settings'] },
+      { heading: null, links: ['Overview', 'Controls'] },
+      { heading: 'Monitor', links: ['Performance and Cost', 'Audit'] },
+      { heading: 'Readiness', links: ['Sandbox'] },
+      { heading: 'Setup', links: ['Fleet key', 'Settings'] },
     ]);
   });
 
@@ -127,7 +130,7 @@ describe('phone menu (AppShell)', () => {
     expect(page.inert).toBe(false);
     // A link to the page you're on changes no path, and still closes the menu.
     await act(async () => { more().click(); });
-    const home = [...el.querySelectorAll('#wr-main-nav a')].find((a) => a.textContent === 'Home') as HTMLAnchorElement;
+    const home = [...el.querySelectorAll('#wr-main-nav a')].find((a) => a.textContent === 'Overview') as HTMLAnchorElement;
     const stay = (e: Event) => e.preventDefault();
     document.addEventListener('click', stay);
     await act(async () => { home.click(); });

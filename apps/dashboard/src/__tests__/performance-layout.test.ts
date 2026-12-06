@@ -39,11 +39,11 @@ describe('Performance overview layout', () => {
     expect(html).not.toContain('perf-reliability');
   });
 
-  it('has no Needs you line (Agent health is on the page itself), and closes with the link to Home → Agents', () => {
+  it('has no Needs you line (Agent health is on the page itself), and closes with the link to Overview → Agents', () => {
     const text = view().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
     expect(text).not.toMatch(/Needs you/);
     expect(text).not.toMatch(/spent ·/);
-    expect(text).toContain('Per-agent numbers and scores are on Home → Agents');
+    expect(text).toContain('Per-agent numbers and scores are on Overview → Agents');
   });
 
   it('puts the five figures in one strip, cost first, and one rules line under Rules with its way to Runs and Controls', () => {

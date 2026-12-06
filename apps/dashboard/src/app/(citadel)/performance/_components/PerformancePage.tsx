@@ -382,8 +382,8 @@ export function PerformancePage({ retentionDays }: {
       <PageHeader
         fleetId={fleetId}
         badge={view === 'index' ? <LiveStatus at={dataMatches ? loadedAt : null} failing={!!error && !!indexData} /> : undefined}
-        title={view === 'index' ? 'Performance' : <>
-          <button onClick={() => { setView('index'); setSelectedAgent(null); setSelectedFindingId(null); }} className="wr-crumb-btn">Performance</button>
+        title={view === 'index' ? 'Performance and Cost' : <>
+          <button onClick={() => { setView('index'); setSelectedAgent(null); setSelectedFindingId(null); }} className="wr-crumb-btn">Performance and Cost</button>
           {selectedAgent && (
             <>
               <span style={{ color: 'var(--tx3)' }}>/</span>

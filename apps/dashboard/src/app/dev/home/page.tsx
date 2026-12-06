@@ -4,7 +4,7 @@ import { PlanPreview } from '../plan-banners/provider';
 
 // Home with sample data, to check the populated layout without a fleet.
 // Local development only: production builds return 404.
-export const metadata = { title: 'Home preview' };
+export const metadata = { title: 'Overview preview' };
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (process.env.NODE_ENV === 'production') notFound();

@@ -119,7 +119,7 @@ describe('Performance › Recommendations, across "See why"', () => {
     await act(async () => { button(el, 'See why').click(); });
     expect(el.querySelector('#recommendations')).toBeNull();
     // Back by the page's own breadcrumb: the list is read again, and is still opened.
-    await act(async () => { button(el, 'Performance').click(); });
+    await act(async () => { button(el, 'Performance and Cost').click(); });
     await vi.waitFor(() => expect(rows(el)).toBe(4));
     expect([...el.querySelectorAll('button')].some((b) => b.textContent === 'Show more')).toBe(false);
     root.unmount();

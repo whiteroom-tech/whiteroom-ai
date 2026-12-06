@@ -20,6 +20,8 @@ interface NavItem {
   label: string;
   /** Native tooltip in plain words (README › Labels and hover help). */
   tip: string;
+  /** Shorter label for the phone tab bar, when the full one won't fit. */
+  short?: string;
   /** Extra paths that count as this page, e.g. old routes. */
   also?: string[];
 }
@@ -29,21 +31,26 @@ export const NAV: { group: string | null; items: NavItem[] }[] = [
   {
     group: null,
     items: [
-      { key: 'home', href: ROUTES.home, label: 'Home', tip: 'Does anything need you, and what is the fleet doing right now', also: ['/fleet'] },
+      { key: 'home', href: ROUTES.home, label: 'Overview', tip: 'Does anything need you, and what is the fleet doing right now', also: ['/fleet'] },
       { key: 'controls', href: ROUTES.controls, label: 'Controls', tip: 'Rules for your agents, and what they do when one is broken' },
     ],
   },
   {
     group: 'Monitor',
     items: [
-      { key: 'performance', href: ROUTES.performance, label: 'Performance', tip: 'Cost, savings, errors and unusual behaviour over time' },
+      { key: 'performance', href: ROUTES.performance, label: 'Performance and Cost', short: 'Performance', tip: 'Cost, savings, errors and unusual behaviour over time' },
       { key: 'runs', href: ROUTES.runs, label: 'Audit', tip: 'Every run by every agent, and the check and download of your audit trail' },
+    ],
+  },
+  {
+    group: 'Readiness',
+    items: [
+      { key: 'sandbox', href: ROUTES.sandbox, label: 'Sandbox', tip: 'Try an agent on a test task before it touches real work' },
     ],
   },
   {
     group: 'Setup',
     items: [
-      { key: 'sandbox', href: ROUTES.sandbox, label: 'Sandbox', tip: 'Try an agent on a test task before it touches real work' },
       { key: 'fleetKey', href: ROUTES.fleetKey, label: 'Fleet key', tip: 'Your WhiteRoom fleet key and proxy address, needed to connect an agent' },
       { key: 'settings', href: ROUTES.settings, label: 'Settings', tip: 'Profile, plan, alerts and sign-in' },
     ],

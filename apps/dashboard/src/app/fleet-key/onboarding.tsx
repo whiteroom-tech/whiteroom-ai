@@ -589,7 +589,7 @@ export function Onboarding({ name, email, apiKey, fleetId, fleetToken, isNew, no
           <PageLead>Connect an agent to WhiteRoom.</PageLead>
           <div className="wr-setup-narrow">
           {isNew && (
-            <Banner variant="info" icon="check">Welcome, {name}. Your account is ready: point an agent at WhiteRoom below and it appears on <a href={ROUTES.home} className="wr-link">Home</a> on its first call.</Banner>
+            <Banner variant="info" icon="check">Welcome, {name}. Your account is ready: point an agent at WhiteRoom below and it appears on <a href={ROUTES.home} className="wr-link">Overview</a> on its first call.</Banner>
           )}
 
           <SettingsCard id="point" anchor title="Point your agent at WhiteRoom">
