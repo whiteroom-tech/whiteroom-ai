@@ -20,12 +20,18 @@ import type { FleetHourlyDataPoint, RunDaysResult } from '@/lib/whiteroom/types'
 export interface WeekDayTotals { calls: number; costUsd: number; partial: boolean }
 
 /**
- * Calls and spend per local day from hourly points at or after `since`: the
- * same points, fields and lower-bound rule as `hourTotals`, split by day. A
- * day with no rows is absent (the chart shows it as 0: the read covered it).
+ * Calls and spend per local day from hourly points at or after `since` and
+ * before `until`: the same points, fields and lower-bound rule as
+ * `hourTotals`, split by day. A day with no rows is absent (the chart shows
+ * it as 0: the read covered it).
+ *
+ * `until` is where today's own figures start (`localTodayStart`). In a
+ * half-hour zone that is the top of the UTC hour holding local midnight, up
+ * to 30 minutes early, and the tiles count that whole hour as today. Leaving
+ * it out here keeps it off yesterday's bar, so each hour is counted once.
  */
-export function weekDayTotals(hourly: readonly FleetHourlyDataPoint[], since = 0, zone: string = viewerZone()): Record<string, WeekDayTotals> {
-  const rows = hourly.filter((h) => Date.parse(h.hour) >= since);
+export function weekDayTotals(hourly: readonly FleetHourlyDataPoint[], since = 0, until = Infinity, zone: string = viewerZone()): Record<string, WeekDayTotals> {
+  const rows = hourly.filter((h) => { const t = Date.parse(h.hour); return t >= since && t < until; });
   const calls = dailyFrom(rows, (h) => h.calls || 0, zone);
   const micros = dailyFrom(rows, (h) => h.costMicros || 0, zone);
   const gaps = dailyFrom(rows, (h) => ((h.unpricedAttempts ?? 0) > 0 || (h.droppedAttempts ?? 0) > 0 ? 1 : 0), zone);
@@ -75,6 +81,8 @@ export interface WeekChartDay {
  */
 export function weekChartDays(o: {
   days?: Record<string, WeekDayTotals> | null;
+  /** The day the week read took as today: `days` holds only the days before it. A later day is a gap until the next read. */
+  daysBefore?: string;
   today: { calls: number; costUsd: number; partial?: boolean } | null;
   flaggedDays?: Record<string, number> | null;
   flaggedToday?: number | null;
@@ -89,7 +97,8 @@ export function weekChartDays(o: {
     if (day === todayKey) {
       return { ...base, isToday: true, calls: o.today?.calls ?? null, costUsd: o.today?.costUsd ?? null, partial: !!o.today?.partial, flagged: o.flaggedToday ?? null };
     }
-    const t = o.days ? o.days[day] ?? { calls: 0, costUsd: 0, partial: false } : null;
+    const covered = !!o.days && (!o.daysBefore || day < o.daysBefore);
+    const t = covered ? o.days![day] ?? { calls: 0, costUsd: 0, partial: false } : null;
     return { ...base, isToday: false, calls: t?.calls ?? null, costUsd: t?.costUsd ?? null, partial: !!t?.partial, flagged: o.flaggedDays ? o.flaggedDays[day] ?? 0 : null };
   });
 }

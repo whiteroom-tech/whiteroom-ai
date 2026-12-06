@@ -30,7 +30,7 @@ import { ScoreRing } from '@/components/home/ScoreRing';
 import { LoadingLine, RefreshFailed } from '@/components/citadel/States';
 import { EmptyHome } from './EmptyHome';
 import { flaggedByDay, ruleBarTotal, weekChartDays } from '@/lib/home-week-chart';
-import { homeChartCss, InputMeter, RuleBar, RuleBarLegend, SavedMeter, ThisWeekCard, TileTrend, type AgentBarMax } from './HomeCharts';
+import { hasTileTrend, homeChartCss, InputMeter, RuleBar, RuleBarLegend, SavedMeter, ThisWeekCard, TileTrend, type AgentBarMax } from './HomeCharts';
 
 export type AgentsView = 'cards' | 'table';
 
@@ -342,7 +342,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   const saved = savedByWhiteRoom(report.energySavings);
   const todaySub = todayFailing ? 'not updated, retrying' : 'counted hourly';
   // The charts: the week's hourly read by day, ending on today's own figures (the tiles').
-  const chartDays = weekChartDays({ days: week?.days, today, flaggedDays, flaggedToday });
+  const chartDays = weekChartDays({ days: week?.days, daysBefore: week?.daysBefore, today, flaggedDays, flaggedToday });
   const tileDays = week?.days ? chartDays : null;
   // Each bar column is scaled to the largest value in it, over the whole fleet (a search doesn't rescale it).
   const barMax = agents.reduce<AgentBarMax>((m, a) => {
@@ -372,14 +372,14 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
           )}
           <div className={`wr-home-strip ${homeChartCss.strip ?? ''}`}>
             <StatCard variant="card" label="Agents working" hint={HELP.agentsWorking} value={working} suffix={`/ ${report.agentCount}`} sub={stateSummary(agents) || ' '} />
-            <StatCard variant="card" label="Model calls" hint={HELP.modelCallsToday} value={today ? fmtCount(today.calls) : '—'} sub={today && today.calls === 0 && !todayFailing ? 'no calls yet today' : todaySub} trend={TileTrend({ days: tileDays, field: 'calls' })} />
+            <StatCard variant="card" label="Model calls" hint={HELP.modelCallsToday} value={today ? fmtCount(today.calls) : '—'} sub={today && today.calls === 0 && !todayFailing ? 'no calls yet today' : todaySub} trend={hasTileTrend(tileDays, 'calls') ? <TileTrend days={tileDays} field="calls" /> : undefined} />
             <StatCard
               variant="card"
               label="Spend"
               hint={saved ? `${HELP.spendToday} ${savedByWhiteRoomHint(saved)}` : HELP.spendToday}
               value={today ? `${usd(today.costUsd)}${partialMark(!!today.partial)}` : '—'}
               sub={saved && !todayFailing ? `${usd(saved.usd)}${partialMark(saved.partial)} saved all time, est.` : todaySub}
-              trend={TileTrend({ days: tileDays, field: 'costUsd' })}
+              trend={hasTileTrend(tileDays, 'costUsd') ? <TileTrend days={tileDays} field="costUsd" /> : undefined}
             />
             <StatCard
               variant="card" label={RULE_ACTIVITY} hint={HELP.ruleActions}
@@ -461,8 +461,8 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
                         <td><Link prefetch={false} href={agentHref(a.agentId)} className="wr-home-table__name">{a.agentId}</Link></td>
                         <td><StatusPill state={agentState(a)} /></td>
                         <td>{line.tasks ? <>{line.run !== null && <><Link prefetch={false} href={runHref(`${a.agentId}~${line.run}`)} className="wr-link">#{line.run}</Link> </>}<span className="wr-home-table__cap">{line.run !== null ? '· ' : ''}{line.tasks}</span></> : <span className="wr-home-muted">—</span>}</td>
-                        <td className="is-num">{w?.input !== undefined ? <Bit inCell bar={<InputMeter agentId={a.agentId} value={w.input} max={barMax.input} />}>{fmtTokens(w.input)}</Bit> : '—'}</td>
-                        <td className="is-num" style={{ color: w?.saved ? 'var(--ok)' : undefined }} title={w ? savedTitle(w) : undefined}>{w?.saved ? <Bit inCell bar={<SavedMeter agentId={a.agentId} value={w.saved} max={barMax.saved} />}>{fmtTokens(w.saved)}</Bit> : '—'}</td>
+                        <td className="is-num">{w?.input !== undefined ? <Bit inCell end bar={<InputMeter agentId={a.agentId} value={w.input} max={barMax.input} />}>{fmtTokens(w.input)}</Bit> : '—'}</td>
+                        <td className="is-num" style={{ color: w?.saved ? 'var(--ok)' : undefined }} title={w ? savedTitle(w) : undefined}>{w?.saved ? <Bit inCell end bar={<SavedMeter agentId={a.agentId} value={w.saved} max={barMax.saved} />}>{fmtTokens(w.saved)}</Bit> : '—'}</td>
                         <td className="wr-home-table__cap" style={{ color: outcomes ? 'var(--tx)' : undefined }}>{outcomes && w?.rules ? <Bit inCell bar={<RuleBar agentId={a.agentId} rules={w.rules} max={barMax.rules} />}>{outcomes}</Bit> : '—'}</td>
                         <td>{w?.score?.score != null ? <span className="wr-home-table__score"><ScoreRing score={w.score.score} />{speed != null && <span className="wr-home-table__cap">Speed {(speed / 10).toFixed(1).replace(/\.0$/, '')}</span>}</span> : <span className="wr-home-muted">—</span>}</td>
                         <td className="is-num">{actions(a)}</td>
@@ -513,8 +513,8 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
 const idsKey = (ids: string[]) => [...ids].sort().join('\n');
 
 /** A figure with its thin bar over it; the words stay as they were. `inCell`: in a table cell, where the bar uses the cell's padding. */
-function Bit({ bar, inCell = false, children, ...rest }: { bar: React.ReactNode; inCell?: boolean; children: React.ReactNode } & React.HTMLAttributes<HTMLSpanElement>) {
-  return <span {...rest} className={`${homeChartCss.bit ?? ''}${inCell ? ` ${homeChartCss.inCell ?? ''}` : ''}`}><span className={homeChartCss.bitBar}>{bar}</span><span>{children}</span></span>;
+function Bit({ bar, inCell = false, end = false, children, ...rest }: { bar: React.ReactNode; inCell?: boolean; /** A number column: the bar sits at the right, over the number. */ end?: boolean; children: React.ReactNode } & React.HTMLAttributes<HTMLSpanElement>) {
+  return <span {...rest} className={[homeChartCss.bit, inCell && homeChartCss.inCell, end && homeChartCss.end].filter(Boolean).join(' ')}><span className={homeChartCss.bitBar}>{bar}</span><span>{children}</span></span>;
 }
 
 /** "412K input sent · 225.8K input saved · 60 would have acted": only the parts that are known, each under its bar. */

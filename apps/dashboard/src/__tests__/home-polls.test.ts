@@ -439,6 +439,36 @@ describe('Home This week (UX spec C1)', () => {
     m.root.unmount();
   });
 
+  it('the day line follows the bar under the pointer and the arrow keys, and goes back to today', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: new Date('2026-10-27T12:00:00') });
+    api.hourly.mockResolvedValue({ hourly: [{ hour: '2026-10-25T12:00:00Z', calls: 40, costMicros: 0 }, { hour: hourNow(), calls: 7, costMicros: 0 }] });
+    const m = await mountWith();
+    const line = () => (document.querySelector('.wr-chart-card__body p')?.textContent ?? '').replace(/\s+/g, ' ');
+    const group = document.querySelector('.wr-bars')!;
+    const cols = document.querySelectorAll('.wr-bars__col');
+    expect(cols).toHaveLength(7);
+    expect(line()).toBe('Today, Tue, Oct 27 · 7 calls · 3 flagged');
+    // Hover Sunday's bar (two days back).
+    await act(async () => { cols[4].dispatchEvent(new PointerEvent('pointerover', { bubbles: true, relatedTarget: document.body })); });
+    expect(line()).toBe('Sun, Oct 25 · 40 calls');
+    await act(async () => { group.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body })); });
+    expect(line()).toBe('Today, Tue, Oct 27 · 7 calls · 3 flagged');
+    // Arrow keys: Home is the oldest day, End is today; Esc lets go.
+    const key = (k: string) => act(async () => { group.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); });
+    await key('Home');
+    expect(line()).toBe('Wed, Oct 21 · 0 calls');
+    await key('ArrowRight');
+    expect(line()).toBe('Thu, Oct 22 · 0 calls');
+    await key('Escape');
+    expect(line()).toBe('Today, Tue, Oct 27 · 7 calls · 3 flagged');
+    // Enter keeps a day picked after the keyboard leaves.
+    await key('Home');
+    await key('Enter');
+    await key('Escape');
+    expect(line()).toBe('Wed, Oct 21 · 0 calls');
+    m.root.unmount();
+  });
+
   it('a slow or hanging run_days read doesn’t hold the week’s figures back', async () => {
     api.days.mockImplementation(() => new Promise(() => {}));
     const m = await mount();

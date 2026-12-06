@@ -33,7 +33,7 @@ export function barFoot(b: Pick<BarPoint, 'value' | 'foot'>): number | null {
  * (`selectedKey`, `onSelect`). On a phone a long series scrolls sideways
  * inside its card, each bar keeping a 44px tap target.
  */
-export function BarSeries({ bars, format, highlight, selectedKey, onSelect, label, height = 160, token = 'chart-1', footToken = 'chart-2', valueName = 'Total', footName = 'Part', markNames = {} }: {
+export function BarSeries({ bars, format, highlight, selectedKey, onSelect, label, height = 160, token = 'chart-1', footToken = 'chart-2', valueName = 'Total', footName = 'Part', markNames = {}, onActive }: {
   bars: BarPoint[];
   format: (v: number) => string;
   highlight?: Set<string>;
@@ -49,6 +49,8 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
   footName?: string;
   /** How the hover names each marker, by token ("Flagged"). */
   markNames?: Partial<Record<ChartToken, string>>;
+  /** The bar under the pointer or the arrow keys, by key, as it changes; null when the bubble closes (leave, blur, Esc). */
+  onActive?: (key: string | null) => void;
 }) {
   const n = bars.length;
   const values = bars.map((b) => b.value);
@@ -65,6 +67,7 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
       return { label: b.label, rows, note: b.key === selectedKey ? 'Selected' : undefined };
     },
     onSelect: onSelect ? (i) => onSelect(bars[i].key) : undefined,
+    onActive: onActive ? (i) => onActive(bars[i]?.key ?? null) : undefined,
   });
   if (n === 0) return null;
   const zero = allZero(values);

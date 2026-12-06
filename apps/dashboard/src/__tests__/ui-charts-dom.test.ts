@@ -34,6 +34,63 @@ const BARS: BarPoint[] = [
   { key: 'd3', label: 'Fri, Dec 4', value: 34567, foot: 100, marks: ['chart-3'] },
 ];
 
+describe('onActive (BarSeries)', () => {
+  it('names the bar under the pointer or the arrow keys, and null on leave, Esc and blur', () => {
+    const onActive = vi.fn();
+    render(h(BarSeries, { bars: BARS, format: fmtCount, label: 'Calls by day', onActive }));
+    const group = el.querySelector('[role="group"]')!;
+    const cols = el.querySelectorAll('.wr-bars__col');
+    const over = (c: Element) => act(() => { c.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, relatedTarget: document.body })); });
+    const leave = () => act(() => { group.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body })); });
+
+    // Hover.
+    over(cols[2]);
+    expect(onActive).toHaveBeenLastCalledWith('d3');
+    over(cols[0]);
+    expect(onActive).toHaveBeenLastCalledWith('d1');
+    leave();
+    expect(onActive).toHaveBeenLastCalledWith(null);
+
+    // Keyboard, a missing day included.
+    key(group, 'ArrowRight');
+    expect(onActive).toHaveBeenLastCalledWith('d1');
+    key(group, 'ArrowRight');
+    expect(onActive).toHaveBeenLastCalledWith('d2');
+    key(group, 'End');
+    expect(onActive).toHaveBeenLastCalledWith('d3');
+    // The pointer leaving doesn't end a keyboard visit.
+    const calls = onActive.mock.calls.length;
+    leave();
+    expect(onActive).toHaveBeenCalledTimes(calls);
+    key(group, 'Escape');
+    expect(onActive).toHaveBeenLastCalledWith(null);
+
+    key(group, 'Home');
+    expect(onActive).toHaveBeenLastCalledWith('d1');
+    act(() => { group.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body })); });
+    expect(onActive).toHaveBeenLastCalledWith(null);
+  });
+
+  it('a chart without onActive behaves as before', () => {
+    render(h(BarSeries, { bars: BARS, format: fmtCount, label: 'Calls by day' }));
+    key(el.querySelector('[role="group"]')!, 'ArrowRight');
+    expect(tip()?.textContent).toContain('Wed, Dec 2');
+  });
+});
+
+describe('SplitBar tabStop', () => {
+  it('is a tab stop by default, and not with tabStop={false}; hover still opens the bubble', () => {
+    const parts = [{ label: 'Acted', value: 3, token: 'chart-2' as const }, { label: 'Would have acted', value: 1, token: 'chart-neutral' as const }];
+    render(h(SplitBar, { label: 'Rule activity', parts }));
+    expect(el.querySelector('.wr-split')!.getAttribute('tabindex')).toBe('0');
+    render(h(SplitBar, { label: 'Rule activity', parts, tabStop: false }));
+    expect(el.querySelector('.wr-split')!.hasAttribute('tabindex')).toBe(false);
+    act(() => { el.querySelector('.wr-split__part')!.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, relatedTarget: document.body })); });
+    expect(tip()?.textContent).toContain('Acted');
+    expect(tip()?.textContent).toContain('75%');
+  });
+});
+
 describe('keyboard', () => {
   it('moves with arrows, jumps with Home/End, selects with Enter, closes with Esc', () => {
     const onSelect = vi.fn();

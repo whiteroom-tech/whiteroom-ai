@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
 import { HomeView } from '@/components/home/HomeContent';
 import { homeWeek, keepLastGood } from '@/lib/home-agents';
 import { flaggedByDay, ruleBarParts, ruleBarTotal, weekChartDays, weekDayTotals, weekSum } from '@/lib/home-week-chart';
-import { hourTotals } from '@/lib/home';
+import { hourTotals, localTodayStart, todayTotals } from '@/lib/home';
 import { ruleOutcomes } from '@/lib/home-changes';
 import { tallyTotal } from '@/lib/governance';
 import { fmtTokens } from '@/lib/format';
@@ -33,18 +33,49 @@ describe('the week by day', () => {
       h('2026-12-01T15:00:00Z', 40, 1_250_000), h('2026-12-01T16:00:00Z', 2, 0, { unpricedAttempts: 1 }),
       h('2026-12-04T05:00:00Z', 5), h('2026-12-04T17:00:00Z', 6),
     ];
-    const days = weekDayTotals(hourly, since);
+    const days = weekDayTotals(hourly, since, localTodayStart(NOW));
     expect(days['2026-11-28']).toEqual({ calls: 5, costUsd: 0.05, partial: false });
     expect(days['2026-12-01']).toEqual({ calls: 42, costUsd: 1.25, partial: true });
-    expect(days['2026-12-04'].calls).toBe(11);
     expect(days['2026-11-27']).toBeUndefined();
+    // Today's hours are the tiles' (todayTotals), not an earlier day's.
+    expect(days['2026-12-04']).toBeUndefined();
+    const today = todayTotals(hourly, NOW);
+    expect(today.calls).toBe(11);
     const week = hourTotals(hourly, since);
-    expect(Object.values(days).reduce((n, d) => n + d.calls, 0)).toBe(week.calls);
-    expect(Object.values(days).reduce((n, d) => n + d.costUsd, 0)).toBeCloseTo(week.costUsd, 9);
-    // homeWeek carries the same days beside the week's totals.
-    const w = homeWeek(null, null, null, { hourly } as never, since);
+    expect(Object.values(days).reduce((n, d) => n + d.calls, 0) + today.calls).toBe(week.calls);
+    expect(Object.values(days).reduce((n, d) => n + d.costUsd, 0) + today.costUsd).toBeCloseTo(week.costUsd, 9);
+    // homeWeek carries the same days beside the week's totals, and the day they stop before.
+    const w = homeWeek(null, null, null, { hourly } as never, since, null, NOW);
     expect(w.days).toEqual(days);
+    expect(w.daysBefore).toBe('2026-12-04');
     expect(w.calls).toBe(week.calls);
+    // The chart's seven values add up to the week: each hour is counted once.
+    const chart = weekChartDays({ days: w.days, daysBefore: w.daysBefore, today, now: NOW });
+    expect(weekSum(chart, 'calls')).toBe(week.calls);
+  });
+
+  it('in a half-hour zone the hour that runs into today is counted once, as today', () => {
+    setViewerZone('Asia/Kolkata');
+    // India is UTC+5:30: Dec 4 starts at 18:30Z on Dec 3, so the 18:00Z hour (23:30 to 00:30 local) is the tiles' first hour of today.
+    const now = Date.parse('2026-12-04T06:00:00Z');
+    const since = startOfDay('2026-11-28');
+    const hourly = [h('2026-12-03T17:00:00Z', 3), h('2026-12-03T18:00:00Z', 4), h('2026-12-03T19:00:00Z', 6)];
+    const today = todayTotals(hourly, now);
+    expect(today.calls).toBe(10);
+    const w = homeWeek(null, null, null, { hourly } as never, since, null, now);
+    expect(w.days!['2026-12-03'].calls).toBe(3);
+    const chart = weekChartDays({ days: w.days, daysBefore: w.daysBefore, today, now });
+    expect(chart.map((d) => d.calls)).toEqual([0, 0, 0, 0, 0, 3, 10]);
+    expect(weekSum(chart, 'calls')).toBe(13);
+    expect(weekSum(chart, 'calls')).toBe(w.calls);
+    // Without the cut, yesterday would hold the 18:00Z hour too.
+    expect(weekDayTotals(hourly, since)['2026-12-03'].calls).toBe(7);
+  });
+
+  it('after midnight, a day the last week read took as today is a gap until the next read, never 0', () => {
+    setViewerZone('America/New_York');
+    const chart = weekChartDays({ days: { '2026-12-02': { calls: 5, costUsd: 0, partial: false } }, daysBefore: '2026-12-03', today: { calls: 1, costUsd: 0 }, now: NOW });
+    expect(chart.map((d) => d.calls)).toEqual([0, 0, 0, 0, 5, null, 1]);
   });
 
   it('in a half-hour zone an hour counts on the day it starts', () => {
@@ -61,6 +92,7 @@ describe('the week by day', () => {
     const ok = { audit: false, scores: false, rules: false, hourly: false };
     const good = homeWeek(null, null, null, { hourly: [h('2026-12-01T15:00:00Z', 4)] } as never);
     expect(keepLastGood(good, none, { ...ok, hourly: true }).days).toEqual(good.days);
+    expect(keepLastGood(good, none, { ...ok, hourly: true }).daysBefore).toBe(good.daysBefore);
     expect(keepLastGood(none, good, ok).days).toEqual(good.days);
   });
 });
@@ -121,7 +153,7 @@ const agent = (agentId: string): AgentInfo => ({ agentId, status: 'idle', curren
 const RULES = { blocks: 2, wouldBlocks: 60, paused: 0, stopped: 0, toldYou: 1, routed: 7 };
 const WEEK = {
   calls: 10, costUsd: 3.17, partial: false, rules: null,
-  agents: { 'code-reviewer': { input: 412_000, saved: 225_800, rules: RULES }, 'lead-agent': { input: 1_364_000, saved: 61_000 } },
+  agents: { 'code-reviewer': { input: 412_000, saved: 225_800, rules: RULES }, 'lead-agent': { input: 1_364_000, saved: 61_000, rules: { blocks: 0, wouldBlocks: 0, routed: 140 } } },
   days: {} as Record<string, { calls: number; costUsd: number; partial: boolean }>,
 };
 type Props = Parameters<typeof HomeView>[0];
@@ -148,16 +180,34 @@ describe('Overview charts beside their figures', () => {
       expect(meters(el, 'code-reviewer, input saved, est.')[0].getAttribute('aria-valuetext')).toBe(fmtTokens(225_800));
       expect(meters(el, 'lead-agent, input sent')[0].getAttribute('aria-valuetext')).toBe(fmtTokens(1_364_000));
       const bar = [...el.querySelectorAll('.wr-split')].map((b) => b.getAttribute('aria-label') ?? '');
-      // One rule bar, for the agent with rule activity: its three parts are every count in the words.
-      expect(bar).toHaveLength(1);
-      expect(bar[0]).toContain('code-reviewer, rule activity: Rule acted 3 (');
-      expect(bar[0]).toContain('Would have acted 60 (');
-      expect(bar[0]).toContain('Went to a cheaper model 7 (');
+      // Its three parts are every count in the words, each as a share of this agent's own 70, whatever the busiest agent has.
+      expect(bar).toHaveLength(2);
+      const own = bar.find((b) => b.startsWith('code-reviewer'))!;
+      expect(own).toBe('code-reviewer, rule activity: Rule acted 3 (4%), Would have acted 60 (86%), Went to a cheaper model 7 (10%)');
+      expect(bar.find((b) => b.startsWith('lead-agent'))).toContain('Went to a cheaper model 140 (100%)');
+      // The bar's length is against the busiest agent's 140; it adds no tab stop.
+      const fills = [...el.querySelectorAll('.wr-split')].map((b) => (b.parentElement as unknown as HTMLElement).getAttribute('style'));
+      expect(fills.sort()).toEqual(['width:100%', 'width:50%']);
+      expect([...el.querySelectorAll('.wr-split')].every((b) => !b.hasAttribute('tabindex'))).toBe(true);
       // The words stay on screen, in full.
       expect(text(el)).toContain(ruleOutcomes(RULES));
       expect(text(el)).toContain(view === 'cards' ? '412K input sent · 226K input saved · 2 blocked · 1 alert · 7 went to a cheaper model · 60 would have acted' : '412K226K2 blocked');
     });
   }
+
+  it('the table cell’s top padding has room for the bar that sits in it (6px bar, 3px gap)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const globals = readFileSync(join(__dirname, '../app/globals.css'), 'utf8');
+    const pad = globals.match(/\.wr-home-table td \{ padding: (\d+)px/);
+    expect(pad).not.toBeNull();
+    expect(Number(pad![1])).toBeGreaterThanOrEqual(12);
+    const mod = readFileSync(join(__dirname, '../components/home/home-charts.module.css'), 'utf8');
+    expect(mod).toContain('.bitBar { display: block; flex: none; width: 64px; height: 6px; }');
+    expect(mod).toContain('bottom: calc(100% + 3px)');
+    expect(mod).not.toContain('!important');
+    expect(mod).not.toMatch(/margin-top:\s*-/);
+  });
 
   it('the table keeps its eight columns', () => {
     const heads = [...dom({ view: 'table' }).querySelectorAll('.wr-home-table th')].map((t) => text(t));
@@ -198,6 +248,15 @@ describe('Overview charts beside their figures', () => {
     expect(text(failed)).toContain('Couldn’t load this week. Retrying…');
     const none = dom({ today: { calls: 0, costUsd: 0 } });
     expect(text(none)).toContain('No calls this week');
+    // Today's read failing with nothing earlier: could not load, never "no calls" beside a tile that shows —.
+    const noToday = dom({ today: null });
+    expect(text(noToday)).toContain('Model calls—');
+    expect(text(noToday)).toContain('Couldn’t load this week. Retrying…');
+    expect(text(noToday)).not.toContain('No calls this week');
+    // With earlier calls the bars draw, today as a gap.
+    const gap = dom({ today: null, week: { ...WEEK, days: { [new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10)]: { calls: 5, costUsd: 0, partial: false } } } });
+    expect(gap.querySelectorAll('.wr-bars__col')).toHaveLength(7);
+    expect(text(gap)).toContain('calls not loaded');
     for (const el of [loading, failed, none]) {
       expect(el.querySelectorAll('.wr-trend')).toHaveLength(0);
       expect(text(el)).toContain('Agents working0 / 2');

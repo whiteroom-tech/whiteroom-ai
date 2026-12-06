@@ -2,7 +2,7 @@
 // last 7 days (audit_summary tokens and savings, rule_actions, scores), and
 // the search and sort that keep a big fleet usable.
 
-import { agentState, hourTotals, sortAgents } from '@/lib/home';
+import { agentState, hourTotals, localTodayStart, sortAgents } from '@/lib/home';
 import { ruleActionsByAgent, tallyFromRuleActions, tallyTotal, type GovernanceTally } from '@/lib/governance';
 import { agentTotalsFromBuckets } from '@/lib/analytics-metrics';
 import { HOUR_MS } from '@/lib/format';
@@ -145,10 +145,13 @@ export interface HomeWeek {
   partial: boolean;
   rules: GovernanceTally | null;
   /**
-   * The same hourly read by the viewer's day, for the This week chart and the tile lines.
-   * Absent when the hourly read failed (the chart says so; a day is never shown as 0).
+   * The same hourly read by the viewer's day, for the This week chart and the tile lines: the
+   * days before the read's today (`daysBefore`), whose own figures the tiles read. Absent when
+   * the hourly read failed (the chart says so; a day is never shown as 0).
    */
   days?: Record<string, WeekDayTotals>;
+  /** The day the read took as today; `days` stops before it. */
+  daysBefore?: string;
 }
 
 /** The week from what came back; anything that failed is left out, never shown as zero. */
@@ -161,6 +164,8 @@ export function homeWeek(
   since = 0,
   /** Each agent's input over the same days (agentInputs); null when not read. */
   inputs: { byAgent: Record<string, number> } | null = null,
+  /** When the reads were made: today's hours are left out of `days`. */
+  now: number = Date.now(),
 ): HomeWeek {
   const agents: Record<string, AgentWeek> = {};
   const key = (id: string) => id.toLowerCase();
@@ -184,7 +189,7 @@ export function homeWeek(
   const totals = hours ? hourTotals(hours, from) : null;
   return {
     agents, calls: totals?.calls ?? null, costUsd: totals?.costUsd ?? null, partial: totals?.partial ?? false, rules: okRules ? tallyFromRuleActions(okRules.totals) : null,
-    ...(hours && { days: weekDayTotals(hours, from) }),
+    ...(hours && { days: weekDayTotals(hours, from, localTodayStart(now)), daysBefore: localDay(now) }),
   };
 }
 
@@ -228,14 +233,15 @@ export function keepLastGood(prev: HomeWeek | null, next: HomeWeek, failed: Week
     if (score) w.score = score;
     if (Object.keys(w).length) agents[id] = w;
   }
-  const days = failed.hourly ? prev.days : next.days;
+  const daySource = failed.hourly ? prev : next;
+  const days = daySource.days;
   return {
     agents,
     calls: failed.hourly ? prev.calls : next.calls,
     costUsd: failed.hourly ? prev.costUsd : next.costUsd,
     partial: failed.hourly ? prev.partial : next.partial,
     rules: failed.rules ? prev.rules : next.rules,
-    ...(days && { days }),
+    ...(days && { days, daysBefore: daySource.daysBefore }),
   };
 }
 

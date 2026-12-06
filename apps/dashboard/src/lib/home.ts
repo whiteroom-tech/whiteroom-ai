@@ -410,7 +410,7 @@ export function matchesFilter(row: LiveRow, f: LiveFilter): boolean {
  * hours, so in a half-hour zone (India) "today" starts at the top of that hour,
  * up to 30 minutes early; whole-hour zones start exactly at midnight.
  */
-function localTodayStart(now: number): number {
+export function localTodayStart(now: number = Date.now()): number {
   return Math.floor(startOfDay(dayKey(now)) / HOUR_MS) * HOUR_MS;
 }
 
