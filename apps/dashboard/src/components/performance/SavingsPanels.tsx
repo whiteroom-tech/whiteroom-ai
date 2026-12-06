@@ -103,7 +103,8 @@ export function TokensCompare({ days, usdByDay, range, unavailable = false, defa
   const label = range?.label ?? 'last 7 days';
   const energy = fmtEnergy(saved);
   const empty = without === 0;
-  const max = Math.max(...dayRows.map((d) => d.used + d.saved), 0);
+  // A day the read did not cover is drawn as a gap, so it sets neither the scale nor whether By day shows.
+  const max = Math.max(...dayRows.map((d) => (d.unread ? 0 : d.used + d.saved)), 0);
   const fewer = fewerTokens(saved, used);
   const rows = byDayRows(dayRows, usdByDay);
 
