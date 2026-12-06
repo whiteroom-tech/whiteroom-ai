@@ -14,6 +14,9 @@ import { WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { INDUSTRY_HREF } from '@/lib/packs';
 import { allRows, reviewRefusal } from '@/lib/reviews';
 import { toolLabelsOf } from '@/lib/agent-register';
+import { ExamExportView, saveReadableCopy } from '@/components/audit/ExamExport';
+import { examExportHtml } from '@/lib/exam-export-report';
+import { EXPORT_STATES, sampleSignedExport } from './export-samples';
 import { SAMPLE_AGENTS, SAMPLE_FLEET, SAMPLE_PACKS, sampleReview, sampleView, withChanges } from './sample';
 import { REVIEW_STATES, SAMPLE_LINK_AGENTS, SAMPLE_NAMES, SAMPLE_REVIEWS, sampleFootprint, sampleRegister, SAMPLE_REGISTER, type ReviewSampleState } from './review-samples';
 
@@ -35,7 +38,9 @@ const FORMS = {
  * &register=empty|full|not-noted|reviewer: an agent's review with its register
  * panel (reviewer: read-only); a review's page shows the full register's tool
  * labels in the footprint with any value.
- * Otherwise the Industry checks view with its reviews list. Nothing is fetched.
+ * Otherwise the Industry checks view with its reviews list, and the owner's
+ * exam export panel: &export=idle|busy|done|reviewed|changed|too-many|too-big|running|timed-out
+ * for its states, or &export=html for the readable copy (&draft=0: counsel reviewed). Nothing is fetched.
  */
 export function IndustryPreview() {
   const q = useSearchParams();
@@ -43,6 +48,7 @@ export function IndustryPreview() {
   const page = q.get('reviewPage') as ReviewSampleState | null;
   const footprint = sampleFootprint(q.get('footprint'));
   const changes = q.get('changes') === '1';
+  const exportState = q.get('export') ?? 'idle';
   const shown = (v: ReturnType<typeof sampleView>) => (changes ? withChanges(v) : v);
   if (page && Object.hasOwn(REVIEW_STATES, page)) {
     const detail = REVIEW_STATES[page];
@@ -85,6 +91,11 @@ export function IndustryPreview() {
           <div className="wr-runs-filters"><AuditViewSwitch view="industry" packs={{ kind: 'ok', data: SAMPLE_PACKS }} /></div>
           <IndustryStatus view={shown(sampleView())} toggle={<Toggle checked label="Insurance checks" onChange={() => {}} />}
             tools={<ToolTags fleetId={SAMPLE_FLEET} agents={SAMPLE_AGENTS.map((a) => a.agentId)} preview={{ tools: ['deny_claim', 'cancel_policy'], version: 3, seen: ['deny_claim', 'read_claim', 'save_note'] }} />} />
+          <ExamExportView state={(Object.hasOwn(EXPORT_STATES, exportState) ? EXPORT_STATES[exportState] : EXPORT_STATES.idle)()} packId="insurance"
+            onDownload={() => {}} onReadable={(signed) => saveReadableCopy(signed)} />
+          {exportState === 'html' && (
+            <iframe title="Exam export, readable copy" srcDoc={examExportHtml(sampleSignedExport(q.get('draft') !== '0'))} sandbox="" style={{ width: '100%', height: 900, border: '1px solid var(--line)', borderRadius: 14 }} />
+          )}
           <ReviewsList fleetId={SAMPLE_FLEET} preview={q.get('reviews') === 'none' ? { kind: 'ok', reviews: [] } : q.get('reviews') === 'error' ? { kind: 'error' } : { kind: 'ok', reviews: SAMPLE_REVIEWS }} />
         </div>
       </div>

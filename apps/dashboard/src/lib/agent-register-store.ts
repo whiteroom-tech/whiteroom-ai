@@ -57,6 +57,19 @@ export async function registerHashOf(fleetId: string, agentId: string, q: Querya
 }
 
 /**
+ * Every entry the fleet's register holds, as stored, sorted by agent id: what
+ * pack_export sends. Stored entries are sent unchanged, so each hashes to the
+ * hash the engine noted. At most MAX_REGISTER_PER_FLEET rows exist.
+ */
+export async function fleetRegisterEntries(fleetId: string, q: Queryable = db()): Promise<RegisterEntry[]> {
+  const { rows } = await q.query(
+    'SELECT entry FROM agent_register WHERE fleet_id = $1 ORDER BY agent_id LIMIT $2',
+    [fleetId, MAX_REGISTER_PER_FLEET],
+  );
+  return rows.map((r) => r.entry as RegisterEntry);
+}
+
+/**
  * Saves an entry the caller has checked (checkEntry) for a fleet the caller
  * owns. False: the fleet is at its cap and this agent has no row yet. The
  * count and the write share a per-fleet lock in one transaction, so saves at

@@ -97,6 +97,8 @@ export const REGISTER_NOTE = 'What you tell us about this agent. Each answer is 
 export const REGISTER_NOTE_REVIEWER = 'What the owner told us about this agent. WhiteRoom doesn’t check it.';
 export const NOT_NOTED = 'Saved. Not in the audit trail yet: this WhiteRoom server can’t record it yet.';
 export const NOTE_FAILED = 'Saved, but it isn’t in the audit trail yet.';
+/** The engine answered 404 agent_not_found: it doesn't know the agent yet (never registered, no production call). */
+export const NOTE_AGENT_NOT_FOUND = 'Saved, but not in the audit trail yet: WhiteRoom hasn’t seen this agent. Save again after it makes a call.';
 
 /** An empty entry for an agent with none: every "You told us" field blank. */
 export function emptyEntry(agentId: string): RegisterEntry {

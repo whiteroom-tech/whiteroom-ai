@@ -11,10 +11,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Banner, Button, FONT_MONO, Panel, SegmentedControl, SelectChip, Tag, TextInput } from '@whiteroom/ui';
 import { loadAgentRegister, saveAgentRegister, type RegisterView } from '@/lib/agent-register-actions';
-import { agentRegisterNoted, isUnknownAction } from '@/lib/whiteroom/client';
+import { agentRegisterNoted, isUnknownAction, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import {
   AREA_LABEL, AREAS, DATA_TYPES, dataText, dataTypeLabel, DECISION_ROLE_LABEL, DECISION_ROLES, emptyEntry, isHttpsLink, LIMITS,
-  NOT_NOTED, NOTE_FAILED, REGISTER_NOTE, REGISTER_NOTE_REVIEWER, REGISTER_TITLE, RISK_LABEL, RISK_RATINGS, STATUS_LABEL, STATUSES, TOLD,
+  NOT_NOTED, NOTE_AGENT_NOT_FOUND, NOTE_FAILED, REGISTER_NOTE, REGISTER_NOTE_REVIEWER, REGISTER_TITLE, RISK_LABEL, RISK_RATINGS, STATUS_LABEL, STATUSES, TOLD,
   type DataType, type RegisterEntry, type RegisterTool,
 } from '@/lib/agent-register';
 import { formatInZone } from '@/lib/zone-time';
@@ -50,6 +50,8 @@ export async function noteRegister(fleetId: string, agentId: string, deps: Pick<
     return { noted: true, note: { tone: 'ok', text: 'Saved.' }, retry: false };
   } catch (e) {
     if (isUnknownAction(e)) return { noted: false, note: { tone: 'warn', text: NOT_NOTED }, retry: false };
+    // The engine doesn't know the agent yet: trying again now can't help.
+    if (e instanceof WhiteRoomApiError && e.status === 404 && e.code === 'agent_not_found') return { noted: false, note: { tone: 'warn', text: NOTE_AGENT_NOT_FOUND }, retry: false };
     return { noted: false, note: { tone: 'warn', text: NOTE_FAILED }, retry: true };
   }
 }

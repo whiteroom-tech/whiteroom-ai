@@ -34,6 +34,11 @@
 // owner's: this route sends the hash stored with the entry, never the
 // browser's, and marks the entry noted once the engine accepts.
 //
+// The exam export (pack_export, Phase 4) is the owner's too (P4-2): the
+// browser names only the pack, and this route sends every register entry the
+// dashboard holds for the fleet, as stored, so each hashes to what the engine
+// noted. The engine may take up to 25 s on it, so it gets a longer wait.
+//
 // Industry checks, reviews and sign-off are on Individual and above (D5): the review reads,
 // link and sign-off, and pack_status, are refused below it (403
 // plan_required), on the fleet owner's plan for a reviewer too. Creating a
@@ -57,6 +62,7 @@ import { REVIEW_CONTACT_ACTIONS, withReviewContacts } from '@/lib/review-contact
 import { industryPlanAllows, PLAN_GATED_ACTIONS } from '@/lib/industry-plan';
 import { INDUSTRY_PLAN_LINE, INDUSTRY_PLAN_LINE_REVIEWER, PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import { afterRegisterNoted, REGISTER_NOTED, registerNotedBody } from '@/lib/agent-register-noted';
+import { PACK_EXPORT, PACK_EXPORT_TIMEOUT_MS, packExportBody } from '@/lib/industry-export-body';
 
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -150,6 +156,15 @@ export async function POST(req: Request) {
       body = built.body;
       noted = built;
     }
+    if (control.action === PACK_EXPORT) {
+      // Only ever the owner (it isn't a reviewer action), for the fleet the check passed on, with the stored entries.
+      const built = allowed && !asReviewer ? await packExportBody(body, allowed.fleetId) : { status: 400 as const, error: 'Name the fleet.' };
+      if ('error' in built) {
+        const { status, ...refusal } = built;
+        return Response.json(refusal, { status, headers: { 'Cache-Control': 'no-store' } });
+      }
+      body = built.body;
+    }
     // Unset during rollout: the request goes without it, which engines from
     // before R1 accept and engines with R1 refuse (fail closed).
     const secret = process.env.WR_DASHBOARD_SERVICE_SECRET;
@@ -192,7 +207,7 @@ export async function POST(req: Request) {
   try {
     upstream = await fetch(`${PROXY_URL}/api/white-room`, {
       method: 'POST',
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(allowed?.action === PACK_EXPORT ? PACK_EXPORT_TIMEOUT_MS : 15_000),
       redirect: 'error',
       cache: 'no-store',
       headers,

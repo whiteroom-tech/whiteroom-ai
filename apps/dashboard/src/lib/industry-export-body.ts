@@ -1,0 +1,46 @@
+import 'server-only';
+
+// pack_export through the BFF (industry checks Phase 4, PR 3). The owner's
+// browser names only the pack. The BFF sends the engine every register entry
+// the dashboard holds for the fleet, exactly as stored, so each one hashes to
+// the hash the engine noted when it was saved. Nothing from the browser goes
+// into the entries.
+
+import { fleetRegisterEntries } from '@/lib/agent-register-store';
+import { EXPORT_TOO_LARGE } from '@/lib/industry-export';
+
+export const PACK_EXPORT = 'pack_export';
+
+/** How long the BFF waits for the engine: its own budget is 25 s, and the signing comes after. */
+export const PACK_EXPORT_TIMEOUT_MS = 40_000;
+
+/** The engine reads a management request of at most 2 MB (WR_BODY_MAX_BYTES). A bigger one is refused here, with the same reason it would give. */
+export const MAX_EXPORT_BODY_BYTES = 2 * 1024 * 1024;
+
+const PACK_ID = /^[a-z0-9_-]{1,40}$/;
+
+type Built = { body: string };
+type Refusal = { status: 400 | 413 | 503; error: string; reason?: string; detail?: string[] };
+
+/** The body the engine gets: the action, the fleet, the pack and the stored entries, nothing else. */
+export async function packExportBody(body: string, fleetId: string, read: typeof fleetRegisterEntries = fleetRegisterEntries): Promise<Built | Refusal> {
+  let sent: unknown;
+  try {
+    sent = JSON.parse(body);
+  } catch {
+    return { status: 400, error: 'That request isn’t readable.' };
+  }
+  const packId = sent && typeof sent === 'object' ? (sent as { pack_id?: unknown }).pack_id : undefined;
+  if (typeof packId !== 'string' || !PACK_ID.test(packId)) return { status: 400, error: 'Name the industry to export.' };
+  let entries;
+  try {
+    entries = await read(fleetId);
+  } catch {
+    return { status: 503, error: 'Couldn’t read the register. Try again.' };
+  }
+  const built = JSON.stringify({ action: PACK_EXPORT, fleet_id: fleetId, pack_id: packId, entries });
+  if (Buffer.byteLength(built, 'utf8') > MAX_EXPORT_BODY_BYTES) {
+    return { status: 413, error: EXPORT_TOO_LARGE, reason: 'export_too_large', detail: ['bytes'] };
+  }
+  return { body: built };
+}
