@@ -4,9 +4,16 @@
 // (pack_off), so the list is the fleet's registered agents from fleet_report
 // with names from agent_names_get, as Home reads them. That list leaves out
 // agents seen only on calls, and the page then shows no register and no
-// "Your risk" column. No server-only imports.
+// "Your risk" column.
+//
+// The page is the owner's, on a plan that includes it (section 8.4). That is
+// checked on the server (checkDataRiskAccess) before any read here, with or
+// without a pack on: the registered-agents reads go with the fleet's own
+// token, which a teammate holds too, so they are never the check.
+// No server-only imports.
 
 import { reportStatuses } from '@/lib/home';
+import type { OwnerReadRefusal } from '@/lib/agent-register-actions';
 import type { PackStatusView } from '@/lib/pack-actions';
 import type { FleetReport } from '@/lib/whiteroom/types';
 
@@ -18,7 +25,9 @@ export interface RiskAgent { agentId: string; name: string | null }
  * - `ok`, source `registered`: registered agents only. `namesRead` false: the names read gave nothing, so ids show.
  * - `reviewer`: the viewer reviews this fleet; the page is the owner's.
  * - `plan`: the fleet owner's plan doesn't include it.
- * - `error`: a read failed.
+ * - `hidden`: signed out, another fleet, or neither its owner nor a reviewer (a teammate with the fleet's token).
+ * - `error`: a read or the access check failed.
+ * Nothing is read for `reviewer`, `plan` or `hidden`.
  */
 export type RiskAgentsLoad =
   | {
@@ -26,8 +35,9 @@ export type RiskAgentsLoad =
     contacts: Record<string, { label: string; eligible: boolean }>; contactsPartial: boolean; contactsUnread: boolean;
   }
   | { kind: 'ok'; source: 'registered'; fleetId: string; agents: RiskAgent[]; namesRead: boolean }
-  | { kind: 'reviewer' }
+  | { kind: 'reviewer'; error: string }
   | { kind: 'plan'; error: string }
+  | { kind: 'hidden'; error: string }
   | { kind: 'error' };
 
 const byName = (a: RiskAgent, b: RiskAgent) => (a.name ?? a.agentId).localeCompare(b.name ?? b.agentId) || (a.agentId < b.agentId ? -1 : a.agentId > b.agentId ? 1 : 0);
@@ -40,6 +50,8 @@ export function registeredAgents(report: Pick<FleetReport, 'status'>, names: Rec
 }
 
 export interface RiskAgentReads {
+  /** The server's owner and plan check (checkDataRiskAccess). */
+  access: (fleetId: string) => Promise<{ ok: true; fleetId: string } | OwnerReadRefusal>;
   loadPackStatus: (fleetId: string, packId: string) => Promise<PackStatusView>;
   fleetReport: (fleetId: string) => Promise<(Pick<FleetReport, 'status'> & { fleetId?: string; error?: string })>;
   agentNamesGet: (fleetId: string) => Promise<Record<string, string> | null>;
@@ -56,11 +68,18 @@ async function loadRegistered(fleetId: string, reads: RiskAgentReads): Promise<R
 
 /**
  * The agent list for Data and Risk. `packId`: the industry pack that is on
- * for the fleet, or null when none is on or none is offered. A status read
- * that is refused as off (`hidden`) falls back to the registered agents, so a
- * pack turned off a moment ago still gives a list.
+ * for the fleet, or null when none is on or none is offered. The owner and
+ * plan check comes first on both paths, and a refusal reads nothing. After
+ * it, a status read refused as off (`hidden`) can only mean the pack is off,
+ * so it falls back to the registered agents: a pack turned off a moment ago
+ * still gives a list.
  */
 export async function loadRiskAgents(fleetId: string, packId: string | null, reads: RiskAgentReads): Promise<RiskAgentsLoad> {
+  const access = await reads.access(fleetId).catch(() => null);
+  if (!access) return { kind: 'error' };
+  if (!access.ok) return access.kind === 'error' ? { kind: 'error' } : { kind: access.kind, error: access.error };
+  // An answer for another fleet is never used.
+  if (access.fleetId !== fleetId) return { kind: 'error' };
   if (packId === null) return loadRegistered(fleetId, reads);
   const view = await reads.loadPackStatus(fleetId, packId).catch(() => null);
   if (!view) return { kind: 'error' };
@@ -68,7 +87,8 @@ export async function loadRiskAgents(fleetId: string, packId: string | null, rea
     if (view.kind === 'hidden') return loadRegistered(fleetId, reads);
     return view.kind === 'plan' ? { kind: 'plan', error: view.error } : { kind: 'error' };
   }
-  if (view.reviewer) return { kind: 'reviewer' };
+  // The access check already said owner; a status read as a reviewer is not shown as the owner's.
+  if (view.reviewer || view.status.fleetId !== fleetId) return { kind: 'error' };
   return {
     kind: 'ok', source: 'checks', fleetId,
     agents: view.status.agents.items.map((a) => ({ agentId: a.agentId, name: a.name })),

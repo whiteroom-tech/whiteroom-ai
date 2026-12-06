@@ -10,7 +10,9 @@ import type { PackStatusView } from '@/lib/pack-actions';
 const REPORT = { fleetId: 'f1', status: { working: ['quote-assist'], resting: ['claims-intake'], idle: ['zeta', 'alpha'], handover_out: ['quote-assist'] } };
 const NAMES = { 'quote-assist': 'Quote assist', 'claims-intake': 'Claims intake', gone: 'Removed agent' };
 
+const REVIEWER_LINE = 'Data and Risk is for the fleet’s owner. You can see an agent’s footprint in its review.';
 const reads = (over: Partial<RiskAgentReads> = {}) => ({
+  access: vi.fn(async (fleetId: string): Promise<Awaited<ReturnType<RiskAgentReads['access']>>> => ({ ok: true, fleetId })),
   loadPackStatus: vi.fn(async (): Promise<PackStatusView> => ({ ok: false, kind: 'hidden', error: 'Compliance checks aren’t on for this fleet.' })),
   fleetReport: vi.fn(async () => REPORT),
   agentNamesGet: vi.fn(async (): Promise<Record<string, string> | null> => NAMES),
@@ -71,8 +73,10 @@ describe('loadRiskAgents', () => {
     expect(r.fleetReport).not.toHaveBeenCalled();
   });
 
-  it('keeps a reviewer, the plan and a failed read apart, with no agents for any of them', async () => {
-    expect(await loadRiskAgents('f1', 'insurance', reads({ loadPackStatus: vi.fn(async () => statusOk({ reviewer: true })) }))).toEqual({ kind: 'reviewer' });
+  it('keeps the plan and a failed read apart, with no agents for either', async () => {
+    // The access check said owner: a status read as a reviewer, or for another fleet, is never shown as the owner's.
+    expect(await loadRiskAgents('f1', 'insurance', reads({ loadPackStatus: vi.fn(async () => statusOk({ reviewer: true })) }))).toEqual({ kind: 'error' });
+    expect(await loadRiskAgents('f1', 'insurance', reads({ loadPackStatus: vi.fn(async () => statusOk({ status: { fleetId: 'f2', agents: { items: [] } } })) }))).toEqual({ kind: 'error' });
     const plan = reads({ loadPackStatus: vi.fn(async (): Promise<PackStatusView> => ({ ok: false, kind: 'plan', error: 'On Individual and above.' })) });
     expect(await loadRiskAgents('f1', 'insurance', plan)).toEqual({ kind: 'plan', error: 'On Individual and above.' });
     expect(plan.fleetReport).not.toHaveBeenCalled();
@@ -82,3 +86,49 @@ describe('loadRiskAgents', () => {
     expect(await loadRiskAgents('f1', 'insurance', reads({ loadPackStatus: vi.fn(async () => { throw new Error('down'); }) }))).toEqual({ kind: 'error' });
   });
 });
+
+// The page is the owner's, on a plan that includes it (Rev 8, sections 8.4 and 8.5): checked before any read, pack on or off.
+describe('loadRiskAgents: who gets a list', () => {
+  const refusals = [
+    ['a Free fleet', { ok: false, kind: 'plan', error: 'On Individual and above.' }, { kind: 'plan', error: 'On Individual and above.' }],
+    ['a reviewer', { ok: false, kind: 'reviewer', error: REVIEWER_LINE }, { kind: 'reviewer', error: REVIEWER_LINE }],
+    ['a teammate with the fleet’s token', { ok: false, kind: 'hidden', error: 'Only this fleet’s owner can change it.' }, { kind: 'hidden', error: 'Only this fleet’s owner can change it.' }],
+    ['another fleet', { ok: false, kind: 'hidden', error: 'Your WhiteRoom account isn’t linked to this fleet.' }, { kind: 'hidden', error: 'Your WhiteRoom account isn’t linked to this fleet.' }],
+    ['signed out', { ok: false, kind: 'hidden', error: 'Sign in with your WhiteRoom account to see the register.' }, { kind: 'hidden', error: 'Sign in with your WhiteRoom account to see the register.' }],
+    ['a check that failed', { ok: false, kind: 'error', error: 'Couldn’t load the register. Try again.' }, { kind: 'error' }],
+  ] as const;
+
+  it.each(refusals)('%s gets its own answer and no read, with the pack off and with it on', async (_who, refusal, expected) => {
+    for (const packId of [null, 'insurance']) {
+      const r = reads({ access: vi.fn(async () => refusal), loadPackStatus: vi.fn(async () => statusOk()) });
+      expect(await loadRiskAgents('f1', packId, r)).toEqual(expected);
+      expect(r.access).toHaveBeenCalledWith('f1');
+      expect(r.fleetReport).not.toHaveBeenCalled();
+      expect(r.agentNamesGet).not.toHaveBeenCalled();
+      expect(r.loadPackStatus).not.toHaveBeenCalled();
+    }
+  });
+
+  it('reads nothing when the check throws or answers for another fleet', async () => {
+    for (const access of [vi.fn(async () => { throw new Error('down'); }), vi.fn(async () => ({ ok: true as const, fleetId: 'f2' }))]) {
+      for (const packId of [null, 'insurance']) {
+        const r = reads({ access });
+        expect(await loadRiskAgents('f1', packId, r)).toEqual({ kind: 'error' });
+        expect(r.fleetReport).not.toHaveBeenCalled();
+        expect(r.agentNamesGet).not.toHaveBeenCalled();
+        expect(r.loadPackStatus).not.toHaveBeenCalled();
+      }
+    }
+  });
+
+  it('asks the check first, then reads for the owner', async () => {
+    const order: string[] = [];
+    const r = reads({
+      access: vi.fn(async (fleetId: string) => { order.push('access'); return { ok: true as const, fleetId }; }),
+      fleetReport: vi.fn(async () => { order.push('report'); return REPORT; }),
+    });
+    expect(await loadRiskAgents('f1', null, r)).toMatchObject({ kind: 'ok', source: 'registered' });
+    expect(order).toEqual(['access', 'report']);
+  });
+});
+

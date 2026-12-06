@@ -53,6 +53,12 @@ export interface SuggestedRisk {
   signs: RiskSign[];
   /** Tools the agent asked for that no rule guards, from a loaded footprint. */
   unguarded: number;
+  /**
+   * The first piece of evidence missing, whatever the level: a sign found
+   * with the footprint failed, cut, from an older engine or with no calls is
+   * still short of the full picture. Null when nothing is missing, and while checking.
+   */
+  missing: string | null;
 }
 
 export const NEEDS_NEWER_SERVER = 'Needs a newer WhiteRoom server';
@@ -138,15 +144,15 @@ function firstMissing(footprint: FootprintLoad, register: RegisterRead): string 
  * While either read is still loading it is "Checking".
  */
 export function suggestedRisk(footprint: FootprintLoad, register: RegisterRead): SuggestedRisk {
-  if (footprint.kind === 'loading' || register.kind === 'loading') return { level: 'checking', reason: null, signs: [], unguarded: 0 };
+  if (footprint.kind === 'loading' || register.kind === 'loading') return { level: 'checking', reason: null, signs: [], unguarded: 0, missing: null };
   const inputs = register.kind === 'ok' ? register.inputs : null;
   const f = footprint.kind === 'ok' ? footprint.footprint : null;
   const signs = [...(f ? footprintSigns(f, inputs) : []), ...(inputs ? registerSigns(inputs) : [])]
     .sort((a, b) => SIGN_ORDER.indexOf(a.id) - SIGN_ORDER.indexOf(b.id));
   const unguarded = f ? unguardedTools(f).length : 0;
-  if (signs.length) return { level: signs[0].level, reason: signs[0].reason, signs, unguarded };
   const missing = firstMissing(footprint, register);
-  return missing === null ? { level: 'no_signs', reason: null, signs, unguarded } : { level: 'not_enough', reason: missing, signs, unguarded };
+  if (signs.length) return { level: signs[0].level, reason: signs[0].reason, signs, unguarded, missing };
+  return missing === null ? { level: 'no_signs', reason: null, signs, unguarded, missing } : { level: 'not_enough', reason: missing, signs, unguarded, missing };
 }
 
 /**
@@ -175,10 +181,11 @@ export function ratingIsLower(level: SuggestedLevel, rating: RiskRating | null):
  * - `rating_lower`: "Your rating is lower". `unguarded` is carried too, for a screen that wants both.
  * - `unguarded`: tools asked for with no guard, when the rating isn't lower.
  * - `none`: only ever with "No warning signs seen".
- * - `not_enough`: evidence is missing.
+ * - `not_enough`: evidence is missing. Also for a High or Medium suggestion (a register sign, say) when the
+ *   rating isn't lower, no tool is seen unguarded and the footprint or the register is short: "Not enough data".
  * - `checking`: still loading.
- * - `unnamed`: a High or Medium suggestion where the rating isn't lower (or isn't set) and no tool is
- *   unguarded. The spec gives this case no words and "None" is kept for "No warning signs seen", so it has no text here.
+ * - `unnamed`: a High or Medium suggestion with all the evidence in, where the rating isn't lower (or isn't set)
+ *   and no tool is unguarded. The spec gives this case no words and "None" is kept for "No warning signs seen", so it has no text here.
  */
 export type Gap =
   | { kind: 'rating_lower'; unguarded: number }
@@ -188,12 +195,13 @@ export type Gap =
   | { kind: 'checking' }
   | { kind: 'unnamed' };
 
-export function gapOf(suggested: Pick<SuggestedRisk, 'level' | 'unguarded'>, rating: RiskRating | null): Gap {
+export function gapOf(suggested: Pick<SuggestedRisk, 'level' | 'unguarded' | 'missing'>, rating: RiskRating | null): Gap {
   if (suggested.level === 'checking') return { kind: 'checking' };
   if (suggested.level === 'no_signs') return { kind: 'none' };
   if (suggested.level === 'not_enough') return { kind: 'not_enough' };
   if (ratingIsLower(suggested.level, rating)) return { kind: 'rating_lower', unguarded: suggested.unguarded };
-  return suggested.unguarded > 0 ? { kind: 'unguarded', tools: suggested.unguarded } : { kind: 'unnamed' };
+  if (suggested.unguarded > 0) return { kind: 'unguarded', tools: suggested.unguarded };
+  return suggested.missing !== null ? { kind: 'not_enough' } : { kind: 'unnamed' };
 }
 
 /** The Gap column's words; null where the spec gives none (still checking, or `unnamed`). */

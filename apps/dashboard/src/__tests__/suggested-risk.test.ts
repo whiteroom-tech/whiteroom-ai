@@ -107,14 +107,14 @@ describe('suggested risk: warning signs', () => {
   });
 
   it('says Checking while the footprint or the register is still loading', () => {
-    expect(suggestedRisk({ kind: 'loading' }, reg({ decisionRole: 'automates', consumerImpact: true }))).toEqual({ level: 'checking', reason: null, signs: [], unguarded: 0 });
+    expect(suggestedRisk({ kind: 'loading' }, reg({ decisionRole: 'automates', consumerImpact: true }))).toEqual({ level: 'checking', reason: null, signs: [], unguarded: 0, missing: null });
     expect(suggestedRisk(fp(), { kind: 'loading' }).level).toBe('checking');
   });
 });
 
 describe('suggested risk: with no warning sign', () => {
   it('says "No warning signs seen" only when nothing is missing', () => {
-    expect(suggestedRisk(fp(), reg())).toEqual({ level: 'no_signs', reason: null, signs: [], unguarded: 0 });
+    expect(suggestedRisk(fp(), reg())).toEqual({ level: 'no_signs', reason: null, signs: [], unguarded: 0, missing: null });
   });
 
   it('never says it for agent B when a place was first seen under agent A, and B’s footprint says so to the owner only', () => {
@@ -180,8 +180,8 @@ describe('the Gap column', () => {
   const RATINGS: Array<RiskRating | null> = ['low', 'medium', 'high', null];
 
   it('is "None" only with "No warning signs seen"', () => {
-    for (const level of LEVELS) for (const rating of RATINGS) for (const unguarded of [0, 1, 4]) {
-      const gap = gapOf({ level, unguarded }, rating);
+    for (const level of LEVELS) for (const rating of RATINGS) for (const unguarded of [0, 1, 4]) for (const missing of [null, 'The footprint couldn’t be loaded.']) {
+      const gap = gapOf({ level, unguarded, missing }, rating);
       expect(gap.kind === 'none').toBe(level === 'no_signs');
       expect(gapText(gap) === 'None').toBe(level === 'no_signs');
     }
@@ -190,20 +190,54 @@ describe('the Gap column', () => {
   it('says "Your rating is lower" for suggested High over Medium or Low, and Medium over Low; never for the other suggestions or with no rating', () => {
     const lower = LEVELS.flatMap((l) => RATINGS.filter((r) => ratingIsLower(l, r)).map((r) => `${l}>${r}`));
     expect(lower).toEqual(['high>low', 'high>medium', 'medium>low']);
-    expect(gapText(gapOf({ level: 'high', unguarded: 2 }, 'medium'))).toBe('Your rating is lower');
-    expect(gapOf({ level: 'high', unguarded: 2 }, 'medium')).toEqual({ kind: 'rating_lower', unguarded: 2 });
+    expect(gapText(gapOf({ level: 'high', unguarded: 2, missing: null }, 'medium'))).toBe('Your rating is lower');
+    expect(gapOf({ level: 'high', unguarded: 2, missing: null }, 'medium')).toEqual({ kind: 'rating_lower', unguarded: 2 });
   });
 
   it('counts unguarded tools when the rating isn’t lower, and says "Not enough data" when evidence is missing', () => {
-    expect(gapText(gapOf({ level: 'medium', unguarded: 1 }, 'medium'))).toBe('1 tool unguarded');
-    expect(gapText(gapOf({ level: 'medium', unguarded: 3 }, null))).toBe('3 tools unguarded');
-    expect(gapText(gapOf({ level: 'not_enough', unguarded: 0 }, 'low'))).toBe('Not enough data');
-    expect(gapText(gapOf({ level: 'checking', unguarded: 0 }, 'low'))).toBeNull();
+    expect(gapText(gapOf({ level: 'medium', unguarded: 1, missing: null }, 'medium'))).toBe('1 tool unguarded');
+    expect(gapText(gapOf({ level: 'medium', unguarded: 3, missing: null }, null))).toBe('3 tools unguarded');
+    expect(gapText(gapOf({ level: 'not_enough', unguarded: 0, missing: 'x' }, 'low'))).toBe('Not enough data');
+    expect(gapText(gapOf({ level: 'checking', unguarded: 0, missing: null }, 'low'))).toBeNull();
     // A sign, a rating that isn't lower and no unguarded tool: the spec names no words, and it is never "None".
-    expect(gapOf({ level: 'high', unguarded: 0 }, 'high')).toEqual({ kind: 'unnamed' });
+    expect(gapOf({ level: 'high', unguarded: 0, missing: null }, 'high')).toEqual({ kind: 'unnamed' });
     expect(gapText({ kind: 'unnamed' })).toBeNull();
-    expect([gapOf({ level: 'high', unguarded: 0 }, 'low'), gapOf({ level: 'medium', unguarded: 1 }, 'high'), gapOf({ level: 'no_signs', unguarded: 0 }, 'low'), gapOf({ level: 'not_enough', unguarded: 0 }, null)].map(hasGap))
+    expect([gapOf({ level: 'high', unguarded: 0, missing: null }, 'low'), gapOf({ level: 'medium', unguarded: 1, missing: null }, 'high'), gapOf({ level: 'no_signs', unguarded: 0, missing: null }, 'low'), gapOf({ level: 'not_enough', unguarded: 0, missing: 'x' }, null)].map(hasGap))
       .toEqual([true, true, false, false]);
+  });
+
+  it('says "Not enough data" for a High or Medium sign from the register alone when the footprint evidence is missing and the rating isn’t lower', () => {
+    const automates = reg({ decisionRole: 'automates', consumerImpact: true });
+    const affects = reg({ decisionRole: 'augments', financialImpact: true });
+    const short: FootprintLoad[] = [{ kind: 'error' }, { kind: 'hidden' }, NO_CALLS, withoutElsewhere(), fp({ toolsCut: true }), fp({ calls: { ...CLEAN.calls, limitHit: true } }),
+      fp({ mayBeIncomplete: true }), fp({ rulesOn: false }), fp({ destinationsElsewhere: 1 })];
+    for (const footprint of short) {
+      const high = suggestedRisk(footprint, automates);
+      expect(high).toMatchObject({ level: 'high', unguarded: 0 });
+      expect(high.missing).not.toBeNull();
+      for (const rating of ['high', null] as const) expect(gapText(gapOf(high, rating))).toBe('Not enough data');
+      // A rating below the suggestion is still said: that gap doesn't wait on the footprint.
+      expect(gapText(gapOf(high, 'medium'))).toBe('Your rating is lower');
+      const medium = suggestedRisk(footprint, affects);
+      expect(medium.level).toBe('medium');
+      for (const rating of ['medium', 'high', null] as const) expect(gapOf(medium, rating)).toEqual({ kind: 'not_enough' });
+    }
+    // A footprint sign with the register missing is short of evidence too.
+    const sent = fp({ tools: [tool('send_email', { guards: ['send_limited'] })], destinations: [{ domain: 'partner.example', tool: 'send_email', ...SEEN }] });
+    expect(gapOf(suggestedRisk(sent, { kind: 'failed' }), 'high')).toEqual({ kind: 'not_enough' });
+    // A tool seen unguarded is said even when other evidence is short.
+    expect(gapText(gapOf(suggestedRisk(fp({ tools: [tool('x', { guards: [] })], toolsCut: true }), automates), 'high'))).toBe('1 tool unguarded');
+  });
+
+  it('keeps `unnamed` for the one case the spec gives no words: all the evidence in, a sign, nothing unguarded, the rating not lower', () => {
+    const complete = suggestedRisk(fp(), reg({ decisionRole: 'automates', consumerImpact: true }));
+    expect(complete).toMatchObject({ level: 'high', unguarded: 0, missing: null });
+    for (const rating of ['high', null] as const) expect(gapOf(complete, rating)).toEqual({ kind: 'unnamed' });
+    const medium = suggestedRisk(fp(), reg({ financialImpact: true }));
+    expect(medium).toMatchObject({ level: 'medium', missing: null });
+    for (const rating of ['medium', 'high', null] as const) expect(gapOf(medium, rating)).toEqual({ kind: 'unnamed' });
+    expect(gapText({ kind: 'unnamed' })).toBeNull();
+    expect(gapText(gapOf(medium, 'low'))).toBe('Your rating is lower');
   });
 
   it('works end to end from a footprint and a register', () => {

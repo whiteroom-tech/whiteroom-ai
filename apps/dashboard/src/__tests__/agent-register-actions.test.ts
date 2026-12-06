@@ -30,7 +30,7 @@ vi.mock('@/lib/fleet-reviewers', () => ({ reviewerAccess: m.reviewerAccess }));
 vi.mock('@/lib/industry-plan', () => ({ industryPlanAllows: async () => m.plan }));
 vi.mock('@/lib/agent-register-store', () => ({ readRegister: m.read, writeRegister: m.write, fleetRegisterSummary: m.summary, fleetRiskInputs: m.inputs }));
 
-import { loadAgentRegister, loadFleetRegisterSummary, loadRiskInputs, saveAgentRegister } from '@/lib/agent-register-actions';
+import { checkDataRiskAccess, loadAgentRegister, loadFleetRegisterSummary, loadRiskInputs, saveAgentRegister } from '@/lib/agent-register-actions';
 import { BAD_AGENT_ID, emptyEntry } from '@/lib/agent-register';
 
 const entry = { ...emptyEntry('a1'), useCase: 'Drafts quotes.' };
@@ -236,5 +236,43 @@ describe('loadRiskInputs', () => {
   it('never sends the database an id the register can’t hold', async () => {
     await loadRiskInputs('f1', ['a1', 'not an id!', '__proto__', '', 'x'.repeat(129)]);
     expect(m.inputs).toHaveBeenCalledWith('f1', ['a1']);
+  });
+});
+
+// The check Data and Risk makes before its agent list (Rev 8, sections 8.4 and 8.5), pack on or off.
+describe('checkDataRiskAccess', () => {
+  it('lets the owner on a paid plan in, for the fleet asked, and reads no register', async () => {
+    expect(await checkDataRiskAccess('f1')).toEqual({ ok: true, fleetId: 'f1' });
+    expect(m.read).not.toHaveBeenCalled();
+    expect(m.summary).not.toHaveBeenCalled();
+    expect(m.inputs).not.toHaveBeenCalled();
+  });
+
+  it('gives a Free fleet the plan line, and refuses when the plan can’t be read', async () => {
+    m.plan = false;
+    expect(await checkDataRiskAccess('f1')).toMatchObject({ ok: false, kind: 'plan', error: expect.stringMatching(/Individual/) });
+    m.plan = 'unknown';
+    expect(await checkDataRiskAccess('f1')).toMatchObject({ ok: false, kind: 'error' });
+  });
+
+  it('tells a reviewer the page is the owner’s, even on a Free fleet', async () => {
+    m.session = { user: { id: 'reviewer' } };
+    m.token = null;
+    const line = { ok: false, kind: 'reviewer', error: 'Data and Risk is for the fleet’s owner. You can see an agent’s footprint in its review.' };
+    expect(await checkDataRiskAccess('f1')).toEqual(line);
+    m.plan = false;
+    expect(await checkDataRiskAccess('f1')).toEqual(line);
+  });
+
+  it('hides it from a teammate holding the fleet’s token, another fleet and signed out', async () => {
+    m.session = { user: { id: 'teammate' } };
+    expect(await checkDataRiskAccess('f1')).toMatchObject({ ok: false, kind: 'hidden' });
+    m.session = { user: { id: 'owner' } };
+    expect(await checkDataRiskAccess('f2')).toMatchObject({ ok: false, kind: 'hidden' });
+    m.session = { user: { id: 'reviewer' } };
+    expect(await checkDataRiskAccess('f2')).toMatchObject({ ok: false, kind: 'hidden' });
+    m.session = null;
+    expect(await checkDataRiskAccess('f1')).toMatchObject({ ok: false, kind: 'hidden' });
+    expect(await checkDataRiskAccess('')).toMatchObject({ ok: false, kind: 'hidden' });
   });
 });

@@ -118,6 +118,16 @@ async function ownerOnly(fleetId: unknown, reviewerLine: string): Promise<OwnerR
 }
 
 /**
+ * Whether the signed-in user may open Data and Risk for this fleet: its
+ * owner, on a plan that includes it (Rev 8, section 8.4). The page asks this
+ * before it reads anything, so a reviewer, a teammate holding the fleet's
+ * token and a Free fleet each get their own line and no agent list.
+ */
+export async function checkDataRiskAccess(fleetId: string): Promise<{ ok: true; fleetId: string } | OwnerReadRefusal> {
+  return (await ownerOnly(fleetId, OWNER_ONLY_DATA_RISK)) ?? { ok: true, fleetId };
+}
+
+/**
  * The fleet register summary (sidebar and Readiness spec Rev 8, section 4.4):
  * per agent, its risk rating, whether the engine has recorded the entry, and
  * when it was last saved. Owner only, behind the plan gate. Includes entries
