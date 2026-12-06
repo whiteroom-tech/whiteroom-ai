@@ -9,6 +9,7 @@ import 'server-only';
 
 import { fleetRegisterEntries } from '@/lib/agent-register-store';
 import { EXPORT_TOO_LARGE } from '@/lib/industry-export';
+export { LEFT_OUT_HEADER, leftOutHeader } from '@/lib/industry-export';
 
 export const PACK_EXPORT = 'pack_export';
 
@@ -20,8 +21,12 @@ export const MAX_EXPORT_BODY_BYTES = 2 * 1024 * 1024;
 
 const PACK_ID = /^[a-z0-9_-]{1,40}$/;
 
-/** `agentIds`: the agents whose entries were sent, in the order sent, so a refusal naming an entry by index can name the agent. */
-type Built = { body: string; agentIds: string[] };
+/**
+ * `agentIds`: the agents whose entries were sent, in the order sent, so a refusal naming an entry by index can name the agent.
+ * `leftOut`: agents with an entry the engine hasn't recorded, so it wasn't sent (fleetRegisterEntries).
+ */
+type Built = { body: string; agentIds: string[]; leftOut: string[] };
+
 type Refusal = { status: 400 | 413 | 503; error: string; reason?: string; detail?: string[] };
 
 /** The body the engine gets: the action, the fleet, the pack and the stored entries, nothing else. */
@@ -35,8 +40,9 @@ export async function packExportBody(body: string, fleetId: string, read: typeof
   const packId = sent && typeof sent === 'object' ? (sent as { pack_id?: unknown }).pack_id : undefined;
   if (typeof packId !== 'string' || !PACK_ID.test(packId)) return { status: 400, error: 'Name the industry to export.' };
   let entries;
+  let leftOut: string[];
   try {
-    entries = await read(fleetId);
+    ({ entries, leftOut } = await read(fleetId));
   } catch {
     return { status: 503, error: 'Couldn’t read the register. Try again.' };
   }
@@ -44,7 +50,7 @@ export async function packExportBody(body: string, fleetId: string, read: typeof
   if (Buffer.byteLength(built, 'utf8') > MAX_EXPORT_BODY_BYTES) {
     return { status: 413, error: EXPORT_TOO_LARGE, reason: 'export_too_large', detail: ['bytes'] };
   }
-  return { body: built, agentIds: entries.map((e) => e.agentId) };
+  return { body: built, agentIds: entries.map((e) => e.agentId), leftOut };
 }
 
 /**

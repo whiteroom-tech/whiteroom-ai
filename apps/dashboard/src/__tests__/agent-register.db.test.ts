@@ -63,13 +63,12 @@ suite('agent register against Postgres', () => {
     await noted('f2', emptyEntry('a0'));
     // Never recorded by the engine (an agent it hasn't seen): left out, so it can't block the export.
     await store.writeRegister('f1', emptyEntry('c3'), 'owner');
-    const sent = await store.fleetRegisterEntries('f1');
-    expect(sent).toEqual([emptyEntry('a1'), full]);
+    expect(await store.fleetRegisterEntries('f1')).toEqual({ entries: [emptyEntry('a1'), full], leftOut: ['c3'] });
     // Saved again after it was recorded, and not recorded yet: left out too (the engine refuses its older hash).
     await store.writeRegister('f1', { ...emptyEntry('a1'), useCase: 'Changed.' }, 'owner');
-    expect((await store.fleetRegisterEntries('f1')).map((e) => e.agentId)).toEqual(['b2']);
-    for (const e of await store.fleetRegisterEntries('f1')) expect(store.registerHash(e)).toBe(await store.registerHashOf('f1', e.agentId));
-    expect(await store.fleetRegisterEntries('f3')).toEqual([]);
+    expect(await store.fleetRegisterEntries('f1')).toEqual({ entries: [full], leftOut: ['a1', 'c3'] });
+    for (const e of (await store.fleetRegisterEntries('f1')).entries) expect(store.registerHash(e)).toBe(await store.registerHashOf('f1', e.agentId));
+    expect(await store.fleetRegisterEntries('f3')).toEqual({ entries: [], leftOut: [] });
   });
 
   it('is noted only for the hash the engine accepted, and every save clears it', async () => {

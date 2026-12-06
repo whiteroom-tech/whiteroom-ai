@@ -30,7 +30,7 @@ const { noteRegister } = await import('@/components/identity/AgentRegisterPanel'
 const { NOTE_AGENT_NOT_FOUND } = await import('@/lib/agent-register');
 const { SAMPLE_PACKS, sampleView } = await import('@/app/dev/industry/sample');
 const { EXPORT_STATES, sampleSignedExport } = await import('@/app/dev/industry/export-samples');
-const { exportRefusal } = await import('@/lib/industry-export');
+const { exportRefusal, leftOutText } = await import('@/lib/industry-export');
 type View = import('@/lib/pack-actions').PackStatusView;
 
 let root: Root | null = null;
@@ -86,7 +86,7 @@ describe('downloading', () => {
   it('saves the signed file unchanged, then offers the readable copy and shows the Draft line', async () => {
     const signed = sampleSignedExport(true);
     const file = `${JSON.stringify(signed)}\n`;
-    const run = vi.fn(async () => ({ ok: true as const, file, signed }));
+    const run = vi.fn(async () => ({ ok: true as const, file, signed, leftOut: null }));
     const save = vi.fn();
     await mount(h(ExamExportPanel, { fleetId: 'f1', packId: 'insurance', run, save }));
     await click(button('Download exam export'));
@@ -105,6 +105,23 @@ describe('downloading', () => {
     expect(await html.text()).toContain('WhiteRoom saw');
   });
 
+  it('names the registers the export left out, in the panel and the readable copy', async () => {
+    const signed = sampleSignedExport(true);
+    const leftOut = { count: 2, ids: ['policy-helper', 'quote-assist'] };
+    const save = vi.fn();
+    await mount(h(ExamExportPanel, { fleetId: 'f1', packId: 'insurance', run: vi.fn(async () => ({ ok: true as const, file: '{}', signed, leftOut })), save }));
+    await click(button('Download exam export'));
+    await flush();
+    const words = 'Not in this file: the register for policy-helper, quote-assist. WhiteRoom hasn’t recorded their last save, so their “You told us” answers are blank. Open each one and save again. An agent WhiteRoom hasn’t seen stays blank until it makes a call.';
+    expect(el.querySelector('[data-left-out]')?.textContent).toBe(words);
+    expect([...el.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/agents/policy-helper?view=review&pack=insurance', '/agents/quote-assist?view=review&pack=insurance']);
+    await click(button('Download readable copy'));
+    expect(await (save.mock.calls[1][0] as Blob).text()).toContain('data-left-out');
+    // One left out, more than named.
+    expect(leftOutText({ count: 1, ids: ['a1'] })).toBe('Not in this file: the register for a1. WhiteRoom hasn’t recorded its last save, so its “You told us” answers are blank. Open it and save again. An agent WhiteRoom hasn’t seen stays blank until it makes a call.');
+    expect(leftOutText({ count: 30, ids: Array.from({ length: 20 }, (_, i) => `a${i}`) })).toMatch(/^Not in this file: the register for a0, a1, a2, a3, a4 and 25 more\./);
+  });
+
   it('no Draft line once counsel has reviewed the mapping', async () => {
     await mount(h(ExamExportView, { state: EXPORT_STATES.reviewed(), packId: 'insurance', onDownload: vi.fn(), onReadable: vi.fn() }));
     expect(text()).not.toContain('Draft:');
@@ -113,7 +130,7 @@ describe('downloading', () => {
 
   it('never sticks on Preparing: a failed call or save can be tried again, and so can the readable copy', async () => {
     const signed = sampleSignedExport(true);
-    const run = vi.fn().mockRejectedValueOnce(new Error('network')).mockResolvedValue({ ok: true as const, file: '{}', signed });
+    const run = vi.fn().mockRejectedValueOnce(new Error('network')).mockResolvedValue({ ok: true as const, file: '{}', signed, leftOut: null });
     const save = vi.fn().mockImplementationOnce(() => { throw new Error('blocked'); });
     await mount(h(ExamExportPanel, { fleetId: 'f1', packId: 'insurance', run, save }));
     await click(button('Download exam export'));
@@ -177,6 +194,9 @@ describe('packExport (the client)', () => {
     vi.stubGlobal('fetch', fetchMock);
     const got = await packExport('f1', 'insurance');
     expect(got.ok && got.file).toBe(file);
+    expect(got.ok && got.leftOut).toBeNull();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(file, { status: 200, headers: { 'content-type': 'application/json', 'x-wr-register-left-out': '1:b3' } })));
+    expect(await packExport('f1', 'insurance')).toMatchObject({ ok: true, file, leftOut: { count: 1, ids: ['b3'] } });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/api/fleet/engine');
     expect(JSON.parse(init.body as string)).toEqual({ action: 'pack_export', fleet_id: 'f1', pack_id: 'insurance' });

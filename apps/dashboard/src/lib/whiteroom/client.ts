@@ -5,7 +5,7 @@
 //   - anything else (fleet tokens) -> Authorization: Bearer
 //   - no key -> unauthenticated (e.g. token_login)
 
-import { exportRefusal, readSignedExport, type ExportRefusal, type SignedExport } from '@/lib/industry-export';
+import { exportRefusal, LEFT_OUT_HEADER, leftOutOf, readSignedExport, type ExportRefusal, type LeftOut, type SignedExport } from '@/lib/industry-export';
 import { AGENT_KEY_MODES, IDENTITY_CREDENTIALS, IDENTITY_NAME_SOURCES, UNBOUND_CREDENTIALS, type AgentKeyMode, type AgentKeyReadiness, type AgentKeyRuleResult, type IdentityMixRow, type ReadinessBlocker, type UnboundCredential } from '@/lib/agent-identity';
 import type {
   AgentFootprint,
@@ -1610,10 +1610,11 @@ const PACK_EXPORT_BROWSER_MS = 55_000;
 /**
  * The signed exam export (pack_export, Phase 4). Owner only, through the BFF,
  * which sends the register entries it holds. `file` is the reply exactly as
- * the engine signed it, to save unchanged; `signed` is the same reply read.
+ * the engine signed it, to save unchanged; `signed` is the same reply read;
+ * `leftOut` names registers the export couldn't include (the BFF's header).
  * A refusal comes back as words to show (exportRefusal), never thrown.
  */
-export async function packExport(fleetId: string, packId: string): Promise<{ ok: true; file: string; signed: SignedExport } | ({ ok: false } & ExportRefusal)> {
+export async function packExport(fleetId: string, packId: string): Promise<{ ok: true; file: string; signed: SignedExport; leftOut: LeftOut | null } | ({ ok: false } & ExportRefusal)> {
   let res: Response;
   try {
     res = await postRaw({ action: 'pack_export', fleet_id: fleetId, pack_id: packId }, undefined, { timeoutMs: PACK_EXPORT_BROWSER_MS });
@@ -1631,7 +1632,7 @@ export async function packExport(fleetId: string, packId: string): Promise<{ ok:
   if (!res.ok) return { ok: false, ...exportRefusal(res.status, parsed) };
   const signed = readSignedExport(parsed);
   if (!signed || signed.export.fleetId !== fleetId) return { ok: false, ...exportRefusal(0, null) };
-  return { ok: true, file, signed };
+  return { ok: true, file, signed, leftOut: leftOutOf(res.headers.get(LEFT_OUT_HEADER)) };
 }
 
 /** Signs a review off as the signed-in person. The engine recomputes the rows and may refuse (rows_not_passed, exception_missing…). */

@@ -63,7 +63,7 @@ import { REVIEW_CONTACT_ACTIONS, withReviewContacts } from '@/lib/review-contact
 import { industryPlanAllows, PLAN_GATED_ACTIONS } from '@/lib/industry-plan';
 import { INDUSTRY_PLAN_LINE, INDUSTRY_PLAN_LINE_REVIEWER, PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import { afterRegisterNoted, REGISTER_NOTED, registerNotedBody } from '@/lib/agent-register-noted';
-import { namedBadEntry, PACK_EXPORT, PACK_EXPORT_TIMEOUT_MS, packExportBody } from '@/lib/industry-export-body';
+import { LEFT_OUT_HEADER, leftOutHeader, namedBadEntry, PACK_EXPORT, PACK_EXPORT_TIMEOUT_MS, packExportBody } from '@/lib/industry-export-body';
 
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -118,6 +118,8 @@ export async function POST(req: Request) {
   let noted: { agentId: string; hash: string } | null = null;
   // The agents whose entries an export sent, in order: a refused entry is named by its index.
   let exported: string[] | null = null;
+  // Agents whose register the engine hasn't recorded, so the export left them out: told to the page in a header.
+  let leftOut: string[] = [];
   if (control) {
     let denied: ControlDenial | null = token ? await controlAccessError(control.fleetId, token, session) : { status: 403, error: 'Open this fleet again.' };
     // Not the owner: a reviewer of this fleet may send exactly REVIEWER_ACTIONS, with the owner's stored token.
@@ -168,6 +170,7 @@ export async function POST(req: Request) {
       }
       body = built.body;
       exported = built.agentIds;
+      leftOut = built.leftOut;
     }
     // Unset during rollout: the request goes without it, which engines from
     // before R1 accept and engines with R1 refuse (fail closed).
@@ -254,7 +257,10 @@ export async function POST(req: Request) {
     if (noted) await afterRegisterNoted(allowed.fleetId, noted, reply);
     return new Response(reply, {
       status: upstream.status,
-      headers: { 'Content-Type': upstream.headers.get('content-type') ?? 'application/json', 'Cache-Control': 'no-store' },
+      headers: {
+        'Content-Type': upstream.headers.get('content-type') ?? 'application/json', 'Cache-Control': 'no-store',
+        ...(exported && leftOut.length > 0 && { [LEFT_OUT_HEADER]: leftOutHeader(leftOut) }),
+      },
     });
   }
 

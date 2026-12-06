@@ -57,20 +57,25 @@ export async function registerHashOf(fleetId: string, agentId: string, q: Querya
 }
 
 /**
- * The fleet's register entries the engine has recorded, as stored, sorted by
- * agent id: what pack_export sends. Stored entries are sent unchanged, so each
- * hashes to the hash the engine noted. An entry the engine never recorded (an
- * agent it hasn't seen, or a note that failed) is left out: the engine then
- * exports that agent with its "You told us" fields empty, and still refuses
- * one whose older entry it did record (register_changed), so a stale entry is
- * never signed. At most MAX_REGISTER_PER_FLEET rows exist.
+ * What pack_export sends: the fleet's register entries the engine has
+ * recorded, as stored, sorted by agent id, so each hashes to the hash the
+ * engine noted. An entry the engine never recorded (an agent it hasn't seen,
+ * or a note that failed) is left out of `entries` and named in `leftOut`, so
+ * the owner is told: the engine exports that agent with its "You told us"
+ * fields empty, and still refuses one whose older entry it did record
+ * (register_changed), so a stale entry is never signed. At most
+ * MAX_REGISTER_PER_FLEET rows exist.
  */
-export async function fleetRegisterEntries(fleetId: string, q: Queryable = db()): Promise<RegisterEntry[]> {
+export async function fleetRegisterEntries(fleetId: string, q: Queryable = db()): Promise<{ entries: RegisterEntry[]; leftOut: string[] }> {
   const { rows } = await q.query(
-    'SELECT entry FROM agent_register WHERE fleet_id = $1 AND noted_hash = hash ORDER BY agent_id LIMIT $2',
+    `SELECT agent_id AS "agentId", entry, noted_hash IS NOT DISTINCT FROM hash AS noted
+       FROM agent_register WHERE fleet_id = $1 ORDER BY agent_id LIMIT $2`,
     [fleetId, MAX_REGISTER_PER_FLEET],
   );
-  return rows.map((r) => r.entry as RegisterEntry);
+  return {
+    entries: rows.filter((r) => r.noted === true).map((r) => r.entry as RegisterEntry),
+    leftOut: rows.filter((r) => r.noted !== true).map((r) => r.agentId as string),
+  };
 }
 
 /**

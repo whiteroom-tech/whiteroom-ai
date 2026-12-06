@@ -11,7 +11,7 @@ const STORED = [
 const m = vi.hoisted(() => ({
   session: { user: { id: 'owner' } } as { user: { id: string } } | null,
   cookie: 'tok-f1' as string | null,
-  entries: vi.fn(async (_fleetId: string): Promise<unknown[]> => []),
+  entries: vi.fn(async (_fleetId: string): Promise<{ entries: unknown[]; leftOut: string[] }> => ({ entries: [], leftOut: [] })),
   controlAccessError: vi.fn(async (fleetId: string | null, token: string, session: { user?: { id?: string } } | null) => {
     if (token !== `tok-${fleetId}`) return { status: 403 as const, error: 'Your WhiteRoom account isn’t linked to this fleet.' };
     if (session?.user?.id !== 'owner') return { status: 403 as const, error: 'Only this fleet’s owner can change its controls and settings.' };
@@ -34,6 +34,7 @@ vi.mock('@/lib/industry-plan', async (orig) => ({ ...(await orig<typeof import('
 import { POST } from '@/app/api/fleet/engine/route';
 import { MAX_EXPORT_BODY_BYTES, namedBadEntry, PACK_EXPORT_TIMEOUT_MS, packExportBody } from '@/lib/industry-export-body';
 import { DASHBOARD_ONLY_ACTIONS, REVIEWER_ACTIONS } from '@/lib/owner-actions';
+import { leftOutHeader, leftOutOf } from '@/lib/industry-export';
 
 const SIGNED = '{"export":{"fleetId":"f1"},"signature":{"kind":"industry_export","schema":1}}';
 const fetchMock = vi.fn();
@@ -43,7 +44,7 @@ const reply = (status: number, body: unknown) => new Response(typeof body === 's
 beforeEach(() => {
   m.session = { user: { id: 'owner' } };
   m.cookie = 'tok-f1';
-  m.entries.mockReset().mockResolvedValue(STORED);
+  m.entries.mockReset().mockResolvedValue({ entries: STORED, leftOut: [] });
   m.reviewerAccess.mockClear();
   plan.mockClear().mockResolvedValue(true);
   fetchMock.mockReset().mockImplementation(async () => reply(200, SIGNED));
@@ -125,7 +126,7 @@ describe('pack_export through the BFF', () => {
 
   it('a register too big to send is refused as the engine would refuse it', async () => {
     const big = Array.from({ length: 30 }, (_, i) => ({ ...STORED[0], agentId: `a${i}`, useCase: 'x'.repeat(80_000) }));
-    m.entries.mockResolvedValueOnce(big);
+    m.entries.mockResolvedValueOnce({ entries: big, leftOut: [] });
     const res = await call({ action: 'pack_export', fleet_id: 'f1', pack_id: 'insurance' });
     expect(res.status).toBe(413);
     expect(await res.json()).toMatchObject({ reason: 'export_too_large', detail: ['bytes'] });
@@ -145,6 +146,33 @@ describe('pack_export through the BFF', () => {
       expect(res.status).toBe(status);
       expect(await res.json()).toEqual(body);
     }
+  });
+});
+
+describe('registers the engine hasn’t recorded', () => {
+  it('are named in a header beside the signed reply, which stays unchanged', async () => {
+    m.entries.mockResolvedValueOnce({ entries: STORED, leftOut: ['c3', 'odd id@x'] });
+    const res = await call({ action: 'pack_export', fleet_id: 'f1', pack_id: 'insurance' });
+    expect(await res.text()).toBe(SIGNED);
+    expect(res.headers.get('x-wr-register-left-out')).toBe('2:c3,odd%20id%40x');
+    expect(leftOutOf(res.headers.get('x-wr-register-left-out'))).toEqual({ count: 2, ids: ['c3', 'odd id@x'] });
+  });
+
+  it('no header when every register was sent, and never on another action', async () => {
+    expect((await call({ action: 'pack_export', fleet_id: 'f1', pack_id: 'insurance' })).headers.get('x-wr-register-left-out')).toBeNull();
+    m.entries.mockResolvedValue({ entries: STORED, leftOut: ['c3'] });
+    expect((await call({ action: 'packs_get', fleet_id: 'f1' })).headers.get('x-wr-register-left-out')).toBeNull();
+  });
+
+  it('the header names at most 20, with the full count', () => {
+    const ids = Array.from({ length: 25 }, (_, i) => `a${i}`);
+    expect(leftOutHeader(ids)).toBe(`25:${ids.slice(0, 20).join(',')}`);
+    expect(leftOutOf(leftOutHeader(ids))).toEqual({ count: 25, ids: ids.slice(0, 20) });
+    expect(leftOutOf(null)).toBeNull();
+    expect(leftOutOf('0:')).toBeNull();
+    expect(leftOutOf('1:a,b')).toBeNull();
+    expect(leftOutOf('x')).toBeNull();
+    expect(leftOutOf('1:%E0%A4%A')).toBeNull();
   });
 });
 
@@ -173,9 +201,10 @@ describe('a refused entry', () => {
 
 describe('packExportBody', () => {
   it('builds the engine’s body from the stored entries only', async () => {
-    const built = await packExportBody('{"pack_id":"insurance","entries":[1]}', 'f1', async () => STORED as never);
+    const built = await packExportBody('{"pack_id":"insurance","entries":[1]}', 'f1', async () => ({ entries: STORED, leftOut: ['b9'] }) as never);
     expect('body' in built && JSON.parse(built.body)).toEqual({ action: 'pack_export', fleet_id: 'f1', pack_id: 'insurance', entries: STORED });
     expect('agentIds' in built && built.agentIds).toEqual(['a1', 'a2']);
+    expect('leftOut' in built && built.leftOut).toEqual(['b9']);
     expect(await packExportBody('not json', 'f1')).toMatchObject({ status: 400 });
     expect(MAX_EXPORT_BODY_BYTES).toBe(2 * 1024 * 1024);
   });

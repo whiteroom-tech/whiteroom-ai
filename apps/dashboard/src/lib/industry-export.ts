@@ -145,6 +145,39 @@ export function readSignedExport(v: unknown): SignedExport | null {
   return v as unknown as SignedExport;
 }
 
+/** The header that tells the page which registers weren't in the export: never in the signed body. */
+export const LEFT_OUT_HEADER = 'x-wr-register-left-out';
+/** Agent ids named in the header at most; the count is always given. */
+export const LEFT_OUT_NAMED = 20;
+
+/** "3:a1,a2,a3": how many were left out, then the first LEFT_OUT_NAMED ids (each id URI-encoded; read with leftOutOf). */
+export function leftOutHeader(ids: readonly string[]): string {
+  return `${ids.length}:${ids.slice(0, LEFT_OUT_NAMED).map(encodeURIComponent).join(',')}`;
+}
+
+/** The left-out header read back: how many registers weren't in the export, and the first ids. Null when there is none or it can't be read. */
+export function leftOutOf(header: string | null): LeftOut | null {
+  const m = header ? /^(\d{1,4}):(.*)$/.exec(header) : null;
+  if (!m) return null;
+  const count = Number(m[1]);
+  let ids: string[];
+  try {
+    ids = m[2] ? m[2].split(',').map(decodeURIComponent) : [];
+  } catch {
+    return null;
+  }
+  return count > 0 && ids.length <= Math.min(count, LEFT_OUT_NAMED) ? { count, ids } : null;
+}
+
+export interface LeftOut { count: number; ids: string[] }
+
+/** What the owner reads when some registers weren't in the export. */
+export function leftOutText(l: LeftOut): string {
+  const names = l.ids.length ? agentList(l.ids, l.count) : `${l.count} agents`;
+  const one = l.count === 1;
+  return `Not in this file: the register for ${names}. WhiteRoom hasn’t recorded ${one ? 'its' : 'their'} last save, so ${one ? 'its' : 'their'} “You told us” answers are blank. Open ${one ? 'it' : 'each one'} and save again. An agent WhiteRoom hasn’t seen stays blank until it makes a call.`;
+}
+
 /** The file's name: the fleet, the pack and the day it was signed. */
 export function exportFileName(s: SignedExport, ext: 'json' | 'html'): string {
   const safe = (x: string) => x.replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 60);
@@ -159,9 +192,10 @@ export type ExportRefusal = { reason: string; text: string; agents?: string[] };
 /** Agents listed by name in a refusal before "and N more". */
 const NAMED = 5;
 
-function agentList(ids: string[]): string {
-  const shown = ids.slice(0, NAMED).join(', ');
-  return ids.length > NAMED ? `${shown} and ${ids.length - NAMED} more` : shown;
+function agentList(ids: string[], total = ids.length): string {
+  const named = ids.slice(0, NAMED);
+  const shown = named.join(', ');
+  return total > named.length ? `${shown} and ${total - named.length} more` : shown;
 }
 
 /**

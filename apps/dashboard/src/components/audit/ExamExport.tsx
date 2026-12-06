@@ -14,13 +14,13 @@ import { Banner, Button, Panel } from '@whiteroom/ui';
 import { packExport } from '@/lib/whiteroom/client';
 import { saveBlob } from '@/lib/download';
 import { reviewHref } from '@/lib/packs';
-import { DOWNLOAD_EXPORT, DRAFT_LINE, EXPORT_LINE, DOWNLOADED_LINE, exportFileName, type ExportRefusal, type SignedExport } from '@/lib/industry-export';
+import { DOWNLOAD_EXPORT, DRAFT_LINE, EXPORT_LINE, DOWNLOADED_LINE, exportFileName, leftOutText, type LeftOut, type ExportRefusal, type SignedExport } from '@/lib/industry-export';
 import { examExportHtml } from '@/lib/exam-export-report';
 
 export type ExamExportState =
   | { kind: 'idle' }
   | { kind: 'busy' }
-  | { kind: 'done'; signed: SignedExport; readableFailed?: boolean }
+  | { kind: 'done'; signed: SignedExport; leftOut?: LeftOut | null; readableFailed?: boolean }
   | { kind: 'refused'; refusal: ExportRefusal };
 
 /** The call or the browser's save failed outright. */
@@ -29,8 +29,8 @@ const SAVE_FAILED = 'Couldn’t make the export. Try again.';
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
 
 /** Saves the readable copy of a signed export. */
-export function saveReadableCopy(signed: SignedExport, save: typeof saveBlob = saveBlob): void {
-  save(new Blob([examExportHtml(signed)], { type: 'text/html' }), exportFileName(signed, 'html'));
+export function saveReadableCopy(signed: SignedExport, save: typeof saveBlob = saveBlob, leftOut: LeftOut | null = null): void {
+  save(new Blob([examExportHtml(signed, leftOut)], { type: 'text/html' }), exportFileName(signed, 'html'));
 }
 
 /** The panel, with the download wired. `run` and `save` are swapped in the tests. */
@@ -51,25 +51,37 @@ export function ExamExportPanel({ fleetId, packId, run = packExport, save = save
       }
       // The signed file, unchanged: what the engine signed is what is saved.
       save(new Blob([got.file], { type: 'application/json' }), exportFileName(got.signed, 'json'));
-      setState({ kind: 'done', signed: got.signed });
+      setState({ kind: 'done', signed: got.signed, leftOut: got.leftOut });
     } catch {
       setState({ kind: 'refused', refusal: { reason: 'failed', text: SAVE_FAILED } });
     }
   }
-  function readable(signed: SignedExport) {
+  function readable(done: Extract<ExamExportState, { kind: 'done' }>) {
     try {
-      saveReadableCopy(signed, save);
-      setState({ kind: 'done', signed });
+      saveReadableCopy(done.signed, save, done.leftOut ?? null);
+      setState({ ...done, readableFailed: false });
     } catch {
-      setState({ kind: 'done', signed, readableFailed: true });
+      setState({ ...done, readableFailed: true });
     }
   }
   return <ExamExportView state={state} packId={packId} onDownload={() => void download()} onReadable={readable} />;
 }
 
+/** "Open <id>" for each agent named (at most 20), to its review, where the register is saved. */
+function AgentLinks({ ids, packId }: { ids: readonly string[]; packId: string }) {
+  if (!ids.length) return null;
+  return (
+    <span style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', marginTop: 6 }}>
+      {ids.slice(0, 20).map((id) => (
+        <Link key={id} href={reviewHref(id, packId)} className="wr-link" style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>Open {id}</Link>
+      ))}
+    </span>
+  );
+}
+
 /** The panel for a state. Pure, so /dev and the tests render each one. */
 export function ExamExportView({ state, packId, onDownload, onReadable }: {
-  state: ExamExportState; packId: string; onDownload: () => void; onReadable: (s: SignedExport) => void;
+  state: ExamExportState; packId: string; onDownload: () => void; onReadable: (done: Extract<ExamExportState, { kind: 'done' }>) => void;
 }) {
   return (
     <Panel title="Exam export">
@@ -77,26 +89,26 @@ export function ExamExportView({ state, packId, onDownload, onReadable }: {
         <p style={{ margin: 0, fontSize: 'var(--fs-md)' }}>{EXPORT_LINE}</p>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
           <Button variant="primary" size={32} busy={state.kind === 'busy'} busyLabel="Preparing…" onClick={onDownload}>{DOWNLOAD_EXPORT}</Button>
-          {state.kind === 'done' && <Button size={32} onClick={() => onReadable(state.signed)}>Download readable copy</Button>}
+          {state.kind === 'done' && <Button size={32} onClick={() => onReadable(state)}>Download readable copy</Button>}
         </div>
         {state.kind === 'busy' && <p style={cap}>This can take up to half a minute.</p>}
         {state.kind === 'done' && (
           <>
             {state.signed.export.draft && <p data-draft style={{ margin: 0, fontSize: 'var(--fs-sm)', fontWeight: 600, color: 'var(--warn-tx)' }}>{DRAFT_LINE}</p>}
             <p style={cap}>{DOWNLOADED_LINE}</p>
+            {state.leftOut && (
+              <Banner variant="warn">
+                <span data-left-out>{leftOutText(state.leftOut)}</span>
+                <AgentLinks ids={state.leftOut.ids} packId={packId} />
+              </Banner>
+            )}
             {state.readableFailed && <p role="alert" style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>Couldn’t save the readable copy. Try again.</p>}
           </>
         )}
         {state.kind === 'refused' && (
           <Banner variant={state.refusal.reason === 'export_busy' || state.refusal.reason === 'export_timed_out' ? 'warn' : 'error'}>
             <span data-refusal={state.refusal.reason}>{state.refusal.text}</span>
-            {state.refusal.agents && state.refusal.agents.length > 0 && (
-              <span style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', marginTop: 6 }}>
-                {state.refusal.agents.slice(0, 20).map((id) => (
-                  <Link key={id} href={reviewHref(id, packId)} className="wr-link" style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>Open {id}</Link>
-                ))}
-              </span>
-            )}
+            {state.refusal.agents && <AgentLinks ids={state.refusal.agents} packId={packId} />}
           </Banner>
         )}
       </div>

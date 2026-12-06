@@ -153,6 +153,7 @@ export const EXPORT_STATES: Record<string, () => ExamExportState> = {
   busy: () => ({ kind: 'busy' }),
   done: () => ({ kind: 'done', signed: sampleSignedExport(true) }),
   reviewed: () => ({ kind: 'done', signed: sampleSignedExport(false) }),
+  'left-out': () => ({ kind: 'done', signed: sampleSignedExport(true), leftOut: { count: 2, ids: ['policy-helper', 'quote-assist'] } }),
   changed: () => ({ kind: 'refused', refusal: exportRefusal(409, { reason: 'register_changed', detail: ['claims-intake', 'policy-helper'] }) }),
   'too-many': () => ({ kind: 'refused', refusal: exportRefusal(413, { reason: 'export_too_large', detail: ['agents'] }) }),
   'too-big': () => ({ kind: 'refused', refusal: exportRefusal(413, { reason: 'export_too_large', detail: ['bytes'] }) }),

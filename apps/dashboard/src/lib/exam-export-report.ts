@@ -11,7 +11,7 @@
 import { esc, REPORT_CSP, REPORT_STYLE } from '@/lib/sandbox/practice/report';
 import { when } from '@/lib/review-report';
 import { DECISION_ROLE_LABEL, RISK_LABEL, STATUS_LABEL } from '@/lib/agent-register';
-import { DRAFT_LINE, isExportField, SIGNED_RECORD_LINE, SOURCE_LABEL, type ExportField, type ExportSource, type SignedExport } from '@/lib/industry-export';
+import { DRAFT_LINE, isExportField, leftOutText, SIGNED_RECORD_LINE, SOURCE_LABEL, type ExportField, type ExportSource, type LeftOut, type SignedExport } from '@/lib/industry-export';
 
 
 /** The source marks' look, added to the shared report style. */
@@ -109,7 +109,8 @@ const fieldsOf = (o: Record<string, unknown>) => Object.values(o).filter(isExpor
 
 const WHY: Record<string, string> = { high_risk: 'rated High', consumer_impact: 'direct consumer impact', financial_impact: 'material financial impact' };
 
-export function examExportHtml(s: SignedExport): string {
+/** `leftOut`: registers the BFF couldn't send, so the copy says they're blank (they aren't in the signed file at all). */
+export function examExportHtml(s: SignedExport, leftOut: LeftOut | null = null): string {
   const e = s.export;
   const sig = s.signature;
   const items = e.items ?? {};
@@ -125,6 +126,7 @@ ${REPORT_STYLE}${MARK_STYLE}</head><body><main>
 <p class="muted">WHITEROOM · EXAM EXPORT</p>
 <h1>${esc(e.pack.name)}: exam export</h1>
 ${e.draft ? `<p class="draft" data-draft>${esc(DRAFT_LINE)}</p>` : ''}
+${leftOut ? `<p class="draft" data-left-out>${esc(leftOutText(leftOut))}</p>` : ''}
 <p class="muted">Laid out like the ${esc(e.supplement.name)} ${esc(e.supplement.version)}. Fleet ${esc(e.fleetId)} · Signed ${esc(when(sig.signedAt))} · Industry version ${esc(e.pack.version)} · Mapping version ${esc(e.mappingVersion)}</p>
 <p><strong>${esc(SIGNED_RECORD_LINE)}</strong></p>
 ${e.reading ? `<p class="muted">${esc(e.reading)}</p>` : ''}
