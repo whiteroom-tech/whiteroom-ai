@@ -32,7 +32,7 @@ const plan = vi.hoisted(() => vi.fn(async (_ownerId: string): Promise<boolean | 
 vi.mock('@/lib/industry-plan', async (orig) => ({ ...(await orig<typeof import('@/lib/industry-plan')>()), industryPlanAllows: plan }));
 
 import { POST } from '@/app/api/fleet/engine/route';
-import { MAX_EXPORT_BODY_BYTES, packExportBody } from '@/lib/industry-export-body';
+import { MAX_EXPORT_BODY_BYTES, PACK_EXPORT_TIMEOUT_MS, packExportBody } from '@/lib/industry-export-body';
 import { DASHBOARD_ONLY_ACTIONS, REVIEWER_ACTIONS } from '@/lib/owner-actions';
 
 const SIGNED = '{"export":{"fleetId":"f1"},"signature":{"kind":"industry_export","schema":1}}';
@@ -67,6 +67,18 @@ describe('pack_export through the BFF', () => {
     expect(sent.headers['x-wr-dashboard-secret']).toBe('dash-secret');
     expect(sent.headers['x-wr-dashboard-user']).toBe('owner');
     expect(m.entries).toHaveBeenCalledWith('f1');
+  });
+
+  it('waits 40 s for the engine on an export, and keeps 15 s for every other action', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    await call({ action: 'pack_export', fleet_id: 'f1', pack_id: 'insurance' });
+    expect(timeout).toHaveBeenLastCalledWith(PACK_EXPORT_TIMEOUT_MS);
+    expect(PACK_EXPORT_TIMEOUT_MS).toBe(40_000);
+    await call({ action: 'packs_get', fleet_id: 'f1' });
+    expect(timeout).toHaveBeenLastCalledWith(15_000);
+    await call({ action: 'list_keys', fleet_id: 'f1' });
+    expect(timeout).toHaveBeenLastCalledWith(15_000);
+    timeout.mockRestore();
   });
 
   it('refuses a reviewer, a teammate and another fleet before the register is read or the engine reached', async () => {

@@ -71,7 +71,6 @@ export function sampleSignedExport(draft = true): SignedExport {
         limits: ['Covers only calls that went through WhiteRoom.', 'Shows that a tool was called, not which record or customer.', 'System and data type labels are yours. WhiteRoom does not check them.'],
       },
       notCovered: ['GLMs and other models that don’t call through WhiteRoom.', 'Training data.', 'Effects on financial statements.', 'Regulatory actions.', 'The Board’s role.'],
-      rules: { rulesOn: true, items: [{ id: 'rule_sample_1', type: 'tool_block', mode: 'enforce', response: 'block', version: 2, appliesTo: 'all' }] },
       agents: [
         { agentId: 'claims-intake', name: 'Claims intake', source: 'whiteroom_saw', known: 'registered' },
         { agentId: 'policy-helper', name: null, source: 'whiteroom_saw', known: 'register_only' },

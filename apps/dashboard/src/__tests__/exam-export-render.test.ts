@@ -156,6 +156,14 @@ describe('packExport (the client)', () => {
     expect(JSON.parse(init.body as string)).toEqual({ action: 'pack_export', fleet_id: 'f1', pack_id: 'insurance' });
   });
 
+  it('waits longer than the BFF does, so the BFF’s answer arrives first', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    vi.stubGlobal('fetch', answer(429, JSON.stringify({ reason: 'export_busy' })));
+    await packExport('f1', 'insurance');
+    expect(timeout).toHaveBeenCalledWith(45_000);
+    timeout.mockRestore();
+  });
+
   it('a reply for another fleet, or one it can’t read, is refused', async () => {
     vi.stubGlobal('fetch', answer(200, JSON.stringify(sampleSignedExport())));
     expect(await packExport('f1', 'insurance')).toMatchObject({ ok: false, reason: 'failed' });

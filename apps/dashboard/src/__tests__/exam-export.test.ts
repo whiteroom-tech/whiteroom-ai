@@ -36,6 +36,11 @@ describe('exportRefusal', () => {
     expect(exportRefusal(403, { error: 'Only the owner can do this.', reason: 'owner_only' }).text).toBe('Only the fleet’s owner can download the exam export.');
   });
 
+  it('any other 403 is never read as “not the owner”: the server’s words, or a plain retry', () => {
+    expect(exportRefusal(403, { error: 'Your WhiteRoom account isn’t linked to this fleet.' })).toEqual({ reason: 'refused', text: 'Your WhiteRoom account isn’t linked to this fleet.' });
+    expect(exportRefusal(403, null)).toEqual({ reason: 'failed', text: 'Couldn’t make the export. Try again.' });
+  });
+
   it('anything else is a plain retry', () => {
     expect(exportRefusal(502, { error: 'engine_unreachable' })).toEqual({ reason: 'failed', text: 'Couldn’t make the export. Try again.' });
     expect(exportRefusal(0, null).text).toBe('Couldn’t make the export. Try again.');
@@ -51,6 +56,27 @@ describe('readSignedExport', () => {
     expect(readSignedExport({ export: { ...s.export, exhibitA: null }, signature: s.signature })).toBeNull();
     expect(readSignedExport({ export: s.export })).toBeNull();
     expect(readSignedExport(null)).toBeNull();
+  });
+
+  it('refuses a reply with a field the readable copy reads missing or mistyped', () => {
+    const s = sampleSignedExport();
+    const e = s.export;
+    const broken: unknown[] = [
+      { ...e, coverage: { ...e.coverage, agents: '3' } },
+      { ...e, coverage: { ...e.coverage, limits: 'all' } },
+      { ...e, pack: { ...e.pack, name: undefined } },
+      { ...e, supplement: { name: 'NAIC' } },
+      { ...e, mappingVersion: '1' },
+      { ...e, items: { 'A.1': 1 } },
+      { ...e, sources: null },
+      { ...e, notCovered: [1] },
+      { ...e, agents: [{ name: 'x' }] },
+      { ...e, exhibitA: { ...e.exhibitA, rows: [{ ...e.exhibitA.rows[0], agents: undefined }] } },
+      { ...e, exhibitA: { ...e.exhibitA, inventory: [{}] } },
+      { ...e, exhibitC: { ...e.exhibitC, forms: [{ agentId: 'a1' }] } },
+      { ...e, exhibitD: { ...e.exhibitD, use: null } },
+    ];
+    for (const x of broken) expect(readSignedExport({ export: x, signature: s.signature })).toBeNull();
   });
 
   it('names the files by fleet, pack and day', () => {
@@ -107,6 +133,30 @@ describe('the readable copy', () => {
     expect(out).not.toContain('<script>');
     expect(out).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(out).toContain("default-src 'none'");
+  });
+
+  it('draws a sparse export: no agents, no forms, no labeled tools, no optional notes', () => {
+    const s = sampleSignedExport(false);
+    const e = s.export;
+    const sparse = {
+      ...s,
+      export: {
+        ...e, reading: undefined, agents: [], coverage: { agents: 0 },
+        exhibitA: { rows: e.exhibitA.rows.map((r) => ({ ...r, agents: [] })), inventory: [] },
+        exhibitB: { ...e.exhibitB, note: undefined },
+        exhibitC: { forms: [] },
+        exhibitD: { ...e.exhibitD, note: undefined, agents: [], rows: e.exhibitD.rows.map((r) => ({ ...r, value: [] })) },
+      },
+    };
+    expect(readSignedExport(JSON.parse(JSON.stringify(sparse)))).not.toBeNull();
+    const out = examExportHtml(sparse);
+    expect(out).toContain('0 agents');
+    expect(out).toContain('No agents yet.');
+    expect(out).toContain('No agent needs a form');
+    expect(out).toContain('No tool is labeled with a data type yet.');
+    expect(out).not.toContain('data-draft');
+    // An item with no label in the reply still shows its id.
+    expect(examExportHtml({ ...s, export: { ...e, items: {} } })).toContain('<span class="item">C.8</span>');
   });
 
   it('shows values plainly', () => {

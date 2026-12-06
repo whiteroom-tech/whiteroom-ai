@@ -18,10 +18,6 @@ export interface ExportField<T = unknown> {
   events?: string[];
 }
 
-type Told<T> = ExportField<T>;
-
-export interface ExportRule { id: string; type: string; mode: string; response?: string | null; version?: number; appliesTo?: 'all' | { agents: number } }
-
 export interface ExhibitARow {
   area: ExportField<string>;
   areaId: string | null;
@@ -29,7 +25,7 @@ export interface ExhibitARow {
   inUse: ExportField<number>;
   seenCallingNotInRegister?: ExportField<number>;
   implementedRecently: ExportField<never>;
-  useCases: Told<Array<{ agentId: string; useCase: string; consumerImpact: boolean | null; financialImpact: boolean | null }>>;
+  useCases: ExportField<Array<{ agentId: string; useCase: string; consumerImpact: boolean | null; financialImpact: boolean | null }>>;
   generative: ExportField<number>;
   agentic: ExportField<number>;
   glms: ExportField<never>;
@@ -52,7 +48,11 @@ export interface ExhibitCForm {
   [field: string]: unknown;
 }
 
-/** The export as the engine lays it out (schema 1). Only what the page reads is typed closely. */
+/**
+ * The export as the engine lays it out (schema 1): only the parts the
+ * readable copy reads. The rest of the reply (the fleet's rules, each agent's
+ * footprint and sign-offs) is in the saved JSON, untouched.
+ */
 export interface IndustryExport {
   fleetId: string;
   exportedAt: string;
@@ -67,7 +67,6 @@ export interface IndustryExport {
   items: Record<string, string>;
   coverage: { agents: number; limits?: string[]; lowerBound?: string; [k: string]: unknown };
   notCovered: string[];
-  rules: { rulesOn: boolean; items: ExportRule[] };
   agents: Array<{ agentId: string; name: string | null; [k: string]: unknown }>;
   exhibitA: { note?: string; rows: ExhibitARow[]; inventory: ExhibitAInventory[] };
   exhibitB: { partial: true; note?: string; humanOversight: ExportField; evidence: ExportField; materialChange: ExportField; unsanctionedUse: ExportField; sensitiveData: ExportField };
@@ -107,19 +106,39 @@ const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'o
 const SOURCES = new Set<string>(['whiteroom_saw', 'you_told_us', 'not_covered']);
 export const isExportField = (v: unknown): v is ExportField => obj(v) && typeof v.item === 'string' && typeof v.source === 'string' && SOURCES.has(v.source) && 'value' in v;
 
+const str = (v: unknown): v is string => typeof v === 'string';
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const strs = (v: unknown): v is string[] => Array.isArray(v) && v.every(str);
+const optStr = (v: unknown) => v === undefined || str(v);
+
+/** The signature block: its kind, schema, time, signature, algorithm and key. */
+function isSignature(s: unknown): boolean {
+  return obj(s) && s.kind === 'industry_export' && s.schema === 1 && str(s.signedAt) && str(s.signature)
+    && str(s.algorithm) && str(s.publicKey) && typeof s.ephemeralKey === 'boolean';
+}
+
+/** Every field the readable copy reads, with the type it reads it as, so a reply it can't show is refused rather than half drawn. */
+function isExport(e: unknown): boolean {
+  if (!obj(e)) return false;
+  const { pack, supplement, coverage, exhibitA: a, exhibitB: b, exhibitC: c, exhibitD: d } = e;
+  if (!str(e.fleetId) || !str(e.exportedAt) || typeof e.draft !== 'boolean' || !num(e.mappingVersion) || !str(e.lowerBound) || !optStr(e.reading)) return false;
+  if (!obj(pack) || !str(pack.id) || !str(pack.name) || !num(pack.version)) return false;
+  if (!obj(supplement) || !str(supplement.name) || !str(supplement.version)) return false;
+  if (!obj(e.items) || !Object.values(e.items).every(str) || !obj(e.sources) || !Object.values(e.sources).every(str)) return false;
+  if (!obj(coverage) || !num(coverage.agents) || !(coverage.limits === undefined || strs(coverage.limits)) || !strs(e.notCovered)) return false;
+  if (!Array.isArray(e.agents) || !e.agents.every((x) => obj(x) && str(x.agentId) && (x.name === null || str(x.name)))) return false;
+  if (!obj(a) || !optStr(a.note) || !Array.isArray(a.rows) || !Array.isArray(a.inventory)) return false;
+  if (!a.rows.every((r) => obj(r) && strs(r.agents) && isExportField(r.area) && isExportField(r.inUse))) return false;
+  if (!a.inventory.every((x) => obj(x) && str(x.agentId))) return false;
+  if (!obj(b) || !optStr(b.note) || !obj(c) || !optStr(c.note) || !Array.isArray(c.forms)) return false;
+  if (!c.forms.every((f) => obj(f) && str(f.agentId) && strs(f.why))) return false;
+  if (!obj(d) || !optStr(d.note) || !Array.isArray(d.rows) || !d.rows.every(isExportField)) return false;
+  return isExportField(d.use) && isExportField(d.internalSource) && isExportField(d.thirdPartySource);
+}
+
 /** The reply, when it is a signed industry export this build can show; else null. */
 export function readSignedExport(v: unknown): SignedExport | null {
-  if (!obj(v) || !obj(v.export) || !obj(v.signature)) return null;
-  const s = v.signature;
-  if (s.kind !== 'industry_export' || s.schema !== 1 || typeof s.signedAt !== 'string' || typeof s.signature !== 'string'
-    || typeof s.algorithm !== 'string' || typeof s.publicKey !== 'string' || typeof s.ephemeralKey !== 'boolean') return null;
-  const e = v.export;
-  const a = e.exhibitA, b = e.exhibitB, c = e.exhibitC, d = e.exhibitD;
-  if (typeof e.fleetId !== 'string' || typeof e.exportedAt !== 'string' || typeof e.draft !== 'boolean' || !obj(e.pack) || !obj(e.supplement)
-    || !obj(e.items) || !obj(e.coverage) || !Array.isArray(e.notCovered) || !obj(e.rules) || !Array.isArray(e.agents)) return null;
-  if (!obj(a) || !Array.isArray(a.rows) || !Array.isArray(a.inventory) || !obj(b) || !obj(c) || !Array.isArray(c.forms) || !obj(d) || !Array.isArray(d.rows)) return null;
-  if (!a.rows.every((r) => obj(r) && isExportField(r.area) && isExportField(r.inUse))) return null;
-  if (!d.rows.every(isExportField)) return null;
+  if (!obj(v) || !isSignature(v.signature) || !isExport(v.export)) return null;
   return v as unknown as SignedExport;
 }
 
@@ -171,7 +190,9 @@ export function exportRefusal(status: number, body: unknown): ExportRefusal {
   if (reason === 'plan_required') return { reason, text: error || 'Exam exports need the Individual plan or above.' };
   if (reason === 'pack_off') return { reason, text: 'Turn these checks on before you download an export.' };
   if (reason === 'not_available') return { reason, text: 'Exam exports aren’t available for this fleet.' };
-  if (reason === 'control_denied' || status === 403) return { reason: reason || 'owner_only', text: 'Only the fleet’s owner can download the exam export.' };
+  if (reason === 'control_denied' || reason === 'owner_only') return { reason, text: 'Only the fleet’s owner can download the exam export.' };
+  // Any other refusal (a fleet not linked to this account, say) in the server's own words, when it sends some.
+  if (status === 403 && error) return { reason: reason || 'refused', text: error };
   if (status === 400 && /unknown action/i.test(error)) return { reason: 'unknown_action', text: 'This WhiteRoom server can’t make exam exports yet.' };
   return { reason: reason || 'failed', text: 'Couldn’t make the export. Try again.' };
 }
