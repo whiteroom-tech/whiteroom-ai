@@ -1,7 +1,7 @@
 // Shared display formatters for the dashboard pages. Pure functions, no React.
 
 import { estimateCost } from './analytics-metrics';
-import { dayKey, formatInZone } from './zone-time';
+import { dayKey, formatDayKey, formatInZone } from './zone-time';
 
 // Re-exported so display code has one import for cost math + formatting; the
 // implementation (and its tests) stay in analytics-metrics.
@@ -64,11 +64,36 @@ export function counted(n: number, one: string, many?: string): string {
   return `${n} ${plural(n, one, many)}`;
 }
 
-/** Cost in micro-dollars: more precision the smaller the amount. */
+/** Cost in micro-dollars: more precision the smaller the amount ("$0.0042", "$0.123", "$2.37", "$1,234.56"). */
 export function fmtCost(micros: number): string {
   if (micros === 0) return '$0.00';
   const d = micros / 1_000_000;
-  return d < 0.01 ? `$${d.toFixed(4)}` : d < 1 ? `$${d.toFixed(3)}` : `$${d.toFixed(2)}`;
+  if (d < 0.01) return `$${d.toFixed(4)}`;
+  if (d < 1) return `$${d.toFixed(3)}`;
+  return `$${d.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** Dollars: "$2.37", "$1,234.56"; "<$0.01" for a real but tiny amount; "$0.00" for none. */
+export function usd(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return '$0.00';
+  if (n < 0.01) return '<$0.01';
+  return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** A percent (0–100) in whole numbers: "54%", "<1%" for a non-zero value under 1, "0%". '' when unreadable. */
+export function fmtPct(pct: number): string {
+  if (!Number.isFinite(pct)) return '';
+  if (pct > 0 && pct < 1) return '<1%';
+  return `${fmtCount(Math.round(pct))}%`;
+}
+
+/**
+ * A whole-percent change with its direction: "↑ 12%", "↓ 49%", "0%". Callers
+ * add the words ("faster", "vs prior 7 days"), so it never relies on colour.
+ */
+export function fmtChange(pct: number): string {
+  const n = Math.round(pct);
+  return n === 0 ? '0%' : `${n > 0 ? '↑' : '↓'} ${fmtCount(Math.abs(n))}%`;
 }
 
 /** "Oct 1", or "Oct 1, 2025" outside the current year, in the viewer's time zone. '' for an unreadable time. */
@@ -77,6 +102,16 @@ export function fmtDay(ts: string | number | Date, now: number = Date.now()): st
   if (Number.isNaN(d.getTime())) return '';
   const sameYear = dayKey(d.getTime()).slice(0, 4) === dayKey(now).slice(0, 4);
   return formatInZone(d, { month: 'short', day: 'numeric', ...(!sameYear && { year: 'numeric' }) });
+}
+
+/** "Sat, Oct 24" for a local YYYY-MM-DD: chart hover titles and day headings. */
+export function dayLabel(day: string): string {
+  return formatDayKey(day, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+/** A chart's day axis for a local YYYY-MM-DD: the weekday ("Fri") across 7 days or fewer, else "Dec 4". */
+export function fmtAxisDay(day: string, spanDays: number): string {
+  return formatDayKey(day, spanDays <= 7 ? { weekday: 'short' } : { month: 'short', day: 'numeric' });
 }
 
 /** "2:15 pm" today, else "Oct 1": a time column that's never mistaken for today. '' for an unreadable time. */

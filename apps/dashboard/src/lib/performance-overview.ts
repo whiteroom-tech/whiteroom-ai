@@ -9,7 +9,7 @@ import { RULE_LABELS, UNKNOWN_RULE } from '@/lib/governance';
 import { DIAGNOSIS_DETECTORS, notMeasuredShort } from '@/lib/diagnosis/copy';
 import { checkTitle } from '@/lib/diagnosis/model';
 import { ruleSentence } from '@/lib/controls-view';
-import { fmtCost, fmtCount, fmtTokens, plural } from '@/lib/format';
+import { fmtChange, fmtCost, fmtCount, fmtTokens, plural } from '@/lib/format';
 import { dayKey, formatDayKey } from '@/lib/zone-time';
 
 /** A lookback in words: "last 14 days", "last day", "last 6 hours"; null when unknown. */
@@ -56,7 +56,7 @@ export function pctChange(now: number, before: number | null | undefined): numbe
 export function trendText(change: number | null, prior: string): string | null {
   if (change === null) return null;
   if (change === 0) return `no change vs ${prior}`;
-  return `${change > 0 ? '↑' : '↓'} ${fmtCount(Math.abs(change))}% vs ${prior}`;
+  return `${fmtChange(change)} vs ${prior}`;
 }
 
 /** A count's trend in calls, not a percent (a small base makes percents loud): "+378 vs prior 7 days". */
@@ -74,8 +74,8 @@ export function latencyTrend(nowMs: number | null, beforeMs: number | null | und
   if (change === null) return null;
   if (change === 0) return { text: `no change vs ${prior}`, tone: 'tx2' };
   return change < 0
-    ? { text: `↓ ${Math.abs(change)}% faster vs ${prior}`, tone: 'ok' }
-    : { text: `↑ ${change}% slower vs ${prior}`, tone: 'warn' };
+    ? { text: `${fmtChange(change)} faster vs ${prior}`, tone: 'ok' }
+    : { text: `${fmtChange(change)} slower vs ${prior}`, tone: 'warn' };
 }
 
 /** Spend per call against the prior window, for Spend by model's closed row: "spend per call ↓21% vs prior 7 days". */
@@ -83,7 +83,7 @@ export function perCallTrend(now: { calls: number; cost: number }, before: { tot
   if (!before || now.calls <= 0 || before.totalCalls <= 0 || before.totalCost <= 0) return null;
   const change = pctChange(now.cost / now.calls, before.totalCost / before.totalCalls);
   if (change === null) return null;
-  return change === 0 ? `spend per call unchanged vs ${prior}` : `spend per call ${change > 0 ? '↑' : '↓'}${Math.abs(change)}% vs ${prior}`;
+  return change === 0 ? `spend per call unchanged vs ${prior}` : `spend per call ${fmtChange(change)} vs ${prior}`;
 }
 
 /** "3.18M fewer tokens · about 65% less", or null when nothing was saved. */

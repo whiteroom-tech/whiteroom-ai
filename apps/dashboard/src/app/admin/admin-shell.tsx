@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { FONT_DISPLAY } from '@whiteroom/ui';
+import { FONT_DISPLAY, FONT_WORDMARK } from '@whiteroom/ui';
 import { staffPublicPath } from '@/lib/staff-paths';
 import { applyTheme, storedTheme } from '@/lib/theme';
 
@@ -75,7 +75,7 @@ export function AdminShell({
   }, []);
 
   return (
-    <div className="wr-shell" style={{ display: 'flex', height: '100vh', fontFamily: 'Inter, system-ui, sans-serif' }}>
+    <div className="wr-shell" style={{ display: 'flex', height: '100vh', fontFamily: 'var(--font-sans)' }}>
       <aside
         style={{
           width: 212,
@@ -90,7 +90,7 @@ export function AdminShell({
       >
         <div className="flex items-center gap-2.5" style={{ padding: '5px 10px 18px' }}>
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--ho)', boxShadow: '0 0 9px var(--ho)' }} />
-          <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 700, fontSize: 'var(--fs-md)', letterSpacing: 2.5, color: 'var(--tx)', whiteSpace: 'nowrap' }}>
+          <span style={{ fontFamily: FONT_WORDMARK, fontWeight: 700, fontSize: 'var(--fs-md)', letterSpacing: 2.5, color: 'var(--tx)', whiteSpace: 'nowrap' }}>
             WR ADMIN
           </span>
         </div>

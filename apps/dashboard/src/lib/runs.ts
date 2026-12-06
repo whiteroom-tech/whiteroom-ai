@@ -4,11 +4,11 @@
 import type { AuditEntry, CallRuleAction, GovernanceRuleType, RunEvent, RunEventsResult, RunFlag, RunHeader, RunRuleAction, RunSummary } from '@/lib/whiteroom/types';
 import type { Sheet } from '@/lib/xlsx';
 import type { TagTone } from '@whiteroom/ui';
-import { activityRow, clock, usd } from '@/lib/home';
+import { activityRow, clock } from '@/lib/home';
 import { notRecordedText } from '@/lib/activity';
 import { REASON_LABELS, RULE_LABELS } from '@/lib/governance';
 import { MODE_LABEL, NOTIFY } from '@/lib/vocab';
-import { counted, fmtTime, plural } from '@/lib/format';
+import { counted, fmtTime, plural, usd } from '@/lib/format';
 import { addDays as addZoneDays, daysBetween as zoneDaysBetween, clockOf, dayKey, formatDayKey, formatInZone, hourOf, offsetLabel, startOfDay, viewerZone, zoneAbbr } from '@/lib/zone-time';
 
 export type RunsPreset = 'today' | '7d' | '30d';

@@ -62,7 +62,7 @@ describe('trends', () => {
     expect(latencyTrend(2000, null, 'prior 7 days')).toBeNull();
   });
   it('compares spend per call, not total spend', () => {
-    expect(perCallTrend({ calls: 100, cost: 790 }, { totalCalls: 100, totalCost: 1000 }, 'prior 7 days')).toBe('spend per call ↓21% vs prior 7 days');
+    expect(perCallTrend({ calls: 100, cost: 790 }, { totalCalls: 100, totalCost: 1000 }, 'prior 7 days')).toBe('spend per call ↓ 21% vs prior 7 days');
     expect(perCallTrend({ calls: 100, cost: 790 }, undefined, 'prior 7 days')).toBeNull();
   });
 });

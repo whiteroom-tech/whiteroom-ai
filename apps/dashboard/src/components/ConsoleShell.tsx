@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Logo, FONT_DISPLAY } from '@whiteroom/ui';
+import { Logo, FONT_WORDMARK } from '@whiteroom/ui';
 import { ROUTES, isNavActive } from '@/lib/routes';
 import { ROLE_LABELS, type OrgRole } from '@/lib/org-roles';
 import { applyTheme, storedTheme } from '@/lib/theme';
@@ -45,7 +45,7 @@ export function ConsoleShell({
         <div className="wr-sidebar__brand">
           <Logo width={22} height={30} gradientId="wr-console-mark" />
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontFamily: FONT_DISPLAY, fontSize: 'var(--fs-md)', fontWeight: 700, letterSpacing: '.02em', lineHeight: 1.1, color: 'var(--tx)' }}>
+            <div style={{ fontFamily: FONT_WORDMARK, fontSize: 'var(--fs-md)', fontWeight: 700, letterSpacing: '.02em', lineHeight: 1.1, color: 'var(--tx)' }}>
               WhiteRoom
             </div>
             <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', marginTop: 4 }}>Organization</div>
