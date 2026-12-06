@@ -167,6 +167,22 @@ describe('a fleet’s reviewer through the BFF', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('never lets a reviewer read or approve a held call (Hold for approval: the owner’s only)', async () => {
+    for (const action of ['held_reply_get', 'held_reply_approve']) {
+      expect(REVIEWER_ACTIONS.has(action)).toBe(false);
+      // No fleet session of their own: nothing to send with.
+      m.cookie = null;
+      expect((await call({ action, fleet_id: 'f1', agent_id: 'a1', approval_id: 'ap_1', reply_digest: 'd' })).status).toBe(401);
+      // Holding the fleet's token too (a teammate who also reviews): still not the owner.
+      m.cookie = 'tok-f1';
+      const res = await call({ action, fleet_id: 'f1', agent_id: 'a1', approval_id: 'ap_1', reply_digest: 'd' });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: 'control_denied' });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(m.reviewerAccess).not.toHaveBeenCalled();
+  });
+
   it('gives a reviewer nothing that isn’t a control action either: no fleet session, no call', async () => {
     for (const b of [{ action: 'fleet_report', fleet_id: 'f1' }, { action: 'export_audit_full', fleet_id: 'f1' }, { action: 'list_keys', fleet_id: 'f1' }]) {
       expect((await call(b)).status).toBe(401);

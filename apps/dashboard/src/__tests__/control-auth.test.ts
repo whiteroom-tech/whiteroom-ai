@@ -64,7 +64,7 @@ describe('industry checks actions', () => {
 describe('controlActionOf', () => {
   it('picks out exactly the dashboard-only actions', () => {
     expect([...DASHBOARD_ONLY_ACTIONS].sort()).toEqual(
-      ['agent_budget_set', 'agent_footprint', 'agent_key_rule_set', 'agent_new_run', 'agent_register_noted', 'agent_rename', 'agent_retire', 'alerts_get', 'alerts_set_health', 'alerts_set_slack', 'alerts_set_teams', 'alerts_test', 'compliance_events', 'compression_mode_set', 'compression_preview', 'create_policy', 'delete_bedrock_role', 'deregister_agent', 'fleet_data_settings_get', 'fleet_data_settings_set', 'gateway_key_add', 'gateway_key_revoke', 'goal_get', 'goal_set_owner', 'governance_create_rule', 'governance_delete_rule', 'governance_update_rule', 'health_history', 'pack_export', 'pack_set', 'pack_status', 'packs_get', 'pause_agent', 'performance_feedback', 'purge_fleet', 'rebind_fleet_key', 'replay_start', 'resume_agent', 'review_create', 'review_get', 'review_link', 'review_signoff', 'reviews_list', 'rotate_proxy_keys', 'send_seen_list', 'set_policy_mode', 'stop_agent', 'store_bedrock_role', 'tool_tags_get', 'tool_tags_set', 'tools_seen'],
+      ['agent_budget_set', 'agent_footprint', 'agent_key_rule_set', 'agent_new_run', 'agent_register_noted', 'agent_rename', 'agent_retire', 'alerts_get', 'alerts_set_health', 'alerts_set_slack', 'alerts_set_teams', 'alerts_test', 'compliance_events', 'compression_mode_set', 'compression_preview', 'create_policy', 'delete_bedrock_role', 'deregister_agent', 'fleet_data_settings_get', 'fleet_data_settings_set', 'gateway_key_add', 'gateway_key_revoke', 'goal_get', 'goal_set_owner', 'governance_create_rule', 'governance_delete_rule', 'governance_update_rule', 'health_history', 'held_reply_approve', 'held_reply_get', 'pack_export', 'pack_set', 'pack_status', 'packs_get', 'pause_agent', 'performance_feedback', 'purge_fleet', 'rebind_fleet_key', 'replay_start', 'resume_agent', 'review_create', 'review_get', 'review_link', 'review_signoff', 'reviews_list', 'rotate_proxy_keys', 'send_seen_list', 'set_policy_mode', 'stop_agent', 'store_bedrock_role', 'tool_tags_get', 'tool_tags_set', 'tools_seen'],
     );
     // A key on the engine's cloud identity is the owner's to mint; any other key isn't a control action.
     expect(controlActionOf(body({ action: 'store_key', fleet_id: 'f1', provider: 'bedrock-sigv4' }))).toEqual({ action: 'store_key', fleetId: 'f1' });
@@ -466,6 +466,33 @@ describe('the engine BFF', () => {
     expect((await call({ action: 'export_calls', fleet_id: 'f1' })).status).toBe(403);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(mocks.query).not.toHaveBeenCalled();
+  });
+
+  it('sends the held-call read and its approval for the fleet’s owner only, with the secret, the 409 body unchanged, and neither recorded', async () => {
+    expect(RECORDED_ACTIONS.has('held_reply_get')).toBe(false);
+    expect(RECORDED_ACTIONS.has('held_reply_approve')).toBe(false);
+    mocks.auth.mockResolvedValue({ user: { id: 'u1' } });
+    fakeDb([{ token: 'wr_fleet_token', fleetId: 'f1' }]);
+    const refusal = { error: 'The held call is gone.', reason: 'gone', disposition: 'expired', hold: { state: 'paused', by: 'rule:r1', reason: null, at: '2026-12-06T10:00:00Z' } };
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(refusal), { status: 409, headers: { 'content-type': 'application/json' } }));
+    const res = await call({ action: 'held_reply_approve', fleet_id: 'f1', agent_id: 'a', approval_id: 'ap_1', reply_digest: 'd' });
+    expect(res.status).toBe(409);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await res.json()).toEqual(refusal);
+    expect(sentHeaders()['x-wr-dashboard-secret']).toBe('dash-secret');
+    expect(sentHeaders()['x-wr-dashboard-user']).toBe('u1');
+
+    // A teammate holding the fleet's token, a fleet cookie alone, and someone signed out never reach the engine.
+    for (const action of ['held_reply_get', 'held_reply_approve']) {
+      fetchMock.mockClear();
+      fakeDb([{ token: 'wr_fleet_token', fleetId: 'f1' }], [{ userId: 'u-owner', provisioned: true, since: 1 }, { userId: 'u1', provisioned: false, since: 2 }]);
+      const denied = await call({ action, fleet_id: 'f1', agent_id: 'a', approval_id: 'ap_1', reply_digest: 'd' });
+      expect(denied.status).toBe(403);
+      expect(await denied.json()).toMatchObject({ code: 'control_denied' });
+      mocks.auth.mockResolvedValueOnce(null);
+      expect((await call({ action, fleet_id: 'f1', agent_id: 'a' })).status).toBe(403);
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
   });
 
   it('reads the session once per request and hands it to the fleet cookie check', async () => {

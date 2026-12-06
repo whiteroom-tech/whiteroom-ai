@@ -86,6 +86,12 @@ const EVENT_COPY: Record<string, EventCopy> = {
   register: { icon: '➕', tone: 'idle', code: 'REG', say: () => 'joined the fleet' },
   agent_paused: { icon: '⏸', tone: 'rest', code: 'PAU', say: () => 'was paused' },
   agent_resumed: { icon: '▶', tone: 'start', code: 'RES', say: () => 'was resumed' },
+  // Hold for approval (spec Rev 7.1 §4, §5.6 R7-3). "Claimed" is WhiteRoom handing the approved reply over, never proof the agent got it.
+  held_call_claimed: { icon: '▶', tone: 'start', code: 'APR', say: () => 'approved reply claimed' },
+  held_call_withheld: { icon: '⚠', tone: 'wouldBlock', code: 'APR', say: () => 'approval withdrawn before delivery' },
+  held_call_unused: { icon: '•', tone: 'idle', code: 'APR', say: () => "approved call wasn't used" },
+  held_call_expired: { icon: '•', tone: 'idle', code: 'APR', say: () => 'held call expired' },
+  held_call_dropped: { icon: '•', tone: 'idle', code: 'APR', say: () => 'held call dropped' },
   governance_block: { icon: '⛔', tone: 'block', code: 'BLK', say: (e) => `was blocked by ${governancePhrase(e)}` },
   governance_would_block: { icon: '⚠', tone: 'wouldBlock', code: 'W/B', say: (e) => `would have been blocked by ${governancePhrase(e)}` },
   // Model routing (Watch): nothing was blocked or caught.
