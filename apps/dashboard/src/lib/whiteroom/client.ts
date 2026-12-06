@@ -326,8 +326,10 @@ const codeOf = (body: unknown): string | undefined => {
   return typeof r === 'string' && r.length <= 64 ? r : undefined;
 };
 
-// An older engine still says "Industry checks"; the dashboard says Compliance checks.
-/** The error a failed response throws: the dashboard's refusal, the engine's own reason, or the bare status. */
+/**
+ * The error a failed response throws: the dashboard's refusal, the engine's own reason, or the bare status.
+ * The reason says Compliance checks where an older engine still says Industry checks.
+ */
 async function failureOf(res: Response): Promise<WhiteRoomApiError> {
   if (res.status === 403) {
     const denied = await res.json().catch(() => null);
