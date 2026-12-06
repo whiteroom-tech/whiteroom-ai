@@ -46,7 +46,7 @@ export function SuggestedChip({ level }: { level: SuggestedLevel }) {
 export function GapCell({ gap }: { gap: Gap }) {
   if (gap.kind === 'checking') return <Skeleton width={90} />;
   const text = gapText(gap);
-  if (text === null) return <span className={styles.gapPlain} data-gap={gap.kind} aria-label="No gap named">—</span>;
+  if (text === null) return <span className={styles.gapPlain} data-gap={gap.kind} role="img" aria-label="No gap named">—</span>;
   return <span className={hasGap(gap) ? styles.gapWarn : styles.gapPlain} data-gap={gap.kind}>{text}</span>;
 }
 

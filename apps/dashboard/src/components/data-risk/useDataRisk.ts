@@ -94,12 +94,15 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, reads = DATA
   const [saves, setSaves] = useState(0);
   const [summaryState, setSummary] = useState<Keyed<RegisterSummaryView>>(null);
   const summaryKey = `${scope}\u0000${saves}`;
+  // The newest read asked for. A save starts a new one: an older read that answers late is dropped, so it can't put back old ratings.
+  const summaryNow = useRef(summaryKey);
+  summaryNow.current = summaryKey;
   useEffect(() => {
     if (!registerOffered) return;
     const asked = scope;
     const key = summaryKey;
     void reads.summary(fleetId).catch((): RegisterSummaryView => ({ ok: false, kind: 'error', error: '' })).then((value) => {
-      if (alive.current && scopeNow.current === asked) setSummary({ key, value });
+      if (alive.current && scopeNow.current === asked && summaryNow.current === key) setSummary({ key, value });
     });
   }, [registerOffered, scope, summaryKey, fleetId, reads]);
   // After a save the last summary stays on screen until the new one lands.
@@ -107,16 +110,19 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, reads = DATA
 
   const [inputsState, setInputs] = useState<Keyed<RiskInputsView>>(null);
   const inputsKey = `${scope}\u0000${visibleKey}`;
-  const inputsNow = useRef(inputsKey);
-  inputsNow.current = inputsKey;
+  // The newest read asked for: this page, after this many saves. Kept apart from the state's key, so the last answers stay on screen while a re-read is out.
+  const inputsRead = `${inputsKey}\u0000${saves}`;
+  const inputsNow = useRef(inputsRead);
+  inputsNow.current = inputsRead;
   useEffect(() => {
     if (!registerOffered || !visibleKey) return;
     const asked = inputsKey;
+    const read = inputsRead;
     // One call per page: only ids the register can hold are sent.
     void reads.riskInputs(fleetId, visibleKey.split('\u0000').filter(isRegisterAgentId)).catch((): RiskInputsView => ({ ok: false, kind: 'error', error: '' })).then((value) => {
-      if (alive.current && inputsNow.current === asked) setInputs({ key: asked, value });
+      if (alive.current && inputsNow.current === read) setInputs({ key: asked, value });
     });
-  }, [registerOffered, inputsKey, visibleKey, fleetId, reads, saves]);
+  }, [registerOffered, inputsKey, inputsRead, visibleKey, fleetId, reads]);
   const inputs = inputsState?.key === inputsKey ? inputsState.value : null;
   const inputsFor = useMemo(() => {
     const rows = inputs?.ok && inputs.fleetId === fleetId ? inputs.inputs : null;

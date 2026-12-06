@@ -595,6 +595,58 @@ describe('reading again', () => {
   });
 });
 
+describe('two saves, answered out of order', () => {
+  it('an older summary or risk-inputs read that answers last does not replace the newer one', async () => {
+    type Held = { land: () => Promise<void> };
+    const held = { summary: [] as Held[], inputs: [] as Held[] };
+    const n = { summary: 0, inputs: 0 };
+    const save = vi.fn(async (_f: string, _a: string, input: unknown) => ({ ok: true as const, entry: input as never, updatedAt: '2026-12-06T12:00:00.000Z' }));
+    await mount({ agent: 'quote-assist', registerDeps: { save, note: async () => {} } }, (s) => {
+      const { summary, riskInputs } = s.reads;
+      // Read 1 answers at once. Read 2 (after the first save) holds stale answers for Payout bot; read 3 holds the newest.
+      s.reads.summary = (f) => {
+        const call = ++n.summary;
+        const reply = async () => { const r = await summary(f); return r.ok && call === 2 ? { ...r, rows: r.rows.map((x) => (x.agentId === 'payout-bot' ? { ...x, riskRating: 'low' as const } : x)) } : r; };
+        return call === 1 ? reply() : new Promise((res) => { held.summary.push({ land: async () => res(await reply()) }); });
+      };
+      s.reads.riskInputs = (f, ids) => {
+        const call = ++n.inputs;
+        const reply = async () => { const r = await riskInputs(f, ids); return r.ok && call === 2 ? { ...r, inputs: r.inputs.map((x) => (x.agentId === 'payout-bot' ? { ...x, consumerImpact: false, financialImpact: false } : x)) } : r; };
+        return call === 1 ? reply() : new Promise((res) => { held.inputs.push({ land: async () => res(await reply()) }); });
+      };
+    });
+    const payout = () => [rowOf('payout-bot').children[2].textContent, rowOf('payout-bot').querySelector('[data-suggested]')!.textContent];
+    expect(payout()).toEqual(['High', 'High']);
+    const press = async (label: string) => { const b = all('button').find((x) => x.textContent === label); expect(b).toBeTruthy(); await act(async () => { b!.click(); }); await settle(); };
+    await press('Edit');
+    await press('Save');
+    await press('Save');
+    expect(save).toHaveBeenCalledTimes(2);
+    expect([n.summary, n.inputs, held.summary.length, held.inputs.length]).toEqual([3, 3, 2, 2]);
+    // The last answers stay on screen while both re-reads are out.
+    expect(payout()).toEqual(['High', 'High']);
+    // The newest reads answer first, then the older ones.
+    for (const h2 of [held.summary[1], held.inputs[1], held.summary[0], held.inputs[0]]) { await act(async () => { await h2.land(); }); await settle(); }
+    expect(payout()).toEqual(['High', 'High']);
+    expect(rowOf('payout-bot').querySelector('[data-gap]')!.getAttribute('data-gap')).toBe('unnamed');
+    // In order, a stale answer would have shown: the older read alone does change the row when it is the newest.
+    expect(el.querySelector('[data-gap="unnamed"]')!.getAttribute('role')).toBe('img');
+    expect(el.querySelector('[data-gap="unnamed"]')!.getAttribute('aria-label')).toBe('No gap named');
+  });
+
+  it('the same stale answers do show when they are the newest read (the test above is not passing by accident)', async () => {
+    const n = { summary: 0, inputs: 0 };
+    const save = vi.fn(async (_f: string, _a: string, input: unknown) => ({ ok: true as const, entry: input as never, updatedAt: '2026-12-06T12:00:00.000Z' }));
+    await mount({ agent: 'quote-assist', registerDeps: { save, note: async () => {} } }, (s) => {
+      const { summary, riskInputs } = s.reads;
+      s.reads.summary = async (f) => { const call = ++n.summary; const r = await summary(f); return r.ok && call === 2 ? { ...r, rows: r.rows.map((x) => (x.agentId === 'payout-bot' ? { ...x, riskRating: 'low' as const } : x)) } : r; };
+      s.reads.riskInputs = async (f, ids) => { const call = ++n.inputs; const r = await riskInputs(f, ids); return r.ok && call === 2 ? { ...r, inputs: r.inputs.map((x) => (x.agentId === 'payout-bot' ? { ...x, consumerImpact: false, financialImpact: false } : x)) } : r; };
+    });
+    for (const label of ['Edit', 'Save']) { const b = all('button').find((x) => x.textContent === label); expect(b).toBeTruthy(); await act(async () => { b!.click(); }); await settle(); }
+    expect([rowOf('payout-bot').children[2].textContent, rowOf('payout-bot').querySelector('[data-suggested]')!.textContent]).toEqual(['Low', 'No warning signs seen']);
+  });
+});
+
 describe('the session', () => {
   const pageReads = () => [actions.checkDataRiskAccess, actions.loadFleetRegisterSummary, actions.loadRiskInputs, actions.loadAgentRegister, packActions.loadPackStatus, live.api.agentFootprint, live.api.fleetReport, live.api.agentNamesGet] as ReturnType<typeof vi.fn>[];
   const render = async () => { await act(async () => { root!.render(h(DataRiskView)); }); await settle(); };
