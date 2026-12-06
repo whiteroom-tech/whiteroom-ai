@@ -33,7 +33,7 @@ export function barFoot(b: Pick<BarPoint, 'value' | 'foot'>): number | null {
  * (`selectedKey`, `onSelect`). On a phone a long series scrolls sideways
  * inside its card, each bar keeping a 44px tap target.
  */
-export function BarSeries({ bars, format, highlight, selectedKey, onSelect, label, height = 160, token = 'chart-1', footToken = 'chart-2', valueName = 'Total', footName = 'Part', markNames = {}, onActive }: {
+export function BarSeries({ bars, format, highlight, selectedKey, onSelect, label, height = 160, token = 'chart-1', footToken = 'chart-2', valueName = 'Total', footName = 'Part', markNames = {}, max: sharedMax, minBarPct = 0, zeroTicks = false, onActive }: {
   bars: BarPoint[];
   format: (v: number) => string;
   highlight?: Set<string>;
@@ -49,12 +49,18 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
   footName?: string;
   /** How the hover names each marker, by token ("Flagged"). */
   markNames?: Partial<Record<ChartToken, string>>;
+  /** The top of the scale when several charts share one (a row per agent); never below this chart's own largest value. */
+  max?: number;
+  /** The least height a bar above zero draws at, in percent of the plot, so a small count on a shared scale still shows. */
+  minBarPct?: number;
+  /** Draws a short tick on the baseline for a day at zero, so every column can be told apart. */
+  zeroTicks?: boolean;
   /** The bar under the pointer or the arrow keys, by key, as it changes; null when the bubble closes (leave, blur, Esc). */
   onActive?: (key: string | null) => void;
 }) {
   const n = bars.length;
   const values = bars.map((b) => b.value);
-  const max = maxOf(values);
+  const max = Math.max(maxOf(values), clean(sharedMax) ?? 0);
   const fmt = (v: Maybe) => { const c = clean(v); return c == null ? 'No data' : format(c); };
   const hasFoot = bars.some((b) => b.foot != null);
   const pts = useChartPoints({
@@ -81,7 +87,7 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
             {bars.map((b, i) => {
               const v = clean(b.value);
               const foot = barFoot(b);
-              const pct = v == null || max <= 0 ? 0 : (v / max) * 100;
+              const pct = v == null || max <= 0 || v <= 0 ? 0 : Math.max((v / max) * 100, minBarPct);
               const cls = ['wr-bars__col', highlight?.has(b.key) && 'is-hl', b.key === selectedKey && 'is-selected', pts.focused === i && 'is-focus', pts.active === i && 'is-active', onSelect && 'is-link'].filter(Boolean).join(' ');
               return (
                 <div key={b.key} {...pts.pointProps(i)} className={cls}>
@@ -90,6 +96,7 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
                       {b.marks.map((m, k) => <span key={k} className="wr-bars__mark" style={{ background: chartColor(m) }} />)}
                     </span>
                   )}
+                  {zeroTicks && v === 0 && <span className="wr-bars__tick" aria-hidden="true" />}
                   {pct > 0 && (
                     <span className="wr-bars__bar" aria-hidden="true" style={{ height: `${pct}%`, background: chartColor(token) }}>
                       {foot != null && foot > 0 && v! > 0 && (

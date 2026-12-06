@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { agentDaySavings, auditSavingsEvent, dailySavings, localDayFromTs } from '@/lib/analytics-metrics';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { TokensCompare } from '@/components/performance/SavingsPanels';
+import { byDayRows, TokensCompare } from '@/components/performance/SavingsPanels';
 
 // Performance's Savings chart and By agent table, moved from Run History,
 // must keep Run History's numbers: same attribution, same per-agent-day math.
@@ -62,15 +62,52 @@ describe('Input sent to your models', () => {
     const html = renderToStaticMarkup(h(TokensCompare, { days, defaultOpen: true }));
     expect(html).toContain('width:calc((100% - 72px) * 1)');
     expect(html).toContain('width:calc((100% - 72px) * 0.405)'); // 1.72M of 4.25M
-    // The busiest day (2.63M without) fills the plot; its 1.67M with WhiteRoom is 63 of 100px.
-    expect(html).toContain('height:100px');
-    expect(html).toContain('height:63px');
-    // A tiny day still shows a sliver, never 0px.
-    expect(html).toContain('height:3px');
+    // By day is one chart of two lines on one scale, topped by the busiest day (2.63M without).
+    expect(html).toContain('wr-gap');
+    expect(html).toContain('>2.63M<');
   });
-  it('a quiet day shows a dash, and a day without a dollar figure shows only its tokens', () => {
+  it('draws By day from the same values as the old paired bars: without is used plus saved, with is used', () => {
+    expect(byDayRows(days, { '2026-10-22': 1_260_000, '2026-10-21': 5 })).toEqual([
+      // A day that saved nothing has no dollars, whatever the engine sent for it.
+      { day: '2026-10-21', without: 0, used: 0, saved: 0, usd: null },
+      { day: '2026-10-22', without: 1_620_000, used: 50_100, saved: 1_569_900, usd: 1_260_000 },
+      { day: '2026-10-23', without: 2_630_000, used: 1_670_000, saved: 960_000, usd: null },
+    ]);
+    expect(byDayRows([], null)).toEqual([]);
+    // A day the week's read didn't cover: its input is a gap, never 0; what it saved is still known.
+    expect(byDayRows([{ day: '2026-10-21', used: 0, saved: 40, unread: true }], null)).toEqual([{ day: '2026-10-21', without: null, used: null, saved: 40, usd: null }]);
+  });
+  it('keeps each day\'s "N saved" and dollars on show under its column, and offers the same rows as a table', () => {
+    const html = renderToStaticMarkup(h(TokensCompare, { days, usdByDay: { '2026-10-22': 1_260_000 }, defaultOpen: true }));
+    const notes = html.slice(html.indexOf('wr-tokens__daynotes'));
+    expect(notes).toContain('1.57M saved');
+    expect(notes).toContain('$1.26');
+    expect(notes).toContain('960K saved');
+    // Both per-day figures stay on screen, as above the old bars: input without WhiteRoom and with it.
+    expect(notes).toContain('1.62M without');
+    expect(notes).toContain('50.1K with');
+    expect(notes).toContain('2.63M without');
+    expect(notes).toContain('1.67M with');
+    // Short weekday names under the columns, and the chart sits under the card's own heading.
+    expect(html).toMatch(/wr-tokens__wdays[^>]*>(<span>\w{3}<\/span>){3}/);
+    expect(html).toContain('<h4 class="wr-chart-card__title">Last 7 days</h4>');
+    expect(html).toContain('Table view');
+    // The chart is labelled for what it always covers.
+    expect(html).toContain('>Last 7 days<');
+  });
+  it('draws a day the read did not cover as a gap and says so, and a covered quiet day as a true 0', () => {
+    const html = renderToStaticMarkup(h(TokensCompare, { days: [{ ...days[0], unread: true }, days[1], { day: '2026-10-23', used: 0, saved: 0 }], defaultOpen: true }));
+    expect(html).toContain('Not read');
+    // The lines start at the second day: nothing is drawn through the unread one.
+    expect(html).not.toContain('d="M16.67');
+    expect(html).toContain('d="M50 ');
+    const quiet = renderToStaticMarkup(h(TokensCompare, { days, defaultOpen: true }));
+    expect(quiet).not.toContain('Not read');
+    expect(quiet).toContain('d="M16.67');
+  });
+  it('a quiet day has no saved label, and a day without a dollar figure shows only its tokens', () => {
     const html = renderToStaticMarkup(h(TokensCompare, { days, usdByDay: null, defaultOpen: true }));
-    expect(html).toContain('>—<');
+    expect(html).not.toContain('0 saved');
     expect(html).toContain('960K saved');
     expect(html).not.toContain('wr-tokens__usd');
   });
@@ -79,7 +116,8 @@ describe('Input sent to your models', () => {
     expect(closed).toContain('aria-expanded="false"');
     expect(closed).toContain('Without WhiteRoom, est.');
     expect(closed).toContain('>4.25M<');
-    expect(closed).not.toContain('wr-tokens__days');
+    expect(closed).not.toContain('wr-gap');
+    expect(closed).not.toContain('wr-tokens__daynotes');
     expect(renderToStaticMarkup(h(TokensCompare, { days: [days[0]], defaultOpen: true }))).toContain('No input reached your models in the last 7 days.');
   });
   it('says nothing was saved when the range had calls and saved none', () => {
@@ -94,7 +132,7 @@ describe('Input sent to your models', () => {
     expect(html).not.toContain('wr-tokens__totals');
     expect(html).not.toContain('fewer tokens');
     expect(html).toContain('By day · last 7 days');
-    expect(html).toContain('wr-tokens__days');
+    expect(html).toContain('wr-gap');
   });
   it('offers the day chart only when the 7 days have calls', () => {
     const fold = (html: string) => html.includes('By day · last 7 days');

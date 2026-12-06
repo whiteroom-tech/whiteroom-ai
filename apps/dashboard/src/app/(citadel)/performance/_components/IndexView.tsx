@@ -17,7 +17,8 @@ import type { GovernanceRule, PerformanceIndexResult, RecommendationDetail, Flee
 import type { GovernanceCounts } from '@/lib/governance';
 import { countTrend, inRange, latencyTrend, pctChange, perCallTrend, priorLabel, pricesFrom, inputByLocalDay, inputTokensOf, rangeContextCard, savedCaption, trendText } from '@/lib/performance-overview';
 import { SectionHeader } from '@/components/citadel/PageChrome';
-import { StatCard } from '@whiteroom/ui';
+import { StatCard, TrendLine } from '@whiteroom/ui';
+import { hasLine, readDays, savedLine, tileLineLabel, tileLines, type DaySpan } from '@/lib/performance-charts';
 import type { WorkingHourRate } from '@/lib/performance-overview';
 import { CostPredictionSection, type CostPredictionApi } from './CostPrediction';
 import { RulesSummary } from './RulesSummary';
@@ -43,7 +44,7 @@ const REC_FILTER_DEBOUNCE_MS = 300;
 
 export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, govSavings, govCounts, savingsDays, agentIds, rangeLabel, fleetId, authKey, onSelectAgent, onSelectEvidence, onFeedback, feedbackLoading, feedbackError,
   recsExpanded = false, onRecsExpanded, runsHref = `${ROUTES.runs}?show=rules`,
-  workingHour = null, rules = null, unknownRules, byRuleId, usdByDay = null, cacheSaved = null, routeWatch = null, predictionApi }: {
+  workingHour = null, rules = null, unknownRules, byRuleId, usdByDay = null, cacheSaved = null, routeWatch = null, predictionApi, span = null, priorHourly = null, savedByDay = null }: {
   data: PerformanceIndexResult; hourlyData: FleetHourlyResult | null;
   /** The last 7 days by hour, for By day's input per day; null when it couldn't be read. */
   weekHourly?: FleetHourlyResult | null;
@@ -82,6 +83,12 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
   routeWatch?: RouteWatch | null;
   /** The dev preview's Cost prediction reads and writes. */
   predictionApi?: CostPredictionApi;
+  /** The days these figures were read for: the tile lines' columns. Null: no lines. */
+  span?: DaySpan | null;
+  /** The whole days before the range, by hour, for the tiles' dashed lines; null when unread or refused. */
+  priorHourly?: FleetHourlyResult | null;
+  /** The range's "Saved by WhiteRoom" per local day, micros, from the audit read behind the Saved tile; null on older engines. */
+  savedByDay?: Record<string, number> | null;
 }) {
   const s = data.summary;
   // Rule decisions, from the same window and ledger as the other action counts.
@@ -258,7 +265,7 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
   const inputDays = useMemo(() => {
     if (!savingsDays || !weekHourly) return null;
     const input = inputByLocalDay(weekHourly.hourly);
-    return savingsDays.map((d) => ({ ...d, used: input.get(d.day) ?? 0 }));
+    return readDays(savingsDays, input, weekHourly.period?.start);
   }, [savingsDays, weekHourly]);
   // Agent health waits for both of its reads, so the table doesn't fill in and reorder in two steps.
   const healthSettled = diagnosis.state !== 'pending' && !flagged.loading;
@@ -266,6 +273,20 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
   // The list's own copy when it holds the pinned row: a reload may have changed it since it was opened.
   const pinnedRow = pinned ? recs.find((r) => r.id === pinned.id) ?? pinned : null;
   const expanded = recsExpanded || recStatus !== 'open' || !!recAgentQuery.trim();
+  // The tile lines: the shape of the range, from the hourly rows already read. Each tile's number stays the index's.
+  const lines = useMemo(() => (span && hourlyData ? tileLines(hourlyData, span, prev ? priorHourly : null) : null), [span, hourlyData, priorHourly, prev]);
+  const saved = useMemo(() => (span && !auditFailed ? savedLine(savedByDay, span, savings.totalMicros) : null), [span, auditFailed, savedByDay, savings.totalMicros]);
+  const rangeName = `${rangeLabel.charAt(0).toUpperCase()}${rangeLabel.slice(1)}`;
+  const tileLine = (name: string, key: 'spend' | 'calls' | 'failed', format: (v: number) => string) => {
+    if (!lines || !hasLine(lines[key], lines.prior?.[key])) return undefined;
+    return (
+      <TrendLine
+        points={lines.points.map((p, i) => ({ ...p, value: lines[key][i] }))} prior={lines.prior?.[key]} format={format} height={40}
+        label={tileLineLabel(name, rangeLabel, lines)}
+        seriesName={rangeName} priorName={lines.priorName}
+      />
+    );
+  };
   const savedSub = context.value !== '—'
     ? `${context.value} less input sent · estimated${savings.cacheMicros > 0 ? ' · includes cache reads' : ''}`
     : savedCaption(savings.govTokensSaved, savings.cacheMicros);
@@ -288,6 +309,7 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
                 {/* What the figure is missing, with the figure it is about. */}
                 {spendNotes.length > 0 && <span style={{ display: 'block', marginTop: 8, color: 'var(--warn-tx)' }}>{spendNotes.join(' · ')}</span>}
               </>}
+              trend={tileLine('Spend', 'spend', fmtCost)}
             />
             <StatCard
               variant="card"
@@ -295,9 +317,12 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
               hint={`${HELP.savings} ${HELP.lessInputSent}`}
               value={auditFailed ? '—' : <span style={{ color: savings.totalMicros > 0 ? 'var(--ok)' : undefined }}>{fmtCost(savings.totalMicros)}{partialMark(savings.partial)}</span>}
               sub={auditFailed ? UNAVAILABLE : savedSub}
+              trend={saved && hasLine(saved.values)
+                ? <TrendLine points={saved.points.map((p, i) => ({ ...p, value: saved.values[i] }))} format={fmtCost} height={40} label={`Saved by WhiteRoom, ${rangeLabel}`} seriesName={rangeName} />
+                : undefined}
             />
-            <StatCard variant="card" label="Model calls" hint={HELP.modelCalls} value={fmtCount(s.totalCalls)} sub={callsTrend ?? rangeLabel} />
-            <StatCard variant="card" label="Failed calls" hint={HELP.failedCalls} value={fmtCount(failedCalls)} sub={`of ${fmtCount(s.totalCalls)} ${s.totalCalls === 1 ? 'call' : 'calls'} · ${fmtPctShort(s.errorRate)}`} />
+            <StatCard variant="card" label="Model calls" hint={HELP.modelCalls} value={fmtCount(s.totalCalls)} sub={callsTrend ?? rangeLabel} trend={tileLine('Model calls', 'calls', fmtCount)} />
+            <StatCard variant="card" label="Failed calls" hint={HELP.failedCalls} value={fmtCount(failedCalls)} sub={`of ${fmtCount(s.totalCalls)} ${s.totalCalls === 1 ? 'call' : 'calls'} · ${fmtPctShort(s.errorRate)}`} trend={tileLine('Failed calls', 'failed', fmtCount)} />
             <StatCard variant="card" label="Typical response" hint={HELP.typicalResponse} value={fmtLatency(s.avgLatencyMs)}
               sub={speed ? <span style={{ color: speed.tone === 'ok' ? 'var(--ok)' : speed.tone === 'warn' ? 'var(--warn-tx)' : undefined }}>{speed.text}</span> : 'median time per call'} />
           </div>

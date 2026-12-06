@@ -5,6 +5,8 @@ import { listRuns } from '@/lib/whiteroom/client';
 import type { RunSummary } from '@/lib/whiteroom/types';
 import { addDays, collectRuns, runDayLabel, ignoresFlagged, localDay, unusualSummary } from '@/lib/runs';
 import { formatDayKey } from '@/lib/zone-time';
+import { fmtCount } from '@/lib/format';
+import { BarSeries } from '@whiteroom/ui';
 
 const DAYS = 7;
 
@@ -76,14 +78,18 @@ export function weekday(day: string): string {
 
 /**
  * One agent's flagged runs per day, oldest first, on the scale `max` sets for
- * every row. Read out as words: the bars alone say nothing to a screen reader.
+ * every row: compact amber bars (no axis text; the Runs column has the total).
+ * A day with any flagged run shows at least a sliver, and a day with none a tick.
+ * Read out as words, and each day's count is in the hover and on the arrow keys.
  */
 export function DayBars({ agentId, perDay, days, max }: { agentId: string; perDay: number[]; days: string[]; max: number }) {
   return (
-    <span role="img" className="wr-hba__bars" aria-label={`Flagged runs per day for ${agentId}: ${perDay.map((n, i) => `${runDayLabel(days[i])} ${n}`).join(', ')}`}>
-      {perDay.map((n, i) => (
-        <span key={days[i]} title={`${runDayLabel(days[i])}: ${n} flagged`} style={{ height: n ? `${Math.max(18, (n / max) * 100)}%` : 2, background: n ? 'var(--warn)' : 'var(--line2)', borderRadius: n ? '2px 2px 0 0' : 0 }} />
-      ))}
-    </span>
+    <div className="wr-hba__bars">
+      <BarSeries
+        bars={perDay.map((n, i) => ({ key: days[i], label: runDayLabel(days[i]), value: n }))}
+        label={`Flagged runs per day for ${agentId}: ${perDay.map((n, i) => `${runDayLabel(days[i])} ${n}`).join(', ')}`}
+        format={(v) => `${fmtCount(v)} flagged`} valueName="Flagged runs" token="warn" height={36} max={max} minBarPct={18} zeroTicks
+      />
+    </div>
   );
 }
