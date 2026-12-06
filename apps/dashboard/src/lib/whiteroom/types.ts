@@ -1195,10 +1195,68 @@ export interface PackAgentItem {
   notPassed: string[];
   notSetUp: string[];
   coverage: 'no_gaps_found' | 'incomplete';
-  /** Null until sign-off ships (stages.signoff); never shown as zero. */
-  signoff: unknown;
+  /**
+   * The sign-off that counts for this agent under the pack (engine sign-off summary, asked for with
+   * `include_signoff`). Null: an engine before the summary, or it wasn't asked for. Never read as "no sign-off".
+   */
+  signoff: AgentSignoff | null;
   /** Change detection for the agent's signed-off reviews under this pack, combined; null when it's off, the engine is older, or none is signed off. */
   changed: ChangeWatch | null;
+}
+
+/** Why an agent's sign-off has no answer. `unreadable`: the dashboard couldn't read what the engine sent for this agent. */
+export type SignoffUnknownReason = 'timed_out' | 'too_many' | 'error' | 'unreadable';
+
+/** A signed review, as the engine's sign-off summary sends it for one agent. */
+export interface AgentSignoffSigned {
+  kind: 'signed';
+  reviewId: string;
+  signoffId: string;
+  /** The agent the sign-off was for: another than this one when the review was linked after signing. */
+  signedAgentId: string | null;
+  packId: string;
+  packVersion: number;
+  /** As signed. */
+  outcome: ReviewOutcome;
+  /** The review's state now: the outcome, or Review required. */
+  state: ReviewOutcome | 'review_required';
+  /** Why it reads Review required, as the engine names it. A reason this build doesn't know is kept. */
+  reviewRequired: Array<ReviewRequiredReason | string>;
+  signedAt: string;
+  signer: string;
+  role: 'owner' | 'reviewer';
+  /** `endsOn`: a UTC day (YYYY-MM-DD), the last day the exception holds. */
+  exceptions: Array<{ rowId: string; endsOn: string }>;
+  evidence: {
+    /** Exactly the pack's practice rows. */
+    practice: Array<{ rowId: string; status: PackCheckStatus }>;
+    statements: { confirmed: number; total: number };
+  };
+  baselineSource: 'production' | 'practice';
+  /** Change detection for this review only; null when it's off for the fleet or the sign-off was for another agent. */
+  changed: ChangeWatch | null;
+}
+
+/** One agent's answer in the sign-off summary. */
+export type AgentSignoff =
+  | { kind: 'none' }
+  | { kind: 'unsigned'; reviewId: string }
+  | AgentSignoffSigned
+  | { kind: 'unknown'; reason: SignoffUnknownReason };
+
+/**
+ * What readPackStatus could confirm of a pack_status reply's own flags. A flag
+ * that is missing or the wrong type is never read as its good value.
+ */
+export interface PackStatusFlags {
+  /** The reply carries the sign-off summary (`stages.signoff` true). False: an engine before it, or it wasn't asked for. */
+  signoff: boolean;
+  /** `scope.recordingOn`; null when the reply doesn't say. */
+  recordingOn: boolean | null;
+  /** Some agents may be missing from the list: `scope.gapsFound`, `scanLimitHit` or `scanTimedOut` is true, or one of them couldn't be read. */
+  agentsMayBeMissing: boolean;
+  /** `scope.window.days`: how far back a call counts as recent; null when the reply doesn't say. */
+  lookbackDays: number | null;
 }
 
 /** What change detection found since a sign-off (engine Phase 3), as the engine names it. */
@@ -1249,6 +1307,12 @@ export interface PackStatusResult {
   questions: PackQuestionResult[];
   agents: { total: number; sort: string; items: PackAgentItem[] };
   checks: PackCheckResult[];
+  /** When the sign-off summary was read; null when the reply has none. */
+  signoffAsOf: string | null;
+  /** True only when the engine answered for every agent and every answer could be read. */
+  signoffComplete: boolean;
+  /** Set by readPackStatus, not sent by the engine. */
+  flags: PackStatusFlags;
 }
 
 // -- Reviews and sign-off (engine review_create, review_link, reviews_list, review_get, review_signoff; Rev 10) --
@@ -1385,6 +1449,13 @@ export interface AgentFootprint {
   /** Only tools on a "Where tools can send data" rule, only places off its list; a place two agents sent to shows only for the first. */
   destinations: Array<{ domain: string; tool: string; firstSeen: string; lastSeen: string }>;
   destinationsCut: boolean;
+  /**
+   * How many places off a list are kept under another agent (so not in
+   * `destinations`), for a tool this agent asked for. A count only. The
+   * owner's: absent for a reviewer, and from an engine without it. Absent is
+   * never read as 0.
+   */
+  destinationsElsewhere?: number;
 }
 
 /** The compliance event types the Audit trail lists (Rev 8, section 6). Any other type in a reply is dropped. */

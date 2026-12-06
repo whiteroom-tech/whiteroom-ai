@@ -66,6 +66,15 @@ describe('loadPackStatus', () => {
       { headers: { 'x-wr-dashboard-secret': 'test-secret', 'x-wr-dashboard-user': 'owner' } });
   });
 
+  it('asks for the sign-off summary only when told to, with exactly true', async () => {
+    await loadPackStatus('f1', 'insurance', undefined, true);
+    expect(m.status.mock.calls.at(-1)![2]).toEqual({ agentId: undefined, ineligibleContacts: ['renewals'], includeSignoff: true });
+    for (const v of [false, undefined, 'true', 1] as unknown as boolean[]) {
+      await loadPackStatus('f1', 'insurance', undefined, v);
+      expect(m.status.mock.calls.at(-1)![2]).toEqual({ agentId: undefined, ineligibleContacts: ['renewals'] });
+    }
+  });
+
   it('sends no agents when none has a stored contact: every agent has the owner', async () => {
     // No stored rows: every agent has the owner, so nothing is sent (agent-contacts.db.test.ts covers the query).
     m.contacts.mockResolvedValue([]);
@@ -133,7 +142,11 @@ describe('loadPackStatus', () => {
     m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 409', 409, 'This fleet is closed.', 'fleet_closed'));
     expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'error' });
     m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 409', 409, 'Some other wording.', 'pack_off'));
-    expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'hidden' });
+    expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'hidden', off: true });
+    // Only the engine's own "off" codes are marked off: hidden for another reason (not the owner) isn't.
+    m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 404', 404, 'Not saved.', 'no_fleet'));
+    expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'hidden', off: true });
+    expect(await loadPackStatus('f2', 'insurance')).not.toHaveProperty('off');
     // Another 409 (a closed fleet, the older audit trail) is "couldn't load", not hidden.
     m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 409', 409, 'This pack isn’t turned on for this fleet.', 'audit_not_sequenced'));
     expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'error' });
