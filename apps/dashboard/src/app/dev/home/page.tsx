@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { HomePreview, type WeekState } from './preview';
+import { readyState } from './readiness-sample';
 import { PlanPreview } from '../plan-banners/provider';
 
 // Home with sample data, to check the populated layout without a fleet.
@@ -8,8 +9,9 @@ export const metadata = { title: 'Overview preview' };
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (process.env.NODE_ENV === 'production') notFound();
-  const { empty, busy, view, plan, week, dots } = await searchParams;
+  const { empty, busy, view, plan, week, dots, n, ready } = await searchParams;
+  const size = n === '25' ? 25 : n === '1000' ? 1000 : 0;
   const weekState: WeekState = week === 'loading' || week === 'failed' || week === 'none' ? week : 'ok';
   // ?plan=free (etc., app/dev/plan-banners/states.ts): that plan banner, and Home's connect-line caveat.
-  return <PlanPreview name={plan}><HomePreview empty={empty === '1'} busy={busy === '1'} view={view === 'table' ? 'table' : 'cards'} weekState={weekState} dots={dots !== 'off'} /></PlanPreview>;
+  return <PlanPreview name={plan}><HomePreview empty={empty === '1'} busy={busy === '1'} view={view === 'table' ? 'table' : view === 'cards' || !size ? 'cards' : null} weekState={weekState} dots={dots !== 'off'} n={size} ready={readyState(ready)} /></PlanPreview>;
 }
