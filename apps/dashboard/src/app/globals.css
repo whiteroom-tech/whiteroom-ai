@@ -176,7 +176,7 @@
 .wr-held__flag { font-size: var(--fs-sm); color: var(--warn-tx); }
 .wr-held__said > summary { cursor: pointer; font-size: var(--fs-sm); font-weight: 600; color: var(--tx2); }
 .wr-held__said > pre { margin-top: 6px; }
-.wr-held__hint { margin: 0; font-size: var(--fs-sm); color: var(--tx2); }
+.wr-held__hint { margin: 0; font-size: var(--fs-sm); color: var(--tx2); text-align: right; }
 .wr-held__note { margin: 0; color: var(--tx); }
 /* Always in the page so a new note is announced; no gap while it's empty. */
 .wr-held__note:empty { margin-top: -14px; }

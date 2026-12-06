@@ -7,7 +7,7 @@ import { StopNotes } from '@/components/citadel/StopNotes';
 import { HeldResumeDialog } from '@/components/agent/HeldResumeDialog';
 import { useHeldResume } from '@/components/agent/useHeldResume';
 import { asksForHeldCall, pausedByRule } from '@/lib/held-reply';
-import { heldSupport, noteHeldSupport } from '@/lib/held-support';
+import { askHeldSupport, heldSupport } from '@/lib/held-support';
 import { checkWatch, controlFailure, holdChanged, pauseAgent, resumeAgent, stopAgent } from '@/lib/whiteroom/client';
 import type { AgentHold, AgentInfo } from '@/lib/whiteroom/types';
 
@@ -185,8 +185,8 @@ export function AgentActions({ agent, fleetId, authKey, onChanged, onAuthError, 
   // wait, and a failed or empty answer changes nothing.
   const ruleHeld = !preview && pausedByRule(agent.hold);
   useEffect(() => {
-    if (!ruleHeld || agent.heldReplies !== undefined || heldSupport(fleetId) !== undefined) return;
-    checkWatch(agent.agentId, fleetId, authKey).then((a) => noteHeldSupport(fleetId, a), () => {});
+    if (!ruleHeld || agent.heldReplies !== undefined) return;
+    void askHeldSupport(fleetId, () => checkWatch(agent.agentId, fleetId, authKey));
   }, [ruleHeld, agent.heldReplies, agent.agentId, fleetId, authKey]);
 
   /**

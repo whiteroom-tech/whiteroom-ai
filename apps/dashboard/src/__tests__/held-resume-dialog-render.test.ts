@@ -112,7 +112,11 @@ describe('what the dialog shows', () => {
     expect(showAll()).toHaveLength(2);
     expect(showAll()[0].getAttribute('aria-label')).toBe('Show all of approve_payment arguments');
     expect(approve().disabled).toBe(true);
-    expect(dialog().textContent).toContain('Open every argument to approve.');
+    // Said beside the buttons, outside the part that scrolls, so a disabled Approve always has its reason in view.
+    const hint = dialog().querySelector('.wr-held__hint')!;
+    expect(hint.textContent).toBe('Open every argument to approve.');
+    expect(hint.closest('.wr-held__body')).toBeNull();
+    expect(hint.nextElementSibling).toBe(dialog().querySelector('.wr-held__actions'));
     expect(dialog().querySelector('pre')!.textContent).not.toContain('"line29"');
     // Resume without it and Cancel never wait on the fold.
     expect(button('Resume without it')!.disabled).toBe(false);
@@ -170,6 +174,22 @@ describe('keyboard and focus', () => {
     expect(out.plain).not.toHaveBeenCalled();
     expect(out.closed).not.toHaveBeenCalled();
     expect(api.approve).not.toHaveBeenCalled();
+  });
+
+  it('a reload to a different call starts over on Cancel: a second Enter can’t approve the new call', async () => {
+    api.get.mockResolvedValue({ kind: 'ok', held: held(), hold: PAUSE });
+    await start();
+    const enter = () => { const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }); document.activeElement!.dispatchEvent(e); return e.defaultPrevented; };
+    await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); });
+    button('Approve approve_payment and resume')!.focus();
+    expect(enter()).toBe(false);
+    api.approve.mockResolvedValueOnce(conflict({ reason: 'changed', why: 'call' }));
+    api.get.mockResolvedValue({ kind: 'ok', held: held({ approvalId: 'ap_2', replyDigest: 'd2', calls: [{ id: 'toolu_9', name: 'wire_transfer', arguments: '{"amount":90000}' }] }), hold: PAUSE });
+    await click(button('Approve approve_payment and resume'));
+    expect(button('Approve wire_transfer and resume')).toBeTruthy();
+    expect(document.activeElement).toBe(button('Cancel'));
+    expect(enter()).toBe(true);
+    expect(api.approve).toHaveBeenCalledTimes(1);
   });
 
   it('disables every button while approving, and Escape does nothing then', async () => {
@@ -271,6 +291,50 @@ describe('results', () => {
     expect(dialog().open).toBe(false);
   });
 
+  it('"Resume anyway?" reads the hold again: a Stop placed meanwhile closes with "claims-intake was stopped." and offers no Resume', async () => {
+    api.approve.mockResolvedValueOnce(conflict({ reason: 'gone', disposition: 'expired', hold: PAUSE }));
+    api.watch.mockResolvedValue({ agentId: 'claims-intake', status: 'idle', hold: STOP, holdVersion: 10 });
+    await ready();
+    await approve();
+    expect(dialog().open).toBe(false);
+    expect(out.closed).toHaveBeenCalledWith('claims-intake was stopped.', false);
+    expect(out.plain).not.toHaveBeenCalled();
+  });
+
+  it('"Resume anyway?" reads the hold again: no longer held closes with "Someone already resumed claims-intake."', async () => {
+    api.approve.mockResolvedValueOnce(conflict({ reason: 'gone', disposition: 'expired', hold: PAUSE }));
+    api.watch.mockResolvedValue({ agentId: 'claims-intake', status: 'idle', hold: null });
+    await ready();
+    await approve();
+    expect(dialog().open).toBe(false);
+    expect(out.closed).toHaveBeenCalledWith('Someone already resumed claims-intake.', false);
+    expect(out.plain).not.toHaveBeenCalled();
+  });
+
+  it('"Resume anyway?" when the hold can’t be read again: Resume names the version last seen, never none', async () => {
+    api.approve.mockResolvedValueOnce(conflict({ reason: 'gone', disposition: 'expired', hold: PAUSE }));
+    api.watch.mockRejectedValue(new WhiteRoomApiError('HTTP 500', 500));
+    await ready();
+    await approve();
+    expect(status()).toBe('The held call is gone. Resume anyway?');
+    await click(button('Resume'));
+    expect(out.plain).toHaveBeenCalledTimes(1);
+    expect(out.plain).toHaveBeenCalledWith(7);
+  });
+
+  it('the first check can’t be answered: Try again, or Resume without it naming the hold the dialog was opened on', async () => {
+    api.get.mockResolvedValue({ kind: 'unavailable', error: null });
+    await start();
+    expect(status()).toBe('Couldn’t check for a held call. Try again.');
+    expect(buttons()).toEqual(['Cancel', 'Resume without it', 'Try again']);
+    expect(document.activeElement).toBe(button('Cancel'));
+    await click(button('Resume without it'));
+    expect(dialog().open).toBe(false);
+    expect(out.plain).toHaveBeenCalledTimes(1);
+    expect(out.plain).toHaveBeenCalledWith(7);
+    expect(api.approve).not.toHaveBeenCalled();
+  });
+
   it('the kept call is gone and the agent is still paused: "The held call is gone. Resume anyway?" with Resume and Cancel', async () => {
     api.approve.mockResolvedValueOnce(conflict({ reason: 'gone', disposition: 'expired', hold: PAUSE }));
     await ready();
@@ -323,7 +387,7 @@ describe('results', () => {
     api.get.mockResolvedValueOnce({ kind: 'unavailable', error: null });
     await approve();
     expect(status()).toBe('Couldn’t approve. Try again.');
-    expect(buttons()).toEqual(['Cancel', 'Try again']);
+    expect(buttons()).toEqual(['Cancel', 'Resume without it', 'Try again']);
     api.get.mockResolvedValueOnce({ kind: 'ok', held: held(), hold: PAUSE });
     await click(button('Try again'));
     expect(buttons()).toEqual(['Cancel', 'Resume without it', 'Approve approve_payment and resume']);
@@ -399,7 +463,7 @@ describe('asking the engine', () => {
     api.get.mockImplementationOnce(answer);
     await start();
     expect(status()).toBe('Couldn’t check for a held call. Try again.');
-    expect(buttons()).toEqual(['Cancel', 'Try again']);
+    expect(buttons()).toEqual(['Cancel', 'Resume without it', 'Try again']);
     expect(out.plain).not.toHaveBeenCalled();
     api.get.mockResolvedValueOnce({ kind: 'ok', held: held(), hold: PAUSE });
     await click(button('Try again'));

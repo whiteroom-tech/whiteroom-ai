@@ -48,15 +48,25 @@ export function useHeldResume({ fleetId, agentId, authKey, resumePlain, onClosed
 
   const close = useCallback(() => { drop(); cb.current.returnFocus?.(); }, [drop]);
 
-  /** Still paused with nothing to approve: offers a plain Resume, naming the hold as it is now. */
+  /**
+   * Still paused with nothing to approve: offers a plain Resume, naming the
+   * hold as it is now. The hold is read again first: a Stop, or no hold, closes
+   * the dialog instead, and Resume is never offered without a version to name.
+   */
   const offerPlain = useCallback(async (note: string, my: number) => {
     setBusy('check');
-    const now = await checkWatch(agentId, fleetId, authKey).then((a) => a.holdVersion, () => undefined);
+    const now = await checkWatch(agentId, fleetId, authKey).catch(() => null);
     if (my !== seq.current) return;
-    version.current = now;
+    if (now) {
+      const next = afterConflict(agentId, { reason: 'gone', resumed: false }, now.hold ?? null);
+      if (next.kind === 'close') { close(); cb.current.onClosed(next.message, false); return; }
+      if (typeof now.holdVersion === 'number') version.current = now.holdVersion;
+    }
+    // The read failed: the version last seen still names a hold, so a changed one is refused by the engine.
+    if (typeof version.current !== 'number') { close(); cb.current.onClosed(CHECK_FAILED, false); return; }
     setBusy(null);
     setPhase({ kind: 'plain', note });
-  }, [agentId, fleetId, authKey]);
+  }, [agentId, fleetId, authKey, close]);
 
   const settle = useCallback(async (next: ReturnType<typeof afterConflict>, resumed: boolean, my: number) => {
     if (next.kind === 'close') { close(); cb.current.onClosed(next.message, resumed); return; }

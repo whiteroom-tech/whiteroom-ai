@@ -14,7 +14,7 @@ export type HeldPhase =
   | { kind: 'review'; held: HeldReply; note: string | null }
   /** Nothing left to approve and the agent is still paused: `note` ends "Resume anyway?". */
   | { kind: 'plain'; note: string }
-  /** The engine couldn't be asked: `note` says so, with Try again. */
+  /** The engine couldn't be asked: `note` says so, with Try again and Resume without it. */
   | { kind: 'failed'; note: string };
 
 export type HeldBusy = 'approve' | 'resume' | 'check' | null;
@@ -49,7 +49,6 @@ function HeldCalls({ held, onReady }: { held: HeldReply; onReady: (ready: boolea
           <pre className="wr-folded__text">{visibleText(held.text)}</pre>
         </details>
       )}
-      {!ready && <p className="wr-held__hint">Open every argument to approve.</p>}
     </>
   );
 }
@@ -75,7 +74,7 @@ export function HeldResumeDialog({ agentId, phase, busy, onApprove, onResume, on
   const cancel = useRef<HTMLButtonElement>(null);
   // Whether a key or pointer has moved focus since it was put on Cancel.
   const deliberate = useRef(false);
-  const lastKind = useRef<string | null>(null);
+  const lastShown = useRef<string | null>(null);
   // Approve never carries over to a call that hasn't been shown: ready is kept for the one call it was said of.
   const shown = phase?.kind === 'review' ? `${phase.held.approvalId}/${phase.held.replyDigest}` : null;
   const [readyFor, setReadyFor] = useState<string | null>(null);
@@ -85,14 +84,18 @@ export function HeldResumeDialog({ agentId, phase, busy, onApprove, onResume, on
   const kind = phase?.kind ?? null;
   // Acting disables the buttons, which drops focus; a check that's only loading keeps Cancel in reach.
   const acting = busy === 'approve' || busy === 'resume' || (busy === 'check' && kind !== 'loading');
+  // What is on screen: the phase, and in review which call. A different call starts over on Cancel, so a second Enter can't approve it.
+  const showing = kind && `${kind}/${shown ?? ''}`;
   useEffect(() => {
-    if (!kind) { lastKind.current = null; return; }
+    if (!showing) { lastShown.current = null; return; }
     if (acting) return;
     const at = document.activeElement;
     const inside = !!at && at !== document.body && !!wrap.current?.contains(at);
-    if (lastKind.current !== kind || !inside) { deliberate.current = false; cancel.current?.focus(); }
-    lastKind.current = kind;
-  }, [kind, acting]);
+    if (lastShown.current !== showing || !inside) { deliberate.current = false; cancel.current?.focus(); }
+    lastShown.current = showing;
+  }, [showing, acting]);
+  // Approve is off only because an argument is still folded: said beside the buttons, where it's always in view.
+  const mustOpen = phase?.kind === 'review' && !ready && phase.held.calls.some((c) => isFolded(visibleText(c.arguments)));
 
   const note = phase && phase.kind !== 'loading' ? phase.note : null;
   return (
@@ -115,9 +118,15 @@ export function HeldResumeDialog({ agentId, phase, busy, onApprove, onResume, on
             </div>
           )}
           <p role="status" className="wr-held__note">{note}</p>
+          {mustOpen && <p className="wr-held__hint">Open every argument to approve.</p>}
           <div className="wr-dialog-actions wr-held__actions">
             <Button ref={cancel} size={36} disabled={acting} onClick={onCancel}>Cancel</Button>
-            {phase.kind === 'failed' && <Button variant="primary" size={36} disabled={acting} onClick={onRetry}>Try again</Button>}
+            {phase.kind === 'failed' && (
+              <>
+                <Button size={36} disabled={acting} busy={busy === 'resume'} busyLabel="Resuming…" onClick={onResume}>Resume without it</Button>
+                <Button variant="primary" size={36} disabled={acting} onClick={onRetry}>Try again</Button>
+              </>
+            )}
             {phase.kind === 'plain' && <Button variant="primary" size={36} disabled={acting} busy={busy === 'resume'} busyLabel="Resuming…" onClick={onResume}>Resume</Button>}
             {phase.kind === 'review' && (
               <>

@@ -16,7 +16,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 const api = vi.hoisted(() => ({ resume: vi.fn(), watch: vi.fn(), get: vi.fn(), approve: vi.fn(), rules: [] as unknown[] }));
 vi.mock('@/lib/whiteroom/client', async (orig) => ({
   ...(await orig<typeof import('@/lib/whiteroom/client')>()),
-  checkWatch: api.watch,
+  // As the real one: every answer notes what it says about support.
+  checkWatch: async (...a: unknown[]) => { const r = await api.watch(...a); (await import('@/lib/held-support')).noteHeldSupport(a[1] as string, r); return r; },
   auditLog: async () => ({ entries: [] }),
   listRuns: async () => ({ runs: [] }),
   getDiagnosis: async () => { throw new Error('off'); },
@@ -205,10 +206,28 @@ describe('Home’s ⋯ menu', () => {
     expect(heldDialog().open).toBe(false);
   });
 
-  it('asks about support once per fleet, and not at all for a hold no rule made', async () => {
-    noteHeldSupport('f1', { heldReplies: 'unsupported' });
-    await mount(RULE_PAUSE);
+  it('asks about support once per fleet however many rows a rule paused, and not at all for a hold no rule made', async () => {
+    let answer: (v: unknown) => void = () => {};
+    api.watch.mockImplementation(() => new Promise((r) => { answer = r; }));
+    const row = (agentId: string, hold: Record<string, unknown>) => h(AgentActions, { key: agentId, agent: { agentId, status: 'idle', hold } as never, fleetId: 'f1', onChanged });
+    const rows = (ids: string[]) => h('div', null, ...ids.map((id) => row(id, RULE_PAUSE)), row('by-hand', { state: 'paused', by: 'user:u1', reason: null, at: '2026-12-06T10:00:00Z' }));
+    await act(async () => { root.render(rows(['a1', 'a2', 'a3'])); });
+    await flush();
+    expect(api.watch).toHaveBeenCalledTimes(1);
+    expect(api.watch.mock.calls[0][0]).toBe('a1');
+    await act(async () => { answer({ agentId: 'a1', status: 'idle', hold: RULE_PAUSE, heldReplies: 'supported', holdVersion: 5, heldReply: null }); });
+    await flush();
+    expect(heldSupport('f1')).toBe('supported');
+    // A row that appears once the answer is known asks nothing.
+    await act(async () => { root.render(rows(['a1', 'a2', 'a3', 'a4'])); });
+    await flush();
+    expect(api.watch).toHaveBeenCalledTimes(1);
+  });
+
+  it('a hold no rule made asks nothing about support', async () => {
+    await mount({ state: 'paused', by: 'user:u1', reason: null, at: '2026-12-06T10:00:00Z' });
     expect(api.watch).not.toHaveBeenCalled();
+    noteHeldSupport('f1', { heldReplies: 'unsupported' });
   });
 
   it('a plain Resume the engine refused because the hold changed says so and reloads the page’s agents', async () => {

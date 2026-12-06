@@ -24,7 +24,26 @@ export function heldSupport(fleetId: string): HeldSupport | undefined {
   return seen.get(fleetId);
 }
 
+const asking = new Map<string, Promise<void>>();
+
+/**
+ * Asks a fleet's engine about support at most once at a time: every caller
+ * while the question is out shares it, and none once the answer is known.
+ * `ask` is a read that notes its own answer (the client's check_watch). A
+ * failed ask changes nothing.
+ */
+export function askHeldSupport(fleetId: string, ask: () => Promise<unknown>): Promise<void> {
+  if (seen.has(fleetId)) return Promise.resolve();
+  let p = asking.get(fleetId);
+  if (!p) {
+    p = ask().then(() => {}, () => {}).finally(() => { asking.delete(fleetId); });
+    asking.set(fleetId, p);
+  }
+  return p;
+}
+
 /** Tests: nothing known. */
 export function _resetHeldSupport(): void {
   seen.clear();
+  asking.clear();
 }
