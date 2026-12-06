@@ -37,7 +37,11 @@ export type PackStatusView =
     /** Read as the fleet's reviewer, not its owner: the view offers no changes. */
     reviewer?: boolean;
   }
-  | { ok: false; kind: 'hidden' | 'not_found' | 'unavailable' | 'error' | 'plan'; error: string };
+  | {
+    ok: false; kind: 'hidden' | 'not_found' | 'unavailable' | 'error' | 'plan'; error: string;
+    /** With `hidden`: the engine said, by its reason code, that the checks are off for this fleet or this pack. Not set for any other reason to hide. */
+    off?: true;
+  };
 
 const PACK_ID = /^[a-z0-9_-]{1,40}$/;
 const COULD_NOT_LOAD = 'Couldn’t load the compliance checks. Try again.';
@@ -127,7 +131,7 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
     if (code === 'agent_not_found') return { ok: false, kind: 'not_found', error: 'Agent not found.' };
     // Off for this fleet, a fleet that isn't saved, or this pack turned off: nothing to show.
     if (code === 'not_available' || code === 'no_fleet' || code === 'pack_off') {
-      return { ok: false, kind: 'hidden', error: 'Compliance checks aren’t on for this fleet.' };
+      return { ok: false, kind: 'hidden', error: 'Compliance checks aren’t on for this fleet.', off: true };
     }
     return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
   }

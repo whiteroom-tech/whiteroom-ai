@@ -133,7 +133,11 @@ describe('loadPackStatus', () => {
     m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 409', 409, 'This fleet is closed.', 'fleet_closed'));
     expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'error' });
     m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 409', 409, 'Some other wording.', 'pack_off'));
-    expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'hidden' });
+    expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'hidden', off: true });
+    // Only the engine's own "off" codes are marked off: hidden for another reason (not the owner) isn't.
+    m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 404', 404, 'Not saved.', 'no_fleet'));
+    expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'hidden', off: true });
+    expect(await loadPackStatus('f2', 'insurance')).not.toHaveProperty('off');
     // Another 409 (a closed fleet, the older audit trail) is "couldn't load", not hidden.
     m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 409', 409, 'This pack isn’t turned on for this fleet.', 'audit_not_sequenced'));
     expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'error' });

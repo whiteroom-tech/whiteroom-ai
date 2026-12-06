@@ -1582,6 +1582,8 @@ export function readFootprint(r: unknown): AgentFootprint | null {
     && str(t.firstSeen) && str(t.lastSeen) && Array.isArray(t.guards) && t.guards.every((g) => FOOTPRINT_GUARDS.has(g as string))
     && Array.isArray(t.tags) && t.tags.every((g) => FOOTPRINT_TAGS.has(g as string)));
   const places = Array.isArray(r.destinations) && r.destinations.every((d) => obj(d) && str(d.domain) && str(d.tool) && str(d.firstSeen) && str(d.lastSeen));
+  // Absent (a reviewer's read, an older engine) is fine and stays absent; present, it must be a whole count.
+  if (Object.hasOwn(r, 'destinationsElsewhere') && !(Number.isSafeInteger(r.destinationsElsewhere) && (r.destinationsElsewhere as number) >= 0)) return null;
   return models && tools && places ? r as unknown as AgentFootprint : null;
 }
 
@@ -1593,7 +1595,11 @@ export function readFootprint(r: unknown): AgentFootprint | null {
 export async function agentFootprint(fleetId: string, agentId: string, reviewId?: string): Promise<AgentFootprint> {
   const read = readFootprint(await apiCall<unknown>({ action: 'agent_footprint', fleet_id: fleetId, agent_id: agentId, ...(reviewId && { review_id: reviewId }) }));
   if (!read || read.fleetId !== fleetId || read.agentId !== agentId) throw unreadable('agent_footprint');
-  return read;
+  if (!reviewId) return read;
+  // A read that names a review is a reviewer's: the engine sends them no count of other agents' places, and none is kept here either.
+  const forReviewer = { ...read };
+  delete forReviewer.destinationsElsewhere;
+  return forReviewer;
 }
 
 /**

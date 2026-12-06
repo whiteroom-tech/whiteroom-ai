@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { AREA_LABEL, AREAS, checkEntry, DATA_TYPE_LABELS, DATA_TYPES, emptyEntry, LIMITS, toolLabelsOf, type RegisterEntry } from '@/lib/agent-register';
+import { AREA_LABEL, AREAS, checkEntry, DATA_TYPE_LABELS, DATA_TYPES, dataTypeLabel, emptyEntry, LIMITS, ratingOf, riskInputsOf, SENSITIVE_DATA_TYPES, toolLabelsOf, type RegisterEntry } from '@/lib/agent-register';
 import { canonical, registerHash } from '@/lib/agent-register-store';
 
 // The agent register (industry checks Phase 4, specs/industry-phase4-contract.md):
@@ -185,5 +185,36 @@ describe('registerHash', () => {
   it('writes the non-ASCII character as JSON.stringify does (UTF-8 bytes, not an escape)', () => {
     expect(canonical(VECTOR_B)).toContain('(café test)');
     expect(canonical(VECTOR_B)).not.toContain('\\u00e9');
+  });
+});
+
+// What the suggested risk reads from an entry (sidebar and Readiness spec Rev 8, section 8.5).
+describe('riskInputsOf', () => {
+  it('reads role in decisions, both impact answers and the tools labelled medical or personal financial, by id', () => {
+    expect(SENSITIVE_DATA_TYPES.map(dataTypeLabel)).toEqual(['Medical, including biometrics and genetic information', 'Personal financial information']);
+    const entry: RegisterEntry = {
+      ...base(), decisionRole: 'automates', consumerImpact: true, financialImpact: false, riskRating: 'low', useCase: 'Not read.',
+      tools: [
+        { tool: 'send_email', system: 'Email', dataTypes: ['d19'] }, { tool: 'read_claim', system: 'Claims', dataTypes: ['d15', 'd16'] },
+        { tool: 'weather', system: 'Weather', dataTypes: ['d24'] }, { tool: 'unlabelled', system: 'Other', dataTypes: [] },
+      ],
+    };
+    expect(riskInputsOf(entry)).toEqual({ decisionRole: 'automates', consumerImpact: true, financialImpact: false, sensitiveTools: ['read_claim', 'send_email'] });
+    // Nothing else from the entry comes through.
+    expect(Object.keys(riskInputsOf(entry)).sort()).toEqual(['consumerImpact', 'decisionRole', 'financialImpact', 'sensitiveTools']);
+    expect(riskInputsOf(base())).toEqual({ decisionRole: null, consumerImpact: null, financialImpact: null, sensitiveTools: [] });
+  });
+
+  it('reads an odd stored value as not answered, and leaves out a tool row it can’t read', () => {
+    for (const odd of [null, undefined, 'x', [], 7]) expect(riskInputsOf(odd)).toEqual({ decisionRole: null, consumerImpact: null, financialImpact: null, sensitiveTools: [] });
+    expect(riskInputsOf({
+      decisionRole: 'decides', consumerImpact: 'yes', financialImpact: 1,
+      tools: [null, 'send_email', { tool: 7, dataTypes: ['d16'] }, { tool: '', dataTypes: ['d16'] }, { tool: 'no_types' }, { tool: 'by_words', dataTypes: ['Medical'] }, { tool: 'ok', dataTypes: ['d16', 'd16'] }],
+    })).toEqual({ decisionRole: null, consumerImpact: null, financialImpact: null, sensitiveTools: ['ok'] });
+    expect(riskInputsOf({ tools: 'send_email' }).sensitiveTools).toEqual([]);
+  });
+
+  it('reads a stored rating only when it is one of the three', () => {
+    expect(['low', 'medium', 'high', 'High', 'extreme', '', null, undefined, 3].map(ratingOf)).toEqual(['low', 'medium', 'high', null, null, null, null, null, null]);
   });
 });
