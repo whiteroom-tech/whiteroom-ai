@@ -336,33 +336,37 @@ export function PerformancePage({ retentionDays }: {
   // The tiles' dashed lines: the whole days before the range, by hour. Past days never change,
   // so a reply is kept per fleet and window and read again only when the range, the fleet or
   // the local day changes. It is sent once the tiles are on screen (never with the first reads),
-  // and only when the index has a prior period. A refused or failed read (an engine near its
-  // history limit, or one older than windows) means no dashed line and no error; it isn't kept,
-  // and isn't tried again until the window changes, so a refresh or a failure retry sends nothing.
+  // and only when the index, loaded for this fleet, has a prior period. A refused or failed read (an engine near its
+  // history limit, or one older than windows) means no dashed line and no error; it isn't kept.
+  // Each window is asked once (`priorAsked`, by window id), so a refresh, a failure retry, or switching
+  // away and back sends nothing more; a reply is kept for its own window and drawn if that window is the one on screen.
   const priorReads = useRef(new Map<string, FleetHourlyResult>());
-  const priorAsked = useRef('');
+  const priorAsked = useRef(new Map<string, Promise<void>>());
+  const priorWanted = useRef<string | null>(null);
   const [priorHourly, setPriorHourly] = useState<{ id: string; data: FleetHourlyResult } | null>(null);
-  const hasPrevious = !!indexData?.previous;
+  // Only for the fleet whose overview is on screen: after a fleet switch, the last fleet's tiles stay (dimmed) until the new index lands.
+  const indexIsFleets = !!indexData && (indexData.fleetId ?? fleetId) === fleetId;
+  const hasPrevious = indexIsFleets && !loading && !!indexData?.previous;
   const shownKey = dataSpan?.key ?? null;
   const shownFrom = dataSpan?.fromDay ?? null;
   const shownTo = dataSpan?.toDay ?? null;
   const priorId = fleetId && shownKey ? `${fleetId}|${shownKey}` : null;
   useEffect(() => {
     if (!authenticated || view !== 'index' || legacyAgent || !fleetId || !priorId || !shownFrom || !shownTo || shownKey !== currentKey || !hasPrevious) return;
+    priorWanted.current = priorId;
     const kept = priorReads.current.get(priorId);
     if (kept) { setPriorHourly((p) => (p?.id === priorId ? p : { id: priorId, data: kept })); return; }
-    if (priorAsked.current === priorId) return;
-    priorAsked.current = priorId;
+    if (priorAsked.current.has(priorId)) return;
     const w = priorWindow({ fromDay: shownFrom, toDay: shownTo }, zone ?? undefined);
     // No hours_back: an engine that reads only that would answer with the current window.
-    performanceFleetHourly(fleetId, undefined, authKey, w).then(
+    priorAsked.current.set(priorId, performanceFleetHourly(fleetId, undefined, authKey, w).then(
       (res) => {
         if (!res || res.error || !priorFits(res.period, w)) return;
         priorReads.current.set(priorId, res);
-        setPriorHourly((p) => (priorAsked.current === priorId ? { id: priorId, data: res } : p));
+        if (priorWanted.current === priorId) setPriorHourly({ id: priorId, data: res });
       },
       () => {},
-    );
+    ));
   }, [authenticated, view, legacyAgent, fleetId, authKey, priorId, shownKey, shownFrom, shownTo, currentKey, hasPrevious, zone]);
 
   async function handleFeedback(recId: string, findingVersion: string, action: 'dismiss' | 'snooze' | 'implemented', reason?: string, recover?: boolean): Promise<FeedbackResult> {
@@ -456,7 +460,7 @@ export function PerformancePage({ retentionDays }: {
 
         {overviewShown && <IndexView data={indexData} hourlyData={hourlyData} auditFailed={auditFailed} govSavings={govSavings} govCounts={govCounts} savingsDays={savingsDays} agentIds={agentIds} rangeLabel={rangeLabel} fleetId={fleetId!} authKey={authKey}
           workingHour={extra.workingHour} rules={extra.rules} unknownRules={extra.unknownRules} byRuleId={extra.byRuleId} weekHourly={extra.weekHourly} usdByDay={extra.usdByDay} cacheSaved={extra.cacheSaved ?? null} routeWatch={extra.routeWatch ?? null}
-          span={dataSpan} savedByDay={extra.savedByDay ?? null} priorHourly={priorHourly && priorHourly.id === priorId ? priorHourly.data : null}
+          span={dataSpan} savedByDay={extra.savedByDay ?? null} priorHourly={priorHourly && indexIsFleets && priorHourly.id === priorId ? priorHourly.data : null}
           recsExpanded={recsExpanded} onRecsExpanded={setRecsExpanded} runsHref={rulesRunsHref(rangeView, dataMatches || !dataSpan ? null : dataSpan)}
           onSelectAgent={openAgent} onSelectEvidence={(id, agent, recId) => { setSelectedAgent(agent); setSelectedFindingId(id); setSelectedRecId(recId ?? null); setView('evidence'); }} onFeedback={handleFeedback} feedbackLoading={feedbackLoading} feedbackError={feedbackError} />}
         {view === 'evidence' && evidenceData && <EvidenceView data={evidenceData} fleetId={fleetId} recommendationId={selectedRecId} authKey={authKey} />}

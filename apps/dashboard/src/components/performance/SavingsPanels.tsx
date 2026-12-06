@@ -4,11 +4,11 @@ import { useId, useState } from 'react';
 import { ChartCard, GapArea, MarkKey, SplitBar, type LegendItem } from '@whiteroom/ui';
 import type { DaySavings, RouteSaved } from '@/lib/analytics-metrics';
 import { dayLabel, fmtCost, fmtEnergy, fmtTokens, partialMark } from '@/lib/format';
+import { formatDayKey } from '@/lib/zone-time';
 import { fewerTokens, inRange, tokenTotals } from '@/lib/performance-overview';
 import { Disclosure } from '@/app/(citadel)/performance/_components/primitives';
 
-const PLOT_H = 120;
-
+const PLOT_H = 100;
 
 /** By day's series, in the legend and the hover: the estimate dashed, what was sent solid, the gap between them saved. */
 const BY_DAY_LEGEND: LegendItem[] = [
@@ -17,16 +17,24 @@ const BY_DAY_LEGEND: LegendItem[] = [
   { label: 'Saved', token: 'chart-1', kind: 'outline' },
 ];
 
-/** One day of By day, as the chart draws it and its Table view lists it. */
-export interface ByDayRow { day: string; without: number; used: number; saved: number; usd: number | null }
+/** A day of the 7: its input and what it saved. `unread`: the week's hourly read didn't cover it, so its input isn't known. */
+export type ByDayInput = DaySavings & { unread?: boolean };
+
+/** One day of By day, as the chart draws it and its Table view lists it. `without` and `used` are null (a gap) for a day that wasn't read. */
+export interface ByDayRow { day: string; without: number | null; used: number | null; saved: number; usd: number | null }
 
 /** By day's rows: each day's input with WhiteRoom, the estimate without it, and what it saved (dollars where the day has them). */
-export function byDayRows(days: DaySavings[], usdByDay?: Record<string, number> | null): ByDayRow[] {
+export function byDayRows(days: ByDayInput[], usdByDay?: Record<string, number> | null): ByDayRow[] {
   return days.map((d) => {
     const usd = usdByDay?.[d.day];
-    return { day: d.day, without: d.used + d.saved, used: d.used, saved: d.saved, usd: d.saved > 0 && usd != null && usd > 0 ? usd : null };
+    return { day: d.day, without: d.unread ? null : d.used + d.saved, used: d.unread ? null : d.used, saved: d.saved, usd: d.saved > 0 && usd != null && usd > 0 ? usd : null };
   });
 }
+
+function weekday(day: string): string {
+  return formatDayKey(day, { weekday: 'short' });
+}
+const tokensOrDash = (n: number | null) => (n == null ? '—' : fmtTokens(n));
 
 /**
  * Saved by WhiteRoom and Model routing as one total, with both parts on
@@ -43,7 +51,7 @@ export function SavedInTotal({ whiteRoomMicros, partial, route }: { whiteRoomMic
         <span className="wr-ctrl__name">Saved in total</span>
         <span className="wr-cap">
           <strong className="wr-strong" style={{ color: total > 0 ? 'var(--ok)' : undefined }}>{total < 0 && '−'}{fmtCost(Math.abs(total))}{partialMark(partial || route.partial)}</strong>
-          {' '}· {bar && <><MarkKey token="chart-1" kind="block" />{' '}</>}{fmtCost(whiteRoomMicros)} from less input sent and caching
+          {' '}· {bar && whiteRoomMicros > 0 && <><MarkKey token="chart-1" kind="block" />{' '}</>}{fmtCost(whiteRoomMicros)} from less input sent and caching
           {' '}· {bar && route.micros > 0 && <><MarkKey token="chart-3" kind="block" />{' '}</>}{fmtCost(Math.abs(route.micros))} {route.micros < 0 ? 'more spent by' : 'from'} Model routing{partialMark(route.partial)}{!route.measured && ' (estimate)'}
         </span>
       </div>
@@ -78,7 +86,7 @@ export function SavedInTotal({ whiteRoomMicros, partial, route }: { whiteRoomMic
  */
 export function TokensCompare({ days, usdByDay, range, unavailable = false, defaultOpen = false }: {
   /** Each day's input and saved tokens (the last 7 days); null when input per day is unknown: no By day. */
-  days: DaySavings[] | null;
+  days: ByDayInput[] | null;
   usdByDay?: Record<string, number> | null;
   /** The page range's totals and its label ("last 24 h"); the bars and words follow it. */
   range?: { used: number; saved: number; label: string } | null;
@@ -128,14 +136,14 @@ export function TokensCompare({ days, usdByDay, range, unavailable = false, defa
         <Disclosure label="By day · last 7 days" open={open} onToggle={() => setOpen((v) => !v)} controls={bodyId}>
           <div className="wr-tokens__byday">
             <ChartCard<ByDayRow>
-              title="Last 7 days" name="Input sent to your models by day, last 7 days" legend={BY_DAY_LEGEND} height={PLOT_H}
+              headingLevel={4} title="Last 7 days" name="Input sent to your models by day, last 7 days" legend={BY_DAY_LEGEND} height={PLOT_H}
               table={{
                 rowKey: (r) => r.day,
                 rows,
                 columns: [
                   { key: 'day', header: 'Day', width: 'minmax(120px,1fr)', render: (r) => dayLabel(r.day) },
-                  { key: 'without', header: 'Without WhiteRoom, est.', width: 'minmax(110px,1fr)', numeric: true, render: (r) => fmtTokens(r.without) },
-                  { key: 'with', header: 'With WhiteRoom', width: 'minmax(110px,1fr)', numeric: true, render: (r) => fmtTokens(r.used) },
+                  { key: 'without', header: 'Without WhiteRoom, est.', width: 'minmax(110px,1fr)', numeric: true, render: (r) => tokensOrDash(r.without) },
+                  { key: 'with', header: 'With WhiteRoom', width: 'minmax(110px,1fr)', numeric: true, render: (r) => tokensOrDash(r.used) },
                   { key: 'saved', header: 'Saved', width: 'minmax(90px,1fr)', numeric: true, render: (r) => fmtTokens(r.saved) },
                   { key: 'usd', header: 'Saved, $', width: 'minmax(90px,1fr)', numeric: true, render: (r) => (r.usd != null ? fmtCost(r.usd) : '—') },
                 ],
@@ -145,11 +153,23 @@ export function TokensCompare({ days, usdByDay, range, unavailable = false, defa
                 label="Input sent to your models per day, last 7 days" format={fmtTokens} height={PLOT_H}
                 days={rows.map((r) => ({ key: r.day, label: dayLabel(r.day), upper: r.without, lower: r.used }))}
               />
-              {/* What each day saved, on show under its column (not only in the hover). */}
+              {/* The days under their columns, short enough for a phone; the chart's own labels (the hover's full dates) are hidden here. */}
+              <div className="wr-tokens__wdays" aria-hidden="true">
+                {rows.map((r) => <span key={r.day}>{weekday(r.day)}</span>)}
+              </div>
+              {/* Each day's figures on show, not only in the hover: input without and with, what it saved, and its dollars. On a phone, one line per day that saved. */}
               <div className="wr-tokens__daynotes">
                 {rows.map((r) => (
-                  <div key={r.day}>
-                    <span className="wr-sr-only">{dayLabel(r.day)}: </span>
+                  <div key={r.day} className={`wr-tokens__daynote${r.saved > 0 ? '' : ' wr-tokens__daynote--quiet'}`}>
+                    <span className="wr-tokens__dayname"><span className="wr-sr-only">{dayLabel(r.day)}: </span><span aria-hidden="true">{weekday(r.day)}</span></span>
+                    {r.without == null
+                      ? <div className="wr-cap wr-tokens__val">Not read</div>
+                      : r.without > 0
+                        ? <>
+                          <div className="wr-cap wr-tokens__val">{fmtTokens(r.without)} without</div>
+                          <div className="wr-cap wr-tokens__val wr-tokens__val--with">{fmtTokens(r.used ?? 0)} with</div>
+                        </>
+                        : <div className="wr-cap wr-tokens__val">—</div>}
                     {r.saved > 0 && <div className="wr-cap wr-tokens__saved">{fmtTokens(r.saved)} saved</div>}
                     {r.usd != null && <div className="wr-cap wr-tokens__usd">{fmtCost(r.usd)}</div>}
                   </div>

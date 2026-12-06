@@ -74,6 +74,8 @@ describe('Input sent to your models', () => {
       { day: '2026-10-23', without: 2_630_000, used: 1_670_000, saved: 960_000, usd: null },
     ]);
     expect(byDayRows([], null)).toEqual([]);
+    // A day the week's read didn't cover: its input is a gap, never 0; what it saved is still known.
+    expect(byDayRows([{ day: '2026-10-21', used: 0, saved: 40, unread: true }], null)).toEqual([{ day: '2026-10-21', without: null, used: null, saved: 40, usd: null }]);
   });
   it('keeps each day\'s "N saved" and dollars on show under its column, and offers the same rows as a table', () => {
     const html = renderToStaticMarkup(h(TokensCompare, { days, usdByDay: { '2026-10-22': 1_260_000 }, defaultOpen: true }));
@@ -81,9 +83,27 @@ describe('Input sent to your models', () => {
     expect(notes).toContain('1.57M saved');
     expect(notes).toContain('$1.26');
     expect(notes).toContain('960K saved');
+    // Both per-day figures stay on screen, as above the old bars: input without WhiteRoom and with it.
+    expect(notes).toContain('1.62M without');
+    expect(notes).toContain('50.1K with');
+    expect(notes).toContain('2.63M without');
+    expect(notes).toContain('1.67M with');
+    // Short weekday names under the columns, and the chart sits under the card's own heading.
+    expect(html).toMatch(/wr-tokens__wdays[^>]*>(<span>\w{3}<\/span>){3}/);
+    expect(html).toContain('<h4 class="wr-chart-card__title">Last 7 days</h4>');
     expect(html).toContain('Table view');
     // The chart is labelled for what it always covers.
     expect(html).toContain('>Last 7 days<');
+  });
+  it('draws a day the read did not cover as a gap and says so, and a covered quiet day as a true 0', () => {
+    const html = renderToStaticMarkup(h(TokensCompare, { days: [{ ...days[0], unread: true }, days[1], { day: '2026-10-23', used: 0, saved: 0 }], defaultOpen: true }));
+    expect(html).toContain('Not read');
+    // The lines start at the second day: nothing is drawn through the unread one.
+    expect(html).not.toContain('d="M16.67');
+    expect(html).toContain('d="M50 ');
+    const quiet = renderToStaticMarkup(h(TokensCompare, { days, defaultOpen: true }));
+    expect(quiet).not.toContain('Not read');
+    expect(quiet).toContain('d="M16.67');
   });
   it('a quiet day has no saved label, and a day without a dollar figure shows only its tokens', () => {
     const html = renderToStaticMarkup(h(TokensCompare, { days, usdByDay: null, defaultOpen: true }));

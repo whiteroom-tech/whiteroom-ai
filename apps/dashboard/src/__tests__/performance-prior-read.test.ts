@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // Performance's tile lines have a dashed prior period: one extra hourly read
 // of the whole days before the range. It is sent after the overview is on
-// screen, at most once per range, fleet or day; never on a refresh or a
+// screen, once per range, fleet and day (a reply still on its way is waited
+// for, not asked again); never on a refresh or a
 // failure retry; with no hours_back; and a refused or failed one shows no
 // dashed line and no error, and isn't kept.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,8 +33,8 @@ const { priorWindow } = await import('@/lib/performance-charts');
 
 const HOUR = 3_600_000;
 const PREV = { period: { start: '', end: '' }, totalCalls: 33, totalCost: 456_000, pricedAttempts: 33, unpricedAttempts: 0, avgLatencyMs: 3800 };
-const index = (previous?: object) => ({
-  fleetId: 'f1', period: { start: '2026-10-26T00:00:00Z', end: '2026-10-27T00:00:00Z' },
+const index = (previous?: object, fleetId = 'f1') => ({
+  fleetId, period: { start: '2026-10-26T00:00:00Z', end: '2026-10-27T00:00:00Z' },
   summary: { totalCalls: 99, totalCost: 912_000, avgLatencyMs: 1900, errorRate: 0, models: [] }, recommendations: [], priceInfo: { version: '1', ageDays: 1, stale: false, expired: false },
   ...(previous && { previous }),
 });
@@ -59,7 +60,7 @@ beforeEach(() => {
   auth.fleetId = 'f1';
   api.recs.mockResolvedValue({ recommendations: [], cursor: null, total: 0 });
   api.audit.mockResolvedValue(null);
-  api.index.mockResolvedValue(index(PREV));
+  api.index.mockImplementation(async (f: string) => index(PREV, f));
   api.hourly.mockImplementation(async (_f: string, _h: number | undefined, _k: string, w?: { from: Date; to: Date | null }) => (w ? hourlyFor(w) : { hourly: [] }));
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -99,14 +100,14 @@ describe('Performance: the prior-period read behind the dashed lines', () => {
     const { el, root } = await open('', 'prior-b');
     await settle();
     expect(priorCalls()).toHaveLength(0);
-    await act(async () => { answer(index(PREV)); });
+    await act(async () => { answer(index(PREV, 'prior-b')); });
     await vi.waitFor(() => expect(priorCalls()).toHaveLength(1));
     await vi.waitFor(() => expect(dashed(el)).toBeGreaterThan(0));
     root.unmount();
   });
 
   it('is not sent when the index has no prior period', async () => {
-    api.index.mockResolvedValue(index());
+    api.index.mockImplementation(async (f: string) => index(undefined, f));
     const { el, root } = await open('', 'prior-c');
     await vi.waitFor(() => expect(el.querySelector('.wr-perf-strip--5')).not.toBeNull());
     await settle();
@@ -154,11 +155,13 @@ describe('Performance: the prior-period read behind the dashed lines', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(6 * 60_000); });
     await settle();
     expect(priorCalls()).toHaveLength(1);
-    // Not kept: it is asked again after the range changes and comes back.
+    // A window is asked once: switching away and back doesn't ask the refused one again.
     await act(async () => { radio(el, '30 days').click(); });
     await vi.waitFor(() => expect(priorCalls()).toHaveLength(2));
     await act(async () => { radio(el, '7 days').click(); });
-    await vi.waitFor(() => expect(priorCalls()).toHaveLength(3));
+    await settle();
+    expect(priorCalls()).toHaveLength(2);
+    expect(dashed(el)).toBe(0);
     root.unmount();
   });
 
@@ -181,6 +184,58 @@ describe('Performance: the prior-period read behind the dashed lines', () => {
     await settle();
     expect(api.index.mock.calls.length).toBeGreaterThan(reads);
     expect(priorCalls()).toHaveLength(0);
+    root.unmount();
+  });
+
+  it('after a fleet switch, waits for the new fleet\'s overview: no prior read and no dashed line under the last fleet\'s tiles', async () => {
+    const { el, root, render } = await open('', 'prior-h1');
+    await vi.waitFor(() => expect(dashed(el)).toBeGreaterThan(0));
+    expect(priorCalls().map((c) => c[0])).toEqual(['prior-h1']);
+    // The other fleet's index is slow: the first fleet's tiles stay on screen, dimmed.
+    let answer: (v: unknown) => void = () => {};
+    api.index.mockImplementation((f: string) => (f === 'prior-h2' ? new Promise((r) => { answer = r; }) : Promise.resolve(index(PREV, f))));
+    auth.fleetId = 'prior-h2';
+    await render();
+    await settle();
+    expect(el.querySelector('.wr-perf-strip--5')).not.toBeNull();
+    expect(priorCalls().map((c) => c[0])).toEqual(['prior-h1']);
+    expect(dashed(el)).toBe(0);
+    // Its index lands: now its own prior days are read, once.
+    await act(async () => { answer(index(PREV, 'prior-h2')); });
+    await vi.waitFor(() => expect(priorCalls().map((c) => c[0])).toEqual(['prior-h1', 'prior-h2']));
+    await vi.waitFor(() => expect(dashed(el)).toBeGreaterThan(0));
+    root.unmount();
+  });
+
+  it('7 days → 30 days → 7 days before the first reply lands: each window is asked once, and the 7-day reply is drawn when it arrives', async () => {
+    const answers = new Map<number, () => void>();
+    api.hourly.mockImplementation((_f: string, _h: number | undefined, _k: string, w?: { from: Date; to: Date | null }) => {
+      if (!w) return Promise.resolve({ hourly: [] });
+      if (w.to === null) return Promise.resolve(hourlyFor(w));
+      // A prior read: held until the test answers it, keyed by its length in days.
+      return new Promise((r) => { answers.set(Math.round((w.to!.getTime() - w.from.getTime()) / (24 * HOUR)), () => r(hourlyFor(w))); });
+    });
+    const { el, root } = await open('', 'prior-i');
+    await vi.waitFor(() => expect(priorCalls()).toHaveLength(1));
+    await act(async () => { radio(el, '30 days').click(); });
+    await vi.waitFor(() => expect(priorCalls()).toHaveLength(2));
+    await act(async () => { radio(el, '7 days').click(); });
+    await settle();
+    // Back on 7 days with its read still out: nothing more is sent.
+    expect(priorCalls()).toHaveLength(2);
+    expect(dashed(el)).toBe(0);
+    // The 30-day reply lands first: kept for its own window, not drawn under 7 days.
+    await act(async () => { answers.get(30)!(); });
+    await settle();
+    expect(dashed(el)).toBe(0);
+    // The first 7-day reply lands: it is used, not thrown away.
+    await act(async () => { answers.get(7)!(); });
+    await vi.waitFor(() => expect(dashed(el)).toBeGreaterThan(0));
+    // And the 30-day one was kept: going back to it draws its line and sends nothing.
+    await act(async () => { radio(el, '30 days').click(); });
+    await vi.waitFor(() => expect(dashed(el)).toBeGreaterThan(0));
+    await settle();
+    expect(priorCalls()).toHaveLength(2);
     root.unmount();
   });
 });

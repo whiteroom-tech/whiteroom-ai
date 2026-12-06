@@ -149,3 +149,25 @@ export function savedLine(byDay: Record<string, number> | null | undefined, span
   if (cents(shown) !== cents(totalMicros) || cents(all) !== cents(totalMicros)) return null;
   return { points: days.map((d) => ({ key: d, label: dayLabel(d) })), values };
 }
+
+/**
+ * By day's input per day. A day the week's read didn't reach (an older engine answering with a shorter window) is
+ * unread, never 0: its input isn't known. A day it covered with no calls is a true 0. No period on the read: all days count as read.
+ */
+export function readDays<T extends { day: string }>(
+  days: T[], input: Map<string, number>, readFromIso?: string | null, zone: string = viewerZone(),
+): Array<T & { used: number; unread?: boolean }> {
+  const readFrom = readFromIso ? Date.parse(readFromIso) : NaN;
+  return days.map((d) => (startOfDay(d.day, zone) < readFrom ? { ...d, used: 0, unread: true } : { ...d, used: input.get(d.day) ?? 0 }));
+}
+
+/**
+ * A tile line's name for a screen reader: "Spend, last 7 days, with the prior 7 days dashed." and, when the
+ * viewer's zone is a part-hour from the engine's, that an hour spanning two days counts on the day it starts.
+ */
+export function tileLineLabel(name: string, rangeLabel: string, lines: Pick<TileLines, 'prior' | 'priorName' | 'hourSplitsDays'>): string {
+  // "the prior 7 days", or the day before by its own name ("Mon, Nov 30").
+  const priorName = lines.priorName.startsWith('Prior ') ? `the p${lines.priorName.slice(1)}` : lines.priorName;
+  const prior = lines.prior ? `, with ${priorName} dashed` : '';
+  return `${name}, ${rangeLabel}${prior}.${lines.hourSplitsDays ? ' An hour that spans two days counts on the day it starts.' : ''}`;
+}

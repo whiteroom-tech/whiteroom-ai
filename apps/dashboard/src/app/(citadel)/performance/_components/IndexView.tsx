@@ -18,7 +18,7 @@ import type { GovernanceCounts } from '@/lib/governance';
 import { countTrend, inRange, latencyTrend, pctChange, perCallTrend, priorLabel, pricesFrom, inputByLocalDay, inputTokensOf, rangeContextCard, savedCaption, trendText } from '@/lib/performance-overview';
 import { SectionHeader } from '@/components/citadel/PageChrome';
 import { StatCard, TrendLine } from '@whiteroom/ui';
-import { hasLine, savedLine, tileLines, type DaySpan } from '@/lib/performance-charts';
+import { hasLine, readDays, savedLine, tileLineLabel, tileLines, type DaySpan } from '@/lib/performance-charts';
 import type { WorkingHourRate } from '@/lib/performance-overview';
 import { CostPredictionSection, type CostPredictionApi } from './CostPrediction';
 import { RulesSummary } from './RulesSummary';
@@ -265,7 +265,7 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
   const inputDays = useMemo(() => {
     if (!savingsDays || !weekHourly) return null;
     const input = inputByLocalDay(weekHourly.hourly);
-    return savingsDays.map((d) => ({ ...d, used: input.get(d.day) ?? 0 }));
+    return readDays(savingsDays, input, weekHourly.period?.start);
   }, [savingsDays, weekHourly]);
   // Agent health waits for both of its reads, so the table doesn't fill in and reorder in two steps.
   const healthSettled = diagnosis.state !== 'pending' && !flagged.loading;
@@ -282,7 +282,7 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
     return (
       <TrendLine
         points={lines.points.map((p, i) => ({ ...p, value: lines[key][i] }))} prior={lines.prior?.[key]} format={format} height={40}
-        label={`${name}, ${rangeLabel}${lines.prior ? `, with the ${lines.priorName.charAt(0).toLowerCase()}${lines.priorName.slice(1)} dashed` : ''}.${lines.hourSplitsDays ? ' An hour that spans two days counts on the day it starts.' : ''}`}
+        label={tileLineLabel(name, rangeLabel, lines)}
         seriesName={rangeName} priorName={lines.priorName}
       />
     );

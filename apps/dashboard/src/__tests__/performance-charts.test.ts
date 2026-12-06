@@ -9,11 +9,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams() }));
 
 import { dailyFrom } from '@/lib/chart-series';
-import { hasLine, priorFits, priorWindow, savedLine, spanDays, tileLines } from '@/lib/performance-charts';
+import { hasLine, priorFits, priorWindow, readDays, savedLine, spanDays, tileLineLabel, tileLines } from '@/lib/performance-charts';
 import { setViewerZone, startOfDay } from '@/lib/zone-time';
 import { healthByAgent } from '@/lib/agent-health';
 import { governanceCounts } from '@/lib/governance';
-import { actedTotal, caughtToken, RulesSummary, TOP_RULES } from '@/app/(citadel)/performance/_components/RulesSummary';
+import { actedTotal, caughtToken, rulesLegend, RulesSummary, TOP_RULES } from '@/app/(citadel)/performance/_components/RulesSummary';
 import { SavedInTotal } from '@/components/performance/SavingsPanels';
 import type { GovernanceRule } from '@/lib/whiteroom/types';
 
@@ -148,6 +148,40 @@ describe('the prior window: whole days before the range', () => {
   });
 });
 
+describe('a tile line\'s name for a screen reader', () => {
+  it('names the tile and range, the dashed prior period when there is one, and the two-day hour when the zone splits hours', () => {
+    expect(tileLineLabel('Spend', 'last 7 days', { prior: null, priorName: 'Prior 7 days', hourSplitsDays: false })).toBe('Spend, last 7 days.');
+    expect(tileLineLabel('Model calls', 'last 7 days', { prior: { spend: [], calls: [], failed: [] } as never, priorName: 'Prior 7 days', hourSplitsDays: false })).toBe('Model calls, last 7 days, with the prior 7 days dashed.');
+    expect(tileLineLabel('Failed calls', 'today', { prior: { spend: [], calls: [], failed: [] } as never, priorName: 'Mon, Nov 30', hourSplitsDays: true }))
+      .toBe('Failed calls, today, with Mon, Nov 30 dashed. An hour that spans two days counts on the day it starts.');
+    expect(tileLineLabel('Spend', 'last 30 days', { prior: null, priorName: 'Prior 30 days', hourSplitsDays: true })).toBe('Spend, last 30 days. An hour that spans two days counts on the day it starts.');
+  });
+  it('is the label on the rendered tile, from the lines read', () => {
+    const zone = 'Asia/Kolkata';
+    const span = { fromDay: '2026-12-01', toDay: '2026-12-03', key: 'k' };
+    const lines = tileLines({ hourly: [] }, span, null, zone, Date.parse('2026-12-03T12:00:00Z'));
+    expect(lines.hourSplitsDays).toBe(true);
+    expect(tileLineLabel('Spend', 'last 3 days', lines)).toContain('An hour that spans two days counts on the day it starts.');
+  });
+});
+
+describe('By day: which days the week read covered', () => {
+  const days = [{ day: '2026-10-25', saved: 10 }, { day: '2026-10-26', saved: 0 }, { day: '2026-10-27', saved: 5 }];
+  const input = new Map([['2026-10-27', 900]]);
+  it('a day before the read starts is unread, not 0; a covered day with no calls is a true 0', () => {
+    expect(readDays(days, input, '2026-10-26T00:00:00.000Z', 'UTC')).toEqual([
+      { day: '2026-10-25', saved: 10, used: 0, unread: true },
+      { day: '2026-10-26', saved: 0, used: 0 },
+      { day: '2026-10-27', saved: 5, used: 900 },
+    ]);
+  });
+  it('a day the read only partly covers is unread too, and a read with no period counts every day as read', () => {
+    expect(readDays(days, input, '2026-10-26T07:00:00.000Z', 'UTC').map((d) => !!d.unread)).toEqual([true, true, false]);
+    expect(readDays(days, input, undefined, 'UTC').some((d) => d.unread)).toBe(false);
+    expect(readDays(days, input, null, 'UTC').some((d) => d.unread)).toBe(false);
+  });
+});
+
 describe('the Saved tile line', () => {
   const span = { fromDay: '2026-12-05', toDay: '2026-12-07' };
   it('is each day of the range, and adds up to the tile', () => {
@@ -240,6 +274,14 @@ describe('Saved in total, as a bar', () => {
     const html = renderToStaticMarkup(h(SavedInTotal, { whiteRoomMicros: 7_480_000, partial: false, route: { micros: -500_000, measured: true, partial: false, partOfFleet: false } }));
     expect(text(html)).toContain('$0.500 more spent by Model routing');
     expect(html).toContain('aria-label="Saved in total: Less input sent and caching $7.48 (100%)"');
+    // Each key sits beside a part that is drawn: none for a part of $0.
+    const keys = (o: object) => (renderToStaticMarkup(h(SavedInTotal, { partial: false, ...o } as never)).match(/wr-chart-key/g) ?? []).length;
+    expect(keys({ whiteRoomMicros: 7_480_000, route: { micros: 886_000, measured: true, partial: false, partOfFleet: false } })).toBe(2);
+    expect(keys({ whiteRoomMicros: 7_480_000, route: { micros: -500_000, measured: true, partial: false, partOfFleet: false } })).toBe(1);
+    const routeOnly = renderToStaticMarkup(h(SavedInTotal, { whiteRoomMicros: 0, partial: false, route: { micros: 886_000, measured: true, partial: false, partOfFleet: false } }));
+    expect((routeOnly.match(/wr-chart-key/g) ?? [])).toHaveLength(1);
+    expect(routeOnly).toMatch(/· \$0\.00 from less input sent and caching/);
+    expect(routeOnly).toMatch(/wr-chart-key[^>]*var\(--chart-3\)[^>]*><\/span> ?\$0\.886/);
     // Nothing saved at all: no bar.
     expect(renderToStaticMarkup(h(SavedInTotal, { whiteRoomMicros: 0, partial: false, route: { micros: -500_000, measured: true, partial: false, partOfFleet: false } }))).not.toContain('wr-split');
   });
@@ -276,6 +318,21 @@ describe('What your rules caught, as bars', () => {
     expect(html).toContain('Acted (Enforce)');
     expect(html).toContain('Would have acted (Watch)');
   });
+  it('the legend names only the colours drawn', () => {
+    const labels = (o: object) => {
+      const out = renderToStaticMarkup(h(RulesSummary, { counts: governanceCounts([]), byRuleId: {}, rules: [], unavailable: false, ...o } as never));
+      return [...(out.match(/<ul class="wr-legend".*?<\/ul>/)?.[0] ?? '').matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1]);
+    };
+    expect(rulesLegend(['chart-3'])).toEqual([{ label: 'Model routing', token: 'chart-3', kind: 'block' }]);
+    expect(rulesLegend([])).toEqual([]);
+    // Only routing bars: no rule colours in the legend.
+    expect(labels({ routeWatch: { calls: 80, unpricedCalls: 0, baselineMicros: 2_000_000, costMicros: 1_000_000 } })).toEqual(['Model routing']);
+    // Only Watch rules caught something: one item.
+    expect(labels({ counts: { ...governanceCounts([]), wouldBlocks: 30 }, byRuleId: { b: acts(0, 30) }, rules: [rule('b', 'watch')] })).toEqual(['Would have acted (Watch)']);
+    // An Enforce rule acted: its colour, for its row and the acted row.
+    expect(labels({ counts: { ...governanceCounts([]), blocks: 40 }, byRuleId: { a: acts(40, 0) }, rules: [rule('a', 'enforce')] })).toEqual(['Acted (Enforce)']);
+    expect(labels({ counts, byRuleId, rules, routeWatch: { calls: 80, unpricedCalls: 0, baselineMicros: 2_000_000, costMicros: 1_000_000 } })).toEqual(['Acted (Enforce)', 'Would have acted (Watch)', 'Model routing']);
+  });
 });
 
 describe('Agent health: each agent\'s checks as counts', () => {
@@ -305,5 +362,22 @@ describe('Agent health: flagged runs per day, as compact bars', () => {
     expect(html).not.toContain('height:100%');
     expect(html).toContain('background:var(--warn)');
     expect(html).toMatch(/aria-label="Flagged runs per day for scout: [^"]*Oct 23 2, [^"]*Oct 24 0/);
+    // Every day at zero keeps a tick, so each bar's weekday can be read off.
+    expect(html.split('wr-bars__tick').length - 1).toBe(5);
+  });
+  it('one flagged run beside an agent with dozens still shows: a bar is never under 18% of the row', async () => {
+    const { DayBars } = await import('@/components/performance/UnusualBehaviour');
+    const days = ['2026-10-21', '2026-10-22', '2026-10-23', '2026-10-24', '2026-10-25', '2026-10-26', '2026-10-27'];
+    const html = renderToStaticMarkup(h(DayBars, { agentId: 'scout', perDay: [0, 0, 0, 0, 0, 1, 0], days, max: 60 }));
+    expect(html).toContain('height:18%');
+    expect(html.split('wr-bars__tick').length - 1).toBe(6);
+  });
+  it('BarSeries and ChartCard keep their defaults: no floor, no ticks, an h2 title', async () => {
+    const { BarSeries, ChartCard } = await import('@whiteroom/ui');
+    const bars = renderToStaticMarkup(h(BarSeries, { bars: [{ key: 'a', label: 'A', value: 1 }, { key: 'b', label: 'B', value: 0 }, { key: 'c', label: 'C', value: 100 }], format: String, label: 'x' }));
+    expect(bars).toContain('height:1%');
+    expect(bars).not.toContain('wr-bars__tick');
+    expect(renderToStaticMarkup(h(ChartCard, { title: 'T' }))).toContain('<h2 class="wr-chart-card__title">T</h2>');
+    expect(renderToStaticMarkup(h(ChartCard, { title: 'T', headingLevel: 3 }))).toContain('<h3 class="wr-chart-card__title">T</h3>');
   });
 });

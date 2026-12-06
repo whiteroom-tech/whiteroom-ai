@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { SegmentedControl, StatCard, TrendLine } from '@whiteroom/ui';
-import { hasLine, priorWindow, savedLine, spanDays, tileLines, type DaySpan } from '@/lib/performance-charts';
+import { hasLine, priorWindow, savedLine, spanDays, tileLines, type DaySpan, tileLineLabel } from '@/lib/performance-charts';
 import { startOfDay } from '@/lib/zone-time';
 import { HELP } from '@/lib/metric-definitions';
 
@@ -258,7 +258,7 @@ export function PerformancePreview() {
   const saved = sampleSaved(span, CARDS.savedMicros);
   const rangeName = `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
   const line = (name: string, key: 'spend' | 'calls' | 'failed', format: (v: number) => string) => (hasLine(lines[key], lines.prior?.[key])
-    ? <TrendLine points={lines.points.map((p, i) => ({ ...p, value: lines[key][i] }))} prior={lines.prior?.[key]} format={format} height={40} label={`${name}, ${label}`} seriesName={rangeName} priorName={lines.priorName} />
+    ? <TrendLine points={lines.points.map((p, i) => ({ ...p, value: lines[key][i] }))} prior={lines.prior?.[key]} format={format} height={40} label={tileLineLabel(name, label, lines)} seriesName={rangeName} priorName={lines.priorName} />
     : undefined);
   const moveEnd = (end: 'from' | 'to', day: string) => {
     const c = clampSpan(end === 'from' ? day : span.fromDay, end === 'to' ? day : span.toDay, { today: localDay(), oldest: perfOldest(30), moved: end, maxDays: PERF_MAX_DAYS });

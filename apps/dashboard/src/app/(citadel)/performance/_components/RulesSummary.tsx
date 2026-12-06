@@ -22,9 +22,13 @@ export const TOP_RULES = 5;
 const RULES_LEGEND: LegendItem[] = [
   { label: 'Acted (Enforce)', token: 'chart-2', kind: 'block' },
   { label: 'Would have acted (Watch)', token: 'chart-neutral', kind: 'block' },
+  // Model routing: nothing was wrong with those calls.
+  { label: 'Model routing', token: 'chart-3', kind: 'block' },
 ];
-/** Shown only with a Model routing row: nothing was wrong with those calls. */
-const ROUTE_LEGEND: LegendItem = { label: 'Model routing', token: 'chart-3', kind: 'block' };
+/** The legend for the bars on the card: only the colours actually drawn. */
+export function rulesLegend(drawn: ChartToken[]): LegendItem[] {
+  return RULES_LEGEND.filter((i) => drawn.includes(i.token as ChartToken));
+}
 
 /** A caught row's colour: its rule's mode; without one (a group, a removed rule), what it mostly did. */
 export function caughtToken(r: { mode: GovernanceRule['mode'] | null; blocked: number; wouldBlock: number }): ChartToken {
@@ -81,7 +85,7 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
           </>
         ) : <span className="wr-cap">{unavailable ? 'Rule activity couldn’t load, retrying on the next refresh' : 'Loading…'}</span>}
       </p>
-      {counts && anyBar && <div className="wr-rules-legend"><Legend items={watchCalls + routedCalls > 0 ? [...RULES_LEGEND, ROUTE_LEGEND] : RULES_LEGEND} /></div>}
+      {counts && anyBar && <div className="wr-rules-legend"><Legend items={rulesLegend([...top.map(caughtToken), ...(acted > 0 ? ['chart-2' as const] : []), ...(watchCalls + routedCalls > 0 ? ['chart-3' as const] : [])])} /></div>}
       {counts && (
         <div className="wr-rules-top">
           {top.length === 0 ? (

@@ -79,6 +79,7 @@ export function weekday(day: string): string {
 /**
  * One agent's flagged runs per day, oldest first, on the scale `max` sets for
  * every row: compact amber bars (no axis text; the Runs column has the total).
+ * A day with any flagged run shows at least a sliver, and a day with none a tick.
  * Read out as words, and each day's count is in the hover and on the arrow keys.
  */
 export function DayBars({ agentId, perDay, days, max }: { agentId: string; perDay: number[]; days: string[]; max: number }) {
@@ -87,7 +88,7 @@ export function DayBars({ agentId, perDay, days, max }: { agentId: string; perDa
       <BarSeries
         bars={perDay.map((n, i) => ({ key: days[i], label: runDayLabel(days[i]), value: n }))}
         label={`Flagged runs per day for ${agentId}: ${perDay.map((n, i) => `${runDayLabel(days[i])} ${n}`).join(', ')}`}
-        format={(v) => `${fmtCount(v)} flagged`} valueName="Flagged runs" token="warn" height={36} max={max}
+        format={(v) => `${fmtCount(v)} flagged`} valueName="Flagged runs" token="warn" height={36} max={max} minBarPct={18} zeroTicks
       />
     </div>
   );

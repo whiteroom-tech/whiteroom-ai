@@ -529,6 +529,7 @@
 .wr-bars__col.is-hl { background: var(--sunk); }
 .wr-bars__bar { position: relative; display: flex; flex-direction: column; justify-content: flex-end; width: 70%; max-width: 24px; min-height: 1px; border-radius: 4px 4px 0 0; overflow: hidden; }
 .wr-bars__foot { display: block; width: 100%; border-top: 2px solid var(--card); }
+.wr-bars__tick { display: block; width: 70%; max-width: 24px; height: 2px; background: var(--line2); }
 .wr-bars__col.is-active .wr-bars__bar { filter: brightness(1.12); }
 .wr-bars__col.is-selected .wr-bars__bar { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--tx2); overflow: visible; }
 .wr-bars__col.is-focus { box-shadow: inset 0 0 0 2px var(--brand); }
@@ -787,12 +788,24 @@ a.wr-agent-name:hover { color: var(--brand); text-decoration: underline; }
 .wr-tokens__byday .wr-chart-card__body { padding: 12px 0 0; }
 .wr-tokens__byday .wr-chart-card__body:has(> .wr-table) { padding: 8px 0 0; }
 /* What each day saved, under its column: the same seven columns as the chart's day labels. */
-.wr-tokens__daynotes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding-top: 2px; text-align: center; }
+.wr-tokens__byday .wr-chart__x { display: none; }
+.wr-tokens__wdays, .wr-tokens__daynotes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.wr-tokens__wdays { margin-top: 6px; font-size: var(--fs-sm); color: var(--tx2); }
+.wr-tokens__daynotes { padding-top: 2px; }
+.wr-tokens__daynote { min-width: 0; }
+.wr-tokens__dayname { display: none; }
+.wr-tokens__val { color: var(--tx2); font-variant-numeric: tabular-nums; }
+.wr-tokens__val--with { color: var(--tx); font-weight: 600; }
 .wr-tokens__saved { color: var(--ok); font-weight: 600; }
 /* Saved in total: the two parts as one bar, under the line that names them. */
 .wr-saved-split { margin-top: 4px; }
 @media (max-width: 640px) {
-  .wr-tokens__usd { display: none; }
+  /* A phone has no room for seven columns of words: one line per day that saved, named. */
+  .wr-tokens__val { display: none; }
+  .wr-tokens__daynotes { display: block; padding-top: 8px; text-align: left; }
+  .wr-tokens__daynote { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 4px 0; }
+  .wr-tokens__daynote--quiet { display: none; }
+  .wr-tokens__dayname { display: inline; min-width: 3em; font-size: var(--fs-sm); color: var(--tx2); }
   .wr-tokens__totals { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }
 /* Cost prediction: one agent at a time. */
