@@ -99,8 +99,10 @@ describe('/compliance', () => {
     expect(text()).toContain('agent-7f3');
   });
 
+  // Two packs on (insurance and ria); `askedPack` is the address's `pack`.
+  const body = (askedPack: string | null) => h(IndustryChecksBody, { fleetId: 'f1', load: { kind: 'ok', data: { ...TWO, on: [...TWO.on, { packId: 'ria', packVersion: 1, turnedOnAt: TWO.on[0].turnedOnAt, turnedOnBy: 'user:sample' }] } }, askedPack, onRetry: vi.fn(), onPacks: vi.fn() });
+
   it('opens the address’s pack for the owner, and the first one on when the address names none or one not shipped', async () => {
-    const body = (askedPack: string | null) => h(IndustryChecksBody, { fleetId: 'f1', load: { kind: 'ok', data: { ...TWO, on: [...TWO.on, { packId: 'ria', packVersion: 1, turnedOnAt: TWO.on[0].turnedOnAt, turnedOnBy: 'user:sample' }] } }, askedPack, onRetry: vi.fn(), onPacks: vi.fn() });
     await render(body('ria'));
     expect(api.read).toHaveBeenLastCalledWith('f1', 'ria');
     await act(async () => { root.unmount(); }); root = createRoot(el);
@@ -112,7 +114,6 @@ describe('/compliance', () => {
   });
 
   it('follows a new pack in the address while the page stays open', async () => {
-    const body = (askedPack: string | null) => h(IndustryChecksBody, { fleetId: 'f1', load: { kind: 'ok', data: { ...TWO, on: [...TWO.on, { packId: 'ria', packVersion: 1, turnedOnAt: TWO.on[0].turnedOnAt, turnedOnBy: 'user:sample' }] } }, askedPack, onRetry: vi.fn(), onPacks: vi.fn() });
     await render(body('ria'));
     expect(api.read).toHaveBeenLastCalledWith('f1', 'ria');
     await render(body('insurance'));

@@ -24,7 +24,7 @@ import { changeFailureText, packSet } from '@/lib/whiteroom/client';
 import type { PackAgentItem, PacksGetResult } from '@/lib/whiteroom/types';
 import {
   AGENTS_PER_PAGE, agentPage, groupByQuestion, notLiveYet, PASSED_ROW_NOTE, pickPack, questionGap, refsShort, reviewHref, scoreGap, scoreLine,
-  complianceWords, MAX_SENT_CONTACTS, reviewFleetOf, reviewerIndustryHref, type PacksLoad,
+  MAX_SENT_CONTACTS, reviewFleetOf, reviewerIndustryHref, type PacksLoad,
 } from '@/lib/packs';
 import { INDUSTRY_CATALOG } from '@/lib/sandbox/industry/recommend';
 import { ReviewsList, ReviewView } from '@/components/audit/Reviews';
@@ -213,7 +213,7 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
       // Named with its fleet: after a fleet switch the page drops it.
       onPacks({ ...data, on: list }, fleetId);
     } catch (e) {
-      setNote(complianceWords(changeFailureText(e, 'Couldn’t change it. Nothing changed. Try again.')));
+      setNote(changeFailureText(e, 'Couldn’t change it. Nothing changed. Try again.'));
     }
     setSwitching(false);
   }

@@ -16,7 +16,7 @@ import {
   changeFailureText, governanceCreateRule, governanceList, TOOL_NAME_MAX, toolsSeen, toolTagsGet, toolTagsSet,
 } from '@/lib/whiteroom/client';
 import type { GovernanceRule, ToolTagsSetResult } from '@/lib/whiteroom/types';
-import { complianceWords, NEEDS_PERSON } from '@/lib/packs';
+import { NEEDS_PERSON } from '@/lib/packs';
 import { MODE_LABEL } from '@/lib/vocab';
 import { ROUTES } from '@/lib/routes';
 
@@ -49,7 +49,7 @@ export async function saveToolTags(
   try {
     res = await deps.set(fleetId, NEEDS_PERSON, tools, baseVersion);
   } catch (e) {
-    return { loaded: null, note: { ok: false, text: complianceWords(changeFailureText(e, 'Couldn’t save the list. Nothing changed. Try again.')) } };
+    return { loaded: null, note: { ok: false, text: changeFailureText(e, 'Couldn’t save the list. Nothing changed. Try again.') } };
   }
   if (res.kind === 'saved') return { loaded: null, note: { ok: true, text: 'Saved.' } };
   const reread = await readToolTags(fleetId, deps).catch(() => null);

@@ -29,3 +29,10 @@ it('carries no reason for a body without one, a non-string one, or an overlong o
   fetchMock.mockResolvedValueOnce(reply({ error: 'x'.repeat(301) }, 403));
   expect(((await refusal()) as WhiteRoomApiError).reason).toBeUndefined();
 });
+
+it('says Compliance checks where an older engine still says Industry checks', async () => {
+  fetchMock.mockResolvedValueOnce(reply({ error: "Industry checks aren't available for this fleet.", reason: 'not_available' }, 404));
+  expect(((await refusal()) as WhiteRoomApiError).reason).toBe("Compliance checks aren't available for this fleet.");
+  fetchMock.mockResolvedValueOnce(reply({ error: "This fleet isn't saved, so it can't have industry checks." }, 403));
+  expect(((await refusal()) as WhiteRoomApiError).reason).toBe("This fleet isn't saved, so it can't have compliance checks.");
+});

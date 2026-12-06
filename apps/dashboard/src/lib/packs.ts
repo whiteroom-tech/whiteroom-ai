@@ -206,7 +206,7 @@ export function reviewerIndustryHref(fleet: string, packId?: string): string {
 
 /**
  * The engine's own words on screen, with the page's name as the dashboard
- * says it: the engine still writes "Industry checks" in some refusals.
+ * says it. Applied to every engine refusal (client.ts failureOf).
  */
 export function complianceWords(text: string): string {
   return text.replace(/Industry checks/g, 'Compliance checks').replace(/industry checks/g, 'compliance checks');
