@@ -63,6 +63,9 @@ describe('keyboard', () => {
 
     key(group, 'Escape');
     expect(tip()).toBeNull();
+    // A closed bubble has no highlighted point, so Enter selects nothing.
+    key(group, 'Enter');
+    expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
   it('opens the bubble on hover and closes it when the pointer leaves', () => {

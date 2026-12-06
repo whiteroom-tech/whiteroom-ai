@@ -20,10 +20,12 @@ export type ChartTable<R> = { columns: Column<R>[]; rows: R[]; rowKey: (row: R) 
  * while new data loads, so nothing jumps.
  */
 export function ChartCard<R>({
-  title, hint, legend, table, state = 'ready', emptyText = 'Nothing in this range.', errorText = 'Couldn’t load this chart.',
+  title, name, hint, legend, table, state = 'ready', emptyText = 'Nothing in this range.', errorText = 'Couldn’t load this chart.',
   onRetry, note, refreshing = false, height = 160, actions, children,
 }: {
   title: React.ReactNode;
+  /** Plain-text name for the table caption and the loading line, when `title` isn't a string. */
+  name?: string;
   hint?: string;
   legend?: LegendItem[];
   table?: ChartTable<R>;
@@ -42,7 +44,7 @@ export function ChartCard<R>({
 }) {
   const [asTable, setAsTable] = useState(false);
   const hasData = state === 'ready' || state === 'partial';
-  const titleText = typeof title === 'string' ? title : 'Chart';
+  const titleText = name ?? (typeof title === 'string' ? title : 'Chart');
   return (
     <section className="wr-panel wr-chart-card" aria-busy={state === 'loading' || refreshing || undefined}>
       <div className="wr-chart-card__head">

@@ -8,7 +8,7 @@ import {
   BarSeries, ChartCard, GapArea, Legend, MeterBar, ProgressRing, SegmentStrip, SplitBar, StatCard, StatusWord, TrendLine,
   chartColor, tipText,
 } from '@whiteroom/ui';
-import { allZero, bandPath, linePath, loneIndexes, maxOf, shares, stepIndex } from '../../../../packages/ui/src/charts/scale';
+import { allZero, bandPath, linePath, loneIndexes, maxOf, shares, stepIndex } from '@whiteroom/ui/charts/scale';
 import { fmtCount, fmtTokens } from '@/lib/format';
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
@@ -264,6 +264,7 @@ describe('Legend, ChartCard and StatCard', () => {
   });
   it('shows each state: loading skeleton, empty text, error with Try again, partial note', () => {
     expect(html(h(ChartCard, { title: 'Calls', state: 'loading' }))).toContain('role="status"');
+    expect(html(h(ChartCard, { title: h('b', null, 'Calls'), name: 'Calls by day', state: 'loading' }))).toContain('Loading Calls by day');
     expect(html(h(ChartCard, { title: 'Calls', state: 'empty', emptyText: 'No calls yet.' }))).toContain('No calls yet.');
     const err = html(h(ChartCard, { title: 'Calls', state: 'error', errorText: 'Couldn’t load calls.', onRetry: () => {} }));
     expect(err).toContain('Try again');

@@ -99,7 +99,7 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
             })}
             {zero && <p className="wr-chart__zero">None in this range</p>}
           </div>
-          <XLabels labels={bars.map((b) => b.label)} every={n <= 12 ? 12 : 8} />
+          <XLabels labels={bars.map((b) => b.label)} every={12} />
         </div>
       </div>
       <SrOnly live>{pts.live}</SrOnly>

@@ -128,7 +128,7 @@ export function useChartPoints({ n, tip, onSelect }: {
     tabIndex: n > 0 ? 0 : -1,
     onKeyDown: (e: React.KeyboardEvent) => {
       if (e.key === 'Escape') { setOpen(false); return; }
-      if ((e.key === 'Enter' || e.key === ' ') && onSelect && at >= 0) {
+      if ((e.key === 'Enter' || e.key === ' ') && onSelect && open && at >= 0) {
         e.preventDefault();
         onSelect(at);
         return;
