@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Banner, Button, Panel, TextInput, Toast, FONT_MONO } from '@whiteroom/ui';
-import { agentNamesGet, auditLog, checkWatch, controlFailure, getDiagnosis, isAuthError, listRuns, pauseAgent, removeAgent, resumeAgent, stopAgent, updateAgentTaskType, type HealthHistoryEvent } from '@/lib/whiteroom/client';
+import { agentNamesGet, auditLog, checkWatch, controlFailure, getDiagnosis, holdChanged, isAuthError, listRuns, pauseAgent, removeAgent, resumeAgent, stopAgent, updateAgentTaskType, type HealthHistoryEvent } from '@/lib/whiteroom/client';
 import type { AgentInfo, AuditEntry, FleetDiagnosis, GovernanceRule, RunSummary } from '@/lib/whiteroom/types';
 import type { AgentWeek } from '@/lib/home-agents';
 import { usePoll } from '@/hooks/usePoll';
@@ -15,6 +15,9 @@ import { LiveStatus, PageHeader } from '@/components/citadel/PageChrome';
 import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
 import { UNNAMED_CALLS_REFUSED } from '@/lib/setup';
 import { StopNotes } from '@/components/citadel/StopNotes';
+import { HeldResumeDialog } from '@/components/agent/HeldResumeDialog';
+import { useHeldResume } from '@/components/agent/useHeldResume';
+import { asksForHeldCall, heldBannerLine } from '@/lib/held-reply';
 import { ActivityRows } from '@/components/home/ActivityRows';
 import { RecentRuns, type RecentRunsState } from '@/components/agent/RecentRuns';
 import { AgentWeekCard } from '@/components/agent/AgentWeekCard';
@@ -69,6 +72,9 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRoot = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const resumeButton = useRef<HTMLButtonElement>(null);
+  // The fleet's rules as the Rules panel read them, for the hold banner's held-call line.
+  const [rules, setRules] = useState<GovernanceRule[] | null>(preview?.rules ?? null);
   const taskInput = useRef<HTMLDivElement>(null);
   const [runs, setRuns] = useState<RecentRunsState>(preview ? { kind: 'ok', runs: preview.runs ?? [] } : { kind: 'loading' });
   const [diagnosis, setDiagnosis] = useState<FleetDiagnosis | null>(preview?.diagnosis ?? null);
@@ -314,8 +320,11 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     }
   }
 
-  /** `held`: releasing a hold just made here (Undo), before a poll has shown it. */
-  async function resume(held = false) {
+  /**
+   * `held`: releasing a hold just made here (Undo), before a poll has shown it.
+   * `expected`: the hold's version as check_watch gave it, so only the hold that was seen is lifted.
+   */
+  async function resume(held = false, expected?: number | null) {
     // A pause toast would now be wrong.
     setToast(null);
     if (preview) { previewHold(null); return; }
@@ -324,17 +333,36 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     resumeSent.current = false;
     setPending('resuming');
     try {
-      await resumeAgent(fleetId, agentId, authKey);
+      await resumeAgent(fleetId, agentId, authKey, expected);
       resumeSent.current = true;
       refresh();
     } catch (e) {
       setPending(null);
       const failure = controlFailure(e);
       if (failure === 'sign-out') { onAuthError?.('Session expired. Please sign in again.'); return; }
+      // The hold isn't the one this page showed (a Stop, or another pause, since): nothing changed, so show it as it is now.
+      if (holdChanged(e)) { refresh(); setActionError({ text: 'The agent’s hold changed. Check it again.' }); return; }
       setActionError(failure === 'refused'
         ? { text: (e as Error).message }
-        : { text: `Couldn’t resume ${agentId}. ${e instanceof Error ? e.message : ''}`, retry: () => void resume(held) });
+        : { text: `Couldn’t resume ${agentId}. ${e instanceof Error ? e.message : ''}`, retry: () => void resume(held, expected) });
     }
+  }
+
+  // Resume on a rule's pause that kept the held call asks the engine for it first (Hold for approval).
+  const heldResume = useHeldResume({
+    fleetId, agentId, authKey,
+    resumePlain: (expected) => void resume(false, expected),
+    onClosed: (text) => { setToast({ text }); refresh(); },
+    onFailure: (e) => {
+      if (controlFailure(e) === 'sign-out') onAuthError?.('Session expired. Please sign in again.');
+      else setActionError({ text: (e as Error).message });
+    },
+    returnFocus: () => resumeButton.current?.focus(),
+  });
+  /** The header's Resume: the dialog when a call is kept, else a plain Resume naming the hold this page shows. */
+  function resumeFromHeader() {
+    if (!preview && agent && asksForHeldCall(agent)) { setToast(null); setActionError(null); heldResume.open(agent.holdVersion); return; }
+    void resume(false, agent?.hold ? agent.holdVersion : undefined);
   }
 
   async function saveTaskType() {
@@ -414,10 +442,11 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
         {/* The model yields before the actions: cut with … rather than run under them. */}
         {model && <span className="wr-agent-model" title={model}>{model}</span>}
         <Button
+          ref={resumeButton}
           variant="primary"
           disabled={!agent || !gate.allowed || !!pending}
           title={gate.why}
-          onClick={action === 'resume' ? () => void resume() : () => void pause()}
+          onClick={action === 'resume' ? resumeFromHeader : () => void pause()}
           busy={pending === 'pausing' || pending === 'resuming'}
           busyLabel={pending === 'resuming' ? 'Resuming…' : 'Pausing…'}
         >
@@ -443,7 +472,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
           )}
           {agent?.hold && (
             <Banner variant="warn" icon={agent.hold.state === 'stopped' ? 'square' : 'pause'}>
-              {agentId} was {agent.hold.state} at {fmtTime(agent.hold.at)} {holdWho(agent.hold, agentId, actors)}. It refuses every call until someone resumes it, even after a restart.
+              {agentId} was {agent.hold.state} at {fmtTime(agent.hold.at)} {holdWho(agent.hold, agentId, actors)}. It refuses every call until someone resumes it, even after a restart.{heldBannerLine(agent, rules, now)}
             </Banner>
           )}
           {failing && (
@@ -485,7 +514,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
                   </div>
                 </Panel>
 
-                <RulesOnAgent fleetId={fleetId} authKey={authKey} agentId={agentId} preview={preview ? (preview.rules ?? []) : undefined} />
+                <RulesOnAgent fleetId={fleetId} authKey={authKey} agentId={agentId} preview={preview ? (preview.rules ?? []) : undefined} onRules={setRules} />
 
                 {!preview && namesOn && <AgentNamePanel fleetId={fleetId} agentId={agentId} authKey={authKey} name={name} onSaved={setName} />}
 
@@ -526,6 +555,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
       </div>
 
       {toast && <Toast message={toast.text} action={toast.undo ? { label: 'Undo', onClick: toast.undo } : undefined} onClose={() => setToast(null)} />}
+      <HeldResumeDialog {...heldResume.dialog} />
       <ConfirmDialog
         open={confirmStop}
         title={`Stop ${agentId}?`}

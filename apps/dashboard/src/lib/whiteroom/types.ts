@@ -15,6 +15,24 @@ export interface AgentHold {
   since?: string;
 }
 
+/** A kept call's times (engine check_watch `heldReply`). `approved`: approved and waiting for the agent to pick it up. */
+export interface HeldReplyFacts { heldAt: string; expiresAt: string; approved: boolean }
+
+/** One tool call in a kept reply. `arguments` is text, as sent. */
+export interface HeldCall { id: string; name: string; arguments: string }
+
+/** The call kept for approval, for the owner's Resume dialog (engine held_reply_get). Never stored in the browser. */
+export interface HeldReply {
+  approvalId: string;
+  holdVersion: number;
+  calls: HeldCall[];
+  /** What the model said alongside the calls. */
+  text: string;
+  replyDigest: string;
+  heldAt: string;
+  expiresAt: string;
+}
+
 export interface AgentInfo {
   agentId: string;
   status: string;
@@ -22,6 +40,12 @@ export interface AgentInfo {
   hold?: AgentHold | null;
   /** Whether this fleet has Pause/Stop as holds (Gov v1). The engine's check_watch returns it with `hold` (engine #90). */
   govV1?: boolean;
+  /** Hold for approval: whether a rule's Pause can keep the held call here. Absent from an older engine, or where it isn't offered. */
+  heldReplies?: 'supported' | 'unsupported';
+  /** The hold's saved version, sent back on a plain Resume so it lifts only the hold that was seen. Null: not held, or not known. */
+  holdVersion?: number | null;
+  /** The call kept for approval: its times only, never its content. Null: none. */
+  heldReply?: HeldReplyFacts | null;
   taskType?: string | null;
   /** The agent's last call had no x-whiteroom-agent, so its name came from its system prompt. */
   nameInferred?: boolean;
@@ -712,7 +736,11 @@ export interface SpendCapParams { dailyCap: number; scope: 'run' | 'day'; unit: 
 export interface LoopBreakerParams { threshold: number; scope: 'run' | 'day'; ignoreTools: string[] }
 export interface ModelAllowlistParams { allowedModels: string[] }
 /** Tools an agent may not run; judged on the model's reply before the agent gets it. */
-export interface ToolListParams { blockedTools: string[] }
+export interface ToolListParams {
+  blockedTools: string[];
+  /** Pause + Enforce only: Resume can approve the held call (Hold for approval). The engine stores true or leaves it out. */
+  resumeApproves?: true;
+}
 /** More than maxCalls model calls in any 60 seconds. */
 export interface CallRateParams { maxCalls: number }
 /** Keywords rule (engine E4): words to find in what a call sends ("incoming"), the model's reply, or both. */
@@ -841,6 +869,8 @@ export interface GovernanceListResult {
   lastActiveAt?: Record<string, string | null>;
   /** Pause and Stop responses are offered (Gov v1 fleets). */
   govV1?: boolean;
+  /** Whether a Tool list rule's Pause can keep the held call for approval on this fleet. Absent from older engines: read as no. */
+  heldReplies?: 'supported' | 'unsupported';
   /** The rule types this engine accepts (engine E1); absent from older engines, which take the first six. */
   ruleTypes?: string[];
   /** Whether a Model routing rule can be set to Enforce on this fleet. Absent from older engines: read as no. */

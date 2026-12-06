@@ -12,3 +12,4 @@ export * from './DataTable';
 export * from './Toast';
 export * from './ScoreRing';
 export * from './Skeleton';
+export * from './FoldedText';
