@@ -41,12 +41,11 @@
 
 /* In the table: three compact cells. Only a very long name is cut, and never the words after it. */
 .wide td.cell, .wide th.cell { padding-inline: 10px; }
-.cell { font-size: var(--fs-sm); font-weight: 500; }
+.cell { font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
 /* Each column's width is set, not left to its contents, so the table is the same while the reads are out as after. */
 .wide .cOwner { min-width: 23em; }
 .wide .cRisk { min-width: 6.5em; }
 .wide .cChecks { min-width: 13.5em; }
-.cell { white-space: nowrap; }
 .cellOwner { display: inline-flex; align-items: center; max-width: 100%; }
 .cellOwner .name { max-width: 18ch; }
 
@@ -69,9 +68,10 @@
   .more:hover { background: var(--card); }
   .more:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 }
-/* The wider table needs its scroll box up to a wider card than the eight-column one does (globals.css
-   drops the box at 1160px): keep it, and the room under one or two rows for an open menu. */
-@container (min-width: 1160px) and (max-width: 1639px) {
+/* The wider table keeps its scroll box at every width (globals.css drops the box at 1160px, where the
+   eight-column table fits): it scrolls only where it doesn't fit, and only then do the fade and the button
+   show. And the room under one or two rows for an open menu, as below 1160px. */
+@container (min-width: 1160px) {
   .box.box { overflow-x: auto; }
   .box.box:has(tbody > tr:last-child:nth-child(-n+2)) { padding-bottom: 132px; }
 }

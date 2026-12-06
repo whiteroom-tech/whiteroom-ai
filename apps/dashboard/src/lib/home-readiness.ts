@@ -122,11 +122,16 @@ export function readinessParts(agentId: string, r: Extract<Readiness, { kind: 'o
   };
 }
 
-/** Whether the last read holds none of these agents' statuses for at least one of them: a new agent, say. */
-export function readinessMissing(agentIds: readonly string[], r: Readiness): boolean {
-  if (r.kind !== 'ok' || r.checks === 'failed') return false;
+/** The agents shown whose status the last read doesn't hold (a new agent, say), sorted. None when that read failed. */
+export function readinessMissingIds(agentIds: readonly string[], r: Readiness): string[] {
+  if (r.kind !== 'ok' || r.checks === 'failed') return [];
   const { standings } = r.checks;
-  return agentIds.some((id) => !standings.has(id));
+  return [...new Set(agentIds.filter((id) => !standings.has(id)))].sort();
+}
+
+/** Whether the last read holds none of these agents' statuses for at least one of them. */
+export function readinessMissing(agentIds: readonly string[], r: Readiness): boolean {
+  return readinessMissingIds(agentIds, r).length > 0;
 }
 
 /**

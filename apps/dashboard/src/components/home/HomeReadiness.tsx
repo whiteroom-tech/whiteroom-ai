@@ -135,7 +135,9 @@ export function useTableScroll(on: boolean): { ref: (el: HTMLDivElement | null) 
   const jump = useCallback(() => {
     if (!el) return;
     const toEnd = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-    el.scrollTo({ left: toEnd ? el.scrollWidth : 0, behavior: 'smooth' });
+    // No glide for someone who has asked for less motion.
+    const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollTo({ left: toEnd ? el.scrollWidth : 0, behavior: still ? 'auto' : 'smooth' });
   }, [el]);
   return { ref: setEl, more, jump };
 }

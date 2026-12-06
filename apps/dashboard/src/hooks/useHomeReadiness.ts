@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { usePacks } from '@/hooks/usePacks';
 import { READINESS_READS, type ReadinessReads } from '@/lib/home-readiness-reads';
 import {
-  READINESS_OFF, READINESS_REREAD_MS, READINESS_SHARED_MS, READINESS_WAIT_MS, readinessMissing, readinessOf, readinessPack, type Readiness,
+  READINESS_OFF, READINESS_REREAD_MS, READINESS_SHARED_MS, READINESS_WAIT_MS, readinessMissingIds, readinessOf, readinessPack, type Readiness,
 } from '@/lib/home-readiness';
 import type { packsGet } from '@/lib/whiteroom/client';
 
@@ -42,6 +42,8 @@ interface Shared {
   busy: boolean;
   /** A Refresh asked while a read was out: it goes once that read ends. */
   again: boolean;
+  /** The missing agents the last new-agent reread was for: the same ones are never asked for twice. */
+  rereadFor: string;
   listeners: Set<() => void>;
 }
 const shared = new Map<string, Shared>();
@@ -51,7 +53,7 @@ export function forgetReadiness(): void { shared.clear(); }
 
 function entry(key: string): Shared {
   let e = shared.get(key);
-  if (!e) { e = { stage: 'checking', value: null, at: 0, readAt: 0, busy: false, again: false, listeners: new Set() }; shared.set(key, e); }
+  if (!e) { e = { stage: 'checking', value: null, at: 0, readAt: 0, busy: false, again: false, rereadFor: '', listeners: new Set() }; shared.set(key, e); }
   return e;
 }
 
@@ -102,9 +104,11 @@ function ensure(fleetId: string, packId: string, reads: ReadinessReads, fresh: b
  * shared packs read says this owner's fleet has a pack on and one cheap check
  * says the plan includes it. Then two fleet-level reads go out: the register
  * summary and the industry status with its sign-off summary. They go again
- * only on the header's Refresh (`refreshSignal`), or five minutes after a read
- * that didn't hold an agent now shown. Never on the page's timer, never one
- * read per agent, and not again within a minute of coming back to the page.
+ * only on the header's Refresh (`refreshSignal`), or once, five minutes after
+ * a read that didn't hold an agent now shown (not while the tab is hidden, and
+ * not again for the same agents: the status read leaves some out by design).
+ * Never on the page's timer, never one read per agent, and not again within a
+ * minute of coming back to the page.
  *
  * The answers are kept per fleet and pack: a reply for a fleet that is no
  * longer current is never shown, and a new fleet starts empty.
@@ -133,15 +137,27 @@ export function useHomeReadiness(fleetId: string | null, agentIds: readonly stri
   }, [refreshSignal, fleetId, packId, reads]);
 
   const e = key ? shared.get(key) : undefined;
-  // An agent the last read didn't hold (a new one): read again five minutes after that read, however soon it appeared.
+  // Agents the last read didn't hold (new ones): one reread, five minutes after that read, however soon they
+  // appeared. Once per distinct set of them, and only while the tab is showing; a hidden tab catches up on return.
   const agentsKey = [...agentIds].sort().join('\n');
   const readAt = e?.readAt ?? 0;
-  const missing = !!e?.value && readinessMissing(agentIds, e.value);
+  const missingKey = e?.value ? readinessMissingIds(agentIds, e.value).join('\n') : '';
+  const owed = !!missingKey && missingKey !== e?.rereadFor;
   useEffect(() => {
-    if (!missing || !readAt || !fleetId || !packId) return;
-    const timer = setTimeout(() => ensure(fleetId, packId, reads, true), Math.max(0, READINESS_REREAD_MS - (Date.now() - readAt)));
-    return () => clearTimeout(timer);
-  }, [missing, readAt, agentsKey, fleetId, packId, reads]);
+    if (!owed || !readAt || !fleetId || !packId) return;
+    const entryNow = entry(`${fleetId}/${packId}`);
+    let due = false;
+    const reread = () => {
+      if (typeof document !== 'undefined' && document.hidden) { due = true; return; }
+      due = false;
+      entryNow.rereadFor = missingKey;
+      ensure(fleetId, packId, reads, true);
+    };
+    const timer = setTimeout(reread, Math.max(0, READINESS_REREAD_MS - (Date.now() - readAt)));
+    const onVisible = () => { if (due && !document.hidden) reread(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
+  }, [owed, missingKey, readAt, agentsKey, fleetId, packId, reads]);
 
   if (!e || e.stage === 'checking' || e.stage === 'off') return READINESS_OFF;
   return e.stage === 'ok' && e.value ? e.value : { kind: 'loading' };

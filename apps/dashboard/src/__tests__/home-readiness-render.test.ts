@@ -348,6 +348,64 @@ describe('the reads, apart from the 30-second refresh', () => {
     m.root.unmount();
   });
 
+  it('an agent the status read never holds is asked for once, not every five minutes; a different missing agent, once more', async () => {
+    const m = await mount();
+    api.ids = ['claims-intake', 'policy-service', 'left-out'];
+    await m.advance(HOME_POLL_MS);
+    // (Short steps around a read: one long step would also run out the read's own 30-second wait.)
+    await m.advance(READINESS_REREAD_MS - HOME_POLL_MS);
+    await m.advance(1_000);
+    expect(api.status).toHaveBeenCalledTimes(2);
+    // Still missing after that reread: no more, however long the page stays open.
+    await m.advance(READINESS_REREAD_MS * 6);
+    expect([api.access.mock.calls.length, api.summary.mock.calls.length, api.status.mock.calls.length]).toEqual([2, 2, 2]);
+    expect(m.cards().join(' ')).toContain('Compliance checks: Unknown');
+    // Another agent appears, also left out: one more reread for the new set, then none.
+    api.ids = ['claims-intake', 'policy-service', 'left-out', 'also-left-out'];
+    await m.advance(HOME_POLL_MS);
+    await m.advance(1_000);
+    await m.advance(1_000);
+    expect(api.status).toHaveBeenCalledTimes(3);
+    await m.advance(READINESS_REREAD_MS * 6);
+    expect([api.access.mock.calls.length, api.status.mock.calls.length]).toEqual([3, 3]);
+    m.root.unmount();
+  });
+
+  it('a hidden tab is not read for; it catches up once when it shows again', async () => {
+    let hidden = false;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    try {
+      const m = await mount();
+      api.ids = ['claims-intake', 'policy-service', 'brand-new'];
+      await m.advance(HOME_POLL_MS);
+      hidden = true;
+      await m.advance(READINESS_REREAD_MS * 3);
+      expect([api.access.mock.calls.length, api.summary.mock.calls.length, api.status.mock.calls.length]).toEqual([1, 1, 1]);
+      hidden = false;
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      await flush();
+      expect(api.status).toHaveBeenCalledTimes(2);
+      // Once: showing and hiding again asks nothing more.
+      hidden = true;
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      hidden = false;
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      await m.advance(READINESS_REREAD_MS * 2);
+      expect([api.access.mock.calls.length, api.status.mock.calls.length]).toEqual([2, 2]);
+      m.root.unmount();
+    } finally {
+      delete (document as unknown as { hidden?: boolean }).hidden;
+    }
+  });
+
+  it('a tab that was never hidden when the reread came due is not read for on a later return', async () => {
+    const m = await mount();
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await flush();
+    expect(api.status).toHaveBeenCalledTimes(1);
+    m.root.unmount();
+  });
+
   it('a Free fleet with a pack on sends neither read and never shows the loading line', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });

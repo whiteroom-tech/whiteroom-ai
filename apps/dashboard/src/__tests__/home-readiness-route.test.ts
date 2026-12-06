@@ -26,13 +26,17 @@ describe('/api/fleet/readiness', () => {
 
   it('summary: the fleet register summary’s own answer', async () => {
     mocks.summary.mockResolvedValue({ ok: true, fleetId: 'f1', rows: [] });
-    expect(await (await get('?fleet_id=f1&read=summary')).json()).toEqual({ ok: true, fleetId: 'f1', rows: [] });
+    const res = await get('?fleet_id=f1&read=summary');
+    expect(await res.json()).toEqual({ ok: true, fleetId: 'f1', rows: [] });
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(mocks.summary).toHaveBeenCalledWith('f1');
   });
 
   it('status: the whole fleet’s industry status with the sign-off summary, never one agent’s', async () => {
     mocks.status.mockResolvedValue({ ok: false, kind: 'plan', error: 'x' });
-    expect(await (await get('?fleet_id=f1&read=status&pack=insurance')).json()).toEqual({ ok: false, kind: 'plan', error: 'x' });
+    const res = await get('?fleet_id=f1&read=status&pack=insurance');
+    expect(await res.json()).toEqual({ ok: false, kind: 'plan', error: 'x' });
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(mocks.status).toHaveBeenCalledWith('f1', 'insurance', undefined, true);
   });
 
@@ -50,16 +54,18 @@ describe('/api/fleet/readiness', () => {
     mocks.status.mockRejectedValue(new Error('connect ECONNREFUSED db.internal:5432'));
     const res = await get('?fleet_id=f1&read=status&pack=insurance');
     expect(res.status).toBe(503);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
     const body = await res.json();
     expect(body).toEqual({ ok: false, kind: 'error', error: 'Couldn’t load. Try again.' });
     expect(JSON.stringify(body)).not.toContain('ECONNREFUSED');
   });
 
   it('refuses a request without a fleet, a pack for status, or a read it knows', async () => {
-    expect((await get('?read=access')).status).toBe(400);
-    expect((await get('?fleet_id=f1&read=status')).status).toBe(400);
-    expect((await get('?fleet_id=f1&read=footprint')).status).toBe(400);
-    expect((await get('?fleet_id=f1')).status).toBe(400);
+    for (const q of ['?read=access', '?fleet_id=f1&read=status', '?fleet_id=f1&read=footprint', '?fleet_id=f1']) {
+      const res = await get(q);
+      expect(res.status).toBe(400);
+      expect(res.headers.get('Cache-Control')).toBe('no-store');
+    }
     expect(mocks.access).not.toHaveBeenCalled();
     expect(mocks.status).not.toHaveBeenCalled();
   });

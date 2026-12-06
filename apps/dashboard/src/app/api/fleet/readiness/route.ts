@@ -22,18 +22,18 @@ export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const fleetId = params.get('fleet_id');
   const read = params.get('read');
-  if (!fleetId) return Response.json({ error: 'fleet_id is required.' }, { status: 400 });
+  if (!fleetId) return Response.json({ error: 'fleet_id is required.' }, { status: 400, ...NO_STORE });
   try {
     if (read === 'access') return Response.json(await checkDataRiskAccess(fleetId), NO_STORE);
     if (read === 'summary') return Response.json(await loadFleetRegisterSummary(fleetId), NO_STORE);
     if (read === 'status') {
       const packId = params.get('pack');
-      if (!packId) return Response.json({ error: 'pack is required.' }, { status: 400 });
+      if (!packId) return Response.json({ error: 'pack is required.' }, { status: 400, ...NO_STORE });
       return Response.json(await loadPackStatus(fleetId, packId, undefined, true), NO_STORE);
     }
   } catch {
     // The reads answer refusals themselves; anything thrown is a failed read, said without its cause.
     return Response.json({ ok: false, kind: 'error', error: COULD_NOT_LOAD }, { status: 503, ...NO_STORE });
   }
-  return Response.json({ error: 'Unknown read.' }, { status: 400 });
+  return Response.json({ error: 'Unknown read.' }, { status: 400, ...NO_STORE });
 }
