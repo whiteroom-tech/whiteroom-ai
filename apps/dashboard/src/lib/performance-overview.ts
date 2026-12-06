@@ -78,7 +78,7 @@ export function latencyTrend(nowMs: number | null, beforeMs: number | null | und
     : { text: `${fmtChange(change)} slower vs ${prior}`, tone: 'warn' };
 }
 
-/** Spend per call against the prior window, for Spend by model's closed row: "spend per call ↓21% vs prior 7 days". */
+/** Spend per call against the prior window, for Spend by model's closed row: "spend per call ↓ 21% vs prior 7 days". */
 export function perCallTrend(now: { calls: number; cost: number }, before: { totalCalls: number; totalCost: number } | undefined, prior: string): string | null {
   if (!before || now.calls <= 0 || before.totalCalls <= 0 || before.totalCost <= 0) return null;
   const change = pctChange(now.cost / now.calls, before.totalCost / before.totalCalls);

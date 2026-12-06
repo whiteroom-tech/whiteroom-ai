@@ -1,6 +1,6 @@
 // B1.3: one formatter per kind of number, money, date and percent, all in lib/format.ts.
 import { afterEach, describe, expect, it } from 'vitest';
-import { dayLabel, fmtAxisDay, fmtChange, fmtCost, fmtCount, fmtDay, fmtPct, fmtTime, fmtTokens, fmtWhen, partialMark, timeAgo, usd } from '@/lib/format';
+import { dayLabel, fmtChange, fmtCost, fmtCount, fmtDay, fmtTime, fmtTokens, fmtWhen, partialMark, timeAgo, usd } from '@/lib/format';
 import { setViewerZone } from '@/lib/zone-time';
 
 afterEach(() => setViewerZone(null));
@@ -30,11 +30,6 @@ describe('B1 formatters', () => {
     expect([partialMark(true), partialMark(false)]).toEqual(['+', '']);
   });
 
-  it('fmtPct: whole numbers, "<1%" under one, "0%" for none', () => {
-    expect([54.4, 54.5, 0.4, 0, 100, 1234].map(fmtPct)).toEqual(['54%', '55%', '<1%', '0%', '100%', '1,234%']);
-    expect(fmtPct(Number.NaN)).toBe('');
-  });
-
   it('fmtChange: arrow and whole percent, no arrow for no change', () => {
     expect([12, -49, 0, 0.4, 1234].map(fmtChange)).toEqual(['↑ 12%', '↓ 49%', '0%', '0%', '↑ 1,234%']);
   });
@@ -49,13 +44,6 @@ describe('B1 formatters', () => {
 
   it('dayLabel: weekday and day for chart hover titles', () => {
     expect(dayLabel('2026-12-04')).toBe('Fri, Dec 4');
-  });
-
-  it('fmtAxisDay: weekday across 7 days or fewer, else month and day', () => {
-    expect(fmtAxisDay('2026-12-04', 7)).toBe('Fri');
-    expect(fmtAxisDay('2026-12-04', 1)).toBe('Fri');
-    expect(fmtAxisDay('2026-12-04', 8)).toBe('Dec 4');
-    expect(fmtAxisDay('2026-12-04', 30)).toBe('Dec 4');
   });
 
   it('fmtTime, fmtWhen, timeAgo: clock and relative times in the viewer zone', () => {

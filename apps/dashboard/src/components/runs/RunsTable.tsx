@@ -16,7 +16,7 @@ import { LoadingLine, RefreshFailed } from '@/components/citadel/States';
 import { RangeDates, RangeMenu } from '@/components/citadel/RangePicker';
 import { EventFeedRuns } from '@/components/runs/EventFeedRuns';
 import { reportStatuses } from '@/lib/home';
-import { addDays, clampSpan, collectRuns, dayLabel, hourLabel, exportDays, fmtClockLength, fmtStarted, ignoresFlagged, ignoresHour, ignoresRuleActivity, localDay, MAX_SPAN_DAYS, oldestKept, runHref, runsDays, runsExportHeader, runsExportRow, runsFiltersFromParams, runsFiltersUrl, RUNS_LIST_URL_KEY, runsTitle, runsWindow, spanLabel, standOut, stripDays, stripEndFor, validDay, zoneName, type ExportSpan, type RunsFilters, type RunsRange, type RunsShow, type RunsView } from '@/lib/runs';
+import { addDays, clampSpan, collectRuns, runDayLabel, hourLabel, exportDays, fmtClockLength, fmtStarted, ignoresFlagged, ignoresHour, ignoresRuleActivity, localDay, MAX_SPAN_DAYS, oldestKept, runHref, runsDays, runsExportHeader, runsExportRow, runsFiltersFromParams, runsFiltersUrl, RUNS_LIST_URL_KEY, runsTitle, runsWindow, spanLabel, standOut, stripDays, stripEndFor, validDay, zoneName, type ExportSpan, type RunsFilters, type RunsRange, type RunsShow, type RunsView } from '@/lib/runs';
 import { DayStrip } from '@/components/runs/DayStrip';
 import { HourStrip } from '@/components/runs/HourStrip';
 import { ExportRunsDialog } from '@/components/runs/RunsDialogs';
@@ -484,7 +484,7 @@ export function RunsTable({ preview, retentionDays, viewSwitch }: {
     const d = localDay(Date.parse(r.startedAt));
     // Day totals count every run, so they'd mislead under Flagged or Rule activity.
     const n = show !== 'all' || hour !== null ? undefined : counts.get(d);
-    return { key: d, label: <><strong>{dayLabel(d, Date.now(), false)}</strong>{n !== undefined && <span style={{ fontWeight: 400, color: 'var(--tx2)' }}>&nbsp;·&nbsp;{n} {plural(n, 'run')}</span>}</> };
+    return { key: d, label: <><strong>{runDayLabel(d, Date.now(), false)}</strong>{n !== undefined && <span style={{ fontWeight: 400, color: 'var(--tx2)' }}>&nbsp;·&nbsp;{n} {plural(n, 'run')}</span>}</> };
   };
   const today = localDay();
   // /dev/runs fetches nothing: its sample lists what the filter shows.
@@ -504,7 +504,7 @@ export function RunsTable({ preview, retentionDays, viewSwitch }: {
   const spanRuns = dayCounts && strip && spanOnStrip ? strip.filter((d) => inSpan(d.day)).reduce((n, d) => n + d.runs, 0) : null;
   const spanName = spanLabel(view);
   const legend = `${spanName.charAt(0).toUpperCase()}${spanName.slice(1)}${spanRuns !== null ? ` · ${counted(spanRuns, 'run')}` : ''}${hoursOk ? ' · select a day to see its hours' : ''}`;
-  const md = (d: string) => (d === today ? 'today' : dayLabel(d, Date.now(), false).replace(/^\w+, /, ''));
+  const md = (d: string) => (d === today ? 'today' : runDayLabel(d, Date.now(), false).replace(/^\w+, /, ''));
   const chartTitle = `Runs per day · ${stripEnd === today ? 'last 30 days' : `${md(stripStart)} – ${md(stripEnd)}`}`;
 
   if (auth.status !== 'authenticated' && !preview) return <FleetLogin auth={auth} />;
@@ -514,7 +514,7 @@ export function RunsTable({ preview, retentionDays, viewSwitch }: {
   const exportShown = day || range === 'custom' || range === 'today' || show !== 'all'
     ? `${hour !== null && day ? `${hourLabel(hour)} · ` : ''}${spanLabel(view)}${show === 'flagged' ? ' · flagged' : show === 'rules' ? ' · rule activity' : ''}`
     : null;
-  const emptyText = `No ${flaggedOnly ? 'flagged runs' : rulesOnly ? 'runs with rule activity' : 'runs'} ${day ? (day === today ? 'today' : `on ${dayLabel(day, Date.now(), false)}`) : range === 'custom' ? `from ${dayLabel(span.fromDay, Date.now(), false)} to ${dayLabel(span.toDay, Date.now(), false)}` : range === 'today' ? 'today' : `in the last ${range === '7d' ? 7 : 30} days`}${agent !== 'all' ? ` for ${agent}` : ''}.${flaggedOnly ? ' A run is flagged when it repeats the same call, or several calls fail in a row.' : rulesOnly ? ' A run shows here when a rule blocked a call or, in Watch, would have.' : ''}`;
+  const emptyText = `No ${flaggedOnly ? 'flagged runs' : rulesOnly ? 'runs with rule activity' : 'runs'} ${day ? (day === today ? 'today' : `on ${runDayLabel(day, Date.now(), false)}`) : range === 'custom' ? `from ${runDayLabel(span.fromDay, Date.now(), false)} to ${runDayLabel(span.toDay, Date.now(), false)}` : range === 'today' ? 'today' : `in the last ${range === '7d' ? 7 : 30} days`}${agent !== 'all' ? ` for ${agent}` : ''}.${flaggedOnly ? ' A run is flagged when it repeats the same call, or several calls fail in a row.' : rulesOnly ? ' A run shows here when a rule blocked a call or, in Watch, would have.' : ''}`;
 
   return (
     <div className="wr-runs-page">
@@ -542,8 +542,8 @@ export function RunsTable({ preview, retentionDays, viewSwitch }: {
               <label htmlFor="runs-day">Jump to day</label>
               <input id="runs-day" type="date" className="wr-date" value={day ?? ''} min={oldest ?? undefined} max={today} onChange={(e) => changeFilter({ day: validDay(e.target.value) })} />
               {day && (
-                <button type="button" className="wr-runs-chip" aria-label={`Clear ${dayLabel(day, Date.now(), false)}`} onClick={() => { changeFilter({ day: null }); focusSoon('runs-day'); }}>
-                  {dayLabel(day, Date.now(), false)}<span aria-hidden="true">✕</span>
+                <button type="button" className="wr-runs-chip" aria-label={`Clear ${runDayLabel(day, Date.now(), false)}`} onClick={() => { changeFilter({ day: null }); focusSoon('runs-day'); }}>
+                  {runDayLabel(day, Date.now(), false)}<span aria-hidden="true">✕</span>
                 </button>
               )}
             </span>
@@ -565,7 +565,7 @@ export function RunsTable({ preview, retentionDays, viewSwitch }: {
           />
         )}
         {day && hoursOk && hours && (
-          <HourStrip dayName={dayLabel(day, Date.now(), false)} hours={hours} selected={hour} onPick={hourPickOk ? (h) => changeFilter({ hour: h }) : undefined} onBack={() => { changeFilter({ range: '30d' }); focusSoon('runs-per-day'); }} />
+          <HourStrip dayName={runDayLabel(day, Date.now(), false)} hours={hours} selected={hour} onPick={hourPickOk ? (h) => changeFilter({ hour: h }) : undefined} onBack={() => { changeFilter({ range: '30d' }); focusSoon('runs-per-day'); }} />
         )}
         {failing && runs && <RefreshFailed since={updatedAt} />}
 

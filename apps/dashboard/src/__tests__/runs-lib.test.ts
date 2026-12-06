@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { activityRow } from '@/lib/home';
-import { addDays, flagText, ignoresFlagged, ignoresRuleActivity, unusualSummary, collectRuns, dayLabel, eventFeedSheets, localDay, runsWindow, stripDays, validDay, TIME_ZONE_NAME, clampSpan, oldestKept, stripEndFor, MAX_SPAN_DAYS, fmtLength, fmtStarted, loadRunPage, parseRunId, runHref, runsTitle, runsExportHeader, runsDays, runsExportRow, standOut, timelineRow, timelineRows, runSummary, ruleActivityRow, ruleActivityFooter, ruleActivityLink, runSheets, collectRunEvents, flagsNote, fmtClockLength, spanLabel, exportDays, runName, notRecordedTotalsNote, callToolErrorsText, type RunPageQuery } from '@/lib/runs';
+import { addDays, flagText, ignoresFlagged, ignoresRuleActivity, unusualSummary, collectRuns, runDayLabel, eventFeedSheets, localDay, runsWindow, stripDays, validDay, TIME_ZONE_NAME, clampSpan, oldestKept, stripEndFor, MAX_SPAN_DAYS, fmtLength, fmtStarted, loadRunPage, parseRunId, runHref, runsTitle, runsExportHeader, runsDays, runsExportRow, standOut, timelineRow, timelineRows, runSummary, ruleActivityRow, ruleActivityFooter, ruleActivityLink, runSheets, collectRunEvents, flagsNote, fmtClockLength, spanLabel, exportDays, runName, notRecordedTotalsNote, callToolErrorsText, type RunPageQuery } from '@/lib/runs';
 import { startsNewGroup } from '@whiteroom/ui';
 import type { AuditEntry, RunEventsResult, RunFlag, RunSummary } from '@/lib/whiteroom/types';
 
@@ -34,10 +34,10 @@ describe('runs days, in the viewer’s time zone', () => {
 
   it('labels days, naming today and yesterday', () => {
     vi.stubEnv('TZ', 'America/Los_Angeles');
-    expect(dayLabel('2026-09-30', now)).toBe('Today · Wed, Sep 30');
-    expect(dayLabel('2026-09-29', now)).toBe('Yesterday · Tue, Sep 29');
-    expect(dayLabel('2026-09-14', now)).toBe('Mon, Sep 14');
-    expect(dayLabel('2026-09-29', now, false)).toBe('Tue, Sep 29');
+    expect(runDayLabel('2026-09-30', now)).toBe('Today · Wed, Sep 30');
+    expect(runDayLabel('2026-09-29', now)).toBe('Yesterday · Tue, Sep 29');
+    expect(runDayLabel('2026-09-14', now)).toBe('Mon, Sep 14');
+    expect(runDayLabel('2026-09-29', now, false)).toBe('Tue, Sep 29');
   });
 
   it('fills the strip’s empty days with zero, oldest first, ending today', () => {

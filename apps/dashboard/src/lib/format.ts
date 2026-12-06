@@ -80,13 +80,6 @@ export function usd(n: number): string {
   return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-/** A percent (0–100) in whole numbers: "54%", "<1%" for a non-zero value under 1, "0%". '' when unreadable. */
-export function fmtPct(pct: number): string {
-  if (!Number.isFinite(pct)) return '';
-  if (pct > 0 && pct < 1) return '<1%';
-  return `${fmtCount(Math.round(pct))}%`;
-}
-
 /**
  * A whole-percent change with its direction: "↑ 12%", "↓ 49%", "0%". Callers
  * add the words ("faster", "vs prior 7 days"), so it never relies on colour.
@@ -107,11 +100,6 @@ export function fmtDay(ts: string | number | Date, now: number = Date.now()): st
 /** "Sat, Oct 24" for a local YYYY-MM-DD: chart hover titles and day headings. */
 export function dayLabel(day: string): string {
   return formatDayKey(day, { weekday: 'short', month: 'short', day: 'numeric' });
-}
-
-/** A chart's day axis for a local YYYY-MM-DD: the weekday ("Fri") across 7 days or fewer, else "Dec 4". */
-export function fmtAxisDay(day: string, spanDays: number): string {
-  return formatDayKey(day, spanDays <= 7 ? { weekday: 'short' } : { month: 'short', day: 'numeric' });
 }
 
 /** "2:15 pm" today, else "Oct 1": a time column that's never mistaken for today. '' for an unreadable time. */

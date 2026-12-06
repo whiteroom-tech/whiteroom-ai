@@ -8,8 +8,8 @@ import { activityRow, clock } from '@/lib/home';
 import { notRecordedText } from '@/lib/activity';
 import { REASON_LABELS, RULE_LABELS } from '@/lib/governance';
 import { MODE_LABEL, NOTIFY } from '@/lib/vocab';
-import { counted, fmtTime, plural, usd } from '@/lib/format';
-import { addDays as addZoneDays, daysBetween as zoneDaysBetween, clockOf, dayKey, formatDayKey, formatInZone, hourOf, offsetLabel, startOfDay, viewerZone, zoneAbbr } from '@/lib/zone-time';
+import { counted, dayLabel, fmtTime, plural, usd } from '@/lib/format';
+import { addDays as addZoneDays, daysBetween as zoneDaysBetween, clockOf, dayKey, formatInZone, hourOf, offsetLabel, startOfDay, viewerZone, zoneAbbr } from '@/lib/zone-time';
 
 export type RunsPreset = 'today' | '7d' | '30d';
 export type RunsRange = RunsPreset | 'custom';
@@ -187,8 +187,8 @@ export function stripEndFor(span: { fromDay: string; toDay: string }, end: strin
 }
 
 /** "Tue, Sep 30"; with `relative`, "Today · Wed, Oct 1" and "Yesterday · …" for the two latest days. */
-export function dayLabel(day: string, now: number = Date.now(), relative = true): string {
-  const text = formatDayKey(day, { weekday: 'short', month: 'short', day: 'numeric' });
+export function runDayLabel(day: string, now: number = Date.now(), relative = true): string {
+  const text = dayLabel(day);
   if (!relative) return text;
   const today = localDay(now);
   if (day === today) return `Today · ${text}`;
@@ -323,11 +323,11 @@ export function zoneName(now: number = Date.now()): string {
 
 /** The range a view covers, in words: "last 7 days", "today", "Oct 1 – Oct 20". */
 export function spanLabel(view: RunsView, now: number = Date.now()): string {
-  if (view.day) return dayLabel(view.day, now, false);
+  if (view.day) return runDayLabel(view.day, now, false);
   if (view.range === 'custom') {
     const { fromDay, toDay } = runsWindow(view, now);
-    const md = (d: string) => dayLabel(d, now, false).replace(/^\w+, /, '');
-    return fromDay === toDay ? dayLabel(fromDay, now, false) : `${md(fromDay)} – ${md(toDay)}`;
+    const md = (d: string) => runDayLabel(d, now, false).replace(/^\w+, /, '');
+    return fromDay === toDay ? runDayLabel(fromDay, now, false) : `${md(fromDay)} – ${md(toDay)}`;
   }
   return view.range === 'today' ? 'today' : view.range === '7d' ? 'last 7 days' : 'last 30 days';
 }
