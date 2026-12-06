@@ -467,7 +467,7 @@ describe('a reviewer’s Industry checks (Rev 10, N7)', () => {
     const read = vi.fn(async (fleetId: string) => ({ ...sampleView({ fleetId }), reviewer: true }) as View);
     await mount(h(ReviewerIndustryView, { fleetId: 'f9', asked: null, read }));
     await flush();
-    expect(read).toHaveBeenCalledWith('f9', 'insurance');
+    expect(read).toHaveBeenCalledWith('f9', 'insurance', undefined, true);
     expect(api.packSet).not.toHaveBeenCalled();
     expect(api.toolTagsGet).not.toHaveBeenCalled();
     expect(el.querySelector('[role="switch"], input[type="checkbox"]')).toBeNull();

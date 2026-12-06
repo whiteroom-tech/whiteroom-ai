@@ -2,9 +2,8 @@
 // Agent status on Compliance checks, rendered (sidebar and Readiness build
 // spec Rev 8 step 5; Dashboard UX spec D1): the status column, the count line
 // and its filters, the one-line strip of question counts, the settings strip,
-// and the second read that brings the sign-off summary without holding the
-// page back. An older engine reads Unknown for every agent and loses nothing
-// else. All agents, people and ids are made up.
+// and the page's one read, which asks for the sign-off summary. An older
+// engine reads Unknown for every agent and loses nothing else. All agents, people and ids are made up.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -16,6 +15,8 @@ vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: async () => ({}) }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => '/compliance', useSearchParams: () => new URLSearchParams('') }));
 vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authenticated', fleetId: 'f1' }) }));
 vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
+// Two industries in the catalog, so a reviewer has a pack to switch to.
+vi.mock('@/lib/sandbox/industry/recommend', async (orig) => ({ ...(await orig<typeof import('@/lib/sandbox/industry/recommend')>()), INDUSTRY_CATALOG: { packs: [{ id: 'insurance', name: 'Insurance' }, { id: 'ria', name: 'RIA' }] } }));
 vi.mock('@/lib/whiteroom/client', async (orig) => ({
   ...(await orig<typeof import('@/lib/whiteroom/client')>()),
   reviewsList: async (fleetId: string) => ({ fleetId, reviews: [], limit: 50 }),
@@ -23,7 +24,7 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({
 }));
 
 const { IndustryChecksBody, IndustryStatus, ReviewerIndustryView, STATUS_OLD_ENGINE, OUR_CHECKS_NOTE } = await import('@/components/audit/IndustryChecks');
-const { SAMPLE_NOW, SAMPLE_PACKS, olderEngine, sampleStatus, sampleStatusView, sampleView } = await import('@/app/dev/industry/sample');
+const { SAMPLE_NOW, SAMPLE_PACKS, olderEngine, sampleStatus, sampleStatusView, sampleView, summaryFailed } = await import('@/app/dev/industry/sample');
 const { AGENTS_MAY_BE_MISSING, SIGNOFFS_UNREAD } = await import('@/lib/agent-standing');
 type View = import('@/lib/pack-actions').PackStatusView;
 
@@ -160,21 +161,20 @@ describe('an older engine, and a summary that isn’t there yet', () => {
     expect(text()).toContain('An agent’s name opens its review');
   });
 
-  it('while the summary is read: the engine’s order, no status yet, and nothing reads Unknown', async () => {
-    const v = olderEngine(sampleStatusView(10));
-    await mount(status(v, { signoff: 'reading' }));
-    expect(ids()).toEqual(v.status.agents.items.map((a) => a.agentId));
-    expect(rows().every((r) => cells(r)[1] === 'Reading…')).toBe(true);
-    expect(el.querySelector('[data-count-line]')!.textContent).toContain('Reading sign-offs…');
-    expect(words()).toHaveLength(0);
-    expect(text()).not.toContain('Unknown');
-    expect(text()).toContain('7 of 8 settings');
-  });
-
-  it('a summary read that failed: every agent Unknown, and the line says sign-offs couldn’t be read', async () => {
-    await mount(status(olderEngine(sampleStatusView(10)), { signoff: 'failed' }));
+  it('a summary the engine couldn’t read: every agent Unknown, and the line says sign-offs couldn’t be read', async () => {
+    await mount(status(summaryFailed(sampleStatusView(10))));
     expect(words().map((b) => b.textContent)).toEqual(['Unknown10']);
     expect(el.querySelector('[data-count-line] p')!.textContent).toBe(`${SIGNOFFS_UNREAD}${OUR_CHECKS_NOTE}`);
+    expect(text()).toContain('7 of 8 settings');
+    expect(el.querySelectorAll('section[aria-label="By question"] > div')).toHaveLength(4);
+  });
+
+  it('no agents: the empty line, no words to pick, and the page still whole', async () => {
+    await mount(status(sampleStatusView(0)));
+    expect(words()).toHaveLength(0);
+    expect(text()).toContain('No agents yet.');
+    expect(el.querySelector('[data-count-line] .wr-split')!.getAttribute('aria-label')).toBe('Agents by status: none');
+    expect(el.querySelectorAll('section[aria-label="By question"] > div')).toHaveLength(4);
   });
 });
 
@@ -213,88 +213,125 @@ describe('the question counts above the table', () => {
   });
 });
 
-describe('reading the sign-off summary', () => {
+describe('one read, with the sign-off summary', () => {
   const packs = (fleetId: string) => ({ kind: 'ok' as const, data: { ...SAMPLE_PACKS, fleetId } });
+  const two = (fleetId: string) => ({ kind: 'ok' as const, data: { ...SAMPLE_PACKS, fleetId, available: [...SAMPLE_PACKS.available, { id: 'ria', version: 1, name: 'RIA' }], on: [...SAMPLE_PACKS.on, { ...SAMPLE_PACKS.on[0], packId: 'ria' }] } });
   const withFleet = (v: Extract<View, { ok: true }>, fleetId: string): View => ({ ...v, status: { ...v.status, fleetId } });
+  const body = (read: unknown, load = packs('f1'), fleetId = 'f1') => h(IndustryChecksBody, { fleetId, load, onRetry: vi.fn(), onPacks: vi.fn(), read: read as never });
+  const pressed = () => words().filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
 
-  it('the page shows on its own read; the summary is asked after, and fills the statuses in when it lands', async () => {
-    let land: (v: View) => void = () => {};
-    const read = vi.fn((fleetId: string, _pack: string, _agent?: string, includeSignoff?: boolean) => (includeSignoff
-      ? new Promise<View>((r) => { land = r; }) : Promise.resolve(withFleet(olderEngine(sampleStatusView(10)), fleetId))));
-    await mount(h(IndustryChecksBody, { fleetId: 'f1', load: packs('f1'), onRetry: vi.fn(), onPacks: vi.fn(), read }));
+  it('the page asks once, with the summary, and renders once from that reply', async () => {
+    const read = vi.fn(async (fleetId: string) => withFleet(sampleStatusView(10), fleetId));
+    await mount(body(read));
     await flush();
-    expect(read.mock.calls).toEqual([['f1', 'insurance'], ['f1', 'insurance', undefined, true]]);
-    // Everything the page had is up while the summary is still out.
-    expect(text()).toContain('10 agents evaluated');
-    expect(text()).toContain('7 of 8 settings');
-    expect(text()).toContain('Reading sign-offs…');
-    await act(async () => { land(withFleet(sampleStatusView(10), 'f1')); });
-    await flush();
+    expect(read.mock.calls).toEqual([['f1', 'insurance', undefined, true]]);
     expect(words().map((b) => b.textContent)).toContain('Failing2');
-    expect(text()).not.toContain('Reading');
-    expect(read).toHaveBeenCalledTimes(2);
+    expect(text()).toContain('10 agents evaluated');
   });
 
-  it('a summary read that fails, throws, or answers for another fleet leaves the page as it was, every agent Unknown', async () => {
-    const other = withFleet(sampleStatusView(10), 'f2');
-    for (const second of [async (): Promise<View> => ({ ok: false, kind: 'error', error: 'x' }), async (): Promise<View> => { throw new Error('down'); }, async () => other]) {
-      const read = vi.fn((fleetId: string, _pack: string, _agent?: string, includeSignoff?: boolean) => (includeSignoff ? second() : Promise.resolve(withFleet(olderEngine(sampleStatusView(10)), fleetId))));
-      await mount(h(IndustryChecksBody, { fleetId: 'f1', load: packs('f1'), onRetry: vi.fn(), onPacks: vi.fn(), read }));
-      await flush();
-      expect(words().map((b) => b.textContent)).toEqual(['Unknown10']);
-      expect(text()).toContain(SIGNOFFS_UNREAD);
-      expect(text()).toContain('7 of 8 settings');
-      expect(text()).not.toContain('Couldn’t load');
-      act(() => root?.unmount()); root = null; el.remove();
+  it('an older engine’s reply to the same read: every agent Unknown, the page whole, nothing asked again', async () => {
+    const read = vi.fn(async (fleetId: string) => withFleet(olderEngine(sampleStatusView(10)), fleetId));
+    await mount(body(read));
+    await flush();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(words().map((b) => b.textContent)).toEqual(['Unknown10']);
+    expect(text()).toContain(STATUS_OLD_ENGINE);
+    expect(text()).toContain('7 of 8 settings');
+    expect(text()).not.toContain('Couldn’t load');
+  });
+
+  it('a reload swaps the data in place: the filter and the page stay, and nothing goes blank', async () => {
+    let land: (v: View) => void = () => {};
+    let n = 0;
+    const read = vi.fn((fleetId: string) => (n++ === 0 ? Promise.resolve(withFleet(sampleStatusView(1000), fleetId)) : new Promise<View>((r) => { land = r; })));
+    const { usePackStatus } = await import('@/components/audit/IndustryChecks');
+    let reload: () => Promise<void> = async () => {};
+    function Page() {
+      const s = usePackStatus('f1', 'insurance', true, read as never);
+      reload = s.reload;
+      return s.view?.ok ? h(IndustryStatus, { key: 'insurance', view: s.view, now: SAMPLE_NOW }) : h('p', null, 'Loading…');
     }
+    await mount(h(Page));
+    await flush();
+    await click(word('Failing'));
+    await click([...el.querySelectorAll('button')].find((b) => b.textContent === 'Next'));
+    expect(text()).toContain('26–50 of 200');
+    // The reload is out: everything that was showing still is.
+    await act(async () => { void reload(); });
+    await flush();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(text()).not.toContain('Loading…');
+    expect(pressed()).toEqual(['Failing200']);
+    expect(text()).toContain('26–50 of 200');
+    // It lands with one agent fewer failing: the same filter, the same page, the new counts.
+    const next = sampleStatusView(1000);
+    const first = next.status.agents.items.findIndex((a) => a.agentId === 'claims-intake');
+    const items = next.status.agents.items.map((a, i) => (i === first ? { ...a, notPassed: [], rows: { ...a.rows, passed: 8, notPassed: 0 } } : a));
+    await act(async () => { land(withFleet({ ...next, status: { ...next.status, agents: { ...next.status.agents, items } } }, 'f1')); });
+    await flush();
+    expect(pressed()).toEqual(['Failing199']);
+    expect(text()).toContain('26–50 of 199');
   });
 
-  it('a summary that lands after the fleet changed is dropped', async () => {
-    const late: Record<string, (v: View) => void> = {};
-    const read = vi.fn((fleetId: string, _pack: string, _agent?: string, includeSignoff?: boolean) => (includeSignoff
-      ? new Promise<View>((r) => { late[fleetId] = r; }) : Promise.resolve(withFleet(olderEngine(sampleStatusView(10)), fleetId))));
-    const body = (fleetId: string) => h(IndustryChecksBody, { fleetId, load: packs(fleetId), onRetry: vi.fn(), onPacks: vi.fn(), read });
-    await mount(body('f1'));
+  it('another industry starts with no filter, on its first page', async () => {
+    const read = vi.fn(async (fleetId: string) => withFleet(sampleStatusView(1000), fleetId));
+    await mount(body(read, two('f1')));
     await flush();
-    await rerender(body('f2'));
+    await click(word('Failing'));
+    await click([...el.querySelectorAll('button')].find((b) => b.textContent === 'Next'));
+    expect(text()).toContain('26–50 of 200');
+    await click([...el.querySelectorAll('button, [role="radio"]')].find((b) => b.textContent === 'RIA'));
     await flush();
-    const old = sampleStatusView(10);
-    await act(async () => { late.f1(withFleet({ ...old, status: { ...old.status, agents: { ...old.status.agents, items: [{ ...old.status.agents.items[0], agentId: 'old-fleet-agent' }] } } }, 'f1')); });
-    await flush();
-    expect(text()).not.toContain('old-fleet-agent');
-    expect(text()).toContain('Reading sign-offs…');
-    await act(async () => { late.f2(withFleet(sampleStatusView(10), 'f2')); });
-    await flush();
-    expect(words().map((b) => b.textContent)).toContain('Passing1');
+    expect(read.mock.calls.map((c) => (c as unknown[])[1])).toEqual(['insurance', 'ria']);
+    expect(pressed()).toEqual([]);
+    expect(text()).toContain('1–25 of 1000');
   });
 
-  it('a pack that is off, or a read that failed, asks for no summary', async () => {
+  it('a read that failed, or a pack that is off, shows no count line or strip', async () => {
     const read = vi.fn(async (): Promise<View> => ({ ok: false, kind: 'error', error: 'x' }));
-    await mount(h(IndustryChecksBody, { fleetId: 'f1', load: packs('f1'), onRetry: vi.fn(), onPacks: vi.fn(), read }));
+    await mount(body(read));
     await flush();
     expect(read).toHaveBeenCalledTimes(1);
     expect(text()).toContain('Couldn’t load the compliance checks.');
     expect(el.querySelector('[data-count-line]')).toBeNull();
     expect(el.querySelector('[data-question-strip]')).toBeNull();
     const off = vi.fn();
-    await rerender(h(IndustryChecksBody, { fleetId: 'f1', load: { kind: 'ok', data: { ...SAMPLE_PACKS, fleetId: 'f1', on: [] } }, onRetry: vi.fn(), onPacks: vi.fn(), read: off }));
+    await rerender(body(off, { kind: 'ok', data: { ...SAMPLE_PACKS, fleetId: 'f1', on: [] } }));
     await flush();
     expect(off).not.toHaveBeenCalled();
     expect(el.querySelector('[data-question-strip]')).toBeNull();
   });
 
   it('a reviewer gets the statuses for the fleet they review, read-only, with each review link naming it', async () => {
-    const read = vi.fn(async (fleetId: string, packId: string, _agent?: string, includeSignoff?: boolean): Promise<View> => (packId !== 'insurance'
+    const read = vi.fn(async (fleetId: string, packId: string): Promise<View> => (packId !== 'insurance'
       ? { ok: false, kind: 'hidden', error: 'Compliance checks aren’t on for this fleet.' }
-      : { ...withFleet(includeSignoff ? sampleStatusView(10) : olderEngine(sampleStatusView(10)), fleetId), reviewer: true } as View));
-    await mount(h(ReviewerIndustryView, { fleetId: 'f9', asked: null, read }));
+      : { ...withFleet(sampleStatusView(10), fleetId), reviewer: true } as View));
+    await mount(h(ReviewerIndustryView, { fleetId: 'f9', asked: null, read: read as never }));
     await flush();
-    expect(read.mock.calls.every((c) => c[0] === 'f9')).toBe(true);
+    // One read per pack the catalog knows, each for the reviewed fleet, each asking for the summary.
+    expect(read.mock.calls.map((c) => (c as unknown[]).slice(0, 4)).sort()).toEqual([['f9', 'insurance', undefined, true], ['f9', 'ria', undefined, true]]);
     expect(words().map((b) => b.textContent)).toContain('Failing2');
     expect(rows()[0].querySelector('a')!.getAttribute('href')).toBe('/agents/claims-intake?view=review&pack=insurance&fleet=f9');
     expect(el.querySelector('[role="switch"]')).toBeNull();
     expect(text()).not.toContain('Tools that need a person');
     expect(text()).not.toContain('Exam export');
     expect(text()).toContain('The owner');
+  });
+
+  it('a reviewer’s pack switch reads nothing again, and drops the last pack’s filter and page', async () => {
+    const read = vi.fn(async (fleetId: string) => ({ ...withFleet(sampleStatusView(1000), fleetId), reviewer: true }) as View);
+    const view = (asked: string) => h(ReviewerIndustryView, { fleetId: 'f9', asked, read: read as never });
+    await mount(view('insurance'));
+    await flush();
+    const asked = read.mock.calls.length;
+    await click(word('Needs review'));
+    await click([...el.querySelectorAll('button')].find((b) => b.textContent === 'Next'));
+    expect(pressed()).toEqual(['Needs review100']);
+    expect(text()).toContain('26–50 of 100');
+    await rerender(view('ria'));
+    await flush();
+    expect(read.mock.calls.length).toBe(asked);
+    expect(pressed()).toEqual([]);
+    expect(text()).toContain('1–25 of 1000');
   });
 });

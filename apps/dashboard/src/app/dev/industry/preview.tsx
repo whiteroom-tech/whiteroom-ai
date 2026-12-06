@@ -16,7 +16,7 @@ import { toolLabelsOf } from '@/lib/agent-register';
 import { ExamExportView, saveReadableCopy } from '@/components/audit/ExamExport';
 import { examExportHtml } from '@/lib/exam-export-report';
 import { EXPORT_STATES, sampleSignedExport } from './export-samples';
-import { SAMPLE_AGENTS, SAMPLE_FLEET, olderEngine, SAMPLE_NOW, sampleReview, sampleStatusView, sampleView, withChanges } from './sample';
+import { SAMPLE_AGENTS, SAMPLE_FLEET, olderEngine, SAMPLE_NOW, sampleReview, sampleStatusView, summaryFailed, sampleView, withChanges } from './sample';
 import { REVIEW_STATES, SAMPLE_LINK_AGENTS, SAMPLE_NAMES, SAMPLE_REVIEWS, sampleFootprint, sampleRegister, SAMPLE_REGISTER, type ReviewSampleState } from './review-samples';
 
 /** The forms a review page can open with (?form=): a refused sign-off, or exceptions filled in wrong. */
@@ -38,16 +38,14 @@ const FORMS = {
  * panel (reviewer: read-only); a review's page shows the full register's tool
  * labels in the footprint with any value.
  * &statuses=1: an engine with the sign-off summary, every agent status shown
- * (&agents=25|1000 for that many agents; &status=reading|failed|gaps for the
- * summary still being read, a failed read, or agents that may be missing).
+ * (&agents=0 to 2000 for that many agents; &status=gaps for agents that may
+ * be missing; &status=failed for a summary the engine couldn't read).
  * Without it the reply is an older engine's. &role=reviewer: the page as a
  * fleet's reviewer sees it.
  * Otherwise the Compliance checks page with its reviews list, and the owner's
  * exam export panel: &export=idle|busy|done|reviewed|left-out|changed|too-many|too-big|running|timed-out|unreadable
  * for its states, or &export=html for the readable copy (&draft=0: counsel reviewed). Nothing is fetched.
  */
-/** The page's status props for ?status=: the summary still being read, or its read failed. Sample dates are read against SAMPLE_NOW. */
-const statusProps = (state: string | null) => ({ now: SAMPLE_NOW, signoff: state === 'reading' ? 'reading' as const : state === 'failed' ? 'failed' as const : 'read' as const });
 
 export function IndustryPreview() {
   const q = useSearchParams();
@@ -91,17 +89,18 @@ export function IndustryPreview() {
     );
   }
   const reviewer = q.get('role') === 'reviewer';
-  const count = Math.min(2000, Math.max(0, Number(q.get('agents')) || 0));
-  const summary = sampleStatusView(count || 10, q.get('status') === 'gaps');
-  const noSummary = q.get('status') === 'reading' || q.get('status') === 'failed';
-  const view = shown(q.get('statuses') === '1' ? (noSummary ? olderEngine(summary) : summary) : count ? olderEngine(summary) : sampleView());
+  const asked = q.get('agents');
+  const count = asked === null ? null : Math.min(2000, Math.max(0, Math.floor(Number(asked)) || 0));
+  const state = q.get('status');
+  const summary = state === 'failed' ? summaryFailed(sampleStatusView(count ?? 10)) : sampleStatusView(count ?? 10, state === 'gaps');
+  const view = shown(q.get('statuses') === '1' ? summary : count !== null ? olderEngine(summary) : sampleView());
   return (
     <AppShell>
       <div className="wr-runs-page">
         <PageHeader title="Compliance checks" fleetId={SAMPLE_FLEET} badge={reviewer ? <span className="wr-agent-cap">Reviewer</span> : undefined} />
         <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
-          {reviewer ? <IndustryStatus view={{ ...view, reviewer: true }} reviewFleet={SAMPLE_FLEET} {...statusProps(q.get('status'))} /> : (
-            <IndustryStatus view={view} toggle={<Toggle checked label="Insurance checks" onChange={() => {}} />} {...statusProps(q.get('status'))}
+          {reviewer ? <IndustryStatus view={{ ...view, reviewer: true }} reviewFleet={SAMPLE_FLEET} now={SAMPLE_NOW} /> : (
+            <IndustryStatus view={view} toggle={<Toggle checked label="Insurance checks" onChange={() => {}} />} now={SAMPLE_NOW}
               tools={<ToolTags fleetId={SAMPLE_FLEET} agents={SAMPLE_AGENTS.map((a) => a.agentId)} preview={{ tools: ['deny_claim', 'cancel_policy'], version: 3, seen: ['deny_claim', 'read_claim', 'save_note'] }} />} />
           )}
           {!reviewer && <ExamExportView state={(Object.hasOwn(EXPORT_STATES, exportState) ? EXPORT_STATES[exportState] : EXPORT_STATES.idle)()} packId="insurance"

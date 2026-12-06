@@ -9,7 +9,6 @@
 .word:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .word strong { margin-left: 6px; font-weight: 600; color: var(--tx); font-variant-numeric: tabular-nums; }
 .all { margin-left: 4px; }
-.wait { font-size: var(--fs-sm); color: var(--tx2); }
 .notes { margin: 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--tx2); }
 .notes span + span::before { content: ' '; }
 .amber { color: var(--warn-tx); }
@@ -24,6 +23,9 @@
 
 /* Table cells: a status with its reason, and the settings strip beside its counts. */
 .status { padding: 6px 0; white-space: normal; }
+/* The word may wrap in a narrow column; it is never cut. */
+.status :global(.wr-pill) { white-space: normal; flex: 0 1 auto; align-items: baseline; }
+.status :global(.wr-pill__dot) { align-self: center; }
 .review { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; white-space: normal; min-width: 0; }
 .review :global(.wr-strip) { max-width: 200px; padding-block: 2px; }
 .reviewText { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }

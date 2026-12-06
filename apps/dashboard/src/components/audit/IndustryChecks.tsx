@@ -10,10 +10,10 @@
 // (Phase 4, ExamExport.tsx).
 //
 // Agent status (Rev 8 step 5, Dashboard UX spec D1): one word per agent, from
-// lib/agent-standing.ts over the engine's sign-off summary. The summary is a
-// second read, asked for once the page's own content is showing, so it never
-// holds the page back. Without it (an older engine, a failed read) every
-// agent reads Unknown and the rest of the page is as it was.
+// lib/agent-standing.ts over the engine's sign-off summary, which the page's
+// one pack_status read asks for (Rev 8 9.3). Without it in the reply (an
+// older engine, a summary that couldn't be read) every agent reads Unknown
+// and the rest of the page is as it was.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -64,9 +64,11 @@ export function NotLiveTag() {
 type StatusState = { key: string; view: PackStatusView } | null;
 
 /**
- * Reads pack_status for one fleet and pack. A reply that lands after the
- * fleet or pack changed is dropped (OneKeyPerAgent's model), and a new fleet
- * starts empty, so the last fleet's rows never show.
+ * Reads pack_status for one fleet and pack, with each agent's sign-off
+ * summary. A reply that lands after the fleet or pack changed is dropped
+ * (OneKeyPerAgent's model), and a new fleet starts empty, so the last fleet's
+ * rows never show. `reload` swaps the new reply in place: what is showing
+ * stays until it lands.
  */
 export function usePackStatus(fleetId: string, packId: string | null, on: boolean, read: typeof loadPackStatus = loadPackStatus) {
   const key = `${fleetId}/${packId ?? ''}`;
@@ -76,37 +78,11 @@ export function usePackStatus(fleetId: string, packId: string | null, on: boolea
   const load = useCallback(async () => {
     if (!packId || !on) return;
     const asked = key;
-    const view = await read(fleetId, packId).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the compliance checks. Try again.' }));
+    const view = await read(fleetId, packId, undefined, true).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the compliance checks. Try again.' }));
     if (current.current === asked) setState({ key: asked, view });
   }, [fleetId, packId, on, key, read]);
   useEffect(() => { setState(null); void load(); }, [load]);
   return { view: state?.key === key ? state.view : null, reload: load };
-}
-
-/** Where the sign-off summary stands: still being read, read, or the read failed. */
-export type SignoffRead = 'reading' | 'read' | 'failed';
-
-/**
- * The second read, with each agent's sign-off summary, for the agent status.
- * It starts only once `base` (the page's own read) is showing, and replaces it
- * when it lands; a failed one leaves `base` as it is. A reply for a `base`
- * that has since changed (another fleet, another pack, a reload) is dropped.
- */
-export function useSignoffView(fleetId: string, packId: string | null, base: PackStatusView | null, read: typeof loadPackStatus = loadPackStatus): {
-  view: PackStatusView | null; signoff: SignoffRead;
-} {
-  const [got, setGot] = useState<{ base: PackStatusView; view: PackStatusView | null } | null>(null);
-  const current = useRef(base);
-  current.current = base;
-  useEffect(() => {
-    if (!base?.ok || !packId) return;
-    void read(fleetId, packId, undefined, true).catch(() => null).then((view) => {
-      if (current.current === base) setGot({ base, view: view?.ok && view.status.fleetId === base.status.fleetId ? view : null });
-    });
-  }, [fleetId, packId, base, read]);
-  if (!base?.ok) return { view: base, signoff: 'read' };
-  if (got?.base !== base) return { view: base, signoff: 'reading' };
-  return got.view ? { view: got.view, signoff: 'read' } : { view: base, signoff: 'failed' };
 }
 
 /** Compliance checks, the page. */
@@ -150,7 +126,8 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
   const current = useRef(fleetId);
   current.current = fleetId;
   const readOne = useCallback((asking: string, id: string) =>
-    read(asking, id).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the compliance checks. Try again.' })), [read]);
+    // With the sign-off summary, so the pack shown needs no second read. A pack that is off is refused before any of that work.
+    read(asking, id, undefined, true).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the compliance checks. Try again.' })), [read]);
   const load = useCallback(async () => {
     const asking = fleetId;
     setProbe(null);
@@ -174,7 +151,6 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
   // The address's pack is shown only if it's on; the first one on otherwise, only when the address names none.
   const askedProbe = asked ? views?.find((v) => v.id === asked) : undefined;
   const shown = asked ? on.find((v) => v.id === asked) : on[0];
-  const status = useSignoffView(fleetId, shown?.id ?? null, shown?.view ?? null, read);
   // Nothing on and nothing failed: the server's own words (not a reviewer, the owner must reopen, none on).
   const refusal = views?.map((v) => v.view).find((v): v is Extract<PackStatusView, { ok: false }> => !!v && !v.ok && v.kind !== 'error');
   const chooser = on.length > (shown ? 1 : 0) && (
@@ -193,7 +169,7 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
               <Banner key={f.id} variant="error" actions={<Button size={28} onClick={() => void retryOne(f.id)}>Try again</Button>}>Couldn’t load the {f.name} checks.</Banner>
             ))}
             {pending.length > 0 && <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>}
-            {status.view?.ok ? <><IndustryStatus view={status.view} signoff={status.signoff} chooser={chooser || null} reviewFleet={fleetId} /><ReviewsList fleetId={fleetId} reviewFleet={fleetId} reviewer /></>
+            {shown?.view?.ok ? <><IndustryStatus key={shown.id} view={shown.view} chooser={chooser || null} reviewFleet={fleetId} /><ReviewsList fleetId={fleetId} reviewFleet={fleetId} reviewer /></>
               : askedLine ? <Panel title="Compliance checks" actions={chooser || undefined}><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{askedLine}</p></Panel>
               : on.length === 0 && failed.length === 0 && pending.length === 0
                 ? <Panel title="Compliance checks"><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{refusal?.error ?? 'Compliance checks aren’t available for this fleet.'}</p></Panel>
@@ -235,7 +211,6 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
   const pack = data.available.find((p) => p.id === packId)!;
   const on = data.on.some((o) => o.packId === packId);
   const status = usePackStatus(fleetId, packId, on, read);
-  const withSignoff = useSignoffView(fleetId, packId, on ? status.view : null, read);
   const [switching, setSwitching] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
@@ -272,7 +247,7 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
     );
   }
 
-  const view = withSignoff.view;
+  const view = status.view;
   return (
     <>
       {!view ? <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>
@@ -282,7 +257,8 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
             : <Panel title={pack.name}>{view.kind === 'plan' ? <PlanLine line={view.error} owner /> : <p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{view.error}</p>}</Panel>
         ) : (
           <>
-            <IndustryStatus view={view} signoff={withSignoff.signoff} chooser={chooser || null} toggle={toggle}
+            {/* Keyed by pack: another industry starts with no filter, on its first page. A reload keeps both. */}
+            <IndustryStatus key={packId} view={view} chooser={chooser || null} toggle={toggle}
               tools={<ToolTags fleetId={fleetId} agents={view.status.agents.items.map((a) => a.agentId)} onSaved={() => void status.reload()} />} />
             {/* The exam export (Phase 4): the owner's only (P4-2). A loaded view has passed the plan gate (P4-1). */}
             {showExamExport(view) && <ExamExportPanel key={`${fleetId}/${packId}`} fleetId={fleetId} packId={packId} />}
@@ -316,21 +292,19 @@ function settingsStrip(a: PackAgentItem): StripSegment[] {
   ];
 }
 
-type AgentRow = { agent: PackAgentItem; standing: AgentStanding | null };
+type AgentRow = { agent: PackAgentItem; standing: AgentStanding };
 
 /**
  * The view for a loaded reply. Pure, so /dev and the tests render it with sample data.
- * `signoff`: where the sign-off summary's read stands (default: `view` is the
- * answer). `now`: the clock an exception's end date is read against.
+ * `now`: the clock an exception's end date is read against.
  */
-export function IndustryStatus({ view, chooser = null, toggle = null, tools = null, reviewFleet, signoff = 'read', now }: {
+export function IndustryStatus({ view, chooser = null, toggle = null, tools = null, reviewFleet, now }: {
   view: Extract<PackStatusView, { ok: true }>;
   chooser?: React.ReactNode;
   toggle?: React.ReactNode;
   tools?: React.ReactNode;
   /** Shown to a reviewer of this fleet: each review link names it. */
   reviewFleet?: string;
-  signoff?: SignoffRead;
   now?: Date;
 }) {
   const { status, contacts, contactsPartial } = view;
@@ -338,13 +312,11 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
   const [picked, setPicked] = useState<Standing | null>(null);
   const [clock] = useState(() => now ?? new Date());
   const items = status.agents.items;
-  // Until the summary is read the table keeps the engine's order and no agent has a status yet.
-  const reading = signoff === 'reading';
-  const rows = useMemo<AgentRow[]>(() => (reading ? items.map((agent) => ({ agent, standing: null })) : fleetStandings(status, clock)), [reading, items, status, clock]);
-  const line = useMemo(() => (reading ? null : countLine(status, rows as Array<{ standing: AgentStanding }>)), [reading, status, rows]);
+  const rows = useMemo<AgentRow[]>(() => fleetStandings(status, clock), [status, clock]);
+  const line = useMemo(() => countLine(status, rows), [status, rows]);
   // A word that no agent has any more (after a reload) filters nothing.
-  const filter = line?.parts.some((p) => p.status === picked) ? picked : null;
-  const listed = filter ? rows.filter((r) => r.standing && standingFilter(filter)({ standing: r.standing })) : rows;
+  const filter = line.parts.some((p) => p.status === picked) ? picked : null;
+  const listed = filter ? rows.filter(standingFilter(filter)) : rows;
   const shown = agentPage(listed, page);
   const notLive = items.filter(notLiveYet).length;
   const sources = status.pack.sources;
@@ -353,8 +325,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
   const changes = items.some((a) => a.changed);
   const pick = (s: Standing | null) => { setPicked(s); setPage(0); };
   // An engine without the summary: said once, in place of "some sign-offs couldn't be read".
-  const oldEngine = signoff === 'read' && !status.flags.signoff;
-  const notes = line ? (oldEngine ? [...line.notes.filter((n) => n !== SIGNOFFS_UNREAD), STATUS_OLD_ENGINE] : line.notes) : [];
+  const notes = status.flags.signoff ? line.notes : [...line.notes.filter((n) => n !== SIGNOFFS_UNREAD), STATUS_OLD_ENGINE];
 
   const columns: Column<AgentRow>[] = [
     {
@@ -369,9 +340,10 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
       ),
     },
     {
-      key: 'status', header: 'Status', width: 'minmax(170px, 1.2fr)', render: ({ standing }) => (
+      // Wide enough for the longest word ("Passing with exceptions") at any text size; the word may also wrap, and is never cut.
+      key: 'status', header: 'Status', width: 'minmax(13.5rem, 1.2fr)', render: ({ standing }) => (
         <span className={css.status}>
-          {standing ? <StatusWord status={standing.status} reason={standing.reason && standing.reason !== STANDING_LABEL[standing.status] ? standing.reason : undefined} /> : <span className={css.wait}>Reading…</span>}
+          <StatusWord status={standing.status} reason={standing.reason && standing.reason !== STANDING_LABEL[standing.status] ? standing.reason : undefined} />
         </span>
       ),
     },
@@ -409,15 +381,15 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
 
       <section aria-label="Agents by status" data-count-line className={`wr-panel ${css.count}`}>
         <div className={css.words}>
-          {!line ? <span className={css.wait}>Reading sign-offs…</span> : line.parts.map((p) => (
+          {line.parts.map((p) => (
             <button key={p.status} type="button" className={css.word} aria-pressed={filter === p.status} onClick={() => pick(filter === p.status ? null : p.status)}>
               <StatusPill label={p.label} tone={TONE_PILL[STANDING_TONE[p.status]]} /><strong>{p.count.toLocaleString('en-US')}</strong>
             </button>
           ))}
           {filter && <span className={css.all}><Button size={28} onClick={() => pick(null)}>Show all</Button></span>}
         </div>
-        <SplitBar label="Agents by status" total={line ? undefined : 1}
-          parts={(line?.parts ?? []).map((p) => ({ label: STANDING_LABEL[p.status], value: p.count, token: TONE_TOKEN[STANDING_TONE[p.status]] }))} />
+        <SplitBar label="Agents by status"
+          parts={line.parts.map((p) => ({ label: STANDING_LABEL[p.status], value: p.count, token: TONE_TOKEN[STANDING_TONE[p.status]] }))} />
         <p className={css.notes}>
           {notes.map((n) => <span key={n} className={css.amber}>{n}</span>)}
           <span>{OUR_CHECKS_NOTE}</span>

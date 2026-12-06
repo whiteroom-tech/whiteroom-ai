@@ -84,9 +84,9 @@ export function sampleStatus(x: Partial<PackStatusResult> = {}): PackStatusResul
     ],
     summary: { passed: 5, notPassed: 2, notSetUp: 1, incomplete: 0, notChecked: 7, youConfirm: 0 },
     questions: [
-      { id: 'owner', label: 'Who owns this agent?', rowsAvailable: 3, rowsLater: 0, agents: { evaluated: items.length, allPassed: items.length - 1, someNotPassed: 1, incomplete: 0 } },
+      { id: 'owner', label: 'Who owns this agent?', rowsAvailable: 3, rowsLater: 0, agents: { evaluated: items.length, allPassed: Math.max(0, items.length - 1), someNotPassed: Math.min(1, items.length), incomplete: 0 } },
       { id: 'touches', label: 'What does it touch, and where does its data go?', rowsAvailable: 3, rowsLater: 0, agents: { evaluated: items.length, allPassed: 0, someNotPassed: items.length, incomplete: 0 } },
-      { id: 'alone', label: 'What can it not do alone?', rowsAvailable: 2, rowsLater: 1, agents: { evaluated: items.length, allPassed: items.length - 2, someNotPassed: 2, incomplete: 0 } },
+      { id: 'alone', label: 'What can it not do alone?', rowsAvailable: 2, rowsLater: 1, agents: { evaluated: items.length, allPassed: Math.max(0, items.length - 2), someNotPassed: Math.min(2, items.length), incomplete: 0 } },
       { id: 'stopped', label: 'Can it be stopped, or get around the rules?', rowsAvailable: 0, rowsLater: 5, agents: null },
     ],
     agents: { total: items.length, sort: 'attention_then_id', items },
@@ -207,4 +207,10 @@ export function sampleStatusView(n: number, gaps = false): Extract<PackStatusVie
 export function olderEngine(v: Extract<PackStatusView, { ok: true }>): Extract<PackStatusView, { ok: true }> {
   const items = v.status.agents.items.map((a) => ({ ...a, signoff: null }));
   return { ...v, status: { ...v.status, stages: { ...v.status.stages, signoff: false }, signoffAsOf: null, signoffComplete: false, flags: { ...v.status.flags, signoff: false }, agents: { ...v.status.agents, items } } };
+}
+
+/** The same reply when the engine's summary read failed: it answers `unknown: error` for every agent, and says it isn't complete. */
+export function summaryFailed(v: Extract<PackStatusView, { ok: true }>): Extract<PackStatusView, { ok: true }> {
+  const items = v.status.agents.items.map((a) => ({ ...a, signoff: { kind: 'unknown' as const, reason: 'error' as const } }));
+  return { ...v, status: { ...v.status, signoffComplete: false, agents: { ...v.status.agents, items } } };
 }

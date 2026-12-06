@@ -102,25 +102,22 @@ describe('/compliance', () => {
   // Two packs on (insurance and ria); `askedPack` is the address's `pack`.
   const body = (askedPack: string | null) => h(IndustryChecksBody, { fleetId: 'f1', load: { kind: 'ok', data: { ...TWO, on: [...TWO.on, { packId: 'ria', packVersion: 1, turnedOnAt: TWO.on[0].turnedOnAt, turnedOnBy: 'user:sample' }] } }, askedPack, onRetry: vi.fn(), onPacks: vi.fn() });
 
-  // The page's own read. The sign-off summary's read follows it for the same pack (a fourth argument, true).
-  const lastRead = () => api.read.mock.calls.filter((c: unknown[]) => c[3] !== true).at(-1);
-
   it('opens the address’s pack for the owner, and the first one on when the address names none or one not shipped', async () => {
     await render(body('ria'));
-    expect(lastRead()).toEqual(['f1', 'ria']);
+    expect(api.read).toHaveBeenLastCalledWith('f1', 'ria', undefined, true);
     await act(async () => { root.unmount(); }); root = createRoot(el);
     await render(body('nope'));
-    expect(lastRead()).toEqual(['f1', 'insurance']);
+    expect(api.read).toHaveBeenLastCalledWith('f1', 'insurance', undefined, true);
     await act(async () => { root.unmount(); }); root = createRoot(el);
     await render(body(null));
-    expect(lastRead()).toEqual(['f1', 'insurance']);
+    expect(api.read).toHaveBeenLastCalledWith('f1', 'insurance', undefined, true);
   });
 
   it('follows a new pack in the address while the page stays open', async () => {
     await render(body('ria'));
-    expect(lastRead()).toEqual(['f1', 'ria']);
+    expect(api.read).toHaveBeenLastCalledWith('f1', 'ria', undefined, true);
     await render(body('insurance'));
-    expect(lastRead()).toEqual(['f1', 'insurance']);
+    expect(api.read).toHaveBeenLastCalledWith('f1', 'insurance', undefined, true);
   });
 
   it('a malformed review id: the existing “not found”, nothing asked, never the list', async () => {
