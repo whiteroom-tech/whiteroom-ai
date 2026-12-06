@@ -53,7 +53,7 @@ export interface RiskAgentReads {
   /** The server's owner and plan check (checkDataRiskAccess). */
   access: (fleetId: string) => Promise<{ ok: true; fleetId: string } | OwnerReadRefusal>;
   loadPackStatus: (fleetId: string, packId: string) => Promise<PackStatusView>;
-  fleetReport: (fleetId: string) => Promise<(Pick<FleetReport, 'status'> & { fleetId?: string; error?: string })>;
+  fleetReport: (fleetId: string) => Promise<(Pick<FleetReport, 'status' | 'fleetId'> & { error?: string })>;
   agentNamesGet: (fleetId: string) => Promise<Record<string, string> | null>;
 }
 
@@ -62,7 +62,8 @@ async function loadRegistered(fleetId: string, reads: RiskAgentReads): Promise<R
   const [report, names] = await Promise.all([reads.fleetReport(fleetId).catch(() => null), reads.agentNamesGet(fleetId).catch(() => null)]);
   if (!report || report.error || !report.status || typeof report.status !== 'object') return { kind: 'error' };
   // A reply for another fleet is never shown.
-  if (report.fleetId !== undefined && report.fleetId !== fleetId) return { kind: 'error' };
+  // The reply must name this fleet, as the status and footprint reads require.
+  if (report.fleetId !== fleetId) return { kind: 'error' };
   return { kind: 'ok', source: 'registered', fleetId, agents: registeredAgents(report, names), namesRead: names !== null };
 }
 

@@ -62,6 +62,8 @@ describe('loadRiskAgents', () => {
     expect(await loadRiskAgents('f1', null, reads({ fleetReport: vi.fn(async () => ({ ...REPORT, error: 'Fleet not found' })) }))).toEqual({ kind: 'error' });
     expect(await loadRiskAgents('f1', null, reads({ fleetReport: vi.fn(async () => ({ ...REPORT, fleetId: 'f2' })) }))).toEqual({ kind: 'error' });
     expect(await loadRiskAgents('f1', null, reads({ fleetReport: vi.fn(async () => ({ fleetId: 'f1' }) as never) }))).toEqual({ kind: 'error' });
+    // A reply that names no fleet is not taken as this fleet's.
+    expect(await loadRiskAgents('f1', null, reads({ fleetReport: vi.fn(async () => ({ status: REPORT.status }) as never) }))).toEqual({ kind: 'error' });
   });
 
   it('with a pack on, lists every evaluated agent from the status read, with its contacts, and reads nothing else', async () => {
