@@ -248,6 +248,29 @@ describe('reading it', () => {
     expect(readFootprint(null)).toBeNull();
   });
 
+  // destinationsElsewhere (sidebar and Readiness spec Rev 8, section 8.2): the owner's count of places kept under another agent.
+  it('reads destinationsElsewhere as a whole count, keeps it absent from an older engine, and refuses anything else', async () => {
+    expect(readFootprint({ ...SAMPLE_FOOTPRINT, destinationsElsewhere: 0 })).toMatchObject({ destinationsElsewhere: 0 });
+    expect(readFootprint({ ...SAMPLE_FOOTPRINT, destinationsElsewhere: 3 })).toMatchObject({ destinationsElsewhere: 3 });
+    // An engine without the field: the footprint still reads, and the count is absent, never 0.
+    expect(readFootprint(SAMPLE_FOOTPRINT)).not.toHaveProperty('destinationsElsewhere');
+    for (const bad of [-1, 1.5, '2', null, true, [], {}, Number.NaN, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(readFootprint({ ...SAMPLE_FOOTPRINT, destinationsElsewhere: bad })).toBeNull();
+    }
+    fetchMock.mockImplementation(async () => reply({ ...SAMPLE_FOOTPRINT, fleetId: 'f1', destinationsElsewhere: '2' }));
+    await expect(real.agentFootprint('f1', 'quote-assist')).rejects.toBeInstanceOf(WhiteRoomApiError);
+  });
+
+  it('gives the owner the count, and a reviewer’s read none', async () => {
+    // The engine leaves the field out for a reviewer.
+    fetchMock.mockImplementation(async () => reply({ ...SAMPLE_FOOTPRINT, fleetId: 'f1' }));
+    expect(await real.agentFootprint('f1', 'quote-assist', 'rv1')).not.toHaveProperty('destinationsElsewhere');
+    // Even if a reply to a reviewer's read carried it, it isn't kept.
+    fetchMock.mockImplementation(async () => reply({ ...SAMPLE_FOOTPRINT, fleetId: 'f1', destinationsElsewhere: 2 }));
+    expect(await real.agentFootprint('f1', 'quote-assist', 'rv1')).not.toHaveProperty('destinationsElsewhere');
+    expect(await real.agentFootprint('f1', 'quote-assist')).toMatchObject({ destinationsElsewhere: 2 });
+  });
+
   it('keeps an older engine, a plan or role refusal, and an outage apart', () => {
     expect(footprintLoadOf(new WhiteRoomApiError('HTTP 400', 400, 'Unknown action.'))).toEqual({ kind: 'hidden' });
     expect(footprintLoadOf(new WhiteRoomApiError('HTTP 403', 403, INDUSTRY_PLAN_LINE, PLAN_REQUIRED))).toEqual({ kind: 'hidden' });

@@ -1385,6 +1385,13 @@ export interface AgentFootprint {
   /** Only tools on a "Where tools can send data" rule, only places off its list; a place two agents sent to shows only for the first. */
   destinations: Array<{ domain: string; tool: string; firstSeen: string; lastSeen: string }>;
   destinationsCut: boolean;
+  /**
+   * How many places off a list are kept under another agent (so not in
+   * `destinations`), for a tool this agent asked for. A count only. The
+   * owner's: absent for a reviewer, and from an engine without it. Absent is
+   * never read as 0.
+   */
+  destinationsElsewhere?: number;
 }
 
 /** The compliance event types the Audit trail lists (Rev 8, section 6). Any other type in a reply is dropped. */

@@ -16,8 +16,9 @@ import { getFleetAuthCookie } from '@/lib/fleet-session';
 import { reviewerAccess } from '@/lib/fleet-reviewers';
 import { industryPlanAllows } from '@/lib/industry-plan';
 import { INDUSTRY_PLAN_LINE, INDUSTRY_PLAN_LINE_REVIEWER } from '@/lib/industry-plan-words';
-import { BAD_AGENT_ID, checkEntry, isRegisterAgentId, type RegisterEntry } from '@/lib/agent-register';
-import { readRegister, writeRegister } from '@/lib/agent-register-store';
+import { BAD_AGENT_ID, checkEntry, isRegisterAgentId, type RegisterEntry, type RegisterSummaryRow, type RiskInputsRow } from '@/lib/agent-register';
+import { fleetRegisterSummary, fleetRiskInputs, readRegister, writeRegister } from '@/lib/agent-register-store';
+import { RISK_ROWS_PER_PAGE } from '@/lib/suggested-risk';
 
 /**
  * - `ok`: the entry (null: none saved yet), whether its hash is in the audit trail, and the viewer's role.
@@ -87,5 +88,69 @@ export async function saveAgentRegister(fleetId: string, agentId: string, input:
     return { ok: true, entry: checked.entry, updatedAt: saved.updatedAt };
   } catch {
     return { ok: false, error: COULD_NOT_SAVE };
+  }
+}
+
+/**
+ * Why an owner-only register read gave nothing, kept apart:
+ * - `reviewer`: a reviewer of the fleet. They get no register data here.
+ * - `hidden`: signed out, another fleet, or neither its owner nor a reviewer.
+ * - `plan`: the fleet owner's plan is below Individual.
+ * - `error`: the read failed, or the request wasn't one this takes.
+ */
+export type OwnerReadRefusal = { ok: false; kind: 'reviewer' | 'hidden' | 'plan' | 'error'; error: string };
+
+/** `fleetId` is the fleet the rows are for, so a page can drop a reply for a fleet it has left. */
+export type RegisterSummaryView = { ok: true; fleetId: string; rows: RegisterSummaryRow[] } | OwnerReadRefusal;
+export type RiskInputsView = { ok: true; fleetId: string; inputs: RiskInputsRow[] } | OwnerReadRefusal;
+
+const OWNER_ONLY_SUMMARY = 'The register summary is for the fleet’s owner.';
+const OWNER_ONLY_DATA_RISK = 'Data and Risk is for the fleet’s owner. You can see an agent’s footprint in its review.';
+
+/** The owner of this fleet on a plan with the register, or why not. The same checks as loadAgentRegister; a reviewer is told apart, and gets nothing. */
+async function ownerOnly(fleetId: unknown, reviewerLine: string): Promise<OwnerReadRefusal | null> {
+  if (typeof fleetId !== 'string' || !fleetId) return { ok: false, kind: 'hidden', error: COULD_NOT_LOAD };
+  const a = await accessTo(fleetId, true);
+  if ('kind' in a) return { ok: false, ...a };
+  if (a.role !== 'owner') return { ok: false, kind: 'reviewer', error: reviewerLine };
+  const gate = await planError(a.ownerId, false);
+  return gate ? { ok: false, ...gate } : null;
+}
+
+/**
+ * The fleet register summary (sidebar and Readiness spec Rev 8, section 4.4):
+ * per agent, its risk rating, whether the engine has recorded the entry, and
+ * when it was last saved. Owner only, behind the plan gate. Includes entries
+ * saved but not recorded yet. No other register field; nothing to reviewers.
+ */
+export async function loadFleetRegisterSummary(fleetId: string): Promise<RegisterSummaryView> {
+  const refused = await ownerOnly(fleetId, OWNER_ONLY_SUMMARY);
+  if (refused) return refused;
+  try {
+    return { ok: true, fleetId, rows: await fleetRegisterSummary(fleetId) };
+  } catch {
+    return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
+  }
+}
+
+/**
+ * The risk inputs for one page of Data and Risk (Rev 8, section 8.5, read 2):
+ * per agent with an entry, role in decisions, the two impact answers and the
+ * tools labelled with medical or personal financial data. Owner only, behind
+ * the plan gate, for at most one page of agents a call. An agent with no
+ * entry has no row.
+ */
+export async function loadRiskInputs(fleetId: string, agentIds: string[]): Promise<RiskInputsView> {
+  if (!Array.isArray(agentIds) || agentIds.length > RISK_ROWS_PER_PAGE || !agentIds.every((id) => typeof id === 'string')) {
+    return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
+  }
+  const refused = await ownerOnly(fleetId, OWNER_ONLY_DATA_RISK);
+  if (refused) return refused;
+  // An id the register can't hold has no entry: left out, never sent to the database.
+  const ids = [...new Set(agentIds)].filter(isRegisterAgentId);
+  try {
+    return { ok: true, fleetId, inputs: await fleetRiskInputs(fleetId, ids) };
+  } catch {
+    return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
   }
 }
