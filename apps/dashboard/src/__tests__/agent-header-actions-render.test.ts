@@ -57,6 +57,15 @@ beforeEach(() => {
 });
 
 describe('Agent detail header', () => {
+  it('an unknown agent shows Agent not found with a Back to Overview link', async () => {
+    api.watch.mockResolvedValue({ error: "Agent 'scout' not found." });
+    const m = await mount();
+    expect(m.el.textContent).toContain('Agent not found');
+    const back = [...m.el.querySelectorAll('a')].find((a) => a.textContent?.includes('Back to Overview'));
+    expect(back?.getAttribute('href')).toBe('/home');
+    m.root.unmount();
+  });
+
   it('Pause on a fleet that holds agents shows a toast with the fleet-wide warning, and Undo resumes it', async () => {
     api.watch.mockResolvedValue({ status: 'idle', watchNumber: 1, govV1: true });
     api.pause.mockResolvedValue({ success: true });

@@ -482,7 +482,7 @@ export function savedByWhiteRoomHint(s: SavedByWhiteRoom): string {
     ? `${usd(s.handover)} from smaller context`
     : `${usd(s.handover)} from smaller context + ${usd(cacheCents / 100)} from caching WhiteRoom added`;
   const own = s.agentCache != null && s.agentCache > 0 ? ` Your agents' own caching saved a further ${usd(s.agentCache)}, which isn't counted.` : '';
-  return `Saved by WhiteRoom: est. ${usd(s.usd)}${plus} = ${parts}, across everything stored.${own} Performance shows the same sum for the last 24h, 3d or 7d.${s.partial ? ' "+" means some tokens had no price on file.' : ''}`;
+  return `Saved by WhiteRoom: est. ${usd(s.usd)}${plus} = ${parts}, across everything stored.${own} Performance and Cost shows the same sum for the last 24h, 3d or 7d.${s.partial ? ' "+" means some tokens had no price on file.' : ''}`;
 }
 
 /** Holds whose agent is no longer registered (removed while held), oldest first. */

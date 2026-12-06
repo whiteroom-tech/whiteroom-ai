@@ -16,7 +16,7 @@ export default function HomePage() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, flex: 1 }}>
-      <PageHeader title="Home" fleetId={auth.fleetId} badge={<LiveStatus at={updated.at} failing={updated.failing} empty={updated.empty} />}>
+      <PageHeader title="Overview" fleetId={auth.fleetId} badge={<LiveStatus at={updated.at} failing={updated.failing} empty={updated.empty} />}>
         <Button onClick={() => setRefreshSignal((n) => n + 1)}>Refresh</Button>
       </PageHeader>
       <HomeContent

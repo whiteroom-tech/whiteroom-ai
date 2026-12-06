@@ -227,7 +227,7 @@ export function PerformancePreview() {
   };
   return (
     <AppShell>
-      <PageHeader title="Performance" fleetId="acme-claims-prod" badge={<LiveStatus at={Date.now()} />}>
+      <PageHeader title="Performance and Cost" fleetId="acme-claims-prod" badge={<LiveStatus at={Date.now()} />}>
         <SegmentedControl<Sample> label="Sample week" value={sample} onChange={setSample} options={[{ value: 'quiet', label: 'Quiet week' }, { value: 'problem', label: 'Has a problem', dot: 'warn' }, { value: 'empty', label: 'No data' }]} />
         <SegmentedControl<HealthSample> label="Agent health sample" value={health} onChange={setHealth} options={HEALTH_SAMPLES} />
         <RangeMenu value={range.range} onChange={(r) => { const d = runsDays('30d'); setRange(r === 'custom' ? { range: r, day: null, from: d.fromDay, to: d.toDay } : { range: r, day: null }); }} />
@@ -275,7 +275,7 @@ export function PerformancePreview() {
             </section>
           </>
         )}
-        <p className="wr-cap" style={{ margin: '24px 0 0' }}>Per-agent numbers and scores are on <a href="#" className="wr-link">Home → Agents</a>.</p>
+        <p className="wr-cap" style={{ margin: '24px 0 0' }}>Per-agent numbers and scores are on <a href="#" className="wr-link">Overview → Agents</a>.</p>
       </div>
     </AppShell>
   );

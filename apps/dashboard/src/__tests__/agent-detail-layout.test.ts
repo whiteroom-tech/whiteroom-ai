@@ -38,12 +38,12 @@ describe('agent page layout', () => {
     expect(html).toContain('href="/controls?rule=r9"');
   });
 
-  it('has one Pause button and a ⋯ menu, with "← Home" above the title', () => {
+  it('has one Pause button and a ⋯ menu, with "← Overview" above the title', () => {
     const html = renderToStaticMarkup(h(AgentDetail, {
       fleetId: 'f', agentId: 'lead-agent', from: 'home',
       preview: { agent: { agentId: 'lead-agent', status: 'idle', govV1: true }, entries: [], rules: [] },
     }));
-    expect(html.indexOf('← Home')).toBeLessThan(html.indexOf('<h1'));
+    expect(html.indexOf('← Overview')).toBeLessThan(html.indexOf('<h1'));
     expect(html).toContain('>Pause<');
     expect(html).toContain('aria-label="More actions"');
     expect(html).not.toContain('>Resume<');

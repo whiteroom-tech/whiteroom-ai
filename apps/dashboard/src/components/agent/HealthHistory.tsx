@@ -56,7 +56,7 @@ export function HealthHistory({ fleetId, agentId, authKey, preview }: { fleetId:
       </ul>
       {(events.length > SHOWN || more) && (
         <p className="wr-agent-cap" style={{ margin: '8px 0 0' }}>
-          {more ? 'More' : `${events.length - SHOWN} more`} in the health report: Download report on Performance.
+          {more ? 'More' : `${events.length - SHOWN} more`} in the health report: Download report on Performance and Cost.
         </p>
       )}
     </Panel>

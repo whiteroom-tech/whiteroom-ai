@@ -359,9 +359,9 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
 
   const back = from === 'runs'
     ? <Link href={ROUTES.runs} className="wr-crumb">&larr; Runs</Link>
-    : <Link href={ROUTES.home} className="wr-crumb">&larr; Home</Link>;
+    : <Link href={ROUTES.home} className="wr-crumb">&larr; Overview</Link>;
   const title = <AgentTitle agentId={agentId} name={name} />;
-  // "← Home" sits on its own line above the title, as on the run page.
+  // "← Overview" sits on its own line above the title, as on the run page.
   const crumb = <div className="wr-agent-crumb">{back}</div>;
 
   if (notFound) {
@@ -372,7 +372,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
         <div style={{ padding: 24 }}>
           <Panel title="Agent not found">
             <p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>
-              There’s no agent called <span style={{ fontFamily: FONT_MONO, color: 'var(--tx)' }}>{agentId}</span> in this fleet. <Link href={ROUTES.home} className="wr-link">Back to Home &rarr;</Link>
+              There’s no agent called <span style={{ fontFamily: FONT_MONO, color: 'var(--tx)' }}>{agentId}</span> in this fleet. <Link href={ROUTES.home} className="wr-link">Back to Overview &rarr;</Link>
             </p>
           </Panel>
         </div>
@@ -466,7 +466,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
               <p className="wr-agent-health" data-tone={health.tone}>
                 <span className="wr-agent-health__label">Health check</span>
                 <span>{health.text}</span>
-                <Link href={`${ROUTES.performance}#agent-health-heading`} className="wr-link">Details on Performance &rarr;</Link>
+                <Link href={`${ROUTES.performance}#agent-health-heading`} className="wr-link">Details on Performance and Cost &rarr;</Link>
               </p>
             )}
             <JobOutcomes fleetId={fleetId} agentId={agentId} authKey={authKey} preview={preview ? preview.jobs ?? null : undefined} />
@@ -495,7 +495,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
 
                 <Panel title="Task type">
                   <p className="wr-agent-cap" style={{ margin: '0 0 6px' }}>
-                    {taskNote ? <span role="status" style={{ color: taskNote.ok ? 'var(--ok)' : 'var(--bad)' }}>{taskNote.text}</span> : 'Used to estimate cost per task on Performance'}
+                    {taskNote ? <span role="status" style={{ color: taskNote.ok ? 'var(--ok)' : 'var(--bad)' }}>{taskNote.text}</span> : 'Used to estimate cost per task on Performance and Cost'}
                   </p>
                   <div ref={taskInput} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                     <div style={{ flex: 1, minWidth: 0 }}>

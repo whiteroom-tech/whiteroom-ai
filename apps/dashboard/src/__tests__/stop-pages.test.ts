@@ -19,10 +19,11 @@ async function mount(node: React.ReactNode) {
 }
 
 describe('not-found and error pages', () => {
-  it('Page not found links to Home, inside the themed shell', async () => {
+  it('Page not found links to Overview, inside the themed shell', async () => {
     const m = await mount(h(NotFound));
     expect(m.el.querySelector('main.wr-shell h1')?.textContent).toBe('Page not found');
     expect(m.el.querySelector('a.wr-btn')?.getAttribute('href')).toBe(ROUTES.home);
+    expect(m.el.querySelector('a.wr-btn')?.textContent).toContain('Overview');
     m.root.unmount();
   });
 

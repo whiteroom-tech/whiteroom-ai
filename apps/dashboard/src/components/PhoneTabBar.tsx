@@ -16,7 +16,7 @@ export const MORE = ITEMS.filter((i) => !TAB_KEYS.includes(i.key));
 
 /**
  * The phone bottom tab bar (shown below 720px by globals.css). More toggles
- * the sidebar, which holds Sandbox, Fleet key, Settings and the account menu.
+ * the sidebar, which holds the Readiness and Setup pages and the account menu.
  */
 export function PhoneTabBar({ menuOpen, onMore }: { menuOpen: boolean; onMore: () => void }) {
   const pathname = usePathname();
@@ -28,7 +28,7 @@ export function PhoneTabBar({ menuOpen, onMore }: { menuOpen: boolean; onMore: (
         return (
           <Link key={item.key} href={item.href} aria-current={active ? 'page' : undefined} className={`wr-tabbar__item${active ? ' is-active' : ''}`}>
             <NavIcon name={item.key} size={20} />
-            <span>{item.label}</span>
+            <span>{item.short ?? item.label}</span>
           </Link>
         );
       })}

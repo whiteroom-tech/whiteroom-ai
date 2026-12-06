@@ -98,14 +98,14 @@ export function HomePreview({ empty = false, busy = false, view: initialView = '
   if (empty) {
     return (
       <AppShell>
-        <PageHeader title="Home" fleetId="acme-claims-prod" badge={<LiveStatus at={null} empty />} />
+        <PageHeader title="Overview" fleetId="acme-claims-prod" badge={<LiveStatus at={null} empty />} />
         <EmptyHome />
       </AppShell>
     );
   }
   return (
     <AppShell>
-      <PageHeader title="Home" fleetId={busy ? 'acme-claims-prod' : 'demo-fleet'} badge={<LiveStatus at={Date.now()} />}>
+      <PageHeader title="Overview" fleetId={busy ? 'acme-claims-prod' : 'demo-fleet'} badge={<LiveStatus at={Date.now()} />}>
         <Button>Refresh</Button>
       </PageHeader>
       <HomeView
