@@ -158,6 +158,70 @@ describe('BarSeries', () => {
     expect(out).toMatch(/wr-bars__col[^"]*is-hl/);
     expect(out).toContain(LONG);
   });
+  it('colours a bar by its own token, and the rest by the chart token', () => {
+    const out = html(h(BarSeries, { bars: [{ key: 'a', label: 'Dec 1', value: 4, token: 'chart-neutral' }, { key: 'b', label: 'Dec 2', value: 8 }], format: fmtCount, label: 'Calls' }));
+    expect(out).toMatch(/wr-bars__bar"[^>]*height:50%;min-height:3px;background:var\(--chart-neutral\)/);
+    expect(out).toMatch(/wr-bars__bar"[^>]*height:100%;min-height:3px;background:var\(--chart-1\)/);
+  });
+  it('writes each value above its bar with showValues, none for zero or missing', () => {
+    const bars = [{ key: 'a', label: '1 am', value: 9, marks: ['chart-2' as const] }, { key: 'b', label: '2 am', value: 0 }, { key: 'c', label: '3 am', value: null }, { key: 'd', label: '4 am', value: 1234 }];
+    const out = html(h(BarSeries, { bars, format: fmtCount, label: 'Runs', showValues: true }));
+    expect([...out.matchAll(/wr-bars__val"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(['9', '1,234']);
+    expect(html(h(BarSeries, { bars, format: fmtCount, label: 'Runs' }))).not.toContain('wr-bars__val');
+  });
+});
+
+describe('BarSeries small bars and ticks', () => {
+  it('keeps a short bar and its foot visible next to a far busier one', () => {
+    const out = html(h(BarSeries, { bars: [{ key: 'a', label: 'Dec 1', value: 60, foot: 2 }, { key: 'b', label: 'Dec 2', value: 1, foot: 1 }, { key: 'c', label: 'Dec 3', value: 2, foot: 0 }], format: fmtCount, label: 'Runs' }));
+    const bar = [...out.matchAll(/wr-bars__bar"[^>]*style="([^"]*)"/g)].map((m) => m[1]);
+    const foot = [...out.matchAll(/wr-bars__foot"[^>]*style="([^"]*)"/g)].map((m) => m[1]);
+    expect(bar).toHaveLength(3);
+    expect(bar.every((b) => b.includes('min-height:3px'))).toBe(true);
+    // Part of its bar: 2px of its colour under the 2px separator. The whole bar: no separator to hide it.
+    expect(foot).toHaveLength(2);
+    expect(foot[0]).toContain('min-height:4px');
+    expect(foot[0]).not.toContain('border-top');
+    expect(foot[1]).toContain('height:100%');
+    expect(foot[1]).toContain('min-height:2px');
+    expect(foot[1]).toContain('border-top:0');
+  });
+  it('keeps a value label and a marker clear of a bar drawn at its 3px floor', () => {
+    const bars = [{ key: 'a', label: '1 am', value: 300 }, { key: 'b', label: '2 am', value: 1 }, { key: 'c', label: '3 am', value: 2, marks: ['chart-2' as const] }];
+    const out = html(h(BarSeries, { bars, format: fmtCount, label: 'Runs', showValues: true }));
+    const val = [...out.matchAll(/wr-bars__val"[^>]*style="([^"]*)"/g)].map((m) => m[1].match(/bottom:([^;"]*)/)![1]);
+    // From the top of the bar as drawn: its share, or 3px when that is taller.
+    expect(val[0]).toBe('calc(max(100%, 3px) + 2px)');
+    expect(val[1]).toBe(`calc(max(${(1 / 300) * 100}%, 3px) + 2px)`);
+    expect(val[2]).toBe(`calc(max(${(2 / 300) * 100}%, 3px) + 16px)`);
+    expect(out).toContain(`bottom:calc(max(${(2 / 300) * 100}%, 3px) + 4px)`);
+  });
+  it('composes with the shared scale, the percent floor, zero ticks and onActive', () => {
+    // 1 of 300 is 0.33% of the plot: minBarPct lifts it to 8%, and the 3px floor stays underneath (the taller wins).
+    const bars = [{ key: 'a', label: 'Dec 1', value: 1, foot: 1, token: 'chart-neutral' as const }, { key: 'b', label: 'Dec 2', value: 0 }, { key: 'c', label: 'Dec 3', value: 150, marks: ['chart-2' as const] }];
+    const out = html(h(BarSeries, { bars, format: fmtCount, label: 'Runs', max: 300, minBarPct: 8, zeroTicks: true, onActive: () => {}, showValues: true, ticks: [0, 2] }));
+    expect(out).toContain('>300<'); // the shared top of the scale
+    const bar = [...out.matchAll(/wr-bars__bar"[^>]*style="([^"]*)"/g)].map((m) => m[1]);
+    expect(bar).toEqual(['height:8%;min-height:3px;background:var(--chart-neutral)', 'height:50%;min-height:3px;background:var(--chart-1)']);
+    // The whole-bar foot keeps no separator; the zero day gets main's baseline tick, and no value label.
+    expect(out).toMatch(/wr-bars__foot"[^>]*border-top:0/);
+    expect(out.match(/wr-bars__tick"/g)).toHaveLength(1);
+    expect([...out.matchAll(/wr-bars__val"[^>]*style="[^"]*bottom:([^;"]*)[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]])).toEqual([['calc(max(8%, 3px) + 2px)', '1'], ['calc(max(50%, 3px) + 16px)', '150']]);
+    // `ticks` labels columns under the plot; `zeroTicks` marks zero days inside it. Both show.
+    const x = out.slice(out.indexOf('wr-chart__x'));
+    expect([...x.matchAll(/grid-column:(\d+) \/ span 1[^>]*>([^<]*)</g)].map((m) => m[2])).toEqual(['Dec 1', 'Dec 3']);
+    // Without the percent floor the 3px floor alone holds the bar up.
+    expect(html(h(BarSeries, { bars, format: fmtCount, label: 'Runs', max: 300 }))).toContain(`height:${(1 / 300) * 100}%;min-height:3px`);
+  });
+  it('labels the bars named by ticks, each under its own column', () => {
+    const bars = days(Array.from({ length: 30 }, (_, i) => i));
+    const out = html(h(BarSeries, { bars, format: fmtCount, label: 'Runs', ticks: [0, 7, 14, 21, 29, 99, -1] }));
+    const x = out.slice(out.indexOf('wr-chart__x'));
+    expect([...x.matchAll(/grid-column:(\d+) \/ span 1[^>]*>([^<]*)</g)].map((m) => [Number(m[1]), m[2]])).toEqual([[1, 'Dec 1'], [8, 'Dec 8'], [15, 'Dec 15'], [22, 'Dec 22'], [30, 'Dec 30']]);
+    expect(out).not.toContain('wr-chart__x--sparse');
+    // Without ticks a long series keeps its first, middle and last label.
+    expect(html(h(BarSeries, { bars, format: fmtCount, label: 'Runs' }))).toContain('wr-chart__x--sparse');
+  });
 });
 
 describe('SplitBar', () => {

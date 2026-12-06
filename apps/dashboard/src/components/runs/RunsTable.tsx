@@ -24,6 +24,7 @@ import { buildCallExport, CallExportRefused } from '@/lib/call-export';
 import { saveBlob } from '@/lib/download';
 import { safeSessionSet } from '@/lib/safe-storage';
 import { buildWorkbook, downloadWorkbook } from '@/lib/xlsx';
+import css from '@/components/runs/runs.module.css';
 
 const PAGE = 25;
 /** An export reads at most this many pages of 50; past it, the file says it's the newest N. */
@@ -31,14 +32,20 @@ const EXPORT_MAX_PAGES = 100;
 
 const STRIP_DAYS = 30;
 
-/** What stood out, as the table and phone list show it: a shield for rules, red for failed, "—" when clean. */
+/**
+ * What stood out, as the table and phone list show it: one chip with the run's
+ * one stand-out text. Every mark and colour is as it always was: a flag's ⚠ in
+ * the warn colour, a shield for a rule (red when it blocked), red with its
+ * icon for failed calls. A clean run is "—".
+ */
 export function StandOutCell({ run }: { run: RunSummary }) {
   const s = standOut(run);
   if (s.tone === 'clean') return <span style={{ color: 'var(--tx3)' }}>—</span>;
-  const color = s.tone === 'failed' || s.tone === 'blocked' ? 'var(--bad)' : s.tone === 'coverage' ? 'var(--tx2)' : 'var(--tx)';
   return (
-    <span className="wr-standout" style={{ color }}>
-      {s.tone === 'rule' || s.tone === 'blocked' ? <ShieldIcon /> : s.tone === 'flag' ? <span style={{ display: 'flex', color: 'var(--warn)' }}><Icon name="alert" size={14} /></span> : s.tone === 'failed' ? <Icon name="alertCircle" size={14} /> : null}
+    <span className={`wr-standout ${css.chip} ${css[s.tone] ?? ''}`.trimEnd()}>
+      {s.tone === 'blocked' || s.tone === 'rule' ? <span className={css.icon}><ShieldIcon /></span>
+        : s.tone === 'flag' ? <span className={css.icon}><Icon name="alert" size={14} /></span>
+        : s.tone === 'failed' ? <span className={css.icon}><Icon name="alertCircle" size={14} /></span> : null}
       <span className="wr-standout__text">{s.text}</span>
     </span>
   );
@@ -562,6 +569,8 @@ export function RunsTable({ preview, retentionDays, viewSwitch }: {
             onLater={stripEnd >= today ? undefined : () => pinStrip(addDays(stripEnd, STRIP_DAYS))}
             // No counts for these days yet, and the last try failed: say so rather than draw empty bars.
             note={!dayCounts && stripFailed ? 'Couldn’t load the runs per day for these days. Retrying…' : undefined}
+            // Still loading (a new agent or window): the days stay, with gaps rather than zeros that aren't known.
+            pending={!dayCounts}
           />
         )}
         {day && hoursOk && hours && (

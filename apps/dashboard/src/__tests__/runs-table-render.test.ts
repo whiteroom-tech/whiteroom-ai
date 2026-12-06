@@ -317,11 +317,11 @@ describe('Runs › failures and engine limits', () => {
     api.daysFn = async () => ({ days: [{ day: today, runs: 47 }] });
     api.list.mockImplementation(async () => ({ runs: [run(1)], total: 1, cursor: null }));
     const m = await mount();
-    expect(m.el.querySelector('.wr-runchart__max')?.textContent).toBe('47');
+    expect(m.el.querySelector('.wr-chart__ymax')?.textContent).toBe('47');
     api.daysFn = async () => { throw new Error('503'); };
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     await flush();
-    expect(m.el.querySelector('.wr-runchart__max')?.textContent).toBe('47');
+    expect(m.el.querySelector('.wr-chart__ymax')?.textContent).toBe('47');
     expect(m.el.querySelector('.wr-runs-table .wr-table__group')?.textContent).toContain('47 runs');
     api.daysFn = async () => ({ unsupported: true });
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
@@ -346,8 +346,11 @@ describe('Runs › failures and engine limits', () => {
     });
     await flush();
     expect(group()).not.toMatch(/runs?$/);
-    // The chart stays, with empty bars, rather than the old agent's.
-    expect(m.el.querySelector('.wr-runchart__max')).toBeNull();
+    // The chart stays, with no bars and no counts, rather than the old agent's (and never "None" before it's known).
+    expect(m.el.querySelectorAll('.wr-bars__col')).toHaveLength(30);
+    expect(m.el.querySelector('.wr-bars__bar')).toBeNull();
+    expect(m.el.querySelector('.wr-chart__ymax')?.textContent?.trim()).toBe('');
+    expect(m.text()).not.toContain('None in this range');
     m.root.unmount();
   });
 
@@ -364,13 +367,13 @@ describe('Runs › failures and engine limits', () => {
     });
     await flush();
     expect(m.text()).toContain('Couldn’t load the runs per day for these days');
-    expect(m.el.querySelector('.wr-strip-scroll')).toBeNull();
+    expect(m.el.querySelector('.wr-bars')).toBeNull();
     // The next try loads: the bars come back and the note goes.
     api.daysFn = async () => ({ days: [{ day: today, runs: 5 }] });
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     await flush();
     expect(m.text()).not.toContain('Couldn’t load the runs per day');
-    expect(m.el.querySelector('.wr-runchart__max')?.textContent).toBe('5');
+    expect(m.el.querySelector('.wr-chart__ymax')?.textContent).toBe('5');
     m.root.unmount();
   });
 
@@ -387,13 +390,13 @@ describe('Runs › failures and engine limits', () => {
     const today = new Date().toLocaleDateString('en-CA');
     api.days = { days: [{ day: today, runs: 3, flagged: 1 }] };
     let m = await mount();
-    expect(m.el.querySelector('.wr-runchart__flag')).not.toBeNull();
+    expect(m.el.querySelector('.wr-bars__foot')).not.toBeNull();
     expect(m.text()).toContain('Flagged');
     m.root.unmount();
     api.days = { days: [{ day: today, runs: 3, flagged: 0 }], flaggedUnavailable: true };
     m = await mount();
-    expect(m.el.querySelector('.wr-runchart__flag')).toBeNull();
-    expect(m.el.querySelector('.wr-runchart__key.is-flag')).toBeNull();
+    expect(m.el.querySelector('.wr-bars__foot')).toBeNull();
+    expect(m.el.querySelector('.wr-legend')?.textContent).not.toContain('Flagged');
     m.root.unmount();
   });
 });
@@ -455,6 +458,12 @@ describe('Runs › Export', () => {
   });
 });
 
+// The hour chart is the page's second BarSeries: column `h` is that hour, its count sits above its bar,
+// and it's pickable only when the engine can list one hour's runs.
+const hourCol = (el: Element, h: number) => el.querySelectorAll('.wr-bars')[1].querySelectorAll('.wr-bars__col')[h];
+const hourValue = (el: Element, h: number) => hourCol(el, h).querySelector('.wr-bars__val')?.textContent;
+const hourPickable = (el: Element, h: number) => hourCol(el, h).classList.contains('is-link');
+
 describe('Runs › a day by hour', () => {
   const day = new Date(Date.now() - 86_400_000).toLocaleDateString('en-CA');
   const at = (h: number) => { const d = new Date(`${day}T00:00:00`); d.setHours(h, 15); return d.toISOString(); };
@@ -465,9 +474,11 @@ describe('Runs › a day by hour', () => {
     const m = await mount();
     expect(api.hours).toHaveBeenCalledWith('f1', { day, agentId: undefined }, 'k');
     expect(m.text()).toContain('by hour');
-    const nine = m.el.querySelector('button[aria-label="9 am: 2 runs"]') as HTMLButtonElement;
-    expect(m.el.querySelector('button[aria-label="3 am: 0 runs"]')!.hasAttribute('disabled')).toBe(true);
-    await m.click(nine);
+    expect(hourValue(m.el, 9)).toBe('2');
+    // An hour with no runs has nothing to list: picking it changes nothing.
+    await m.click(hourCol(m.el, 3));
+    expect(window.location.search).not.toContain('hour=');
+    await m.click(hourCol(m.el, 9));
     expect(api.list).toHaveBeenLastCalledWith('f1', expect.objectContaining({ hour: 9 }), 'k');
     expect(window.location.search).toContain('hour=9');
     await m.click([...m.el.querySelectorAll('button')].find((b) => b.textContent === 'All hours'));
@@ -494,7 +505,8 @@ describe('Runs › a day by hour', () => {
     const m = await mount();
     expect(api.list).toHaveBeenLastCalledWith('f1', expect.objectContaining({ hour: null }), 'k');
     expect(m.text()).toContain('by hour');
-    expect(m.el.querySelector('button[aria-label="9 am: 2 runs"]')!.hasAttribute('disabled')).toBe(true);
+    expect(hourValue(m.el, 9)).toBe('2');
+    expect(hourPickable(m.el, 9)).toBe(false);
     m.root.unmount();
   });
 
@@ -503,12 +515,13 @@ describe('Runs › a day by hour', () => {
     let honour = false;
     api.list.mockImplementation(async (_f: string, o: { hour?: number | null }) => ({ runs: honour && o.hour === 9 ? [run(1, { startedAt: at(9) })] : [run(1, { startedAt: at(9) }), run(2, { startedAt: at(14) })], total: 2, cursor: null }));
     const m = await mount();
-    expect(m.el.querySelector('button[aria-label="9 am: 2 runs"]')!.hasAttribute('disabled')).toBe(true);
+    expect(hourValue(m.el, 9)).toBe('2');
+    expect(hourPickable(m.el, 9)).toBe(false);
     honour = true;
     const calls = api.hours.mock.calls.length;
     await m.jump(new Date(Date.now() - 2 * 86_400_000).toLocaleDateString('en-CA'));
     expect(m.text()).toContain('by hour');
-    expect(m.el.querySelector('button[aria-label="9 am: 2 runs"]')!.hasAttribute('disabled')).toBe(false);
+    expect(hourPickable(m.el, 9)).toBe(true);
     // The hours load again for the new day (they have their own poll, keyed on day and agent).
     expect(api.hours.mock.calls.length).toBeGreaterThan(calls);
     m.root.unmount();
