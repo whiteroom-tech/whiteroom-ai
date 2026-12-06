@@ -14,7 +14,7 @@ export const EVENTS_EMPTY = 'No compliance events yet.';
 export const EVENTS_ERROR = 'Couldn’t load compliance events.';
 
 /** A row's key: seq is unique in a fleet's trail; the time and type keep it unique if an engine ever repeats one. */
-export const eventKey = (e: ComplianceEvent) => `${e.seq}\u0000${e.at}\u0000${e.type}`;
+export const eventKey = (e: ComplianceEvent) => `${e.seq}\u0000${e.time}\u0000${e.type}`;
 
 /** Adds a page to the rows already shown, leaving out any row already there. */
 export function appendEvents(rows: ComplianceEvent[], page: ComplianceEvent[]): ComplianceEvent[] {

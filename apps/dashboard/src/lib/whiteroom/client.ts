@@ -1651,46 +1651,52 @@ export async function reviewSignoff(fleetId: string, reviewId: string, input: Re
 
 // -- Compliance events on Audit trail (Rev 8, section 6) --
 
-const COMPLIANCE_TYPES: ReadonlySet<string> = new Set(['agent_signed_off', 'review_change_found', 'agent_register_changed']);
-/** The payload fields kept per type, by kind: nothing else from a reply reaches the page. */
-const COMPLIANCE_FIELDS = {
-  agentId: str, reviewId: str, outcome: str, packId: str, packVersion: num, by: str, role: str, signoffId: str, reasons: strs, registerHash: str,
-} as const;
-const isCursor = (v: unknown): v is ComplianceCursor => obj(v) && str(v.at) && !Number.isNaN(Date.parse(v.at)) && Number.isSafeInteger(v.seq);
+/** Each listed type and the detail fields kept for it, with their kinds: nothing else from a reply reaches the page. */
+const COMPLIANCE_FIELDS: Record<ComplianceEvent['type'], Record<string, (v: unknown) => boolean>> = {
+  agent_signed_off: { agentId: str, reviewId: str, outcome: str, packId: str, packVersion: str, by: str, role: str },
+  review_change_found: { agentId: str, reviewId: str, signoffId: str, reasons: strs },
+  agent_register_changed: { agentId: str, registerHash: str, by: str },
+};
+/** A time the engine sent: kept as the string it came as (microseconds and all), only checked to be one. */
+const isTime = (v: unknown): v is string => str(v) && v.length <= 40 && !Number.isNaN(Date.parse(v));
+const isCursor = (v: unknown): v is ComplianceCursor => obj(v) && isTime(v.time) && Number.isSafeInteger(v.seq);
 
 /**
  * Whether a compliance_events reply is one this build can show. An event of a
  * type this build doesn't list is dropped; any other odd shape (a missing
- * time or seq, a field of the wrong kind, a bad cursor) makes the whole page
+ * time or seq, a detail of the wrong kind, a bad cursor) makes the whole page
  * unreadable (null), never a partial or empty list.
  */
 export function readComplianceEvents(r: unknown): ComplianceEventsPage | null {
-  if (!obj(r) || !str(r.fleetId) || !Array.isArray(r.events) || typeof r.legacy !== 'boolean') return null;
+  if (!obj(r) || !str(r.fleetId) || !Array.isArray(r.events) || typeof r.reachedStart !== 'boolean' || typeof r.hasLegacyEvents !== 'boolean') return null;
   if (r.nextCursor !== null && !isCursor(r.nextCursor)) return null;
   const events: ComplianceEvent[] = [];
   for (const e of r.events) {
     if (!obj(e) || !str(e.type)) return null;
-    if (!COMPLIANCE_TYPES.has(e.type)) continue;
-    if (!isCursor({ at: e.at, seq: e.seq })) return null;
-    const out: ComplianceEvent = { type: e.type as ComplianceEvent['type'], at: e.at as string, seq: e.seq as number };
-    for (const [f, ok] of Object.entries(COMPLIANCE_FIELDS)) {
-      const v = e[f];
+    if (!Object.hasOwn(COMPLIANCE_FIELDS, e.type)) continue;
+    const type = e.type as ComplianceEvent['type'];
+    if (!isCursor(e) || !obj(e.details)) return null;
+    const out: ComplianceEvent = { type, time: e.time as string, seq: e.seq as number };
+    for (const [f, ok] of Object.entries(COMPLIANCE_FIELDS[type])) {
+      const v = e.details[f];
       if (v === undefined || v === null) continue;
       if (!ok(v)) return null;
       (out as unknown as Record<string, unknown>)[f] = v;
     }
     events.push(out);
   }
-  return { fleetId: r.fleetId, events, nextCursor: r.nextCursor === null ? null : { at: r.nextCursor.at, seq: r.nextCursor.seq }, legacy: r.legacy };
+  const next = r.nextCursor === null ? null : { time: r.nextCursor.time, seq: r.nextCursor.seq };
+  return { fleetId: r.fleetId, events, nextCursor: next, reachedStart: r.reachedStart, hasLegacyEvents: r.hasLegacyEvents };
 }
 
 /**
  * One page of the fleet's compliance events, newest first, from `cursor` (the
- * last row's time and seq) or the newest. Owner only, through the BFF, on the
- * plan. An engine without the action answers "Unknown action" (isUnknownAction).
+ * engine's nextCursor, sent back exactly as it came) or the newest. Owner
+ * only, through the BFF, on the plan. An engine without the action answers
+ * "Unknown action" (isUnknownAction); a fleet without compliance checks, 404 not_available.
  */
 export async function complianceEvents(fleetId: string, cursor?: ComplianceCursor): Promise<ComplianceEventsPage> {
-  const read = readComplianceEvents(await apiCall<unknown>({ action: 'compliance_events', fleet_id: fleetId, ...(cursor && { cursor: { at: cursor.at, seq: cursor.seq } }) }));
+  const read = readComplianceEvents(await apiCall<unknown>({ action: 'compliance_events', fleet_id: fleetId, ...(cursor && { cursor: { time: cursor.time, seq: cursor.seq } }) }));
   if (!read || read.fleetId !== fleetId) throw unreadable('compliance_events');
   return read;
 }

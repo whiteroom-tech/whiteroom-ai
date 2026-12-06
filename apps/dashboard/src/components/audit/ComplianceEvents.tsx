@@ -24,16 +24,19 @@ import {
 
 export type EventsLoad =
   | { kind: 'loading' }
-  /** Not the owner (the dashboard refused): nothing shows. */
+  /** Not the owner (the dashboard refused), or no compliance checks for this fleet (404 not_available): nothing shows. */
   | { kind: 'hidden' }
   | { kind: 'old' }
   | { kind: 'plan' }
   | { kind: 'error' }
-  | { kind: 'ok'; rows: ComplianceEvent[]; next: ComplianceCursor | null; legacy: boolean; more: 'idle' | 'busy' | 'error' };
+  /** `next`: the engine's cursor, kept as it came. `start`: the list reached the start of the trail. */
+  | { kind: 'ok'; rows: ComplianceEvent[]; next: ComplianceCursor | null; start: boolean; legacy: boolean; more: 'idle' | 'busy' | 'error' };
 
 /** What a failed read comes to. A sign-in failure is 'auth': the page signs out. */
 export function eventsFailureOf(e: unknown): 'hidden' | 'old' | 'plan' | 'error' | 'auth' {
   if (e instanceof ControlDeniedError) return 'hidden';
+  // A fleet without compliance checks: nothing to list, and trying again won't change that.
+  if (e instanceof WhiteRoomApiError && e.status === 404 && e.code === 'not_available') return 'hidden';
   if (isUnknownAction(e)) return 'old';
   if (e instanceof WhiteRoomApiError && e.code === PLAN_REQUIRED) return 'plan';
   if (isAuthError(e)) return 'auth';
@@ -86,7 +89,7 @@ export function useComplianceEvents(fleetId: string | null, enabled: boolean, on
     try {
       const page = await read(asked);
       if (current.current !== asked) return;
-      setState({ fleetId: asked, load: { kind: 'ok', rows: appendEvents([], page.events), next: page.nextCursor, legacy: page.legacy, more: 'idle' } });
+      setState({ fleetId: asked, load: { kind: 'ok', rows: appendEvents([], page.events), next: page.nextCursor, start: page.reachedStart, legacy: page.hasLegacyEvents, more: 'idle' } });
       signersFor(asked, page.events);
     } catch (e) {
       if (current.current !== asked) return;
@@ -112,7 +115,7 @@ export function useComplianceEvents(fleetId: string | null, enabled: boolean, on
     try {
       const page = await read(asked, from);
       if (current.current !== asked) return;
-      patch((l) => ({ ...l, rows: appendEvents(l.rows, page.events), next: page.nextCursor, legacy: l.legacy || page.legacy, more: 'idle' }));
+      patch((l) => ({ ...l, rows: appendEvents(l.rows, page.events), next: page.nextCursor, start: page.reachedStart, legacy: l.legacy || page.hasLegacyEvents, more: 'idle' }));
       signersFor(asked, page.events);
     } catch (e) {
       if (current.current !== asked) return;
@@ -138,7 +141,7 @@ export function ComplianceEventsView({ load, agentNames = {}, signerNames = {}, 
   if (load.kind === 'hidden') return null;
   const retry = onRetry && <Button size={28} onClick={onRetry}>Try again</Button>;
   const columns: Column<ComplianceEvent>[] = [
-    { key: 'when', header: 'When', width: 'minmax(120px, .8fr)', render: (e) => <span style={{ whiteSpace: 'normal' }}>{reviewTime(e.at)}</span> },
+    { key: 'when', header: 'When', width: 'minmax(120px, .8fr)', render: (e) => <span style={{ whiteSpace: 'normal' }}>{reviewTime(e.time)}</span> },
     { key: 'agent', header: 'Agent', width: 'minmax(110px, 1fr)', render: (e) => <span style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{e.agentId ? (agentNames[e.agentId] ?? e.agentId) : '—'}</span> },
     { key: 'what', header: 'What happened', width: 'minmax(200px, 2.4fr)', render: (e) => <span style={{ whiteSpace: 'normal', padding: '6px 0' }}>{eventText(e, signerNames)}</span> },
     { key: 'review', header: 'Review', width: 'minmax(96px, .6fr)', render: (e) => (e.reviewId ? <Link href={complianceHref({ review: e.reviewId })} className="wr-link">Open review</Link> : null) },
@@ -157,7 +160,7 @@ export function ComplianceEventsView({ load, agentNames = {}, signerNames = {}, 
                     {load.next && load.more !== 'error' && onMore && (
                       <div><Button size={32} onClick={onMore} busy={load.more === 'busy'} busyLabel="Loading…">Show more</Button></div>
                     )}
-                    {!load.next && load.rows.length > 0 && <p style={cap}>{EVENTS_START}</p>}
+                    {load.start && load.rows.length > 0 && <p style={cap}>{EVENTS_START}</p>}
                     {load.legacy && <p style={cap}>{EVENTS_LEGACY}</p>}
                   </>
                 )}
@@ -167,14 +170,16 @@ export function ComplianceEventsView({ load, agentNames = {}, signerNames = {}, 
 }
 
 /**
- * The section on Audit trail. Shown only once the fleet's shared packs read
- * (the sidebar's, so no extra request) hasn't refused this viewer as not the
- * owner; until then, and for anyone else, nothing renders and nothing is read.
- * The BFF checks the owner and plan again on the read itself.
+ * The section on Audit trail. Shown, and read, only once the fleet's shared
+ * packs read (the sidebar's, so no extra request) has come back with the
+ * fleet's packs, which only its owner gets. While it's out, when it failed,
+ * when packs are off or not offered, and for anyone who isn't the owner,
+ * nothing renders and nothing is read. The BFF checks the owner and plan
+ * again on the read itself.
  */
 export function ComplianceEvents({ fleetId, onAuthError }: { fleetId: string; onAuthError?: () => void }) {
   const { load: packs } = usePacks(fleetId);
-  const owner = packs.kind !== 'loading' && !(packs.kind === 'hidden' && packs.unsure);
+  const owner = packs.kind === 'ok';
   const { load, retry, more, agentNames, signerNames } = useComplianceEvents(fleetId, owner, onAuthError);
   if (!owner) return null;
   return <ComplianceEventsView load={load} agentNames={agentNames} signerNames={signerNames} onRetry={() => void retry()} onMore={() => void more()} />;

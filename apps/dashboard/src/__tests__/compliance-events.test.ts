@@ -30,10 +30,18 @@ const { INDUSTRY_PLAN_LINE, PLAN_REQUIRED } = await import('@/lib/industry-plan-
 const { DASHBOARD_ONLY_ACTIONS, REVIEWER_ACTIONS } = await import('@/lib/owner-actions');
 type Ev = import('@/lib/whiteroom/types').ComplianceEvent;
 
-const SIGNED: Ev = { type: 'agent_signed_off', at: '2026-12-05T15:10:00.000Z', seq: 30, agentId: 'a1', reviewId: 'rv_1', outcome: 'approved', packId: 'insurance', packVersion: 2, by: 'user:u1', role: 'owner' };
-const CHANGED: Ev = { type: 'review_change_found', at: '2026-12-05T14:00:00.000Z', seq: 20, agentId: 'a2', reviewId: 'rv_2', signoffId: 'so_1', reasons: ['model_changed', 'tools_changed'] };
-const REGISTER: Ev = { type: 'agent_register_changed', at: '2026-12-04T09:00:00.000Z', seq: 10, agentId: 'a1', registerHash: 'h1', by: 'u1' };
-const page = (events: Ev[], nextCursor: { at: string; seq: number } | null = null, legacy = false) => ({ fleetId: 'f1', events, nextCursor, legacy });
+// Copied from the engine's reply shape (engine concepts/compliance-events.ts): details per type, microsecond UTC times.
+const WIRE = {
+  signed: { type: 'agent_signed_off', time: '2026-12-05T15:10:00.123456Z', seq: 30, details: { agentId: 'a1', reviewId: 'rv_1', outcome: 'approved', packId: 'insurance', packVersion: '1.0.0', by: 'user:u1', role: 'owner' } },
+  changed: { type: 'review_change_found', time: '2026-12-05T14:00:00.654321Z', seq: 20, details: { agentId: 'a2', reviewId: 'rv_2', signoffId: 'so_1', reasons: ['model_changed', 'tools_changed'] } },
+  register: { type: 'agent_register_changed', time: '2026-12-04T09:00:00.000001Z', seq: 10, details: { agentId: 'a1', registerHash: 'h1', by: 'u1' } },
+};
+const SIGNED: Ev = { type: 'agent_signed_off', time: WIRE.signed.time, seq: 30, ...WIRE.signed.details };
+const CHANGED: Ev = { type: 'review_change_found', time: WIRE.changed.time, seq: 20, ...WIRE.changed.details };
+const REGISTER: Ev = { type: 'agent_register_changed', time: WIRE.register.time, seq: 10, ...WIRE.register.details };
+type Cursor = { time: string; seq: number };
+const wire = (events: unknown[], nextCursor: Cursor | null = null, hasLegacyEvents = false) => ({ fleetId: 'f1', events, nextCursor, reachedStart: nextCursor === null, hasLegacyEvents });
+const page = (events: Ev[], nextCursor: Cursor | null = null, hasLegacyEvents = false) => ({ fleetId: 'f1', events, nextCursor, reachedStart: nextCursor === null, hasLegacyEvents });
 const INFO = { fleetId: 'f1', mode: 'sequenced', headSeq: 2045, verifiedThroughSeq: 939, verifiedAt: null, prunedBeforeTracking: false, legacyEvents: 0, gaps: { count: 0, recent: [] }, anchoring: { enabled: false } };
 
 let root: Root | null = null;
@@ -64,24 +72,30 @@ beforeEach(() => {
 afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); });
 
 describe('readComplianceEvents', () => {
-  it('reads a good page, keeping only the contract’s fields', () => {
-    const r = readComplianceEvents({ ...page([{ ...SIGNED, extra: 'x' } as Ev, CHANGED, REGISTER], { at: '2026-12-04T09:00:00.000Z', seq: 10 }), other: 1 });
-    expect(r).toEqual(page([SIGNED, CHANGED, REGISTER], { at: '2026-12-04T09:00:00.000Z', seq: 10 }));
-    expect(readComplianceEvents(page([], null, true))).toEqual(page([], null, true));
+  it('reads the engine’s reply, keeping only the contract’s fields and the times exactly as sent', () => {
+    const c = { time: WIRE.register.time, seq: 10 };
+    const r = readComplianceEvents({ ...wire([{ ...WIRE.signed, details: { ...WIRE.signed.details, evidenceDigest: 'x' } }, WIRE.changed, WIRE.register], c), other: 1 });
+    expect(r).toEqual(page([SIGNED, CHANGED, REGISTER], c));
+    // Microseconds survive: the cursor goes back as it came.
+    expect(r!.nextCursor!.time).toBe('2026-12-04T09:00:00.000001Z');
+    expect(readComplianceEvents(wire([], null, true))).toEqual(page([], null, true));
+    // A detail the engine sent as null is left out, not a failure.
+    expect(readComplianceEvents(wire([{ ...WIRE.signed, details: { ...WIRE.signed.details, role: null } }]))!.events[0].role).toBeUndefined();
   });
 
   it('drops an event of a type it doesn’t list', () => {
-    expect(readComplianceEvents(page([{ type: 'rule_changed', at: 'x' } as unknown as Ev, SIGNED]))!.events).toEqual([SIGNED]);
+    expect(readComplianceEvents(wire([{ type: 'rule_changed', time: 'x' }, WIRE.signed]))!.events).toEqual([SIGNED]);
   });
 
   it('reads a bad shape as a failed read, never a partial list', () => {
     const bad: unknown[] = [
-      null, [], 'x', { events: [], nextCursor: null, legacy: false },
-      { ...page([]), events: null }, { ...page([]), legacy: 'no' }, { ...page([]), nextCursor: undefined },
-      page([], { at: 'not a time', seq: 1 }), page([], { at: SIGNED.at, seq: 1.5 }),
-      page([{ ...SIGNED, seq: '30' } as unknown as Ev]), page([{ ...SIGNED, at: 5 } as unknown as Ev]),
-      page([{ ...CHANGED, reasons: 'model_changed' } as unknown as Ev]), page([{ ...SIGNED, packVersion: '2' } as unknown as Ev]),
-      page([null as unknown as Ev]), page([{ at: SIGNED.at, seq: 1 } as unknown as Ev]),
+      null, [], 'x', { events: [], nextCursor: null, reachedStart: true, hasLegacyEvents: false },
+      { ...wire([]), events: null }, { ...wire([]), hasLegacyEvents: 'no' }, { ...wire([]), reachedStart: undefined }, { ...wire([]), nextCursor: undefined },
+      wire([], { time: 'not a time', seq: 1 }), wire([], { time: WIRE.signed.time, seq: 1.5 }),
+      wire([{ ...WIRE.signed, seq: '30' }]), wire([{ ...WIRE.signed, time: 5 }]), wire([{ ...WIRE.signed, details: undefined }]),
+      wire([{ ...WIRE.changed, details: { ...WIRE.changed.details, reasons: 'model_changed' } }]),
+      wire([{ ...WIRE.signed, details: { ...WIRE.signed.details, packVersion: 1 } }]),
+      wire([null]), wire([{ time: WIRE.signed.time, seq: 1, details: {} }]),
     ];
     for (const b of bad) expect(readComplianceEvents(b), JSON.stringify(b)).toBeNull();
   });
@@ -133,6 +147,26 @@ describe('Compliance events on Audit trail', () => {
     expect(button('Run check now')).toBeTruthy();
   });
 
+  it('makes no read and shows nothing when the packs read failed, or packs are off or not offered', async () => {
+    for (const packs of [() => api.packs.mockRejectedValue(new Error('503')), () => api.packs.mockResolvedValue(null), () => api.packs.mockResolvedValue({ available: [], on: [], tags: [] })]) {
+      forgetPacks();
+      packs();
+      await mount(h(AuditTrailView));
+      expect(list()).toBeNull();
+      expect(button('Run check now')).toBeTruthy();
+      act(() => root!.unmount()); root = null; el.remove();
+    }
+    expect(api.events).not.toHaveBeenCalled();
+  });
+
+  it('a fleet without compliance checks (404 not_available) hides the list, with no error or Try again', async () => {
+    api.events.mockRejectedValue(new WhiteRoomApiError('HTTP 404', 404, 'Compliance checks aren’t available for this fleet.', 'not_available'));
+    await mount(h(AuditTrailView));
+    expect(list()).toBeNull();
+    expect(text()).not.toContain(EVENTS_ERROR);
+    expect(button('Try again')).toBeUndefined();
+  });
+
   it('makes no read until the owner check is in', async () => {
     api.packs.mockReturnValue(new Promise(() => {}));
     await mount(h(AuditTrailView));
@@ -162,7 +196,7 @@ describe('Compliance events on Audit trail', () => {
   });
 
   it('pages with Show more, appending without repeats, then says it reached the start', async () => {
-    const c1 = { at: CHANGED.at, seq: CHANGED.seq };
+    const c1 = { time: CHANGED.time, seq: CHANGED.seq };
     api.events.mockReset()
       .mockResolvedValueOnce(page([SIGNED, CHANGED], c1))
       // The next page repeats a row: it shows once.
@@ -180,7 +214,7 @@ describe('Compliance events on Audit trail', () => {
   });
 
   it('a failed Show more keeps the rows and offers Try again for the same page', async () => {
-    const c1 = { at: CHANGED.at, seq: CHANGED.seq };
+    const c1 = { time: CHANGED.time, seq: CHANGED.seq };
     api.events.mockReset().mockResolvedValueOnce(page([SIGNED, CHANGED], c1)).mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce(page([REGISTER], null));
     await mount(h(AuditTrailView));
     await click('Show more');
@@ -215,8 +249,30 @@ describe('Compliance events on Audit trail', () => {
     await mount(h(ComplianceEventsView, { load: { kind: 'loading' } }));
     expect(text()).toContain('Loading compliance events…');
     act(() => root!.unmount()); el.remove();
-    await mount(h(ComplianceEventsView, { load: { kind: 'ok', rows: [], next: null, legacy: false, more: 'idle' } }));
+    await mount(h(ComplianceEventsView, { load: { kind: 'ok', rows: [], next: null, start: true, legacy: false, more: 'idle' } }));
     expect(text()).toContain(EVENTS_EMPTY);
     expect(text()).not.toContain(EVENTS_START);
+  });
+});
+
+describe('complianceEvents (the request)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it('sends { time, seq } exactly as the engine gave it, and reads the reply', async () => {
+    const sent: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => {
+      sent.push(JSON.parse(init.body));
+      return new Response(JSON.stringify(wire([WIRE.register])), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    const c = { time: '2026-12-05T14:00:00.654321Z', seq: 20 };
+    expect(await real.complianceEvents('f1', c)).toEqual(page([REGISTER]));
+    await real.complianceEvents('f1');
+    expect(sent).toEqual([{ action: 'compliance_events', fleet_id: 'f1', cursor: c }, { action: 'compliance_events', fleet_id: 'f1' }]);
+    // The first page has no cursor key at all: the engine refuses cursor: null.
+    expect(Object.hasOwn(sent[1] as object, 'cursor')).toBe(false);
+  });
+
+  it('a reply for another fleet, or a bad one, is a failed read', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ...wire([]), fleetId: 'f2' }), { status: 200 })));
+    await expect(real.complianceEvents('f1')).rejects.toBeInstanceOf(WhiteRoomApiError);
   });
 });

@@ -212,8 +212,9 @@ describe('packExportBody', () => {
 
 // compliance_events (Rev 8, section 6): the owner's, on the plan, passed through as sent.
 describe('compliance_events through the BFF', () => {
-  const PAGE = '{"fleetId":"f1","events":[],"nextCursor":null,"legacy":false}';
-  const asked = { action: 'compliance_events', fleet_id: 'f1', cursor: { at: '2026-12-05T14:00:00.000Z', seq: 20 } };
+  const PAGE = '{"fleetId":"f1","events":[],"nextCursor":null,"reachedStart":true,"hasLegacyEvents":false}';
+  // The cursor's microsecond time goes through as the browser sent it.
+  const asked = { action: 'compliance_events', fleet_id: 'f1', cursor: { time: '2026-12-05T14:00:00.654321Z', seq: 20 } };
 
   it('sends the owner’s read with the service secret and passes the reply back unchanged', async () => {
     fetchMock.mockImplementation(async () => reply(200, PAGE));
