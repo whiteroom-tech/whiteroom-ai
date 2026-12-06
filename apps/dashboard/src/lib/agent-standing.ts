@@ -176,8 +176,9 @@ export function agentStanding(agent: Agent, ctx: StandingContext): AgentStanding
 
   // 7. Approved with exceptions, and every open row is covered.
   if (s.outcome === 'approved_with_exceptions') {
-    const until = live.map((e) => e.endsOn).sort()[0];
-    return { status: 'passing_with_exceptions', reason: until ? `${counted(live.length, 'exception')}, until ${dayText(until, ctx.today)}` : null, rule: 7 };
+    // Rule 4 has already taken a sign-off whose exceptions have all ended, so one is live here.
+    const until = live.map((e) => e.endsOn).sort()[0] ?? ctx.today;
+    return { status: 'passing_with_exceptions', reason: `${counted(live.length, 'exception')}, until ${dayText(until, ctx.today)}`, rule: 7 };
   }
 
   // 8. Approved, and everything checked out.
