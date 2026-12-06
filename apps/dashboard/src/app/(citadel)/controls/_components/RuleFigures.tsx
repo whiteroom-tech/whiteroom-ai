@@ -97,45 +97,50 @@ const BAR_GAP = 16;
  * the row's layout, and so every other item, stays exactly where it was. A
  * bar that would run into the row's own words moves only as far as it can.
  */
-export function MeterColumn({ children }: { children: React.ReactNode }) {
+export function MeterColumn({ signature, children }: {
+  /** What the rows and their counts are now: the bars are measured again only when this changes (or the card's width, or the fonts). */
+  signature: string;
+  children: React.ReactNode;
+}) {
   const box = useRef<HTMLDivElement>(null);
-  const align = useRef(() => {});
-  align.current = () => {
-    const bars = [...(box.current?.querySelectorAll<HTMLElement>("[data-count]") ?? [])];
-    for (const b of bars) b.style.transform = "";
-    if (bars.length < 2) return;
-    const rects = bars.map((b) => b.getBoundingClientRect());
-    const column = Math.min(...rects.map((r) => r.left));
-    bars.forEach((bar, i) => {
-      const at = rects[i];
-      if (at.left - column < 0.5) return;
-      const row = bar.closest<HTMLElement>(".ctl-row");
-      if (!row) return;
-      let limit = row.getBoundingClientRect().left + (parseFloat(getComputedStyle(row).paddingLeft) || 0);
-      // The words on the bar's own line: the rule's name and condition, and who it covers.
-      // Measured as text, line by line: their boxes are wider than what they say.
-      for (const words of row.querySelectorAll(".ctl-row__main, .ctl-row > .ctl-cap")) {
-        const texts = document.createTreeWalker(words, NodeFilter.SHOW_TEXT);
-        const range = document.createRange();
-        for (let t = texts.nextNode(); t; t = texts.nextNode()) {
-          range.selectNodeContents(t);
-          for (const line of range.getClientRects()) if (line.bottom > at.top && line.top < at.bottom) limit = Math.max(limit, line.right + BAR_GAP);
-        }
-      }
-      const shift = Math.min(at.left - column, at.left - limit);
-      if (shift >= 0.5) bar.style.transform = `translateX(${-shift}px)`;
-    });
-  };
-  // After every render (counts arrive after the rows), and when the card's width or the fonts change.
-  useLayoutEffect(() => { align.current(); });
+  // After the rows or their counts change (counts arrive after the rows), not on every render of the page.
+  useLayoutEffect(() => { if (box.current) alignMeters(box.current); }, [signature]);
   useEffect(() => {
-    const run = () => align.current();
+    const run = () => { if (box.current) alignMeters(box.current); };
     const seen = typeof ResizeObserver === "undefined" || !box.current ? null : new ResizeObserver(run);
     if (seen && box.current) seen.observe(box.current);
     void document.fonts?.ready.then(run);
     return () => seen?.disconnect();
   }, []);
   return <div ref={box}>{children}</div>;
+}
+
+/** Draws every bar in `box` at the leftmost bar's place, each as far as its row's own words allow. Starts from the bars' own places each time. */
+export function alignMeters(box: HTMLElement): void {
+  const bars = [...box.querySelectorAll<HTMLElement>("[data-count]")];
+  for (const b of bars) b.style.transform = "";
+  if (bars.length < 2) return;
+  const rects = bars.map((b) => b.getBoundingClientRect());
+  const column = Math.min(...rects.map((r) => r.left));
+  bars.forEach((bar, i) => {
+    const at = rects[i];
+    if (at.left - column < 0.5) return;
+    const row = bar.closest<HTMLElement>(".ctl-row");
+    if (!row) return;
+    let limit = row.getBoundingClientRect().left + (parseFloat(getComputedStyle(row).paddingLeft) || 0);
+    // The words on the bar's own line: the rule's name and condition, and who it covers.
+    // Measured as text, line by line: their boxes are wider than what they say.
+    for (const words of row.querySelectorAll(".ctl-row__main, .ctl-row > .ctl-cap")) {
+      const texts = document.createTreeWalker(words, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      for (let t = texts.nextNode(); t; t = texts.nextNode()) {
+        range.selectNodeContents(t);
+        for (const line of range.getClientRects()) if (line.bottom > at.top && line.top < at.bottom) limit = Math.max(limit, line.right + BAR_GAP);
+      }
+    }
+    const shift = Math.min(at.left - column, at.left - limit);
+    if (shift >= 0.5) bar.style.transform = `translateX(${-shift}px)`;
+  });
 }
 
 /** A rule row's count as a bar: `value` against the largest count in the same card. The count's own text stays beside it. */

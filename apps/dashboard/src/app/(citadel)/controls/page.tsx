@@ -1064,13 +1064,15 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     ))}</div>,
   );
 
+  /** What a card's rows and counts are now: its bars are lined up again only when this changes. */
+  const meterKey = (rs: GovernanceRule[], meters: Meters) => rs.map((r) => `${r.id}@${r.version}:${rowCount(r, countCtx(r)).text}:${meters.byId[r.id] ?? ""}`).join("|");
   const allMeters = rowMeters(groups.all, countCtx);
   const ownMeters = rowMeters(groups.byAgent.flatMap((g) => g.rules), countCtx);
   const lists = !agentFilter ? (
     <>
-      {card("Rules for all agents", groups.all.length ? "New agents get these too." : "No rules cover every agent.", <MeterColumn>{groups.all.map((r) => row(r, false, r.id, allMeters))}</MeterColumn>)}
+      {card("Rules for all agents", groups.all.length ? "New agents get these too." : "No rules cover every agent.", <MeterColumn signature={meterKey(groups.all, allMeters)}>{groups.all.map((r) => row(r, false, r.id, allMeters))}</MeterColumn>)}
       {card("Rules for specific agents", groups.byAgent.length ? `Only ${groups.byAgent.map((g) => g.agent).join(", ")} ${groups.byAgent.length > 1 ? "have" : "has"} extra rules` : "No agent has extra rules.",
-        <MeterColumn>{groups.byAgent.map((g) => (
+        <MeterColumn signature={groups.byAgent.map((g) => `${g.agent}=${meterKey(g.rules, ownMeters)}`).join("/")}>{groups.byAgent.map((g) => (
           <div key={g.agent}>
             <div className="ctl-owner">
               <Link href={`/agents/${encodeURIComponent(g.agent)}`} style={{ fontFamily: FONT_MONO }}>{g.agent}</Link>
