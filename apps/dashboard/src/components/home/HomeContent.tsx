@@ -29,6 +29,8 @@ import { HomeFacts } from '@/components/home/HomeFacts';
 import { ScoreRing } from '@/components/home/ScoreRing';
 import { LoadingLine, RefreshFailed } from '@/components/citadel/States';
 import { EmptyHome } from './EmptyHome';
+import { flaggedByDay, ruleBarTotal, weekChartDays } from '@/lib/home-week-chart';
+import { hasTileTrend, homeChartCss, InputMeter, RuleBar, RuleBarLegend, SavedMeter, ThisWeekCard, TileTrend, type AgentBarMax } from './HomeCharts';
 
 export type AgentsView = 'cards' | 'table';
 
@@ -71,6 +73,9 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
   // Today's figures carry the day they were read for, so they're dropped (not shown as today's) after midnight.
   const [flaggedToday, setFlaggedToday] = useState<{ day: string; count: number } | null>(null);
   const [lastActive, setLastActive] = useState<LastActive | null>(null);
+  // Flagged runs on each of the last 7 days, for the This week dots; null hides the earlier days' dots.
+  // They carry the day they were read for: after midnight that day is unknown until the next read, never 0.
+  const [flaggedDays, setFlaggedDays] = useState<{ before: string; byDay: Record<string, number> } | null>(null);
   const [today, setToday] = useState<{ day: string; calls: number; costUsd: number; partial: boolean } | null>(null);
   const [todayFailing, setTodayFailing] = useState(false);
   const [failing, setFailing] = useState(false);
@@ -156,6 +161,10 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
     const ids = reportIn.current ? Promise.resolve(agentIdsRef.current)
       : Promise.race([firstAgents.promise, new Promise<string[]>((done) => setTimeout(() => done([]), FIRST_AGENTS_WAIT_MS))]);
     const agentIds = ids.then((list) => { if (!stale()) weekAgents.current = idsKey(list); return list; });
+    // The This week dots: one 7-day run_days read with each week read, quiet day or not. It never
+    // holds the week's figures back, and a failed read hides only the earlier days' dots.
+    const dotsTo = localDay();
+    void runDays(fleetId, { fromDay: addDays(dotsTo, -6), toDay: dotsTo }, authKey).catch(() => null).then((res) => { if (stale()) return; const byDay = flaggedByDay(res); setFlaggedDays(byDay && { before: dotsTo, byDay }); });
     const { start, audit, scores, rules, hourly, inputs } = await loadWeekReads(fleetId, authKey, {
       hourly: true, agentIds, onHourly: (read) => { weekHourly.current = { at: Date.now(), read }; },
     });
@@ -267,6 +276,8 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
       changesFailing={changesFailing}
       flaggedToday={flaggedToday?.day === day ? flaggedToday.count : null}
       lastActive={lastActive}
+      flaggedDays={flaggedDays?.byDay ?? null}
+      flaggedBefore={flaggedDays?.before}
       today={today?.day === day ? today : null}
       todayFailing={todayFailing}
       failing={failing}
@@ -286,7 +297,7 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
  * Home's layout from plain data, so it can be previewed with sample data
  * (/dev/home) without a fleet.
  */
-export function HomeView({ report, agents, changes, changesFailing = false, flaggedToday = null, lastActive = null, today, todayFailing = false, failing, view: viewPref, onViewChange, week = null, todayRules = null, liveFeed, fleet, onActed, onAuthError }: {
+export function HomeView({ report, agents, changes, changesFailing = false, flaggedToday = null, lastActive = null, flaggedDays = null, flaggedBefore, today, todayFailing = false, failing, view: viewPref, onViewChange, week = null, todayRules = null, liveFeed, fleet, onActed, onAuthError }: {
   report: FleetReport;
   agents: AgentInfo[];
   /** Latest rule and agent changes; null while the first load is pending. */
@@ -296,6 +307,10 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   flaggedToday?: number | null;
   /** The last day before today with runs; null when unknown or none in 30 days. */
   lastActive?: LastActive | null;
+  /** Flagged runs on each of the last 7 days (the This week dots); null when unknown. */
+  flaggedDays?: Record<string, number> | null;
+  /** The day that read took as today; later days' flagged runs are unknown. */
+  flaggedBefore?: string;
   today: { calls: number; costUsd: number; partial?: boolean } | null;
   todayFailing?: boolean;
   failing: boolean;
@@ -330,6 +345,14 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   const working = agents.filter((a) => agentState(a) === 'working' || agentState(a) === 'handover').length;
   const saved = savedByWhiteRoom(report.energySavings);
   const todaySub = todayFailing ? 'not updated, retrying' : 'counted hourly';
+  // The charts: the week's hourly read by day, ending on today's own figures (the tiles').
+  const chartDays = weekChartDays({ days: week?.days, daysBefore: week?.daysBefore, today, flaggedDays, flaggedBefore, flaggedToday });
+  const tileDays = week?.days ? chartDays : null;
+  // Each bar column is scaled to the largest value in it, over the whole fleet (a search doesn't rescale it).
+  const barMax = agents.reduce<AgentBarMax>((m, a) => {
+    const w = weekOf(a.agentId);
+    return { input: Math.max(m.input, w?.input ?? 0), saved: Math.max(m.saved, w?.saved ?? 0), rules: Math.max(m.rules, w?.rules ? ruleBarTotal(w.rules) : 0) };
+  }, { input: 0, saved: 0, rules: 0 });
   const canAct = (a: AgentInfo) => !!fleet && (report.govV1 || a.govV1);
   const actions = (a: AgentInfo) => canAct(a)
     ? <AgentActions agent={a} fleetId={fleet!.fleetId} authKey={fleet!.authKey} onChanged={(c) => onActed?.(a.agentId, c?.hold)} onAuthError={onAuthError} preview={fleet!.preview} toasts={toasts} />
@@ -351,15 +374,16 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
               {' '}<Link prefetch={false} href={ROUTES.runs} className="wr-link">Open Audit &rarr;</Link>
             </p>
           )}
-          <div className="wr-home-strip">
+          <div className={`wr-home-strip ${homeChartCss.strip ?? ''}`}>
             <StatCard variant="card" label="Agents working" hint={HELP.agentsWorking} value={working} suffix={`/ ${report.agentCount}`} sub={stateSummary(agents) || ' '} />
-            <StatCard variant="card" label="Model calls" hint={HELP.modelCallsToday} value={today ? fmtCount(today.calls) : '—'} sub={today && today.calls === 0 && !todayFailing ? 'no calls yet today' : todaySub} />
+            <StatCard variant="card" label="Model calls" hint={HELP.modelCallsToday} value={today ? fmtCount(today.calls) : '—'} sub={today && today.calls === 0 && !todayFailing ? 'no calls yet today' : todaySub} trend={hasTileTrend(tileDays, 'calls') ? <TileTrend days={tileDays} field="calls" /> : undefined} />
             <StatCard
               variant="card"
               label="Spend"
               hint={saved ? `${HELP.spendToday} ${savedByWhiteRoomHint(saved)}` : HELP.spendToday}
               value={today ? `${usd(today.costUsd)}${partialMark(!!today.partial)}` : '—'}
               sub={saved && !todayFailing ? `${usd(saved.usd)}${partialMark(saved.partial)} saved all time, est.` : todaySub}
+              trend={hasTileTrend(tileDays, 'costUsd') ? <TileTrend days={tileDays} field="costUsd" /> : undefined}
             />
             <StatCard
               variant="card" label={RULE_ACTIVITY} hint={HELP.ruleActions}
@@ -413,7 +437,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
                     <div className="wr-agent-card__line">
                       {line.label}{line.run !== null && <> <Link prefetch={false} href={runHref(`${a.agentId}~${line.run}`)} className="wr-link">#{line.run}</Link></>} · {runRest(line)}
                     </div>
-                    {w && <WeekLine w={w} />}
+                    {w && <WeekLine agentId={a.agentId} w={w} max={barMax} />}
                   </div>
                 );
               })}
@@ -441,9 +465,9 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
                         <td><Link prefetch={false} href={agentHref(a.agentId)} className="wr-home-table__name">{a.agentId}</Link></td>
                         <td><StatusPill state={agentState(a)} /></td>
                         <td>{line.tasks ? <>{line.run !== null && <><Link prefetch={false} href={runHref(`${a.agentId}~${line.run}`)} className="wr-link">#{line.run}</Link> </>}<span className="wr-home-table__cap">{line.run !== null ? '· ' : ''}{line.tasks}</span></> : <span className="wr-home-muted">—</span>}</td>
-                        <td className="is-num">{w?.input !== undefined ? fmtTokens(w.input) : '—'}</td>
-                        <td className="is-num" style={{ color: w?.saved ? 'var(--ok)' : undefined }} title={w ? savedTitle(w) : undefined}>{w?.saved ? fmtTokens(w.saved) : '—'}</td>
-                        <td className="wr-home-table__cap" style={{ color: outcomes ? 'var(--tx)' : undefined }}>{outcomes || '—'}</td>
+                        <td className="is-num">{w?.input !== undefined ? <Bit inCell end bar={<InputMeter agentId={a.agentId} value={w.input} max={barMax.input} />}>{fmtTokens(w.input)}</Bit> : '—'}</td>
+                        <td className="is-num" style={{ color: w?.saved ? 'var(--ok)' : undefined }} title={w ? savedTitle(w) : undefined}>{w?.saved ? <Bit inCell end bar={<SavedMeter agentId={a.agentId} value={w.saved} max={barMax.saved} />}>{fmtTokens(w.saved)}</Bit> : '—'}</td>
+                        <td className="wr-home-table__cap" style={{ color: outcomes ? 'var(--tx)' : undefined }}>{outcomes && w?.rules ? <Bit inCell bar={<RuleBar agentId={a.agentId} rules={w.rules} max={barMax.rules} />}>{outcomes}</Bit> : '—'}</td>
                         <td>{w?.score?.score != null ? <span className="wr-home-table__score"><ScoreRing score={w.score.score} />{speed != null && <span className="wr-home-table__cap">Speed {(speed / 10).toFixed(1).replace(/\.0$/, '')}</span>}</span> : <span className="wr-home-muted">—</span>}</td>
                         <td className="is-num">{actions(a)}</td>
                       </tr>
@@ -453,10 +477,13 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
               </table>
             </div>
           )}
+          {barMax.rules > 0 && sorted.length > 0 && <RuleBarLegend />}
           <p className="wr-home-note" style={{ marginTop: 8 }}>
             {sort === 'attention' || !finding ? 'Agents needing attention first. ' : ''}Score out of 10: clean calls, speed and cost (once a task type is set), averaged.
           </p>
         </section>
+
+        <ThisWeekCard days={chartDays} loaded={week !== null} failed={!!week && !week.days} />
 
         <section aria-labelledby="home-changes" className="wr-home-section">
           <SectionHeader id="home-changes" title="Latest changes" sub="Rule and agent changes, newest first." />
@@ -489,13 +516,18 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
 /** The agent list as one value, so a new agent rereads the week but a reorder doesn't. */
 const idsKey = (ids: string[]) => [...ids].sort().join('\n');
 
-/** "412K input sent · 225.8K input saved · 60 would have acted": only the parts that are known. */
-function WeekLine({ w }: { w: AgentWeek }) {
+/** A figure with its thin bar over it; the words stay as they were. `inCell`: in a table cell, where the bar uses the cell's padding. */
+function Bit({ bar, inCell = false, end = false, children, ...rest }: { bar: React.ReactNode; inCell?: boolean; /** A number column: the bar sits at the right, over the number. */ end?: boolean; children: React.ReactNode } & React.HTMLAttributes<HTMLSpanElement>) {
+  return <span {...rest} className={[homeChartCss.bit, inCell && homeChartCss.inCell, end && homeChartCss.end].filter(Boolean).join(' ')}><span className={homeChartCss.bitBar}>{bar}</span><span>{children}</span></span>;
+}
+
+/** "412K input sent · 225.8K input saved · 60 would have acted": only the parts that are known, each under its bar. */
+function WeekLine({ agentId, w, max }: { agentId: string; w: AgentWeek; max: AgentBarMax }) {
   const outcomes = w.rules ? ruleOutcomes(w.rules) : '';
   const bits: React.ReactNode[] = [];
-  if (w.input !== undefined) bits.push(<span key="u">{fmtTokens(w.input)} input sent</span>);
-  if (w.saved) bits.push(<span key="s" style={{ color: 'var(--ok)' }} title={savedTitle(w)}>{fmtTokens(w.saved)} input saved</span>);
-  if (outcomes) bits.push(<span key="r">{outcomes}</span>);
+  if (w.input !== undefined) bits.push(<Bit key="u" bar={<InputMeter agentId={agentId} value={w.input} max={max.input} />}>{fmtTokens(w.input)} input sent</Bit>);
+  if (w.saved) bits.push(<Bit key="s" style={{ color: 'var(--ok)' }} title={savedTitle(w)} bar={<SavedMeter agentId={agentId} value={w.saved} max={max.saved} />}>{fmtTokens(w.saved)} input saved</Bit>);
+  if (outcomes && w.rules) bits.push(<Bit key="r" bar={<RuleBar agentId={agentId} rules={w.rules} max={max.rules} />}>{outcomes}</Bit>);
   if (bits.length === 0) return null;
   return <div className="wr-agent-card__week">{bits.map((b, i) => <span key={i}>{i > 0 && ' · '}{b}</span>)}</div>;
 }

@@ -19,6 +19,8 @@ export interface OverviewExtras {
   weekHourly: FleetHourlyResult | null;
   /** Dollars saved per local day, micros (engine savingsByDay plus cacheByDay). */
   usdByDay: Record<string, number> | null;
+  /** The range's "Saved by WhiteRoom" per local day, micros, from the same audit read as the Saved tile; null on older engines. */
+  savedByDay?: Record<string, number> | null;
   /** The range's caching WhiteRoom added, summed from the engine's cacheByDay as billing sums it; null on older engines. */
   cacheSaved?: { micros: number; unpricedReadTokens: number } | null;
   /** Model routing in the range: the calls that could use a cheaper model, and the ones that went to one; null on older engines or when unread. */

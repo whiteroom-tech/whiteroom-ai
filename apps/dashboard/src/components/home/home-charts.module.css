@@ -1,0 +1,32 @@
+/* Overview's charts (Dashboard UX spec C1). Page-scoped: nothing here is used elsewhere. */
+
+/* Tile lines: the line takes the room left beside the figure and goes when
+   there isn't enough (a narrow tile, a long figure), so no tile grows or overflows. */
+.strip :global(.wr-stat-card__trend) { min-width: 0; container-type: inline-size; }
+@container (max-width: 59px) { .spark { display: none; } }
+
+/* This week: the day line above the bars. */
+.weekLine { margin: 0 0 10px; font-size: var(--fs-md); font-weight: 500; color: var(--tx); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* An agent row's bars: a thin bar over each figure (input sent, input saved, rule activity).
+   The words under it carry the value, so the bars stay thin on touch screens too. */
+.bit { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; vertical-align: bottom; }
+/* Every bar in a column has the same track width, so the same value draws the same length on every agent. */
+.bitBar { display: block; flex: none; width: 64px; height: 6px; }
+.bitBar > * { width: 100%; }
+/* Rule activity: the track is the busiest agent's activity; the coloured part is this agent's. */
+.ruleTrack { display: block; height: 6px; border-radius: 99px; background: var(--chart-track); }
+.ruleFill { display: block; min-width: 6px; max-width: 100%; }
+.bit :global(.wr-meter), .bit :global(.wr-split) { padding-block: 0; min-height: 0; }
+.bit :global(.wr-meter__track) { min-height: 0; height: 6px; }
+.bit :global(.wr-split__bar) { min-height: 0; }
+/* In the table the bar is taken out of the flow and sits just above the figure, in the cell's top
+   padding: it adds no height and no width, so no row grows or overlaps whatever the padding is
+   (home-week-chart.test.ts checks the padding still has room for it). */
+.inCell { position: relative; min-width: 64px; }
+.inCell .bitBar { position: absolute; left: 0; bottom: calc(100% + 3px); }
+.inCell.end { align-items: flex-end; min-width: 48px; }
+.inCell.end .bitBar { left: auto; right: 0; width: 48px; }
+
+.legend { margin-top: 10px; }
+.legend :global(.wr-legend) { padding: 0; }

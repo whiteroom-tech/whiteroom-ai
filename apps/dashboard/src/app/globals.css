@@ -529,6 +529,7 @@
 .wr-bars__col.is-hl { background: var(--sunk); }
 .wr-bars__bar { position: relative; display: flex; flex-direction: column; justify-content: flex-end; width: 70%; max-width: 24px; min-height: 1px; border-radius: 4px 4px 0 0; overflow: hidden; }
 .wr-bars__foot { display: block; width: 100%; border-top: 2px solid var(--card); }
+.wr-bars__tick { display: block; width: 70%; max-width: 24px; height: 2px; background: var(--line2); }
 .wr-bars__col.is-active .wr-bars__bar { filter: brightness(1.12); }
 .wr-bars__col.is-selected .wr-bars__bar { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--tx2); overflow: visible; }
 .wr-bars__col.is-focus { box-shadow: inset 0 0 0 2px var(--brand); }
@@ -780,22 +781,32 @@ a.wr-agent-name:hover { color: var(--brand); text-decoration: underline; }
 .wr-tokens__bar--without { background: var(--line2); }
 .wr-tokens__bar--with { background: var(--brand); }
 .wr-tokens__byday { padding: 4px 20px 20px; }
-.wr-tokens__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; align-items: end; height: 132px; padding: 0 4px; border-bottom: 1px solid var(--line); }
-.wr-tokens__day { display: flex; justify-content: center; align-items: flex-end; gap: 6px; height: 100%; }
-.wr-tokens__col { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
-.wr-tokens__val { font-size: var(--fs-sm); color: var(--tx2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* By day, drawn as a GapArea in a chart card that sits flush inside the Input card (C2). */
+.wr-tokens__byday .wr-chart-card { border: 0; border-radius: 0; box-shadow: none; background: transparent; overflow: visible; }
+.wr-tokens__byday .wr-chart-card__head { padding: 0; }
+.wr-tokens__byday .wr-legend { padding: 8px 0 0; }
+.wr-tokens__byday .wr-chart-card__body { padding: 12px 0 0; }
+.wr-tokens__byday .wr-chart-card__body:has(> .wr-table) { padding: 8px 0 0; }
+/* What each day saved, under its column: the same seven columns as the chart's day labels. */
+.wr-tokens__byday .wr-chart__x { display: none; }
+.wr-tokens__wdays, .wr-tokens__daynotes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.wr-tokens__wdays { margin-top: 6px; font-size: var(--fs-sm); color: var(--tx2); }
+.wr-tokens__daynotes { padding-top: 2px; }
+.wr-tokens__daynote { min-width: 0; }
+.wr-tokens__dayname { display: none; }
+.wr-tokens__val { color: var(--tx2); font-variant-numeric: tabular-nums; }
 .wr-tokens__val--with { color: var(--tx); font-weight: 600; }
-.wr-tokens__vbar { width: clamp(8px, 1.6vw, 20px); border-radius: 4px 4px 0 0; }
-.wr-tokens__labels { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; padding: 8px 4px 0; text-align: center; }
 .wr-tokens__saved { color: var(--ok); font-weight: 600; }
-.wr-tokens__legend { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 14px; }
-.wr-tokens__legend > span { display: inline-flex; align-items: center; gap: 6px; }
-.wr-tokens__key { width: 10px; height: 10px; border-radius: 2px; }
+/* Saved in total: the two parts as one bar, under the line that names them. */
+.wr-saved-split { margin-top: 4px; }
 @media (max-width: 640px) {
-  .wr-tokens__val, .wr-tokens__usd { display: none; }
+  /* A phone has no room for seven columns of words: one line per day that saved, named. */
+  .wr-tokens__val { display: none; }
+  .wr-tokens__daynotes { display: block; padding-top: 8px; text-align: left; }
+  .wr-tokens__daynote { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 4px 0; }
+  .wr-tokens__daynote--quiet { display: none; }
+  .wr-tokens__dayname { display: inline; min-width: 3em; font-size: var(--fs-sm); color: var(--tx2); }
   .wr-tokens__totals { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .wr-tokens__days, .wr-tokens__labels { gap: 4px; }
-  .wr-tokens__labels .wr-cap { font-size: var(--fs-sm); overflow-wrap: anywhere; }
 }
 /* Cost prediction: one agent at a time. */
 .wr-pred { padding: 0 20px 20px; }
@@ -817,12 +828,19 @@ a.wr-agent-name:hover { color: var(--brand); text-decoration: underline; }
 /* Model routing's row, apart from what rules caught: a line above it, none between the row and its note. */
 .wr-rules-route { margin: 0 20px; padding: 0 0 6px; border-top: 1px solid var(--line); }
 .wr-rules-route > .wr-ctrl__row { border-bottom: 0; }
+/* Each row's bar, full width under its words, on the card's one scale (C2). */
+.wr-rules-meter { flex: 1 0 100%; min-width: 0; }
+.wr-rules-meter .wr-meter { padding-block: 0; }
+.wr-rules-legend .wr-legend { padding: 0 20px 8px; }
 .wr-ctrl__row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); color: var(--tx); text-decoration: none; }
 a.wr-ctrl__row:hover .wr-ctrl__name { color: var(--brand); text-decoration: underline; }
 .wr-ctrl__name { flex: 1 1 160px; min-width: 0; }
 /* Performance › overview strip: five tiles, laid out by the width of the page's content (the
    sidebar and padding take about 300px of the window), so it never leaves one tile alone on a row. */
 .wr-perf-stripbox { container-type: inline-size; }
+/* Tile lines (C2) never make a tile taller: a figure too wide to share its row drops the line instead. */
+.wr-perf-strip .wr-stat-card__row { flex-wrap: wrap; overflow-y: clip; max-height: calc(var(--fs-num, 2.375rem) * 1.2 + 6px); }
+.wr-perf-strip .wr-trend:focus-visible { outline-offset: -2px; }
 .wr-perf-strip.wr-perf-strip--5 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .wr-perf-strip--5 > :last-child { grid-column: 1 / -1; }
 @container (min-width: 560px) {
@@ -836,11 +854,17 @@ a.wr-ctrl__row:hover .wr-ctrl__name { color: var(--brand); text-decoration: unde
 .wr-health__status { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px 16px; flex-wrap: wrap; }
 /* Problems by agent: a top line per source, then a row per agent. */
 .wr-hba { overflow: hidden; container-type: inline-size; }
-.wr-hba__top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 28px; padding: 16px 20px; }
+.wr-hba__top .wr-banner { border: 0; border-radius: 0; padding: 16px 20px; background: transparent; }
+.wr-hba__top--ok .wr-banner__icon { color: var(--ok); }
 .wr-hba__top--warn { background: var(--warn-bg); }
 .wr-hba__headline { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
 .wr-hba__row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 2.4fr) 230px 96px; gap: 8px 20px; align-items: center; padding: 14px 20px; border-top: 1px solid var(--line); }
 .wr-hba__row--noflags { grid-template-columns: minmax(0, 1.1fr) minmax(0, 2.4fr); }
+.wr-hba__row--checks { grid-template-columns: minmax(0, 1.1fr) minmax(0, 2.4fr) 80px 130px 96px; }
+.wr-hba__row--checks.wr-hba__row--noflags { grid-template-columns: minmax(0, 1.1fr) minmax(0, 2.4fr) 80px; }
+.wr-hba__checks { min-width: 0; }
+/* The row keeps its height on touch too: the bar's reading is also in its label. */
+.wr-hba__checks .wr-split { padding-block: 2px; }
 .wr-hba__head { padding-top: 10px; padding-bottom: 10px; }
 .wr-hba__agent { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .wr-hba__problems { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
@@ -848,13 +872,20 @@ a.wr-ctrl__row:hover .wr-ctrl__name { color: var(--brand); text-decoration: unde
 .wr-hba__tag { min-height: 1.875rem; padding: 2px 10px; border: 1px solid var(--warn-line); border-radius: 99px; background: var(--warn-bg); color: var(--warn-tx); font: 500 var(--fs-sm)/1.5 var(--font-sans); text-align: left; cursor: pointer; }
 .wr-hba__tag:hover { text-decoration: underline; }
 .wr-hba__tag:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.wr-hba__bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; align-items: end; height: 36px; max-width: 230px; }
+/* Flagged runs per day: a compact BarSeries, bars only (the Runs column has the count). */
+.wr-hba__bars { min-width: 0; max-width: 230px; }
+.wr-hba__bars .wr-chart__ymax, .wr-hba__bars .wr-chart__x, .wr-hba__bars .wr-chart__zero { display: none; }
+.wr-hba__bars .wr-bars__inner { min-width: 0; }
+.wr-hba__bars .wr-bars__plot { border-top: 0; gap: 6px; }
 .wr-hba__runs { justify-self: end; padding: 8px 0; text-align: right; }
 .wr-hba__foot { margin: 0; padding: 10px 20px; border-top: 1px solid var(--line); }
 @container (max-width: 640px) {
   .wr-hba__head { display: none; }
   .wr-hba__row { grid-template-columns: minmax(0, 1fr) auto; }
   .wr-hba__row--noflags { grid-template-columns: minmax(0, 1fr); }
+  .wr-hba__row--checks, .wr-hba__row--checks.wr-hba__row--noflags { grid-template-columns: minmax(0, 1fr) auto; }
+  .wr-hba__row--checks .wr-hba__agent { grid-column: 1; }
+  .wr-hba__checks { grid-column: 2; grid-row: 1; width: 96px; justify-self: end; }
   .wr-hba__problems { grid-column: 1 / -1; grid-row: 2; }
   .wr-hba__agent { grid-column: 1 / -1; }
 }

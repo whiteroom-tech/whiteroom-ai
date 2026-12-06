@@ -21,7 +21,7 @@ export type ChartTable<R> = { columns: Column<R>[]; rows: R[]; rowKey: (row: R) 
  */
 export function ChartCard<R>({
   title, name, hint, legend, table, state = 'ready', emptyText = 'Nothing in this range.', errorText = 'Couldn’t load this chart.',
-  onRetry, note, refreshing = false, height = 160, actions, children,
+  onRetry, note, refreshing = false, height = 160, actions, children, headingLevel = 2,
 }: {
   title: React.ReactNode;
   /** Plain-text name for the table caption and the loading line, when `title` isn't a string. */
@@ -41,14 +41,17 @@ export function ChartCard<R>({
   height?: number;
   actions?: React.ReactNode;
   children?: React.ReactNode;
+  /** The title's heading level, for a chart inside a card that has its own heading. Default 2. */
+  headingLevel?: 2 | 3 | 4;
 }) {
   const [asTable, setAsTable] = useState(false);
   const hasData = state === 'ready' || state === 'partial';
+  const Heading = `h${headingLevel}` as 'h2' | 'h3' | 'h4';
   const titleText = name ?? (typeof title === 'string' ? title : 'Chart');
   return (
     <section className="wr-panel wr-chart-card" aria-busy={state === 'loading' || refreshing || undefined}>
       <div className="wr-chart-card__head">
-        <h2 className="wr-chart-card__title">{title}{hint && <Hint text={hint} />}</h2>
+        <Heading className="wr-chart-card__title">{title}{hint && <Hint text={hint} />}</Heading>
         <div className="wr-chart-card__tools">
           {actions}
           {table && hasData && (

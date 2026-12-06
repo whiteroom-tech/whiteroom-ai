@@ -1,15 +1,17 @@
 'use client';
 
 import { useState } from 'react';
-import { SegmentedControl, StatCard } from '@whiteroom/ui';
+import { SegmentedControl, StatCard, TrendLine } from '@whiteroom/ui';
+import { hasLine, priorWindow, savedLine, spanDays, tileLines, type DaySpan, tileLineLabel } from '@/lib/performance-charts';
+import { startOfDay } from '@/lib/zone-time';
 import { HELP } from '@/lib/metric-definitions';
 
 import { AppShell } from '@/components/AppShell';
 import { LiveStatus, PageHeader, SectionHeader } from '@/components/citadel/PageChrome';
-import { TokensCompare } from '@/components/performance/SavingsPanels';
-import { fmtCost } from '@/lib/format';
+import { SavedInTotal, TokensCompare } from '@/components/performance/SavingsPanels';
+import { fmtCost, fmtCount } from '@/lib/format';
 import type { GovernanceCounts } from '@/lib/governance';
-import type { DaySavings } from '@/lib/analytics-metrics';
+import { routeSaved, type DaySavings, type RouteWatch } from '@/lib/analytics-metrics';
 import { countTrend, latencyTrend, pctChange, priorLabel, pricesFrom, rangeContextCard, trendText } from '@/lib/performance-overview';
 import { RangeDates, RangeMenu } from '@/components/citadel/RangePicker';
 import { addDays, clampSpan, localDay, runsDays, runsWindow, spanLabel, viewInstants, type RunsView } from '@/lib/runs';
@@ -205,9 +207,40 @@ const COUNTS: GovernanceCounts = {
   byAgent: { 'code-reviewer': tally(0, 60), 'lead-agent': tally(0, 59), 'keyword-test': tally(0, 1) },
 };
 
+// Model routing in the sample week: Watch and routed calls, and the measured saving.
+const ROUTE: RouteWatch = { calls: 41, unpricedCalls: 2, baselineMicros: 12_400_000, costMicros: 6_200_000, routed: { calls: 12, unpricedCalls: 0, baselineMicros: 8_000_000, costMicros: 3_000_000, failedCalls: 3, refusedCalls: 2 }, net: { routed: { periods: 40, calls: 400, costMicros: 28_000_000 }, control: { periods: 30, calls: 300, costMicros: 30_000_000 }, unpricedPeriods: 0, savedMicros: 12_000_000 } };
+
 type Sample = 'quiet' | 'problem' | 'empty';
 
 const CARDS = { spendMicros: 3_170_000, calls: 479, savedMicros: 2_340_000, savedTokens: 3_180_000, usedTokens: 1_740_000, perHourMicros: 354_000, failed: 0, latencyMs: 2100, prevLatencyMs: 3280, prevCalls: 165, prevSpendMicros: 2_480_000 };
+
+// Sample hourly rows for the tile lines: working hours only, busier midweek, for the range's days and the same number before.
+const SHAPE = [0.2, 1, 0.6, 0.1, 1.4, 0.3, 0.8];
+function sampleHours(fromMs: number, toMs: number, scale: number, failed: number) {
+  const hourly = [];
+  for (let t = Math.ceil(fromMs / 3_600_000) * 3_600_000; t < toMs; t += 3_600_000) {
+    const d = new Date(t);
+    if (d.getHours() < 8 || d.getHours() > 18) continue;
+    const k = SHAPE[d.getDay()] * scale * (1 + ((d.getHours() * 7) % 5) / 10);
+    hourly.push({ hour: d.toISOString(), calls: Math.round(6 * k), costMicros: Math.round(40_000 * k), errorCount: failed && d.getHours() === 14 && d.getDay() % 3 === 0 ? 1 : 0 });
+  }
+  return { period: { start: new Date(fromMs).toISOString(), end: new Date(toMs).toISOString() }, hourly };
+}
+function sampleLines(span: DaySpan, failed: number) {
+  const from = startOfDay(span.fromDay);
+  const w = priorWindow(span);
+  return tileLines(sampleHours(from, Date.now(), 1, failed), span, sampleHours(w.from.getTime(), w.to.getTime(), 0.6, 0));
+}
+/** Saved per day that adds up to the Saved tile, so its line shows. */
+function sampleSaved(span: DaySpan, totalMicros: number) {
+  const days = spanDays(span);
+  const weights = days.map((_, i) => SHAPE[i % 7]);
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const byDay: Record<string, number> = {};
+  let left = totalMicros;
+  days.forEach((d, i) => { const v = i === days.length - 1 ? left : Math.round((totalMicros * weights[i]) / sum); byDay[d] = v; left -= v; });
+  return savedLine(byDay, span, totalMicros);
+}
 
 export function PerformancePreview() {
   // One sample at a time, so each card shows once, as on the real page.
@@ -221,6 +254,12 @@ export function PerformancePreview() {
   const label = spanLabel(range);
   const w = viewInstants(range);
   const prior = priorLabel(label, { start: w.from.toISOString(), end: (w.to ?? new Date()).toISOString() });
+  const lines = sampleLines(span, failed);
+  const saved = sampleSaved(span, CARDS.savedMicros);
+  const rangeName = `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
+  const line = (name: string, key: 'spend' | 'calls' | 'failed', format: (v: number) => string) => (hasLine(lines[key], lines.prior?.[key])
+    ? <TrendLine points={lines.points.map((p, i) => ({ ...p, value: lines[key][i] }))} prior={lines.prior?.[key]} format={format} height={40} label={tileLineLabel(name, label, lines)} seriesName={rangeName} priorName={lines.priorName} />
+    : undefined);
   const moveEnd = (end: 'from' | 'to', day: string) => {
     const c = clampSpan(end === 'from' ? day : span.fromDay, end === 'to' ? day : span.toDay, { today: localDay(), oldest: perfOldest(30), moved: end, maxDays: PERF_MAX_DAYS });
     setRange({ range: 'custom', day: null, from: c.from, to: c.to });
@@ -244,10 +283,11 @@ export function PerformancePreview() {
             <p className="wr-cap" style={{ margin: '0 0 8px', textAlign: 'right' }}>{label}</p>
             <div className="wr-perf-stripbox">
               <div className="wr-perf-strip wr-perf-strip--5">
-                <StatCard variant="card" label="Spend" hint={HELP.spend} value={fmtCost(CARDS.spendMicros)} sub={trendText(pctChange(CARDS.spendMicros, CARDS.prevSpendMicros), prior)} />
-                <StatCard variant="card" label="Saved by WhiteRoom" hint={`${HELP.savings} ${HELP.lessInputSent}`} value={<span style={{ color: 'var(--ok)' }}>{fmtCost(CARDS.savedMicros)}</span>} sub={`${rangeContextCard(CARDS.savedTokens, CARDS.usedTokens).value} less input sent · estimated`} />
-                <StatCard variant="card" label="Model calls" hint={HELP.modelCalls} value={String(CARDS.calls)} sub={countTrend(CARDS.calls, CARDS.prevCalls, prior)} />
-                <StatCard variant="card" label="Failed calls" hint={HELP.failedCalls} value={String(failed)} sub={`of ${CARDS.calls} calls · ${failed ? ((failed / CARDS.calls) * 100).toFixed(1) : 0}%`} />
+                <StatCard variant="card" label="Spend" hint={HELP.spend} value={fmtCost(CARDS.spendMicros)} sub={trendText(pctChange(CARDS.spendMicros, CARDS.prevSpendMicros), prior)} trend={line('Spend', 'spend', fmtCost)} />
+                <StatCard variant="card" label="Saved by WhiteRoom" hint={`${HELP.savings} ${HELP.lessInputSent}`} value={<span style={{ color: 'var(--ok)' }}>{fmtCost(CARDS.savedMicros)}</span>} sub={`${rangeContextCard(CARDS.savedTokens, CARDS.usedTokens).value} less input sent · estimated`}
+                  trend={saved ? <TrendLine points={saved.points.map((p, i) => ({ ...p, value: saved.values[i] }))} format={fmtCost} height={40} label={`Saved by WhiteRoom, ${label}`} seriesName={rangeName} /> : undefined} />
+                <StatCard variant="card" label="Model calls" hint={HELP.modelCalls} value={String(CARDS.calls)} sub={countTrend(CARDS.calls, CARDS.prevCalls, prior)} trend={line('Model calls', 'calls', fmtCount)} />
+                <StatCard variant="card" label="Failed calls" hint={HELP.failedCalls} value={String(failed)} sub={`of ${CARDS.calls} calls · ${failed ? ((failed / CARDS.calls) * 100).toFixed(1) : 0}%`} trend={line('Failed calls', 'failed', fmtCount)} />
                 <StatCard variant="card" label="Typical response" hint={HELP.typicalResponse} value={fmtLatency(CARDS.latencyMs)} sub={(() => { const t = latencyTrend(CARDS.latencyMs, CARDS.prevLatencyMs, prior)!; return <span style={{ color: 'var(--ok)' }}>{t.text}</span>; })()} />
               </div>
             </div>
@@ -257,6 +297,7 @@ export function PerformancePreview() {
         <section aria-labelledby="pv-cost">
           <SectionHeader id="pv-cost" title="Cost" sub="What your agents spent, and what WhiteRoom saved." meta={label} />
           <TokensCompare key={`tokens-${sample}`} days={empty ? week([[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]) : sampleWeek()} usdByDay={usdByDay(sampleWeek())} defaultOpen={sample === 'problem'} />
+          {!empty && <SavedInTotal whiteRoomMicros={CARDS.savedMicros} partial={false} route={routeSaved(ROUTE)} />}
           {!empty && <SpendByModel models={MODELS} pricesNote={pricesFrom('2026-10-19')} trend={`spend per call ↓21% vs ${prior}`} stale={sample === 'problem' ? 'They are 9 days old.' : null} />}
           {!empty && <CostPredictionSection key={`pred-${sample}`} fleetId="acme-claims-prod" agentIds={null} fleetHourly={{ usdPerHour: CARDS.perHourMicros / 1_000_000, lookbackHours: 336 }} api={previewPredictionApi(sample === 'problem')} />}
           {sample === 'problem' && <p className="wr-cap" style={{ margin: '0 0 8px', color: 'var(--warn-tx)' }}>12 calls {label} came from agents without a name: in these totals, but no agent’s.</p>}
@@ -271,7 +312,7 @@ export function PerformancePreview() {
             <section aria-labelledby="pv-control">
               <SectionHeader id="pv-control" title="Rules" sub="What your rules caught." meta={<>{label} · <a href="#" className="wr-link">See in Audit →</a> · <a href="#" className="wr-link">Manage in Controls →</a></>} />
               <RulesSummary counts={COUNTS} byRuleId={sample === 'quiet' ? BY_RULE_ID : undefined} rules={RULES} unknownRules={UNKNOWN_RULES} unavailable={false}
-                routeWatch={{ calls: 41, unpricedCalls: 2, baselineMicros: 12_400_000, costMicros: 6_200_000, routed: { calls: 12, unpricedCalls: 0, baselineMicros: 8_000_000, costMicros: 3_000_000, failedCalls: 3, refusedCalls: 2 }, net: { routed: { periods: 40, calls: 400, costMicros: 28_000_000 }, control: { periods: 30, calls: 300, costMicros: 30_000_000 }, unpricedPeriods: 0, savedMicros: 12_000_000 } }} />
+                routeWatch={ROUTE} />
             </section>
           </>
         )}
