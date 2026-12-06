@@ -69,7 +69,6 @@ describe('the agent page banner', () => {
 
   it('says the call can’t be approved when the pausing rule has the option and nothing was kept', () => {
     expect(heldBannerLine({ hold: PAUSE, heldReplies: 'supported', heldReply: null }, [rule()], now)).toBe(' · this call can’t be approved, so Resume won’t let it through.');
-    expect(heldBannerLine({ hold: PAUSE, heldReplies: 'unsupported', heldReply: null }, [rule()], now)).toBe(' · this call can’t be approved, so Resume won’t let it through.');
   });
 
   it('adds nothing for a rule without the option, another rule’s pause, a Stop, or an engine that doesn’t report the feature', () => {
@@ -78,6 +77,9 @@ describe('the agent page banner', () => {
     expect(heldBannerLine({ hold: PAUSE, heldReplies: 'supported', heldReply: null }, null, now)).toBe('');
     expect(heldBannerLine({ hold: STOP, heldReplies: 'supported', heldReply: null }, [rule()], now)).toBe('');
     expect(heldBannerLine({ hold: PAUSE }, [rule()], now)).toBe('');
+    expect(heldBannerLine({ hold: PAUSE, heldReplies: 'unsupported', heldReply: null }, [rule()], now)).toBe('');
+    // A kept call's times with support off (the gate closed since): still nothing.
+    expect(heldBannerLine({ hold: PAUSE, heldReplies: 'unsupported', heldReply: { heldAt: '', expiresAt: new Date(now + 3600_000).toISOString(), approved: false } }, [rule()], now)).toBe('');
   });
 });
 

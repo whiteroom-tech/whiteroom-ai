@@ -7,6 +7,7 @@ import { StopNotes } from '@/components/citadel/StopNotes';
 import { HeldResumeDialog } from '@/components/agent/HeldResumeDialog';
 import { useHeldResume } from '@/components/agent/useHeldResume';
 import { asksForHeldCall, pausedByRule } from '@/lib/held-reply';
+import { heldSupport, noteHeldSupport } from '@/lib/held-support';
 import { checkWatch, controlFailure, holdChanged, pauseAgent, resumeAgent, stopAgent } from '@/lib/whiteroom/client';
 import type { AgentHold, AgentInfo } from '@/lib/whiteroom/types';
 
@@ -179,13 +180,24 @@ export function AgentActions({ agent, fleetId, authKey, onChanged, onAuthError, 
     returnFocus: () => trigger.current?.focus(),
   });
 
+  // Home's agents don't carry the engine's word on support. For an agent a
+  // rule paused, it's asked once per fleet, quietly and ahead of any click: no
+  // wait, and a failed or empty answer changes nothing.
+  const ruleHeld = !preview && pausedByRule(agent.hold);
+  useEffect(() => {
+    if (!ruleHeld || agent.heldReplies !== undefined || heldSupport(fleetId) !== undefined) return;
+    checkWatch(agent.agentId, fleetId, authKey).then((a) => noteHeldSupport(fleetId, a), () => {});
+  }, [ruleHeld, agent.heldReplies, agent.agentId, fleetId, authKey]);
+
   /**
-   * The menu's Resume. Only a rule's pause can have a kept call, so only then
-   * is the agent read first: the dialog when the engine supports it and a call
-   * is kept, else a plain Resume. Any other hold resumes at once, as before.
+   * The menu's Resume. The agent is read first only on a rule's pause (the one
+   * hold that can have a kept call) where the engine is known to support the
+   * feature: the dialog when a call is kept, else a plain Resume. Everywhere
+   * else, an engine that doesn't report support included, Resume is sent at
+   * once, exactly as before.
    */
   async function resumeFromMenu() {
-    if (preview || !pausedByRule(agent.hold)) { void run('resume'); return; }
+    if (!ruleHeld || (agent.heldReplies ?? heldSupport(fleetId)) !== 'supported') { void run('resume'); return; }
     setOpen(false);
     setError(null);
     setBusy(true);

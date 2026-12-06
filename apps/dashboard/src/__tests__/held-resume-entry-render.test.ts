@@ -44,6 +44,8 @@ vi.mock('@/components/citadel/PageChrome', async () => {
 const { AgentDetail } = await import('@/components/agent/AgentDetail');
 const { AgentActions } = await import('@/components/home/AgentActions');
 const { ControlDeniedError, WhiteRoomApiError } = await import('@/lib/whiteroom/client');
+const { fmtTime } = await import('@/lib/format');
+const { _resetHeldSupport, heldSupport, noteHeldSupport } = await import('@/lib/held-support');
 
 const RULE_PAUSE = { state: 'paused' as const, by: 'rule:r1', reason: 'approve_payment is on the list', at: '2026-12-06T10:00:00Z' };
 const KEPT = { heldAt: '2026-12-06T10:00:00Z', expiresAt: new Date(Date.now() + 20 * 3600_000).toISOString(), approved: false };
@@ -62,7 +64,7 @@ const heldDialog = () => [...el.querySelectorAll('dialog')].find((d) => d.getAtt
 const banner = () => [...el.querySelectorAll('.wr-banner')].find((b) => b.textContent?.includes('It refuses every call'))?.textContent ?? '';
 
 beforeEach(() => {
-  api.resume.mockReset().mockResolvedValue({ success: true, hold: null }); api.watch.mockReset(); api.get.mockReset(); api.approve.mockReset(); api.rules = [];
+  api.resume.mockReset().mockResolvedValue({ success: true, hold: null }); api.watch.mockReset(); api.get.mockReset(); api.approve.mockReset(); api.rules = []; _resetHeldSupport();
   el = document.createElement('div'); document.body.appendChild(el); root = createRoot(el);
 });
 afterEach(() => { act(() => root.unmount()); el.remove(); });
@@ -73,6 +75,15 @@ describe('the agent page header', () => {
     await act(async () => { root.render(h(AgentDetail, { fleetId: 'f1', authKey: 'k', agentId: 'claims-intake', from: 'home' })); });
     await flush();
   };
+
+  it.each([['absent', {}], ['unsupported', { heldReplies: 'unsupported', holdVersion: null, heldReply: null }]])('support %s: the banner is today’s, to the letter, even when the pausing rule has the option', async (_what, fields) => {
+    api.rules = [OPTION_RULE];
+    await mount({ hold: RULE_PAUSE, ...fields });
+    expect(banner()).toBe(`claims-intake was paused at ${fmtTime(RULE_PAUSE.at)} by a rule. It refuses every call until someone resumes it, even after a restart.`);
+    await click(button('Resume'));
+    expect(api.get).not.toHaveBeenCalled();
+    expect(heldDialog().open).toBe(false);
+  });
 
   it('an engine without support: Resume is the plain one, sent as before, and the banner is unchanged', async () => {
     api.rules = [OPTION_RULE];
@@ -138,6 +149,14 @@ describe('the agent page header', () => {
     expect(api.resume).not.toHaveBeenCalled();
   });
 
+  it('Try again after a failed Resume names the same hold version, so it can’t lift a Stop placed meanwhile', async () => {
+    api.resume.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 500', 500));
+    await mount({ hold: RULE_PAUSE, heldReplies: 'supported', holdVersion: 5, heldReply: null });
+    await click(button('Resume'));
+    await click(button('Try again'));
+    expect(api.resume.mock.calls).toEqual([['f1', 'claims-intake', 'k', 5], ['f1', 'claims-intake', 'k', 5]]);
+  });
+
   it('a plain Resume the engine refused because the hold changed says so, and nothing is retried', async () => {
     api.resume.mockRejectedValue(new WhiteRoomApiError('HTTP 409', 409, "The agent's hold changed. Check it again.", 'changed'));
     await mount({ hold: RULE_PAUSE, heldReplies: 'supported', holdVersion: 5, heldReply: null });
@@ -165,13 +184,43 @@ describe('Home’s ⋯ menu', () => {
     expect(el.querySelector('[role="status"]')?.textContent).toContain('claims-intake resumed.');
   });
 
-  it('a rule’s pause on an engine without support: one read, then the plain Resume as before', async () => {
-    api.watch.mockResolvedValue({ agentId: 'claims-intake', status: 'idle', hold: RULE_PAUSE });
+  it.each([
+    ['doesn’t report support', () => Promise.resolve({ agentId: 'claims-intake', status: 'idle', hold: RULE_PAUSE }), 'absent'],
+    ['says unsupported', () => Promise.resolve({ agentId: 'claims-intake', status: 'idle', hold: RULE_PAUSE, heldReplies: 'unsupported', holdVersion: 5, heldReply: null }), 'unsupported'],
+    ['can’t be read', () => Promise.reject(new WhiteRoomApiError('HTTP 500', 500)), undefined],
+    ['hasn’t answered yet', () => new Promise(() => {}), undefined],
+  ])('a rule’s pause where the engine %s: Resume is sent at once, exactly as before, with no wait and no new error', async (_what, answer, known) => {
+    api.watch.mockImplementation(answer);
+    await mount(RULE_PAUSE);
+    // Asked once, quietly, when the ⋯ appeared; never again at the click.
+    expect(api.watch).toHaveBeenCalledTimes(1);
+    expect(heldSupport('f1')).toBe(known);
+    await click(button('Resume'));
+    expect(api.watch).toHaveBeenCalledTimes(1);
+    expect(api.get).not.toHaveBeenCalled();
+    expect(api.resume).toHaveBeenCalledTimes(1);
+    expect(api.resume).toHaveBeenCalledWith('f1', 'claims-intake', undefined);
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect(el.querySelector('[role="status"]')?.textContent).toContain('claims-intake resumed.');
+    expect(heldDialog().open).toBe(false);
+  });
+
+  it('asks about support once per fleet, and not at all for a hold no rule made', async () => {
+    noteHeldSupport('f1', { heldReplies: 'unsupported' });
+    await mount(RULE_PAUSE);
+    expect(api.watch).not.toHaveBeenCalled();
+  });
+
+  it('a plain Resume the engine refused because the hold changed says so and reloads the page’s agents', async () => {
+    api.watch.mockResolvedValue({ agentId: 'claims-intake', status: 'idle', hold: RULE_PAUSE, heldReplies: 'supported', holdVersion: 5, heldReply: null });
+    api.resume.mockRejectedValue(new WhiteRoomApiError('HTTP 409', 409, "The agent's hold changed. Check it again.", 'changed'));
     await mount(RULE_PAUSE);
     await click(button('Resume'));
-    expect(api.watch).toHaveBeenCalledWith('claims-intake', 'f1', undefined);
-    expect(api.get).not.toHaveBeenCalled();
-    expect(api.resume).toHaveBeenCalledWith('f1', 'claims-intake', undefined);
+    expect(api.resume).toHaveBeenCalledTimes(1);
+    expect(api.resume).toHaveBeenCalledWith('f1', 'claims-intake', undefined, 5);
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('The agent’s hold changed. Check it again.');
+    expect(onChanged).toHaveBeenCalledWith();
+    expect(el.querySelector('.wr-toast')).toBeNull();
   });
 
   it('a rule’s pause with nothing kept names the hold’s version', async () => {
@@ -198,7 +247,8 @@ describe('Home’s ⋯ menu', () => {
     expect(document.activeElement).toBe(el.querySelector('[aria-label="Actions for claims-intake"]'));
   });
 
-  it('when the agent can’t be read, Resume waits: "Couldn’t check for a held call. Try again."', async () => {
+  it('only where support is known: when the agent can’t be read, Resume waits with "Couldn’t check for a held call. Try again."', async () => {
+    noteHeldSupport('f1', { heldReplies: 'supported' });
     api.watch.mockRejectedValue(new WhiteRoomApiError('HTTP 500', 500));
     await mount(RULE_PAUSE);
     await click(button('Resume'));

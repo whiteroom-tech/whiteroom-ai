@@ -125,6 +125,20 @@ describe('what the dialog shows', () => {
     expect(dialog().textContent).not.toContain('Open every argument to approve.');
   });
 
+  it('two calls sharing an id: opening one folded argument never unlocks Approve for the other', async () => {
+    api.get.mockResolvedValue({ kind: 'ok', held: held({ calls: [{ id: 'dup', name: 'approve_payment', arguments: `{\n${LONG}\n}` }, { id: 'dup', name: 'send_email', arguments: `{\n${LONG},\n  "last": 1\n}` }] }), hold: PAUSE });
+    await start();
+    const showAll = () => [...dialog().querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Show all');
+    expect(dialog().querySelectorAll('.wr-held__calls > li')).toHaveLength(2);
+    expect(showAll()).toHaveLength(2);
+    await click(showAll()[0]);
+    expect(showAll()).toHaveLength(1);
+    expect(showAll()[0].getAttribute('aria-label')).toBe('Show all of send_email arguments');
+    expect(button('Approve and resume')!.disabled).toBe(true);
+    await click(showAll()[0]);
+    expect(button('Approve and resume')!.disabled).toBe(false);
+  });
+
   it('strips control and bidirectional characters from a tool name and says so beside it; writes them out in arguments', async () => {
     api.get.mockResolvedValue({ kind: 'ok', held: held({ calls: [{ id: 'a', name: 'approve‮_payment', arguments: '{"to":"a‮b"}' }] }), hold: PAUSE });
     await start();

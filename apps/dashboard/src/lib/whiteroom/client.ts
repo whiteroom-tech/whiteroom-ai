@@ -90,6 +90,7 @@ import { viewerTimeZone } from '@/lib/runs';
 import { activeHold, activeHolds } from '@/lib/holds';
 import { platform429Delay, withEngineReadRetry } from './engine-retry';
 import { ownerActionOf } from '@/lib/owner-actions';
+import { noteHeldSupport } from '@/lib/held-support';
 import { knownRulesOnly } from '@/lib/governance';
 import type { ReplayResult, ReplayRun } from '@/lib/replay';
 
@@ -488,6 +489,7 @@ export async function fleetReport(fleetId: string, key?: string): Promise<FleetR
 
 export async function checkWatch(agentId: string, fleetId: string, key?: string): Promise<AgentInfo> {
   const agent = await apiCall<AgentInfo>({ action: 'check_watch', agent_id: agentId, fleet_id: fleetId }, key);
+  noteHeldSupport(fleetId, agent);
   return 'hold' in agent ? { ...agent, hold: activeHold(agent.hold) } : agent;
 }
 
@@ -1122,7 +1124,9 @@ export async function replayGet(fleetId: string, replayId: string, key?: string)
 
 /** The fleet's rules. A rule type this build doesn't know comes back in unknownRules (knownRulesOnly). */
 export async function governanceList(fleetId: string, key?: string): Promise<GovernanceListResult> {
-  return knownRulesOnly(await apiCall<GovernanceListResult>({ action: 'governance_list', fleet_id: fleetId }, key));
+  const listed = await apiCall<GovernanceListResult>({ action: 'governance_list', fleet_id: fleetId }, key);
+  noteHeldSupport(fleetId, listed);
+  return knownRulesOnly(listed);
 }
 
 /**

@@ -58,10 +58,10 @@ export function untilWords(iso: string, now: number = Date.now()): string {
 /**
  * What the agent page's hold banner adds (§4): a call is kept until a time, or
  * the pausing rule has the option and nothing was kept. '' otherwise, and
- * always on a fleet where the engine doesn't report the feature.
+ * always unless the engine reports support for the fleet.
  */
 export function heldBannerLine(agent: Pick<AgentInfo, 'hold' | 'heldReplies' | 'heldReply'>, rules: readonly GovernanceRule[] | null, now: number = Date.now()): string {
-  if (agent.heldReplies === undefined || !pausedByRule(agent.hold)) return '';
+  if (agent.heldReplies !== 'supported' || !pausedByRule(agent.hold)) return '';
   if (agent.heldReply && !agent.heldReply.approved) {
     const until = untilWords(agent.heldReply.expiresAt, now);
     return until ? ` · holding a call for approval until ${until}` : ' · holding a call for approval';

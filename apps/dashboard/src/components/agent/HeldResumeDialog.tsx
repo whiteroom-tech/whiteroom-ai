@@ -21,23 +21,24 @@ export type HeldBusy = 'approve' | 'resume' | 'check' | null;
 
 /** The calls in the kept reply. Approve waits (`onReady`) until every folded argument has been opened. */
 function HeldCalls({ held, onReady }: { held: HeldReply; onReady: (ready: boolean) => void }) {
-  const folded = held.calls.filter((c) => isFolded(visibleText(c.arguments))).map((c) => c.id);
-  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
-  const ready = folded.every((id) => opened.has(id));
+  // By position, never by the model's call id: ids can repeat, and one "Show all" must not count for another call.
+  const folded = held.calls.flatMap((c, i) => (isFolded(visibleText(c.arguments)) ? [i] : []));
+  const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
+  const ready = folded.every((i) => opened.has(i));
   useEffect(() => { onReady(ready); }, [ready, onReady]);
   return (
     <>
       <p style={{ margin: 0 }}>It wanted to run:</p>
       <ul className="wr-held__calls">
-        {held.calls.map((c) => {
+        {held.calls.map((c, i) => {
           const name = cleanToolName(c.name);
           return (
-            <li key={c.id}>
+            <li key={i}>
               <div className="wr-held__tool">
                 <span className="wr-held__name">{name.text || 'Unnamed tool'}</span>
                 {name.changed && <span className="wr-held__flag">Hidden characters removed</span>}
               </div>
-              <FoldedText text={visibleText(c.arguments)} label={`${name.text} arguments`} onShowAll={() => setOpened((o) => new Set(o).add(c.id))} />
+              <FoldedText text={visibleText(c.arguments)} label={`${name.text} arguments`} onShowAll={() => setOpened((o) => new Set(o).add(i))} />
             </li>
           );
         })}

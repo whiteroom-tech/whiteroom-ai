@@ -344,7 +344,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
       if (holdChanged(e)) { refresh(); setActionError({ text: 'The agent’s hold changed. Check it again.' }); return; }
       setActionError(failure === 'refused'
         ? { text: (e as Error).message }
-        : { text: `Couldn’t resume ${agentId}. ${e instanceof Error ? e.message : ''}`, retry: () => void resume(held) });
+        : { text: `Couldn’t resume ${agentId}. ${e instanceof Error ? e.message : ''}`, retry: () => void resume(held, expected) });
     }
   }
 
