@@ -32,7 +32,8 @@ function areaRow(area: string | null, areaId: string | null, agents: string[], i
 const empty = (area: string, id: string) => areaRow(area, id, [], 0);
 
 export function sampleSignedExport(draft = true): SignedExport {
-  const dRows = Array.from({ length: 25 }, (_, i) => told(`D.${i + 1}`, i === 14 ? [{ agentId: 'claims-intake', tool: 'read_claim', system: 'Claims system' }] : i === 15 ? [{ agentId: 'claims-intake', tool: 'read_claim', system: 'Claims system' }] : []));
+  // read_claim is labeled Loss experience (D.15) and Medical (D.16).
+  const dRows = Array.from({ length: 25 }, (_, i) => told(`D.${i + 1}`, i === 14 || i === 15 ? [{ agentId: 'claims-intake', tool: 'read_claim', system: 'Claims system' }] : []));
   return {
     export: {
       fleetId: SAMPLE_FLEET,

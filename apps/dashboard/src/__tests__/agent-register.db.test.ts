@@ -52,6 +52,20 @@ suite('agent register against Postgres', () => {
     expect(await store.registerHashOf('f1', 'a2')).toBeNull();
   });
 
+  it('hands pack_export the fleet’s entries as stored, by agent id, each hashing to its stored hash', async () => {
+    const full = {
+      ...emptyEntry('b2'), useCase: 'Reviews claims (é).', area: 'claims' as const, consumerImpact: true, financialImpact: false, decisionRole: 'augments' as const, riskRating: 'high' as const,
+      lastTested: { on: '2026-11-28', what: 'Replay' }, evidence: [{ name: 'Policy', where: 'page 4' }], tools: [{ tool: 'read_claim', system: 'Claims', dataTypes: ['d15' as const, 'd16' as const] }],
+    };
+    await store.writeRegister('f1', full, 'owner');
+    await store.writeRegister('f1', emptyEntry('a1'), 'owner');
+    await store.writeRegister('f2', emptyEntry('a0'), 'owner');
+    const sent = await store.fleetRegisterEntries('f1');
+    expect(sent).toEqual([emptyEntry('a1'), full]);
+    for (const e of sent) expect(store.registerHash(e)).toBe(await store.registerHashOf('f1', e.agentId));
+    expect(await store.fleetRegisterEntries('f3')).toEqual([]);
+  });
+
   it('is noted only for the hash the engine accepted, and every save clears it', async () => {
     const A = emptyEntry('a1');
     const { hash: hashA } = (await store.writeRegister('f1', A, 'owner')) as { hash: string };
