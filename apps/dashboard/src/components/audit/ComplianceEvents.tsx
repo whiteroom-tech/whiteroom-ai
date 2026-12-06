@@ -119,12 +119,14 @@ export function useComplianceEvents(fleetId: string | null, enabled: boolean, on
       signersFor(asked, page.events);
     } catch (e) {
       if (current.current !== asked) return;
-      if (eventsFailureOf(e) === 'auth' && authError.current) { authError.current(); return; }
-      patch((l) => ({ ...l, more: 'error' }));
+      // The same reading as the first page: the plan line, hidden or the older-engine line replace the list;
+      // only a passing failure keeps the rows with Try again. A rejected session signs out, never left busy.
+      const next = failed(e);
+      patch((l) => (!next ? { ...l, more: 'idle' } : next.kind === 'error' ? { ...l, more: 'error' } : next));
     } finally {
       if (current.current === asked) busy.current = false;
     }
-  }, [fleetId, load, read, signersFor]);
+  }, [fleetId, load, read, signersFor, failed]);
 
   const shown = names?.fleetId === fleetId ? names : null;
   return { load, retry: first, more, agentNames: shown?.agents ?? {}, signerNames: shown?.signers ?? {} };

@@ -225,6 +225,38 @@ describe('Compliance events on Audit trail', () => {
     expect(rows()).toHaveLength(3);
   });
 
+  it('reads a failed Show more as the first page does: plan line, hidden, older-engine line', async () => {
+    const c1 = { time: CHANGED.time, seq: CHANGED.seq };
+    const cases: [unknown, () => void][] = [
+      [new WhiteRoomApiError('HTTP 403', 403, INDUSTRY_PLAN_LINE, PLAN_REQUIRED), () => expect(el.querySelector('[data-plan-line]')?.textContent).toContain(INDUSTRY_PLAN_LINE)],
+      [new WhiteRoomApiError('HTTP 404', 404, 'Not available.', 'not_available'), () => expect(list()).toBeNull()],
+      [new ControlDeniedError('Only the owner.'), () => expect(list()).toBeNull()],
+      [new WhiteRoomApiError('HTTP 400', 400, 'Unknown action.'), () => expect(text()).toContain(EVENTS_OLD_ENGINE)],
+    ];
+    for (const [err, check] of cases) {
+      forgetPacks();
+      api.events.mockReset().mockResolvedValueOnce(page([SIGNED, CHANGED], c1)).mockRejectedValueOnce(err);
+      await mount(h(AuditTrailView));
+      await click('Show more');
+      check();
+      expect(button('Try again')).toBeUndefined();
+      expect(rows()).toHaveLength(0);
+      act(() => root!.unmount()); root = null; el.remove();
+    }
+  });
+
+  it('a rejected session during Show more signs out and leaves nothing busy', async () => {
+    const c1 = { time: CHANGED.time, seq: CHANGED.seq };
+    api.events.mockReset().mockResolvedValueOnce(page([SIGNED, CHANGED], c1)).mockRejectedValueOnce(new WhiteRoomApiError('HTTP 401', 401)).mockResolvedValueOnce(page([REGISTER], null));
+    await mount(h(AuditTrailView));
+    await click('Show more');
+    expect(auth.resetSession).toHaveBeenCalledTimes(1);
+    expect(button('Show more')!.disabled).toBe(false);
+    expect(button('Show more')!.getAttribute('aria-busy')).toBeNull();
+    await click('Show more');
+    expect(rows()).toHaveLength(3);
+  });
+
   it('says so when some events were archived', async () => {
     api.events.mockResolvedValue(page([SIGNED], null, true));
     await mount(h(AuditTrailView));
