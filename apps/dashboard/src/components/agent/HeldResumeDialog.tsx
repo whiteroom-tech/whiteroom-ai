@@ -38,7 +38,7 @@ function HeldCalls({ held, onReady }: { held: HeldReply; onReady: (ready: boolea
                 <span className="wr-held__name">{name.text || 'Unnamed tool'}</span>
                 {name.changed && <span className="wr-held__flag">Hidden characters removed</span>}
               </div>
-              <FoldedText text={visibleText(c.arguments)} label={`${name.text} arguments`} onShowAll={() => setOpened((o) => new Set(o).add(i))} />
+              <FoldedText text={visibleText(c.arguments)} label={`${name.text || 'Unnamed tool'} arguments`} onShowAll={() => setOpened((o) => new Set(o).add(i))} />
             </li>
           );
         })}
