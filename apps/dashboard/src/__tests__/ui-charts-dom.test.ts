@@ -145,10 +145,13 @@ describe('keyboard', () => {
     key(el.querySelector('[role="meter"]')!, 'ArrowRight');
     expect(live()).toContain('lead-agent');
     expect(live()).toContain('of 10');
+    // The reading is beside the meter, where a screen reader still hears it.
+    expect(el.querySelector('[role="meter"] [aria-live]')).toBeNull();
     render(h(ProgressRing, { value: 3, total: 4, label: 'Passed' }));
     key(el.querySelector('[role="img"]')!, 'ArrowRight');
     expect(live()).toContain('Passed');
     expect(live()).toContain('of 4');
+    expect(el.querySelector('[role="img"] [aria-live]')).toBeNull();
   });
 });
 

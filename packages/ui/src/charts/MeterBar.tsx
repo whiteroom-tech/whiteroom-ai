@@ -24,7 +24,8 @@ export function MeterBar({ value, max, token = 'chart-1', label, format = (v) =>
   const pct = v == null || m <= 0 ? 0 : Math.min(1, v / m) * 100;
   const text = v == null ? 'No data' : format(v);
   const pts = useChartPoints({ n: interactive ? 1 : 0, tip: () => ({ label, rows: [{ name: m > 0 ? `of ${format(m)}` : 'Amount', value: text, token, kind: 'block' }] }) });
-  return (
+  // The reading sits beside the meter, not inside it: a meter's children are presentational.
+  return (<>
     <div
       className="wr-chart wr-meter"
       role="meter"
@@ -39,8 +40,8 @@ export function MeterBar({ value, max, token = 'chart-1', label, format = (v) =>
       <span {...(interactive ? pts.pointProps(0) : {})} className="wr-meter__track" style={{ background: CHART_TRACK }}>
         {pct > 0 && <span className="wr-meter__fill" style={{ width: `${pct}%`, background: chartColor(token) }} />}
       </span>
-      {interactive && <SrOnly live>{pts.live}</SrOnly>}
       {interactive && pts.tipNode}
     </div>
-  );
+    {interactive && <SrOnly live>{pts.live}</SrOnly>}
+  </>);
 }

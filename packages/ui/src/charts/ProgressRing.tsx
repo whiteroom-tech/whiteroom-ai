@@ -26,7 +26,8 @@ export function ProgressRing({ value, total, label, nullText = 'Not checked yet'
   const pts = useChartPoints({ n: 1, tip: () => ({ label, rows: [v == null ? { name: nullText, value: '' } : { name: `of ${t}`, value: String(v), token, kind: 'block' }] }) });
   const r = 42;
   const c = 2 * Math.PI * r;
-  return (
+  // The reading sits beside the ring, not inside it: an image's children are presentational.
+  return (<>
     <div className="wr-chart wr-ring" role="img" aria-label={`${label}: ${reading}`} {...pts.frameProps}>
       <span {...pts.pointProps(0)} className={`wr-ring__box${pts.focused === 0 ? ' is-focus' : ''}`} style={{ width: size, height: size }}>
         <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
@@ -39,8 +40,8 @@ export function ProgressRing({ value, total, label, nullText = 'Not checked yet'
         <span className="wr-ring__num" aria-hidden="true">{v == null ? '–' : v}</span>
       </span>
       {v == null && <span className="wr-ring__null">{nullText}</span>}
-      <SrOnly live>{pts.live}</SrOnly>
       {pts.tipNode}
     </div>
-  );
+    <SrOnly live>{pts.live}</SrOnly>
+  </>);
 }
