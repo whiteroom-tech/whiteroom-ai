@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { BarSeries, ChartCard, GapArea, SplitBar, type BarPoint } from '@whiteroom/ui';
+import { BarSeries, ChartCard, GapArea, SplitBar, barFoot, type BarPoint } from '@whiteroom/ui';
 import { fmtCount } from '@/lib/format';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -84,6 +84,20 @@ describe('keyboard', () => {
     const group = el.querySelector('[role="group"]')!;
     key(group, 'End');
     expect(live()).toBe('Failing. 25% 1');
+  });
+});
+
+describe('a foot larger than its bar', () => {
+  it('is capped at the bar in the drawing, the bubble, the live text and the table helper', () => {
+    const bars: BarPoint[] = [{ key: 'a', label: 'Dec 1', value: 50, foot: 80 }];
+    render(h(BarSeries, { bars, format: fmtCount, label: 'Calls', footName: 'Blocked' }));
+    expect((el.querySelector('.wr-bars__foot') as HTMLElement).style.height).toBe('100%');
+    key(el.querySelector('[role="group"]')!, 'Home');
+    expect(tip()?.textContent).toContain('50Blocked');
+    expect(live()).toBe('Dec 1. Total 50, Blocked 50');
+    expect(barFoot(bars[0])).toBe(50);
+    expect(barFoot({ value: null, foot: 3 })).toBeNull();
+    expect(barFoot({ value: 4 })).toBe(0);
   });
 });
 

@@ -17,6 +17,16 @@ export type BarPoint = {
 };
 
 /**
+ * The foot a bar draws: at most its value, 0 when it has none, null on a
+ * missing day. Use it in the bar's Table view so the table shows what the
+ * chart draws and its hover reads.
+ */
+export function barFoot(b: Pick<BarPoint, 'value' | 'foot'>): number | null {
+  const v = clean(b.value);
+  return v == null ? null : Math.min(v, clean(b.foot) ?? 0);
+}
+
+/**
  * Vertical bars by day or hour: bars at most 24px wide with a 4px rounded top
  * and a square foot, an optional stacked foot segment, optional marker dots
  * above a bar, a highlighted range (`highlight`) and a selected bar
@@ -50,8 +60,7 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
     tip: (i) => {
       const b = bars[i];
       const rows: TipRow[] = [{ name: valueName, value: fmt(b.value), token, kind: 'block' }];
-      // A bar without a foot has none of it (0); a missing day has neither.
-      if (hasFoot) rows.push({ name: footName, value: clean(b.value) == null ? 'No data' : format(clean(b.foot) ?? 0), token: footToken, kind: 'block' });
+      if (hasFoot) rows.push({ name: footName, value: fmt(barFoot(b)), token: footToken, kind: 'block' });
       for (const m of b.marks ?? []) rows.push({ name: markNames[m] ?? 'Marker', value: '', token: m, kind: 'dot' });
       return { label: b.label, rows, note: b.key === selectedKey ? 'Selected' : undefined };
     },
@@ -68,7 +77,7 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
           <div className="wr-chart__plot wr-bars__plot" style={{ height }}>
             {bars.map((b, i) => {
               const v = clean(b.value);
-              const foot = v == null ? null : Math.min(v, clean(b.foot) ?? 0);
+              const foot = barFoot(b);
               const pct = v == null || max <= 0 ? 0 : (v / max) * 100;
               const cls = ['wr-bars__col', highlight?.has(b.key) && 'is-hl', b.key === selectedKey && 'is-selected', pts.focused === i && 'is-focus', pts.active === i && 'is-active', onSelect && 'is-link'].filter(Boolean).join(' ');
               return (

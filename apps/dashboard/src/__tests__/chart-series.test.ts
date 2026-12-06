@@ -45,6 +45,9 @@ describe('lastNDays and daySeries', () => {
   it('lists the last n days ending today, oldest first', () => {
     expect(lastNDays(3, 'UTC', now)).toEqual(['2026-12-04', '2026-12-05', '2026-12-06']);
     expect(lastNDays(0, 'UTC', now)).toEqual([]);
+    expect(lastNDays(2.5, 'UTC', now)).toEqual(['2026-12-05', '2026-12-06']);
+    expect(lastNDays(-3, 'UTC', now)).toEqual([]);
+    expect(lastNDays(NaN, 'UTC', now)).toEqual([]);
   });
 
   it('crosses a DST change without skipping or repeating a day', () => {

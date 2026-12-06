@@ -21,10 +21,12 @@ export function dailyFrom<T extends { hour: string }>(hourly: readonly T[], fiel
   return out;
 }
 
-/** The last `n` days in `zone`, oldest first, ending with today. */
+/** The last `n` days in `zone`, oldest first, ending with today. `n` is floored; 0, negative or NaN gives none. */
 export function lastNDays(n: number, zone: string, now: number = Date.now()): string[] {
+  const count = Number.isFinite(n) ? Math.floor(n) : 0;
+  if (count <= 0) return [];
   const today = dayKey(now, zone);
-  return Array.from({ length: Math.max(0, Math.floor(n)) }, (_, i) => addDays(today, i - n + 1));
+  return Array.from({ length: count }, (_, i) => addDays(today, i - count + 1));
 }
 
 /**
