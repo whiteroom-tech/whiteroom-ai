@@ -71,7 +71,7 @@ export function valueHtml(v: unknown): string {
   const entries = Object.entries(v as Record<string, unknown>);
   if (!entries.length) return '<span class="muted">None</span>';
   return entries.map(([k, x]) => (isPlain(x) || (Array.isArray(x) && x.every(isPlain))
-    ? `<div>${esc(words(k))}: ${valueHtml(x)}</div>`
+    ? `<div>${esc(words(k))}: ${k === 'answered' && x === null ? '<span class="muted">No reply</span>' : valueHtml(x)}</div>`
     : `<div>${esc(words(k))}:<div class="nest">${valueHtml(x)}</div></div>`)).join('');
 }
 
@@ -88,19 +88,19 @@ const shown = (f: ExportField): unknown => {
   return words && typeof f.value === 'string' && Object.hasOwn(words, f.value) ? words[f.value] : f.value;
 };
 
-/** One answer: its item id and label, the value with its notes, and the source mark. */
-function fieldRow(f: ExportField, items: Record<string, string>): string {
+/** One answer: its item id and label, the value with its notes, and the source mark. `said`: a note the page already shows once, left off the row. */
+function fieldRow(f: ExportField, items: Record<string, string>, said?: string): string {
   const label = Object.hasOwn(items, f.item) ? items[f.item] : '';
-  const notes = [f.note, f.lowerBound].filter((x): x is string => !!x && typeof x === 'string');
+  const notes = [f.note, f.lowerBound].filter((x): x is string => !!x && typeof x === 'string' && x !== said);
   return `<tr data-item="${esc(f.item)}"><td><span class="item">${esc(f.item)}</span>${label ? `<br><span class="muted">${esc(label)}</span>` : ''}</td>`
     + `<td>${[...(f.source === 'not_covered' ? [] : [valueHtml(shown(f))]), ...notes.map((n) => `<span class="muted">${esc(n)}</span>`)].join('<br>')}</td>`
     + `<td>${markHtml(f.source)}</td></tr>`;
 }
 
-function fieldTable(fields: unknown[], items: Record<string, string>): string {
+function fieldTable(fields: unknown[], items: Record<string, string>, said?: string): string {
   const rows = fields.filter(isExportField);
   return `<div class="card"><table class="fields"><colgroup><col class="i"><col><col class="s"></colgroup><thead><tr><th>Exam item</th><th>Answer</th><th>Source</th></tr></thead><tbody>
-${rows.map((f) => fieldRow(f, items)).join('\n')}
+${rows.map((f) => fieldRow(f, items, said)).join('\n')}
 </tbody></table></div>`;
 }
 
@@ -142,26 +142,26 @@ ${Array.isArray(e.coverage.limits) ? `<ul>${e.coverage.limits.map((l) => `<li cl
 <p>Not covered by WhiteRoom:</p><ul>${e.notCovered.map((l) => `<li class="muted">${esc(l)}</li>`).join('')}</ul></div>
 
 <h2>Exhibit A: AI use by operational area</h2>
-${e.exhibitA.note ? `<p class="muted">${esc(e.exhibitA.note)}</p>` : ''}
-${rowsWithAgents.length ? rowsWithAgents.map((r) => `<h3>${esc(r.area.value ?? 'No area set')}</h3>\n${fieldTable(fieldsOf(r as unknown as Record<string, unknown>), items)}`).join('\n')
+${e.exhibitA.note && e.exhibitA.note !== e.lowerBound ? `<p class="muted">${esc(e.exhibitA.note)}</p>` : ''}
+${rowsWithAgents.length ? rowsWithAgents.map((r) => `<h3>${esc(r.area.value ?? 'No area set')}</h3>\n${fieldTable(fieldsOf(r as unknown as Record<string, unknown>), items, e.lowerBound)}`).join('\n')
     : '<p class="muted">No agents yet.</p>'}
 <p class="muted">Areas with no agents are left out of this copy. The JSON file lists all of them.</p>
 <h3>Inventory</h3>
-${e.exhibitA.inventory.length ? e.exhibitA.inventory.map((a) => `<p><strong>${agentTitle(a.agentId)}</strong></p>\n${fieldTable(fieldsOf(a as unknown as Record<string, unknown>), items)}`).join('\n') : '<p class="muted">No agents yet.</p>'}
+${e.exhibitA.inventory.length ? e.exhibitA.inventory.map((a) => `<p><strong>${agentTitle(a.agentId)}</strong></p>\n${fieldTable(fieldsOf(a as unknown as Record<string, unknown>), items, e.lowerBound)}`).join('\n') : '<p class="muted">No agents yet.</p>'}
 
 <h2>Exhibit B: evidence annex (partial)</h2>
 ${e.exhibitB.note ? `<p class="muted">${esc(e.exhibitB.note)}</p>` : ''}
-${fieldTable(fieldsOf(e.exhibitB as unknown as Record<string, unknown>), items)}
+${fieldTable(fieldsOf(e.exhibitB as unknown as Record<string, unknown>), items, e.lowerBound)}
 
 <h2>Exhibit C: one form per agent</h2>
 ${e.exhibitC.note ? `<p class="muted">${esc(e.exhibitC.note)}</p>` : ''}
 ${e.exhibitC.forms.length ? e.exhibitC.forms.map((f) => `<h3>${agentTitle(f.agentId)}</h3>
 <p class="muted">Why it has a form: ${esc(f.why.map((w) => WHY[w] ?? w).join(', '))}.</p>
-${fieldTable(fieldsOf(f), items)}`).join('\n') : '<p class="muted">No agent needs a form: none is marked in use and rated High, or with consumer or financial impact.</p>'}
+${fieldTable(fieldsOf(f), items, e.lowerBound)}`).join('\n') : '<p class="muted">No agent needs a form: none is marked in use and rated High, or with consumer or financial impact.</p>'}
 
 <h2>Exhibit D: data types (partial)</h2>
 ${e.exhibitD.note ? `<p class="muted">${esc(e.exhibitD.note)}</p>` : ''}
-${fieldTable([...dRows, e.exhibitD.use, e.exhibitD.internalSource, e.exhibitD.thirdPartySource], items)}
+${fieldTable([...dRows, e.exhibitD.use, e.exhibitD.internalSource, e.exhibitD.thirdPartySource], items, e.lowerBound)}
 ${dRows.length ? '' : '<p class="muted">No tool is labeled with a data type yet.</p>'}
 
 <h2>How to check this file</h2>

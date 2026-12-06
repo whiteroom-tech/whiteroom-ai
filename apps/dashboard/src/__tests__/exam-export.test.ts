@@ -197,6 +197,16 @@ describe('the readable copy', () => {
     expect(out.match(/not legal advice/g)).toHaveLength(1);
   });
 
+  it('says the lower bound once, not on every row', () => {
+    const s = sampleSignedExport();
+    const out = examExportHtml(s);
+    expect(out.split(esc(s.export.lowerBound)).length - 1).toBe(1);
+  });
+
+  it('reads a model call with no reply as "No reply"', () => {
+    expect(valueHtml({ requested: 'model-a', answered: null })).toBe('<div>Requested: model-a</div><div>Answered: <span class="muted">No reply</span></div>');
+  });
+
   it('shows values plainly', () => {
     expect(valueHtml(null)).toContain('None');
     expect(valueHtml(true)).toBe('Yes');
