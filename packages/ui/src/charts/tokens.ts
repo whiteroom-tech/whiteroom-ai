@@ -27,8 +27,8 @@ export const CHART_TRACK = color.chartTrack;
  */
 export type MarkKind = 'solid' | 'dashed' | 'block' | 'outline' | 'dot';
 
-/** Fill style for a part of a bar or strip. */
-export type PartPattern = 'solid' | 'outline' | 'hatch';
+/** Fill style for a part of a bar or strip. `dashed`: the fill with a dashed edge, for a part that is switched off. */
+export type PartPattern = 'solid' | 'outline' | 'hatch' | 'dashed';
 
 /** Inline paint for a bar part, strip cell or legend swatch with `pattern`. */
 export function partPaint(token: ChartToken, pattern: PartPattern = 'solid'): React.CSSProperties {
@@ -40,5 +40,6 @@ export function partPaint(token: ChartToken, pattern: PartPattern = 'solid'): Re
       boxShadow: `inset 0 0 0 1px ${c}`,
     };
   }
+  if (pattern === 'dashed') return { background: c, outline: `1px dashed ${chartColor('chart-neutral')}`, outlineOffset: -1 };
   return { background: c };
 }

@@ -3458,3 +3458,87 @@ describe('Controls: Data deletion', () => {
     m.root.unmount();
   });
 });
+
+describe('Controls page, figure cards and row bars (UX spec C3)', () => {
+  const figure = (m: Awaited<ReturnType<typeof mount>>, title: string) => [...m.el.querySelectorAll('.wr-chart-card')].find((c) => c.querySelector('.wr-chart-card__title')?.textContent === title);
+
+  it('two figure cards below the rule cards repeat the lead line’s numbers; the lead line stays', async () => {
+    api.totals = { blocked: 2, paused: 1, stopped: 0, toldYou: 3, wouldAct: 5, trimmed: 4 };
+    const m = await mount();
+    expect(m.text()).toContain('5 rules · 2 Enforce · 3 Watch · 15 caught, 2 blocked, 1 paused, 4 trimmed this week');
+    const modes = figure(m, 'Rules by mode')!, caught = figure(m, 'Caught this week')!;
+    expect(modes.querySelector('.wr-num')?.textContent).toBe('5');
+    // As the lead line: Alert only and Off aren't named when there are none.
+    expect([...modes.querySelectorAll('li')].map((l) => l.textContent)).toEqual(['2 Enforce', '3 Watch']);
+    expect(modes.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Rules by mode: Enforce 2 (40%), Alert only 0 (0%), Watch 3 (60%), Off 0 (0%)');
+    expect(caught.querySelector('.wr-num')?.textContent).toBe('15');
+    expect([...caught.querySelectorAll('li')].map((l) => l.textContent)).toEqual(['10 acted', '5 would have acted (Watch)']);
+    // The hover and the reading list each count.
+    expect(caught.querySelector('[role="group"]')?.getAttribute('aria-label')).toContain('Acted: 2 blocked, 1 paused, 0 stopped, 3 alerted you, 4 trimmed 10');
+    // Table view: the same six counts.
+    await m.click([...caught.querySelectorAll('button')].find((b) => b.textContent === 'Table view'));
+    for (const line of ['Blocked2', 'Paused1', 'Stopped0', 'Alerted you3', 'Trimmed4', 'Would have acted5']) expect(caught.textContent).toContain(line);
+    // Order in the page: lead line, rule cards, then the figures.
+    const main = m.el.querySelector('.ctl-main')!;
+    const at = (el: Element | null | undefined) => [...main.querySelectorAll('*')].indexOf(el as Element);
+    const cards = [...main.querySelectorAll('.ctl-card')];
+    expect(at(main.querySelector('.ctl-lead'))).toBeLessThan(at(cards[0]));
+    expect(at(cards[cards.length - 1])).toBeLessThan(at(modes));
+    m.root.unmount();
+  });
+
+  it('each row bar’s number is the number in the row’s text, scaled to the largest in its card', async () => {
+    api.byRule = { model_allowlist: { blocked: 0, paused: 0, stopped: 0, toldYou: 0, wouldAct: 60 }, call_rate: { blocked: 12, paused: 0, stopped: 0, toldYou: 0, wouldAct: 0 } };
+    const m = await mount();
+    const bars = [...m.el.querySelectorAll('button.ctl-row [data-count]')];
+    expect(bars.length).toBeGreaterThan(0);
+    for (const b of bars) {
+      const text = b.closest('.ctl-row')!.querySelector('.ctl-row__count [aria-hidden="true"], .ctl-row__count')!.textContent!;
+      expect(Number(b.getAttribute('data-count')), text).toBe(text === '0' ? 0 : Number(text.split(' ')[0].replace(/,/g, '')));
+    }
+    expect(m.row('100×').querySelector('[data-count]')?.getAttribute('data-count')).toBe('2');
+    // Rules for specific agents is one card: 12 is drawn against its largest, 60.
+    const meter = m.row('60 calls').querySelector('[role="meter"]')!;
+    expect([meter.getAttribute('aria-valuenow'), meter.getAttribute('aria-valuemax')]).toEqual(['12', '60']);
+    // The two spend caps share a type, and this engine sends no per-rule counts: the row counts "since edit", so no bar.
+    expect(m.row('$200').querySelector('.ctl-row__count .wr-sr-only')?.textContent).toBe('None since edit');
+    expect(m.row('$200').querySelector('[data-count]')).toBeNull();
+    // The bar is a picture of the text beside it, not read out twice.
+    expect(bars.every((b) => b.getAttribute('aria-hidden') === 'true')).toBe(true);
+    m.root.unmount();
+  });
+
+  it('no bars with an agent picked; the figure cards follow the lead line', async () => {
+    nav.params = new URLSearchParams('agent=lead-agent');
+    const m = await mount();
+    await m.click([...m.el.querySelectorAll('button.ctl-disc')][0]);
+    expect(m.el.querySelectorAll('button.ctl-row').length).toBeGreaterThan(1);
+    expect(m.el.querySelector('.ctl-row [role="meter"]')).toBeNull();
+    const lead = m.el.querySelector('.ctl-lead')!.textContent!;
+    expect(lead.startsWith(`${figure(m, 'Rules by mode')!.querySelector('.wr-num')!.textContent} rules`)).toBe(true);
+    expect(lead).toContain(`${figure(m, 'Caught this week')!.querySelector('.wr-num')!.textContent} caught`);
+    nav.params = new URLSearchParams();
+    m.root.unmount();
+  });
+
+  it('a fleet with no rules, a failed load and the loading state show no figure cards', async () => {
+    api.empty = true;
+    const m = await mount();
+    expect(m.el.querySelector('.wr-chart-card')).toBeNull();
+    m.root.unmount();
+    api.empty = false; api.listFail = true;
+    const f = await mount();
+    expect(f.el.querySelector('.wr-chart-card')).toBeNull();
+    f.root.unmount();
+  });
+
+  it('nothing caught this week: 0, an empty bar and "None this week."', async () => {
+    api.totals = { blocked: 0, paused: 0, stopped: 0, toldYou: 0, wouldAct: 0 };
+    const m = await mount();
+    const caught = figure(m, 'Caught this week')!;
+    expect(m.text()).toContain('0 caught, 0 blocked this week');
+    expect(caught.querySelector('.wr-num')?.textContent).toBe('0');
+    expect(caught.textContent).toContain('None this week.');
+    m.root.unmount();
+  });
+});
