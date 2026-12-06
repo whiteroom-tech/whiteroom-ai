@@ -100,6 +100,19 @@ describe('the sidebar, per state', () => {
     expect(item()).not.toBeNull();
   });
 
+  it('phone: More opens this same panel, so a hidden item is hidden there too', async () => {
+    api.packsGet.mockRejectedValue(new ControlDeniedError('Only the fleet’s owner can do this.'));
+    await render();
+    const { PhoneTabBar } = await import('@/components/PhoneTabBar');
+    const bar = document.createElement('div'); document.body.appendChild(bar);
+    const barRoot = createRoot(bar);
+    await act(async () => { barRoot.render(h(PhoneTabBar, { menuOpen: true, onMore: () => {} })); });
+    const panel = bar.querySelector('button[aria-controls]')!.getAttribute('aria-controls')!;
+    expect(el.querySelector(`#${panel}`)).not.toBeNull();
+    expect(el.querySelector(`#${panel} a[href="/compliance"]`)).toBeNull();
+    act(() => barRoot.unmount()); bar.remove();
+  });
+
   it('read not finished: hidden until it settles', async () => {
     let answer!: (v: unknown) => void;
     api.packsGet.mockReturnValue(new Promise((r) => { answer = r; }));

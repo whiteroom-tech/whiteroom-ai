@@ -12,6 +12,9 @@ import { NAV, NavIcon, type NavKey } from '@/components/nav-items';
 export const TAB_KEYS: readonly NavKey[] = ['home', 'controls', 'performance', 'runs'];
 const ITEMS = NAV.flatMap((g) => g.items);
 export const TABS = TAB_KEYS.map((k) => ITEMS.find((i) => i.key === k)!);
+// Only lights More when the page is one of these. More opens the sidebar
+// itself, which hides items the fleet can't use (navFor), so the phone shows
+// exactly what the sidebar shows.
 export const MORE = ITEMS.filter((i) => !TAB_KEYS.includes(i.key));
 
 /**
