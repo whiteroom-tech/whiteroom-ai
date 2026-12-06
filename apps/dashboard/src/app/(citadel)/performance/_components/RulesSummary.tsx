@@ -2,7 +2,7 @@
 
 /**
  * Performance › Rules: what the rules caught, read only. One line (blocked,
- * would have acted), and the three rules that caught the most under it. Each rule and its settings are in Controls; each agent's rule
+ * would have acted), and the five rules that caught the most under it, each with a bar on one scale. Each rule and its settings are in Controls; each agent's rule
  * activity is on Home's agents table.
  */
 import Link from 'next/link';
@@ -12,7 +12,40 @@ import type { RouteTotals, RouteWatch } from '@/lib/analytics-metrics';
 import { topCaught } from '@/lib/performance-overview';
 import { fmtCost, fmtCount, plural } from '@/lib/format';
 import { ROUTES } from '@/lib/routes';
+import { Legend, MeterBar, type ChartToken, type LegendItem } from '@whiteroom/ui';
 import { ModeTag } from './primitives';
+
+/** How many rules the card lists. */
+export const TOP_RULES = 5;
+
+/** The bars' colours, each with its word: a rule in Enforce acted, one in Watch would have, and routing is its own thing. */
+const RULES_LEGEND: LegendItem[] = [
+  { label: 'Acted (Enforce)', token: 'chart-2', kind: 'block' },
+  { label: 'Would have acted (Watch)', token: 'chart-neutral', kind: 'block' },
+  // Model routing: nothing was wrong with those calls.
+  { label: 'Model routing', token: 'chart-3', kind: 'block' },
+];
+/** The legend for the bars on the card: only the colours actually drawn. */
+export function rulesLegend(drawn: ChartToken[]): LegendItem[] {
+  return RULES_LEGEND.filter((i) => drawn.includes(i.token as ChartToken));
+}
+
+/** A caught row's colour: its rule's mode; without one (a group, a removed rule), what it mostly did. */
+export function caughtToken(r: { mode: GovernanceRule['mode'] | null; blocked: number; wouldBlock: number }): ChartToken {
+  if (r.mode === 'enforce') return 'chart-2';
+  if (r.mode === 'watch') return 'chart-neutral';
+  return r.blocked > r.wouldBlock ? 'chart-2' : 'chart-neutral';
+}
+
+/** "Blocked, paused or alerted": every time a rule acted, the same counts as the line above. */
+export function actedTotal(c: GovernanceCounts): number {
+  return c.blocks + (c.paused ?? 0) + (c.stopped ?? 0) + (c.toldYou ?? 0);
+}
+
+/** A row's bar, on the card's one scale. Not a tab stop: the row beside it reads the count out. */
+function RowMeter({ value, max, token, label }: { value: number; max: number; token: ChartToken; label: string }) {
+  return <span className="wr-rules-meter"><MeterBar value={value} max={max} token={token} label={label} format={fmtCount} interactive={false} /></span>;
+}
 
 export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailable, routeWatch = null }: {
   /** Null while unknown. */
@@ -28,7 +61,13 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
   /** Model routing in the range: the calls that could use a cheaper model, and the ones that went to one; null when the engine sends none. */
   routeWatch?: RouteWatch | null;
 }) {
-  const top = topCaught(counts, byRuleId, rules, unknownRules);
+  const top = topCaught(counts, byRuleId, rules, unknownRules, TOP_RULES);
+  const acted = counts ? actedTotal(counts) : 0;
+  const watchCalls = routeWatch && routeWatch.calls > 0 ? routeWatch.calls : 0;
+  const routedCalls = routeWatch?.routed?.calls ?? 0;
+  // One scale for every bar on the card: the largest count on it.
+  const max = Math.max(1, acted, watchCalls, routedCalls, ...top.map((r) => r.blocked + r.wouldBlock));
+  const anyBar = top.length > 0 || acted > 0 || watchCalls > 0 || routedCalls > 0;
   const extra = counts ? [
     counts.paused ? `${fmtCount(counts.paused)} paused` : '',
     counts.stopped ? `${fmtCount(counts.stopped)} stopped` : '',
@@ -46,6 +85,7 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
           </>
         ) : <span className="wr-cap">{unavailable ? 'Rule activity couldn’t load, retrying on the next refresh' : 'Loading…'}</span>}
       </p>
+      {counts && anyBar && <div className="wr-rules-legend"><Legend items={rulesLegend([...top.map(caughtToken), ...(acted > 0 ? ['chart-2' as const] : []), ...(watchCalls + routedCalls > 0 ? ['chart-3' as const] : [])])} /></div>}
       {counts && (
         <div className="wr-rules-top">
           {top.length === 0 ? (
@@ -59,16 +99,24 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
                   {r.wouldBlock > 0 && <>would have acted <strong className="wr-strong">{fmtCount(r.wouldBlock)}</strong></>}
                 </span>
                 {r.mode && <ModeTag mode={r.mode} />}
+                <RowMeter value={r.blocked + r.wouldBlock} max={max} token={caughtToken(r)} label={`${r.label}, caught`} />
               </>
             );
             return r.ruleId
               ? <Link key={r.ruleId} href={`${ROUTES.controls}?rule=${encodeURIComponent(r.ruleId)}`} className="wr-ctrl__row">{inner}</Link>
               : <div key={`${r.label}:${i}`} className="wr-ctrl__row">{inner}</div>;
           })}
+          {acted > 0 && (
+            <div className="wr-ctrl__row">
+              <span className="wr-ctrl__name">Blocked, paused or alerted</span>
+              <span className="wr-cap"><strong className="wr-strong">{fmtCount(acted)}</strong> {plural(acted, 'time')} a rule acted</span>
+              <RowMeter value={acted} max={max} token="chart-2" label="Blocked, paused or alerted" />
+            </div>
+          )}
         </div>
       )}
-      {routeWatch && routeWatch.calls > 0 && <RouteRow totals={routeWatch} mode="watch" rules={rules} />}
-      {routeWatch?.routed && routeWatch.routed.calls + (routeWatch.routed.failedCalls ?? 0) + (routeWatch.routed.refusedCalls ?? 0) > 0 && <RouteRow totals={routeWatch.routed} mode="enforce" rules={rules} measured={typeof routeWatch.net?.savedMicros === 'number'} />}
+      {routeWatch && routeWatch.calls > 0 && <RouteRow totals={routeWatch} mode="watch" rules={rules} max={max} />}
+      {routeWatch?.routed && routeWatch.routed.calls + (routeWatch.routed.failedCalls ?? 0) + (routeWatch.routed.refusedCalls ?? 0) > 0 && <RouteRow totals={routeWatch.routed} mode="enforce" rules={rules} max={max} measured={typeof routeWatch.net?.savedMicros === 'number'} />}
       {agreementSaid(routeWatch?.agreement) && (
         <div className="wr-rules-route">
           <div className="wr-ctrl__row">
@@ -190,7 +238,7 @@ function RouteNetRow({ net }: { net: RouteNet }) {
  * The dollars are the same usage at list prices, so neither row is a saving
  * and neither is added to one.
  */
-function RouteRow({ totals, mode, rules, measured = false }: { totals: RouteTotals; mode: 'watch' | 'enforce'; rules: GovernanceRule[] | null; /** The measured row is showing: the total uses that figure, not this row's difference. */ measured?: boolean }) {
+function RouteRow({ totals, mode, rules, max, measured = false }: { totals: RouteTotals; mode: 'watch' | 'enforce'; rules: GovernanceRule[] | null; /** The card's scale. */ max: number; /** The measured row is showing: the total uses that figure, not this row's difference. */ measured?: boolean }) {
   const routed = mode === 'enforce';
   // At least one call with a price: the dollars and the note about them show together or not at all.
   const hasDollars = totals.calls > totals.unpricedCalls;
@@ -207,6 +255,7 @@ function RouteRow({ totals, mode, rules, measured = false }: { totals: RouteTota
         {!!totals.refusedCalls && <> · {fmtCount(totals.refusedCalls)} refused by the cheaper model, sent to the model asked for</>}
       </span>
       <ModeTag mode={mode} />
+      {totals.calls > 0 && <RowMeter value={totals.calls} max={max} token="chart-3" label={`${RULE_LABELS.model_route}, ${routed ? 'went to a cheaper model' : 'could use a cheaper model'}`} />}
     </>
   );
   return (

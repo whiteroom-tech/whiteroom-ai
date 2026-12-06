@@ -85,16 +85,21 @@ export function ChartTip({ anchor, content, id }: { anchor: HTMLElement | null; 
  * selects it. The point under focus gets `focused` for its 2px brand ring,
  * and its reading goes to an aria-live region.
  */
-export function useChartPoints({ n, tip, onSelect }: {
+export function useChartPoints({ n, tip, onSelect, onActive }: {
   n: number;
   tip: (i: number) => TipContent;
   onSelect?: (i: number) => void;
+  /** Told the point under the pointer or the arrow keys as it changes, and -1 when the bubble closes (leave, blur, Esc). */
+  onActive?: (i: number) => void;
 }) {
   const [active, setActive] = useState(-1);
   const [open, setOpen] = useState(false);
   const [kbd, setKbd] = useState(false);
   const cols = useRef<(HTMLElement | null)[]>([]);
   const tipId = useId();
+  const activeCb = useRef(onActive);
+  useEffect(() => { activeCb.current = onActive; });
+  const closed = () => activeCb.current?.(-1);
 
   // A shorter series (new data) never leaves the index pointing past the end.
   const at = active >= n ? -1 : active;
@@ -106,7 +111,7 @@ export function useChartPoints({ n, tip, onSelect }: {
     if (!open) return;
     let frame = 0;
     const follow = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => reposition((t) => t + 1)); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); setKbd(false); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); setKbd(false); activeCb.current?.(-1); } };
     window.addEventListener('scroll', follow, true);
     window.addEventListener('resize', follow);
     window.addEventListener('keydown', onKey);
@@ -122,13 +127,14 @@ export function useChartPoints({ n, tip, onSelect }: {
     setActive(i);
     setOpen(true);
     setKbd(viaKeyboard);
+    activeCb.current?.(i);
     if (viaKeyboard) cols.current[i]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, []);
 
   const frameProps = {
     tabIndex: n > 0 ? 0 : -1,
     onKeyDown: (e: React.KeyboardEvent) => {
-      if (e.key === 'Escape') { setOpen(false); setKbd(false); return; }
+      if (e.key === 'Escape') { setOpen(false); setKbd(false); closed(); return; }
       if ((e.key === 'Enter' || e.key === ' ') && onSelect && open && at >= 0) {
         e.preventDefault();
         onSelect(at);
@@ -140,9 +146,9 @@ export function useChartPoints({ n, tip, onSelect }: {
       show(next, true);
     },
     onBlur: (e: React.FocusEvent) => {
-      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) { setOpen(false); setKbd(false); }
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) { setOpen(false); setKbd(false); closed(); }
     },
-    onPointerLeave: () => { if (!kbd) { setOpen(false); setActive(-1); } },
+    onPointerLeave: () => { if (!kbd) { setOpen(false); setActive(-1); closed(); } },
     'aria-describedby': open && at >= 0 ? tipId : undefined,
   };
 

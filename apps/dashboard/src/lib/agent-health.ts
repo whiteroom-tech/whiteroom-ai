@@ -28,6 +28,8 @@ export interface HealthAgentRow {
   tags: HealthTag[];
   /** Where the agent's checks stand, for a row with no open finding; null when the check has nothing to say. */
   checkState: string | null;
+  /** Its health checks as counts: passed, with an open problem, still needing data. Null when it has no stored result. */
+  checks: { passed: number; problems: number; needsData: number } | null;
   /** The kinds of unusual behaviour its flagged runs showed; null when it has none. */
   flaggedFor: string | null;
   /** Flagged runs per day, oldest first; null when unknown (the read was cut short and this agent isn't in it). */
@@ -95,6 +97,7 @@ export function healthByAgent(diagnosis: FleetDiagnosis | null, state: Diagnosis
     const total = !showFlags || unknown ? null : f?.total ?? 0;
     return {
       agentId, tags, checkState,
+      checks: report ? { passed: report.clear.length, problems: tags.length, needsData: report.notMeasured.length } : null,
       flaggedFor: kinds[agentId] || null,
       perDay: !showFlags || unknown ? null : f?.perDay ?? flags.days.map(() => 0),
       total,

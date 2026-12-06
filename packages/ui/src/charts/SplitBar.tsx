@@ -14,16 +14,18 @@ const pctText = (f: number) => (f > 0 && f < 0.01 ? '<1%' : f >= 0.995 && f < 1 
  * With `total` above the parts' sum, the rest shows as track. A part at zero
  * draws nothing. Hover or arrow keys give each part's name, amount and share.
  */
-export function SplitBar({ parts, total, height = 12, label, format = (v) => v.toLocaleString('en-US') }: {
+export function SplitBar({ parts, total, height = 12, label, format = (v) => v.toLocaleString('en-US'), tabStop = true }: {
   parts: SplitPart[];
   total?: number;
-  /** 10 to 16. */
+  /** 6 to 16: 10 and up on its own, 6 for a thin bar over a row's own figure. */
   height?: number;
   /** The bar's accessible name, e.g. "Agents by status". */
   label: string;
   format?: (v: number) => string;
+  /** False in long lists where the row's own text gives the counts: no tab stop, hover stays. */
+  tabStop?: boolean;
 }) {
-  const h = Math.max(10, Math.min(16, height));
+  const h = Math.max(6, Math.min(16, height));
   const f = shares(parts.map((p) => p.value), total);
   const shown = parts.map((p, i) => ({ p, i, f: f[i] })).filter((x) => x.f > 0);
   const rest = 1 - f.reduce((a, b) => a + b, 0);
@@ -43,7 +45,7 @@ export function SplitBar({ parts, total, height = 12, label, format = (v) => v.t
   const reading = parts.map((p, i) => `${p.label} ${format(clean(p.value) ?? 0)} (${pctText(f[i])})`).join(', ');
 
   return (
-    <div className="wr-chart wr-split" role="group" aria-label={`${label}: ${shown.length ? reading : 'none'}`} {...pts.frameProps}>
+    <div className="wr-chart wr-split" role="group" aria-label={`${label}: ${shown.length ? reading : 'none'}`} {...pts.frameProps} tabIndex={tabStop ? pts.frameProps.tabIndex : undefined}>
       <div className="wr-split__bar" style={{ height: h, background: shown.length ? undefined : CHART_TRACK }}>
         {shown.map(({ p, f: share }, k) => (
           <span

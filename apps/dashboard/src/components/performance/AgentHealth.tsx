@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Hint } from '@whiteroom/ui';
+import { Banner, Hint, SplitBar } from '@whiteroom/ui';
 import { HELP } from '@/lib/metric-definitions';
 import { WATCH_DEFINITION } from '@/lib/diagnosis/copy';
 import type { FleetDiagnosis } from '@/lib/whiteroom/types';
@@ -17,9 +17,6 @@ import { DayBars, flaggedRunCount, weekday, type FlaggedRuns } from './UnusualBe
 
 // The two sources' own definitions, plus the one WhiteRoom word their detail uses.
 const HINT = `${HELP.unusualBehaviour} Not tracked yet: ${untrackedSignals().join(', ').toLowerCase()}. ${HELP.agentHealthCheck} ${WATCH_DEFINITION}`;
-
-const OK_ICON = <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style={{ flex: 'none' }}><circle cx="9" cy="9" r="8" fill="none" stroke="var(--ok)" strokeWidth="1.5" /><path d="M5 9.2l2.6 2.6L13 6.5" fill="none" stroke="var(--ok)" strokeWidth="1.6" /></svg>;
-const WARN_ICON = <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style={{ flex: 'none' }}><circle cx="9" cy="9" r="8" fill="none" stroke="var(--warn)" strokeWidth="1.5" /><path d="M9 5v5M9 12.6v.1" fill="none" stroke="var(--warn)" strokeWidth="1.8" strokeLinecap="round" /></svg>;
 
 /**
  * Agent health's heading, always on the page (the agent page links to it):
@@ -89,23 +86,29 @@ export function HealthByAgent({ flagged, diagnosis, state, line, onOpenRec, onSe
   const problems = (summary?.openFindings ?? 0) > 0;
   const warn = problems || (count ?? 0) > 0;
   if (!title && !flags) return null;
+  // The flagged-runs line: beside the health line, or the banner's own text when there is no health line.
+  const flagsLine = flags ? <span className="wr-cap" style={{ color: flags.tone === 'warn' ? 'var(--warn-tx)' : undefined, fontWeight: flags.tone === 'warn' ? 600 : undefined }}>{flags.text}</span> : undefined;
 
   const rows = all ? table.rows : table.rows.slice(0, HEALTH_ROW_CAP);
-  const cols = `wr-hba__row${table.showProblems ? '' : ' wr-hba__row--noproblems'}${table.showFlags ? '' : ' wr-hba__row--noflags'}`;
+  const cols = `wr-hba__row${table.showProblems ? ' wr-hba__row--checks' : ' wr-hba__row--noproblems'}${table.showFlags ? '' : ' wr-hba__row--noflags'}`;
 
   return (
     <section aria-label="Problems by agent" className="wr-pcard wr-hba">
-      <div role="status" className={`wr-hba__top${warn ? ' wr-hba__top--warn' : ''}`}>
-        {title && (
-          <span className="wr-hba__headline">
-            {!failed && headline && (problems ? WARN_ICON : OK_ICON)}
-            <span>
-              <strong style={{ fontWeight: 600, color: problems ? 'var(--warn-tx)' : failed || !headline ? 'var(--tx2)' : 'var(--tx)' }}>{title}</strong>
-              {headline?.sub && <span className="wr-cap" style={{ display: 'block' }}>{headline.sub}</span>}
+      {/* The top line as a banner, flush with the card: amber when there is something to look at. */}
+      <div className={`wr-hba__top${warn ? ' wr-hba__top--warn' : headline ? ' wr-hba__top--ok' : ''}`}>
+        <Banner
+          variant={warn ? 'warn' : 'info'} icon={!failed && headline && !problems ? 'check' : undefined}
+          actions={title ? flagsLine : undefined}
+        >
+          {title ? (
+            <span className="wr-hba__headline">
+              <span>
+                <strong style={{ fontWeight: 600, color: problems ? 'var(--warn-tx)' : failed || !headline ? 'var(--tx2)' : 'var(--tx)' }}>{title}</strong>
+                {headline?.sub && <span className="wr-cap" style={{ display: 'block' }}>{headline.sub}</span>}
+              </span>
             </span>
-          </span>
-        )}
-        {flags && <span className="wr-cap" style={{ color: flags.tone === 'warn' ? 'var(--warn-tx)' : undefined, fontWeight: flags.tone === 'warn' ? 600 : undefined }}>{flags.text}</span>}
+          ) : flagsLine}
+        </Banner>
       </div>
 
       {rows.length > 0 && (
@@ -114,6 +117,7 @@ export function HealthByAgent({ flagged, diagnosis, state, line, onOpenRec, onSe
             <span>Agent</span>
             {table.showProblems && <span>Open problems</span>}
             {!table.showProblems && <span>Flagged for</span>}
+            {table.showProblems && <span>Checks</span>}
             {table.showFlags && <span style={{ display: 'grid', whiteSpace: 'nowrap' }}><span>Flagged runs</span><span style={{ fontWeight: 400 }}>{weekday(flagged.days[0])} → today</span></span>}
             {table.showFlags && <span style={{ textAlign: 'right' }}>Runs</span>}
           </div>
@@ -131,6 +135,20 @@ export function HealthByAgent({ flagged, diagnosis, state, line, onOpenRec, onSe
                 {r.checkState && <span className="wr-cap">{r.checkState}</span>}
                 {r.flaggedFor && <span className="wr-cap" style={{ color: 'var(--tx3)' }}>{table.showProblems ? 'Flagged for: ' : ''}{r.flaggedFor}</span>}
               </div>
+              {table.showProblems && (r.checks && r.checks.passed + r.checks.problems + r.checks.needsData > 0
+                ? (
+                  <div className="wr-hba__checks">
+                    <SplitBar
+                      label={`Health checks for ${r.agentId}`} format={(v) => `${fmtCount(v)} ${plural(v, 'check')}`} height={10}
+                      parts={[
+                        { label: 'Passed', value: r.checks.passed, token: 'ok' },
+                        { label: plural(r.checks.problems, 'Problem'), value: r.checks.problems, token: 'warn' },
+                        { label: 'Needs more data', value: r.checks.needsData, token: 'chart-neutral', pattern: 'outline' },
+                      ]}
+                    />
+                  </div>
+                )
+                : <span className="wr-cap wr-hba__checks" title="No health check result for this agent yet">—</span>)}
               {table.showFlags && (r.perDay
                 ? <DayBars agentId={r.agentId} perDay={r.perDay} days={flagged.days} max={table.max} />
                 : <span className="wr-cap" title="Not among the newest flagged runs read">—</span>)}

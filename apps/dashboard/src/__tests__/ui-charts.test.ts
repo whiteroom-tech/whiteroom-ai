@@ -196,6 +196,23 @@ describe('BarSeries small bars and ticks', () => {
     expect(val[2]).toBe(`calc(max(${(2 / 300) * 100}%, 3px) + 16px)`);
     expect(out).toContain(`bottom:calc(max(${(2 / 300) * 100}%, 3px) + 4px)`);
   });
+  it('composes with the shared scale, the percent floor, zero ticks and onActive', () => {
+    // 1 of 300 is 0.33% of the plot: minBarPct lifts it to 8%, and the 3px floor stays underneath (the taller wins).
+    const bars = [{ key: 'a', label: 'Dec 1', value: 1, foot: 1, token: 'chart-neutral' as const }, { key: 'b', label: 'Dec 2', value: 0 }, { key: 'c', label: 'Dec 3', value: 150, marks: ['chart-2' as const] }];
+    const out = html(h(BarSeries, { bars, format: fmtCount, label: 'Runs', max: 300, minBarPct: 8, zeroTicks: true, onActive: () => {}, showValues: true, ticks: [0, 2] }));
+    expect(out).toContain('>300<'); // the shared top of the scale
+    const bar = [...out.matchAll(/wr-bars__bar"[^>]*style="([^"]*)"/g)].map((m) => m[1]);
+    expect(bar).toEqual(['height:8%;min-height:3px;background:var(--chart-neutral)', 'height:50%;min-height:3px;background:var(--chart-1)']);
+    // The whole-bar foot keeps no separator; the zero day gets main's baseline tick, and no value label.
+    expect(out).toMatch(/wr-bars__foot"[^>]*border-top:0/);
+    expect(out.match(/wr-bars__tick"/g)).toHaveLength(1);
+    expect([...out.matchAll(/wr-bars__val"[^>]*style="[^"]*bottom:([^;"]*)[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]])).toEqual([['calc(max(8%, 3px) + 2px)', '1'], ['calc(max(50%, 3px) + 16px)', '150']]);
+    // `ticks` labels columns under the plot; `zeroTicks` marks zero days inside it. Both show.
+    const x = out.slice(out.indexOf('wr-chart__x'));
+    expect([...x.matchAll(/grid-column:(\d+) \/ span 1[^>]*>([^<]*)</g)].map((m) => m[2])).toEqual(['Dec 1', 'Dec 3']);
+    // Without the percent floor the 3px floor alone holds the bar up.
+    expect(html(h(BarSeries, { bars, format: fmtCount, label: 'Runs', max: 300 }))).toContain(`height:${(1 / 300) * 100}%;min-height:3px`);
+  });
   it('labels the bars named by ticks, each under its own column', () => {
     const bars = days(Array.from({ length: 30 }, (_, i) => i));
     const out = html(h(BarSeries, { bars, format: fmtCount, label: 'Runs', ticks: [0, 7, 14, 21, 29, 99, -1] }));
