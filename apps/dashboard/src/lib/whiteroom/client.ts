@@ -9,6 +9,8 @@ import { complianceWords } from '@/lib/packs';
 import { exportRefusal, LEFT_OUT_HEADER, leftOutOf, readSignedExport, type ExportRefusal, type LeftOut, type SignedExport } from '@/lib/industry-export';
 import { AGENT_KEY_MODES, IDENTITY_CREDENTIALS, IDENTITY_NAME_SOURCES, UNBOUND_CREDENTIALS, type AgentKeyMode, type AgentKeyReadiness, type AgentKeyRuleResult, type IdentityMixRow, type ReadinessBlocker, type UnboundCredential } from '@/lib/agent-identity';
 import type {
+  HeldCall,
+  HeldReply,
   AgentFootprint,
   AuditExportPage,
   CallExportPage,
@@ -665,8 +667,119 @@ export async function removeAgent(fleetId: string, agentId: string, key?: string
   return requireSuccess(await apiCall<{ success?: boolean; error?: string }>({ action: 'deregister_agent', fleet_id: fleetId, agent_id: agentId }, key));
 }
 
-export async function resumeAgent(fleetId: string, agentId: string, key?: string): Promise<{ success?: boolean; error?: string }> {
-  return requireSuccess(await apiCall<{ success?: boolean; error?: string }>({ action: 'resume_agent', fleet_id: fleetId, agent_id: agentId }, key));
+/**
+ * Resume. `expectedHoldVersion` (check_watch's holdVersion) names the hold that was seen: an engine with Hold for
+ * approval lifts only that one and answers 409 `changed` otherwise (holdChanged); an older engine ignores it.
+ */
+export async function resumeAgent(fleetId: string, agentId: string, key?: string, expectedHoldVersion?: number | null): Promise<{ success?: boolean; error?: string; hold?: AgentHold | null }> {
+  return requireSuccess(await apiCall<{ success?: boolean; error?: string; hold?: AgentHold | null }>({
+    action: 'resume_agent', fleet_id: fleetId, agent_id: agentId,
+    ...(typeof expectedHoldVersion === 'number' && { expected_hold_version: expectedHoldVersion }),
+  }, key));
+}
+
+/** A Resume the engine refused because the agent's hold isn't the one that was seen. Nothing changed. */
+export function holdChanged(e: unknown): boolean {
+  return e instanceof WhiteRoomApiError && e.status === 409 && e.code === 'changed';
+}
+
+// -- Hold for approval (the owner's Resume dialog) --
+
+/** Why the engine refused an approval (its 409 body). `hold`: the agent's hold now; undefined when the engine didn't say. */
+export interface HeldReplyConflict {
+  kind: 'conflict';
+  reason: 'gone' | 'changed' | 'already_resumed';
+  /** For `changed`: call, hold, rules, run, or after (the agent resumed, the call was withdrawn). */
+  why?: string;
+  /** For `gone`: how the kept call ended (used, unused, expired, dropped). */
+  disposition?: string;
+  hold?: AgentHold | null;
+  /** The agent was resumed even though the call wasn't approved. */
+  resumed: boolean;
+}
+/** The engine couldn't answer just now (503). Nothing changed. */
+export interface HeldReplyUnavailable { kind: 'unavailable'; error: string | null }
+export type HeldReplyGetResult = { kind: 'ok'; held: HeldReply | null; hold: AgentHold | null } | HeldReplyUnavailable;
+export type HeldReplyApproveResult =
+  | { kind: 'approved'; pickupBy: string }
+  | HeldReplyConflict
+  | HeldReplyUnavailable
+  /** The BFF lost the engine's answer (502 outcome_unknown): the approval may or may not have been saved. */
+  | { kind: 'unknown' };
+
+const CONFLICT_REASONS = new Set(['gone', 'changed', 'already_resumed']);
+const readHold = (v: unknown): AgentHold | null | undefined => {
+  if (v === null) return null;
+  // Anything but paused or stopped (a resume's tombstone) is no hold, as everywhere else.
+  return obj(v) && str(v.state) ? activeHold(v as { state: string }) : undefined;
+};
+
+/** The 409 body both held-reply actions answer with, or null when it isn't one. */
+export function readHeldReplyConflict(body: unknown): HeldReplyConflict | null {
+  if (!obj(body) || !str(body.reason) || !CONFLICT_REASONS.has(body.reason)) return null;
+  const hold = readHold(body.hold);
+  return {
+    kind: 'conflict', reason: body.reason as HeldReplyConflict['reason'], resumed: body.resumed === true,
+    ...(str(body.why) && { why: body.why }), ...(str(body.disposition) && { disposition: body.disposition }),
+    ...(hold !== undefined && { hold }),
+  };
+}
+
+/** A 503's own words, when the engine sent them. */
+async function unavailableOf(res: Response): Promise<HeldReplyUnavailable> {
+  const body = await res.json().catch(() => null) as { error?: unknown; retryable?: unknown } | null;
+  return { kind: 'unavailable', error: body?.retryable === true && str(body.error) && body.error.length <= 300 ? body.error : null };
+}
+
+const isHeldCall = (c: unknown): c is HeldCall => obj(c) && str(c.id) && str(c.name) && str(c.arguments);
+
+/** The kept call as the dialog reads it; undefined for anything else. */
+export function readHeldReply(v: unknown): HeldReply | null | undefined {
+  if (v === null) return null;
+  if (!obj(v) || !str(v.approvalId) || !num(v.holdVersion) || !Array.isArray(v.calls) || v.calls.length === 0 || !v.calls.every(isHeldCall)
+    || !str(v.text) || !str(v.replyDigest) || !str(v.heldAt) || !str(v.expiresAt)) return undefined;
+  return {
+    approvalId: v.approvalId, holdVersion: v.holdVersion, calls: v.calls.map((c) => ({ id: c.id, name: c.name, arguments: c.arguments })),
+    text: v.text, replyDigest: v.replyDigest, heldAt: v.heldAt, expiresAt: v.expiresAt,
+  };
+}
+
+/**
+ * The call a rule's Pause kept for this agent, for the owner's Resume dialog, with the agent's hold. The owner's
+ * only, through the BFF. A 503 comes back as `unavailable`; any other failure throws, and Resume waits. Asked once,
+ * never cached: the engine decrypts the call for this answer only.
+ */
+export async function heldReplyGet(fleetId: string, agentId: string, key?: string): Promise<HeldReplyGetResult> {
+  const res = await postRaw({ action: 'held_reply_get', fleet_id: fleetId, agent_id: agentId }, key);
+  if (res.status === 503) return unavailableOf(res);
+  if (!res.ok) throw await failureOf(res);
+  const body = await res.json().catch(() => null) as { held?: unknown; hold?: unknown } | null;
+  const held = readHeldReply(body?.held);
+  const hold = readHold(body?.hold);
+  if (held === undefined || hold === undefined) throw unreadable('held_reply_get');
+  return { kind: 'ok', held, hold };
+}
+
+/**
+ * Approves the kept call and resumes the agent, in one save on the engine. Never sent again here, and never
+ * turned into a plain Resume: an engine without the action refuses it. The engine's 409 (gone, changed,
+ * already_resumed) and 503 come back as values; anything else throws.
+ */
+export async function heldReplyApprove(fleetId: string, agentId: string, approvalId: string, replyDigest: string, key?: string): Promise<HeldReplyApproveResult> {
+  const res = await postRaw({ action: 'held_reply_approve', fleet_id: fleetId, agent_id: agentId, approval_id: approvalId, reply_digest: replyDigest }, key);
+  if (res.status === 409) {
+    const conflict = readHeldReplyConflict(await res.clone().json().catch(() => null));
+    if (conflict) return conflict;
+  }
+  if (res.status === 503) return unavailableOf(res);
+  if (res.status === 502) {
+    const body = await res.clone().json().catch(() => null) as { error?: unknown } | null;
+    if (body?.error === 'outcome_unknown') return { kind: 'unknown' };
+  }
+  if (!res.ok) throw await failureOf(res);
+  const body = await res.json().catch(() => null) as { success?: unknown; disposition?: unknown; pickupBy?: unknown } | null;
+  if (body?.success !== true || body.disposition !== 'approved' || !str(body.pickupBy)) throw unreadable('held_reply_approve');
+  return { kind: 'approved', pickupBy: body.pickupBy };
 }
 
 // -- Performance --

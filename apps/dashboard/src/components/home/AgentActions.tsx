@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Toast } from '@whiteroom/ui';
 import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
 import { StopNotes } from '@/components/citadel/StopNotes';
-import { checkWatch, controlFailure, pauseAgent, resumeAgent, stopAgent } from '@/lib/whiteroom/client';
+import { HeldResumeDialog } from '@/components/agent/HeldResumeDialog';
+import { useHeldResume } from '@/components/agent/useHeldResume';
+import { asksForHeldCall, pausedByRule } from '@/lib/held-reply';
+import { checkWatch, controlFailure, holdChanged, pauseAgent, resumeAgent, stopAgent } from '@/lib/whiteroom/client';
 import type { AgentHold, AgentInfo } from '@/lib/whiteroom/types';
 
 export type Act = 'pause' | 'stop' | 'resume';
@@ -125,9 +128,10 @@ export function AgentActions({ agent, fleetId, authKey, onChanged, onAuthError, 
 
   /**
    * One act. `guard` runs just before the call (Undo's last hold check), so
-   * nothing else happens between the check and the call.
+   * nothing else happens between the check and the call. `expected`: for a
+   * Resume, the hold's version as check_watch gave it, so only that hold is lifted.
    */
-  async function run(act: Act, guard?: () => Promise<boolean>) {
+  async function run(act: Act, guard?: () => Promise<boolean>, expected?: number | null) {
     setOpen(false);
     setConfirmStop(false);
     setError(null);
@@ -136,6 +140,7 @@ export function AgentActions({ agent, fleetId, authKey, onChanged, onAuthError, 
       if (guard && !(await guard())) return;
       const res: { hold?: AgentHold | null } = preview
         ? { hold: (previewHold.current = act === 'resume' ? null : { state: act === 'stop' ? 'stopped' : 'paused', by: 'preview', reason: null, at: new Date().toISOString() }) }
+        : act === 'resume' && typeof expected === 'number' ? await resumeAgent(fleetId, agent.agentId, authKey, expected)
         : await CALL[act](fleetId, agent.agentId, authKey);
       if (act === 'pause') ownHold.current = ownPause(res.hold);
       const t = actToast(agent.agentId, act, res.hold);
@@ -148,12 +153,55 @@ export function AgentActions({ agent, fleetId, authKey, onChanged, onAuthError, 
         else setError('Your session expired. Reload the page to sign in again.');
         return;
       }
+      // The hold isn't the one that was seen (a Stop, or another pause, since): nothing changed, so show it as it is now.
+      if (holdChanged(e)) { setError('The agent’s hold changed. Check it again.'); onChanged(); return; }
       setError(failure === 'refused' ? (e as Error).message : `Couldn’t ${VERB[act]} ${agent.agentId}. Nothing changed.`);
     } finally {
       setBusy(false);
       // Focus comes back to the ⋯ once it's enabled again, so the toast's Undo is the next Tab stop.
       refocus.current = true;
     }
+  }
+
+  function failed(e: unknown) {
+    if (controlFailure(e) === 'sign-out') {
+      if (onAuthError) onAuthError('Session expired. Please sign in again.');
+      else setError('Your session expired. Reload the page to sign in again.');
+    } else setError((e as Error).message);
+  }
+
+  // Resume on a rule's pause that kept the held call asks the engine for it first (Hold for approval).
+  const heldResume = useHeldResume({
+    fleetId, agentId: agent.agentId, authKey,
+    resumePlain: (expected) => void run('resume', undefined, expected),
+    onClosed: (message, resumed) => { say(message, false); onChanged(resumed ? { act: 'resume', hold: null } : undefined); },
+    onFailure: failed,
+    returnFocus: () => trigger.current?.focus(),
+  });
+
+  /**
+   * The menu's Resume. Only a rule's pause can have a kept call, so only then
+   * is the agent read first: the dialog when the engine supports it and a call
+   * is kept, else a plain Resume. Any other hold resumes at once, as before.
+   */
+  async function resumeFromMenu() {
+    if (preview || !pausedByRule(agent.hold)) { void run('resume'); return; }
+    setOpen(false);
+    setError(null);
+    setBusy(true);
+    let now: AgentInfo;
+    try {
+      now = await checkWatch(agent.agentId, fleetId, authKey);
+    } catch (e) {
+      setBusy(false);
+      refocus.current = true;
+      if (controlFailure(e) === 'failed') setError('Couldn’t check for a held call. Try again.');
+      else failed(e);
+      return;
+    }
+    setBusy(false);
+    if (asksForHeldCall(now)) { heldResume.open(now.holdVersion); return; }
+    void run('resume', undefined, now.hold ? now.holdVersion : undefined);
   }
 
   // Undo puts back only the pause this toast is about. Once a refresh shows
@@ -212,7 +260,7 @@ export function AgentActions({ agent, fleetId, authKey, onChanged, onAuthError, 
         <div ref={menu} role="menu" aria-label={`Actions for ${agent.agentId}`} className="wr-agent-actions__menu" onKeyDown={menuKey}>
           {items.map((i) => (
             <button key={i.act} type="button" role="menuitem" tabIndex={-1} className="wr-agent-actions__item" data-danger={i.act === 'stop' || undefined}
-              onClick={() => (i.act === 'stop' ? (setOpen(false), setConfirmStop(true)) : void run(i.act))}>
+              onClick={() => (i.act === 'stop' ? (setOpen(false), setConfirmStop(true)) : i.act === 'resume' ? void resumeFromMenu() : void run(i.act))}>
               {i.label}
             </button>
           ))}
@@ -226,6 +274,7 @@ export function AgentActions({ agent, fleetId, authKey, onChanged, onAuthError, 
           </button>
         </div>
       )}
+      <HeldResumeDialog {...heldResume.dialog} />
       <ConfirmDialog
         open={confirmStop}
         title={`Stop ${agent.agentId}?`}

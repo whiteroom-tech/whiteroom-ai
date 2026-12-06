@@ -49,6 +49,8 @@ const api = vi.hoisted(() => ({
   /** Rules the mocked engine created, listed after RULES. */
   created: [] as GovernanceRule[],
   govV1: false,
+  /** governance_list's heldReplies (undefined: an older engine that doesn't say). */
+  heldReplies: undefined as 'supported' | 'unsupported' | undefined,
   /** Models the fleet used lately, for the allowlist suggestion; null: no data. */
   models: null as string[] | null,
   /** Hourly points the store returns (with models set). */
@@ -111,7 +113,7 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({
   // Read as the real governanceList reads the engine's reply (knownRulesOnly).
   governanceList: async () => {
     api.lists++; if (api.listFail) throw new Error('down'); if (api.listGate) await api.listGate;
-    return knownRulesOnly({ fleetId: 'f1', rules: api.empty ? [] : [...RULES.map((r) => api.saved[r.id] ?? r), ...api.created, ...(api.unknown as unknown as GovernanceRule[])], history: api.history as GovernanceListResult['history'], agents: ['lead-agent', 'market-researcher'], govV1: api.govV1, ...(api.routeEnforce && { routeEnforce: true }), ...(api.routePlan && { routePlan: api.routePlan }), ...(api.ruleTypes && { ruleTypes: api.ruleTypes }), ...(api.skipped && { skippedRules: api.skipped }) });
+    return knownRulesOnly({ fleetId: 'f1', rules: api.empty ? [] : [...RULES.map((r) => api.saved[r.id] ?? r), ...api.created, ...(api.unknown as unknown as GovernanceRule[])], history: api.history as GovernanceListResult['history'], agents: ['lead-agent', 'market-researcher'], govV1: api.govV1, ...(api.heldReplies && { heldReplies: api.heldReplies }), ...(api.routeEnforce && { routeEnforce: true }), ...(api.routePlan && { routePlan: api.routePlan }), ...(api.ruleTypes && { ruleTypes: api.ruleTypes }), ...(api.skipped && { skippedRules: api.skipped }) });
   },
   performanceRecommendationGet: () => new Promise(() => {}),
   alertsGet: async () => api.alerts,
@@ -181,7 +183,7 @@ beforeEach(() => {
   sessionStorage.clear();
   nav.params = new URLSearchParams(); nav.replace.mockClear(); nav.push.mockClear();
   api.update.mockReset(); api.remove.mockClear(); api.create.mockReset(); api.created = []; api.saved = {}; api.lists = 0; api.alerts = { slack: null, teams: null }; api.govV1 = false; api.models = null; api.hourly = []; api.listGate = null; api.actionsGate = null; api.listFail = false; api.empty = false; api.would = {}; api.agentCalls = {}; api.history = []; api.totals = null; api.byRule = {}; api.unknown = []; api.tools = []; api.toolsAsked = 0; api.toolsFail = false; api.toolsHang = false; api.toolsReplies = null; api.replayStarts = []; session.key = 'k';
-  api.ruleTypes = undefined; api.routeEnforce = false; api.routePlan = undefined; api.skipped = undefined; api.seenRows = {}; api.seenFull = false; api.seenAsked = []; api.seenFail = false;
+  api.ruleTypes = undefined; api.heldReplies = undefined; api.routeEnforce = false; api.routePlan = undefined; api.skipped = undefined; api.seenRows = {}; api.seenFull = false; api.seenAsked = []; api.seenFail = false;
   api.oldEngine = false; api.wouldBatches = []; api.wouldSingle = 0; resetBatchSupport();
   document.body.innerHTML = '';
 });
@@ -664,6 +666,51 @@ describe('Controls page, editing', () => {
     const stop = (await m.option('Stop the agent'))!;
     expect(stop.disabled).toBe(true);
     expect(stop.textContent).toBe('Stop the agent · needs 24 hours in Watch first (we can’t see when it started watching)');
+    m.root.unmount();
+  });
+
+  it('offers "Resume can approve the held call" only on a Tool list rule set to Enforce · Pause the agent, where the engine supports it', async () => {
+    const paused = { ...RULES[5], mode: 'enforce' as const, response: 'pause' as const, params: { blockedTools: ['approve_payment'] } };
+    const box = (m: Awaited<ReturnType<typeof mount>>) => [...m.el.querySelectorAll('label')].find((l) => l.textContent?.includes('Resume can approve the held call'))?.querySelector('input') as HTMLInputElement | undefined;
+    api.govV1 = true;
+    api.saved = { r6: paused };
+
+    // An older engine, and a fleet where the engine says unsupported: no checkbox.
+    for (const support of [undefined, 'unsupported'] as const) {
+      api.heldReplies = support;
+      const off = await mount();
+      await off.click(off.row('approve_payment'));
+      expect(off.action()?.value).toBe('pause');
+      expect(box(off)).toBeUndefined();
+      off.root.unmount();
+      sessionStorage.clear();
+    }
+
+    api.heldReplies = 'supported';
+    api.update.mockImplementation(async (_f: string, _id: string, ch: Partial<GovernanceRule>) => ({ rule: { ...paused, ...ch, version: 2 } }));
+    const m = await mount();
+    // Another rule type on Enforce never shows it.
+    await m.click(m.row('100'));
+    expect(box(m)).toBeUndefined();
+    await m.click(m.row('approve_payment'));
+    expect(box(m)?.checked).toBe(false);
+    const hint = [...m.el.querySelectorAll('.wr-hint')].find((x) => x.getAttribute('aria-label')?.includes('Resume shows you the call'));
+    expect(hint?.getAttribute('aria-label')).toBe('What is this? Resume shows you the call and can let it through once. Your agent has to send the same request again after Resume. Needs the live feed on (content capture on, personal details kept). Not on Bedrock.');
+    await m.click(box(m));
+    expect(box(m)?.checked).toBe(true);
+    // Moving off Pause, or off Enforce, hides it and clears it.
+    await m.pick('Block the call');
+    expect(box(m)).toBeUndefined();
+    await m.pick('Pause the agent');
+    expect(box(m)?.checked).toBe(false);
+    await m.click(box(m));
+    await m.pick('Watch');
+    expect(box(m)).toBeUndefined();
+    await m.pick('Enforce');
+    expect(box(m)?.checked).toBe(false);
+    await m.click(box(m));
+    await m.click(m.button('Save'));
+    expect(api.update).toHaveBeenCalledWith('f1', 'r6', { params: { blockedTools: ['approve_payment'], resumeApproves: true }, ifVersion: 1 }, 'k');
     m.root.unmount();
   });
 

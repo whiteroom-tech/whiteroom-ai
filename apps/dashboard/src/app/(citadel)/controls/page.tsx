@@ -110,6 +110,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const [history, setHistory] = useState<GovernanceHistoryEntry[]>([]);
   const [agents, setAgents] = useState<string[]>([]);
   const [govV1, setGovV1] = useState(false);
+  /** Whether a Tool list rule's Pause can keep the held call for approval here (governance_list heldReplies); false from an older engine. */
+  const [heldReplies, setHeldReplies] = useState(false);
   /** Whether a Model routing rule can be set to Enforce here (governance_list routeEnforce); false from an older engine. */
   const [routeEnforce, setRouteEnforce] = useState(false);
   /** The rule types the engine takes (governance_list ruleTypes); undefined from an older engine. */
@@ -265,6 +267,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       void loadActors(d.history);
       setAgents(d.agents);
       setGovV1(!!d.govV1);
+      setHeldReplies(d.heldReplies === "supported");
       setRouteEnforce(d.routeEnforce === true);
       setRuleTypes(Array.isArray(d.ruleTypes) ? d.ruleTypes : undefined);
       // Taken only when it has the shape the switch reads: anything else leaves the switch with the rules alone.
@@ -1258,6 +1261,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                   fleetTools={fleetTools}
                   onToolPicker={readFleetTools}
                   govV1={govV1}
+                  heldReplies={heldReplies}
                   routeEnforce={routeEnforce}
                   onResume={() => void resume(edited)}
                   onTryAgain={(agentId) => void tryAgain(edited, agentId)}

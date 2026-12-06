@@ -20,12 +20,14 @@ import { plural } from '@/lib/format';
  * Off rules and ones with nothing picked yet are counted, not listed, as Controls
  * puts them under "Off and not set up".
  */
-export function RulesOnAgent({ fleetId, authKey, agentId, preview }: {
+export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules }: {
   fleetId: string;
   authKey?: string;
   agentId: string;
   /** /dev/agent sample: nothing is fetched. */
   preview?: GovernanceRule[];
+  /** The fleet's rules each time they're read, for a page that needs them too. */
+  onRules?: (rules: GovernanceRule[]) => void;
 }) {
   const [rules, setRules] = useState<GovernanceRule[] | null>(preview ?? null);
   const [unknownRules, setUnknownRules] = useState<UnknownGovernanceRule[]>([]);
@@ -36,12 +38,13 @@ export function RulesOnAgent({ fleetId, authKey, agentId, preview }: {
       if (stale()) return;
       if (!Array.isArray(res.rules)) throw new Error('rules unavailable');
       setRules(res.rules);
+      onRules?.(res.rules);
       setUnknownRules(res.unknownRules ?? []);
       setFailed(false);
     } catch {
       if (!stale()) setFailed(true);
     }
-  }, [fleetId, authKey]);
+  }, [fleetId, authKey, onRules]);
   usePoll(load, { intervalMs: 60_000, enabled: !!fleetId && !preview });
 
   const covering = rules ? rulesFor(rules, agentId) : [];

@@ -26,7 +26,7 @@ import {
   canAddSeen, COMMAND_TOOLS_MAX, DELETION_DOCS_URL, domainEntry, domainProblem, domainsHidden, domainTotal, FLOW_TOOLS_MAX, FLOW_WHEN, looksLikeCommandRunner, looksLikeReader, looksLikeSender, SEEN_RESERVED_TEXT, seenFullLine, seenNotOnList, SEND_DOMAINS_MAX, SEND_TOOLS_MAX, toolsFull, toolsWithNoDomain, trims,
   CAREFUL_TOOL_MAX_CHARS, carefulOf, takesCareful,
 } from '@/lib/controls-view';
-import { AGENT_NOTE, heldNotes, offAllowlistNote, isMarker, KEYWORD_MAX, KEYWORD_MAX_CHARS, KEYWORD_WHERE, keywordFits, looksLikeDeleteOrChange, newMarker, agentGets, loopActs, changeUnit, chooseAction, chooseMode, draftParams, emptyPick, ladderIds, ladderOf, modeChoices, suspended, SUSPENDED_TAG, responseChoices, routes, sendsAlert, whatHappensLine, whenSentence, type RuleDraft } from '@/lib/controls-view';
+import { AGENT_NOTE, heldNotes, offAllowlistNote, isMarker, KEYWORD_MAX, KEYWORD_MAX_CHARS, KEYWORD_WHERE, keywordFits, looksLikeDeleteOrChange, newMarker, agentGets, loopActs, canResumeApprove, changeUnit, chooseAction, chooseMode, draftParams, setResumeApproves, emptyPick, ladderIds, ladderOf, modeChoices, suspended, SUSPENDED_TAG, responseChoices, routes, sendsAlert, whatHappensLine, whenSentence, type RuleDraft } from '@/lib/controls-view';
 import { Chip, DeploymentModels, field, GroupPicker, InlineSelect, MarkerChip, MODEL_GROUPS, NumberField, ScopeField, ToolPicker } from './pickers';
 import { ReplayEstimate } from './ReplayEstimate';
 
@@ -75,6 +75,9 @@ export type SeenState = { status: 'loading' } | { status: 'failed' } | { status:
 const REPLY_NOTE = 'To block a streamed reply, it’s checked whole first, so its text arrives all at once. Bedrock replies are checked in Watch; in Enforce, Bedrock calls are refused.';
 /** A reader without the list sees only how many domains it has (engine domainCount). */
 const hiddenDomains = (p: SendLimitParams) => { const n = domainTotal(p); return n === 0 ? 'No domains are on the list.' : n === 1 ? '1 domain is hidden here.' : `${n} domains are hidden here.`; };
+/** The held-call option's ⓘ (Hold for approval spec §4). */
+export const RESUME_APPROVES_HINT = 'Resume shows you the call and can let it through once. Your agent has to send the same request again after Resume. Needs the live feed on (content capture on, personal details kept). Not on Bedrock.';
+
 const help = { margin: 0, fontSize: 'var(--fs-sm)', lineHeight: 1.5, color: 'var(--tx2)' } as const;
 const usd = (n: number) => `$${n < 10 ? n.toFixed(2) : Math.round(n).toLocaleString('en-US')}`;
 /** The entry of a model list with this name, as it stands there: a plain name, or a deployment with the model it runs. */
@@ -90,7 +93,7 @@ export function toolEstimateBlocker(p: ToolListParams & { targets?: unknown }): 
   return p.blockedTools.length === 0 ? 'Add a tool first.' : null;
 }
 
-export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, fleetTools, onToolPicker, govV1, routeEnforce = false, onResume, onTryAgain, alertChannel, history, ruleHistory, actors, undoOf, onUndo, fleetDailySpend = null, agentSpend = [], status, startOpen = false, dirty, error, saving, onSave, onDiscard, onClose, onRemove, seen, onSeenRetry, onStaged }: {
+export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, fleetTools, onToolPicker, govV1, heldReplies = false, routeEnforce = false, onResume, onTryAgain, alertChannel, history, ruleHistory, actors, undoOf, onUndo, fleetDailySpend = null, agentSpend = [], status, startOpen = false, dirty, error, saving, onSave, onDiscard, onClose, onRemove, seen, onSeenRetry, onStaged }: {
   /** The fleet, for the Estimate under the rule's settings; without it there is none. */
   fleetId?: string;
   authKey?: string;
@@ -109,6 +112,8 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, fle
   /** A tool picker is showing: read the fleet's tools, if not already. */
   onToolPicker: () => void;
   govV1: boolean;
+  /** Whether the engine can keep a paused call for approval on this fleet (governance_list heldReplies). */
+  heldReplies?: boolean;
   /** Whether a Model routing rule can be set to Enforce on this fleet. */
   routeEnforce?: boolean;
   /** Turn a Model routing rule that suspended itself back on. */
@@ -582,6 +587,16 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, fle
             <input type="checkbox" checked={draft.alsoNotify} onChange={(e) => set({ alsoNotify: e.target.checked })} style={{ width: 16, height: 16, margin: 0, accentColor: 'var(--brand)' }} />
             Also alert me
           </label>
+        )}
+        {/* Hold for approval: only where the engine reports support, and only on Enforce · Pause the agent. */}
+        {heldReplies && canResumeApprove(draft) && (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-sm)', cursor: 'pointer', minHeight: 32 }}>
+              <input type="checkbox" checked={(p as ToolListParams).resumeApproves === true} onChange={(e) => onDraft(setResumeApproves(draft, e.target.checked))} style={{ width: 16, height: 16, margin: 0, accentColor: 'var(--brand)' }} />
+              Resume can approve the held call
+            </label>
+            <Hint text={RESUME_APPROVES_HINT} size={12} />
+          </span>
         )}
         <p style={help}>{send && draft.mode === 'enforce' && draft.response === 'notify' ? 'You get an alert the first time a tool sends to a new domain. The call goes through.'
           : flow && draft.mode === 'enforce' ? 'You get one alert per run. The agent keeps going.' : suspended(rule) && routeEnforce && draft.mode === 'enforce' ? 'Suspended: it changes no call until it is turned back on.' : whatHappensLine(draft, routeEnforce)}</p>
