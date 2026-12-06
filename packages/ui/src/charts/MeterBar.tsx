@@ -30,8 +30,9 @@ export function MeterBar({ value, max, token = 'chart-1', label, format = (v) =>
       role="meter"
       aria-label={label}
       aria-valuemin={0}
-      aria-valuemax={m}
-      aria-valuenow={v ?? 0}
+      // A meter needs max above min, and no number at all when there is no data.
+      aria-valuemax={Math.max(m, 1)}
+      aria-valuenow={v == null ? undefined : Math.min(Math.max(v, 0), Math.max(m, 1))}
       aria-valuetext={text}
       {...(interactive ? pts.frameProps : {})}
     >

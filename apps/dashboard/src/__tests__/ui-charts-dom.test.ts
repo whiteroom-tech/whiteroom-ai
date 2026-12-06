@@ -75,6 +75,35 @@ describe('keyboard', () => {
     expect(onSelect).toHaveBeenLastCalledWith('d2');
   });
 
+  it('closes on blur to outside, on Esc anywhere, and stays open when the pointer leaves during keyboard use', () => {
+    render(h(BarSeries, { bars: BARS, format: fmtCount, label: 'Calls by day' }));
+    const group = el.querySelector('[role="group"]')!;
+    const col = el.querySelectorAll('.wr-bars__col')[0];
+    const blurTo = (to: Element | null) => act(() => { group.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: to })); });
+
+    key(group, 'ArrowRight');
+    expect(tip()).not.toBeNull();
+    // The pointer leaving doesn't close a bubble the keyboard opened.
+    act(() => { col.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body })); });
+    expect(tip()).not.toBeNull();
+    // A scroll or resize while open only repositions it.
+    act(() => { window.dispatchEvent(new Event('scroll')); window.dispatchEvent(new Event('resize')); });
+    expect(tip()).not.toBeNull();
+    // Focus moving within the chart keeps it; focus leaving closes it and clears the reading.
+    blurTo(col);
+    expect(tip()).not.toBeNull();
+    blurTo(document.body);
+    expect(tip()).toBeNull();
+    expect(live()).toBe('');
+
+    // Esc pressed elsewhere on the page closes it too.
+    key(group, 'ArrowRight');
+    expect(tip()).not.toBeNull();
+    key(document.body, 'Escape');
+    expect(tip()).toBeNull();
+    expect(live()).toBe('');
+  });
+
   it('selects the point that is clicked', () => {
     const onSelect = vi.fn();
     render(h(BarSeries, { bars: BARS, format: fmtCount, label: 'Calls by day', onSelect }));

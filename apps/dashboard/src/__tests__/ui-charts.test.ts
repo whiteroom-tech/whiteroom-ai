@@ -196,6 +196,10 @@ describe('MeterBar', () => {
   });
   it('draws nothing when the max is zero', () => {
     expect(html(h(MeterBar, { value: 0, max: 0, label: 'x' }))).not.toContain('wr-meter__fill');
+    // Valid meter values: max stays above min, and a missing value has no number.
+    expect(html(h(MeterBar, { value: 0, max: 0, label: 'x' }))).toContain('aria-valuemax="1"');
+    expect(html(h(MeterBar, { value: null, max: 10, label: 'x' }))).not.toContain('aria-valuenow');
+    expect(html(h(MeterBar, { value: 4, max: 10, label: 'x' }))).toContain('aria-valuenow="4"');
   });
   it('caps a value over the max at the full track', () => {
     expect(html(h(MeterBar, { value: BIG, max: 10, label: 'x', format: fmtTokens }))).toContain('width:100%');
