@@ -421,7 +421,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
           </span>
         ) : undefined} />
 
-      <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>An agent’s name opens its review, with every row and the rule it relates to. {PASSED_ROW_NOTE}{changes ? ` ${CHANGE_LIMITS}` : ''}</p>
+      <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>An agent’s name opens its review, with every row and the rule it relates to.{changes ? ` ${CHANGE_LIMITS}` : ''}</p>
 
       <section aria-label="By question" className={css.tiles}>
         {groups.map((g) => {
