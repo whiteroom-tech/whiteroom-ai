@@ -145,7 +145,8 @@ export function readSignedExport(v: unknown): SignedExport | null {
 /** The file's name: the fleet, the pack and the day it was signed. */
 export function exportFileName(s: SignedExport, ext: 'json' | 'html'): string {
   const safe = (x: string) => x.replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 60);
-  return `whiteroom-exam-export-${safe(s.export.fleetId)}-${safe(s.export.pack.id)}-${s.signature.signedAt.slice(0, 10)}.${ext}`;
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(s.signature.signedAt)?.[0] ?? 'undated';
+  return `whiteroom-exam-export-${safe(s.export.fleetId)}-${safe(s.export.pack.id)}-${day}.${ext}`;
 }
 
 // ── A refusal ─────────────────────────────────────────────────────────────

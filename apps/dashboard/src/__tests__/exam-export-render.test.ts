@@ -187,6 +187,11 @@ describe('packExport (the client)', () => {
     timeout.mockRestore();
   });
 
+  it('a network failure is a plain retry, never thrown', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    expect(await packExport('f1', 'insurance')).toEqual({ ok: false, reason: 'failed', text: 'Couldn’t make the export. Try again.' });
+  });
+
   it('a reply for another fleet, or one it can’t read, is refused', async () => {
     vi.stubGlobal('fetch', answer(200, JSON.stringify(sampleSignedExport())));
     expect(await packExport('f1', 'insurance')).toMatchObject({ ok: false, reason: 'failed' });
@@ -219,5 +224,3 @@ describe('the register’s save: an agent the engine doesn’t know', () => {
     expect(NOTE_AGENT_NOT_FOUND).toBe('Saved, but not in the audit trail yet: WhiteRoom hasn’t seen this agent. Save again after it makes a call.');
   });
 });
-
-

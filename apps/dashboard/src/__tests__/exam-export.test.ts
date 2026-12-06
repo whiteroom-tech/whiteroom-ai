@@ -28,6 +28,7 @@ describe('exportRefusal', () => {
     expect(exportRefusal(503, { reason: 'export_timed_out' }).text).toBe('The export took too long. Try again in a minute: it picks up where it stopped.');
     expect(exportRefusal(403, { reason: 'plan_required', error: 'Industry checks and sign-off are on the Individual plan and above.' }).text).toBe('Industry checks and sign-off are on the Individual plan and above.');
     expect(exportRefusal(409, { reason: 'pack_off' }).text).toBe('Turn these checks on before you download an export.');
+    expect(exportRefusal(404, { reason: 'not_available' }).text).toBe('Exam exports aren’t available for this fleet.');
     expect(exportRefusal(400, { error: 'Unknown action: pack_export' })).toMatchObject({ reason: 'unknown_action' });
   });
 
@@ -82,6 +83,10 @@ describe('readSignedExport', () => {
   it('names the files by fleet, pack and day', () => {
     expect(exportFileName(sampleSignedExport(), 'json')).toBe('whiteroom-exam-export-sample-fleet-insurance-2026-12-05.json');
     expect(exportFileName(sampleSignedExport(), 'html')).toBe('whiteroom-exam-export-sample-fleet-insurance-2026-12-05.html');
+    // Only a YYYY-MM-DD day from signedAt goes into the name.
+    const s = sampleSignedExport();
+    expect(exportFileName({ ...s, signature: { ...s.signature, signedAt: '../../x y/z' } }, 'json')).toBe('whiteroom-exam-export-sample-fleet-insurance-undated.json');
+    expect(exportFileName({ ...s, export: { ...s.export, fleetId: '../a b' } }, 'json')).toBe('whiteroom-exam-export--a-b-insurance-2026-12-05.json');
   });
 });
 
