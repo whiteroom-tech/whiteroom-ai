@@ -36,15 +36,21 @@ const VALUE_STYLE: React.CSSProperties = {
 };
 const VALUE_ROOM = 'calc(var(--fs-sm) * 1.3 + 18px)';
 
+// A bar with any value stays visible next to a far busier one, and so does its foot: the foot keeps 2px of
+// its own colour under its 2px separator, and drops the separator when it is the whole bar.
+const MIN_BAR = 3;
+const PART_FOOT: React.CSSProperties = { minHeight: 4, flex: 'none' };
+const WHOLE_FOOT: React.CSSProperties = { minHeight: 2, flex: 'none', borderTop: 0 };
+
 /**
  * Vertical bars by day or hour: bars at most 24px wide with a 4px rounded top
  * and a square foot, an optional stacked foot segment, optional marker dots
  * above a bar, a highlighted range (`highlight`) and a selected bar
  * (`selectedKey`, `onSelect`). `showValues` writes each bar's value above it
- * (zero and missing bars get none). On a phone a long series scrolls sideways
+ * (zero and missing bars get none); `ticks` picks which bars are labelled. On a phone a long series scrolls sideways
  * inside its card, each bar keeping a 44px tap target.
  */
-export function BarSeries({ bars, format, highlight, selectedKey, onSelect, label, height = 160, token = 'chart-1', footToken = 'chart-2', valueName = 'Total', footName = 'Part', markNames = {}, showValues = false }: {
+export function BarSeries({ bars, format, highlight, selectedKey, onSelect, label, height = 160, token = 'chart-1', footToken = 'chart-2', valueName = 'Total', footName = 'Part', markNames = {}, showValues = false, ticks }: {
   bars: BarPoint[];
   format: (v: number) => string;
   highlight?: Set<string>;
@@ -62,6 +68,11 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
   markNames?: Partial<Record<ChartToken, string>>;
   /** Writes each bar's value above it, with room kept at the top of the plot. */
   showValues?: boolean;
+  /**
+   * Which bars get a label under them, by index (e.g. every 7th day), each under its own bar. Without it a
+   * long series labels only its first, middle and last bar, which a sideways-scrolling chart can scroll out of view.
+   */
+  ticks?: number[];
 }) {
   const n = bars.length;
   const values = bars.map((b) => b.value);
@@ -104,9 +115,9 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
                     <span className="wr-bars__val" aria-hidden="true" style={{ ...VALUE_STYLE, bottom: `calc(${pct}% + ${b.marks?.length ? b.marks.length * 10 + 6 : 2}px)` }}>{format(v!)}</span>
                   )}
                   {pct > 0 && (
-                    <span className="wr-bars__bar" aria-hidden="true" style={{ height: `${pct}%`, background: chartColor(b.token ?? token) }}>
+                    <span className="wr-bars__bar" aria-hidden="true" style={{ height: `${pct}%`, minHeight: MIN_BAR, background: chartColor(b.token ?? token) }}>
                       {foot != null && foot > 0 && v! > 0 && (
-                        <span className="wr-bars__foot" style={{ height: `${(foot / v!) * 100}%`, background: chartColor(footToken) }} />
+                        <span className="wr-bars__foot" style={{ height: `${(foot / v!) * 100}%`, background: chartColor(footToken), ...(foot >= v! ? WHOLE_FOOT : PART_FOOT) }} />
                       )}
                     </span>
                   )}
@@ -115,7 +126,7 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
             })}
             {zero && <p className="wr-chart__zero">None in this range</p>}
           </div>
-          <XLabels labels={bars.map((b) => b.label)} every={12} />
+          <XLabels labels={bars.map((b) => b.label)} every={12} ticks={ticks} />
         </div>
       </div>
       <SrOnly live>{pts.live}</SrOnly>

@@ -11,7 +11,7 @@ import { createRoot } from 'react-dom/client';
 import { barFoot } from '@whiteroom/ui';
 import { DayStrip } from '@/components/runs/DayStrip';
 import { HourStrip } from '@/components/runs/HourStrip';
-import { dayBars, hourBars } from '@/components/runs/strip';
+import { dayBars, hourBars, HOUR_TICKS, tickIndexes } from '@/components/runs/strip';
 import { clampSpan, runsDays, stripDays } from '@/lib/runs';
 import type { RunDayCount } from '@/lib/whiteroom/types';
 
@@ -42,6 +42,47 @@ const old = {
   flagged: (d: RunDayCount, known: boolean) => (known && d.flagged ? Math.min(d.flagged, d.runs) : 0),
   rule: (d: RunDayCount) => !!d.ruleActivity,
 };
+
+const xLabels = (el: Element) => [...el.querySelectorAll<HTMLElement>('.wr-chart__x > span')].map((s) => [parseInt(s.style.gridColumn, 10), s.textContent]);
+
+describe('date and hour labels', () => {
+  it('ticks the first day, every 7th and the last, and every third hour, as the old strips did', () => {
+    expect(tickIndexes(30)).toEqual([0, 7, 14, 21, 29]);
+    expect(tickIndexes(1)).toEqual([0]);
+    expect(HOUR_TICKS).toEqual([0, 3, 6, 9, 12, 15, 18, 21]);
+  });
+  it('puts each label under its own bar, so one is always in view where the chart scrolls', async () => {
+    const d = await mount(h(DayStrip, { days: days(false), selected: null, inRange: () => true, onPick: () => {}, title: 't', legend: 'l', flaggedKnown: false }));
+    expect(xLabels(d.el)).toEqual([[1, 'Tue, Sep 1'], [8, 'Tue, Sep 8'], [15, 'Tue, Sep 15'], [22, 'Tue, Sep 22'], [30, 'Wed, Sep 30']]);
+    await d.done();
+    const hr = await mount(h(HourStrip, { dayName: 'Sat, Oct 24', hours: [{ hour: 20, runs: 9 }], selected: null, onBack: () => {} }));
+    expect(xLabels(hr.el)).toEqual([[1, '12 am'], [4, '3 am'], [7, '6 am'], [10, '9 am'], [13, '12 pm'], [16, '3 pm'], [19, '6 pm'], [22, '9 pm']]);
+    await hr.done();
+  });
+});
+
+describe('a quiet day next to a busy one', () => {
+  it('still shows the day’s bar, and its one flagged run', async () => {
+    const skewed = days(false).map((d, i) => ({ ...d, runs: i === 10 ? 60 : i === 29 ? 1 : i === 28 ? 2 : 0, flagged: i === 29 ? 1 : i === 10 ? 3 : 0 }));
+    const { el, done } = await mount(h(DayStrip, { days: skewed, selected: null, inRange: () => true, onPick: () => {}, title: 't', legend: 'l', flaggedKnown: true }));
+    const quiet = bar(cols(el)[29])!;
+    // 1 of 60 is under 2% of a 72px plot: the bar keeps 3px, as before, and the foot is all of it with no separator over it.
+    expect(parseFloat(quiet.style.height)).toBeCloseTo((1 / 60) * 100, 6);
+    expect(quiet.style.minHeight).toBe('3px');
+    const foot = quiet.querySelector<HTMLElement>('.wr-bars__foot')!;
+    expect(foot.style.height).toBe('100%');
+    expect(foot.style.minHeight).toBe('2px');
+    expect(foot.style.borderTopWidth).toBe('0px');
+    expect(foot.style.background).toBe('var(--warn)');
+    // An unflagged short bar keeps 3px too; a part-flagged busy bar keeps 2px of amber under its separator.
+    expect(bar(cols(el)[28])!.style.minHeight).toBe('3px');
+    expect(cols(el)[28].querySelector('.wr-bars__foot')).toBeNull();
+    const busy = cols(el)[10].querySelector<HTMLElement>('.wr-bars__foot')!;
+    expect(busy.style.minHeight).toBe('4px');
+    expect(busy.style.borderTopWidth).toBe('');
+    await done();
+  });
+});
 
 describe('bars for three picked ranges', () => {
   const NOW = new Date(2026, 8, 30, 15, 0).getTime();
@@ -104,6 +145,8 @@ describe('bars for three picked ranges', () => {
     expect(el.querySelectorAll('.wr-bars__col')).toHaveLength(30);
     expect(el.querySelector('.wr-bars__bar')).toBeNull();
     expect(el.textContent).not.toContain('None in this range');
+    // Nor a busiest count of 0 that nobody has read yet.
+    expect(el.querySelector('.wr-chart__ymax')?.textContent?.trim()).toBe('');
     await click(button(el, 'Table view'));
     expect(tableRows(el)[0]).toEqual(['Tue, Sep 1', '—']);
     await done();
@@ -324,6 +367,30 @@ describe('chart scrolling (phones)', () => {
     expect(el.querySelector('.wr-bars__scroll')).toBeNull();
     await render('Wed, Oct 28', [{ hour: 12, runs: 1 }]);
     expect((el.querySelector('.wr-bars__scroll') as HTMLElement).scrollLeft).toBe((12.5 / 24) * 960 - 160);
+    await act(async () => root.unmount());
+    el.remove();
+  });
+  it('reopens on the newest or picked day, and the busiest hour, coming back from Table view', async () => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const root = createRoot(el);
+    const dayProps = (selected: string | null) => ({ days: days(false), selected, inRange: () => true, onPick: () => {}, title: 't', legend: 'l', flaggedKnown: false });
+    const scroll = () => el.querySelector('.wr-bars__scroll') as HTMLElement;
+    await act(async () => root.render(h(DayStrip, dayProps(null))));
+    scroll().scrollLeft = 120;
+    await click(button(el, 'Table view'));
+    expect(el.querySelector('.wr-bars__scroll')).toBeNull();
+    await click(button(el, 'Chart view'));
+    expect(scroll().scrollLeft).toBe(960);
+    await act(async () => root.render(h(DayStrip, dayProps('2026-09-10'))));
+    await click(button(el, 'Table view'));
+    await click(button(el, 'Chart view'));
+    expect(scroll().scrollLeft).toBe((9.5 / 30) * 960 - 160);
+    await act(async () => root.render(h(HourStrip, { dayName: 'Mon, Oct 26', hours: [{ hour: 18, runs: 5 }], selected: null, onPick: () => {}, onBack: () => {} })));
+    expect(scroll().scrollLeft).toBe((18.5 / 24) * 960 - 160);
+    await click(button(el, 'Table view'));
+    await click(button(el, 'Chart view'));
+    expect(scroll().scrollLeft).toBe((18.5 / 24) * 960 - 160);
     await act(async () => root.unmount());
     el.remove();
   });

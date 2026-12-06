@@ -349,7 +349,7 @@ describe('Runs › failures and engine limits', () => {
     // The chart stays, with no bars and no counts, rather than the old agent's (and never "None" before it's known).
     expect(m.el.querySelectorAll('.wr-bars__col')).toHaveLength(30);
     expect(m.el.querySelector('.wr-bars__bar')).toBeNull();
-    expect(m.el.querySelector('.wr-chart__ymax')?.textContent).toBe('0');
+    expect(m.el.querySelector('.wr-chart__ymax')?.textContent?.trim()).toBe('');
     expect(m.text()).not.toContain('None in this range');
     m.root.unmount();
   });

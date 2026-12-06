@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef } from 'react';
 import { BarSeries, Button, ChartCard, barFoot, type BarPoint, type ChartTable, type LegendItem } from '@whiteroom/ui';
 import type { RunDayCount } from '@/lib/whiteroom/types';
 import { counted, fmtCount } from '@/lib/format';
-import { runDayLabel } from '@/lib/runs';
-import { centreBar, dayBars, EARLIER, FLAGGED, IN_RANGE, RULE_MARK } from './strip';
+import { localDay, runDayLabel } from '@/lib/runs';
+import { centreBar, dayBars, EARLIER, FLAGGED, IN_RANGE, RULE_MARK, tickIndexes } from './strip';
 import css from './runs.module.css';
 
 /**
@@ -37,31 +37,14 @@ export function DayStrip({ days, selected, inRange, onPick, title, legend, flagg
   /** The counts for these days haven't loaded yet: the days stay, with no bars and no counts. */
   pending?: boolean;
 }) {
-  // Phones scroll the chart sideways so each bar stays a tappable width. A new window opens on
-  // the picked day, else the newest; picking a day centres it; un-picking leaves the strip where it is.
-  const first = days[0]?.day;
-  const noted = !!note;
-  const wrap = useRef<HTMLDivElement>(null);
-  const shownWindow = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    const el = wrap.current?.querySelector<HTMLElement>('.wr-bars__scroll');
-    // Under a note (or in Table view) there are no bars: when they come back, they open like a new window.
-    if (!el) { shownWindow.current = undefined; return; }
-    if (el.scrollWidth <= el.clientWidth) return;
-    const i = selected ? days.findIndex((d) => d.day === selected) : -1;
-    const newWindow = shownWindow.current !== first;
-    shownWindow.current = first;
-    if (i < 0 && !newWindow) return;
-    if (i < 0) el.scrollLeft = el.scrollWidth;
-    else centreBar(el, i, days.length);
-    // Only when the window or the pick changes, never on a poll's re-render, so scrolling back isn't undone.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [first, selected, days.length, noted]);
   const max = Math.max(0, ...days.map((d) => d.runs));
   const busiest = days.reduce<RunDayCount | null>((b, d) => (!b || d.runs > b.runs ? d : b), null);
   // The engine counts rule activity per day (engine PR 298): a dot above those days, as on the hour chart.
   const ruleKnown = days.some((d) => d.ruleActivity !== undefined);
-  const bars = useMemo(() => dayBars(days, { flaggedKnown, inRange, pending }), [days, flaggedKnown, inRange, pending]);
+  // Relative labels ("Today · …") follow the viewer's day, so the bars are rebuilt when it turns over.
+  const today = localDay();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const bars = useMemo(() => dayBars(days, { flaggedKnown, inRange, pending, now: Date.now() }), [days, flaggedKnown, inRange, pending, today]);
   const keys: LegendItem[] = [
     { label: legend, token: IN_RANGE, kind: 'block' },
     ...(bars.some((b) => b.token === EARLIER) ? [{ label: 'Earlier', token: EARLIER, kind: 'block' as const }] : []),
@@ -80,7 +63,7 @@ export function DayStrip({ days, selected, inRange, onPick, title, legend, flagg
     ],
   };
   return (
-    <div className={`${css.card} ${css.days}`} ref={wrap}>
+    <div className={`${css.card} ${css.days}`}>
       <ChartCard<BarPoint>
         title={<span id="runs-per-day" tabIndex={-1} className={css.title}>{title}</span>}
         name={title}
@@ -97,18 +80,12 @@ export function DayStrip({ days, selected, inRange, onPick, title, legend, flagg
           </span>
         )}
       >
-        <BarSeries
+        <DayBars
           bars={bars}
-          format={fmtCount}
+          selected={selected}
+          pending={pending}
           label={`Runs per day${busiest && max > 0 ? `. Busiest day ${runDayLabel(busiest.day, Date.now(), false)} with ${counted(max, 'run')}.` : ''}`}
-          height={DAY_PLOT}
-          token={IN_RANGE}
-          footToken={FLAGGED}
-          valueName="Runs"
-          footName="Flagged"
-          markNames={{ [RULE_MARK]: 'Rule activity' }}
-          selectedKey={selected ?? undefined}
-          onSelect={(day) => onPick(day === selected ? null : day)}
+          onPick={onPick}
         />
       </ChartCard>
     </div>
@@ -117,3 +94,56 @@ export function DayStrip({ days, selected, inRange, onPick, title, legend, flagg
 
 /** The bars' height, as before the shared chart: the table below keeps its place on the page. */
 const DAY_PLOT = 72;
+
+/**
+ * The bars themselves. ChartCard mounts this each time the chart shows (first load, after the
+ * "couldn't load" note, and coming back from Table view), so where a phone's sideways scroll
+ * opens is decided here: a newly shown chart opens on the picked day, else the newest; picking a
+ * day centres it; un-picking, or a poll's re-render, leaves the strip where the person put it.
+ */
+function DayBars({ bars, selected, pending, label, onPick }: {
+  bars: BarPoint[];
+  selected: string | null;
+  pending: boolean;
+  label: string;
+  onPick: (day: string | null) => void;
+}) {
+  const first = bars[0]?.key;
+  const wrap = useRef<HTMLDivElement>(null);
+  const shownWindow = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const el = wrap.current?.querySelector<HTMLElement>('.wr-bars__scroll');
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    const i = selected ? bars.findIndex((b) => b.key === selected) : -1;
+    const newWindow = shownWindow.current !== first;
+    shownWindow.current = first;
+    if (i < 0 && !newWindow) return;
+    if (i < 0) el.scrollLeft = el.scrollWidth;
+    else centreBar(el, i, bars.length);
+    // Only when the window or the pick changes, never on a poll's re-render, so scrolling back isn't undone.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [first, selected, bars.length]);
+  const ticks = useMemo(() => tickIndexes(bars.length), [bars.length]);
+  return (
+    <div ref={wrap}>
+      <BarSeries
+        bars={bars}
+        // No busiest count while the counts load: a 0 there would be a number nobody has read yet.
+        format={pending ? noCount : fmtCount}
+        label={label}
+        height={DAY_PLOT}
+        token={IN_RANGE}
+        footToken={FLAGGED}
+        valueName="Runs"
+        footName="Flagged"
+        markNames={{ [RULE_MARK]: 'Rule activity' }}
+        ticks={ticks}
+        selectedKey={selected ?? undefined}
+        onSelect={(day) => onPick(day === selected ? null : day)}
+      />
+    </div>
+  );
+}
+
+// A non-breaking space, so the count's line keeps its height where it has one (touch).
+const noCount = () => '\u00a0';

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { RunsTable, type RunsSample } from '@/components/runs/RunsTable';
 import { localDay, localHour } from '@/lib/runs';
@@ -46,14 +47,20 @@ export function samplePreview(runs: RunSummary[]): RunsSample {
 }
 
 const PREVIEW = samplePreview(RUNS);
+/** ?state=skew: one flagged run alone on its day, next to a day of 60: the short bar and its foot must still show. */
+const SKEW = samplePreview([
+  ...RUNS.map((r) => (r.agentId === 'archive-agent' ? { ...r, flags: [{ signal: 'ended_badly' as const, how: 'failed' as const }] } : r)),
+  ...Array.from({ length: 46 }, (_, i) => run('scout-agent', 100 + i, 8 * 1440 + 30 + i * 9, 3)),
+]);
 
 export function RunsPreview() {
+  const skew = useSearchParams().get('state') === 'skew';
   // The sample's times are relative to now, so it renders in the browser only (no server/client mismatch).
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   return (
     <AppShell>
-      {mounted && <RunsTable preview={PREVIEW} />}
+      {mounted && <RunsTable preview={skew ? SKEW : PREVIEW} />}
     </AppShell>
   );
 }

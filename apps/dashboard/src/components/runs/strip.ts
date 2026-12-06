@@ -36,6 +36,18 @@ export function hourBars(hours: RunHourCount[]): BarPoint[] {
   });
 }
 
+/** Which bars get a date under a strip of `n` days: the first, every 7th, and the last. */
+export function tickIndexes(n: number, every = 7): number[] {
+  if (n <= 0) return [];
+  const out: number[] = [];
+  for (let i = 0; i < n - 3; i += every) out.push(i);
+  out.push(n - 1);
+  return out;
+}
+
+/** The hours labelled under the hour chart: every third, from midnight. */
+export const HOUR_TICKS = [0, 3, 6, 9, 12, 15, 18, 21];
+
 /** Scrolls `el` so bar `i` of `count` sits in the middle of the view. */
 export function centreBar(el: HTMLElement, i: number, count: number): void {
   el.scrollLeft = Math.max(0, ((i + 0.5) / count) * el.scrollWidth - el.clientWidth / 2);

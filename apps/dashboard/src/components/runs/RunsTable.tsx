@@ -34,21 +34,27 @@ const STRIP_DAYS = 30;
 
 /**
  * What stood out, as the table and phone list show it: one chip with the run's
- * one stand-out text, toned by kind. A flag keeps its ⚠ in the warn colour, a
- * block gets a dot in the second chart colour, a Watch "would have acted" a
- * neutral dot, failed calls stay red. A clean run is "—".
+ * one stand-out text, toned by kind. A flag keeps its ⚠ in the warn colour; a
+ * block stays red with its shield, and failed calls red with their icon, as
+ * they always were; a Watch "would have acted" gets a neutral dot. A clean
+ * run is "—".
  */
 export function StandOutCell({ run }: { run: RunSummary }) {
   const s = standOut(run);
   if (s.tone === 'clean') return <span style={{ color: 'var(--tx3)' }}>—</span>;
   return (
     <span className={`wr-standout ${css.chip} ${css[s.tone]}`}>
-      {s.tone === 'blocked' || s.tone === 'rule' ? <span className={css.dot} aria-hidden="true" />
+      {s.tone === 'blocked' ? <span className={css.icon}><ShieldIcon /></span>
+        : s.tone === 'rule' ? <span className={css.dot} aria-hidden="true" />
         : s.tone === 'flag' ? <span className={css.icon}><Icon name="alert" size={14} /></span>
         : s.tone === 'failed' ? <span className={css.icon}><Icon name="alertCircle" size={14} /></span> : null}
       <span className="wr-standout__text">{s.text}</span>
     </span>
   );
+}
+
+function ShieldIcon() {
+  return <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" style={{ flex: 'none' }}><path d="M7 1.5l5 2v3.5c0 3-2.2 4.8-5 5.5-2.8-.7-5-2.5-5-5.5V3.5z" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>;
 }
 
 /** A run's name as one real link: "lead-agent #12" (opens in a new tab with a middle click). */

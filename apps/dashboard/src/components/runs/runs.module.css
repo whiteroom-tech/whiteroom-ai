@@ -9,8 +9,11 @@
 .card :global(.wr-chart-card__empty),
 .card :global(.wr-chart-card__error) { padding: 2px 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
 
-/* The busiest day's count sits over the plot's top-left corner, as it did, not on a line of its own. */
-.days :global(.wr-bars) > :global(.wr-chart__ymax) { position: absolute; left: 0; top: -2px; margin: 0; z-index: 1; pointer-events: none; }
+/* The busiest day's count sits over the plot's top-left corner, as it did, not on a line of its own.
+   On touch the bars scroll sideways under that corner, so there it keeps its own line, clear of them. */
+@media not (pointer: coarse) {
+  .days :global(.wr-bars) > :global(.wr-chart__ymax) { position: absolute; left: 0; top: -2px; margin: 0; z-index: 1; pointer-events: none; }
+}
 /* Every hour bar carries its own count, so the scale's top number would only repeat the largest. */
 .hours :global(.wr-bars) > :global(.wr-chart__ymax) { display: none; }
 
@@ -22,12 +25,11 @@
 
 /* What stood out: one chip per run, toned by kind. */
 .chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--sunk); font-size: var(--fs-sm); font-weight: 500; line-height: 1.35; color: var(--tx); }
-.chip.failed { color: var(--bad); }
+.chip.failed, .chip.blocked { color: var(--bad); }
 .chip.coverage { color: var(--tx2); }
 .icon { display: flex; flex: none; }
 .chip.flag .icon { color: var(--warn); }
 .dot { width: 8px; height: 8px; flex: none; border-radius: 99px; }
-.blocked .dot { background: var(--chart-2); }
 .rule .dot { background: var(--chart-neutral); }
 /* Phones: the text wraps, so the chip is a rounded box, not a pill. */
 @media (max-width: 639px) {

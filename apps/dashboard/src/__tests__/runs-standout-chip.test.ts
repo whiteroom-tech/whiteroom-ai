@@ -1,9 +1,11 @@
+// @vitest-environment happy-dom
 // "What stood out" as one chip per run (Dashboard UX spec, C4): the chip's
-// words are standOut()'s, unchanged; a flag keeps its ⚠ icon, a block and a
-// Watch "would have acted" get a dot, and a clean run stays "—".
+// words are standOut()'s, unchanged; a flag keeps its ⚠ icon, a block its
+// shield (and its red), a Watch "would have acted" gets a dot, and a clean run
+// stays "—".
 import { describe, expect, it, vi } from 'vitest';
-import { createElement as h } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { act, createElement as h } from 'react';
+import { createRoot } from 'react-dom/client';
 import type { RunSummary } from '@/lib/whiteroom/types';
 import { standOut } from '@/lib/runs';
 
@@ -16,8 +18,19 @@ const run = (x: Partial<RunSummary> = {}): RunSummary => ({
   runId: 'lead-agent~1', agentId: 'lead-agent', shift: 1, startedAt: '2026-09-01T10:00:00.000Z', endedAt: '2026-09-01T10:05:00.000Z',
   lengthSeconds: 300, calls: 6, failedCalls: 0, blockedCalls: 0, wouldActCalls: 0, spendMicros: 0, unpricedAttempts: 0, coverage: { calls: 6, checked: 6 }, flags: [], ...x,
 });
-const html = (r: RunSummary) => renderToStaticMarkup(h(StandOutCell, { run: r }));
-const text = (out: string) => out.replace(/<svg.*?<\/svg>/g, '').replace(/<[^>]+>/g, '').replace(/&#x27;/g, '\'').replace(/&amp;/g, '&');
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+/** The cell in a real DOM: its text is read as a person (or a screen reader) would, never parsed out of markup. */
+async function cell(r: RunSummary) {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  await act(async () => { root.render(h(StandOutCell, { run: r })); });
+  const out = { text: el.textContent, chips: el.querySelectorAll('.wr-standout').length, texts: el.querySelectorAll('.wr-standout__text').length, paths: [...el.querySelectorAll('svg path')].map((p) => p.getAttribute('d') ?? ''), dots: el.querySelectorAll('.wr-standout > span[aria-hidden="true"]:empty').length };
+  await act(async () => root.unmount());
+  el.remove();
+  return out;
+}
 
 const CASES: [string, RunSummary][] = [
   ['flag', run({ flags: [{ signal: 'ended_badly', how: 'failed' }] })],
@@ -28,30 +41,41 @@ const CASES: [string, RunSummary][] = [
   ['coverage', run({ coverage: { calls: 6, checked: 4 } })],
   ['coverage', run({ coverage: { calls: 6, checked: 0 } })],
 ];
+const ALERT = 'M10.3 3.9L1.8 18';
+const SHIELD = 'M7 1.5l5 2v3.5';
+const CIRCLE = 'M12 22a10 10 0 100-20';
 
 describe('What stood out chip', () => {
-  it.each(CASES)('%s: one chip with the same words as before', (tone, r) => {
+  it.each(CASES)('%s: one chip with the same words as before', async (tone, r) => {
     const s = standOut(r);
     expect(s.tone).toBe(tone);
-    const out = html(r);
-    expect(out.match(/wr-standout__text/g)).toHaveLength(1);
-    expect(text(out)).toBe(s.text);
+    const out = await cell(r);
+    expect(out.chips).toBe(1);
+    expect(out.texts).toBe(1);
+    expect(out.text).toBe(s.text);
   });
-  it('a flag keeps its ⚠ icon; a block and a would-act get a dot; failed keeps its icon', () => {
-    const alert = 'M10.3 3.9L1.8 18';
-    expect(html(CASES[0][1])).toContain(alert);
-    expect(text(html(CASES[0][1]))).toBe('Ended on a failed call');
-    for (const i of [2, 3]) {
-      expect(html(CASES[i][1])).not.toContain('<svg');
-      expect(html(CASES[i][1])).toMatch(/<span class="[^"]*" aria-hidden="true"><\/span>/);
-    }
-    expect(html(CASES[4][1])).toContain('<svg');
-    expect(html(CASES[4][1])).not.toContain(alert);
-    expect(html(CASES[5][1])).not.toContain('<svg');
+  it('a flag keeps its ⚠ icon', async () => {
+    const out = await cell(CASES[0][1]);
+    expect(out.text).toBe('Ended on a failed call');
+    expect(out.paths).toHaveLength(1);
+    expect(out.paths[0].startsWith(ALERT)).toBe(true);
   });
-  it('a clean run is a dash, with no chip', () => {
-    const out = html(run());
-    expect(text(out)).toBe('—');
-    expect(out).not.toContain('wr-standout');
+  it('a block keeps its shield and failed calls their icon, as on main; a would-act gets a dot', async () => {
+    const blocked = await cell(CASES[2][1]);
+    expect(blocked.paths).toHaveLength(1);
+    expect(blocked.paths[0].startsWith(SHIELD)).toBe(true);
+    expect(blocked.dots).toBe(0);
+    const rule = await cell(CASES[3][1]);
+    expect(rule.paths).toHaveLength(0);
+    expect(rule.dots).toBe(1);
+    const failed = await cell(CASES[4][1]);
+    expect(failed.paths).toHaveLength(1);
+    expect(failed.paths[0].startsWith(CIRCLE)).toBe(true);
+    expect((await cell(CASES[5][1])).paths).toHaveLength(0);
+  });
+  it('a clean run is a dash, with no chip', async () => {
+    const out = await cell(run());
+    expect(out.text).toBe('—');
+    expect(out.chips).toBe(0);
   });
 });

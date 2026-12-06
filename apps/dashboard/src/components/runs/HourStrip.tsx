@@ -5,7 +5,7 @@ import { BarSeries, Button, ChartCard, type BarPoint, type ChartTable, type Lege
 import type { RunHourCount } from '@/lib/whiteroom/types';
 import { fmtCount } from '@/lib/format';
 import { hourLabel } from '@/lib/runs';
-import { centreBar, hourBars, IN_RANGE, RULE_MARK } from './strip';
+import { centreBar, hourBars, HOUR_TICKS, IN_RANGE, RULE_MARK } from './strip';
 import css from './runs.module.css';
 
 /**
@@ -24,19 +24,8 @@ export function HourStrip({ dayName, hours, selected, onPick, onBack }: {
   onBack: () => void;
 }) {
   const ruleKnown = hours.some((h) => h.ruleActivity !== undefined);
-  // Phones scroll the hours sideways so each bar stays tappable, opening on the busiest hour once
-  // per day: a poll that changes the busiest hour never pulls the person away from where they scrolled.
-  const wrap = useRef<HTMLDivElement>(null);
   const busiest = hours.reduce<RunHourCount | null>((b, h) => (h.runs > 0 && (!b || h.runs > b.runs) ? h : b), null)?.hour ?? null;
   const hasRuns = busiest !== null;
-  const positionedFor = useRef<string | null>(null);
-  useEffect(() => {
-    const el = wrap.current?.querySelector<HTMLElement>('.wr-bars__scroll');
-    if (!el || positionedFor.current === dayName || busiest === null || el.scrollWidth <= el.clientWidth) return;
-    centreBar(el, busiest, 24);
-    positionedFor.current = dayName;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dayName, hasRuns]);
   const bars = useMemo(() => hourBars(hours), [hours]);
   const keys: LegendItem[] = [
     { label: `Runs started that hour${onPick ? ' · select an hour to see its runs' : ''}`, token: IN_RANGE, kind: 'block' },
@@ -59,7 +48,7 @@ export function HourStrip({ dayName, hours, selected, onPick, onBack }: {
     else if (bars[h]?.value) onPick(h);
   });
   return (
-    <div className={`${css.card} ${css.hours}`} ref={wrap}>
+    <div className={`${css.card} ${css.hours}`}>
       <ChartCard<BarPoint>
         title={<span id="runs-by-hour" tabIndex={-1} className={css.title}>{title}</span>}
         name={title}
@@ -80,18 +69,7 @@ export function HourStrip({ dayName, hours, selected, onPick, onBack }: {
           </>
         )}
       >
-        <BarSeries
-          bars={bars}
-          format={fmtCount}
-          label={`Runs per hour on ${dayName}`}
-          height={HOUR_PLOT}
-          token={IN_RANGE}
-          valueName="Runs"
-          markNames={{ [RULE_MARK]: 'Hour with rule activity' }}
-          showValues
-          selectedKey={selected === null ? undefined : String(selected)}
-          onSelect={pick || undefined}
-        />
+        <HourBars bars={bars} dayName={dayName} busiest={busiest} selected={selected} onPick={pick || undefined} />
       </ChartCard>
     </div>
   );
@@ -99,3 +77,43 @@ export function HourStrip({ dayName, hours, selected, onPick, onBack }: {
 
 /** The plot's height, counts included: the card stays as tall as before the shared chart. */
 const HOUR_PLOT = 94;
+
+/**
+ * The bars themselves. ChartCard mounts this each time the chart shows (a day with runs, and
+ * coming back from Table view), so a phone's sideways scroll opens on the busiest hour once per
+ * showing and per day: a poll that changes the busiest hour never pulls the person away.
+ */
+function HourBars({ bars, dayName, busiest, selected, onPick }: {
+  bars: BarPoint[];
+  dayName: string;
+  busiest: number | null;
+  selected: number | null;
+  onPick?: (key: string) => void;
+}) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const positionedFor = useRef<string | null>(null);
+  useEffect(() => {
+    const el = wrap.current?.querySelector<HTMLElement>('.wr-bars__scroll');
+    if (!el || positionedFor.current === dayName || busiest === null || el.scrollWidth <= el.clientWidth) return;
+    centreBar(el, busiest, 24);
+    positionedFor.current = dayName;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dayName, busiest !== null]);
+  return (
+    <div ref={wrap}>
+      <BarSeries
+        bars={bars}
+        format={fmtCount}
+        label={`Runs per hour on ${dayName}`}
+        height={HOUR_PLOT}
+        token={IN_RANGE}
+        valueName="Runs"
+        markNames={{ [RULE_MARK]: 'Hour with rule activity' }}
+        showValues
+        ticks={HOUR_TICKS}
+        selectedKey={selected === null ? undefined : String(selected)}
+        onSelect={onPick}
+      />
+    </div>
+  );
+}
