@@ -19,7 +19,8 @@ export const MAX_EXPORT_BODY_BYTES = 2 * 1024 * 1024;
 
 const PACK_ID = /^[a-z0-9_-]{1,40}$/;
 
-type Built = { body: string };
+/** `agentIds`: the agents whose entries were sent, in the order sent, so a refusal naming an entry by index can name the agent. */
+type Built = { body: string; agentIds: string[] };
 type Refusal = { status: 400 | 413 | 503; error: string; reason?: string; detail?: string[] };
 
 /** The body the engine gets: the action, the fleet, the pack and the stored entries, nothing else. */
@@ -42,5 +43,22 @@ export async function packExportBody(body: string, fleetId: string, read: typeof
   if (Buffer.byteLength(built, 'utf8') > MAX_EXPORT_BODY_BYTES) {
     return { status: 413, error: EXPORT_TOO_LARGE, reason: 'export_too_large', detail: ['bytes'] };
   }
-  return { body: built };
+  return { body: built, agentIds: entries.map((e) => e.agentId) };
+}
+
+/**
+ * The engine names a bad entry by its index ("entries[3]: …", reason
+ * bad_entry). The BFF knows which agent that is, so the refusal gains it as
+ * `detail: [agentId]` and the page can say which register to open and save
+ * again. Anything else comes back exactly as the engine sent it.
+ */
+export function namedBadEntry(reply: string, agentIds: readonly string[]): string {
+  let got: unknown;
+  try { got = JSON.parse(reply); } catch { return reply; }
+  if (!got || typeof got !== 'object') return reply;
+  const r = got as { reason?: unknown; error?: unknown; detail?: unknown };
+  if (r.reason !== 'bad_entry' || typeof r.error !== 'string' || r.detail !== undefined) return reply;
+  const at = /^entries\[(\d+)\]/.exec(r.error);
+  const id = at ? agentIds[Number(at[1])] : undefined;
+  return id ? JSON.stringify({ ...r, detail: [id] }) : reply;
 }

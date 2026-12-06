@@ -97,7 +97,7 @@ describe('downloading', () => {
     expect(blob.type).toBe('application/json');
     expect(await blob.text()).toBe(file);
     expect(text()).toContain('Draft: the rule mapping hasn’t been reviewed by counsel.');
-    expect(text()).toContain('The JSON file is the signed record.');
+    expect(text()).toContain('Downloaded. The JSON file is the signed record; the readable copy is for reading or printing.');
     await click(button('Download readable copy'));
     const [html, htmlName] = save.mock.calls[1] as [Blob, string];
     expect(htmlName).toBe('whiteroom-exam-export-sample-fleet-insurance-2026-12-05.html');
@@ -141,7 +141,7 @@ describe('downloading', () => {
     await click(button('Download exam export'));
     await flush();
     expect(save).not.toHaveBeenCalled();
-    expect(text()).toContain('Another export is running. Try again in a minute.');
+    expect(text()).toContain('WhiteRoom is making another export. Try again in a minute.');
   });
 
   it('shows each refusal’s words; a changed register links to each agent', async () => {
@@ -149,15 +149,18 @@ describe('downloading', () => {
       changed: 'The register for claims-intake, policy-helper changed since they were saved. Open each agent, save their register again, then download.',
       'too-many': 'The export is too big: it covers at most 500 agents.',
       'too-big': 'The export is too big to sign: at most 2 MB.',
-      running: 'Another export is running. Try again in a minute.',
+      running: 'WhiteRoom is making another export. Try again in a minute.',
       'timed-out': 'The export took too long. Try again in a minute: it picks up where it stopped.',
+      unreadable: 'The register for policy-helper can’t be read. Open it and save it again.',
     };
     for (const [state, words] of Object.entries(want)) {
       await mount(h(ExamExportView, { state: EXPORT_STATES[state](), packId: 'insurance', onDownload: vi.fn(), onReadable: vi.fn() }));
       expect(text()).toContain(words);
-      if (state === 'changed') {
+      if (state === 'changed' || state === 'unreadable') {
         const links = [...el.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-        expect(links).toEqual(['/agents/claims-intake?view=review&pack=insurance', '/agents/policy-helper?view=review&pack=insurance']);
+        expect(links).toEqual(state === 'changed'
+          ? ['/agents/claims-intake?view=review&pack=insurance', '/agents/policy-helper?view=review&pack=insurance']
+          : ['/agents/policy-helper?view=review&pack=insurance']);
       }
       await act(async () => { root!.unmount(); });
       root = null;
@@ -183,7 +186,7 @@ describe('packExport (the client)', () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout');
     vi.stubGlobal('fetch', answer(429, JSON.stringify({ reason: 'export_busy' })));
     await packExport('f1', 'insurance');
-    expect(timeout).toHaveBeenCalledWith(45_000);
+    expect(timeout).toHaveBeenCalledWith(55_000);
     timeout.mockRestore();
   });
 
@@ -203,7 +206,7 @@ describe('packExport (the client)', () => {
     const cases: Array<[number, Record<string, unknown>, string]> = [
       [409, { reason: 'register_changed', detail: ['a1', 'a2'] }, 'register_changed'],
       [413, { reason: 'export_too_large', detail: ['agents'] }, 'export_too_large'],
-      [429, { reason: 'export_busy', error: 'Another export is running. Try again in a minute.' }, 'export_busy'],
+      [429, { reason: 'export_busy', error: 'WhiteRoom is making another export. Try again in a minute.' }, 'export_busy'],
       [503, { reason: 'export_timed_out' }, 'export_timed_out'],
       [403, { reason: 'plan_required', error: 'Industry checks and sign-off are on the Individual plan and above.' }, 'plan_required'],
       [403, { error: 'Only this fleet’s owner can change its controls and settings.', code: 'control_denied' }, 'control_denied'],

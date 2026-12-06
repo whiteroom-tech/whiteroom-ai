@@ -1600,8 +1600,12 @@ export async function agentRegisterNoted(fleetId: string, agentId: string): Prom
   if (!r || typeof r !== 'object' || r.error || r.success === false) throw unreadable('agent_register_noted');
 }
 
-/** The BFF waits up to 40 s for pack_export; the browser waits a little longer, so the BFF's answer arrives first. */
-const PACK_EXPORT_BROWSER_MS = 45_000;
+/**
+ * The BFF waits up to 40 s for the engine on pack_export, but only after its
+ * own checks (sign-in, owner, plan, the register read). The browser's wait
+ * starts before all of that, so it allows 15 s more: the BFF's answer arrives first.
+ */
+const PACK_EXPORT_BROWSER_MS = 55_000;
 
 /**
  * The signed exam export (pack_export, Phase 4). Owner only, through the BFF,

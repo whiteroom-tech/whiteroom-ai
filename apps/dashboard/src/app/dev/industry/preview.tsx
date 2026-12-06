@@ -39,7 +39,7 @@ const FORMS = {
  * panel (reviewer: read-only); a review's page shows the full register's tool
  * labels in the footprint with any value.
  * Otherwise the Industry checks view with its reviews list, and the owner's
- * exam export panel: &export=idle|busy|done|reviewed|changed|too-many|too-big|running|timed-out
+ * exam export panel: &export=idle|busy|done|reviewed|changed|too-many|too-big|running|timed-out|unreadable
  * for its states, or &export=html for the readable copy (&draft=0: counsel reviewed). Nothing is fetched.
  */
 export function IndustryPreview() {

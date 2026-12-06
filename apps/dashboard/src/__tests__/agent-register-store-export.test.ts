@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // fleetRegisterEntries (industry checks Phase 4, PR 3): the entries pack_export
-// sends. One fleet's rows only, by agent id, bounded by the register's cap,
+// sends. One fleet's rows the engine has recorded (an unrecorded one is left
+// out, so an agent it never saw doesn't block the export), by agent id, bounded by the register's cap,
 // and each entry handed on exactly as the database returned it, so it hashes
 // to what the engine noted. agent-register.db.test.ts runs it against Postgres.
 vi.mock('server-only', () => ({}));
@@ -17,7 +18,7 @@ describe('fleetRegisterEntries', () => {
     const query = vi.fn(async (_sql: string, _params: unknown[]) => ({ rows: [{ entry: a1 }, { entry: a2 }] }));
     const got = await fleetRegisterEntries('f1', { query } as never);
     const [sql, params] = query.mock.calls[0];
-    expect(sql).toMatch(/SELECT entry FROM agent_register WHERE fleet_id = \$1 ORDER BY agent_id LIMIT \$2/);
+    expect(sql).toMatch(/SELECT entry FROM agent_register WHERE fleet_id = \$1 AND noted_hash = hash ORDER BY agent_id LIMIT \$2/);
     expect(params).toEqual(['f1', MAX_REGISTER_PER_FLEET]);
     expect(got).toEqual([a1, a2]);
     expect(got[0]).toBe(a1);

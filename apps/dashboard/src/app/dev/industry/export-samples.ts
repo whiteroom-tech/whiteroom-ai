@@ -158,4 +158,5 @@ export const EXPORT_STATES: Record<string, () => ExamExportState> = {
   'too-big': () => ({ kind: 'refused', refusal: exportRefusal(413, { reason: 'export_too_large', detail: ['bytes'] }) }),
   running: () => ({ kind: 'refused', refusal: exportRefusal(429, { reason: 'export_busy' }) }),
   'timed-out': () => ({ kind: 'refused', refusal: exportRefusal(503, { reason: 'export_timed_out' }) }),
+  unreadable: () => ({ kind: 'refused', refusal: exportRefusal(400, { reason: 'bad_entry', error: 'entries[1]: v must be 1.', detail: ['policy-helper'] }) }),
 };

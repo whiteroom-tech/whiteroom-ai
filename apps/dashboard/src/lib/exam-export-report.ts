@@ -9,11 +9,10 @@
 // them; nothing is worked out here.
 
 import { esc, REPORT_CSP, REPORT_STYLE } from '@/lib/sandbox/practice/report';
-import { formatInZone } from '@/lib/zone-time';
+import { when } from '@/lib/review-report';
 import { DECISION_ROLE_LABEL, RISK_LABEL, STATUS_LABEL } from '@/lib/agent-register';
 import { DRAFT_LINE, isExportField, SIGNED_RECORD_LINE, SOURCE_LABEL, type ExportField, type ExportSource, type SignedExport } from '@/lib/industry-export';
 
-const when = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) || iso;
 
 /** The source marks' look, added to the shared report style. */
 const MARK_STYLE = `<style>
@@ -28,6 +27,27 @@ table.fields{table-layout:fixed}table.fields col.i{width:30%}table.fields col.s{
 @media (max-width:640px){table.fields,table.fields tbody,table.fields tr,table.fields td{display:block;width:auto}table.fields thead{display:none}table.fields tr{border-top:1px solid var(--line);padding:8px 0}table.fields tr:first-child{border-top:0}table.fields td{border-top:0;padding:2px 0}.card{padding:12px 14px}}
 @media print{.card{break-inside:avoid}}
 </style>`;
+
+const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+const plural = (k: number, one: string, many: string) => `${k.toLocaleString('en-US')} ${k === 1 ? one : many}`;
+
+/**
+ * What the engine flagged about its own coverage, one plain line each, so a
+ * printed copy never reads as complete when it isn't. Only flags that are set
+ * or above zero.
+ */
+export function coverageWarnings(c: Record<string, unknown>): string[] {
+  return [
+    c.scanTimedOut === true && 'The scan timed out, so counts may be low.',
+    c.scanLimitHit === true && 'The scan hit its limit, so counts may be low.',
+    c.gapsFound === true && 'WhiteRoom found gaps in what it recorded, so some calls may be missing.',
+    c.recordingOn === false && 'Call recording is off, so WhiteRoom saw less than usual.',
+    n(c.callsNotRecorded) > 0 && `${plural(n(c.callsNotRecorded), 'call wasn’t', 'calls weren’t')} recorded.`,
+    n(c.unnamedCalls) > 0 && `${plural(n(c.unnamedCalls), 'call', 'calls')} named no agent, so ${n(c.unnamedCalls) === 1 ? 'it isn’t' : 'they aren’t'} counted for any agent.`,
+    n(c.retiredLeftOut) > 0 && `${plural(n(c.retiredLeftOut), 'retired agent is', 'retired agents are')} left out.`,
+    n(c.registerOnly) > 0 && `${plural(n(c.registerOnly), 'agent is', 'agents are')} only in your register: WhiteRoom hasn’t seen ${n(c.registerOnly) === 1 ? 'it' : 'them'} calling.`,
+  ].filter((x): x is string => typeof x === 'string');
+}
 
 /** "agentsSeenCalling" → "Agents seen calling". */
 function words(key: string): string {
@@ -115,6 +135,7 @@ ${e.reading ? `<p class="muted">${esc(e.reading)}</p>` : ''}
 
 <h2>What this covers</h2>
 <div class="card"><p>${esc(e.coverage.agents.toLocaleString('en-US'))} ${e.coverage.agents === 1 ? 'agent' : 'agents'} ${markHtml('whiteroom_saw')}</p>
+${coverageWarnings(e.coverage).map((w) => `<p class="muted" data-coverage-warning>${esc(w)}</p>`).join('\n')}
 ${Array.isArray(e.coverage.limits) ? `<ul>${e.coverage.limits.map((l) => `<li class="muted">${esc(l)}</li>`).join('')}</ul>` : ''}
 <p>Not covered by WhiteRoom:</p><ul>${e.notCovered.map((l) => `<li class="muted">${esc(l)}</li>`).join('')}</ul></div>
 
@@ -144,11 +165,11 @@ ${dRows.length ? '' : '<p class="muted">No tool is labeled with a data type yet.
 <h2>How to check this file</h2>
 <div class="card" data-verify>
 <p>The JSON file holds <code>export</code> and <code>signature</code>. The signature is ${esc(sig.algorithm === 'ed25519' ? 'Ed25519' : sig.algorithm)}, in base64.</p>
-<p>It covers this object: <code>{ kind: "${esc(sig.kind)}", schema: ${esc(sig.schema)}, ...export, signedAt }</code>, with <code>kind</code>, <code>schema</code> and <code>signedAt</code> taken from <code>signature</code>. It is written as canonical JSON: object keys sorted at every level, arrays in order, no spaces, strings as JSON.stringify writes them, in UTF-8.</p>
+<p>It covers this object: <code>{ kind: "${esc(sig.kind)}", schema: ${esc(sig.schema)}, ...export, signedAt }</code>, with <code>kind</code>, <code>schema</code> and <code>signedAt</code> taken from <code>signature</code>. It is written as canonical JSON: object keys sorted at every level by UTF-16 code unit, arrays in order, no spaces, strings and numbers as JavaScript’s JSON.stringify writes them, in UTF-8.</p>
 <p>Public key (base64, DER SPKI):<br><code data-public-key>${esc(sig.publicKey)}</code></p>
 <p class="muted">Signed ${esc(when(sig.signedAt))} (${esc(sig.signedAt)}). Any Ed25519 library can check the signature against those bytes and this key. Then confirm with WhiteRoom that the key was in use for your region on that date.</p>
 ${sig.ephemeralKey ? '<p class="bad">This file was signed with a temporary key, so it can’t be tied to WhiteRoom later.</p>' : ''}
 </div>
-<p class="muted">Shows which controls are configured and what was recorded, each beside the exam item it relates to. It is not legal advice and doesn’t certify any agent.</p>
+<p class="muted">It doesn’t certify any agent.</p>
 </main></body></html>`;
 }

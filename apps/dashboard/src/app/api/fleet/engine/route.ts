@@ -62,7 +62,7 @@ import { REVIEW_CONTACT_ACTIONS, withReviewContacts } from '@/lib/review-contact
 import { industryPlanAllows, PLAN_GATED_ACTIONS } from '@/lib/industry-plan';
 import { INDUSTRY_PLAN_LINE, INDUSTRY_PLAN_LINE_REVIEWER, PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import { afterRegisterNoted, REGISTER_NOTED, registerNotedBody } from '@/lib/agent-register-noted';
-import { PACK_EXPORT, PACK_EXPORT_TIMEOUT_MS, packExportBody } from '@/lib/industry-export-body';
+import { namedBadEntry, PACK_EXPORT, PACK_EXPORT_TIMEOUT_MS, packExportBody } from '@/lib/industry-export-body';
 
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -115,6 +115,8 @@ export async function POST(req: Request) {
   let ownerId: string | null = null;
   // The register entry being noted: marked noted once the engine accepts.
   let noted: { agentId: string; hash: string } | null = null;
+  // The agents whose entries an export sent, in order: a refused entry is named by its index.
+  let exported: string[] | null = null;
   if (control) {
     let denied: ControlDenial | null = token ? await controlAccessError(control.fleetId, token, session) : { status: 403, error: 'Open this fleet again.' };
     // Not the owner: a reviewer of this fleet may send exactly REVIEWER_ACTIONS, with the owner's stored token.
@@ -164,6 +166,7 @@ export async function POST(req: Request) {
         return Response.json(refusal, { status, headers: { 'Cache-Control': 'no-store' } });
       }
       body = built.body;
+      exported = built.agentIds;
     }
     // Unset during rollout: the request goes without it, which engines from
     // before R1 accept and engines with R1 refuse (fail closed).
@@ -252,6 +255,17 @@ export async function POST(req: Request) {
       status: upstream.status,
       headers: { 'Content-Type': upstream.headers.get('content-type') ?? 'application/json', 'Cache-Control': 'no-store' },
     });
+  }
+
+  // An export the engine refused for one entry: the refusal names the agent, not only the index.
+  if (exported && upstream.status === 400) {
+    let reply: string;
+    try {
+      reply = await upstream.text();
+    } catch {
+      return Response.json({ error: 'Couldn’t read WhiteRoom’s answer. Try again.' }, { status: 502, headers: { 'Cache-Control': 'no-store' } });
+    }
+    return new Response(namedBadEntry(reply, exported), { status: 400, headers: { 'Content-Type': upstream.headers.get('content-type') ?? 'application/json', 'Cache-Control': 'no-store' } });
   }
 
   // Pass the engine's status and body through unchanged (a 401 here means

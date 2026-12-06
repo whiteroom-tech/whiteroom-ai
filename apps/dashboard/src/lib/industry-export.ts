@@ -6,6 +6,9 @@
 // (concepts/industry-export.ts and docs/openapi.yaml in the engine repo).
 // Every field that answers an exam item names the item and its source.
 
+import { SAW } from '@/lib/footprint';
+import { TOLD } from '@/lib/agent-register';
+
 export type ExportSource = 'whiteroom_saw' | 'you_told_us' | 'not_covered';
 
 /** One field that answers or relates to an exam item ("A.2", "C.8", "B-N.7", "D.15"). */
@@ -92,12 +95,12 @@ export const DOWNLOAD_EXPORT = 'Download exam export';
 export const EXPORT_LINE = 'A signed file for an exam, laid out like the NAIC AI Risk Evaluation Supplement. It marks what WhiteRoom saw and what you told us.';
 export const DRAFT_LINE = 'Draft: the rule mapping hasn’t been reviewed by counsel.';
 export const SOURCE_LABEL: Record<ExportSource, string> = {
-  whiteroom_saw: 'WhiteRoom saw',
-  you_told_us: 'You told us',
+  whiteroom_saw: SAW,
+  you_told_us: TOLD,
   not_covered: 'Not covered',
 };
 export const SIGNED_RECORD_LINE = 'The JSON file is the signed record. This page is a readable copy of it.';
-export const DOWNLOADED_LINE = 'Downloaded. The JSON file is the signed record. The readable copy is made from it, to read or print.';
+export const DOWNLOADED_LINE = 'Downloaded. The JSON file is the signed record; the readable copy is for reading or printing.';
 export const EXPORT_TOO_LARGE = 'The export is too big to sign: at most 500 agents and 2 MB.';
 
 // ── The reply ─────────────────────────────────────────────────────────────
@@ -164,7 +167,8 @@ function agentList(ids: string[]): string {
 /**
  * What the owner reads for a refused export, from the status and the body
  * the engine (or the BFF) answered. `detail` is a list of agent ids for
- * register_changed, and ["agents"] or ["bytes"] for export_too_large.
+ * register_changed, ["agents"] or ["bytes"] for export_too_large, and the
+ * agent id the BFF added to a bad_entry refusal (namedBadEntry).
  */
 export function exportRefusal(status: number, body: unknown): ExportRefusal {
   const b = obj(body) ? body : {};
@@ -186,7 +190,14 @@ export function exportRefusal(status: number, body: unknown): ExportRefusal {
     if (detail.includes('bytes')) return { reason, text: 'The export is too big to sign: at most 2 MB.' };
     return { reason, text: EXPORT_TOO_LARGE };
   }
-  if (reason === 'export_busy') return { reason, text: 'Another export is running. Try again in a minute.' };
+  // The engine makes one export at a time for everyone, so the owner may have nothing running.
+  if (reason === 'export_busy') return { reason, text: 'WhiteRoom is making another export. Try again in a minute.' };
+  if (reason === 'bad_entry') {
+    const one = detail[0];
+    return one
+      ? { reason, agents: [one], text: `The register for ${one} can’t be read. Open it and save it again.` }
+      : { reason, text: 'One agent’s register can’t be read. Open it and save it again.' };
+  }
   if (reason === 'export_timed_out') return { reason, text: 'The export took too long. Try again in a minute: it picks up where it stopped.' };
   if (reason === 'plan_required') return { reason, text: error || 'Exam exports need the Individual plan or above.' };
   if (reason === 'pack_off') return { reason, text: 'Turn these checks on before you download an export.' };

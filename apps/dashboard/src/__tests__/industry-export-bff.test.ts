@@ -32,7 +32,7 @@ const plan = vi.hoisted(() => vi.fn(async (_ownerId: string): Promise<boolean | 
 vi.mock('@/lib/industry-plan', async (orig) => ({ ...(await orig<typeof import('@/lib/industry-plan')>()), industryPlanAllows: plan }));
 
 import { POST } from '@/app/api/fleet/engine/route';
-import { MAX_EXPORT_BODY_BYTES, PACK_EXPORT_TIMEOUT_MS, packExportBody } from '@/lib/industry-export-body';
+import { MAX_EXPORT_BODY_BYTES, namedBadEntry, PACK_EXPORT_TIMEOUT_MS, packExportBody } from '@/lib/industry-export-body';
 import { DASHBOARD_ONLY_ACTIONS, REVIEWER_ACTIONS } from '@/lib/owner-actions';
 
 const SIGNED = '{"export":{"fleetId":"f1"},"signature":{"kind":"industry_export","schema":1}}';
@@ -148,10 +148,34 @@ describe('pack_export through the BFF', () => {
   });
 });
 
+describe('a refused entry', () => {
+  it('is named by agent: the index the engine gives maps to the entries sent, in agent order', async () => {
+    fetchMock.mockImplementationOnce(async () => reply(400, { error: 'entries[1]: v must be 1.', reason: 'bad_entry' }));
+    const res = await call({ action: 'pack_export', fleet_id: 'f1', pack_id: 'insurance' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'entries[1]: v must be 1.', reason: 'bad_entry', detail: ['a2'] });
+  });
+
+  it('any other 400, or an index past the list, comes back as the engine sent it', async () => {
+    fetchMock.mockImplementationOnce(async () => reply(400, { error: 'entries[7]: v must be 1.', reason: 'bad_entry' }));
+    expect(await (await call({ action: 'pack_export', fleet_id: 'f1', pack_id: 'insurance' })).json()).toEqual({ error: 'entries[7]: v must be 1.', reason: 'bad_entry' });
+    fetchMock.mockImplementationOnce(async () => reply(400, { error: 'pack_id isn’t a pack this engine ships.' }));
+    expect(await (await call({ action: 'pack_export', fleet_id: 'f1', pack_id: 'insurance' })).json()).toEqual({ error: 'pack_id isn’t a pack this engine ships.' });
+    expect(namedBadEntry('not json', ['a1'])).toBe('not json');
+    expect(namedBadEntry('{"reason":"bad_entry","error":"entries[0]: x","detail":["kept"]}', ['a1'])).toBe('{"reason":"bad_entry","error":"entries[0]: x","detail":["kept"]}');
+  });
+
+  it('another action’s 400 is never rewritten', async () => {
+    fetchMock.mockImplementationOnce(async () => reply(400, { error: 'entries[0]: x', reason: 'bad_entry' }));
+    expect(await (await call({ action: 'packs_get', fleet_id: 'f1' })).json()).toEqual({ error: 'entries[0]: x', reason: 'bad_entry' });
+  });
+});
+
 describe('packExportBody', () => {
   it('builds the engine’s body from the stored entries only', async () => {
     const built = await packExportBody('{"pack_id":"insurance","entries":[1]}', 'f1', async () => STORED as never);
     expect('body' in built && JSON.parse(built.body)).toEqual({ action: 'pack_export', fleet_id: 'f1', pack_id: 'insurance', entries: STORED });
+    expect('agentIds' in built && built.agentIds).toEqual(['a1', 'a2']);
     expect(await packExportBody('not json', 'f1')).toMatchObject({ status: 400 });
     expect(MAX_EXPORT_BODY_BYTES).toBe(2 * 1024 * 1024);
   });

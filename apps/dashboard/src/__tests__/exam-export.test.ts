@@ -4,7 +4,8 @@
 // Draft until counsel has reviewed the mapping, and says how to check the file.
 import { describe, expect, it } from 'vitest';
 import { DRAFT_LINE, exportFileName, exportRefusal, readSignedExport, SIGNED_RECORD_LINE } from '@/lib/industry-export';
-import { examExportHtml, valueHtml } from '@/lib/exam-export-report';
+import { coverageWarnings, examExportHtml, valueHtml } from '@/lib/exam-export-report';
+import { esc } from '@/lib/sandbox/practice/report';
 import { sampleSignedExport } from '@/app/dev/industry/export-samples';
 
 describe('exportRefusal', () => {
@@ -24,12 +25,19 @@ describe('exportRefusal', () => {
   });
 
   it('export_busy, export_timed_out, the plan, a pack that is off, and an older engine', () => {
-    expect(exportRefusal(429, { reason: 'export_busy' }).text).toBe('Another export is running. Try again in a minute.');
+    expect(exportRefusal(429, { reason: 'export_busy' }).text).toBe('WhiteRoom is making another export. Try again in a minute.');
     expect(exportRefusal(503, { reason: 'export_timed_out' }).text).toBe('The export took too long. Try again in a minute: it picks up where it stopped.');
     expect(exportRefusal(403, { reason: 'plan_required', error: 'Industry checks and sign-off are on the Individual plan and above.' }).text).toBe('Industry checks and sign-off are on the Individual plan and above.');
     expect(exportRefusal(409, { reason: 'pack_off' }).text).toBe('Turn these checks on before you download an export.');
     expect(exportRefusal(404, { reason: 'not_available' }).text).toBe('Exam exports aren’t available for this fleet.');
     expect(exportRefusal(400, { error: 'Unknown action: pack_export' })).toMatchObject({ reason: 'unknown_action' });
+  });
+
+  it('bad_entry names the agent when the BFF could, and never asks for a plain retry', () => {
+    expect(exportRefusal(400, { reason: 'bad_entry', error: 'entries[1]: v must be 1.', detail: ['policy-helper'] }))
+      .toEqual({ reason: 'bad_entry', agents: ['policy-helper'], text: 'The register for policy-helper can’t be read. Open it and save it again.' });
+    expect(exportRefusal(400, { reason: 'bad_entry', error: 'entries[9]: v must be 1.' }))
+      .toEqual({ reason: 'bad_entry', text: 'One agent’s register can’t be read. Open it and save it again.' });
   });
 
   it('a non-owner is told only the owner can download it', () => {
@@ -124,7 +132,7 @@ describe('the readable copy', () => {
     expect(verify).toContain('Ed25519');
     expect(verify).toContain('<code data-public-key>c2FtcGxlLXB1YmxpYy1rZXktbm90LXJlYWw=</code>');
     expect(verify).toContain('<code>{ kind: "industry_export", schema: 1, ...export, signedAt }</code>');
-    expect(verify).toContain('object keys sorted at every level, arrays in order, no spaces');
+    expect(verify).toContain('object keys sorted at every level by UTF-16 code unit, arrays in order, no spaces, strings and numbers as JavaScript’s JSON.stringify writes them, in UTF-8');
     expect(verify).not.toContain('temporary key');
     const s = sampleSignedExport();
     expect(examExportHtml({ ...s, signature: { ...s.signature, ephemeralKey: true } })).toContain('signed with a temporary key');
@@ -162,6 +170,31 @@ describe('the readable copy', () => {
     expect(out).not.toContain('data-draft');
     // An item with no label in the reply still shows its id.
     expect(examExportHtml({ ...s, export: { ...e, items: {} } })).toContain('<span class="item">C.8</span>');
+  });
+
+  it('says each coverage warning the engine raised, so a printed copy never looks complete when it isn’t', () => {
+    const s = sampleSignedExport();
+    const flagged = { ...s, export: { ...s.export, coverage: { ...s.export.coverage, scanTimedOut: true, scanLimitHit: true, gapsFound: true, recordingOn: false, callsNotRecorded: 12, unnamedCalls: 1, retiredLeftOut: 2, registerOnly: 1 } } };
+    const out = examExportHtml(flagged);
+    for (const line of [
+      'The scan timed out, so counts may be low.',
+      'The scan hit its limit, so counts may be low.',
+      'WhiteRoom found gaps in what it recorded, so some calls may be missing.',
+      'Call recording is off, so WhiteRoom saw less than usual.',
+      '12 calls weren’t recorded.',
+      '1 call named no agent, so it isn’t counted for any agent.',
+      '2 retired agents are left out.',
+      '1 agent is only in your register: WhiteRoom hasn’t seen it calling.',
+    ]) expect(out).toContain(esc(line));
+    expect(coverageWarnings({ scanTimedOut: false, scanLimitHit: false, gapsFound: false, recordingOn: true, callsNotRecorded: 0, unnamedCalls: 0, retiredLeftOut: 0, registerOnly: 0 })).toEqual([]);
+    expect(coverageWarnings({})).toEqual([]);
+    expect(examExportHtml({ ...s, export: { ...s.export, coverage: { agents: 3 } } })).not.toContain('data-coverage-warning');
+  });
+
+  it('ends with one line: it doesn’t certify any agent', () => {
+    const out = examExportHtml(sampleSignedExport());
+    expect(out).toContain('<p class="muted">It doesn’t certify any agent.</p>');
+    expect(out.match(/not legal advice/g)).toHaveLength(1);
   });
 
   it('shows values plainly', () => {
