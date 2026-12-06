@@ -55,6 +55,9 @@ function contrast(fg: RGBA, bg: RGBA): number {
 // Every token people read text in, including the legacy ones still in use.
 const TEXT = ['tx', 'tx2', 'tx3', 'brand', 'ok', 'warn', 'warn-tx', 'bad', 'ho', 'info'];
 const SURFACES = ['card', 'bg', 'sunk', 'raised'];
+// Chart marks (never text) and the surfaces a chart sits on.
+const CHART = ['chart-1', 'chart-2', 'chart-3', 'chart-neutral'];
+const CHART_SURFACES = ['card', 'sunk', 'bg'];
 // Text on its own tinted fill: pills, banners, filled buttons.
 const PAIRS: [string, string][] = [
   ['on-brand', 'brand'],
@@ -81,6 +84,22 @@ describe.each([
   it.each(PAIRS)('--%s on --%s passes AA', (text, fill) => {
     const base = parse(theme.card);
     expect(contrast(parse(theme[text]), over(parse(theme[fill]), base))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  // Chart series and the neutral are graphics, not text: 3:1 (WCAG 1.4.11)
+  // on every surface a chart sits on, and on a brand-dim selected row.
+  it.each(CHART.flatMap((t) => CHART_SURFACES.map((s) => [t, s])))('--%s on --%s is 3:1 as a mark', (mark, surface) => {
+    expect(contrast(parse(theme[mark]), parse(theme[surface]))).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(CHART.flatMap((t) => CHART_SURFACES.map((s) => [t, s])))('--%s on --brand-dim over --%s is 3:1 as a mark', (mark, surface) => {
+    const selected = over(parse(theme['brand-dim']), parse(theme[surface]));
+    expect(contrast(parse(theme[mark]), selected)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('chart grid and track reuse the line and track tokens', () => {
+    expect(theme['chart-grid']).toBe('var(--line)');
+    expect(theme['chart-track']).toBe('var(--track)');
   });
 
   // brand-dim marks the active nav item, a selected row or segment, and a
