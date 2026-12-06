@@ -56,6 +56,8 @@ export const DASHBOARD_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'agent_register_noted',
   // The signed exam export (Phase 4, P4-2): the owner's only. A reviewer reads the register instead.
   'pack_export',
+  // Compliance events on Audit trail (Rev 8, section 6): the owner's only. Not a reviewer action.
+  'compliance_events',
 ]);
 
 /**

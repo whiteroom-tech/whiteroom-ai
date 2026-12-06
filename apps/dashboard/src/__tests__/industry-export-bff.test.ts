@@ -209,3 +209,38 @@ describe('packExportBody', () => {
     expect(MAX_EXPORT_BODY_BYTES).toBe(2 * 1024 * 1024);
   });
 });
+
+// compliance_events (Rev 8, section 6): the owner's, on the plan, passed through as sent.
+describe('compliance_events through the BFF', () => {
+  const PAGE = '{"fleetId":"f1","events":[],"nextCursor":null,"reachedStart":true,"hasLegacyEvents":false}';
+  // The cursor's microsecond time goes through as the browser sent it.
+  const asked = { action: 'compliance_events', fleet_id: 'f1', cursor: { time: '2026-12-05T14:00:00.654321Z', seq: 20 } };
+
+  it('sends the owner’s read with the service secret and passes the reply back unchanged', async () => {
+    fetchMock.mockImplementation(async () => reply(200, PAGE));
+    const res = await call(asked);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe(PAGE);
+    const sent = fetchMock.mock.calls[0][1] as { headers: Record<string, string>; body: string };
+    expect(JSON.parse(sent.body)).toEqual(asked);
+    expect(sent.headers['x-wr-dashboard-secret']).toBe('dash-secret');
+    expect(sent.headers['x-wr-dashboard-user']).toBe('owner');
+  });
+
+  it('refuses a reviewer and a teammate before the engine is reached', async () => {
+    for (const user of ['reviewer', 'teammate']) {
+      m.session = { user: { id: user } };
+      expect((await call(asked)).status).toBe(403);
+    }
+    expect(m.reviewerAccess).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('is on the plan: a Free fleet is refused with plan_required', async () => {
+    plan.mockResolvedValueOnce(false);
+    const below = await call(asked);
+    expect(below.status).toBe(403);
+    expect(await below.json()).toMatchObject({ reason: 'plan_required' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

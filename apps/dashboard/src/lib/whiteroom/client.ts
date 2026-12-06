@@ -75,6 +75,9 @@ import type {
   ToolTagList,
   ToolTagsGetResult,
   ToolTagsSetResult,
+  ComplianceCursor,
+  ComplianceEvent,
+  ComplianceEventsPage,
 } from './types';
 import { viewerTimeZone } from '@/lib/runs';
 import { activeHold, activeHolds } from '@/lib/holds';
@@ -208,7 +211,7 @@ const READ_ACTIONS: ReadonlySet<string> = new Set([
   'agent_budgets_get', 'agent_names_get', 'identity_mix', 'agent_key_rule_get', 'agent_key_readiness', 'replay_get', 'governance_list', 'get_diagnosis', 'audit_integrity', 'verify_audit', 'audit_summary',
   'rule_would_act', 'list_runs', 'rule_actions', 'run_days', 'get_run_events', 'alerts_get', 'health_history', 'job_outcomes',
   'fleet_data_settings_get', 'compression_preview', 'tools_seen', 'send_seen_list',
-  'packs_get', 'tool_tags_get', 'pack_status', 'reviews_list', 'review_get',
+  'packs_get', 'tool_tags_get', 'pack_status', 'reviews_list', 'review_get', 'compliance_events',
 ]);
 
 async function postRaw(
@@ -1644,4 +1647,56 @@ export async function reviewSignoff(fleetId: string, reviewId: string, input: Re
   const r = await apiCall<{ success?: unknown; state?: unknown; signoff?: unknown }>({ action: 'review_signoff', fleet_id: fleetId, review_id: reviewId, ...input });
   if (r?.success !== true || !REVIEW_STATES.has(r.state as string) || !isSignoff(r.signoff)) throw unreadable('review_signoff');
   return { state: r.state as ReviewState, signoff: r.signoff };
+}
+
+// -- Compliance events on Audit trail (Rev 8, section 6) --
+
+/** Each listed type and the detail fields kept for it, with their kinds: nothing else from a reply reaches the page. */
+const COMPLIANCE_FIELDS: Record<ComplianceEvent['type'], Record<string, (v: unknown) => boolean>> = {
+  agent_signed_off: { agentId: str, reviewId: str, outcome: str, packId: str, packVersion: str, by: str, role: str },
+  review_change_found: { agentId: str, reviewId: str, signoffId: str, reasons: strs },
+  agent_register_changed: { agentId: str, registerHash: str, by: str },
+};
+/** A time the engine sent: kept as the string it came as (microseconds and all), only checked to be one. */
+const isTime = (v: unknown): v is string => str(v) && v.length <= 40 && !Number.isNaN(Date.parse(v));
+const isCursor = (v: unknown): v is ComplianceCursor => obj(v) && isTime(v.time) && Number.isSafeInteger(v.seq);
+
+/**
+ * Whether a compliance_events reply is one this build can show. An event of a
+ * type this build doesn't list is dropped; any other odd shape (a missing
+ * time or seq, a detail of the wrong kind, a bad cursor) makes the whole page
+ * unreadable (null), never a partial or empty list.
+ */
+export function readComplianceEvents(r: unknown): ComplianceEventsPage | null {
+  if (!obj(r) || !str(r.fleetId) || !Array.isArray(r.events) || typeof r.reachedStart !== 'boolean' || typeof r.hasLegacyEvents !== 'boolean') return null;
+  if (r.nextCursor !== null && !isCursor(r.nextCursor)) return null;
+  const events: ComplianceEvent[] = [];
+  for (const e of r.events) {
+    if (!obj(e) || !str(e.type)) return null;
+    if (!Object.hasOwn(COMPLIANCE_FIELDS, e.type)) continue;
+    const type = e.type as ComplianceEvent['type'];
+    if (!isCursor(e) || !obj(e.details)) return null;
+    const out: ComplianceEvent = { type, time: e.time as string, seq: e.seq as number };
+    for (const [f, ok] of Object.entries(COMPLIANCE_FIELDS[type])) {
+      const v = e.details[f];
+      if (v === undefined || v === null) continue;
+      if (!ok(v)) return null;
+      (out as unknown as Record<string, unknown>)[f] = v;
+    }
+    events.push(out);
+  }
+  const next = r.nextCursor === null ? null : { time: r.nextCursor.time, seq: r.nextCursor.seq };
+  return { fleetId: r.fleetId, events, nextCursor: next, reachedStart: r.reachedStart, hasLegacyEvents: r.hasLegacyEvents };
+}
+
+/**
+ * One page of the fleet's compliance events, newest first, from `cursor` (the
+ * engine's nextCursor, sent back exactly as it came) or the newest. Owner
+ * only, through the BFF, on the plan. An engine without the action answers
+ * "Unknown action" (isUnknownAction); a fleet without compliance checks, 404 not_available.
+ */
+export async function complianceEvents(fleetId: string, cursor?: ComplianceCursor): Promise<ComplianceEventsPage> {
+  const read = readComplianceEvents(await apiCall<unknown>({ action: 'compliance_events', fleet_id: fleetId, ...(cursor && { cursor: { time: cursor.time, seq: cursor.seq } }) }));
+  if (!read || read.fleetId !== fleetId) throw unreadable('compliance_events');
+  return read;
 }
