@@ -1,0 +1,301 @@
+// Chart components in @whiteroom/ui (Dashboard UX spec B3): every chart at
+// the data edges (empty, one point, all zeros, very large values, long
+// labels, null gaps), plus the pure geometry they share.
+import { describe, expect, it } from 'vitest';
+import { createElement as h } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import {
+  BarSeries, ChartCard, GapArea, Legend, MeterBar, ProgressRing, SegmentStrip, SplitBar, StatCard, StatusWord, TrendLine,
+  chartColor, tipText,
+} from '@whiteroom/ui';
+import { allZero, bandPath, linePath, loneIndexes, maxOf, shares, stepIndex } from '@whiteroom/ui/charts/scale';
+import { fmtCount, fmtTokens } from '@/lib/format';
+
+const html = (el: React.ReactElement) => renderToStaticMarkup(el);
+const LONG = 'An agent label far longer than any column could ever hold without an ellipsis';
+const BIG = 9_876_543_210;
+const days = (vals: (number | null)[]) => vals.map((v, i) => ({ key: `d${i}`, label: `Dec ${i + 1}`, value: v }));
+
+describe('scale helpers', () => {
+  it('treat NaN, Infinity and null as missing, and cap at the largest value', () => {
+    expect(maxOf([1, null, NaN, Infinity, 7])).toBe(7);
+    expect(maxOf([])).toBe(0);
+    expect(allZero([0, null, 0])).toBe(true);
+    expect(allZero([null])).toBe(false);
+    expect(allZero([0, 2])).toBe(false);
+  });
+
+  it('break a line at a null and leave a lone point for a dot', () => {
+    expect(linePath([1, 2, null, 3], 3)).toBe('M12.5 66.67L37.5 33.33');
+    expect(loneIndexes([1, 2, null, 3])).toEqual([3]);
+    expect(linePath([5], 5)).toBe('');
+    expect(loneIndexes([5])).toEqual([0]);
+  });
+
+  it('put every value on the baseline when the max is zero', () => {
+    expect(linePath([0, 0], 0)).toBe('M25 100L75 100');
+  });
+
+  it('close the gap band only where both lines are present', () => {
+    expect(bandPath([4, 4, null], [2, 2, 2], 4)).toBe('M16.67 0L50 0L50 50L16.67 50Z');
+    expect(bandPath([4], [2], 4)).toBe('');
+  });
+
+  it('step the active point by key, clamped to the ends', () => {
+    expect(stepIndex('ArrowRight', -1, 5)).toBe(0);
+    expect(stepIndex('ArrowLeft', -1, 5)).toBe(4);
+    expect(stepIndex('ArrowRight', 4, 5)).toBe(4);
+    expect(stepIndex('Home', 3, 5)).toBe(0);
+    expect(stepIndex('End', 0, 5)).toBe(4);
+    expect(stepIndex('a', 0, 5)).toBeNull();
+    expect(stepIndex('End', 0, 0)).toBeNull();
+  });
+
+  it('give shares that never add past 1, with the rest of a larger total left over', () => {
+    expect(shares([1, 3])).toEqual([0.25, 0.75]);
+    expect(shares([1, 1], 4)).toEqual([0.25, 0.25]);
+    expect(shares([0, 0])).toEqual([0, 0]);
+  });
+});
+
+describe('chart colours', () => {
+  it('reference the theme tokens, never a raw colour', () => {
+    expect(chartColor('chart-1')).toBe('var(--chart-1)');
+    expect(chartColor('chart-neutral')).toBe('var(--chart-neutral)');
+    expect(chartColor('ok')).toBe('var(--ok)');
+  });
+});
+
+describe('TrendLine', () => {
+  const fmt = fmtCount;
+  it('draws nothing for no data', () => {
+    expect(html(h(TrendLine, { points: [], format: fmt, label: 'Calls' }))).toBe('');
+  });
+  it('draws one point as a dot and no line', () => {
+    const out = html(h(TrendLine, { points: days([4]), format: fmt, label: 'Calls' }));
+    expect(out.match(/wr-chart__dot/g)).toHaveLength(1);
+    expect(out).toContain('d=""');
+  });
+  it('draws all zeros as a flat baseline with "None in this range"', () => {
+    const out = html(h(TrendLine, { points: days([0, 0, 0]), format: fmt, label: 'Calls' }));
+    expect(out).toContain('None in this range');
+    expect(out).toContain('aria-label="Calls. None in this range"');
+  });
+  it('caps the scale at a very large value', () => {
+    const out = html(h(TrendLine, { points: days([1, BIG]), format: fmt, label: 'Calls' }));
+    expect(out).toContain('M25 100L75 0');
+  });
+  it('is one named tab stop, with a gap for a null and a dashed prior period', () => {
+    const out = html(h(TrendLine, { points: days([1, null, 3, 4]), prior: [2, 2, 2, 2], format: fmt, label: LONG }));
+    expect(out).toContain('role="group"');
+    expect(out.match(/tabindex="0"/g)).toHaveLength(1);
+    expect(out).toContain(`aria-label="${LONG}"`);
+    expect(out).toContain('stroke-dasharray="4 3"');
+    expect(out).toContain('M62.5 25L87.5 0');
+  });
+  it('clamps its height to 36–50px', () => {
+    expect(html(h(TrendLine, { points: days([1, 2]), format: fmt, label: 'x', height: 200 }))).toContain('height:50px');
+  });
+});
+
+describe('GapArea', () => {
+  const d = (u: (number | null)[], l: (number | null)[]) => u.map((x, i) => ({ key: `d${i}`, label: i === 0 ? LONG : `Dec ${i + 1}`, upper: x, lower: l[i] }));
+  it('draws nothing for no data', () => {
+    expect(html(h(GapArea, { days: [], format: fmtTokens, label: 'Input' }))).toBe('');
+  });
+  it('draws one day as two dots, no band', () => {
+    const out = html(h(GapArea, { days: d([5], [3]), format: fmtTokens, label: 'Input' }));
+    expect(out.match(/wr-chart__dot/g)).toHaveLength(2);
+  });
+  it('shows all zeros on the baseline with the caption', () => {
+    expect(html(h(GapArea, { days: d([0, 0], [0, 0]), format: fmtTokens, label: 'Input' }))).toContain('None in this range');
+  });
+  it('formats a very large top value through the given formatter', () => {
+    expect(html(h(GapArea, { days: d([BIG, 1], [1, 1]), format: fmtTokens, label: 'Input' }))).toContain('>9876.5M<');
+  });
+  it('keeps a long label whole in the DOM for the ellipsis and the hover', () => {
+    expect(html(h(GapArea, { days: d([5, 6], [3, 2]), format: fmtTokens, label: 'Input' }))).toContain(LONG);
+  });
+  it('leaves a gap for a null day', () => {
+    const out = html(h(GapArea, { days: d([5, null, 6, 7], [3, null, 2, 1]), format: fmtTokens, label: 'Input' }));
+    expect(out.match(/wr-chart__dot/g)).toHaveLength(2); // day 0 alone in each line
+  });
+});
+
+describe('BarSeries', () => {
+  it('draws nothing for no data', () => {
+    expect(html(h(BarSeries, { bars: [], format: fmtCount, label: 'Calls' }))).toBe('');
+  });
+  it('draws one bar at full height', () => {
+    const out = html(h(BarSeries, { bars: days([7]), format: fmtCount, label: 'Calls' }));
+    expect(out.match(/wr-bars__bar"/g)).toHaveLength(1);
+    expect(out).toContain('height:100%');
+  });
+  it('draws no bars for all zeros, with the caption', () => {
+    const out = html(h(BarSeries, { bars: days([0, 0]), format: fmtCount, label: 'Calls' }));
+    expect(out).not.toContain('wr-bars__bar"');
+    expect(out).toContain('None in this range');
+  });
+  it('scales to the largest value and formats it', () => {
+    const out = html(h(BarSeries, { bars: days([BIG, BIG / 2]), format: fmtCount, label: 'Calls' }));
+    expect(out).toContain('>9,876,543,210<');
+    expect(out).toContain('height:50%');
+  });
+  it('draws a null as a gap, not a zero bar', () => {
+    const out = html(h(BarSeries, { bars: days([2, null, 4]), format: fmtCount, label: 'Calls' }));
+    expect(out.match(/wr-bars__bar"/g)).toHaveLength(2);
+    expect(out.match(/wr-bars__col/g)).toHaveLength(3);
+  });
+  it('draws the foot, markers, highlight and selection', () => {
+    const out = html(h(BarSeries, {
+      bars: [{ key: 'a', label: LONG, value: 10, foot: 4, marks: ['chart-3'] }, { key: 'b', label: 'Dec 2', value: 5 }],
+      format: fmtCount, label: 'Calls', highlight: new Set(['b']), selectedKey: 'a', onSelect: () => {},
+    }));
+    expect(out).toContain('wr-bars__foot');
+    expect(out).toContain('height:40%');
+    expect(out).toContain('wr-bars__mark');
+    expect(out).toMatch(/wr-bars__col[^"]*is-selected/);
+    expect(out).toMatch(/wr-bars__col[^"]*is-hl/);
+    expect(out).toContain(LONG);
+  });
+});
+
+describe('SplitBar', () => {
+  const p = (vals: (number | null)[]) => vals.map((v, i) => ({ label: i === 0 ? LONG : `Part ${i}`, value: v, token: 'chart-1' as const }));
+  it('draws an empty track for no parts', () => {
+    const out = html(h(SplitBar, { parts: [], label: 'Agents' }));
+    expect(out).toContain('aria-label="Agents: none"');
+    expect(out).not.toContain('wr-split__part');
+  });
+  it('draws one part across the whole bar', () => {
+    const out = html(h(SplitBar, { parts: p([3]), label: 'Agents' }));
+    expect(out.match(/wr-split__part/g)).toHaveLength(1);
+    expect(out).toContain('(100%)');
+  });
+  it('draws nothing for parts at zero', () => {
+    const out = html(h(SplitBar, { parts: p([0, 0]), label: 'Agents' }));
+    expect(out).not.toContain('wr-split__part');
+  });
+  it('keeps a tiny part visible beside a very large one and reads it as under 1%', () => {
+    const out = html(h(SplitBar, { parts: p([BIG, 1]), label: 'Agents', format: fmtCount }));
+    expect(out.match(/wr-split__part/g)).toHaveLength(2);
+    expect(out).toContain('Part 1 1 (&lt;1%)');
+  });
+  it('shows the rest of a larger total as track, and names long labels in full', () => {
+    const out = html(h(SplitBar, { parts: p([1, 1]), total: 4, label: 'Agents' }));
+    expect(out).toContain('wr-split__rest');
+    expect(out).toContain(LONG);
+  });
+});
+
+describe('MeterBar', () => {
+  it('reads "No data" for a null value and draws no fill', () => {
+    const out = html(h(MeterBar, { value: null, max: 10, label: 'lead-agent' }));
+    expect(out).toContain('aria-valuetext="No data"');
+    expect(out).not.toContain('wr-meter__fill');
+  });
+  it('draws nothing when the max is zero', () => {
+    expect(html(h(MeterBar, { value: 0, max: 0, label: 'x' }))).not.toContain('wr-meter__fill');
+    // Valid meter values: max stays above min, and a missing value has no number.
+    expect(html(h(MeterBar, { value: 0, max: 0, label: 'x' }))).toContain('aria-valuemax="1"');
+    expect(html(h(MeterBar, { value: null, max: 10, label: 'x' }))).not.toContain('aria-valuenow');
+    expect(html(h(MeterBar, { value: 4, max: 10, label: 'x' }))).toContain('aria-valuenow="4"');
+  });
+  it('caps a value over the max at the full track', () => {
+    expect(html(h(MeterBar, { value: BIG, max: 10, label: 'x', format: fmtTokens }))).toContain('width:100%');
+  });
+  it('drops the tab stop when not interactive', () => {
+    expect(html(h(MeterBar, { value: 1, max: 2, label: LONG, interactive: false }))).not.toContain('tabindex');
+  });
+});
+
+describe('SegmentStrip', () => {
+  it('draws an empty strip for no segments', () => {
+    const out = html(h(SegmentStrip, { segments: [], label: 'Settings' }));
+    expect(out).toContain('Settings: none');
+    expect(out).toContain('wr-strip__empty');
+  });
+  it('draws one cell per count, n of t', () => {
+    const out = html(h(SegmentStrip, { segments: [{ count: 6, token: 'ok', label: 'Passed' }, { count: 2, token: 'chart-neutral', label: 'Incomplete', pattern: 'outline' }], label: 'Settings' }));
+    expect(out.match(/wr-strip__cell/g)).toHaveLength(8);
+    expect(out).toContain('6 Passed, 2 Incomplete (of 8)');
+  });
+  it('skips zero counts', () => {
+    expect(html(h(SegmentStrip, { segments: [{ count: 0, token: 'ok', label: 'Passed' }], label: 'S' }))).toContain('wr-strip__empty');
+  });
+  it('draws one block per segment for very large counts', () => {
+    const out = html(h(SegmentStrip, { segments: [{ count: BIG, token: 'ok', label: LONG }, { count: 1, token: 'bad', label: 'x' }], label: 'S' }));
+    expect(out.match(/wr-strip__cell/g)).toHaveLength(2);
+    expect(out).toContain(LONG);
+  });
+});
+
+describe('ProgressRing', () => {
+  it('shows the null text under an empty ring', () => {
+    const out = html(h(ProgressRing, { value: null, total: 4, label: 'Passed', nullText: 'Not checked yet' }));
+    expect(out).toContain('Not checked yet');
+    expect(out).toContain('aria-label="Passed: Not checked yet"');
+    expect(out.match(/<circle/g)).toHaveLength(1);
+  });
+  it('treats a value that is not a finite number as missing, not as 0', () => {
+    for (const bad of [NaN, Infinity]) {
+      expect(html(h(ProgressRing, { value: bad, total: 4, label: 'Passed', nullText: 'Not checked yet' }))).toContain('aria-label="Passed: Not checked yet"');
+    }
+  });
+  it('draws 0 of 0 as an empty ring', () => {
+    const out = html(h(ProgressRing, { value: 0, total: 0, label: 'Passed' }));
+    expect(out).toContain('Passed: 0 of 0');
+    expect(out.match(/<circle/g)).toHaveLength(1);
+  });
+  it('caps a value above the total', () => {
+    expect(html(h(ProgressRing, { value: BIG, total: 4, label: LONG }))).toContain(`${LONG}: 4 of 4`);
+  });
+});
+
+describe('StatusWord', () => {
+  it('always shows a word, with the reason under it', () => {
+    const out = html(h(StatusWord, { status: 'failing', reason: 'Two settings didn’t pass.' }));
+    expect(out).toContain('Failing');
+    expect(out).toContain('wr-pill--bad');
+    expect(out).toContain('Two settings didn’t pass.');
+  });
+  it('uses a ring dot for plain statuses and reads an unknown value as Unknown', () => {
+    expect(html(h(StatusWord, { status: 'not_checked' }))).toContain('wr-pill__dot--ring');
+    expect(html(h(StatusWord, { status: 'nope' as never }))).toContain('Unknown');
+  });
+});
+
+describe('Legend, ChartCard and StatCard', () => {
+  it('pairs each legend word with a swatch in the mark’s pattern', () => {
+    const out = html(h(Legend, { items: [{ label: 'With WhiteRoom', token: 'chart-1' }, { label: 'Without, est.', token: 'chart-neutral', kind: 'dashed' }] }));
+    expect(out).toContain('With WhiteRoom');
+    expect(out).toContain('dashed');
+  });
+  it('shows each state: loading skeleton, empty text, error with Try again, partial note', () => {
+    expect(html(h(ChartCard, { title: 'Calls', state: 'loading' }))).toContain('role="status"');
+    expect(html(h(ChartCard, { title: h('b', null, 'Calls'), name: 'Calls by day', state: 'loading' }))).toContain('Loading Calls by day');
+    expect(html(h(ChartCard, { title: 'Calls', state: 'empty', emptyText: 'No calls yet.' }))).toContain('No calls yet.');
+    const err = html(h(ChartCard, { title: 'Calls', state: 'error', errorText: 'Couldn’t load calls.', onRetry: () => {} }));
+    expect(err).toContain('Try again');
+    expect(err).toContain('role="alert"');
+    const part = html(h(ChartCard, { title: 'Calls', state: 'partial', note: 'Some hours are missing.' }, 'chart'));
+    expect(part).toContain('Some hours are missing.');
+    expect(part).toContain('chart');
+  });
+  it('offers Table view only with a table and data', () => {
+    const table = { columns: [], rows: [], rowKey: () => '' };
+    expect(html(h(ChartCard, { title: 'Calls', table }, 'chart'))).toContain('Table view');
+    expect(html(h(ChartCard, { title: 'Calls', table, state: 'empty' }))).not.toContain('Table view');
+  });
+  it('dims the old chart while refreshing', () => {
+    expect(html(h(ChartCard, { title: 'Calls', refreshing: true }, 'chart'))).toContain('opacity:0.55');
+  });
+  it('puts a trend beside the stat card value', () => {
+    const out = html(h(StatCard, { variant: 'card', label: 'Calls', value: '1,204', trend: h('i', null, 'spark') }));
+    expect(out).toContain('wr-stat-card__trend');
+    expect(html(h(StatCard, { variant: 'card', label: 'Calls', value: '1' }))).not.toContain('wr-stat-card__trend');
+  });
+  it('reads a point as text for the live region', () => {
+    expect(tipText({ label: 'Fri, Dec 4', rows: [{ name: 'Calls', value: '12' }, { name: 'Flagged', value: '' }] })).toBe('Fri, Dec 4. Calls 12, Flagged');
+  });
+});

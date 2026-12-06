@@ -1,0 +1,56 @@
+'use client';
+
+import { SrOnly, useChartPoints } from './interaction';
+import { clean, shares } from './scale';
+import { CHART_TRACK, partPaint, type ChartToken, type PartPattern } from './tokens';
+
+export type SplitPart = { label: string; value: number | null; token: ChartToken; pattern?: PartPattern };
+
+// A share just short of whole never reads as 100%, and a sliver never as 0%.
+const pctText = (f: number) => (f > 0 && f < 0.01 ? '<1%' : f >= 0.995 && f < 1 ? '>99%' : `${Math.round(f * 100)}%`);
+
+/**
+ * One horizontal bar split into parts in proportion, a 2px gap between them.
+ * With `total` above the parts' sum, the rest shows as track. A part at zero
+ * draws nothing. Hover or arrow keys give each part's name, amount and share.
+ */
+export function SplitBar({ parts, total, height = 12, label, format = (v) => v.toLocaleString('en-US') }: {
+  parts: SplitPart[];
+  total?: number;
+  /** 10 to 16. */
+  height?: number;
+  /** The bar's accessible name, e.g. "Agents by status". */
+  label: string;
+  format?: (v: number) => string;
+}) {
+  const h = Math.max(10, Math.min(16, height));
+  const f = shares(parts.map((p) => p.value), total);
+  const shown = parts.map((p, i) => ({ p, i, f: f[i] })).filter((x) => x.f > 0);
+  const rest = 1 - f.reduce((a, b) => a + b, 0);
+  const pts = useChartPoints({
+    n: shown.length,
+    tip: (k) => {
+      const { p, f: share } = shown[k];
+      return { label: p.label, rows: [{ name: pctText(share), value: format(clean(p.value) ?? 0), token: p.token, kind: p.pattern === 'outline' ? 'outline' : 'block' }] };
+    },
+  });
+  const reading = parts.map((p, i) => `${p.label} ${format(clean(p.value) ?? 0)} (${pctText(f[i])})`).join(', ');
+
+  return (
+    <div className="wr-chart wr-split" role="group" aria-label={`${label}: ${shown.length ? reading : 'none'}`} {...pts.frameProps}>
+      <div className="wr-split__bar" style={{ height: h, background: shown.length ? undefined : CHART_TRACK }}>
+        {shown.map(({ p, f: share }, k) => (
+          <span
+            key={`${p.label}-${k}`}
+            {...pts.pointProps(k)}
+            className={`wr-split__part${pts.focused === k ? ' is-focus' : ''}`}
+            style={{ flexGrow: share, ...partPaint(p.token, p.pattern) }}
+          />
+        ))}
+        {shown.length > 0 && rest > 0.0005 && <span className="wr-split__part wr-split__rest" style={{ flexGrow: rest, background: CHART_TRACK }} />}
+      </div>
+      <SrOnly live>{pts.live}</SrOnly>
+      {pts.tipNode}
+    </div>
+  );
+}

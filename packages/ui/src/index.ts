@@ -7,3 +7,4 @@ export * from './CopyButton';
 export * from './StatCard';
 export * from './TextInput';
 export * from './primitives';
+export * from './charts';

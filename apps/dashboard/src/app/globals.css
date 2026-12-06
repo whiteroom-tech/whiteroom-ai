@@ -81,8 +81,11 @@
   --overlay: rgba(8, 13, 22, .72); --shadow: rgba(0, 0, 0, .25); --card-shadow: none;
   --cr-cyan: #39bef8;
   /* Chart colours (B2). Series 1-3 and the neutral are 3:1 on card, sunk, bg and a
-     brand-dim selected row; they are marks only, never text (labels use tx/tx2). */
-  --chart-1: #1fa9c9; --chart-2: #d98324; --chart-3: #8f73ee; --chart-neutral: #687b93;
+     brand-dim selected row; they are marks only, never text (labels use tx/tx2).
+     The neutral is a warm grey, away from series 1's hue, so the pair passes the
+     dataviz palette validator (normal vision ΔE >= 15, colour-blind ΔE >= 8);
+     it is still always drawn dashed or as an outline. */
+  --chart-1: #1fa9c9; --chart-2: #d98324; --chart-3: #8f73ee; --chart-neutral: #80786e;
   --chart-fill: rgba(31, 169, 201, .22); --chart-grid: var(--line); --chart-track: var(--track);
 }
 
@@ -106,7 +109,7 @@
     --overlay: rgba(17, 24, 39, .5); --shadow: rgba(17, 24, 39, .1);
     --card-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 10px 28px rgba(15, 23, 42, .08);
     --cr-cyan: #0369a1;
-    --chart-1: #0b84a8; --chart-2: #c2620a; --chart-3: #6d4bd1; --chart-neutral: #758293;
+    --chart-1: #0b84a8; --chart-2: #c2620a; --chart-3: #6d4bd1; --chart-neutral: #585552;
     --chart-fill: rgba(11, 132, 168, .16); --chart-grid: var(--line); --chart-track: var(--track);
   }
 }
@@ -127,7 +130,7 @@
   --overlay: rgba(17, 24, 39, .5); --shadow: rgba(17, 24, 39, .1);
   --card-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 10px 28px rgba(15, 23, 42, .08);
   --cr-cyan: #0369a1;
-  --chart-1: #0b84a8; --chart-2: #c2620a; --chart-3: #6d4bd1; --chart-neutral: #758293;
+  --chart-1: #0b84a8; --chart-2: #c2620a; --chart-3: #6d4bd1; --chart-neutral: #585552;
   --chart-fill: rgba(11, 132, 168, .16); --chart-grid: var(--line); --chart-track: var(--track);
 }
 
@@ -474,6 +477,94 @@
 .wr-hint:focus-visible, .wr-table__row.is-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .wr-btn, .wr-seg__item, .wr-toggle, .wr-toggle__knob, .wr-table__row.is-link { transition: none; }
+}
+
+/* ── Charts (packages/ui/src/charts) ── Dashboard UX spec B3.
+   Marks are SVG or plain boxes; every word and number is HTML in rem, so it
+   scales with Text size. Series colours are the --chart-* tokens (B2). No
+   animation. */
+.wr-chart { position: relative; min-width: 0; border-radius: 6px; }
+.wr-chart:focus-visible { outline: 2px solid var(--brand); outline-offset: 4px; }
+.wr-chart__plot { position: relative; }
+.wr-chart__svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.wr-chart__cols { position: absolute; inset: 0; display: flex; }
+.wr-chart__col { flex: 1 1 0; min-width: 0; height: 100%; }
+.wr-chart__col.is-link, .wr-bars__col.is-link { cursor: pointer; }
+.wr-chart__guide { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--tx2); transform: translateX(-.5px); pointer-events: none; }
+.wr-chart__guide.is-selected { border-left-width: 2px; transform: translateX(-1px); }
+.wr-chart__dot { position: absolute; width: 8px; height: 8px; border-radius: 99px; box-shadow: 0 0 0 2px var(--card); transform: translate(-50%, -50%); pointer-events: none; }
+.wr-chart__ring { position: absolute; width: 14px; height: 14px; border-radius: 99px; box-shadow: 0 0 0 2px var(--brand); transform: translate(-50%, -50%); pointer-events: none; }
+.wr-chart__colring { position: absolute; top: 0; bottom: 0; width: 10px; border-radius: 4px; box-shadow: 0 0 0 2px var(--brand); transform: translateX(-50%); pointer-events: none; }
+.wr-chart__zero { position: absolute; left: 0; bottom: 6px; margin: 0; font-size: var(--fs-sm); color: var(--tx2); pointer-events: none; }
+.wr-chart__ymax { font-size: var(--fs-sm); color: var(--tx2); font-variant-numeric: tabular-nums; line-height: 1.4; margin-bottom: 4px; }
+.wr-chart__x { display: grid; gap: 4px; margin-top: 6px; font-size: var(--fs-sm); color: var(--tx2); }
+.wr-chart__x > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.wr-chart__x--sparse { display: flex; justify-content: space-between; }
+.wr-chart__x--sparse > span { max-width: 32%; }
+.wr-chart__x--sparse > span:first-child { text-align: left; }
+.wr-chart__x--sparse > span:last-child { text-align: right; }
+.wr-chart-key { display: inline-block; flex: none; vertical-align: middle; }
+.wr-chart-tip { display: grid; gap: 3px; }
+.wr-chart-tip__label { font-weight: 600; overflow-wrap: anywhere; }
+.wr-chart-tip__row { display: flex; align-items: center; gap: 8px; }
+.wr-chart-tip__row strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.wr-chart-tip__row span:last-child { overflow-wrap: anywhere; }
+.wr-chart-tip__note { opacity: .85; }
+/* The legend and chart card. */
+.wr-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 10px 18px 0; list-style: none; font-size: var(--fs-sm); color: var(--tx2); }
+.wr-legend li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.wr-chart-card__head { display: flex; align-items: center; gap: 10px; padding: 14px 18px 0; min-width: 0; }
+.wr-chart-card__title { margin: 0; display: inline-flex; align-items: center; min-width: 0; font-size: var(--fs-card); line-height: 1.45; font-weight: 600; color: var(--tx); }
+.wr-chart-card__tools { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+.wr-chart-card__body { padding: 12px 18px 16px; min-width: 0; }
+.wr-chart-card__body:has(> .wr-table) { padding: 8px 0 0; }
+.wr-chart-card__empty { margin: 0; padding: 24px 0; font-size: var(--fs-md); color: var(--tx2); }
+.wr-chart-card__error { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px 0; font-size: var(--fs-md); color: var(--tx); }
+.wr-chart-card__note { margin: 0; padding: 0 18px 14px; font-size: var(--fs-sm); color: var(--warn); }
+/* Bars: at most 24px wide, 4px rounded top, square foot, 2px gap between neighbours. */
+.wr-bars__scroll { overflow-x: auto; overscroll-behavior-x: contain; }
+.wr-bars__inner { min-width: calc(var(--n) * 10px); }
+.wr-bars__plot { display: flex; align-items: stretch; gap: 2px; border-top: 1px solid var(--chart-grid); border-bottom: 1px solid var(--chart-grid); }
+.wr-bars__col { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; justify-content: center; border-radius: 4px 4px 0 0; }
+.wr-bars__col.is-hl { background: var(--sunk); }
+.wr-bars__bar { position: relative; display: flex; flex-direction: column; justify-content: flex-end; width: 70%; max-width: 24px; min-height: 1px; border-radius: 4px 4px 0 0; overflow: hidden; }
+.wr-bars__foot { display: block; width: 100%; border-top: 2px solid var(--card); }
+.wr-bars__col.is-active .wr-bars__bar { filter: brightness(1.12); }
+.wr-bars__col.is-selected .wr-bars__bar { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--tx2); overflow: visible; }
+.wr-bars__col.is-focus { box-shadow: inset 0 0 0 2px var(--brand); }
+.wr-bars__marks { position: absolute; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column-reverse; gap: 2px; pointer-events: none; }
+.wr-bars__mark { width: 8px; height: 8px; border-radius: 99px; box-shadow: 0 0 0 2px var(--card); }
+/* Split bar, meter, strip, ring. */
+.wr-split { padding: 2px 0; }
+.wr-split__bar { display: flex; gap: 2px; border-radius: 99px; overflow: hidden; }
+.wr-split__part { min-width: 2px; }
+.wr-split__part.is-focus, .wr-strip__seg.is-focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+.wr-meter { display: flex; align-items: center; min-height: 12px; }
+.wr-meter__track { display: block; width: 100%; height: 8px; border-radius: 99px; overflow: hidden; }
+.wr-meter__fill { display: block; height: 100%; border-radius: 99px; }
+.wr-strip { display: flex; gap: 2px; padding: 2px 0; }
+.wr-strip__seg { display: flex; gap: 2px; min-width: 0; }
+.wr-strip__cell { flex: 1 1 0; min-width: 3px; height: 10px; border-radius: 2px; }
+.wr-strip__empty { flex: 1; height: 10px; border-radius: 2px; background: var(--chart-track); }
+.wr-ring { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
+.wr-ring__box { position: relative; display: inline-grid; place-items: center; border-radius: 99px; }
+.wr-ring__box > svg { position: absolute; inset: 0; }
+.wr-ring__box.is-focus { box-shadow: 0 0 0 2px var(--brand); }
+.wr-ring__num { position: relative; font-family: var(--font-display); font-size: var(--fs-md); font-weight: 600; color: var(--tx); font-variant-numeric: tabular-nums; }
+.wr-ring__null { font-size: var(--fs-sm); color: var(--tx2); text-align: center; }
+.wr-status-word { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.wr-status-word__reason { font-size: var(--fs-sm); color: var(--tx2); }
+.wr-stat-card__row { display: flex; align-items: flex-end; gap: 12px; min-width: 0; }
+.wr-stat-card__row > :first-child { flex: none; }
+.wr-stat-card__trend { flex: 1 1 0; min-width: 60px; max-width: 160px; margin-left: auto; padding-bottom: 6px; }
+/* Touch: every bar keeps a 44px tap target, so a long series scrolls sideways in its card. */
+@media (pointer: coarse) {
+  .wr-bars__inner { min-width: calc(var(--n) * 44px); }
+  .wr-meter__track, .wr-split__bar, .wr-strip { min-height: 12px; }
+  .wr-split, .wr-strip, .wr-meter { padding-block: 16px; }
+}
+@media (forced-colors: active) {
+  .wr-chart__dot, .wr-bars__mark { forced-color-adjust: none; }
 }
 
 /* ── Home (components/home) ── README › Screens › 1a/1b */
