@@ -42,7 +42,7 @@ export function StandOutCell({ run }: { run: RunSummary }) {
   const s = standOut(run);
   if (s.tone === 'clean') return <span style={{ color: 'var(--tx3)' }}>—</span>;
   return (
-    <span className={`wr-standout ${css.chip} ${css[s.tone]}`}>
+    <span className={`wr-standout ${css.chip} ${css[s.tone] ?? ''}`.trimEnd()}>
       {s.tone === 'blocked' || s.tone === 'rule' ? <span className={css.icon}><ShieldIcon /></span>
         : s.tone === 'flag' ? <span className={css.icon}><Icon name="alert" size={14} /></span>
         : s.tone === 'failed' ? <span className={css.icon}><Icon name="alertCircle" size={14} /></span> : null}
