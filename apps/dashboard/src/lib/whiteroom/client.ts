@@ -64,6 +64,11 @@ import type {
   PackCheckResult,
   PacksGetResult,
   PackStatusResult,
+  PackStatusFlags,
+  PackEvidence,
+  AgentSignoff,
+  AgentSignoffSigned,
+  SignoffUnknownReason,
   ChangeWatch,
   Review,
   ReviewDetail,
@@ -1444,10 +1449,63 @@ export function readChangeWatch(v: unknown): ChangeWatch | null {
   };
 }
 
+const SIGNOFF_UNKNOWN = new Set(['timed_out', 'too_many', 'error']);
+/** The engine sends at most this many exceptions (EXCEPTION_LIMITS.count). */
+const MAX_EXCEPTIONS = 50;
+/** A real UTC calendar day, YYYY-MM-DD: days are compared as text, so nothing else will do. */
+const utcDay = (v: unknown): v is string => str(v) && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+const whole = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+const id = (v: unknown): v is string => str(v) && v.length > 0;
+
+/**
+ * One agent's answer in the sign-off summary (engine concepts/signoff-summary.ts),
+ * every field checked: null when it isn't one this build can rest a status on.
+ * `practice`: the pack's practice row ids, which the evidence must list exactly
+ * (none missing, none extra, none twice), each with a known status. `statements`:
+ * how many owner-statement rows the pack has. A partial list is never "all done".
+ */
+export function readAgentSignoff(v: unknown, practice: readonly string[], statements: number): AgentSignoff | null {
+  if (!obj(v)) return null;
+  if (v.kind === 'none') return { kind: 'none' };
+  if (v.kind === 'unsigned') return id(v.reviewId) ? { kind: 'unsigned', reviewId: v.reviewId } : null;
+  if (v.kind === 'unknown') return SIGNOFF_UNKNOWN.has(v.reason as string) ? { kind: 'unknown', reason: v.reason as SignoffUnknownReason } : null;
+  if (v.kind !== 'signed') return null;
+  const { exceptions, evidence, reviewRequired: why } = v;
+  const required = v.state === 'review_required';
+  const ok = id(v.reviewId) && id(v.signoffId) && (v.signedAgentId === null || id(v.signedAgentId)) && id(v.packId) && whole(v.packVersion)
+    && OUTCOMES.has(v.outcome as string) && (required || v.state === v.outcome)
+    // Review required always comes with why; an outcome that stands comes with none.
+    && strs(why) && why.every(id) && (why.length > 0) === required
+    && isoish(v.signedAt) && str(v.signer) && (v.role === 'owner' || v.role === 'reviewer')
+    && Array.isArray(exceptions) && exceptions.length <= MAX_EXCEPTIONS && exceptions.every((e) => obj(e) && id(e.rowId) && utcDay(e.endsOn))
+    && obj(evidence) && Array.isArray(evidence.practice)
+    && evidence.practice.every((p) => obj(p) && id(p.rowId) && STATUSES.has(p.status as string))
+    && evidence.practice.length === practice.length && new Set(evidence.practice.map((p) => (p as { rowId: string }).rowId)).size === practice.length
+    && practice.every((rowId) => (evidence.practice as Array<{ rowId: string }>).some((p) => p.rowId === rowId))
+    && obj(evidence.statements) && whole(evidence.statements.confirmed) && whole(evidence.statements.total)
+    && evidence.statements.total === statements && evidence.statements.confirmed <= evidence.statements.total
+    && (v.baselineSource === 'production' || v.baselineSource === 'practice')
+    && (v.changed === null || readChangeWatch(v.changed) !== null);
+  if (!ok) return null;
+  const ev = evidence as AgentSignoffSigned['evidence'];
+  return {
+    kind: 'signed', reviewId: v.reviewId as string, signoffId: v.signoffId as string, signedAgentId: v.signedAgentId as string | null,
+    packId: v.packId as string, packVersion: v.packVersion as number,
+    outcome: v.outcome as AgentSignoffSigned['outcome'], state: v.state as AgentSignoffSigned['state'], reviewRequired: [...(why as string[])],
+    signedAt: v.signedAt as string, signer: v.signer as string, role: v.role as AgentSignoffSigned['role'],
+    exceptions: (exceptions as Array<{ rowId: string; endsOn: string }>).map((e) => ({ rowId: e.rowId, endsOn: e.endsOn })),
+    evidence: { practice: ev.practice.map((p) => ({ rowId: p.rowId, status: p.status })), statements: { confirmed: ev.statements.confirmed, total: ev.statements.total } },
+    baselineSource: v.baselineSource as AgentSignoffSigned['baselineSource'],
+    changed: readChangeWatch(v.changed),
+  };
+}
+
 /**
  * Whether a pack_status reply is one this build can show: exactly the fields
  * the Audit view and the review read are checked, no more and no fewer.
- * Anything else is "couldn't load".
+ * Anything else is "couldn't load". What the agent status rests on (each
+ * agent's sign-off summary, the scope flags) is read on its own: unreadable,
+ * it is "unknown" or "not certain" for that agent or flag, and the reply still loads.
  */
 export function readPackStatus(r: unknown): PackStatusResult | null {
   if (!obj(r)) return null;
@@ -1465,7 +1523,29 @@ export function readPackStatus(r: unknown): PackStatusResult | null {
     && Array.isArray(tagged) && tagged.every((t) => obj(t) && str(t.tool));
   if (!ok) return null;
   const read = r as unknown as PackStatusResult;
-  return { ...read, agents: { ...read.agents, items: read.agents.items.map((a) => ({ ...a, changed: readChangeWatch(a.changed) })) } };
+  // The flags the agent status rules rest on (sidebar and Readiness build spec Rev 8, 9.3): missing or the wrong type is
+  // "not certain", never the good value, and never fails the reply.
+  const bool = (v: unknown): v is boolean => typeof v === 'boolean';
+  const flags: PackStatusFlags = {
+    signoff: obj(r.stages) && r.stages.signoff === true,
+    recordingOn: bool(scope.recordingOn) ? scope.recordingOn : null,
+    agentsMayBeMissing: scope.gapsFound !== false || scope.scanLimitHit !== false || scope.scanTimedOut !== false,
+    lookbackDays: obj(scope.window) && Number.isInteger(scope.window.days) && (scope.window.days as number) > 0 ? scope.window.days as number : null,
+  };
+  const rowIds = (evidence: PackEvidence) => read.checks.filter((c) => c.evidence === evidence).map((c) => c.id);
+  const practice = rowIds('practice');
+  const statements = rowIds('owner_statement').length;
+  // An engine before the summary (or one not asked) sends none: null for every agent. With it, an answer that can't be read is that agent's alone.
+  const signoffOf = (v: unknown): AgentSignoff | null => (flags.signoff ? readAgentSignoff(v, practice, statements) ?? { kind: 'unknown', reason: 'unreadable' } : null);
+  const items = read.agents.items.map((a) => ({
+    ...a, notPassed: strs(a.notPassed) ? a.notPassed : [], notSetUp: strs(a.notSetUp) ? a.notSetUp : [],
+    signoff: signoffOf(a.signoff), changed: readChangeWatch(a.changed),
+  }));
+  return {
+    ...read, agents: { ...read.agents, items }, flags,
+    signoffAsOf: flags.signoff && isoish(r.signoffAsOf) ? r.signoffAsOf : null,
+    signoffComplete: flags.signoff && r.signoffComplete === true && items.every((a) => a.signoff?.kind !== 'unknown'),
+  };
 }
 
 /**
@@ -1475,11 +1555,13 @@ export function readPackStatus(r: unknown): PackStatusResult | null {
  * unreadable reply throws.
  */
 export async function packStatus(
-  fleetId: string, packId: string, opts: { agentId?: string; ineligibleContacts?: string[] }, key?: string, post?: PostOptions,
+  fleetId: string, packId: string, opts: { agentId?: string; ineligibleContacts?: string[]; includeSignoff?: boolean }, key?: string, post?: PostOptions,
 ): Promise<PackStatusResult> {
   const res = await apiCall<unknown>({
     action: 'pack_status', fleet_id: fleetId, pack_id: packId,
     ...(opts.agentId !== undefined && { agent_id: opts.agentId }), ...(opts.ineligibleContacts && { ineligible_contacts: opts.ineligibleContacts }),
+    // Each agent's sign-off summary, only where a status is shown: the engine does the extra reads only when asked, and an older one ignores it.
+    ...(opts.includeSignoff === true && { include_signoff: true }),
   }, key, post);
   const read = readPackStatus(res);
   if (!read) throw unreadable('pack_status');
