@@ -55,7 +55,9 @@
    src/__tests__/theme-tokens.test.ts enforces.
 
    Spec tokens: bg card sunk raised line line2 track tx tx2 brand brand-dim
-   on-brand ok warn warn-bg warn-line bad bad-dim ho overlay.
+   on-brand ok warn warn-bg warn-line bad bad-dim ho overlay, and the chart
+   tokens chart-1 chart-2 chart-3 chart-neutral chart-fill chart-grid
+   chart-track (3:1 as marks, the test checks; never used for text).
    Legacy tokens still in use, retired by the P0.2 retokenize: tx3 (use tx2),
    brand2, ok-bg, bad-bg, bad-line, warn-tx (use warn), ho-bg, info, info-bg
    (the "resting" hue), cr-cyan, shadow (the design has no shadows; P1
@@ -77,6 +79,10 @@
   --info: #38bdf8; --info-bg: #0b3a5a;
   --overlay: rgba(8, 13, 22, .72); --shadow: rgba(0, 0, 0, .25); --card-shadow: none;
   --cr-cyan: #39bef8;
+  /* Chart colours (B2). Series 1-3 and the neutral are 3:1 on card, sunk, bg and a
+     brand-dim selected row; they are marks only, never text (labels use tx/tx2). */
+  --chart-1: #1fa9c9; --chart-2: #d98324; --chart-3: #8f73ee; --chart-neutral: #687b93;
+  --chart-fill: rgba(31, 169, 201, .22); --chart-grid: var(--line); --chart-track: var(--track);
 }
 
 /* Light mode — for the System choice on a light OS. Dark is the default
@@ -87,18 +93,20 @@
 @media (prefers-color-scheme: light) {
   :root[data-wr-theme="system"] .wr-shell:not([data-theme="dark"]) {
     color-scheme: light;
-    --bg: #eef2f7; --card: #ffffff; --raised: #ffffff; --sunk: #f4f6fa;
+    --bg: #e9eef5; --card: #ffffff; --raised: #ffffff; --sunk: #f4f6fa;
     --line: #d3dae4; --line2: #8794a6; --track: #e2e7ee;
     --tx: #0a0f1a; --tx2: #1f2a3a; --tx3: #3a4657;
-    --brand: #0c6d87; --brand2: #06b6d4; --brand-dim: rgba(12, 109, 135, .10); --on-brand: #ffffff;
+    --brand: #0c6d87; --brand2: #06b6d4; --brand-dim: rgba(12, 109, 135, .08); --on-brand: #ffffff;
     --ok: #047857; --ok-bg: #ecfdf5;
     --bad: #b91c1c; --bad-bg: #fef2f2; --bad-line: #fecaca; --bad-dim: rgba(185, 28, 28, .1);
     --warn: #92400e; --warn-bg: #fef3c7; --warn-line: #fcd34d; --warn-tx: #92400e;
     --ho: #6d28d9; --ho-bg: #f5f3ff;
     --info: #0369a1; --info-bg: #e0f2fe;
     --overlay: rgba(17, 24, 39, .5); --shadow: rgba(17, 24, 39, .1);
-    --card-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 1px 1px rgba(15, 23, 42, .04);
+    --card-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 10px 28px rgba(15, 23, 42, .08);
     --cr-cyan: #0369a1;
+    --chart-1: #0b84a8; --chart-2: #c2620a; --chart-3: #6d4bd1; --chart-neutral: #758293;
+    --chart-fill: rgba(11, 132, 168, .16); --chart-grid: var(--line); --chart-track: var(--track);
   }
 }
 
@@ -106,18 +114,20 @@
 .wr-shell[data-theme="light"],
 :root[data-wr-theme="light"] .wr-shell:not([data-theme="dark"]) {
   color-scheme: light;
-  --bg: #eef2f7; --card: #ffffff; --raised: #ffffff; --sunk: #f4f6fa;
+  --bg: #e9eef5; --card: #ffffff; --raised: #ffffff; --sunk: #f4f6fa;
   --line: #d3dae4; --line2: #8794a6; --track: #e2e7ee;
   --tx: #0a0f1a; --tx2: #1f2a3a; --tx3: #3a4657;
-  --brand: #0c6d87; --brand2: #06b6d4; --brand-dim: rgba(12, 109, 135, .10); --on-brand: #ffffff;
+  --brand: #0c6d87; --brand2: #06b6d4; --brand-dim: rgba(12, 109, 135, .08); --on-brand: #ffffff;
   --ok: #047857; --ok-bg: #ecfdf5;
   --bad: #b91c1c; --bad-bg: #fef2f2; --bad-line: #fecaca; --bad-dim: rgba(185, 28, 28, .1);
   --warn: #92400e; --warn-bg: #fef3c7; --warn-line: #fcd34d; --warn-tx: #92400e;
   --ho: #6d28d9; --ho-bg: #f5f3ff;
   --info: #0369a1; --info-bg: #e0f2fe;
   --overlay: rgba(17, 24, 39, .5); --shadow: rgba(17, 24, 39, .1);
-  --card-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 1px 1px rgba(15, 23, 42, .04);
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 10px 28px rgba(15, 23, 42, .08);
   --cr-cyan: #0369a1;
+  --chart-1: #0b84a8; --chart-2: #c2620a; --chart-3: #6d4bd1; --chart-neutral: #758293;
+  --chart-fill: rgba(11, 132, 168, .16); --chart-grid: var(--line); --chart-track: var(--track);
 }
 
 /* Page content: at most 1480px wide, centred, on every page body. */
