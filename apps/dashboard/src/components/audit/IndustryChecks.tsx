@@ -194,6 +194,9 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
   fleetId: string; data: PacksGetResult; asked: string | null; onPacks: (d: PacksGetResult, fleetId: string) => void; read?: typeof loadPackStatus;
 }) {
   const [asked, setAsked] = useState<string | null>(fromAddress);
+  // A new pack in the address (sidebar or an alert link) while already on the page.
+  const [lastFrom, setLastFrom] = useState(fromAddress);
+  if (fromAddress !== lastFrom) { setLastFrom(fromAddress); setAsked(fromAddress); }
   const packId = pickPack(data, asked);
   const pack = data.available.find((p) => p.id === packId)!;
   const on = data.on.some((o) => o.packId === packId);

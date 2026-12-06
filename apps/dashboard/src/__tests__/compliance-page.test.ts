@@ -111,6 +111,14 @@ describe('/compliance', () => {
     expect(api.read).toHaveBeenLastCalledWith('f1', 'insurance');
   });
 
+  it('follows a new pack in the address while the page stays open', async () => {
+    const body = (askedPack: string | null) => h(IndustryChecksBody, { fleetId: 'f1', load: { kind: 'ok', data: { ...TWO, on: [...TWO.on, { packId: 'ria', packVersion: 1, turnedOnAt: TWO.on[0].turnedOnAt, turnedOnBy: 'user:sample' }] } }, askedPack, onRetry: vi.fn(), onPacks: vi.fn() });
+    await render(body('ria'));
+    expect(api.read).toHaveBeenLastCalledWith('f1', 'ria');
+    await render(body('insurance'));
+    expect(api.read).toHaveBeenLastCalledWith('f1', 'insurance');
+  });
+
   it('a malformed review id: the existing “not found”, nothing asked, never the list', async () => {
     nav.search = 'review=..%2Fx%3Fy';
     await render(h(IndustryChecksView));
