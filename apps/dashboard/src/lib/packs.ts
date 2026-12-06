@@ -63,8 +63,8 @@ export const AGENTS_PER_PAGE = 25;
  */
 export type PacksLoad =
   | { kind: 'loading' }
-  /** `unsure`: hidden for this viewer now (signed out, not the owner), not because the fleet has no packs. `signedOut`: never kept. */
-  | { kind: 'hidden'; unsure?: true; signedOut?: true }
+  /** `unsure`: hidden for this viewer now (signed out, not the owner), not because the fleet has no packs; never kept. */
+  | { kind: 'hidden'; unsure?: true }
   | { kind: 'error' }
   | { kind: 'ok'; data: PacksGetResult };
 
