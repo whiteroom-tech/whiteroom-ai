@@ -61,7 +61,6 @@ async function loadRegistered(fleetId: string, reads: RiskAgentReads): Promise<R
   // The names read fails on its own: ids still show.
   const [report, names] = await Promise.all([reads.fleetReport(fleetId).catch(() => null), reads.agentNamesGet(fleetId).catch(() => null)]);
   if (!report || report.error || !report.status || typeof report.status !== 'object') return { kind: 'error' };
-  // A reply for another fleet is never shown.
   // The reply must name this fleet, as the status and footprint reads require.
   if (report.fleetId !== fleetId) return { kind: 'error' };
   return { kind: 'ok', source: 'registered', fleetId, agents: registeredAgents(report, names), namesRead: names !== null };

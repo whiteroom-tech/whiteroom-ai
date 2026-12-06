@@ -129,8 +129,7 @@ function firstMissing(footprint: FootprintLoad, register: RegisterRead): string 
   if (f.mayBeIncomplete) return 'The footprint may be incomplete.';
   if (!f.rulesOn) return 'Rules are off for this WhiteRoom server.';
   if (f.destinationsElsewhere > 0) {
-    const n = f.destinationsElsewhere;
-    return `${count(n)} ${n === 1 ? 'place off the list was' : 'places off the list were'} first seen under another agent.`;
+    return seenElsewhere(f.destinationsElsewhere);
   }
   if (register.kind === 'not_offered') return 'This fleet has no register.';
   if (register.kind !== 'ok') return 'The register couldn’t be read.';
@@ -161,6 +160,10 @@ export function suggestedRisk(footprint: FootprintLoad, register: RegisterRead):
   return missing === null ? { level: 'no_signs', reason: null, signs, unguarded, missing } : { level: 'not_enough', reason: missing, signs, unguarded, missing };
 }
 
+/** "2 places off the list were first seen under another agent." */
+const seenElsewhere = (n: number): string =>
+  `${count(n)} ${n === 1 ? 'place off the list was' : 'places off the list were'} first seen under another agent.`;
+
 /**
  * The line the footprint shows the owner when places were first seen under
  * another agent (Rev 8, section 8.2). Null for none, for a reviewer and for
@@ -169,7 +172,7 @@ export function suggestedRisk(footprint: FootprintLoad, register: RegisterRead):
 export function elsewhereLine(f: Pick<AgentFootprint, 'destinationsElsewhere'>, role: 'owner' | 'reviewer'): string | null {
   const n = f.destinationsElsewhere;
   if (role !== 'owner' || n === undefined || n <= 0) return null;
-  return `${count(n)} ${n === 1 ? 'place off the list was' : 'places off the list were'} first seen under another agent. This agent’s tools may have sent there too.`;
+  return `${seenElsewhere(n)} This agent’s tools may have sent there too.`;
 }
 
 // ── Gap (sections 8.1 and 8.3) ────────────────────────────────────────────
