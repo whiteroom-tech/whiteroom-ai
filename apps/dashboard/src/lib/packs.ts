@@ -164,7 +164,12 @@ export const questionTileId = (questionId: string) => `q-${questionId}`;
 export function focusLinkTarget(e: { currentTarget: HTMLAnchorElement }): void {
   const id = e.currentTarget.hash.slice(1);
   if (!id || typeof document === 'undefined') return;
-  requestAnimationFrame(() => document.getElementById(decodeURIComponent(id))?.focus({ preventScroll: true }));
+  requestAnimationFrame(() => {
+    const target = document.getElementById(decodeURIComponent(id));
+    // A closed row's heading: the link opens it, so the viewer lands on what they asked for.
+    if (target?.getAttribute('aria-expanded') === 'false') target.click();
+    target?.focus({ preventScroll: true });
+  });
 }
 
 // -- Protection gaps (dashboard polish spec §5.3.1) --
@@ -195,7 +200,9 @@ export function protectionGaps(checks: readonly PackCheckResult[]): { fleet: Pro
     const soft = check.evidence === 'practice' || check.evidence === 'owner_statement';
     return {
       check,
-      state: n > 0 ? `${n.toLocaleString('en-US')} of ${check.agents!.total.toLocaleString('en-US')} evaluated ${check.agents!.total === 1 ? 'agent' : 'agents'}` : STATUS_LABEL[check.status],
+      state: n > 0 ? `${n.toLocaleString('en-US')} of ${check.agents!.total.toLocaleString('en-US')} evaluated ${check.agents!.total === 1 ? 'agent' : 'agents'}`
+        // Never "Didn't pass" for the fleet: each agent has its own answer.
+        : soft && check.status === 'not_passed' ? 'See each agent’s review' : STATUS_LABEL[check.status],
       tone: soft ? 'muted' : STATUS_TONE[check.status],
       agents: n > 0 ? n : null,
     };
@@ -218,12 +225,13 @@ const GAP_PAGE: Record<string, 'controls' | 'tools' | 'agent'> = {
  * engine named, else the page that holds the setting. A setting kept on each
  * agent links only when one agent is named. Opening it changes nothing.
  */
-export function gapLink(check: Pick<PackCheckResult, 'check' | 'rules' | 'agents'>): { href: string; label: string } | null {
+export function gapLink(check: Pick<PackCheckResult, 'check' | 'rules' | 'agents' | 'status'>): { href: string; label: string } | null {
   if (check.rules.length) return { href: `${ROUTES.controls}?rule=${encodeURIComponent(check.rules[0].id)}`, label: 'Open the rule' };
   const page = Object.hasOwn(GAP_PAGE, check.check) ? GAP_PAGE[check.check] : null;
   if (page === 'controls') return { href: ROUTES.controls, label: 'Open Controls' };
   if (page === 'tools') return { href: `#${TOOLS_ROW_ID}-button`, label: 'See the tools' };
-  const named = check.agents && check.agents.more === 0 && check.agents.notPassed.length === 1 ? check.agents.notPassed[0] : null;
+  // Only a row that didn't pass lists the agents it means.
+  const named = check.status === 'not_passed' && check.agents && check.agents.more === 0 && check.agents.notPassed.length === 1 ? check.agents.notPassed[0] : null;
   return page === 'agent' && named ? { href: `/agents/${encodeURIComponent(named)}`, label: `Open ${named}` } : null;
 }
 

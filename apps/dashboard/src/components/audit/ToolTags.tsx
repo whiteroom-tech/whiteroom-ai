@@ -124,11 +124,13 @@ export function ToolTags({ fleetId, agents, deps = DEFAULT_DEPS, onSaved, previe
   const idle = !!loaded && !editing && !drafting;
   // A save that failed is said on the closed row too, in its red.
   const bad = failed ? COULD_NOT_LOAD : note && !note.ok ? note.text : null;
-  const summary = bad ?? (!loaded ? 'Loading…'
+  // An edit or a draft under way is said on the closed row too: its Save and Cancel are inside.
+  const underWay = editing ? 'Editing, not saved yet.' : drafting ? 'Drafting a Block tools rule.' : null;
+  const summary = bad ?? underWay ?? (!loaded ? 'Loading…'
     : `${loaded.tools.length ? `${counted(loaded.tools.length, 'tool')} tagged` : 'No tools tagged yet'}. ${TAGGING_NOTE}`);
 
   return (
-    <Disclosure id={TOOLS_ROW_ID} title="Tools that need a person" summary={summary} tone={bad ? 'bad' : undefined} open={open} onToggle={() => setOpen((o) => !o)}
+    <Disclosure id={TOOLS_ROW_ID} title="Tools that need a person" summary={summary} tone={bad ? 'bad' : underWay ? 'warn' : undefined} open={open} onToggle={() => setOpen((o) => !o)}
       actions={failed ? <Button size={28} onClick={() => void load()}>Try again</Button> : idle && <>
         <Button size={28} onClick={() => { setDraft(loaded.tools); setNote(null); setOpen(true); }}>Edit tools</Button>
         {loaded.tools.length > 0 && <Button size={28} onClick={() => { setDrafting(true); setOpen(true); }}>Draft a Block tools rule</Button>}

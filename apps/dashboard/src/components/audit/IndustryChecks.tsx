@@ -364,8 +364,8 @@ function ProtectionGaps({ checks, linkOf }: { checks: PackCheckResult[]; linkOf:
       <li key={c.id} className={css.gap} data-gap={c.id}>
         <span className={css.gapWhat}>
           <strong>{c.label}</strong>
-          {c.reason && <span>{c.reason}</span>}
-          {fix && <span>{fix}</span>}
+          {c.reason && <span> {c.reason}</span>}
+          {fix && <span> {fix}</span>}
         </span>
         <span className={css.gapState} data-tone={tone}>{state}</span>
         {link && (link.href.startsWith('#')
@@ -377,14 +377,16 @@ function ProtectionGaps({ checks, linkOf }: { checks: PackCheckResult[]; linkOf:
   return (
     <section aria-labelledby="protection-gaps-h" className={`wr-panel ${css.gaps}`} data-protection-gaps>
       <h2 id="protection-gaps-h" className={css.gapsTitle}>Protection gaps</h2>
+      <div id="protection-gaps-list">
       {groups.map((g) => (
         <div key={g.title}>
           <h3 className={css.bucket}>{g.title}</h3>
           <ul className={css.gapList}>{g.gaps.map(row)}</ul>
         </div>
       ))}
+      </div>
       {total > GAPS_SHOWN && (
-        <button type="button" className={css.cite} aria-expanded={all} onClick={() => setAll((a) => !a)}>
+        <button type="button" className={css.cite} aria-expanded={all} aria-controls="protection-gaps-list" onClick={() => setAll((a) => !a)}>
           <span className={css.chev} aria-hidden="true">›</span>{all ? 'Show fewer' : counted(total - GAPS_SHOWN, 'more gap')}
         </button>
       )}

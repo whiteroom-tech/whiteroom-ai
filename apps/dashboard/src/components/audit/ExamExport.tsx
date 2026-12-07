@@ -102,7 +102,7 @@ function exportSummary(state: ExamExportState): { text: string; tone?: 'warn' | 
   if (state.kind === 'idle') return { text: EXPORT_SHORT };
   if (state.readableFailed) return { text: READABLE_FAILED, tone: 'bad' };
   // The banner inside names them; the closed row says how many.
-  if (state.leftOut) return { text: `Downloaded. ${counted(state.leftOut.count, 'register')} not in this file.`, tone: 'warn' };
+  if (state.leftOut) return { text: `Downloaded. ${counted(state.leftOut.count, 'register')} not in this file.${state.signed.export.draft ? ` ${DRAFT_LINE}` : ''}`, tone: 'warn' };
   return state.signed.export.draft ? { text: `Downloaded. ${DRAFT_LINE}`, tone: 'warn' } : { text: 'Downloaded.' };
 }
 

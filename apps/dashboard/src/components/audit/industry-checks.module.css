@@ -49,7 +49,6 @@
 /* The row's name, then why and what to do, run on as one line where there is room. */
 .gapWhat { flex: 1 1 320px; min-width: 0; color: var(--tx2); overflow-wrap: anywhere; }
 .gapWhat strong { margin-right: 8px; font-weight: 600; color: var(--tx); }
-.gapWhat span + span::before { content: ' '; }
 .gapState { font-weight: 600; color: var(--tx2); }
 .gapState[data-tone="bad"] { color: var(--bad); }
 .gapState[data-tone="warn"] { color: var(--warn-tx); }

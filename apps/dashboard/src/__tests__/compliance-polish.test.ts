@@ -22,7 +22,7 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof impor
 const { IndustryChecksBody, IndustryStatus, ReviewerIndustryView } = await import('@/components/audit/IndustryChecks');
 const { ExamExportPanel } = await import('@/components/audit/ExamExport');
 const { ToolTags } = await import('@/components/audit/ToolTags');
-const { gapLink, protectionGaps } = await import('@/lib/packs');
+const { focusLinkTarget, gapLink, protectionGaps } = await import('@/lib/packs');
 const { WhiteRoomApiError } = await import('@/lib/whiteroom/client');
 const { SAMPLE_CHECKS, SAMPLE_NOW, SAMPLE_PACKS, sampleView } = await import('@/app/dev/industry/sample');
 const { SAMPLE_REVIEWS } = await import('@/app/dev/industry/review-samples');
@@ -99,13 +99,13 @@ describe('Protection gaps: what counts and how it is said', () => {
     expect(agent.map((g) => [g.state, g.agents, g.tone])).toEqual([['Not set up', null, 'warn'], ['Not checked yet', null, 'muted'], ['Incomplete', null, 'warn']]);
   });
 
-  it('a practice or statement row keeps its status word, is never red, and never counts', () => {
+  it('a practice or statement row is never red, never counts, and never reads as failed for the fleet', () => {
     const { agent } = protectionGaps([
       check('practice', { evidence: 'practice', status: 'not_checked', agents: { total: 6, notPassed: ['x'], more: 0 } }),
       check('statement', { evidence: 'owner_statement', status: 'you_confirm' }),
       check('ran', { evidence: 'practice', status: 'not_passed', agents: { total: 6, notPassed: ['x'], more: 0 } }),
     ]);
-    expect(agent.map((g) => [g.state, g.agents, g.tone])).toEqual([['Not checked yet', null, 'muted'], ['You confirm', null, 'muted'], ['Didn’t pass', null, 'muted']]);
+    expect(agent.map((g) => [g.state, g.agents, g.tone])).toEqual([['Not checked yet', null, 'muted'], ['You confirm', null, 'muted'], ['See each agent’s review', null, 'muted']]);
   });
 
   it('nothing qualifies: passed rows are left out, and the card is not drawn', async () => {
@@ -125,6 +125,8 @@ describe('Protection gaps: where a gap is fixed', () => {
     // A setting kept on each agent: a link only when the engine names exactly one.
     expect(gapLink(check('agent_named', { agents: { total: 6, notPassed: ['agent-7f3'], more: 0 } }))).toEqual({ href: '/agents/agent-7f3', label: 'Open agent-7f3' });
     expect(gapLink(check('agent_named', { agents: { total: 6, notPassed: ['a', 'b'], more: 0 } }))).toBeNull();
+    // A row that wasn't checked lists no agents that can be meant.
+    expect(gapLink(check('agent_named', { status: 'not_checked', agents: { total: 6, notPassed: ['agent-7f3'], more: 0 } }))).toBeNull();
     expect(gapLink(check('agent_contact', { agents: { total: 30, notPassed: ['a'], more: 4 } }))).toBeNull();
     expect(gapLink(check('practice_pause_stop', { evidence: 'practice' }))).toBeNull();
     expect(gapLink(check('a_row_this_build_does_not_know', {}))).toBeNull();
@@ -152,12 +154,12 @@ describe('Protection gaps: the card', () => {
     expect(gapRows()).toHaveLength(7);
     const [key, tagged, blocked, named] = gapRows().map((r) => r.textContent!);
     // The fleet settings: the state in words, the engine's reason, the fix, and no agent count.
-    expect(key).toBe('One key per agent is on EnforceOne key per agent is Off.Fix own_key_enforced.Didn’t passOpen Controls');
+    expect(key).toBe('One key per agent is on Enforce One key per agent is Off. Fix own_key_enforced.Didn’t passOpen Controls');
     expect(tagged).not.toMatch(/\d+ of \d+/);
     expect(blocked).toContain('26 of 26 evaluated agents');
     expect(named).toContain('1 of 26 evaluated agents');
     expect(gapRows().slice(0, 5).map((r) => r.querySelector('a')?.getAttribute('href') ?? null)).toEqual(['/controls', '#tools-person-button', '/controls?rule=gr_sample1', '/agents/agent-7f3', '/controls']);
-    expect(gapRows()[5].textContent).toBe('The agent has a contactContacts were not supplied.Not checked yet');
+    expect(gapRows()[5].textContent).toBe('The agent has a contact Contacts were not supplied.Not checked yet');
     expect(gapRows()[5].querySelector('a')).toBeNull();
     expect(button('›Show fewer')!.getAttribute('aria-expanded')).toBe('true');
     // Each gap once.
@@ -200,7 +202,7 @@ describe('the reviews: one read for the line at the top and the row', () => {
     expect(line()!.previousElementSibling!.getAttribute('aria-label')).toBe('Agents by status');
     expect(line()!.nextElementSibling!.getAttribute('aria-label')).toBe('By question');
     const reviews = row('Reviews')!;
-    expect([reviews.summary, reviews.tone, reviews.open]).toEqual(['4 reviews · 1 needs action', 'warn', false]);
+    expect([reviews.summary, reviews.tone, reviews.open]).toEqual(['4 reviews · 1 needs action · 1 not approved · 1 approved with exceptions', 'bad', false]);
     expect(reviews.panel.querySelectorAll('[role="row"]')).toHaveLength(SAMPLE_REVIEWS.length + 1);
     // The rows in order, last on the page.
     expect([...el.querySelectorAll('h2 > button[aria-controls]')].map((b) => b.querySelector('span:nth-child(2)')!.textContent))
@@ -247,7 +249,7 @@ describe('the reviews: one read for the line at the top and the row', () => {
     await mount(body(async () => sampleView(), { ...SAMPLE_PACKS, on: [] }));
     await flush();
     expect(el.textContent).toContain('Turn on Insurance checks');
-    expect(row('Reviews')!.summary).toBe('4 reviews · 1 needs action');
+    expect(row('Reviews')!.summary).toBe('4 reviews · 1 needs action · 1 not approved · 1 approved with exceptions');
     // No status bar to sit under: no line.
     expect(line()).toBeNull();
     act(() => root!.unmount());
@@ -276,7 +278,7 @@ describe('the reviews: one read for the line at the top and the row', () => {
     await flush();
     expect(api.reviewsList).toHaveBeenCalledTimes(1);
     expect(line()!.querySelector('a')!.getAttribute('href')).toBe('/compliance?review=rv_sample0003&fleet=f9');
-    expect(row('Reviews')!.summary).toBe('4 reviews · 1 needs action');
+    expect(row('Reviews')!.summary).toBe('4 reviews · 1 needs action · 1 not approved · 1 approved with exceptions');
     // Read-only: no tools row, no export, no link in the gaps.
     expect(row('Tools that need a person')).toBeNull();
     expect(row('Exam export')).toBeNull();
@@ -325,6 +327,21 @@ describe('the Exam export row', () => {
 });
 
 describe('the Tools that need a person row', () => {
+  it('a link to a closed row opens it; one to an open row leaves it open', async () => {
+    const b = document.createElement('button');
+    b.id = 'row-button';
+    b.setAttribute('aria-expanded', 'false');
+    b.onclick = () => b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
+    document.body.appendChild(b);
+    const link = Object.assign(document.createElement('a'), { href: '#row-button' });
+    const follow = () => new Promise<void>((done) => { focusLinkTarget({ currentTarget: link }); requestAnimationFrame(() => done()); });
+    await follow();
+    expect([b.getAttribute('aria-expanded'), document.activeElement]).toEqual(['true', b]);
+    await follow();
+    expect(b.getAttribute('aria-expanded')).toBe('true');
+    b.remove();
+  });
+
   it('says its value while closed, keeps both actions in the header, and opens when one is used', async () => {
     let land!: (v: unknown) => void;
     api.toolTagsGet.mockReturnValueOnce(new Promise((r) => { land = r; }));
@@ -342,6 +359,11 @@ describe('the Tools that need a person row', () => {
     expect(row('Tools that need a person')!.open).toBe(true);
     expect(el.textContent).toContain('Draft: Block tools rule');
     expect(button('Edit tools')).toBeUndefined();
+    // Closed mid-draft, the row says so, and the heading's button is the same element (the keyboard stays on it).
+    const heading = document.getElementById('tools-person-button')!;
+    await click(heading);
+    expect([row('Tools that need a person')!.open, row('Tools that need a person')!.summary]).toEqual([false, 'Drafting a Block tools rule.']);
+    expect(document.getElementById('tools-person-button')).toBe(heading);
   });
 
   it('no tools: says so, with no rule to draft; a failed read says so in red, with Try again', async () => {
@@ -351,7 +373,7 @@ describe('the Tools that need a person row', () => {
     expect(row('Tools that need a person')!.summary).toBe('No tools tagged yet. Tagging a tool blocks nothing on its own.');
     expect(button('Draft a Block tools rule')).toBeUndefined();
     await click(button('Edit tools'));
-    expect(row('Tools that need a person')!.open).toBe(true);
+    expect([row('Tools that need a person')!.open, row('Tools that need a person')!.summary]).toEqual([true, 'Editing, not saved yet.']);
     act(() => root!.unmount());
 
     api.toolTagsGet.mockRejectedValueOnce(new Error('down'));

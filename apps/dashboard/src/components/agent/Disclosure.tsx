@@ -36,7 +36,8 @@ export function Disclosure({ id, title, summary, tone, open, onToggle, flush = f
   );
   return (
     <section className={`wr-panel ${css.dz}`} data-tone={tone}>
-      {actions ? <div className={css.dzHead}>{heading}<div className={css.dzActions}>{actions}</div></div> : heading}
+      {/* A row that takes actions always has the slot, filled or not: the heading's button is never remounted, so the keyboard stays on it. */}
+      {actions !== undefined ? <div className={css.dzHead}>{heading}<div className={css.dzActions}>{actions}</div></div> : heading}
       <div id={`${id}-panel`} className={flush ? css.dzFlush : css.dzBody} hidden={!open}>{children}</div>
     </section>
   );

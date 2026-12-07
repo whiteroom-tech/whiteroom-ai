@@ -168,10 +168,18 @@ export function useReviewsSection(fleetId: string, { reviewFleet, reviewer = fal
   if (load.kind === 'hidden') return { line: null, row: null };
   const waiting = load.kind === 'ok' ? load.reviews.filter((r) => r.state === 'review_required') : [];
   const needs = `${waiting.length === 1 ? 'needs' : 'need'} action`;
+  // What reads red or amber inside the row is said on it closed, in the list's own words.
+  const count = (state: ReviewState) => (load.kind === 'ok' ? load.reviews.filter((r) => r.state === state).length : 0);
+  const refused = count('not_approved'), excepted = count('approved_with_exceptions');
+  const said = [
+    waiting.length && `${waiting.length} ${needs}`,
+    refused && `${refused} ${STATE_LABEL.not_approved.toLowerCase()}`,
+    excepted && `${excepted} ${STATE_LABEL.approved_with_exceptions.toLowerCase()}`,
+  ].filter(Boolean);
   const summary = load.kind === 'loading' ? 'Loading the reviews…'
     : load.kind === 'error' ? 'Couldn’t load the reviews.'
       : load.reviews.length === 0 ? 'No reviews yet'
-        : `${counted(load.reviews.length, 'review')}${waiting.length ? ` · ${waiting.length} ${needs}` : ''}`;
+        : [counted(load.reviews.length, 'review'), ...said].join(' · ');
   return {
     line: waiting.length > 0 && (
       <p data-reviews-line style={{ margin: 0, display: 'flex', flexWrap: 'wrap', gap: '2px 12px', fontSize: 'var(--fs-sm)', color: 'var(--warn-tx)' }}>
@@ -182,7 +190,7 @@ export function useReviewsSection(fleetId: string, { reviewFleet, reviewer = fal
       </p>
     ),
     row: (
-      <Disclosure id={REVIEWS_ROW} title="Reviews" summary={summary} tone={load.kind === 'error' ? 'bad' : waiting.length ? 'warn' : undefined} flush={load.kind === 'ok'}
+      <Disclosure id={REVIEWS_ROW} title="Reviews" summary={summary} tone={load.kind === 'error' || refused ? 'bad' : said.length ? 'warn' : undefined} flush={load.kind === 'ok'}
         open={open} onToggle={() => setOpen((o) => !o)}
         actions={load.kind === 'error' && <Button size={28} onClick={() => void live.reload()}>Try again</Button>}>
         {load.kind === 'ok' ? <ReviewsList fleetId={fleetId} reviewFleet={reviewFleet} reviewer={reviewer} preview={load} /> : <p style={cap}>{summary}</p>}
