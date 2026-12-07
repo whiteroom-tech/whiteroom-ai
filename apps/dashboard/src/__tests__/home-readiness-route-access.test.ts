@@ -44,6 +44,7 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof impor
 
 import { GET } from '@/app/api/fleet/readiness/route';
 import { sampleStatus } from '@/app/dev/industry/sample';
+import { _resetIpRateLimit } from '@/lib/ip-rate-limit';
 
 const SUMMARY = [{ agentId: 'claims-intake', riskRating: 'high', noted: true, updatedAt: '2026-12-05T10:00:00.000Z' }];
 const read = async (fleet: string, which: 'access' | 'summary' | 'status') => {
@@ -60,6 +61,7 @@ async function refusedEverywhere(fleet: string, kind: string) {
 }
 
 beforeEach(() => {
+  _resetIpRateLimit();
   Object.assign(m, { session: { user: { id: 'owner' } }, token: 'tok-f1', plan: true });
   m.summary.mockReset().mockResolvedValue(SUMMARY);
   m.contacts.mockReset().mockResolvedValue([{ agentId: 'claims-intake', label: 'Sample Person', eligible: true }]);

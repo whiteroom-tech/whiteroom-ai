@@ -24,6 +24,8 @@ export const DEFAULT_IP_REQUESTS_PER_MINUTE = 1000;
 interface Entry { window: number; current: number; previous: number }
 // Least recently seen first: every request re-inserts its address.
 const entries = new Map<string, Entry>();
+// Signed-in accounts are counted in their own table, so a flood of addresses can't push an account's count out, nor the reverse.
+const accountEntries = new Map<string, Entry>();
 
 /** IP_REQUESTS_PER_MINUTE: a whole number, 0 to turn the limit off. Anything else is the default. */
 export function ipRequestsPerMinute(env: Record<string, string | undefined> = process.env): number {
@@ -40,12 +42,22 @@ export type Taken = { ok: true } | { ok: false; retryAfterSeconds: number };
  * at `limit` a minute.
  */
 export function takeIpRequest(ip: string, limit: number, now = Date.now()): Taken {
+  return take(entries, ip, limit, now);
+}
+
+/** The same count for a signed-in account's use of one route: `key` names the route and the account. */
+export function takeAccountRequest(key: string, limit: number, now = Date.now()): Taken {
+  return take(accountEntries, key, limit, now);
+}
+
+/** Counts one request under `key` in `table`. Refused (and not counted) once the key is at `limit` a minute. */
+function take(table: Map<string, Entry>, key: string, limit: number, now: number): Taken {
   const window = Math.floor(now / WINDOW_MS);
-  let entry = entries.get(ip);
+  let entry = table.get(key);
   if (entry) {
-    entries.delete(ip);
+    table.delete(key);
   } else {
-    if (entries.size >= MAX_TRACKED) entries.delete(entries.keys().next().value as string);
+    if (table.size >= MAX_TRACKED) table.delete(table.keys().next().value as string);
     entry = { window, current: 0, previous: 0 };
   }
   if (entry.window !== window) {
@@ -53,7 +65,7 @@ export function takeIpRequest(ip: string, limit: number, now = Date.now()): Take
     entry.current = 0;
     entry.window = window;
   }
-  entries.set(ip, entry);
+  table.set(key, entry);
 
   const elapsed = (now % WINDOW_MS) / WINDOW_MS;
   const inWindow = entry.previous * (1 - elapsed) + entry.current;
@@ -69,4 +81,5 @@ export function takeIpRequest(ip: string, limit: number, now = Date.now()): Take
 /** Tests only: forget every address. */
 export function _resetIpRateLimit(): void {
   entries.clear();
+  accountEntries.clear();
 }
