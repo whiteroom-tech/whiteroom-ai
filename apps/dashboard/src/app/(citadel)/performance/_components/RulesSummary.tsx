@@ -12,15 +12,17 @@ import type { RouteTotals, RouteWatch } from '@/lib/analytics-metrics';
 import { topCaught } from '@/lib/performance-overview';
 import { fmtCost, fmtCount, plural } from '@/lib/format';
 import { ROUTES } from '@/lib/routes';
+import { switchMode } from '@/lib/route-switch';
+import { MODE_LABEL } from '@/lib/vocab';
 import { Legend, MeterBar, type ChartToken, type LegendItem } from '@whiteroom/ui';
 import { ModeTag } from './primitives';
 
 /** How many rules the card lists. */
 export const TOP_RULES = 5;
 
-/** The bars' colours, each with its word: a rule in Enforce acted, one in Watch would have, and routing is its own thing. */
+/** The bars' colours, each with its word: what happened in the range, whatever the rule's mode is now. Routing is its own thing. */
 const RULES_LEGEND: LegendItem[] = [
-  { label: 'Acted (Enforce)', token: 'chart-2', kind: 'block' },
+  { label: 'Acted or alerted', token: 'chart-2', kind: 'block' },
   { label: 'Would have acted (Watch)', token: 'chart-neutral', kind: 'block' },
   // Model routing: nothing was wrong with those calls.
   { label: 'Model routing', token: 'chart-3', kind: 'block' },
@@ -30,16 +32,21 @@ export function rulesLegend(drawn: ChartToken[]): LegendItem[] {
   return RULES_LEGEND.filter((i) => drawn.includes(i.token as ChartToken));
 }
 
-/** A caught row's colour: its rule's mode; without one (a group, a removed rule), what it mostly did. */
-export function caughtToken(r: { mode: GovernanceRule['mode'] | null; blocked: number; wouldBlock: number }): ChartToken {
-  if (r.mode === 'enforce') return 'chart-2';
-  if (r.mode === 'watch') return 'chart-neutral';
+/** A caught row's colour: what it mostly did in the range. The rule's mode now is the tag beside it, and can differ. */
+export function caughtToken(r: { blocked: number; wouldBlock: number }): ChartToken {
   return r.blocked > r.wouldBlock ? 'chart-2' : 'chart-neutral';
 }
 
-/** "Blocked, paused or alerted": every time a rule acted, the same counts as the line above. */
-export function actedTotal(c: GovernanceCounts): number {
-  return c.blocks + (c.paused ?? 0) + (c.stopped ?? 0) + (c.toldYou ?? 0);
+/** "Blocked, paused or stopped": every time a rule stopped something, the same counts as the line above. An alert stops nothing and has its own row. */
+export function stoppedTotal(c: GovernanceCounts): number {
+  return c.blocks + (c.paused ?? 0) + (c.stopped ?? 0);
+}
+
+/** Model routing's mode now, in words: the switch's mode, "Mixed" when the rules that are on differ, and never a guess when the rules couldn't be read. */
+export function routingNow(rules: GovernanceRule[] | null): string {
+  if (!rules) return 'not known';
+  const mode = switchMode(rules);
+  return mode ? MODE_LABEL[mode] : 'Mixed';
 }
 
 /** A row's bar, on the card's one scale. Not a tab stop: the row beside it reads the count out. */
@@ -62,12 +69,17 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
   routeWatch?: RouteWatch | null;
 }) {
   const top = topCaught(counts, byRuleId, rules, unknownRules, TOP_RULES);
-  const acted = counts ? actedTotal(counts) : 0;
+  const stopped = counts ? stoppedTotal(counts) : 0;
+  const alerts = counts?.toldYou ?? 0;
   const watchCalls = routeWatch && routeWatch.calls > 0 ? routeWatch.calls : 0;
   const routedCalls = routeWatch?.routed?.calls ?? 0;
+  // Routing's two rows: calls that could use a cheaper model (Watch), and calls that went to one (Enforce).
+  const couldRoute = routeWatch && routeWatch.calls > 0 ? routeWatch : null;
+  const sent = routeWatch?.routed;
+  const didRoute = sent && sent.calls + (sent.failedCalls ?? 0) + (sent.refusedCalls ?? 0) > 0 ? sent : null;
   // One scale for every bar on the card: the largest count on it.
-  const max = Math.max(1, acted, watchCalls, routedCalls, ...top.map((r) => r.blocked + r.wouldBlock));
-  const anyBar = top.length > 0 || acted > 0 || watchCalls > 0 || routedCalls > 0;
+  const max = Math.max(1, stopped, alerts, watchCalls, routedCalls, ...top.map((r) => r.blocked + r.wouldBlock));
+  const anyBar = top.length > 0 || stopped + alerts > 0 || watchCalls > 0 || routedCalls > 0;
   const extra = counts ? [
     counts.paused ? `${fmtCount(counts.paused)} paused` : '',
     counts.stopped ? `${fmtCount(counts.stopped)} stopped` : '',
@@ -85,7 +97,7 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
           </>
         ) : <span className="wr-cap">{unavailable ? 'Rule activity couldn’t load, retrying on the next refresh' : 'Loading…'}</span>}
       </p>
-      {counts && anyBar && <div className="wr-rules-legend"><Legend items={rulesLegend([...top.map(caughtToken), ...(acted > 0 ? ['chart-2' as const] : []), ...(watchCalls + routedCalls > 0 ? ['chart-3' as const] : [])])} /></div>}
+      {counts && anyBar && <div className="wr-rules-legend"><Legend items={rulesLegend([...top.map(caughtToken), ...(stopped + alerts > 0 ? ['chart-2' as const] : []), ...(watchCalls + routedCalls > 0 ? ['chart-3' as const] : [])])} /></div>}
       {counts && (
         <div className="wr-rules-top">
           {top.length === 0 ? (
@@ -106,17 +118,26 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
               ? <Link key={r.ruleId} href={`${ROUTES.controls}?rule=${encodeURIComponent(r.ruleId)}`} className="wr-ctrl__row">{inner}</Link>
               : <div key={`${r.label}:${i}`} className="wr-ctrl__row">{inner}</div>;
           })}
-          {acted > 0 && (
+          {stopped > 0 && (
             <div className="wr-ctrl__row">
-              <span className="wr-ctrl__name">Blocked, paused or alerted</span>
-              <span className="wr-cap"><strong className="wr-strong">{fmtCount(acted)}</strong> {plural(acted, 'time')} a rule acted</span>
-              <RowMeter value={acted} max={max} token="chart-2" label="Blocked, paused or alerted" />
+              <span className="wr-ctrl__name">Blocked, paused or stopped</span>
+              <span className="wr-cap"><strong className="wr-strong">{fmtCount(stopped)}</strong> {plural(stopped, 'time')} a rule acted</span>
+              <RowMeter value={stopped} max={max} token="chart-2" label="Blocked, paused or stopped" />
+            </div>
+          )}
+          {alerts > 0 && (
+            <div className="wr-ctrl__row">
+              <span className="wr-ctrl__name">Alerts sent</span>
+              <span className="wr-cap"><strong className="wr-strong">{fmtCount(alerts)}</strong> {plural(alerts, 'time')} a rule alerted you</span>
+              <RowMeter value={alerts} max={max} token="chart-2" label="Alerts sent" />
             </div>
           )}
         </div>
       )}
-      {routeWatch && routeWatch.calls > 0 && <RouteRow totals={routeWatch} mode="watch" rules={rules} max={max} />}
-      {routeWatch?.routed && routeWatch.routed.calls + (routeWatch.routed.failedCalls ?? 0) + (routeWatch.routed.refusedCalls ?? 0) > 0 && <RouteRow totals={routeWatch.routed} mode="enforce" rules={rules} max={max} measured={typeof routeWatch.net?.savedMicros === 'number'} />}
+      {couldRoute && <RouteRow totals={couldRoute} mode="watch" rules={rules} max={max} />}
+      {didRoute && <RouteRow totals={didRoute} mode="enforce" rules={rules} max={max} measured={typeof routeWatch?.net?.savedMicros === 'number'} />}
+      {/* The rows above are what happened in the range. The mode now is said apart: it can have changed since. */}
+      {(couldRoute || didRoute) && <p className="wr-cap" style={{ margin: 0, padding: '0 0 10px' }}>{RULE_LABELS.model_route} is now: <strong className="wr-strong">{routingNow(rules)}</strong>.</p>}
       {agreementSaid(routeWatch?.agreement) && (
         <div className="wr-rules-route">
           <div className="wr-ctrl__row">
@@ -254,7 +275,6 @@ function RouteRow({ totals, mode, rules, max, measured = false }: { totals: Rout
         {!!totals.failedCalls && <> · {fmtCount(totals.failedCalls)} got no answer</>}
         {!!totals.refusedCalls && <> · {fmtCount(totals.refusedCalls)} refused by the cheaper model, sent to the model asked for</>}
       </span>
-      <ModeTag mode={mode} />
       {totals.calls > 0 && <RowMeter value={totals.calls} max={max} token="chart-3" label={`${RULE_LABELS.model_route}, ${routed ? 'went to a cheaper model' : 'could use a cheaper model'}`} />}
     </>
   );

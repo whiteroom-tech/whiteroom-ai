@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { LiveStatus, PageLead, SectionHeader } from '@/components/citadel/PageChrome';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { LiveStatus, PageHeader, PageLead, SectionHeader } from '@/components/citadel/PageChrome';
 import { fmtTime } from '@/lib/format';
 
 const AT = Date.parse('2026-10-27T15:08:00Z');
@@ -41,5 +43,16 @@ describe('SectionHeader', () => {
 describe('PageLead', () => {
   it('is one plain sentence under the header', () => {
     expect(renderToStaticMarkup(h(PageLead, null, 'Connect an agent to WhiteRoom.'))).toBe('<p class="wr-page-lead">Connect an agent to WhiteRoom.</p>');
+  });
+});
+
+describe('PageHeader', () => {
+  it('leaves the title width to the stylesheet, so a phone can give it the full row', () => {
+    // An inline width beats the phone rule and broke titles mid-word ("Performan / ce and / Cost").
+    const out = renderToStaticMarkup(h(PageHeader, { title: 'Performance and Cost' }));
+    expect(out.match(/<h1[^>]*>/)![0]).not.toMatch(/max-width|overflow-wrap/);
+    const css = readFileSync(join(__dirname, '../app/globals.css'), 'utf8');
+    expect(css).toContain('.citadel-page-header h1 { max-width: 60%; overflow-wrap: break-word; }');
+    expect(css).toContain('.citadel-page-header h1 { max-width: 100%;');
   });
 });
