@@ -42,7 +42,7 @@ describe('Providers on the server', () => {
   it('never stores one person’s zone in the module every request shares', async () => {
     vi.doMock('next-auth/react', async () => {
       const { createElement, Fragment } = await import('react');
-      return { SessionProvider: ({ children }: { children: unknown }) => createElement(Fragment, null, children as never) };
+      return { SessionProvider: ({ children }: { children: unknown }) => createElement(Fragment, null, children as never), useSession: () => ({ data: null }) };
     });
     const { renderToString } = await import('react-dom/server');
     const { createElement } = await import('react');
