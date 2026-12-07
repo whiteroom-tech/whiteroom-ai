@@ -433,11 +433,10 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, rol
             <span style={{ fontSize: 'var(--fs-md)' }}>An agent asks this tool:</span>
             <ToolPicker values={limit.tool ? [limit.tool] : []} onChange={(v) => setParams({ tool: v.length ? v[v.length - 1] : '' })} fleetTools={fleetTools} onShow={onToolPicker} ariaLabel="Pick the tool to check" />
             <div style={sentenceRow}>
-              for a
+              and its field
               <input className="gov-field" aria-label="Field" placeholder="amount" value={limit.field} maxLength={200} autoCapitalize="off" autoCorrect="off" spellCheck={false}
                 onChange={(e) => setParams({ field: e.target.value })} aria-describedby={fieldWrong ? 'ctl-field-problem' : undefined}
                 style={{ ...field, padding: '0 10px', width: 160, fontFamily: FONT_MONO }} />
-              that
               <FieldSelect label="Check" value={limit.check} onChange={(v) => onDraft(changeCheck(draft, v as ArgLimitParams['check']))}>
                 <option value="max">is over</option>
                 <option value="one_of">isn’t one of</option>

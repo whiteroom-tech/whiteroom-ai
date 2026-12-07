@@ -103,7 +103,7 @@ describe('Limit a tool’s values: a max', () => {
     expect(ruleConditionText(limit())).toBe('approve_payment’s amount up to 5,000');
     expect(ruleConditionText(limit({ value: 12.5 }))).toBe('approve_payment’s amount up to 12.5');
     const w = whenSentence(limit());
-    expect(w.pre + w.val + w.post).toBe('Asks approve_payment for a amount over 5,000, or one it can’t read');
+    expect(w.pre + w.val + w.post).toBe('Asks approve_payment for a value of amount over 5,000, or one it can’t read');
     expect(ruleSentenceText(limit({}, { mode: 'enforce' }))).toBe('When approve_payment’s amount is over 5,000 or can’t be read, block the call.');
   });
 

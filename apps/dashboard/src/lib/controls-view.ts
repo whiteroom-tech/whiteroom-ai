@@ -1501,8 +1501,8 @@ export function whenSentence(rule: Pick<GovernanceRule, 'ruleType' | 'params'>):
       const p = rule.params as ArgLimitParams;
       if (!argLimitSetUp(p)) return ruleCondition(rule);
       return p.check === 'max'
-        ? { pre: `Asks ${p.tool} for a ${p.field} over `, val: limitText(p.value as number), post: ', or one it can’t read' }
-        : { pre: `Asks ${p.tool} for a ${p.field} that isn’t one of `, val: valuesText(oneOfTotal(p)), post: ', or one it can’t read' };
+        ? { pre: `Asks ${p.tool} for a value of ${p.field} over `, val: limitText(p.value as number), post: ', or one it can’t read' }
+        : { pre: `Asks ${p.tool} for a value of ${p.field} that isn’t one of `, val: valuesText(oneOfTotal(p)), post: ', or one it can’t read' };
     }
     case 'block_streak': return { pre: 'Has ', val: fmtCount((rule.params as BlockStreakParams).threshold), post: ' calls in a row blocked in a run' };
     case 'trim_results': {
