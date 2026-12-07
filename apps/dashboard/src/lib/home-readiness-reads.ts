@@ -6,6 +6,7 @@
 
 import type { OwnerReadRefusal, RegisterSummaryView } from '@/lib/agent-register-actions';
 import type { PackStatusView } from '@/lib/pack-actions';
+import { packStatusAt, sharedPackStatus } from '@/lib/pack-status-shared';
 
 async function get<T extends { ok: boolean }>(fleetId: string, read: string, pack?: string): Promise<T> {
   const q = new URLSearchParams({ fleet_id: fleetId, read });
@@ -20,11 +21,16 @@ export interface ReadinessReads {
   /** The fleet's owner, on a plan that includes it: asked before anything shows. */
   access: (fleetId: string) => Promise<{ ok: true; fleetId: string } | OwnerReadRefusal>;
   summary: (fleetId: string) => Promise<RegisterSummaryView>;
-  status: (fleetId: string, packId: string) => Promise<PackStatusView>;
+  /** `fresh`: not a shared reply (Refresh, a new agent). */
+  status: (fleetId: string, packId: string, fresh?: boolean) => Promise<PackStatusView>;
+  /** When the status just given was asked for, if it came from the shared read; 0 or absent: now. */
+  statusAt?: (fleetId: string, packId: string) => number;
 }
 
 export const READINESS_READS: ReadinessReads = {
   access: (fleetId) => get(fleetId, 'access'),
   summary: (fleetId) => get(fleetId, 'summary'),
-  status: (fleetId, packId) => get(fleetId, 'status', packId),
+  // The read Compliance checks and Data and Risk share (lib/pack-status-shared.ts).
+  status: (fleetId, packId, fresh) => sharedPackStatus(fleetId, packId, 'owner', 1, () => get(fleetId, 'status', packId), fresh),
+  statusAt: (fleetId, packId) => packStatusAt(fleetId, packId, 'owner', 1),
 };

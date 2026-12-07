@@ -1,9 +1,17 @@
 'use client';
 
 import { useEffect } from 'react';
-import { SessionProvider } from 'next-auth/react';
+import { SessionProvider, useSession } from 'next-auth/react';
 import type { Session } from 'next-auth';
 import { notifyViewerZone, setViewerZone } from '@/lib/zone-time';
+import { setPackStatusUser } from '@/lib/pack-status-shared';
+
+/** Names the signed-in user to the shared compliance status read, ahead of the pages' reads: a sign-out or another account drops it. */
+function PackStatusUser() {
+  const id = useSession().data?.user?.id ?? '';
+  useEffect(() => { setPackStatusUser(id); }, [id]);
+  return null;
+}
 
 export function Providers({ children, session, timeZone = null }: { children: React.ReactNode; session: Session | null; timeZone?: string | null }) {
   // The account's saved zone, set before any page below renders so every day
@@ -13,5 +21,5 @@ export function Providers({ children, session, timeZone = null }: { children: Re
   // request, so it must never hold one person's zone.
   if (typeof window !== 'undefined') setViewerZone(timeZone, { quiet: true });
   useEffect(() => { notifyViewerZone(); }, [timeZone]);
-  return <SessionProvider session={session}>{children}</SessionProvider>;
+  return <SessionProvider session={session}><PackStatusUser />{children}</SessionProvider>;
 }

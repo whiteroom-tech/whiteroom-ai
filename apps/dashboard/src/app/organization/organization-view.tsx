@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect } from 'react';
+import { clearPackStatus } from '@/lib/pack-status-shared';
 import { PageHeader } from '@/components/citadel/PageChrome';
 import { AppShell } from '@/components/AppShell';
 import { ConsoleShell } from '@/components/ConsoleShell';
@@ -48,6 +50,8 @@ export function OrganizationView({
   consoleMode?: boolean;
 }) {
   const { membership, org, invitations } = mine;
+  // Saves here (members, profile) go round the engine client and can change the compliance status: leaving drops the shared read.
+  useEffect(() => clearPackStatus, []);
   const manager = membership ? canManage(membership.role) : false;
 
   // AppShell's page column is already the main region; the console shell has none of its own.

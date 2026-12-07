@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
+import { clearPackStatus } from '@/lib/pack-status-shared';
 import { useLinkedSection } from '@/hooks/useLinkedSection';
 import { AlertsSection } from '@/components/settings/AlertsSection';
 import { DataPrivacySection } from '@/components/settings/DataPrivacySection';
@@ -127,6 +128,8 @@ export function SettingsView({
   samples?: { data?: DataSettings; smaller?: CompressionPreview; alerts?: AlertsStatus; audit?: AuditIntegrity; goLive?: GoLiveStatus };
 }) {
   const router = useRouter();
+  // Saves here (members, profile) go round the engine client and can change the compliance status: leaving drops the shared read.
+  useEffect(() => clearPackStatus, []);
   const [pending, startTransition] = useTransition();
   const sections = useRef<HTMLDivElement>(null);
   useLinkedSection(sections);
