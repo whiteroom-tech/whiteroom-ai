@@ -29,7 +29,7 @@ import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
 import { changeFailureText, packSet } from '@/lib/whiteroom/client';
 import type { PackAgentItem, PackCheckResult, PackSource, PacksGetResult } from '@/lib/whiteroom/types';
 import {
-  agentRulesLine, gapLink, groupByQuestion, linesWrittenText, noAreaNote, notLiveYet, PASSED_ROW_NOTE, pickPack, protectionGaps, QUESTION_FROM_TEST, questionTileId, focusLinkTarget, refsShort, reviewHref, rowFix, scoreGap, scoreLine,
+  agentRulesLine, gapLink, groupByQuestion, linesWrittenWords, noAreaNote, notLiveYet, PASSED_ROW_NOTE, pickPack, protectionGaps, QUESTION_FROM_TEST, questionTileId, focusLinkTarget, refsShort, reviewHref, rowFix, scoreGap, scoreLine,
   MAX_SENT_CONTACTS, reviewFleetOf, reviewerIndustryHref, type PacksLoad, type ProtectionGap, type QuestionGroup,
 } from '@/lib/packs';
 import { counted } from '@/lib/format';
@@ -276,7 +276,7 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
               tools={<ToolTags fleetId={fleetId} agents={view.status.agents.items.map((a) => a.agentId)} onSaved={() => void status.reload()} />} />
             {/* The exam export (Phase 4): the owner's only (P4-2). A loaded view has passed the plan gate (P4-1). */}
             {showExamExport(view) && <ExamExportPanel key={`${fleetId}/${packId}`} fleetId={fleetId} packId={packId}
-              linesWritten={view.status.pack.linesWritten ? linesWrittenText(view.status.pack.lines ?? [], view.status.pack.linesWritten) : null} />}
+              linesWritten={linesWrittenWords(view.status.pack)} />}
           </>
         )}
       {failed}
@@ -540,7 +540,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
       <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>An agent’s name opens its review, with every row and the rule it relates to.{changes ? ` ${CHANGE_LIMITS}` : ''}</p>
 
       <PackRegulations sources={sources} checks={status.checks} questions={groups.map((g) => g.question.id)} byAgent={areas !== null && Object.keys(areas).length > 0}
-        listedFor={status.pack.linesWritten ? linesWrittenText(status.pack.lines ?? [], status.pack.linesWritten) : null} />
+        listedFor={linesWrittenWords(status.pack)} />
 
       {tools}
     </>

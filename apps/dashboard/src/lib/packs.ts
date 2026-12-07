@@ -350,6 +350,11 @@ export function linesWrittenText(lines: readonly PackLine[], written: readonly s
   return lines.filter((l) => written.includes(l.id)).map((l) => l.label).join(', ') || 'All';
 }
 
+/** The lines the fleet set, as words; null when none are set (the report header and the regulations note then say nothing). */
+export function linesWrittenWords(pack: { lines?: readonly PackLine[]; linesWritten?: readonly string[] | null }): string | null {
+  return pack.linesWritten ? linesWrittenText(pack.lines ?? [], pack.linesWritten) : null;
+}
+
 /** The owner's prompt on the review when the agent has no area; it links to the register on the page. */
 export const SET_AREA_PROMPT = { link: 'Set its area in the register', rest: ' to see which rules relate to its work.' };
 

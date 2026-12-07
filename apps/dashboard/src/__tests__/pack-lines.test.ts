@@ -20,7 +20,7 @@ const { IndustryStatus } = await import('@/components/audit/IndustryChecks');
 const { ReviewBody } = await import('@/components/agent/AgentReview');
 const { PackLines, linesToSave, LINES_DIALOG_NOTE } = await import('@/components/audit/PackLines');
 const { readLinesWritten, readPackLines, readPackStatus } = await import('@/lib/whiteroom/client');
-const { agentRulesLine, linesWrittenText, NONE_FOR_LINES } = await import('@/lib/packs');
+const { agentRulesLine, linesWrittenText, linesWrittenWords, NONE_FOR_LINES } = await import('@/lib/packs');
 const { listedForNote } = await import('@/components/audit/PackRegulations');
 const { examExportHtml } = await import('@/lib/exam-export-report');
 const { ExamExportPanel } = await import('@/components/audit/ExamExport');
@@ -75,6 +75,8 @@ describe('the words', () => {
   it('All when not set, else the labels in the pack order', () => {
     expect(linesWrittenText(SAMPLE_LINES, null)).toBe('All');
     expect(linesWrittenText(SAMPLE_LINES, ['line_b', 'line_a'])).toBe('Sample line A, Sample line B');
+    expect(linesWrittenWords({ lines: SAMPLE_LINES, linesWritten: null })).toBeNull();
+    expect(linesWrittenWords({ lines: SAMPLE_LINES, linesWritten: ['line_b'] })).toBe('Sample line B');
   });
 
   it('every box ticked saves null, so a line added later shows', () => {
@@ -167,6 +169,14 @@ describe('agentRulesLine and the review', () => {
     await mount(h(ReviewBody, { agentId: 'claims-intake', view: withSampleLines(withSampleTypes(sampleReview('claims-intake')), 'empty'), area: 'reserves' } as never));
     expect(el.querySelector('[data-none-for-lines]')!.textContent).toBe(`${NONE_FOR_LINES}.`);
     expect(el.querySelector('[data-agent-rules-block] ul')).toBeNull();
+  });
+
+  it('no lines set: a type with no rules shows no none line, as before', async () => {
+    const v = withSampleLines(withSampleTypes(sampleReview('claims-intake')), 'empty');
+    const unset = { ...v, status: { ...v.status, pack: { ...v.status.pack, linesWritten: null } } };
+    await mount(h(ReviewBody, { agentId: 'claims-intake', view: unset, area: 'reserves' } as never));
+    expect(el.querySelector('[data-agent-rules-block]')).not.toBeNull();
+    expect(el.querySelector('[data-none-for-lines]')).toBeNull();
   });
 });
 
