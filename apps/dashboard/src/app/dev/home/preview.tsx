@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button } from '@whiteroom/ui';
 import { AppShell } from '@/components/AppShell';
 import { LiveStatus, PageHeader } from '@/components/citadel/PageChrome';
@@ -10,6 +10,7 @@ import { EmptyHome } from '@/components/home/EmptyHome';
 import { latestChanges } from '@/lib/home-changes';
 import { addDays, localDay } from '@/lib/runs';
 import type { AgentHold, AgentInfo, AuditEntry, FleetReport } from '@/lib/whiteroom/types';
+import { sampleReadiness, type ReadyState } from './readiness-sample';
 
 // Sample fleets for /dev/home. The default is a quiet day like the mockup's
 // (seven agents waiting, nothing on hold); ?busy=1 is a working day with a
@@ -17,7 +18,9 @@ import type { AgentHold, AgentInfo, AuditEntry, FleetReport } from '@/lib/whiter
 // the table; ?empty=1 is the no-agents state. The This week card: ?week=loading
 // (the week's first read still out), ?week=failed (its hourly read failed),
 // ?week=none (no calls in 7 days); ?dots=off hides the earlier days' flagged dots
-// (a failed 7-day read).
+// (a failed 7-day read). ?n=25 or ?n=1000 is a fleet that size. ?ready= is the compliance
+// mark's reads (readiness-sample.ts): ok, loading, failed, checks-failed, risk-failed, old, cut,
+// new-agent, off (the default: no mark), free, reviewer.
 const t = (hhmm: string) => `${new Date().toISOString().slice(0, 10)}T${hhmm}:00Z`;
 const ago = (days: number, hhmm = '15:00') => `${addDays(localDay(), -days)}T${hhmm}:00Z`;
 const BASE = {
@@ -96,14 +99,31 @@ const weekDays = () => Object.fromEntries(EARLIER.map(([calls, costUsd], i) => [
 const flaggedDays = () => Object.fromEntries(EARLIER.map(([, , flagged], i) => [addDays(localDay(), i - 6), flagged]));
 export type WeekState = 'ok' | 'loading' | 'failed' | 'none';
 
-export function HomePreview({ empty = false, busy = false, view: initialView = 'cards', weekState = 'ok', dots = true }: { empty?: boolean; busy?: boolean; view?: AgentsView; weekState?: WeekState; dots?: boolean }) {
-  const [view, setView] = useState<AgentsView>(initialView);
+/** A fleet of `n` made-up agents, a few of them working, with a week each. */
+function bigFleet(n: number) {
+  const ids = Array.from({ length: n }, (_, i) => `agent-${String(i + 1).padStart(4, '0')}`);
+  const agents: AgentInfo[] = ids.map((agentId, i) => (i % 9 === 0
+    ? { agentId, status: 'working', currentShift: { watchNumber: 3, tasksCompleted: 12 + (i % 40), minutesWorked: 4.5, tokensUsed: 0 } }
+    : { agentId, status: 'idle', ...last(2 + (i % 7), 1 + (i % 9)) }));
+  const report: FleetReport = { ...BASE, fleetId: 'sample-fleet', agentCount: n, holds: {}, status: { working: agents.filter((a) => a.status === 'working').map((a) => a.agentId), resting: [], idle: agents.filter((a) => a.status === 'idle').map((a) => a.agentId), handover_out: [] } };
+  const week = {
+    calls: 40 * n, costUsd: 0.4 * n, partial: false, rules: tally(0, n),
+    agents: Object.fromEntries(ids.map((id, i) => [id, { input: 120_000 + (i % 13) * 41_000, saved: 30_000 + (i % 11) * 17_500, ...(i % 4 === 0 && { rules: tally(i % 8 === 0 ? 1 : 0, 3 + (i % 20)) }), score: score(id, 7 + (i % 4), 60 + (i % 40)) }])),
+  };
+  return { agents, report, week };
+}
+
+export function HomePreview({ empty = false, busy = false, view: initialView = 'cards', weekState = 'ok', dots = true, n = 0, ready = 'off' }: { empty?: boolean; busy?: boolean; view?: AgentsView | null; weekState?: WeekState; dots?: boolean; n?: number; ready?: ReadyState }) {
+  const [view, setView] = useState<AgentsView | null>(initialView);
+  const [big] = useState(() => (n > 0 ? bigFleet(n) : null));
   // Pause, Stop and Resume change the sample agents in place; nothing is sent.
   const [holds, setHolds] = useState<Record<string, AgentHold | null>>({});
-  const base = busy ? BUSY_AGENTS : QUIET_AGENTS;
+  const base = big ? big.agents : busy ? BUSY_AGENTS : QUIET_AGENTS;
   const agents = base.map((a) => (a.agentId in holds ? { ...a, hold: holds[a.agentId] } : a));
-  const report = busy ? BUSY : QUIET;
-  const baseWeek = busy ? BUSY_WEEK : QUIET_WEEK;
+  const report = big ? big.report : busy ? BUSY : QUIET;
+  const baseWeek = big ? big.week : busy ? BUSY_WEEK : QUIET_WEEK;
+  const agentIds = base.map((a) => a.agentId).join('\n');
+  const readiness = useMemo(() => sampleReadiness(agentIds.split('\n'), ready), [agentIds, ready]);
   const week = weekState === 'loading' ? null
     : weekState === 'failed' ? { ...baseWeek, calls: null, costUsd: null }
     : { ...baseWeek, days: weekState === 'none' ? {} : weekDays() };
@@ -133,6 +153,7 @@ export function HomePreview({ empty = false, busy = false, view: initialView = '
         onViewChange={setView}
         todayRules={busy ? tally(2, 47) : tally(0, 0)}
         week={week}
+        readiness={readiness}
         owners={{ owners: agents[1] ? { [agents[1].agentId]: { label: 'Dana Okafor', eligible: true } } : {}, partial: false }}
         flaggedDays={dots && weekState !== 'loading' ? flaggedDays() : null}
         liveFeed={<LiveFeedPanel fleetId="preview" refreshSignal={0} preview={LIVE} previewOpen={busy} />}

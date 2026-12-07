@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { HomePreview, type WeekState } from './preview';
+import { readyState } from './readiness-sample';
 import { PlanPreview } from '../plan-banners/provider';
 import { FleetPreview } from './fleet-preview';
 
@@ -9,12 +10,13 @@ export const metadata = { title: 'Overview preview' };
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (process.env.NODE_ENV === 'production') notFound();
-  const { empty, busy, view, plan, week, dots } = await searchParams;
+  const { empty, busy, view, plan, week, dots, n, ready } = await searchParams;
+  const size = n === '25' ? 25 : n === '1000' ? 1000 : 0;
   const weekState: WeekState = week === 'loading' || week === 'failed' || week === 'none' ? week : 'ok';
   // ?agents=<n>: a made-up fleet of that size, for the agent list's paging (fleet-preview.tsx).
   const sized = await searchParams;
   const count = Math.min(1000, Math.max(0, Math.floor(Number(sized.agents)) || 0));
   if (count > 0) return <FleetPreview agents={count} view={sized.view === 'table' || sized.view === 'cards' ? sized.view : null} live={sized.live === '1'} />;
   // ?plan=free (etc., app/dev/plan-banners/states.ts): that plan banner, and Home's connect-line caveat.
-  return <PlanPreview name={plan}><HomePreview empty={empty === '1'} busy={busy === '1'} view={view === 'table' ? 'table' : 'cards'} weekState={weekState} dots={dots !== 'off'} /></PlanPreview>;
+  return <PlanPreview name={plan}><HomePreview empty={empty === '1'} busy={busy === '1'} view={view === 'table' ? 'table' : view === 'cards' || !size ? 'cards' : null} weekState={weekState} dots={dots !== 'off'} n={size} ready={readyState(ready)} /></PlanPreview>;
 }
