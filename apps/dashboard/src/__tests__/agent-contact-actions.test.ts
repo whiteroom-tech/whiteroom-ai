@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
   stored: 'mate' as string | null,
   write: vi.fn(),
   clear: vi.fn(),
+  fleet: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/auth', () => ({ auth: async () => m.session }));
@@ -22,14 +23,17 @@ vi.mock('@/lib/agent-contacts', async (orig) => ({
   clearStaleContact: m.clear,
   contactCandidates: async () => [{ userId: 'owner', email: null, name: null }, { userId: 'mate', email: null, name: null }],
   storedContact: async () => m.stored,
+  fleetContacts: m.fleet,
 }));
 
-import { agentContactView, setAgentContact } from '@/lib/agent-contact-actions';
+import { agentContactView, fleetOwnersView, setAgentContact } from '@/lib/agent-contact-actions';
+import { MAX_SENT_CONTACTS } from '@/lib/packs';
 
 beforeEach(() => {
   Object.assign(m, { session: { user: { id: 'owner' } }, token: 'tok', denied: null, allowed: true, stored: 'mate' });
   m.write.mockReset().mockResolvedValue(true);
   m.clear.mockReset();
+  m.fleet.mockReset().mockResolvedValue([{ agentId: 'a1', label: 'Dana Okafor', eligible: true }]);
 });
 
 describe('agent contact actions', () => {
@@ -76,5 +80,29 @@ describe('agent contact actions', () => {
     // Only that contact: one set since (another tab) stays.
     expect(m.clear).toHaveBeenCalledWith('f1', 'a1', 'left-the-org');
     expect(m.write).not.toHaveBeenCalled();
+  });
+
+  it('Overview’s owners: the owner gets each contact; anyone else, and a failed read, get nothing', async () => {
+    expect(await fleetOwnersView('f1')).toEqual({ ok: true, owners: { a1: { label: 'Dana Okafor', eligible: true } }, partial: false });
+    expect(m.fleet).toHaveBeenLastCalledWith('f1', 'owner');
+    m.fleet.mockClear();
+    m.denied = { status: 403, error: 'Only this fleet’s owner can change it.' };
+    expect(await fleetOwnersView('f1')).toEqual({ ok: false });
+    m.denied = null; m.session = null;
+    expect(await fleetOwnersView('f1')).toEqual({ ok: false });
+    m.session = { user: { id: 'owner' } }; m.token = null;
+    expect(await fleetOwnersView('f1')).toEqual({ ok: false });
+    // Nothing is read for anyone but the owner.
+    expect(m.fleet).not.toHaveBeenCalled();
+    m.token = 'tok';
+    m.fleet.mockRejectedValue(new Error('db down'));
+    expect(await fleetOwnersView('f1')).toEqual({ ok: false });
+  });
+
+  it('Overview’s owners: a list past the cap is cut and says so', async () => {
+    m.fleet.mockResolvedValue(Array.from({ length: MAX_SENT_CONTACTS + 1 }, (_, i) => ({ agentId: `a${i}`, label: 'X', eligible: true })));
+    const v = await fleetOwnersView('f1');
+    expect(v.ok && v.partial).toBe(true);
+    expect(v.ok && Object.keys(v.owners)).toHaveLength(MAX_SENT_CONTACTS);
   });
 });

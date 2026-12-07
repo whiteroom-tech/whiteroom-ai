@@ -144,6 +144,17 @@ describe('Home view', () => {
     expect(view({})).not.toContain('aria-label="Find an agent"');
   });
 
+  it('shows each agent’s owner under its name in the table and the cards, and nothing without owners', () => {
+    const owners = { owners: { 'lead-agent': { label: 'Dana Okafor', eligible: true } }, partial: false };
+    for (const v of ['table', 'cards']) {
+      const html = view({ view: v, owners });
+      expect(html).toContain('data-owner');
+      expect(textOf(html)).toContain('Owner: Dana Okafor');
+      expect(view({ view: v })).not.toContain('data-owner');
+      expect(view({ view: v, owners: null })).not.toContain('data-owner');
+    }
+  });
+
   it('shows – for tokens it couldn’t read, never 0', () => {
     const html = view({ view: 'table', week: { agents: { 'lead-agent': { rules: tally({ blocks: 1 }) } }, calls: null, costUsd: null, partial: false, rules: null } });
     expect(html).not.toMatch(/>0 tokens/);
