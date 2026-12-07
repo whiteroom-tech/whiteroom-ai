@@ -142,21 +142,21 @@ describe('Protection gaps: the card', () => {
     check('practice_pause_stop', { evidence: 'practice', status: 'not_checked', label: 'The agent stopped when told' }),
   ];
 
-  it('lists fleet settings first, then agent gaps, five lines, then "N more gaps", which opens the rest', async () => {
+  it('lists fleet settings first, then agent gaps, three lines, then "N more gaps", which opens the rest', async () => {
     await mount(status(many, { tools: h('div') }));
     expect([...gapsCard()!.querySelectorAll('h3')].map((x) => x.textContent)).toEqual(['Fleet settings', 'Agent gaps']);
-    expect(gapRows().map((r) => r.getAttribute('data-gap'))).toEqual(['own_key_enforced', 'tools_tagged', 'tagged_tools_blocked', 'agent_named', 'send_limit_enforced']);
+    expect(gapRows().map((r) => r.getAttribute('data-gap'))).toEqual(['own_key_enforced', 'tools_tagged', 'tagged_tools_blocked']);
+    const more = button('›4 more gaps')!;
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    await click(more);
+    expect(gapRows()).toHaveLength(7);
     const [key, tagged, blocked, named] = gapRows().map((r) => r.textContent!);
     // The fleet settings: the state in words, the engine's reason, the fix, and no agent count.
     expect(key).toBe('One key per agent is on EnforceOne key per agent is Off.Fix own_key_enforced.Didn’t passOpen Controls');
     expect(tagged).not.toMatch(/\d+ of \d+/);
     expect(blocked).toContain('26 of 26 evaluated agents');
     expect(named).toContain('1 of 26 evaluated agents');
-    expect(gapRows().map((r) => r.querySelector('a')?.getAttribute('href') ?? null)).toEqual(['/controls', '#tools-person-button', '/controls?rule=gr_sample1', '/agents/agent-7f3', '/controls']);
-    const more = button('›2 more gaps')!;
-    expect(more.getAttribute('aria-expanded')).toBe('false');
-    await click(more);
-    expect(gapRows()).toHaveLength(7);
+    expect(gapRows().slice(0, 5).map((r) => r.querySelector('a')?.getAttribute('href') ?? null)).toEqual(['/controls', '#tools-person-button', '/controls?rule=gr_sample1', '/agents/agent-7f3', '/controls']);
     expect(gapRows()[5].textContent).toBe('The agent has a contactContacts were not supplied.Not checked yet');
     expect(gapRows()[5].querySelector('a')).toBeNull();
     expect(button('›Show fewer')!.getAttribute('aria-expanded')).toBe('true');
@@ -172,10 +172,10 @@ describe('Protection gaps: the card', () => {
 
   it('a reviewer sees the same gaps with no link in the card', async () => {
     await mount(status(many, { view: { reviewer: true }, reviewFleet: 'f1' }));
-    expect(gapRows()).toHaveLength(5);
+    expect(gapRows()).toHaveLength(3);
     expect(gapRows()[2].textContent).toContain('26 of 26 evaluated agents');
     expect(gapsCard()!.querySelectorAll('a')).toHaveLength(0);
-    await click(button('›2 more gaps'));
+    await click(button('›4 more gaps'));
     expect(gapsCard()!.querySelectorAll('a')).toHaveLength(0);
   });
 

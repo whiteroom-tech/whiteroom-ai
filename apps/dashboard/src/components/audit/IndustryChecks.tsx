@@ -341,7 +341,7 @@ function QuestionTile({ group: g, sources }: { group: QuestionGroup; sources: Re
 }
 
 /** How many gaps show before "N more gaps". */
-const GAPS_SHOWN = 5;
+const GAPS_SHOWN = 3;
 
 /**
  * Protection gaps: every row that didn't pass, once, from the reply's checks.
