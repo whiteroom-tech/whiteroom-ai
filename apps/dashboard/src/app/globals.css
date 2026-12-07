@@ -304,7 +304,7 @@
 .citadel-page-header:not(.citadel-page-header--split) { flex-wrap: wrap; row-gap: 8px; padding-block: 8px !important; }
 .citadel-page-actions { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
 .gov-template:focus-visible, .gov-field:focus-visible, .gov-chip button:focus-visible, .gov-details summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.gov-template { text-align: left; background: var(--sunk); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 3px; color: var(--tx); font: inherit; cursor: pointer; }
+.gov-template { text-align: left; background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 3px; color: var(--tx); font: inherit; cursor: pointer; }
 .gov-template:hover:not(:disabled) { border-color: var(--line2); }
 .gov-template:disabled { cursor: progress; }
 /* Title and category share a line; when the title won't fit beside it, the category goes above, still on the right. */
@@ -988,12 +988,12 @@ a.wr-ctrl__row:hover .wr-ctrl__name { color: var(--brand); text-decoration: unde
 .ctl-cover select { font-size: var(--fs-md); width: 10rem; max-width: 100%; text-overflow: ellipsis; }
 .ctl-cap { font-size: var(--fs-sm); line-height: 1.5; font-weight: 500; color: var(--tx2); }
 .ctl-lead { margin: 0 0 12px; font-size: var(--fs-card); line-height: 1.55; color: var(--tx); }
-.ctl-amber { margin: 0; padding: 10px 14px; border: 1px solid var(--warn); border-radius: 10px; color: var(--tx); }
+.ctl-amber { margin: 0; padding: 12px 20px; border: 1px solid var(--warn); border-radius: 14px; color: var(--tx); }
 .ctl-amber strong, .ctl-warnbox strong { color: var(--warn); }
 .ctl-card { overflow: hidden; }
-.ctl-card__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 20px; }
+.ctl-card__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 20px; }
 .ctl-card__title { white-space: normal; display: inline; }
-.ctl-card__body { display: grid; gap: 8px; padding: 0 20px 14px; min-width: 0; }
+.ctl-card__body { display: grid; gap: 8px; padding: 0 20px 16px; min-width: 0; }
 .ctl-card__title .wr-panel__count { margin-left: 4px; font-weight: 500; }
 .ctl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; width: 100%; min-height: 60px; box-sizing: border-box; padding: 12px 20px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--tx); font: inherit; font-size: var(--fs-md); line-height: 1.5; text-align: left; }
 button.ctl-row { cursor: pointer; transition: background-color .12s; }
@@ -1009,23 +1009,31 @@ button.ctl-row.is-on, button.ctl-row.is-on:hover { background: var(--brand-dim);
 .ctl-row__state { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; }
 .ctl-row__count { font-size: var(--fs-sm); color: var(--tx2); }
 /* A rule's category: 12px by the owner's choice (Nov 14), so it reads as a tag above the row's state. */
-.ctl-cat { font-family: var(--font-display); font-size: var(--fs-cat); line-height: 1.2; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--brand); white-space: nowrap; }
+.ctl-cat { font-family: var(--font-display); font-size: var(--fs-cat); line-height: 1.2; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--tx3); white-space: nowrap; }
 .ctl-row__count.is-hot { color: var(--tx); font-weight: 600; }
 .ctl-row__count.is-warn { color: var(--warn-tx); }
 .ctl-sugg__text { flex: 1 1 300px; min-width: 0; overflow-wrap: anywhere; }
 .ctl-owner { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 20px 4px; border-top: 1px solid var(--line); }
 .ctl-owner a { color: var(--tx); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
 .ctl-owner a:hover { text-decoration: underline; }
-.ctl-mtag { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); line-height: 1.5; font-weight: 500; white-space: nowrap; color: var(--tx2); }
-.ctl-mtag::before { content: ""; width: 8px; height: 8px; flex: none; box-sizing: border-box; border-radius: 99px; border: 1.5px solid currentColor; }
+/* Quiet: a mark, then the word in the text colour. Enforce keeps its filled tag. */
+.ctl-mtag { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); line-height: 1.5; font-weight: 500; white-space: nowrap; color: var(--tx); }
+.ctl-mtag::before { content: ""; width: 8px; height: 8px; flex: none; box-sizing: border-box; border-radius: 99px; border: 1.5px solid var(--tx2); }
 .ctl-mtag.is-block { padding: 2px 10px; border-radius: 6px; background: var(--brand); color: var(--on-brand); font-weight: 600; }
 .ctl-mtag.is-block::before { border-color: var(--on-brand); background: var(--on-brand); }
+.ctl-mtag.is-off { color: var(--tx2); }
 .ctl-mtag.is-off::before { border-style: dashed; }
-.ctl-disc { display: flex; align-items: center; gap: 8px; width: 100%; padding: 16px 20px; border: 0; background: none; color: var(--tx); font: inherit; font-size: var(--fs-md); font-weight: 600; text-align: left; cursor: pointer; flex-wrap: wrap; }
+/* Looks like the agent page's closed row: title, then what it holds in a quiet line beside it. */
+.ctl-disc { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; width: 100%; min-height: 56px; padding: 14px 20px; border: 0; background: none; color: var(--tx); font: inherit; font-size: var(--fs-card); line-height: 1.45; font-weight: 600; text-align: left; cursor: pointer; }
+.ctl-disc > .ctl-cap { flex: 1 1 300px; min-width: 0; overflow-wrap: anywhere; }
 .ctl-disc:hover { background: var(--sunk); }
 .ctl-disc__chev { display: inline-block; width: 12px; transition: transform .15s; }
 .ctl-disc[aria-expanded="true"] .ctl-disc__chev { transform: rotate(90deg); }
 .ctl-state { padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+/* This page's buttons, inputs, selects and segmented controls: 8px corners (its dialogs too). */
+:is(.ctl-body, .ctl-body ~ dialog) :is(.wr-btn, .wr-input, .wr-seg, .wr-select select) { border-radius: 8px; }
+:is(.ctl-body, .ctl-body ~ dialog) .wr-seg__item { border-radius: 6px; }
+.ctl-body .gov-field { border-radius: 8px !important; }
 /* The editor: a card beside the list, held in view while the list scrolls. */
 .ctl-editor { flex: 1 1 340px; min-width: 0; box-sizing: border-box; margin-top: 16px; padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; overflow: visible; position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow-y: auto; }
 .ctl-ed-title { margin: 0; font-family: var(--font-display); font-size: var(--fs-section); line-height: 1.3; font-weight: 600; color: var(--tx); }
