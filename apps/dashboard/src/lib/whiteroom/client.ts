@@ -93,6 +93,8 @@ import { ownerActionOf } from '@/lib/owner-actions';
 import { noteHeldSupport } from '@/lib/held-support';
 import { knownRulesOnly } from '@/lib/governance';
 import type { ReplayResult, ReplayRun } from '@/lib/replay';
+import { cleanToolName } from '@/lib/held-reply';
+import type { FootprintSeen } from '@/lib/whiteroom/types';
 
 /** The longest tool name a rule, a tag or a picker takes: the engine's limit (MAX_TAG in its governance.ts). */
 export const TOOL_NAME_MAX = 128;
@@ -1769,6 +1771,23 @@ export async function reviewLink(fleetId: string, reviewId: string, agentId: str
 const FOOTPRINT_GUARDS: ReadonlySet<string> = new Set(['blocked', 'send_limited']);
 const FOOTPRINT_TAGS: ReadonlySet<string> = new Set(['needs_person']);
 const stringOrNull = (v: unknown) => v === null || str(v);
+const SEEN_PLACE_MAX = 80;
+const SEEN_PLACES_MAX = 20;
+/**
+ * A tool's `seen` as this build shows it, or null for one it can't: a wrong
+ * shape, or a place that is empty, too long, or carries a control, zero-width
+ * or bidirectional character. At most 20 places, a repeated one kept once.
+ * The same object when nothing had to change.
+ */
+function readSeen(v: unknown): FootprintSeen | null {
+  if (!obj(v) || typeof v.cut !== 'boolean' || !Number.isSafeInteger(v.notRead) || (v.notRead as number) < 0 || !Array.isArray(v.places)) return null;
+  const ok = v.places.every((p) => obj(p) && str(p.place) && p.place.trim() !== '' && p.place.length <= SEEN_PLACE_MAX && !cleanToolName(p.place).changed && str(p.lastSeen));
+  if (!ok) return null;
+  const seen = v as unknown as FootprintSeen;
+  const names = new Set<string>();
+  const places = seen.places.filter((p) => !names.has(p.place) && !!names.add(p.place)).slice(0, SEEN_PLACES_MAX);
+  return places.length === seen.places.length ? seen : { ...seen, places };
+}
 
 /** Whether an agent_footprint reply is one this build can show. */
 export function readFootprint(r: unknown): AgentFootprint | null {
@@ -1785,7 +1804,19 @@ export function readFootprint(r: unknown): AgentFootprint | null {
   const places = Array.isArray(r.destinations) && r.destinations.every((d) => obj(d) && str(d.domain) && str(d.tool) && str(d.firstSeen) && str(d.lastSeen));
   // Absent (a reviewer's read, an older engine) is fine and stays absent; present, it must be a whole count.
   if (Object.hasOwn(r, 'destinationsElsewhere') && !(Number.isSafeInteger(r.destinationsElsewhere) && (r.destinationsElsewhere as number) >= 0)) return null;
-  return models && tools && places ? r as unknown as AgentFootprint : null;
+  if (!(models && tools && places)) return null;
+  const read = r as unknown as AgentFootprint;
+  // A tool's `seen` is a hint: one this build can't read is dropped (it then reads as not available), and the footprint still shows.
+  let changed = false;
+  const seenTools = read.tools.map((t) => {
+    if (!Object.hasOwn(t, 'seen')) return t;
+    const seen = readSeen(t.seen);
+    if (seen && seen === t.seen) return t;
+    changed = true;
+    const { seen: _was, ...rest } = t;
+    return seen ? { ...rest, seen } : rest;
+  });
+  return changed ? { ...read, tools: seenTools } : read;
 }
 
 /**
@@ -1798,7 +1829,8 @@ export async function agentFootprint(fleetId: string, agentId: string, reviewId?
   if (!read || read.fleetId !== fleetId || read.agentId !== agentId) throw unreadable('agent_footprint');
   if (!reviewId) return read;
   // A read that names a review is a reviewer's: the engine sends them no count of other agents' places, and none is kept here either.
-  const forReviewer = { ...read };
+  // The same for the places a tool was asked to use: the owner's only.
+  const forReviewer = { ...read, tools: read.tools.map((t) => { if (!Object.hasOwn(t, 'seen')) return t; const { seen: _owners, ...rest } = t; return rest; }) };
   delete forReviewer.destinationsElsewhere;
   return forReviewer;
 }

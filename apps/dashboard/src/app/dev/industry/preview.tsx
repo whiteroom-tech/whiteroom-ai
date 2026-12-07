@@ -30,8 +30,10 @@ const FORMS = {
  * ?review=<agent id>: that agent's review. ?reviewPage=<state>: one review's
  * page (&role=reviewer as a reviewer; &form=errors|approve|exceptions with the
  * form filled in; &refuse=1 makes Sign off answer with the engine's refusal).
- * &footprint=incomplete|empty|error|loading|hidden: the footprint's states on
- * either review (a review page shows it once linked). &changes=1: change
+ * &footprint=incomplete|empty|error|loading|hidden|seen: the footprint's states on
+ * either review; seen adds the places each tool was asked to use ("Use as label"
+ * shows for the owner with &register=empty|full, never for a reviewer).
+ * A review page shows the footprint once linked. &changes=1: change
  * detection on, for the table and an agent's review (reviewPage=changed,
  * not-checked, not-recorded, tools-not-compared for a review's page).
  * &register=empty|full|not-noted|reviewer: an agent's review with its register
