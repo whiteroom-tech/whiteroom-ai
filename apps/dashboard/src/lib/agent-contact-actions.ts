@@ -70,7 +70,8 @@ export async function fleetOwnersView(fleetId: string): Promise<FleetOwnersView>
     const owners: FleetOwnersView & { ok: true } = { ok: true, owners: Object.create(null), partial: rows.length > MAX_SENT_CONTACTS };
     for (const r of rows.slice(0, MAX_SENT_CONTACTS)) owners.owners[r.agentId] = { label: r.label, eligible: r.eligible };
     return owners;
-  } catch {
+  } catch (e) {
+    console.error('[agent-contact-actions] contacts not read:', e instanceof Error ? e.message : 'unknown error');
     return { ok: false };
   }
 }
