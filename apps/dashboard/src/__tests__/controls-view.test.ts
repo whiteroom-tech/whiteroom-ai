@@ -93,6 +93,8 @@ describe('the agent filter and groups', () => {
     const blocks = rule({ mode: 'enforce', response: 'block' });
     const watch = rule({ mode: 'watch' });
     expect(modeCount([alerts, watch])).toBe('0 Enforce · 1 Alert only · 1 Watch');
+    // Rules of a type this build can't read count under their mode (the agent page's Rules row).
+    expect(modeCount([alerts, watch], [{ mode: 'enforce' }, { mode: 'watch' }, { mode: 'off' }])).toBe('1 Enforce · 1 Alert only · 2 Watch');
     expect(modeCount([blocks, alerts])).toBe('1 Enforce · 1 Alert only · 0 Watch');
     expect(leadCounts([alerts, blocks, watch])).toMatchObject({ total: 3, enforce: 1, alert: 1, watch: 1 });
   });

@@ -10,7 +10,7 @@ import { HELP } from '@/lib/metric-definitions';
 import { ROUTES } from '@/lib/routes';
 import { RULE_LABELS, UNKNOWN_RULE } from '@/lib/governance';
 import { MODE_LABEL } from '@/lib/vocab';
-import { notSetUp, ruleCondition, rulesFor } from '@/lib/controls-view';
+import { modeCount, notSetUp, ruleCondition, rulesFor } from '@/lib/controls-view';
 import { RuleDoesTag } from '@/components/RuleDoesTag';
 import { plural } from '@/lib/format';
 import css from './agent-page.module.css';
@@ -56,8 +56,7 @@ export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules, onSu
   const unknownOn = rulesFor(unknownRules, agentId).filter((r) => r.mode !== 'off');
   const rest = restLine(covering.filter((r) => r.mode === 'off' && !notSetUp(r)).length, covering.filter(notSetUp).length);
   const count = on.length + unknownOn.length;
-  const enforcing = on.filter((r) => r.mode === 'enforce').length + unknownOn.filter((r) => r.mode === 'enforce').length;
-  const summary = !rules ? (failed ? 'Couldn’t load' : 'Loading…') : count === 0 ? 'No rules are on' : `${count} ${plural(count, 'rule')} · ${enforcing} enforcing`;
+  const summary = !rules ? (failed ? 'Couldn’t load' : 'Loading…') : count === 0 ? 'No rules are on' : `${count} ${plural(count, 'rule')} · ${modeCount(on, unknownOn)}`;
   useEffect(() => { onSummary?.(summary); }, [summary, onSummary]);
   const controlsLink = `${ROUTES.controls}?agent=${encodeURIComponent(agentId)}`;
   const body = (<>

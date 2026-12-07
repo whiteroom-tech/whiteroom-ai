@@ -53,7 +53,7 @@ describe('agent page layout', () => {
       expect(b.querySelector('span:nth-child(3)')?.textContent?.trim()).not.toBe('');
     }
     expect(rows[1].textContent).toMatch(/Waiting for work[^·]* · 3 tasks/);
-    expect(rows[2].textContent).toContain('1 rule · 1 enforcing');
+    expect(rows[2].textContent).toContain('1 rule · 1 Enforce · 0 Watch');
     expect(rows[4].textContent).toContain('Own key 100%');
     // Task type sits in Setup's body.
     expect(document.getElementById('agent-setup-panel')?.textContent).toContain('Task type');
