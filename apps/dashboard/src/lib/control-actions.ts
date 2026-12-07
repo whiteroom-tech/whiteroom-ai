@@ -14,6 +14,7 @@ export const RECORDED_ACTIONS: ReadonlySet<string> = new Set([
   'governance_create_rule', 'governance_update_rule', 'governance_delete_rule',
   'pack_set', 'tool_tags_set',
   'review_signoff', 'reviewer_add', 'reviewer_remove',
+  'role_create', 'role_update', 'role_delete', 'role_assign',
 ]);
 
 /** Pages read 30 days back; keep a little longer, then prune. */

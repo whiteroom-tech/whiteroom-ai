@@ -825,6 +825,18 @@ export interface GovernanceRule {
   offAllowlist?: string[];
   /** Model routing only: agents the rule isn't routing for now after a problem, and the latest each will be routed again. Absent when there are none. */
   held?: Array<{ agentId: string; since: string; until: string }>;
+  /** The job role the rule follows: its agents are the role's agents, kept in step by the engine. Absent for every other rule. */
+  roleId?: string;
+}
+
+/** A job role (job roles spec 3.2): agents doing the same work, covered by the same rules. */
+export interface JobRole {
+  id: string;
+  name: string;
+  /** One line of plain text; null when there is none. */
+  note: string | null;
+  /** Its agents, by id, and when each joined. */
+  agents: Array<{ id: string; since: string }>;
 }
 
 /** What a rule was set to (engine 0058): enough to show old → new and to put it back. */
@@ -834,6 +846,8 @@ export interface GovernanceRuleSnapshot {
   alsoNotify?: boolean;
   appliesTo: GovernanceScope;
   params: GovernanceParams;
+  /** The job role the rule followed then (job roles engines only). */
+  roleId?: string;
 }
 
 export interface GovernanceHistoryEntry {
@@ -879,6 +893,8 @@ export interface GovernanceListResult {
   routePlan?: RoutePlan;
   /** Stored rules the engine isn't running because it is an older version than the one that added their type. */
   skippedRules?: Array<{ id: string; ruleType: string; mode: string }>;
+  /** The fleet's job roles, for the owner only. Absent where job roles aren't on: no job role controls are shown. */
+  roles?: JobRole[];
 }
 
 /**
