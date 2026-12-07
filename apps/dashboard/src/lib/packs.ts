@@ -80,9 +80,17 @@ export function pickPack(data: PacksGetResult, asked: string | null): string {
   return data.on.find((o) => data.available.some((p) => p.id === o.packId))?.packId ?? data.available[0].id;
 }
 
-/** A source's short name: the part before a colon or bracket ("NAIC Model Bulletin: Use of…" reads "NAIC Model Bulletin"). */
+/**
+ * A source's short name. A name ending in a short title in brackets reads as
+ * that title ("Regulation (XX) 1/2000 (Sample Act)" reads "Sample Act"); a
+ * bracket with a digit in it is a number, not a title ("(No. 9)"), and is cut.
+ * Otherwise the part before a colon or bracket ("NAIC Model Bulletin: Use of…"
+ * reads "NAIC Model Bulletin").
+ */
 export function sourceShort(sources: Record<string, PackSource>, key: string): string {
   const name = sources[key]?.name ?? key;
+  const title = /\(([^()\d]+)\)\s*$/.exec(name)?.[1].trim();
+  if (title) return title;
   return name.split(/[:(]/)[0].trim() || name;
 }
 
@@ -146,6 +154,18 @@ export function groupByQuestion(status: Pick<PackStatusResult, 'questions' | 'ch
 
 /** Said on the tile of a question no row can answer yet: its rows come from the practice test. */
 export const QUESTION_FROM_TEST = 'Its rows come from the Sandbox industry test, in each agent’s review.';
+/** Said instead when every row under the question is the owner's statement. */
+export const QUESTION_FROM_OWNER = 'The owner confirms these at sign-off, in each agent’s review.';
+
+/** The tile's note for a question no row can answer yet, by its rows' evidence. */
+export function questionPendingNote(checks: readonly Pick<PackCheckResult, 'evidence'>[]): string {
+  return checks.length > 0 && checks.every((c) => c.evidence === 'owner_statement') ? QUESTION_FROM_OWNER : QUESTION_FROM_TEST;
+}
+
+/** The pack's name inside a sentence: lower-cased ("insurance"), unless that would change more than its first letter ("Insurance (EU)" stays). */
+export function packNameInText(name: string): string {
+  return name.slice(1) === name.slice(1).toLowerCase() ? name.toLowerCase() : name;
+}
 
 /** "6 of 8 settings": the engine's count of passed rows over the rows this phase answers. A count, never an approval. */
 export function scoreLine(a: PackAgentItem): string {

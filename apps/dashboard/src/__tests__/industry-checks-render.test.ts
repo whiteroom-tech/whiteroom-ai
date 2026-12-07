@@ -442,6 +442,31 @@ describe('contact and reference words', () => {
     expect(refsShort(sources, [{ source: 'e', cite: '500.14(a)(1) monitoring' }, { source: 'e', cite: '500.7(a) access privileges' }])).toBe('Part 500: 500.14(a)(1), 500.7(a)');
     expect(refsShort(sources, [{ source: 'c', cite: 'review on request' }])).toBe('Sample Act');
   });
+
+  it('a name ending in a short title reads as that title; a numbered bracket is cut as before', async () => {
+    const { refsShort, refText, sourceShort } = await import('@/lib/packs');
+    // Invented names: only their shapes matter here.
+    const sources = {
+      a: { name: 'Regulation (XX) 1/2000 (Sample Act)' }, b: { name: 'Regulation (XX) 2/2001 (Sample Rules)' },
+      c: { name: 'Directive 3/2002/XX (Sample Code)' }, d: { name: 'Sample Opinion on things (SAMPLE-1-2)' }, e: { name: 'Sample Model Act (#900)' },
+    };
+    expect(sourceShort(sources, 'a')).toBe('Sample Act');
+    expect(sourceShort(sources, 'c')).toBe('Sample Code');
+    expect(sourceShort(sources, 'd')).toBe('Sample Opinion on things');
+    expect(sourceShort(sources, 'e')).toBe('Sample Model Act');
+    // Two sources never merge into one group.
+    expect(refsShort(sources, [{ source: 'a', cite: 'Art. 1(2)' }, { source: 'b', cite: 'Art. 3(4)(a)' }])).toBe('Sample Act: Art. 1(2) · Sample Rules: Art. 3(4)(a)');
+    expect(refText(sources, { source: 'b', cite: 'Art. 3(4)(a)' })).toBe('Sample Rules Art. 3(4)(a)');
+  });
+
+  it('the tile note follows its rows’ evidence; the intro keeps a pack name with capitals as it is', async () => {
+    const { questionPendingNote, QUESTION_FROM_TEST, QUESTION_FROM_OWNER, packNameInText } = await import('@/lib/packs');
+    expect(questionPendingNote([{ evidence: 'owner_statement' }, { evidence: 'owner_statement' }])).toBe(QUESTION_FROM_OWNER);
+    expect(questionPendingNote([{ evidence: 'practice' }, { evidence: 'owner_statement' }])).toBe(QUESTION_FROM_TEST);
+    expect(QUESTION_FROM_OWNER).toBe('The owner confirms these at sign-off, in each agent’s review.');
+    expect(packNameInText('Insurance')).toBe('insurance');
+    expect(packNameInText('Sample (XX)')).toBe('Sample (XX)');
+  });
 });
 
 describe('contacts cut at the cap, and reads that are never kept', () => {
