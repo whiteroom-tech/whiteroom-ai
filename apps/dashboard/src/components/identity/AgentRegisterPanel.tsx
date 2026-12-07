@@ -116,7 +116,7 @@ export function RegisterPanelView({ view, agentId, toolNames = [], onSaved, onRe
   if (!view) return null;
   if (!view.ok) {
     if (view.kind !== 'error') return null;
-    return <Panel title={REGISTER_TITLE}><Banner variant="error" actions={onRetry && <Button size={28} onClick={onRetry}>Try again</Button>}>Couldn’t load the register.</Banner></Panel>;
+    return <Panel id="register" title={REGISTER_TITLE}><Banner variant="error" actions={onRetry && <Button size={28} onClick={onRetry}>Try again</Button>}>Couldn’t load the register.</Banner></Panel>;
   }
   if (view.role === 'reviewer') return <RegisterReadOnly view={view} />;
   return <RegisterEditor key={`${fleetId}/${agentId}`} view={view} agentId={agentId} fleetId={fleetId} toolNames={toolNames} onSaved={onSaved} deps={deps} prefill={prefill} onPrefilled={onPrefilled} />;
@@ -132,7 +132,7 @@ export function RegisterReadOnly({ view }: { view: Extract<RegisterView, { ok: t
     </div>
   );
   return (
-    <Panel title={REGISTER_TITLE} actions={told}>
+    <Panel id="register" title={REGISTER_TITLE} actions={told}>
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10 }} data-register="read-only">
         <p style={cap}>{REGISTER_NOTE_REVIEWER}</p>
         {!e ? <p style={{ margin: 0, fontSize: 'var(--fs-sm)' }}>The owner hasn’t filled this in yet.</p> : (
@@ -258,7 +258,7 @@ function RegisterEditor({ view, agentId, fleetId, toolNames, onSaved, deps, pref
   );
 
   return (
-    <Panel title={REGISTER_TITLE} actions={told}>
+    <Panel id="register" title={REGISTER_TITLE} actions={told}>
       <div ref={form} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12 }} data-register="edit">
         <p style={cap}>{REGISTER_NOTE}</p>
         {field('Status', <SelectChip label="Status" value={draft.status} onChange={(v) => set('status', v)} options={STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))} />)}

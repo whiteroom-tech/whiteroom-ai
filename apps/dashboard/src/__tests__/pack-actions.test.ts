@@ -40,6 +40,9 @@ vi.mock('@/lib/control-auth', () => ({
     return null;
   },
 }));
+// The register's areas read (spec compliance-per-agent-regulations): only the Compliance page asks for it.
+const areasRead = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/agent-register-store', () => ({ fleetAreas: areasRead }));
 vi.mock('@/lib/agent-contacts', async (orig) => ({ ...(await orig<typeof import('@/lib/agent-contacts')>()), fleetContacts: m.contacts }));
 vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), packStatus: m.status }));
 
@@ -54,6 +57,7 @@ beforeEach(() => {
   m.contacts.mockReset().mockResolvedValue([{ agentId: 'claims-intake', label: 'Sample Person', eligible: true }, { agentId: 'renewals', label: 'Former Member', eligible: false }]);
   m.status.mockReset().mockImplementation(async (fleetId: string) => sampleStatus({ fleetId }));
   m.reviewerAccess.mockClear();
+  areasRead.mockReset().mockResolvedValue({ 'claims-intake': 'catastrophe' });
   process.env.WR_DASHBOARD_SERVICE_SECRET = 'test-secret';
 });
 
@@ -268,5 +272,57 @@ describe('loadPackStatus and the plan gate (D5)', () => {
     expect(await loadPackStatus('f1', 'insurance')).toMatchObject({ ok: false, kind: 'error' });
     expect(m.status).not.toHaveBeenCalled();
     vi.unstubAllEnvs();
+  });
+});
+
+describe('loadPackStatus with includeAreas (spec compliance-per-agent-regulations §4.2)', () => {
+  const ids = () => sampleStatus().agents.items.map((a) => a.agentId);
+
+  it('the owner gets each listed agent’s area, read once for this fleet and the reply’s agents only', async () => {
+    const got = await loadPackStatus('f1', 'insurance', undefined, true, true);
+    expect(got).toMatchObject({ ok: true, areas: { 'claims-intake': 'catastrophe' } });
+    expect(got.ok && got.areasUnread).toBeFalsy();
+    expect(areasRead).toHaveBeenCalledTimes(1);
+    expect(areasRead).toHaveBeenCalledWith('f1', ids());
+  });
+
+  it('a reviewer gets them too (D3), for the fleet they review', async () => {
+    m.session = { user: { id: 'reviewer' } };
+    m.token = null;
+    const got = await loadPackStatus('f1', 'insurance', undefined, true, true);
+    expect(got).toMatchObject({ ok: true, reviewer: true, areas: { 'claims-intake': 'catastrophe' } });
+    expect(areasRead).toHaveBeenCalledWith('f1', ids());
+  });
+
+  it('is not read without the flag (Overview, Data and Risk), with anything but true, or for one agent', async () => {
+    for (const call of [
+      () => loadPackStatus('f1', 'insurance'),
+      () => loadPackStatus('f1', 'insurance', undefined, true),
+      () => loadPackStatus('f1', 'insurance', undefined, true, 1 as unknown as boolean),
+      () => loadPackStatus('f1', 'insurance', 'claims-intake', true, true),
+    ]) {
+      const got = await call();
+      expect(got.ok).toBe(true);
+      expect(got).not.toHaveProperty('areas');
+    }
+    expect(areasRead).not.toHaveBeenCalled();
+  });
+
+  it('is never read for a viewer the checks refuse, or below the plan', async () => {
+    m.session = { user: { id: 'stranger' } };
+    expect(await loadPackStatus('f1', 'insurance', undefined, true, true)).toMatchObject({ ok: false });
+    m.session = { user: { id: 'owner' } };
+    plan.mockResolvedValueOnce(false);
+    expect(await loadPackStatus('f1', 'insurance', undefined, true, true)).toMatchObject({ ok: false, kind: 'plan' });
+    expect(areasRead).not.toHaveBeenCalled();
+  });
+
+  it('a failed read yields {} and areasUnread, logged, and the view still loads', async () => {
+    areasRead.mockRejectedValue(new Error('relation "agent_register" does not exist'));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const got = await loadPackStatus('f1', 'insurance', undefined, true, true);
+    expect(got).toMatchObject({ ok: true, areas: {}, areasUnread: true });
+    expect(error).toHaveBeenCalledWith('[pack-actions] areas not read:', 'relation "agent_register" does not exist');
+    error.mockRestore();
   });
 });

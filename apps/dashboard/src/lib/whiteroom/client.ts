@@ -63,7 +63,9 @@ import type {
   StoreBedrockRoleResult,
   StoreKeyResult,
   TokenLoginResult,
+  PackAgentType,
   PackCheckResult,
+  PackRef,
   PacksGetResult,
   PackStatusResult,
   PackStatusFlags,
@@ -1628,6 +1630,25 @@ export function readAgentSignoff(v: unknown, practice: readonly string[], statem
  * agent's sign-off summary, the scope flags) is read on its own: unreadable,
  * it is "unknown" or "not certain" for that agent or flag, and the reply still loads.
  */
+const isRef = (r: unknown): r is PackRef => obj(r) && str(r.source) && str(r.cite) && (r.note === undefined || str(r.note));
+
+/**
+ * pack_status `pack.agentTypes` (spec compliance-per-agent-regulations §4.2):
+ * every entry with string id, label and decision, string lists of areas and
+ * recommended rows, and refs in the PackRef shape. Missing (an older engine)
+ * or anything malformed reads as [], and the reply still loads.
+ */
+export function readAgentTypes(v: unknown): PackAgentType[] {
+  if (!Array.isArray(v)) return [];
+  const ok = v.every((t) => obj(t) && str(t.id) && str(t.label) && str(t.decision) && strs(t.areas) && strs(t.recommendedChecks)
+    && Array.isArray(t.refs) && t.refs.every(isRef));
+  if (!ok) return [];
+  return v.map((t) => ({
+    id: t.id, label: t.label, decision: t.decision, areas: [...t.areas], recommendedChecks: [...t.recommendedChecks],
+    refs: t.refs.map((r: PackRef) => ({ source: r.source, cite: r.cite, ...(r.note !== undefined && { note: r.note }) })),
+  }));
+}
+
 export function readPackStatus(r: unknown): PackStatusResult | null {
   if (!obj(r)) return null;
   const { pack, scope, questions, agents, checks, tagged } = r as Record<string, unknown>;
@@ -1663,7 +1684,7 @@ export function readPackStatus(r: unknown): PackStatusResult | null {
     signoff: signoffOf(a.signoff), changed: readChangeWatch(a.changed),
   }));
   return {
-    ...read, agents: { ...read.agents, items }, flags,
+    ...read, pack: { ...read.pack, agentTypes: readAgentTypes(pack.agentTypes) }, agents: { ...read.agents, items }, flags,
     signoffAsOf: flags.signoff && isoish(r.signoffAsOf) ? r.signoffAsOf : null,
     signoffComplete: flags.signoff && r.signoffComplete === true && items.every((a) => a.signoff?.kind !== 'unknown'),
   };

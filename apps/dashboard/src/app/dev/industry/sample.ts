@@ -2,7 +2,8 @@
 // person, tool and figure is sample data, shaped like the engine's
 // pack_status reply (Rev 9). No real fleet.
 
-import type { AgentSignoff, AgentSignoffSigned, ChangeWatch, PackAgentItem, PackCheckResult, PackStatusResult, PacksGetResult } from '@/lib/whiteroom/types';
+import type { AgentSignoff, AgentSignoffSigned, ChangeWatch, PackAgentItem, PackAgentType, PackCheckResult, PackSource, PackStatusResult, PacksGetResult } from '@/lib/whiteroom/types';
+import type { Area } from '@/lib/agent-register';
 import type { PackStatusView } from '@/lib/pack-actions';
 
 export const SAMPLE_FLEET = 'sample-fleet';
@@ -213,4 +214,53 @@ export function olderEngine(v: Extract<PackStatusView, { ok: true }>): Extract<P
 export function summaryFailed(v: Extract<PackStatusView, { ok: true }>): Extract<PackStatusView, { ok: true }> {
   const items = v.status.agents.items.map((a) => ({ ...a, signoff: { kind: 'unknown' as const, reason: 'error' as const } }));
   return { ...v, status: { ...v.status, signoffComplete: false, agents: { ...v.status.agents, items } } };
+}
+
+// ── The rules for each agent's work (spec compliance-per-agent-regulations) ─
+//
+// MADE-UP agent types, sources and area mapping: this repo is public, and the
+// pack's real per-type rules and its area mapping stay in the engine until
+// counsel reads them. None of these names or pairings is the real one.
+
+export const SAMPLE_TYPE_SOURCES: Record<string, PackSource> = {
+  sample_act_101: { name: 'Sample Fair Handling Act (#S101)', where: 'Where a sample state has adopted it' },
+  sample_act_202: { name: 'Sample Trade Practices Act (#S202)', where: 'Where a sample state has adopted it' },
+  sample_law_303: { name: 'Sample Rate Law (#S303)', where: 'Sample states only' },
+};
+
+export const SAMPLE_AGENT_TYPES: PackAgentType[] = [
+  {
+    id: 'intake', label: 'Intake desk', decision: 'a sample hold on a file', refs: [{ source: 'sample_act_101', cite: 'Sample handling practices' }],
+    areas: ['catastrophe', 'reinsurance'], recommendedChecks: ['ins.own_key', 'ins.named', 'ins.tools_blocked', 'ins.refers'],
+  },
+  {
+    id: 'pricing', label: 'Pricing desk', decision: 'a sample price change',
+    refs: [{ source: 'sample_act_202', cite: 'Sample trade practices' }, { source: 'sample_law_303', cite: 'Sample rate standards', note: 'Sample lines only' }],
+    areas: ['reserves', 'investment'], recommendedChecks: ['ins.own_key', 'ins.models', 'ins.send', 'ins.stops'],
+  },
+];
+
+/** Areas handed out in turn: two for one type, one for the other, one agent with none, one area with no type. */
+export const SAMPLE_AREA_CYCLE: Array<Area | null> = ['catastrophe', 'reinsurance', 'reserves', null, 'fraud'];
+
+/** A pack with the made-up agent types and their sources. */
+export function withSampleTypes(v: Extract<PackStatusView, { ok: true }>): Extract<PackStatusView, { ok: true }> {
+  const pack = { ...v.status.pack, sources: { ...v.status.pack.sources, ...SAMPLE_TYPE_SOURCES }, agentTypes: SAMPLE_AGENT_TYPES };
+  return { ...v, status: { ...v.status, pack } };
+}
+
+/**
+ * The Compliance page's reply with the rules for each agent's work (?rules=):
+ * `on` the types and each agent's area in turn; `none` the types and no agent
+ * with an area; `old` the areas read but an older engine with no types;
+ * `failed` the types, and the areas read failed.
+ */
+export function withAgentRules(v: Extract<PackStatusView, { ok: true }>, mode: string | null): Extract<PackStatusView, { ok: true }> {
+  if (mode !== 'on' && mode !== 'none' && mode !== 'old' && mode !== 'failed') return v;
+  const areas: Record<string, Area> = {};
+  if (mode === 'on' || mode === 'old') {
+    v.status.agents.items.forEach((a, i) => { const area = SAMPLE_AREA_CYCLE[i % SAMPLE_AREA_CYCLE.length]; if (area) areas[a.agentId] = area; });
+  }
+  const typed = mode === 'old' ? v : withSampleTypes(v);
+  return { ...typed, areas, ...(mode === 'failed' && { areasUnread: true }) };
 }

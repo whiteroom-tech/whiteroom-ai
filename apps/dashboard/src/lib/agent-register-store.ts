@@ -6,7 +6,7 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 import { db } from '@/lib/db';
-import { ratingOf, riskInputsOf, type RegisterEntry, type RegisterSummaryRow, type RiskInputsRow } from '@/lib/agent-register';
+import { areaOf, ratingOf, riskInputsOf, type Area, type RegisterEntry, type RegisterSummaryRow, type RiskInputsRow } from '@/lib/agent-register';
 
 type Queryable = Pick<ReturnType<typeof db>, 'query'>;
 
@@ -110,6 +110,29 @@ export async function fleetRiskInputs(fleetId: string, agentIds: string[], q: Qu
     [fleetId, agentIds],
   );
   return rows.map((r) => ({ agentId: r.agentId as string, ...riskInputsOf(r) }));
+}
+
+/**
+ * Each named agent's operational area (spec compliance-per-agent-regulations
+ * §4.2), for the Compliance page's per-agent rules: one query, this fleet's
+ * entries only, only the ids asked. Only the area is read. A stored value
+ * that isn't one of AREAS reads as no area, and an agent with no area (or no
+ * entry) is left out. The caller bounds `agentIds` (the agents in its
+ * pack_status reply).
+ */
+export async function fleetAreas(fleetId: string, agentIds: string[], q: Queryable = db()): Promise<Record<string, Area>> {
+  if (!agentIds.length) return {};
+  const { rows } = await q.query(
+    `SELECT agent_id AS "agentId", entry->>'area' AS area
+       FROM agent_register WHERE fleet_id = $1 AND agent_id = ANY($2::text[])`,
+    [fleetId, agentIds],
+  );
+  const out: Record<string, Area> = {};
+  for (const r of rows) {
+    const area = areaOf(r.area);
+    if (area && typeof r.agentId === 'string') out[r.agentId] = area;
+  }
+  return out;
 }
 
 /**
