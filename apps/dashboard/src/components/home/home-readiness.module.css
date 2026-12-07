@@ -13,8 +13,9 @@
 .mark:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 a.mark:hover .word { text-decoration: underline; }
 .plain { cursor: default; }
-.dot { width: 8px; height: 8px; margin-block: calc((1.2em - 8px) / 2); flex: none; border-radius: 99px; border: 1.5px solid currentColor; box-sizing: border-box; }
-.fill { background: currentColor; }
+/* The shape: 10px, whichever it is, so every mark is the same size. */
+.dot { width: 10px; height: 10px; margin-block: calc((1.2em - 10px) / 2); flex: none; }
+.wait .dot { opacity: 0.55; }
 /* The word keeps the header's gap clear: it shows only where it fits with that room after it. */
 .word { flex: none; white-space: nowrap; font-weight: 500; margin-right: 10px; }
 .ok { color: var(--ok); }

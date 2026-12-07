@@ -86,6 +86,22 @@ function useBubble() {
   return { on, render };
 }
 
+/**
+ * The mark's shape, one per group of statuses, so the groups differ without colour and without the word:
+ * a filled circle (Failing), a filled triangle (Needs setup, Needs review, Passing with exceptions),
+ * a tick (Passing), a ring (Unknown, Not checked, Not signed off). All the same size.
+ */
+function Shape({ tone }: { tone: 'ok' | 'warn' | 'bad' | 'muted' }) {
+  return (
+    <svg className={css.dot} data-shape={tone} width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+      {tone === 'bad' && <circle cx="5" cy="5" r="4.5" fill="currentColor" />}
+      {tone === 'warn' && <path d="M5 .6 9.7 9.2H.3Z" fill="currentColor" />}
+      {tone === 'ok' && <path d="M1.2 5.4 3.9 8 8.8 2.2" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />}
+      {tone === 'muted' && <circle cx="5" cy="5" r="3.75" fill="none" stroke="currentColor" strokeWidth="1.5" />}
+    </svg>
+  );
+}
+
 /** The mark itself. A link to the agent's review when there is one; otherwise it still takes focus, for its bubble. */
 function Mark({ agentId, readiness }: { agentId: string; readiness: Extract<Readiness, { kind: 'ok' }> }) {
   const parts = readinessParts(agentId, readiness);
@@ -93,7 +109,7 @@ function Mark({ agentId, readiness }: { agentId: string; readiness: Extract<Read
   const bubble = useBubble();
   const inner = (
     <>
-      <span className={cx(css.dot, s.tone !== 'muted' && css.fill)} aria-hidden="true" />
+      <Shape tone={s.tone} />
       {parts.owner.tone === 'warn' && <span className={css.flag} title="Owner no longer eligible" aria-hidden="true"><Icon name="alert" size={13} /></span>}
       <span className={css.word} aria-hidden="true">{s.word}</span>
     </>
@@ -109,8 +125,8 @@ function Mark({ agentId, readiness }: { agentId: string; readiness: Extract<Read
   );
 }
 
-/** While the reads are out: a plain dot in the mark's place. */
-const LOADING = <span className={cx(css.mark, css.muted, css.plain)} role="img" aria-label="Loading compliance checks" data-readiness="loading"><span className={css.dot} aria-hidden="true" /></span>;
+/** While the reads are out: a faint ring in the mark's place. */
+const LOADING = <span className={cx(css.mark, css.muted, css.plain, css.wait)} role="img" aria-label="Loading compliance checks" data-readiness="loading"><Shape tone="muted" /></span>;
 
 /** On a card, after the run status. Nothing when it's off. Takes no room of its own, so the card is laid out as without it. */
 export function ReadinessMark({ agentId, readiness }: { agentId: string; readiness: Readiness }) {

@@ -82,6 +82,19 @@ describe('the mark on a card', () => {
     expect(cards[6]).toContain('Owner: Marcus Oyelaran-Whitfield, no longer eligible. Your risk: Medium.');
   });
 
+  it('each group of statuses has its own shape, so they differ without colour or the word', () => {
+    for (const v of ['cards', 'table'] as const) {
+      const marks = [...dom(view(sampleReadiness(IDS, 'ok'), v)).querySelectorAll('[data-readiness="ok"]')];
+      const shapes = Object.fromEntries(marks.map((m) => [m.getAttribute('data-status'), m.querySelector('svg[data-shape]')?.innerHTML]));
+      const groups = [['failing'], ['needs_setup', 'needs_review', 'passing_with_exceptions'], ['passing'], ['unknown', 'not_checked', 'not_signed_off']];
+      // The same within a group, different between groups.
+      for (const g of groups) expect(new Set(g.map((st) => shapes[st])).size).toBe(1);
+      expect(new Set(groups.map((g) => shapes[g[0]])).size).toBe(4);
+      // One shape per mark, all 10px.
+      expect(marks.every((m) => m.querySelectorAll('svg[data-shape][width="10"][height="10"]').length === 1)).toBe(true);
+    }
+  });
+
   it('adds no line to the card: owner and risk are not in its text', () => {
     const el = dom(view(sampleReadiness(IDS, 'ok')));
     const text = [...el.querySelectorAll('.wr-agent-card')].map((c) => c.textContent ?? '').join(' ');
