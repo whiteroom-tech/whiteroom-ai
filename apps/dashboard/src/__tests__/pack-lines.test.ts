@@ -23,6 +23,8 @@ const { readLinesWritten, readPackLines, readPackStatus } = await import('@/lib/
 const { agentRulesLine, linesWrittenText, NONE_FOR_LINES } = await import('@/lib/packs');
 const { listedForNote } = await import('@/components/audit/PackRegulations');
 const { examExportHtml } = await import('@/lib/exam-export-report');
+const { ExamExportPanel } = await import('@/components/audit/ExamExport');
+const { packLinesSet } = await import('@/lib/whiteroom/client');
 const { sampleSignedExport } = await import('@/app/dev/industry/export-samples');
 const { sampleReview, sampleStatus, sampleView, SAMPLE_LINES, SAMPLE_NOW, withAgentRules, withSampleLines, withSampleTypes } = await import('@/app/dev/industry/sample');
 
@@ -61,6 +63,11 @@ describe('reading pack.lines and pack.linesWritten', () => {
     expect(got.pack).toMatchObject({ lines: [], linesWritten: null });
     const withLines = readPackStatus(JSON.parse(JSON.stringify({ ...st, pack: { ...st.pack, lines: SAMPLE_LINES, linesWritten: ['line_a'] } })))!;
     expect(withLines.pack).toMatchObject({ lines: SAMPLE_LINES, linesWritten: ['line_a'] });
+    const src = Object.keys(st.pack.sources)[0];
+    const odd = readPackStatus(JSON.parse(JSON.stringify({ ...st, pack: { ...st.pack, sources: { ...st.pack.sources, [src]: { ...st.pack.sources[src], lines: 'line_a' } } } })))!;
+    expect(odd.pack.sources[src].lines).toBeUndefined();
+    const good = readPackStatus(JSON.parse(JSON.stringify({ ...st, pack: { ...st.pack, sources: { ...st.pack.sources, [src]: { ...st.pack.sources[src], lines: ['line_a'] } } } })))!;
+    expect(good.pack.sources[src].lines).toEqual(['line_a']);
   });
 });
 
@@ -77,6 +84,7 @@ describe('the words', () => {
 });
 
 describe('the Compliance page', () => {
+  // The whole page for an older engine is pinned against main's render in agent-rules-baseline.test.ts (sampleView has no lines).
   it('an older engine: no Lines written line', async () => {
     await mount(h(IndustryStatus, { view: sampleView(), now: SAMPLE_NOW, fleetId: 'f1', onLinesSaved: () => {} }));
     expect(linesLine()).toBeNull();
@@ -99,6 +107,7 @@ describe('the Compliance page', () => {
     await flush();
     expect(saved).toHaveBeenCalledWith(['line_b']);
     expect(onSaved).toHaveBeenCalledOnce();
+    expect(el.querySelector('dialog')!.open).toBe(false);
   });
 
   it('every box ticked sends null', async () => {
@@ -120,7 +129,8 @@ describe('the Compliance page', () => {
     await flush();
     expect(el.querySelector('[role=alert]')!.textContent).toBe('Couldn’t save the lines. Try again.');
     expect(onSaved).not.toHaveBeenCalled();
-    expect(button('Save')).toBeDefined();
+    expect(el.querySelector('dialog')!.open).toBe(true);
+    expect(document.activeElement).toBe(button('Cancel'));
   });
 
   it('lines set: the words, the regulations note, and the rate law gone from the list', async () => {
@@ -165,6 +175,41 @@ describe('the readable report', () => {
     expect(examExportHtml(signed, null, 'Sample line B')).toContain('<p class="muted" data-lines-written>Lines written: Sample line B</p>');
     expect(examExportHtml(signed)).not.toContain('data-lines-written');
     expect(JSON.stringify(signed)).toBe(before);
+  });
+});
+
+describe('the readable report, through the panel', () => {
+  it('the panel hands the lines to the readable copy', async () => {
+    const signed = sampleSignedExport(true);
+    const save = vi.fn();
+    await mount(h(ExamExportPanel, { fleetId: 'f1', packId: 'insurance', run: vi.fn(async () => ({ ok: true as const, file: '{}', signed, leftOut: null })), save, linesWritten: 'Sample line B' }));
+    await click(button('Download exam export')!);
+    await flush();
+    await click(button('Download readable copy')!);
+    expect(await (save.mock.calls[1][0] as Blob).text()).toContain('Lines written: Sample line B');
+  });
+});
+
+describe('packLinesSet', () => {
+  const fetchMock = vi.fn();
+  const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  afterEach(() => { vi.unstubAllGlobals(); fetchMock.mockReset(); });
+
+  it('sends the lines, null included, and reads the saved lines back', async () => {
+    vi.stubGlobal('fetch', fetchMock);
+    fetchMock.mockResolvedValue(reply({ success: true, changed: true, lines: null }));
+    expect(await packLinesSet('f1', 'insurance', null)).toBeNull();
+    expect(JSON.parse(fetchMock.mock.calls.at(-1)![1].body)).toMatchObject({ action: 'pack_lines_set', fleet_id: 'f1', pack_id: 'insurance', lines: null });
+    fetchMock.mockResolvedValue(reply({ success: true, changed: false, lines: ['line_b'] }));
+    expect(await packLinesSet('f1', 'insurance', ['line_b'])).toEqual(['line_b']);
+  });
+
+  it('a reply it can’t read is an error', async () => {
+    vi.stubGlobal('fetch', fetchMock);
+    for (const bad of [{ changed: true, lines: null }, { success: true, lines: 'line_b' }, { success: true }]) {
+      fetchMock.mockResolvedValue(reply(bad));
+      await expect(packLinesSet('f1', 'insurance', null), JSON.stringify(bad)).rejects.toThrow();
+    }
   });
 });
 

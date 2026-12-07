@@ -4,7 +4,7 @@
 // the lines of business the fleet writes. Picked lines narrow the regulations
 // listed; the checks stay the same. The owner changes it here; a reviewer sees
 // the words only.
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@whiteroom/ui';
 import { DialogFrame } from '@/components/citadel/DialogFrame';
 import { changeFailureText, packLinesSet } from '@/lib/whiteroom/client';
@@ -32,6 +32,9 @@ export function PackLines({ lines, written, owner, onSave }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const titleId = useId();
+  const cancel = useRef<HTMLButtonElement>(null);
+  // Saving disables every control, which drops focus; a failed save puts it back on Cancel, inside the dialog.
+  useEffect(() => { if (error) cancel.current?.focus(); }, [error]);
   if (lines.length === 0) return null;
 
   const start = () => { setTicked(new Set(written ?? lines.map((l) => l.id))); setError(null); setOpen(true); };
@@ -74,7 +77,7 @@ export function PackLines({ lines, written, owner, onSave }: {
             <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{LINES_DIALOG_NOTE}</p>
             {error && <p role="alert" style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>{error}</p>}
             <div className="wr-dialog-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <Button size={36} disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>
+              <Button ref={cancel} size={36} disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>
               <Button type="submit" variant="primary" size={36} disabled={ticked.size === 0} busy={busy} busyLabel="Saving…">Save</Button>
             </div>
           </form>

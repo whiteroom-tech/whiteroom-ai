@@ -65,6 +65,7 @@ import type {
   TokenLoginResult,
   PackAgentType,
   PackLine,
+  PackSource,
   PackCheckResult,
   PackRef,
   PacksGetResult,
@@ -1672,9 +1673,11 @@ export function readAgentTypes(v: unknown): PackAgentType[] {
 }
 
 /** The pack's lines and the fleet's, read together so a written id is always one of the lines. */
-function packLinesOf(pack: Record<string, unknown>): { lines: PackLine[]; linesWritten: string[] | null } {
+function packLinesOf(pack: Record<string, unknown>): { lines: PackLine[]; linesWritten: string[] | null; sources: Record<string, PackSource> } {
   const lines = readPackLines(pack.lines);
-  return { lines, linesWritten: readLinesWritten(pack.linesWritten, lines) };
+  // Each source's own lines, kept only as a list of text; the page doesn't read them, but nothing odd passes through.
+  const sources = Object.fromEntries(Object.entries(pack.sources as Record<string, PackSource & { lines?: unknown }>).map(([k, { lines: l, ...s }]) => [k, strs(l) ? { ...s, lines: [...l] } : s]));
+  return { lines, linesWritten: readLinesWritten(pack.linesWritten, lines), sources };
 }
 
 /** pack_status `pack.lines`: [] when missing (an older engine) or malformed. */
