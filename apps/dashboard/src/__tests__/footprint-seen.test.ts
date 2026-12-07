@@ -62,6 +62,8 @@ const systemCell = (tool: string) => {
   const row = [...el.querySelectorAll('[role="row"]')].find((r) => r.children[0]?.textContent?.startsWith(tool));
   return row!.children[2] as HTMLElement;
 };
+/** Whether a cell is the quiet dash that reads "Not labeled yet" and nothing else. */
+const isDash = (cell: Element) => cell.textContent === '—' && cell.querySelector(`[role="img"][aria-label="${NOT_LABELED}"][title="${NOT_LABELED}"]`) !== null;
 
 describe('reading `seen`', () => {
   const tools = (seen: unknown) => SAMPLE_FOOTPRINT.tools.map((t, i) => (i === 0 ? { ...t, seen } : t));
@@ -143,52 +145,67 @@ describe('the System cell', () => {
     expect(cell.textContent).not.toContain('mail.example');
   });
 
-  it('one place: the place, marked “WhiteRoom saw”, never “You told us”', async () => {
+  it('one place: the place under its heading, with no source tag of its own, never “You told us”', async () => {
     await mount(h(FootprintSection, { load: seenLoad }));
     const cell = systemCell('get_account_summary');
     expect(cell.querySelector('[data-seen-system="one"]')).not.toBeNull();
-    expect(cell.textContent).toBe(`${SEEN_HEADING}core-banking.example${SAW}`);
+    expect(cell.textContent).toBe(`${SEEN_HEADING}core-banking.example`);
     expect(cell.querySelector('details')).toBeNull();
     expect(cell.textContent).not.toContain(TOLD);
   });
 
-  it('several: the most recent, “+N” for the rest, and the whole list on a tap', async () => {
+  it('several: the most recent and “+N more” on one summary line, and the whole list on a tap', async () => {
     await mount(h(FootprintSection, { load: seenLoad }));
     const cell = systemCell('lookup_policy');
     expect(cell.querySelector('[data-seen-system="several"]')).not.toBeNull();
-    expect(cell.querySelector('summary')!.textContent).toBe('policy-admin.example +2');
-    expect([...cell.querySelectorAll('details li')].map((li) => li.textContent)).toEqual(['crm.example', 'docs.example']);
+    expect(cell.querySelector('summary')!.textContent).toBe('policy-admin.example +2 more');
+    expect((cell.querySelector('[data-seen-more]') as HTMLElement).style.whiteSpace).toBe('nowrap');
+    expect(cell.querySelector('summary')!.getAttribute('aria-label')).toBe('policy-admin.example and 2 more');
+    // The summary never wraps (a long address is cut short there), so the opened list is every place, the first included.
+    expect((cell.querySelector('summary') as HTMLElement).style.whiteSpace).toBe('nowrap');
+    expect([...cell.querySelectorAll('details li')].map((li) => li.textContent)).toEqual(['policy-admin.example', 'crm.example', 'docs.example']);
     // The open list is the whole list: no title repeats it.
     expect(cell.querySelector('details')!.hasAttribute('title')).toBe(false);
-    expect(cell.textContent).toContain(SAW);
+    // “WhiteRoom saw” is said once, in the card’s header.
+    expect(cell.textContent).not.toContain(SAW);
+    expect(el.querySelector('[data-footprint] h4')!.parentElement!.textContent).toContain(SAW);
     expect(cell.textContent).not.toContain(TOLD);
   });
 
-  it('a list that was cut says there may be more', async () => {
+  it('a list that was cut says there may be more, inside the opened list', async () => {
     await mount(h(FootprintSection, { load: seenLoad }));
     const cell = systemCell('export_report');
-    expect(cell.querySelector('summary')!.textContent).toBe('rates-and-filings-lookup.example +1');
+    expect(cell.querySelector('summary')!.textContent).toBe('rates-and-filings-lookup.example +1 more');
     expect(cell.querySelector('[data-seen-cut]')!.textContent).toBe(SEEN_CUT);
+    expect(cell.querySelector('details > [data-seen-cut]')).not.toBeNull();
+    expect(cell.querySelector('summary [data-seen-cut]')).toBeNull();
+    // One place and a cap reached: nothing opens, so the note stays under the place.
+    await render(h(FootprintSection, { load: { kind: 'ok', footprint: { ...SEEN, tools: SEEN.tools.map((t) => (t.name === 'get_account_summary' && t.seen ? { ...t, seen: { ...t.seen, cut: true } } : t)) } } }));
+    expect(systemCell('get_account_summary').querySelector('details')).toBeNull();
+    expect(systemCell('get_account_summary').textContent).toBe(`${SEEN_HEADING}core-banking.example${SEEN_CUT}`);
+    await render(h(FootprintSection, { load: seenLoad }));
     expect(systemCell('lookup_policy').querySelector('[data-seen-cut]')).toBeNull();
   });
 
-  it('nothing seen reads “Not labeled yet”, with no mark and no button', async () => {
+  it('nothing seen is a dash that reads “Not labeled yet”, with no mark and no button', async () => {
     await mount(h(FootprintSection, { load: seenLoad, onUseAsLabel: () => {} }));
     const none = systemCell('deny_claim');
-    expect(none.textContent).toBe(NOT_LABELED);
+    expect(isDash(none)).toBe(true);
+    expect(none.querySelector('[data-seen-system="none"]')).not.toBeNull();
     expect(none.querySelector('button')).toBeNull();
     // Nothing shown and a cap reached: it says places may be missing.
     const cut = systemCell('fetch_page');
-    expect(cut.textContent).toBe(`${NOT_LABELED}${SEEN_CUT_NONE}`);
+    expect(cut.textContent).toBe(`—${SEEN_CUT_NONE}`);
+    expect(cut.querySelector(`[aria-label="${NOT_LABELED}"]`)).not.toBeNull();
     expect(cut.querySelector('button')).toBeNull();
     // A tool with no `seen` at all.
-    expect(systemCell('legacy_lookup').textContent).toBe(NOT_LABELED);
+    expect(isDash(systemCell('legacy_lookup'))).toBe(true);
     expect(systemCell('legacy_lookup').querySelector('[data-seen-system]')).toBeNull();
   });
 
   it('the Data column is untouched, and the one line is added to what the footprint doesn’t show', async () => {
     await mount(h(FootprintSection, { load: seenLoad }));
-    for (const t of SEEN.tools) expect((systemCell(t.name).nextElementSibling as HTMLElement).textContent).toBe(NOT_LABELED);
+    for (const t of SEEN.tools) expect(isDash(systemCell(t.name).nextElementSibling!)).toBe(true);
     expect(el.querySelector('[data-seen-limit]')!.textContent).toBe(SEEN_LIMIT);
   });
 });
@@ -197,8 +214,8 @@ describe('the tool line', () => {
   it('says calls, and one call in the singular', async () => {
     const f: Footprint = { ...SAMPLE_FOOTPRINT, tools: [{ ...SAMPLE_FOOTPRINT.tools[0], offered: 1, requested: 0 }, { ...SAMPLE_FOOTPRINT.tools[0], name: 'other_tool', offered: 1240, requested: 3 }] };
     await mount(h(FootprintSection, { load: { kind: 'ok', footprint: f } }));
-    expect(text()).toContain('Available in 1 call · used in 0');
-    expect(text()).toContain('Available in 1,240 calls · used in 3');
+    expect([...el.querySelectorAll('[data-tool-line]')].map((l) => l.textContent)).toEqual(['Used in 0 of 1 call', 'Used in 3 of 1,240 calls']);
+    expect(text()).not.toContain('Available in');
   });
 });
 

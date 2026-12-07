@@ -163,13 +163,13 @@ describe('tool labels in the footprint', () => {
     expect(text()).toContain('Loss experience, Personal financial information');
     expect(text()).toContain(TOLD);
     // Three of the five tools have no label: System and Data each.
-    expect(text().match(new RegExp(NOT_LABELED, 'g'))).toHaveLength(6);
+    expect(el.querySelectorAll(`[aria-label="${NOT_LABELED}"]`)).toHaveLength(6);
   });
 
   it('without labels every tool reads “Not labeled yet”', async () => {
     await mount(h(FootprintSection, { load }));
     expect(el.querySelectorAll('[data-told]')).toHaveLength(0);
-    expect(text().match(new RegExp(NOT_LABELED, 'g'))).toHaveLength(SAMPLE_FOOTPRINT.tools.length * 2);
+    expect(el.querySelectorAll(`[aria-label="${NOT_LABELED}"]`)).toHaveLength(SAMPLE_FOOTPRINT.tools.length * 2);
   });
 
   it('the downloaded report carries them the same way, escaped', () => {

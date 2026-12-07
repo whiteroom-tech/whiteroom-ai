@@ -79,7 +79,7 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, previewFo
   const register = useAgentRegister(fleetId, agentId, !!preview || gate !== 'ok');
   // A save (register.set) shows at once, in /dev too: the panel, the footprint's labels and the rules for its work.
   const registerView = register.view ?? previewRegister ?? null;
-  // A place or data types WhiteRoom saw, on their way into the register's form ("Use as label"). The owner still saves them.
+  // Data types WhiteRoom saw, on their way into the register's form ("Use as label"). The owner still saves them.
   const [prefill, setPrefill] = useState<RegisterPrefill | null>(null);
   const view = preview ?? (gate === 'ok' ? live.view : gate);
   const retry = gate === 'ok' ? live.reload : packs.retry;
