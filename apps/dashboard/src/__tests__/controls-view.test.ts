@@ -127,7 +127,7 @@ describe('the agent filter and groups', () => {
   });
 
   it('keeps rows in the row order whatever order the Add a rule choices are in', () => {
-    expect(RULE_ROW_ORDER).toEqual(['tool_list', 'model_allowlist', 'keyword', 'send_limit', 'outside_then_send', 'data_deletion', 'spend_cap', 'call_rate', 'loop_breaker', 'block_streak', 'trim_results', 'model_route']);
+    expect(RULE_ROW_ORDER).toEqual(['tool_list', 'model_allowlist', 'keyword', 'send_limit', 'outside_then_send', 'data_deletion', 'step_order', 'arg_limit', 'spend_cap', 'call_rate', 'loop_breaker', 'block_streak', 'trim_results', 'model_route']);
     expect([...RULE_ROW_ORDER].sort()).toEqual(Object.keys(RULE_LABELS).sort());
     // Each category's types sit together, in the category order.
     expect([...new Set(RULE_ROW_ORDER.map((t) => RULE_CATEGORY[t]))]).toEqual(CATEGORY_ORDER);
@@ -138,6 +138,7 @@ describe('the agent filter and groups', () => {
       send_limit: { tools: ['send_email'], domains: [] }, outside_then_send: { readTools: [], sendTools: ['send_email'] },
       block_streak: { threshold: 3 }, trim_results: { keepRecent: 5, minTokens: 50_000 }, data_deletion: { commandTools: ['bash'] },
       model_route: { ladder: ['claude-opus-5-5', 'claude-sonnet-5-5'] },
+      step_order: { tools: ['approve_payment'], after: ['verify_identity'] }, arg_limit: { tool: 'approve_payment', field: 'amount', check: 'max', value: 5000 },
     } as const;
     const rules = RULE_ROW_ORDER.map((t) => rule({ ruleType: t, params: params[t] as GovernanceRule['params'] }));
     RULE_TEMPLATES.reverse();
@@ -152,6 +153,7 @@ describe('the agent filter and groups', () => {
     expect(RULE_TEMPLATES.map((t) => [t.type, t.title])).toEqual([
       ['tool_list', 'Block tools'], ['model_allowlist', 'Allow only certain models'], ['keyword', 'Flag keywords'],
       ['send_limit', 'Limit where tools can send data'], ['outside_then_send', 'Flag sends after outside content'], ['data_deletion', 'Stop agents deleting data'],
+      ['step_order', 'Require a step first'], ['arg_limit', 'Limit a tool’s values'],
       ['spend_cap', 'Cap spending'], ['call_rate', 'Limit calls per minute'], ['loop_breaker', 'Break loops'], ['block_streak', 'Act on repeated blocks'],
       ['trim_results', 'Trim old tool results'], ['model_route', 'Find calls that could use a cheaper model'],
     ]);
@@ -159,9 +161,10 @@ describe('the agent filter and groups', () => {
     expect(categories).toEqual([...categories].sort((x, y) => CATEGORY_ORDER.indexOf(x) - CATEGORY_ORDER.indexOf(y)));
   });
 
-  it('puts every rule type in one of three categories', () => {
+  it('puts every rule type in one of four categories', () => {
     expect(RULE_CATEGORY).toEqual({
       tool_list: 'Data protection', model_allowlist: 'Data protection', keyword: 'Data protection', send_limit: 'Data protection', outside_then_send: 'Data protection', data_deletion: 'Data protection',
+      step_order: 'Procedure', arg_limit: 'Procedure',
       spend_cap: 'Reliability', call_rate: 'Reliability', loop_breaker: 'Reliability', block_streak: 'Reliability',
       trim_results: 'Cost', model_route: 'Cost',
     });

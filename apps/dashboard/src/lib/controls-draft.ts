@@ -50,6 +50,10 @@ const PARAMS_FIT: Record<GovernanceRuleType, (p: Record<string, unknown>) => boo
   send_limit: (p) => strings(p.tools) && strings(p.domains),
   outside_then_send: (p) => strings(p.readTools) && strings(p.sendTools),
   data_deletion: (p) => strings(p.commandTools),
+  step_order: (p) => strings(p.tools) && strings(p.after),
+  // A hidden list's count (valueCount) is never kept: Save never sends it, so a draft holding one isn't one the editor made.
+  arg_limit: (p) => typeof p.tool === 'string' && typeof p.field === 'string' && p.valueCount === undefined
+    && ((p.check === 'max' && typeof p.value === 'number') || (p.check === 'one_of' && strings(p.value))),
   // Saved values the editor shows until a new number is typed: in the engine's ranges, or the draft isn't one it made.
   block_streak: (p) => streakFits(p.threshold),
   trim_results: (p) => trimTurnsFit(p.keepRecent) && trimTokensFit(p.minTokens),

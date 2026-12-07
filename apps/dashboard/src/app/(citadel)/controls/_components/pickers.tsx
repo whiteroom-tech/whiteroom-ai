@@ -245,7 +245,7 @@ export function NumberField({ value, onChange, label }: { value: string; onChang
 }
 
 /** A native select in the shared select style (the chevron SelectChip uses). */
-function FieldSelect({ label, value, onChange, style, children }: { label: string; value: string; onChange: (v: string) => void; style?: React.CSSProperties; children: React.ReactNode }) {
+export function FieldSelect({ label, value, onChange, style, children }: { label: string; value: string; onChange: (v: string) => void; style?: React.CSSProperties; children: React.ReactNode }) {
   return (
     <span className="wr-select gov-select" style={style}>
       <select className="gov-field" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>{children}</select>

@@ -2,9 +2,9 @@
 // §3, "Heavy rungs"): a rule may only stop agents once it has run in Watch
 // for a day, and turning that on means typing who it applies to.
 
-import { keywordTotal } from '@/lib/controls-view';
+import { argLimitSetUp, keywordTotal } from '@/lib/controls-view';
 import { unhandledType } from '@/lib/governance';
-import type { GovernanceHistoryEntry, GovernanceParams, GovernanceResponse, GovernanceRule, GovernanceScope, DataDeletionParams, KeywordParams, ModelAllowlistParams, SendLimitParams, ToolListParams } from '@/lib/whiteroom/types';
+import type { GovernanceHistoryEntry, GovernanceParams, GovernanceResponse, GovernanceRule, GovernanceScope, ArgLimitParams, DataDeletionParams, KeywordParams, ModelAllowlistParams, SendLimitParams, StepOrderParams, ToolListParams } from '@/lib/whiteroom/types';
 import { plural, HOUR_MS } from '@/lib/format';
 
 /**
@@ -24,6 +24,9 @@ export function canAct(rule: Pick<GovernanceRule, 'mode' | 'ruleType' | 'params'
     case 'send_limit': return (rule.params as SendLimitParams).tools.length > 0;
     // With no tools it reads no commands.
     case 'data_deletion': return (rule.params as DataDeletionParams).commandTools.length > 0;
+    // Acts only with both lists set; a tool and a field set (the engine's canAct).
+    case 'step_order': return (rule.params as StepOrderParams).tools.length > 0 && (rule.params as StepOrderParams).after.length > 0;
+    case 'arg_limit': return argLimitSetUp(rule.params as ArgLimitParams);
     // Only ever alerts (DLP spec 5.3): it never stops a call, whatever is saved.
     case 'outside_then_send': return false;
     // Edits the request and lets it through: it never stops a call, whatever is saved.

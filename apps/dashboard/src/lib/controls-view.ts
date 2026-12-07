@@ -5,6 +5,7 @@
 import type {
   BlockStreakParams, CallRateParams, GovernanceMode, GovernanceParams, GovernanceResponse, GovernanceRule, GovernanceRuleType,
   DataDeletionParams, GovernanceScope, KeywordParams, KeywordWhere, LadderEntry, LoopBreakerParams, ModelAllowlistParams, ModelRouteParams, OutsideThenSendParams, RuleActionCounts, SendLimitParams, SendSeenRow, SpendCapParams, ToolListParams, TrimResultsParams,
+  ArgLimitParams, StepOrderParams,
 } from '@/lib/whiteroom/types';
 import { convertSpendCap, engineTakes, RULE_CATEGORY, tallyTotal, UNKNOWN_RULE, unhandledType, type GovernanceTally } from '@/lib/governance';
 import { MODE_LABEL, NOTIFY } from '@/lib/vocab';
@@ -221,6 +222,90 @@ export function looksLikeCommandRunner(tool: string): boolean {
 /** The fleet's tools that look like they run commands or SQL, as many as the rule holds. */
 export const commandLookingTools = (tools: readonly string[]) => tools.filter(looksLikeCommandRunner).slice(0, COMMAND_TOOLS_MAX);
 
+// ── Procedure rules (job roles spec 4) ──────────────────────────────
+
+/** The engine's limit on each of a Require a step first rule's two lists. */
+export const STEP_TOOLS_MAX = TOOLS_PER_LIST;
+/** The engine's limits on a Limit a tool's values rule: a max from 0 to a trillion, or a list of up to 50 values of up to 128 characters. */
+export const ARG_LIMIT_MAX = 1_000_000_000_000;
+export const ONE_OF_MAX = 50;
+export const ONE_OF_MAX_CHARS = 128;
+/** A field: a dot path of up to 5 parts, each of letters, digits, _ or - (the engine's check). */
+const FIELD_PATH = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){0,4}$/;
+const FIELD_MAX_CHARS = 200;
+
+/** The editor's lines (spec 4, 4.1, 4.2): what the rules see and what they don't. */
+export const PROCEDURE_SEES_NOTE = 'WhiteRoom sees what the model asks a tool to do, not the tool running. It stops the request before your agent gets it.';
+export const STEP_ONCE_NOTE = 'Checked once per conversation, not before every use.';
+export const STEP_RUN_NOTE = 'If your agent sends a run id per conversation, a step is remembered for the whole run.';
+export const STEP_LIMITS_NOTE = 'Looks for the earlier step’s result in the conversation your agent sends. It doesn’t check that the step worked. Tools your provider runs itself, like web search, can’t be guarded.';
+export const ARG_MONEY_NOTE = 'For money, set the limit in whole units or cents. This is a guard, not an exact payment authorization.';
+export const ARG_UNREADABLE_NOTE = 'A missing value, or one it can’t read, counts too: Watch records it, and Block blocks the call.';
+
+/** Whether a Limit a tool's values rule can act: a tool and a field are set (the engine's argLimitSetUp). */
+export const argLimitSetUp = (p: ArgLimitParams) => p.tool !== '' && p.field !== '';
+
+/**
+ * The engine sent a one_of list's count, not its values (a caller without the
+ * dashboard's secret). Like a hidden domain list, it is never written back.
+ */
+export function valuesHidden(r: Pick<GovernanceRule, 'ruleType' | 'params'>): boolean {
+  return r.ruleType === 'arg_limit' && typeof (r.params as ArgLimitParams).valueCount === 'number';
+}
+
+/** How many values a one_of list has, counting one the engine hid. */
+export const oneOfTotal = (p: ArgLimitParams) => (Array.isArray(p.value) ? p.value.length : 0) || (p.valueCount ?? 0);
+
+/** A max as it reads: 5,000 or 12.5, never rounded away. */
+const limitText = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 6 });
+const valuesText = (n: number) => `${fmtCount(n)} allowed ${plural(n, 'value')}`;
+/** "verify_identity", "verify_identity or check_kyc". */
+const orList = (tools: readonly string[]) => (tools.length <= 2 ? tools.join(' or ') : `${tools.slice(0, -1).join(', ')} or ${tools[tools.length - 1]}`);
+
+/** Why a typed field can't be saved, or null. */
+export function fieldProblem(field: string): string | null {
+  const f = field.trim();
+  if (!f || (f.length <= FIELD_MAX_CHARS && FIELD_PATH.test(f))) return null;
+  return 'A field is a name like amount, or a path like payment.amount: up to 5 parts of letters, digits, _ or -.';
+}
+
+/** Why a value can't go on a one_of list, or null. */
+export function oneOfProblem(typed: string, list: readonly string[]): string | null {
+  const v = typed.trim();
+  if (!v) return null;
+  if (v.length > ONE_OF_MAX_CHARS) return `A value holds up to ${ONE_OF_MAX_CHARS} characters.`;
+  if (list.includes(v)) return 'That value is already on the list.';
+  if (list.length >= ONE_OF_MAX) return `A rule allows up to ${ONE_OF_MAX} values. Remove one to add another.`;
+  return null;
+}
+
+/** The draft switched between a max and a list: the other kind's value starts empty. */
+export function changeCheck(d: RuleDraft, check: ArgLimitParams['check']): RuleDraft {
+  const p = d.params as ArgLimitParams;
+  if (p.check === check) return d;
+  return { ...d, number: check === 'max' ? d.number || '0' : d.number, params: { tool: p.tool, field: p.field, check, value: check === 'max' ? 0 : [] } };
+}
+
+function argLimitDraft(d: RuleDraft): { params: GovernanceParams } | { error: string } {
+  const p = d.params as ArgLimitParams;
+  const tool = p.tool.trim(), field = p.field.trim();
+  if (!tool && field) return { error: 'Pick the tool to check.' };
+  if (tool && !field) return { error: 'Type the field to check, like amount.' };
+  const bad = fieldProblem(field);
+  if (bad) return { error: bad };
+  if (p.check === 'max') {
+    const n = typedNumber(d.number);
+    if (!Number.isFinite(n) || n < 0 || n > ARG_LIMIT_MAX) return { error: `Enter a number from 0 to ${fmtCount(ARG_LIMIT_MAX)}.` };
+    return { params: { tool, field, check: 'max', value: n } };
+  }
+  // A list the engine hid is never sent (draftChanges): its count stands in for it.
+  if (valuesHidden(d)) return { params: p };
+  const values = Array.isArray(p.value) ? p.value : [];
+  if (values.length > ONE_OF_MAX) return { error: `A rule allows up to ${ONE_OF_MAX} values. Remove one to save.` };
+  if (tool && !values.length) return { error: 'Add at least one allowed value.' };
+  return { params: { tool, field, check: 'one_of', value: values } };
+}
+
 // ── Old tool results ────────────────────────────────────────────────
 
 /**
@@ -349,6 +434,19 @@ export function ruleSentence(rule: Pick<GovernanceRule, 'ruleType' | 'params' | 
       return (rule.params as DataDeletionParams).commandTools.length
         ? { pre: `When an agent is asked to run a command that deletes from a database or a cloud account, ${v}.`, val: '', post: '' }
         : { pre: 'No tools picked yet.', val: '', post: '' };
+    case 'step_order': {
+      const p = rule.params as StepOrderParams;
+      return p.tools.length && p.after.length
+        ? { pre: 'When an agent asks for ', val: p.tools.join(', '), post: ` without first using ${orList(p.after)}, ${v}.` }
+        : { pre: 'No tools picked yet.', val: '', post: '' };
+    }
+    case 'arg_limit': {
+      const p = rule.params as ArgLimitParams;
+      if (!argLimitSetUp(p)) return { pre: 'No tool picked yet.', val: '', post: '' };
+      return p.check === 'max'
+        ? { pre: `When ${p.tool}’s ${p.field} is over `, val: limitText(p.value as number), post: ` or can’t be read, ${v}.` }
+        : { pre: `When ${p.tool}’s ${p.field} isn’t one of `, val: valuesText(oneOfTotal(p)), post: ` or can’t be read, ${v}.` };
+    }
     case 'block_streak':
       return { pre: 'When an agent has ', val: fmtCount((rule.params as BlockStreakParams).threshold), post: ` calls in a row blocked in a run, ${v}.` };
     case 'trim_results': {
@@ -381,7 +479,7 @@ export function rulesFor<R extends Pick<GovernanceRule, 'appliesTo'>>(rules: rea
   return agent === null ? [...rules] : rules.filter((r) => r.appliesTo === 'all' || r.appliesTo.includes(agent));
 }
 
-/** Category first (Data protection, Reliability, then Cost), then how strongly the rule acts, then its type. */
+/** Category first (Data protection, Procedure, Reliability, then Cost), then how strongly the rule acts, then its type. */
 function ruleOrder(a: GovernanceRule, b: GovernanceRule): number {
   const by = categoryRank(a.ruleType) - categoryRank(b.ruleType) || strengthRank(a) - strengthRank(b) || typeRank(a.ruleType) - typeRank(b.ruleType);
   if (by || a.ruleType !== 'spend_cap') return by;
@@ -390,10 +488,10 @@ function ruleOrder(a: GovernanceRule, b: GovernanceRule): number {
 }
 
 /** The order rules of equal strength are listed in on Controls: each category's types together. Its own list, so the Add-a-rule choices can change without moving rows. */
-export const RULE_ROW_ORDER: readonly GovernanceRuleType[] = ['tool_list', 'model_allowlist', 'keyword', 'send_limit', 'outside_then_send', 'data_deletion', 'spend_cap', 'call_rate', 'loop_breaker', 'block_streak', 'trim_results', 'model_route'];
+export const RULE_ROW_ORDER: readonly GovernanceRuleType[] = ['tool_list', 'model_allowlist', 'keyword', 'send_limit', 'outside_then_send', 'data_deletion', 'step_order', 'arg_limit', 'spend_cap', 'call_rate', 'loop_breaker', 'block_streak', 'trim_results', 'model_route'];
 
 /** The categories in the order Controls lists them. A type this build doesn't know goes last. */
-export const CATEGORY_ORDER: readonly string[] = ['Data protection', 'Reliability', 'Cost'];
+export const CATEGORY_ORDER: readonly string[] = ['Data protection', 'Procedure', 'Reliability', 'Cost'];
 
 function categoryRank(t: GovernanceRuleType): number {
   const i = CATEGORY_ORDER.indexOf(RULE_CATEGORY[t]);
@@ -463,6 +561,9 @@ export function emptyPick(rule: Pick<GovernanceRule, 'ruleType' | 'params'>): st
     // No send tools is "Not set up" (DLP spec 5.3). No read tools is a real rule: the provider's web search and fetch always count.
     case 'outside_then_send': return (rule.params as OutsideThenSendParams).sendTools.length ? null : 'a send tool';
     case 'data_deletion': return (rule.params as DataDeletionParams).commandTools.length ? null : 'a tool';
+    // Both lists, or it acts on nothing (spec 4.1).
+    case 'step_order': { const p = rule.params as StepOrderParams; return !p.tools.length ? 'a tool' : p.after.length ? null : 'the step that comes first'; }
+    case 'arg_limit': return argLimitSetUp(rule.params as ArgLimitParams) ? null : 'a tool and a field';
     case 'model_route': { const n = ladderOf(rule.params as ModelRouteParams).length; return n >= LADDER_MIN ? null : n ? 'a second model' : 'two models'; }
     case 'spend_cap': case 'loop_breaker': case 'call_rate': case 'block_streak': case 'trim_results': return null;
     default: return unhandledType(rule.ruleType, null);
@@ -475,6 +576,7 @@ export function emptyPick(rule: Pick<GovernanceRule, 'ruleType' | 'params'>): st
 const REASON: Record<Exclude<GovernanceRuleType, 'block_streak' | 'trim_results' | 'model_route'>, string> = {
   spend_cap: 'budget_exceeded', loop_breaker: 'loop_detected', model_allowlist: 'model_not_allowed', tool_list: 'tool_not_allowed', call_rate: 'rate_exceeded',
   keyword: 'keyword_found', send_limit: 'destination_not_allowed', outside_then_send: 'outside_then_send', data_deletion: 'data_deletion',
+  step_order: 'step_missing', arg_limit: 'value_over_limit',
 };
 
 /** The engine's 403 for this rule (blockResponseBody); nothing for Only alert me. */
@@ -493,14 +595,19 @@ export function agentGets(rule: Pick<GovernanceRule, 'ruleType' | 'params' | 're
   // A data rule's body says only that it blocked: no list, no limit (DLP spec 5.2).
   // A blocked delete names the tool and the kind of delete, never the command. Only Block says what to do next: a held agent has no next step.
   const message = rule.ruleType === 'send_limit' ? '\nmessage: A data rule blocked this call.'
-    : rule.ruleType === 'data_deletion' ? `\nmessage: <tool> was asked to <kind of delete>.${held ? '' : ' Choose a step that can be undone, or ask a person.'}` : '';
-  return `403 governance_block${message}\nresponse: ${response}\nreason: ${REASON[rule.ruleType]}\nretryable: ${!held && rule.ruleType === 'call_rate'}\nresets: ${resets}`;
+    : rule.ruleType === 'data_deletion' ? `\nmessage: <tool> was asked to <kind of delete>.${held ? '' : ' Choose a step that can be undone, or ask a person.'}`
+    : rule.ruleType === 'step_order' ? '\nmessage: Blocked by WhiteRoom governance. Use <step> before <tool>.'
+    // A one_of refusal never names the value or the list (spec 4.2).
+    : rule.ruleType === 'arg_limit' ? `\nmessage: Blocked by WhiteRoom governance. ${(rule.params as ArgLimitParams).check === 'one_of' ? '<tool>’s <field> is not on the list.' : '<tool>’s <field> is <number>, over the limit of <limit>.'}` : '';
+  // A value it can't read is refused too, with its own reason (D5).
+  const reason = rule.ruleType === 'arg_limit' ? `${REASON.arg_limit} (value_unreadable when the value can’t be read)` : REASON[rule.ruleType];
+  return `403 governance_block${message}\nresponse: ${response}\nreason: ${reason}\nretryable: ${!held && rule.ruleType === 'call_rate'}\nresets: ${resets}`;
 }
 
 function resetsWhen(rule: Pick<GovernanceRule, 'ruleType' | 'params'>): string {
   switch (rule.ruleType) {
     case 'call_rate': return 'once the last minute is back under the limit';
-    case 'model_allowlist': case 'tool_list': case 'keyword': case 'send_limit': case 'outside_then_send': case 'block_streak': case 'trim_results': case 'data_deletion': case 'model_route': return 'never';
+    case 'model_allowlist': case 'tool_list': case 'keyword': case 'send_limit': case 'outside_then_send': case 'block_streak': case 'trim_results': case 'data_deletion': case 'model_route': case 'step_order': case 'arg_limit': return 'never';
     case 'spend_cap': case 'loop_breaker': return (rule.params as SpendCapParams | LoopBreakerParams).scope === 'day' ? 'next day (00:00 UTC)' : 'next run';
     default: return unhandledType(rule.ruleType, 'never');
   }
@@ -521,6 +628,8 @@ export const AGENT_NOTE: Record<GovernanceRuleType, string> = {
   trim_results: 'It never stops a call.',
   model_route: 'It never stops a call.',
   data_deletion: 'Stops the model’s reply before the agent gets it, so the command never runs. You still pay for that model call.',
+  step_order: 'Stops the model’s reply before the agent gets it, so the tool never runs. The agent is told which step to use first.',
+  arg_limit: 'Stops the model’s reply before the agent gets it, so the tool never runs. You still pay for that model call.',
 };
 
 // ── The edit model behind Save ──────────────────────────────────────
@@ -557,7 +666,9 @@ const numberOf = (rule: Pick<GovernanceRule, 'ruleType' | 'params'>): string => 
     case 'call_rate': return String((rule.params as CallRateParams).maxCalls);
     case 'block_streak': return String((rule.params as BlockStreakParams).threshold);
     case 'trim_results': return String((rule.params as TrimResultsParams).keepRecent);
-    case 'model_allowlist': case 'tool_list': case 'keyword': case 'send_limit': case 'outside_then_send': case 'data_deletion': case 'model_route': return '';
+    // Limit a tool's values: its max is typed as text, like the other numbers.
+    case 'arg_limit': return (rule.params as ArgLimitParams).check === 'max' ? String((rule.params as ArgLimitParams).value) : '';
+    case 'model_allowlist': case 'tool_list': case 'keyword': case 'send_limit': case 'outside_then_send': case 'data_deletion': case 'model_route': case 'step_order': return '';
     default: return unhandledType(rule.ruleType, '');
   }
 };
@@ -575,7 +686,7 @@ export function draftFrom(rule: GovernanceRule): RuleDraft {
   };
 }
 
-const HAS_NUMBER: Record<GovernanceRuleType, boolean> = { spend_cap: true, loop_breaker: true, call_rate: true, model_allowlist: false, tool_list: false, keyword: false, send_limit: false, outside_then_send: false, block_streak: true, trim_results: true, data_deletion: false, model_route: false };
+const HAS_NUMBER: Record<GovernanceRuleType, boolean> = { spend_cap: true, loop_breaker: true, call_rate: true, model_allowlist: false, tool_list: false, keyword: false, send_limit: false, outside_then_send: false, block_streak: true, trim_results: true, data_deletion: false, model_route: false, step_order: false, arg_limit: false };
 const hasNumber = (t: GovernanceRuleType) => HAS_NUMBER[t] === true;
 
 /**
@@ -596,6 +707,8 @@ export const trimTokensFit = (n: unknown) => wholeIn(n, 1_000, 10_000_000);
 
 /** The draft's params with the typed number in place, or an error to show. */
 export function draftParams(d: RuleDraft): { params: GovernanceParams } | { error: string } {
+  // Its number is typed only for a max, and its tool and field are checked as the engine does.
+  if (d.ruleType === 'arg_limit') return argLimitDraft(d);
   if (!hasNumber(d.ruleType)) return { params: d.params };
   const n = typedNumber(d.number);
   if (d.ruleType === 'spend_cap') {
@@ -625,7 +738,10 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
  * number that doesn't read yet counts as one when its text differs.
  */
 export function isDirty(d: RuleDraft, rule: GovernanceRule): boolean {
-  if ('error' in draftParams(d)) return d.number.trim() !== numberOf(rule) || (d.number2 ?? '').trim() !== number2Of(rule);
+  if ('error' in draftParams(d)) {
+    // Limit a tool's values reads its tool and field too: a field being typed is a change before it reads.
+    return d.number.trim() !== numberOf(rule) || (d.number2 ?? '').trim() !== number2Of(rule) || (d.ruleType === 'arg_limit' && !sameValue(d.params, rule.params));
+  }
   return draftChanges(d, rule) !== null;
 }
 
@@ -685,10 +801,10 @@ export function draftChanges(d: RuleDraft, rule: GovernanceRule): {
     // A role's rule follows its role: its agents are never sent on their own.
     out.appliesTo = d.appliesTo;
   }
-  // A list the engine hid (domainCount) is never written back: it would save an empty list over the real one.
+  // A list the engine hid (domainCount, valueCount) is never written back: it would save an empty list over the real one.
   // Model routing is compared on what the editor holds, so a rule isn't "unsaved" the moment it opens.
   const saved = routes(rule) ? routeHeld(rule.params as ModelRouteParams) : rule.params;
-  if (!same(p.params, saved) && !domainsHidden(rule)) out.params = p.params;
+  if (!same(p.params, saved) && !domainsHidden(rule) && !valuesHidden(rule)) out.params = p.params;
   return Object.keys(out).length ? out : null;
 }
 
@@ -708,6 +824,15 @@ export function draftProblem(d: RuleDraft, opts: { /** Whether the engine takes 
     if (d.response !== 'notify') return 'This rule can only alert you.';
   }
   if (d.ruleType === 'data_deletion' && (p.params as DataDeletionParams).commandTools.length > COMMAND_TOOLS_MAX) return toolsFull(COMMAND_TOOLS_MAX);
+  if (d.ruleType === 'step_order') {
+    const s = p.params as StepOrderParams;
+    if (s.tools.length > STEP_TOOLS_MAX || s.after.length > STEP_TOOLS_MAX) return `A rule holds up to ${STEP_TOOLS_MAX} tools in each list. Remove one to save.`;
+    // It could never pass (spec 4.1): the engine refuses it.
+    const both = s.tools.find((t) => s.after.includes(t));
+    if (both !== undefined) return `${both} can’t be both a tool that needs a step first and the step.`;
+  }
+  // Only Only alert me and Block (spec 4.1, 4.2): a Pause or Stop can't be saved.
+  if ((d.ruleType === 'step_order' || d.ruleType === 'arg_limit') && d.response !== 'notify' && d.response !== 'block') return 'This rule can only alert you or block the call.';
   if (d.ruleType === 'model_route') {
     // The engine refuses each of these: routing is turned on agent by agent, and enforces only where that is turned on.
     // Turning it off needs no agents: a rule with none picked yet can still be switched off.
@@ -736,6 +861,8 @@ export function draftProblem(d: RuleDraft, opts: { /** Whether the engine takes 
     case 'send_limit': return (p.params as SendLimitParams).tools.length === 0 ? 'Pick at least one tool before you turn on Enforce.' : null;
     case 'outside_then_send': return (p.params as OutsideThenSendParams).sendTools.length === 0 ? 'Pick at least one tool under Sends data out before you turn on Enforce.' : null;
     case 'data_deletion': return (p.params as DataDeletionParams).commandTools.length === 0 ? 'Pick at least one tool before you turn on Enforce.' : null;
+    case 'step_order': { const s = p.params as StepOrderParams; return s.tools.length && s.after.length ? null : 'Pick a tool and the step that comes first before you turn on Enforce.'; }
+    case 'arg_limit': return argLimitSetUp(p.params as ArgLimitParams) ? null : 'Pick a tool and a field before you turn on Enforce.';
     case 'spend_cap': case 'loop_breaker': case 'call_rate': case 'block_streak': case 'trim_results': case 'model_route': return null;
     // Never saved: the editor doesn't open a rule of a type it doesn't know.
     default: return unhandledType(d.ruleType, UNKNOWN_RULE);
@@ -744,7 +871,7 @@ export function draftProblem(d: RuleDraft, opts: { /** Whether the engine takes 
 
 // ── Add a rule ──────────────────────────────────────────────────────
 
-/** "Add a rule" choices, by category in the order the rows use (Data protection, Reliability, then Cost), then by goal. */
+/** "Add a rule" choices, by category in the order the rows use (Data protection, Procedure, Reliability, then Cost), then by goal. */
 export const RULE_TEMPLATES: { type: GovernanceRuleType; title: string; desc: string }[] = [
   { type: 'tool_list', title: 'Block tools', desc: 'Keep agents from running tools you name.' },
   { type: 'model_allowlist', title: 'Allow only certain models', desc: 'Block calls to any model you haven’t picked.' },
@@ -752,6 +879,8 @@ export const RULE_TEMPLATES: { type: GovernanceRuleType; title: string; desc: st
   { type: 'send_limit', title: 'Limit where tools can send data', desc: 'For example, email only to your own domain.' },
   { type: 'outside_then_send', title: 'Flag sends after outside content', desc: 'Get an alert when an agent reads a web page, email or file, then tries to send data out.' },
   { type: 'data_deletion', title: 'Stop agents deleting data', desc: 'For example, a dropped table or an emptied storage bucket.' },
+  { type: 'step_order', title: 'Require a step first', desc: 'For example, verify_identity before approve_payment.' },
+  { type: 'arg_limit', title: 'Limit a tool’s values', desc: 'For example, a refund tool’s amount up to 500, or a region from a list.' },
   { type: 'spend_cap', title: 'Cap spending', desc: 'Block calls once an agent spends more than you set in a run or a day.' },
   { type: 'call_rate', title: 'Limit calls per minute', desc: 'Block calls once an agent makes too many in a minute.' },
   { type: 'loop_breaker', title: 'Break loops', desc: 'Catch an agent making the same call over and over.' },
@@ -875,6 +1004,31 @@ function looser(prev: GovernanceRule, next: GovernanceRule): string[] {
       const freed = (a as DataDeletionParams).commandTools.filter((t) => !(b as DataDeletionParams).commandTools.includes(t));
       return freed.length ? [`No longer checks ${freed.join(', ')}`] : [];
     }
+    case 'step_order': {
+      const p = a as StepOrderParams, n = b as StepOrderParams;
+      const out: string[] = [];
+      const freed = p.tools.filter((t) => !n.tools.includes(t));
+      if (freed.length) out.push(`No longer needs a step before ${freed.join(', ')}`);
+      // Any one listed step is enough, so another one on the list lets more through.
+      const added = n.after.filter((t) => !p.after.includes(t));
+      if (added.length && p.after.length) out.push(`Also accepts ${added.join(', ')} as the step first`);
+      // With no first step it acts on nothing.
+      if (p.after.length && !n.after.length && n.tools.length) out.push('No longer acts: no step to require first');
+      return out;
+    }
+    case 'arg_limit': {
+      const p = a as ArgLimitParams, n = b as ArgLimitParams;
+      // A list the engine hid is never sent, so it can't change from here.
+      if (valuesHidden(prev) || !argLimitSetUp(p)) return [];
+      if (!argLimitSetUp(n)) return [`No longer checks ${p.tool}`];
+      // Another tool or field, or a list for a limit, can't be compared: ask.
+      if (n.tool !== p.tool || n.field !== p.field) return [`Checks ${n.tool}’s ${n.field} instead of ${p.tool}’s ${p.field}`];
+      if (n.check !== p.check) return [n.check === 'max' ? 'Checks a limit instead of a list of values' : 'Checks a list of values instead of a limit'];
+      if (n.check === 'max') return (n.value as number) > (p.value as number) ? [`Limit: ${limitText(p.value as number)} → ${limitText(n.value as number)}`] : [];
+      // Values are counted, never named.
+      const added = (n.value as string[]).filter((x) => !(p.value as string[]).includes(x)).length;
+      return added ? [`Also allows ${fmtCount(added)} more ${plural(added, 'value')}`] : [];
+    }
     case 'block_streak': {
       const p = a as BlockStreakParams, n = b as BlockStreakParams;
       return n.threshold > p.threshold ? [`Acts after ${fmtCount(n.threshold)} blocked calls in a row instead of ${fmtCount(p.threshold)}`] : [];
@@ -953,6 +1107,16 @@ export function ruleCondition(rule: Pick<GovernanceRule, 'ruleType' | 'params'>)
     case 'data_deletion': {
       const n = (rule.params as DataDeletionParams).commandTools.length;
       return n ? { pre: 'A delete command on ', val: fmtCount(n), post: ` ${plural(n, 'tool')}` } : { pre: 'No tools picked yet', val: '', post: '' };
+    }
+    case 'step_order': {
+      const p = rule.params as StepOrderParams;
+      if (!p.tools.length) return { pre: 'No tools picked yet', val: '', post: '' };
+      return p.after.length ? { pre: '', val: p.tools.join(', '), post: ` needs ${orList(p.after)} first` } : { pre: 'No first step picked yet', val: '', post: '' };
+    }
+    case 'arg_limit': {
+      const p = rule.params as ArgLimitParams;
+      if (!argLimitSetUp(p)) return { pre: 'No tool picked yet', val: '', post: '' };
+      return p.check === 'max' ? { pre: `${p.tool}’s ${p.field} up to `, val: limitText(p.value as number), post: '' } : { pre: `${p.tool}’s ${p.field} one of `, val: valuesText(oneOfTotal(p)), post: '' };
     }
     case 'block_streak': return { pre: 'Blocked ', val: fmtCount((rule.params as BlockStreakParams).threshold), post: '× in a row in a run' };
     case 'trim_results': {
@@ -1069,6 +1233,8 @@ export function blocksWhen(rule: Pick<GovernanceRule, 'ruleType' | 'params' | 'a
     // Never blocks (canAct is false), so never the one rule that does: kept for the exhaustive switch.
     case 'outside_then_send': return `only for sends after outside content${only}`;
     case 'data_deletion': return `only for delete commands on the tools it names${only}`;
+    case 'step_order': return `only when a tool it names is asked for before its first step${only}`;
+    case 'arg_limit': return `only when ${(rule.params as ArgLimitParams).tool || 'its tool'}’s value is outside what it allows${only}`;
     // Never the one rule that blocks either (canAct is false): it needs another rule to block first.
     case 'block_streak': return `only after ${fmtCount((rule.params as BlockStreakParams).threshold)} blocked calls in a row${only}`;
     // Never blocks (canAct is false): kept for the exhaustive switch.
@@ -1263,9 +1429,9 @@ export function keywordsHidden(r: Pick<GovernanceRule, 'ruleType' | 'params'>): 
   return r.ruleType === 'keyword' && !(r.params as KeywordParams).keywords.length && !!(r.params as KeywordParams).keywordCount;
 }
 
-/** What the engine hid from this read, so the rule can't be copied or added back from here: its keywords or its domains; null when nothing. */
-export function hiddenList(r: Pick<GovernanceRule, 'ruleType' | 'params'>): 'keywords' | 'domains' | null {
-  return keywordsHidden(r) ? 'keywords' : domainsHidden(r) ? 'domains' : null;
+/** What the engine hid from this read, so the rule can't be copied or added back from here: its keywords, domains or allowed values; null when nothing. */
+export function hiddenList(r: Pick<GovernanceRule, 'ruleType' | 'params'>): 'keywords' | 'domains' | 'values' | null {
+  return keywordsHidden(r) ? 'keywords' : domainsHidden(r) ? 'domains' : valuesHidden(r) ? 'values' : null;
 }
 export const listHidden = (r: Pick<GovernanceRule, 'ruleType' | 'params'>) => hiddenList(r) !== null;
 
@@ -1327,6 +1493,17 @@ export function whenSentence(rule: Pick<GovernanceRule, 'ruleType' | 'params'>):
       const tools = (rule.params as DataDeletionParams).commandTools;
       return tools.length ? { pre: 'Is asked to run a delete command with ', val: tools.join(', '), post: '' } : { pre: 'No tools picked yet', val: '', post: '' };
     }
+    case 'step_order': {
+      const p = rule.params as StepOrderParams;
+      return p.tools.length && p.after.length ? { pre: 'Asks for ', val: p.tools.join(', '), post: ` before using ${orList(p.after)}` } : ruleCondition(rule);
+    }
+    case 'arg_limit': {
+      const p = rule.params as ArgLimitParams;
+      if (!argLimitSetUp(p)) return ruleCondition(rule);
+      return p.check === 'max'
+        ? { pre: `Asks ${p.tool} for a ${p.field} over `, val: limitText(p.value as number), post: ', or one it can’t read' }
+        : { pre: `Asks ${p.tool} for a ${p.field} that isn’t one of `, val: valuesText(oneOfTotal(p)), post: ', or one it can’t read' };
+    }
     case 'block_streak': return { pre: 'Has ', val: fmtCount((rule.params as BlockStreakParams).threshold), post: ' calls in a row blocked in a run' };
     case 'trim_results': {
       const p = rule.params as TrimResultsParams;
@@ -1382,6 +1559,9 @@ const TYPE_RESPONSES: Record<GovernanceRuleType, readonly GovernanceResponse[]> 
   // The engine's fixed value here too: the rule never alerts or blocks.
   model_route: ['notify'],
   data_deletion: ['block', 'pause', 'stop', 'notify'],
+  // Not Pause or Stop (spec 4.1, 4.2): the step note is in memory, and Resume would only pause the same call again.
+  step_order: ['block', 'notify'],
+  arg_limit: ['block', 'notify'],
 };
 
 /**

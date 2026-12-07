@@ -870,7 +870,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       setNotice(null);
       if (picked.length || readPicked.length || sendPicked.length) showToast(`${RULE_LABELS[ruleType]} rule added in Watch. Check its tools.`);
       // With no tools it reads nothing: say so, since the rule looks added.
-      else if (deletion) showToast(`${RULE_LABELS[ruleType]} rule added in Watch. Pick its tools.`);
+      else if (deletion || ruleType === "step_order" || ruleType === "arg_limit") showToast(`${RULE_LABELS[ruleType]} rule added in Watch. Pick its tools.`);
       void fetchData();
     } catch (e) { setAdding("closed"); handleError(e, "add the rule"); void fetchData(); }
   };
@@ -1569,6 +1569,7 @@ const RULE_PLURAL: Record<GovernanceRuleType, string> = {
   spend_cap: "spend caps", loop_breaker: "loop breakers", call_rate: "call rate rules", model_allowlist: "model allowlists", tool_list: "tool lists", keyword: "Keywords rules",
   send_limit: "Where tools can send data rules", outside_then_send: "Outside content, then send data rules",
   block_streak: "Repeated blocks rules", trim_results: "Old tool results rules", data_deletion: "Data deletion rules", model_route: "Model routing rules",
+  step_order: "Require a step first rules", arg_limit: "Limit a tool’s values rules",
 };
 
 /** "6 agents will lose this rule", for moving a rule from all agents to some. */
