@@ -55,11 +55,14 @@
    WCAG AA (4.5:1) on --card, --bg and --sunk in both themes, which
    src/__tests__/theme-tokens.test.ts enforces.
 
-   Spec tokens: bg card sunk raised line line2 track tx tx2 brand brand-dim
+   Text has three strengths: tx (what you read first), tx2 (supporting),
+   tx3 (captions and labels). Each is 4.5:1 on every surface and tinted fill.
+
+   Spec tokens: bg card sunk raised line line2 track tx tx2 tx3 brand brand-dim
    on-brand ok warn warn-bg warn-line bad bad-dim ho overlay, and the chart
    tokens chart-1 chart-2 chart-3 chart-neutral chart-fill chart-grid
    chart-track (3:1 as marks, the test checks; never used for text).
-   Legacy tokens still in use, retired by the P0.2 retokenize: tx3 (use tx2),
+   Legacy tokens still in use, retired by the P0.2 retokenize:
    brand2, ok-bg, bad-bg, bad-line, warn-tx (use warn), ho-bg, info, info-bg
    (the "resting" hue), cr-cyan, shadow (the design has no shadows; P1
    removes them).
@@ -71,7 +74,7 @@
   color-scheme: dark;
   --bg: #080d16; --card: #101a28; --raised: #131d2c; --sunk: #0a1220;
   --line: #1e2a3c; --line2: #5a6c86; --track: #1a2434;
-  --tx: #eef3f9; --tx2: #d3dde9; --tx3: #b6c3d4;
+  --tx: #eef3f9; --tx2: #b3c0d1; --tx3: #94a3b8;
   --brand: #4AD8F5; --brand2: #0D7797; --brand-dim: rgba(74, 216, 245, .12); --on-brand: #080d16;
   --ok: #34d399; --ok-bg: #0a2e22;
   --bad: #f87171; --bad-bg: #2e1216; --bad-line: #4a2029; --bad-dim: rgba(248, 113, 113, .12);
@@ -99,7 +102,7 @@
     color-scheme: light;
     --bg: #e9eef5; --card: #ffffff; --raised: #ffffff; --sunk: #f4f6fa;
     --line: #d3dae4; --line2: #8794a6; --track: #e2e7ee;
-    --tx: #0a0f1a; --tx2: #1f2a3a; --tx3: #3a4657;
+    --tx: #0a0f1a; --tx2: #364354; --tx3: #525f71;
     --brand: #0c6d87; --brand2: #06b6d4; --brand-dim: rgba(12, 109, 135, .08); --on-brand: #ffffff;
     --ok: #047857; --ok-bg: #ecfdf5;
     --bad: #b91c1c; --bad-bg: #fef2f2; --bad-line: #fecaca; --bad-dim: rgba(185, 28, 28, .1);
@@ -120,7 +123,7 @@
   color-scheme: light;
   --bg: #e9eef5; --card: #ffffff; --raised: #ffffff; --sunk: #f4f6fa;
   --line: #d3dae4; --line2: #8794a6; --track: #e2e7ee;
-  --tx: #0a0f1a; --tx2: #1f2a3a; --tx3: #3a4657;
+  --tx: #0a0f1a; --tx2: #364354; --tx3: #525f71;
   --brand: #0c6d87; --brand2: #06b6d4; --brand-dim: rgba(12, 109, 135, .08); --on-brand: #ffffff;
   --ok: #047857; --ok-bg: #ecfdf5;
   --bad: #b91c1c; --bad-bg: #fef2f2; --bad-line: #fecaca; --bad-dim: rgba(185, 28, 28, .1);
@@ -419,6 +422,12 @@
 .wr-pill--bad { color: var(--bad); font-weight: 600; }
 .wr-pill__dot { width: 8px; height: 8px; flex: none; border-radius: 99px; border: 1.5px solid currentColor; box-sizing: border-box; }
 .wr-pill__dot--fill { background: currentColor; }
+/* Quiet: in a table of statuses the dot carries the colour and the word reads as text. */
+.wr-pill--quiet { color: var(--tx); font-weight: 500; }
+.wr-pill--quiet.wr-pill--ok .wr-pill__dot { color: var(--ok); }
+.wr-pill--quiet.wr-pill--muted .wr-pill__dot { color: var(--tx2); }
+.wr-pill--quiet.wr-pill--warn .wr-pill__dot { color: var(--warn); }
+.wr-pill--quiet.wr-pill--bad .wr-pill__dot { color: var(--bad); }
 
 .wr-tag { display: inline-flex; align-items: center; min-height: 1.5rem; line-height: 1.2; padding: 0 8px; border-radius: 6px; border: 1px solid currentColor; font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; flex: none; }
 .wr-tag--ho { color: var(--ho); }
@@ -901,7 +910,9 @@ a.wr-ctrl__row:hover .wr-ctrl__name { color: var(--brand); text-decoration: unde
 .wr-hba__agent { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .wr-hba__problems { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
 .wr-hba__tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.wr-hba__tag { min-height: 1.875rem; padding: 2px 10px; border: 1px solid var(--warn-line); border-radius: 99px; background: var(--warn-bg); color: var(--warn-tx); font: 500 var(--fs-sm)/1.5 var(--font-sans); text-align: left; cursor: pointer; }
+.wr-hba__tag { display: inline-flex; align-items: center; gap: 6px; min-height: 1.875rem; padding: 2px 10px; border: 1px solid var(--line2); border-radius: 99px; background: none; color: var(--tx); font: 500 var(--fs-sm)/1.5 var(--font-sans); text-align: left; cursor: pointer; }
+/* An open problem: the amber is the dot, the words read as text. */
+.wr-hba__tag::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 99px; background: var(--warn); }
 .wr-hba__tag:hover { text-decoration: underline; }
 .wr-hba__tag:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 /* Flagged runs per day: a compact BarSeries, bars only (the Runs column has the count). */

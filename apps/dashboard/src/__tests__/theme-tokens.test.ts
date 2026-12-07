@@ -102,6 +102,12 @@ describe.each([
     expect(theme['chart-track']).toBe('var(--track)');
   });
 
+  // Supporting text sits on a selected row too.
+  it.each(['tx2', 'tx3'].flatMap((t) => SURFACES.map((s) => [t, s])))('--%s on --brand-dim over --%s passes AA', (text, surface) => {
+    const selected = over(parse(theme['brand-dim']), parse(theme[surface]));
+    expect(contrast(parse(theme[text]), selected)).toBeGreaterThanOrEqual(4.5);
+  });
+
   // brand-dim marks the active nav item, a selected row or segment, and a
   // toggled-on button, so it can sit on any surface.
   it.each(SURFACES)('--brand on --brand-dim over --%s passes AA', (surface) => {

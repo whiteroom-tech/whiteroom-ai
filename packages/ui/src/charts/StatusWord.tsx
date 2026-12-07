@@ -19,14 +19,15 @@ export const COMPLIANCE_STATUS: Record<ComplianceStatus, { word: string; tone: P
 
 /**
  * A dot plus a word for an agent's compliance status, with an optional
- * one-line reason under it. Never colour alone: the word always shows. An
+ * one-line reason under it. Never colour alone: the word always shows, as
+ * plain text, and the dot carries the colour. An
  * unrecognised status reads "Unknown".
  */
 export function StatusWord({ status, reason }: { status: ComplianceStatus; reason?: string }) {
   const s = COMPLIANCE_STATUS[status] ?? COMPLIANCE_STATUS.unknown;
   return (
     <span className="wr-status-word">
-      <StatusPill label={s.word} tone={s.tone} />
+      <StatusPill label={s.word} tone={s.tone} quiet />
       {reason && <span className="wr-status-word__reason">{reason}</span>}
     </span>
   );

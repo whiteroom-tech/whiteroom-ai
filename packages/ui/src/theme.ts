@@ -14,7 +14,7 @@ export const FONT_WORDMARK_BRAND = 'var(--font-wordmark-brand), sans-serif';
 // colors by hand.
 export const COLOR_TOKENS = [
   'bg', 'card', 'sunk', 'raised', 'line', 'line2', 'track',
-  'tx', 'tx2', 'brand', 'brand-dim', 'on-brand',
+  'tx', 'tx2', 'tx3', 'brand', 'brand-dim', 'on-brand',
   'ok', 'warn', 'warn-bg', 'warn-line', 'bad', 'bad-dim', 'ho', 'overlay',
   // Chart marks only (lines, bars, dots, fills), never text: labels use tx/tx2.
   'chart-1', 'chart-2', 'chart-3', 'chart-neutral', 'chart-fill', 'chart-grid', 'chart-track',
@@ -33,6 +33,7 @@ export const color = {
   track: 'var(--track)',
   tx: 'var(--tx)',
   tx2: 'var(--tx2)',
+  tx3: 'var(--tx3)',
   brand: 'var(--brand)',
   brandDim: 'var(--brand-dim)',
   onBrand: 'var(--on-brand)',
