@@ -50,9 +50,9 @@ describe('Last 7 days on the agent page', () => {
       el.innerHTML = renderToStaticMarkup(h(AgentWeekCard, { fleetId: 'f', agentId: 'lead agent', preview: { rules } }));
       return [...el.querySelectorAll('a[href^="/runs"]')];
     };
-    // Both counts are printed and both link to Audit.
-    expect(link({ blocks: 2, wouldBlocks: 58 }).map((a) => a.getAttribute('href'))).toEqual(['/runs?agent=lead%20agent&show=rules', '/runs?agent=lead%20agent&show=rules']);
-    expect(link({ blocks: 2, wouldBlocks: 58 }).map((a) => a.textContent)).toEqual(['2 blocked', '58 would have acted']);
+    // Both counts are printed, as one link to Audit.
+    expect(link({ blocks: 2, wouldBlocks: 58 }).map((a) => a.getAttribute('href'))).toEqual(['/runs?agent=lead%20agent&show=rules']);
+    expect(link({ blocks: 2, wouldBlocks: 58 }).map((a) => a.textContent)).toEqual(['2 blocked · 58 would have acted']);
     expect(link({ blocks: 0, wouldBlocks: 0 })).toEqual([]);
     expect(link(undefined)).toEqual([]);
   });
@@ -139,7 +139,8 @@ describe('Rules on this agent', () => {
     expect(html).toMatch(/<span class="ctl-mtag is-block">Enforce/);
     expect(html).toContain('<span class="ctl-mtag">Watch</span>');
     expect(t).toContain('Over 60 calls a minute');
-    expect(t).toContain('Rules on this agent 2');
+    // The count stays in sight with the row open.
+    expect(t).toContain('On and set up 2 Open in Controls →');
     expect(t).toContain('Also 1 rule is Off. 2 aren’t set up yet.');
   });
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { FONT_MONO, Hint, Panel } from '@whiteroom/ui';
+import { FONT_MONO, Hint } from '@whiteroom/ui';
 import { governanceList } from '@/lib/whiteroom/client';
 import type { GovernanceRule, UnknownGovernanceRule } from '@/lib/whiteroom/types';
 import { usePoll } from '@/hooks/usePoll';
@@ -16,12 +16,12 @@ import { plural } from '@/lib/format';
 import css from './agent-page.module.css';
 
 /**
- * The rules from Controls that cover this agent: the ones
- * that are on and set up, one line each (name, the tag Controls gives it, its condition), each linking to its rule.
- * Off rules and ones with nothing picked yet are counted, not listed, as Controls
- * puts them under "Off and not set up".
+ * The body of the agent page's "Rules on this agent" row: the rules from Controls that cover this agent that
+ * are on and set up, one line each (name, the tag Controls gives it, its condition), each linking to its rule,
+ * under a line with their count and "Open in Controls →". Off rules and ones with nothing picked yet are
+ * counted, not listed, as Controls puts them under "Off and not set up".
  */
-export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules, onSummary, bare = false }: {
+export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules, onSummary }: {
   fleetId: string;
   authKey?: string;
   agentId: string;
@@ -31,8 +31,6 @@ export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules, onSu
   onRules?: (rules: GovernanceRule[]) => void;
   /** The list in a few words ("3 rules · 1 enforcing"), for the row it sits in. */
   onSummary?: (text: string) => void;
-  /** No panel or title of its own: the row it sits in has them. */
-  bare?: boolean;
 }) {
   const [rules, setRules] = useState<GovernanceRule[] | null>(preview ?? null);
   const [unknownRules, setUnknownRules] = useState<UnknownGovernanceRule[]>([]);
@@ -105,17 +103,15 @@ export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules, onSu
       )}
   </>);
   const controls = <Link href={controlsLink} className="wr-link" style={{ fontSize: 'var(--fs-sm)' }}>Open in Controls &rarr;</Link>;
-  // Inside the page's "Rules on this agent" row, which already carries the title and the count.
-  if (bare) return <div><div className={css.dayBar}><span className={css.cap}>On and set up<Hint text={HELP.rulesThatApply} /></span><span className={css.dayLinks}>{controls}</span></div>{body}</div>;
+  // The row's heading carries the title; the count stays in sight here while it is open.
   return (
-    <Panel
-      title={<>Rules on this agent<Hint text={HELP.rulesThatApply} /></>}
-      count={rules ? count : undefined}
-      actions={controls}
-      bodyPadding={0}
-    >
+    <div>
+      <div className={css.dayBar}>
+        <span className={css.cap}>On and set up<Hint text={HELP.rulesThatApply} />{rules && <span className={`wr-panel__count ${css.ruleCount}`}>{count}</span>}</span>
+        <span className={css.dayLinks}>{controls}</span>
+      </div>
       {body}
-    </Panel>
+    </div>
   );
 }
 

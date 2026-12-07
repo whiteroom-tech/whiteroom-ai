@@ -20,8 +20,9 @@ import css from './agent-page.module.css';
 
 const WITHOUT = 'Input without WhiteRoom, est.';
 const NO_CALLS = 'No calls yet';
+const PERIOD = 'Last 7 days';
 
-/** A tile: a small label, one big number, one small chart. Its Table view (an icon button) lists every figure behind it. */
+/** A tile: a small label, one big number, one small chart. Its Table view (an icon button) lists every figure behind it, captioned with the period. */
 function Tile({ label, empty, rows, children, foot }: {
   label: string;
   /** Said in place of the number and chart when there is nothing to draw. */
@@ -37,7 +38,7 @@ function Tile({ label, empty, rows, children, foot }: {
       <div className={css.tl}><h2>{label}</h2>{!empty && toggle}</div>
       {empty ? <p className={css.tcap}>{empty}</p> : table ? (
         <table className={`${css.kv} ${css.tk}`}>
-          <caption className="wr-sr-only">{label}</caption>
+          <caption className={css.kvCap}><span className="wr-sr-only">{label}, </span>{PERIOD}</caption>
           <tbody>{rows.map(([k, v]) => <tr key={k}><th scope="row">{k}</th><td>{v}</td></tr>)}</tbody>
         </table>
       ) : children}
@@ -56,10 +57,13 @@ function Tile({ label, empty, rows, children, foot }: {
  * tile hands the day to the page (`onPickDay`), which lists its runs.
  *
  * The same reads as Home's agent list. A part that has never loaded shows
- * "—", never 0; a refresh that fails keeps the last figures. An agent with
- * no calls says so in each tile, with no chart.
+ * "—", never 0; a refresh that fails keeps the last figures. "Last 7 days"
+ * is printed once, over the tiles. An agent that has never made a call
+ * (`neverCalled`) says "No calls yet" in each tile, with no chart; one that
+ * has but is quiet this week shows the week's zeros as main did, and the
+ * caption over the tiles says "No calls in the last 7 days".
  */
-export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType = false, onSetTaskType, jobs = null, onWeek, runs = { kind: 'unsupported' }, days = { kind: 'unsupported' }, pickedDay = null, onPickDay }: {
+export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType = false, onSetTaskType, jobs = null, onWeek, runs = { kind: 'unsupported' }, days = { kind: 'unsupported' }, pickedDay = null, onPickDay, neverCalled = false }: {
   fleetId: string;
   authKey?: string;
   agentId: string;
@@ -78,6 +82,8 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
   days?: RunDaysState;
   pickedDay?: string | null;
   onPickDay?: (day: string) => void;
+  /** The agent has never made a call (no lifetime totals, no run number): only then do the tiles say "No calls yet". */
+  neverCalled?: boolean;
 }) {
   const [week, setWeek] = useState<AgentWeek | undefined>(preview);
   const [loaded, setLoaded] = useState(!!preview);
@@ -108,9 +114,11 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
   const daysOk = days.kind === 'ok' ? days : null;
   const runTotal = daysOk ? daysOk.days.reduce((n, d) => n + d.runs, 0) : 0;
   const listed = runs.kind === 'ok' ? runs.runs.length : 0;
-  // Every read answered and none has anything for this agent.
-  const noCalls = loaded && !!tokens && tokens.without === 0 && !score && ruleTotal === 0 && runTotal === 0 && listed === 0 && days.kind !== 'loading' && runs.kind !== 'loading';
-  const none = noCalls ? NO_CALLS : undefined;
+  // Every read answered and none has anything for this agent in these 7 days.
+  const emptyWeek = loaded && !!tokens && tokens.without === 0 && !score && ruleTotal === 0 && runTotal === 0 && listed === 0 && days.kind !== 'loading' && runs.kind !== 'loading';
+  // "No calls yet" only for an agent that has never called; a quiet week of an established one keeps its zeros.
+  const none = emptyWeek && neverCalled ? NO_CALLS : undefined;
+  const quiet = emptyWeek && !neverCalled;
   // Input unknown (an older engine, or its read failed): what was saved, without a % from a guessed base.
   const savedOnly = !tokens && (week?.saved ?? 0) > 0 ? `${fmtTokens(week!.saved!)} saved` : null;
   const less = tokens && tokens.saved > 0 ? `${fmtTokens(tokens.saved)} less (${tokens.pct}%)` : null;
@@ -127,15 +135,18 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
   const bars = daysOk ? runBars(daysOk.days, daysOk.flaggedKnown) : [];
 
   return (<>
+    <div className={css.week}>
+    <p className={css.period} data-quiet={quiet || undefined}>{quiet ? 'No calls in the last 7 days' : PERIOD}</p>
     <div className={css.tiles} data-c5="tiles">
       <Tile
         label="Input saved"
         empty={none}
         rows={[[WITHOUT, tokens ? fmtTokens(tokens.without) : dash], ['With WhiteRoom', tokens ? fmtTokens(tokens.used) : dash], ['Saved', less ?? savedOnly ?? (tokens ? fmtTokens(0) : dash)]]}
       >
-        <span className={css.big}>{tokens ? `${tokens.pct}%` : savedOnly ? <small>{savedOnly}</small> : dash}</span>
-        {tokens && <InputBars without={tokens.without} used={tokens.used} less={less} />}
-        {tokens && <p className={css.tcap}>Without · with WhiteRoom</p>}
+        {/* No input this week: the 0 main showed, not a 0% of nothing. */}
+        <span className={css.big}>{tokens ? (tokens.without > 0 ? `${tokens.pct}%` : fmtTokens(0)) : savedOnly ? <small>{savedOnly}</small> : dash}</span>
+        {tokens && tokens.without > 0 && <InputBars without={tokens.without} used={tokens.used} less={less} />}
+        {tokens && tokens.without > 0 && <p className={css.tcap}>Without · with WhiteRoom</p>}
       </Tile>
 
       <Tile
@@ -158,10 +169,12 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
         rows={(ruleWords ?? []).map((w): [string, React.ReactNode] => [w.word.charAt(0).toUpperCase() + w.word.slice(1), ruleLink(fmtCount(w.count))])}
       >
         {ruleWords && (<>
-          {ruleLink(<span className={css.big}>{fmtCount(ruleWords[0].count)} <small>{ruleWords[0].word}</small></span>, css.bigLink)}
+          <span className={css.big}>{fmtCount(ruleWords[0].count)} <small>{ruleWords[0].word}</small></span>
+          {/* Hover only: its two counts are the caption under it, the one link to Audit. */}
           {rules && ruleTotal > 0 && (
             <SplitBar
               label={`${RULE_ACTIVITY}, last 7 days`}
+              tabStop={false}
               format={fmtCount}
               parts={[
                 { label: RULE_BAR_WORDS.acted, value: ruleTotal - rules.wouldBlocks, token: 'chart-2' },
@@ -169,7 +182,7 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
               ]}
             />
           )}
-          {ruleWords.length > 1 && <p className={css.tcap}>{ruleLink(ruleWords.slice(1).map((w) => `${fmtCount(w.count)} ${w.word}`).join(' · '), `wr-link ${css.capLink}`)}</p>}
+          {ruleTotal > 0 && <p className={css.tcap}>{ruleLink(ruleWords.map((w) => `${fmtCount(w.count)} ${w.word}`).join(' · '), `wr-link ${css.capLink}`)}</p>}
         </>)}
       </Tile>
 
@@ -194,6 +207,8 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
                 zeroTicks
                 selectedKey={pickedDay ?? undefined}
                 onSelect={onPickDay}
+                // Below the bars, so the run count over them stays readable.
+                tipPlacement="below"
               />
             </div>
           )}
@@ -206,6 +221,7 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
         </>)}
         {jobsCap}
       </Tile>
+    </div>
     </div>
 
     {score && (
@@ -235,7 +251,10 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
   </>);
 }
 
-/** Input without and with WhiteRoom as two bars on the "without" scale, so the second is shorter by what was saved. One tab stop. */
+/**
+ * Input without and with WhiteRoom as two bars on the "without" scale, so the second is shorter by what was saved.
+ * Hover only, no tab stop: its figures are in its accessible name and the tile's Table view.
+ */
 function InputBars({ without, used, less }: { without: number; used: number; less: string | null }) {
   const pts = useChartPoints({
     n: 2,
@@ -244,7 +263,7 @@ function InputBars({ without, used, less }: { without: number; used: number; les
       : { label: 'With WhiteRoom', rows: [{ name: 'Input', value: fmtTokens(used), token: 'chart-1', kind: 'block' }, ...(less ? [{ name: less, value: '' }] : [])] }),
   });
   return (
-    <div className={`wr-chart ${css.hbs}`} role="group" aria-label={`Input in the last 7 days. ${WITHOUT} ${fmtTokens(without)}. With WhiteRoom ${fmtTokens(used)}${less ? `, ${less}` : ''}.`} {...pts.frameProps}>
+    <div className={`wr-chart ${css.hbs}`} role="group" aria-label={`Input in the last 7 days. ${WITHOUT} ${fmtTokens(without)}. With WhiteRoom ${fmtTokens(used)}${less ? `, ${less}` : ''}.`} {...pts.frameProps} tabIndex={undefined}>
       <span {...pts.pointProps(0)} className={css.hb} data-focus={pts.focused === 0 || undefined}><MeterBar value={without} max={without} token="chart-neutral" label={WITHOUT} interactive={false} /></span>
       <span {...pts.pointProps(1)} className={css.hb} data-focus={pts.focused === 1 || undefined}><MeterBar value={used} max={without} token="chart-1" label="With WhiteRoom" interactive={false} /></span>
       <span className="wr-sr-only" aria-live="polite">{pts.live}</span>

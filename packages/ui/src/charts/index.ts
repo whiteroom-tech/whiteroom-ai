@@ -1,6 +1,6 @@
 export * from './tokens';
 export type { Maybe as ChartValue } from './scale';
-export { MarkKey, tipText, useChartPoints, type TipContent, type TipRow } from './interaction';
+export { MarkKey, tipText, useChartPoints, type TipContent, type TipPlacement, type TipRow } from './interaction';
 export * from './Legend';
 export * from './ChartCard';
 export * from './TrendLine';

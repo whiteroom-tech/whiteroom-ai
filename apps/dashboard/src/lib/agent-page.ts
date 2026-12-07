@@ -4,7 +4,7 @@
 
 import type { BarPoint, ChartToken, PartPattern } from '@whiteroom/ui';
 import type { HealthHistoryEvent } from '@/lib/whiteroom/client';
-import type { FleetDiagnosis, RunDayCount, RunDaysResult, RunSummary } from '@/lib/whiteroom/types';
+import type { AgentInfo, FleetDiagnosis, RunDayCount, RunDaysResult, RunSummary } from '@/lib/whiteroom/types';
 import { dayLabel } from '@/lib/format';
 import { addDays, fmtStarted, localDay, runDayLabel, standOut } from '@/lib/runs';
 import { dayKey, formatDayKey } from '@/lib/zone-time';
@@ -46,10 +46,13 @@ export function runBars(days: RunDayCount[], flaggedKnown: boolean, now: number 
   }));
 }
 
-/** The day the list opens on: the latest with runs; null when the week has none. */
-export function latestRunDay(days: RunDayCount[]): string | null {
-  for (let i = days.length - 1; i >= 0; i--) if (days[i].runs > 0) return days[i].day;
-  return null;
+/**
+ * Whether the agent has never made a call: no lifetime tokens or tasks and no run
+ * number. An agent that has, but is quiet this week, is not new.
+ */
+export function neverCalled(a: Pick<AgentInfo, 'lifetime' | 'watchNumber' | 'tasksCompleted' | 'currentShift' | 'lastShift'>): boolean {
+  if (a.lifetime && (a.lifetime.tokensUsed > 0 || a.lifetime.tasksCompleted > 0)) return false;
+  return !a.currentShift && !a.lastShift && !(a.watchNumber && a.watchNumber > 0) && !(a.tasksCompleted && a.tasksCompleted > 0);
 }
 
 /** The runs that started on the viewer's `day`, newest first as given. */

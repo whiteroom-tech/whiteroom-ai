@@ -138,6 +138,41 @@ describe('Agent detail › Health strip', () => {
     recent.root.unmount();
   });
 
+  it('says how old an open problem is only once all 30 days of history are read', async () => {
+    const OPEN_ONLY = 'Health check1 problem: Repeating the same callOpen now: Repeating the same call.Checked 2 hours agoDetails on Performance and Cost →';
+    // Still loading: no "Found more than 30 days ago" flash.
+    api.history.mockImplementationOnce(() => new Promise(() => {}));
+    const loading = await mount(h(HealthStrip, { fleetId: 'f', agentId: 'a', line: WARN, open: ['review_tool_loops'] }));
+    expect(loading.text()).toBe(OPEN_ONLY);
+    loading.root.unmount();
+    // The read failed, or this engine has no history.
+    for (const got of [() => Promise.reject(new Error('down')), () => Promise.resolve(null)]) {
+      api.history.mockImplementationOnce(got);
+      const m = await mount(h(HealthStrip, { fleetId: 'f', agentId: 'a', line: WARN, open: ['review_tool_loops'] }));
+      expect(m.text()).toBe(OPEN_ONLY);
+      m.root.unmount();
+    }
+    // More than one page: its entry may be on a later one.
+    api.history.mockResolvedValue({ events: [ev(0, { detector: 'review_tool_errors', event: 'resolved' })], cursor: 'next' });
+    const more = await mount(h(HealthStrip, { fleetId: 'f', agentId: 'a', line: WARN, open: ['review_tool_loops'] }));
+    expect(more.text()).toContain('Open now: Repeating the same call.');
+    expect(more.text()).not.toContain('Found more than');
+    more.root.unmount();
+  });
+
+  it('the history strip is one pointer target: a tap between marks picks the nearest marked day', async () => {
+    api.history.mockResolvedValue({ events: [ev(0, { event: 'resolved' }), ev(3 * 1440, { detector: 'review_tool_errors' })], cursor: null });
+    const m = await mount(h(HealthStrip, { fleetId: 'f', agentId: 'a', line: OK }));
+    const strip = m.el.querySelector('[aria-label^="Health history"]') as HTMLElement;
+    const marks = [...strip.querySelectorAll('span[data-tone]')] as HTMLElement[];
+    // Lay the two marks out at x 10 and x 100 (happy-dom has no layout).
+    marks.forEach((x, i) => { x.getBoundingClientRect = () => ({ left: i ? 98 : 8, width: 4, top: 0, height: 22, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect; });
+    await act(async () => { strip.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 80 })); });
+    expect(marks[1].hasAttribute('data-selected')).toBe(true);
+    expect(m.text()).toContain('Stopped happening');
+    m.root.unmount();
+  });
+
   it('Table view is an icon button with a name and a tooltip, and the keyboard stays on it', async () => {
     api.history.mockResolvedValue({ events: [ev(0)], cursor: null });
     const m = await mount(h(HealthStrip, { fleetId: 'f', agentId: 'a', line: OK }));

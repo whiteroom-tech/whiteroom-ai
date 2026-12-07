@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { chartColor, partPaint, useChartPoints } from '@whiteroom/ui';
 import { healthHistory, type HealthHistoryEvent } from '@/lib/whiteroom/client';
@@ -27,9 +27,11 @@ const SHOWN = 10;
  *
  * With a problem open the strip is an amber panel that is never collapsed:
  * it names the problem, prints the latest day's entries, when it was checked
- * and the link. A problem open now with no entry in these 30 days (found
- * earlier, or before history was kept) is named as still open; the strip
- * never says "No problems" over an open one.
+ * and the link. A problem open now with no entry in the history is named as
+ * still open; only when the whole 30 days has been read ("Found more than 30
+ * days ago") is its age said. While the history loads, when it fails, on an
+ * engine without it, or when there is more than one page, it is just "Open
+ * now". The strip never says "No problems" over an open one.
  *
  * The history is its own read: while it is out, on an engine without it and
  * when it fails, the strip shows the check alone. With no check and no
@@ -86,10 +88,11 @@ export function HealthStrip({ fleetId, agentId, authKey, preview, line, marks = 
   const latest = latestHistoryDay(cells);
   // A picked day shows its entries; with a problem open the latest day's show without picking.
   const selected = picked && cells.some((c) => c.day === picked && c.events.length) ? picked : warn ? latest : null;
-  // Open now, with nothing about it in these 30 days.
+  // Open now, with nothing about it in the history read. Its age is said only when all 30 days were read.
   const older = open.filter((d) => !list.some((e) => e.detector === d));
+  const knownOlder = events !== null && !more;
   const stillOpen = older.length > 0 && (
-    <p className={css.open} data-open="older"><strong>Open now</strong>: {older.map(checkName).join(', ')}. Found more than {DAYS} days ago.</p>
+    <p className={css.open} data-open="older"><strong>Open now</strong>: {older.map(checkName).join(', ')}.{knownOlder ? ` Found more than ${DAYS} days ago.` : ''}</p>
   );
   const link = <Link href={`${ROUTES.performance}#agent-health-heading`} className="wr-link">Details on Performance and Cost &rarr;</Link>;
   const head = <h2 className={`wr-agent-health__label ${css.hsTitle}`}>Health check</h2>;
@@ -153,9 +156,15 @@ function CheckMarks({ marks }: { marks: CheckMark[] }) {
   );
 }
 
-/** The 30 days: a short track cell for a quiet day, a taller mark for a day with entries. One tab stop; arrows move between marked days. */
+/**
+ * The 30 days: a short track cell for a quiet day, a taller mark for a day with entries. One tab stop; arrows
+ * move between marked days. The marks are a few px wide, so the strip is one target for the pointer: hover, a
+ * tap or a drag anywhere on it picks the nearest marked day.
+ */
 function Strip({ cells, selected, said, onPick }: { cells: HistoryCell[]; selected: string | null; said: (e: HealthHistoryEvent) => string; onPick: (day: string) => void }) {
   const marked = cells.filter((c) => c.events.length > 0);
+  const els = useRef<(HTMLElement | null)[]>([]);
+  els.current.length = marked.length;
   const pts = useChartPoints({
     n: marked.length,
     tip: (i) => ({
@@ -165,15 +174,36 @@ function Strip({ cells, selected, said, onPick }: { cells: HistoryCell[]; select
     }),
     onSelect: (i) => onPick(marked[i].day),
   });
+  // The marked day whose centre is nearest the pointer.
+  const nearest = (x: number) => {
+    let best = -1, gap = Infinity;
+    els.current.forEach((el, i) => {
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const d = Math.abs(r.left + r.width / 2 - x);
+      if (d < gap) { gap = d; best = i; }
+    });
+    return best;
+  };
+  // A mark itself when the pointer is on one, else the nearest.
+  const hit = (e: React.PointerEvent | React.MouseEvent) => {
+    const on = els.current.indexOf(e.target as HTMLElement);
+    return on >= 0 ? on : nearest(e.clientX);
+  };
   let at = -1;
   return (
-    <div className={`wr-chart ${css.strip}`} role="group" aria-label={`Health history, last ${cells.length} days: ${marked.length} ${plural(marked.length, 'day')} with entries. Arrow keys move between them, Enter shows a day.`} {...pts.frameProps}>
+    <div
+      className={`wr-chart ${css.strip}`} role="group" aria-label={`Health history, last ${cells.length} days: ${marked.length} ${plural(marked.length, 'day')} with entries. Arrow keys move between them, Enter shows a day.`} {...pts.frameProps}
+      onPointerMove={(e) => { const i = hit(e); if (i >= 0 && i !== pts.active) pts.pointProps(i).onPointerEnter(); }}
+      onClick={(e) => { const i = hit(e); if (i >= 0) pts.pointProps(i).onClick(); }}
+    >
       {cells.map((c) => {
-        if (!c.tone) return <span key={c.day} className={css.day} title={c.label} />;
+        if (!c.tone) return <span key={c.day} className={css.day} />;
         const i = ++at;
+        const { ref } = pts.pointProps(i);
         return (
           <span
-            key={c.day} {...pts.pointProps(i)} className={css.day} data-tone={c.tone}
+            key={c.day} ref={(el) => { ref(el); els.current[i] = el; }} className={css.day} data-tone={c.tone}
             data-selected={c.day === selected || undefined} data-focus={pts.focused === i || undefined}
             aria-label={`${c.label}: ${c.events.length} ${plural(c.events.length, 'entry', 'entries')}. ${HISTORY_TONE_WORD[c.tone]}${c.day === selected ? ', selected' : ''}`}
             style={{ background: chartColor(HISTORY_PAINT[c.tone]) }}

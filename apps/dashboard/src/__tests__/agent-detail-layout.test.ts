@@ -1,9 +1,11 @@
+// @vitest-environment happy-dom
 // The agent page put together, as in the mockup (C5, version C): four tiles,
 // the health strip, then six closed rows (Recent runs, Now, Rules on this
 // agent, Setup with Task type, How it connects, Recent activity), and none of
 // the cut panels.
 import { describe, expect, it, vi } from 'vitest';
-import { createElement as h } from 'react';
+import { act, createElement as h } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { GovernanceRule } from '@/lib/whiteroom/types';
 
@@ -15,38 +17,50 @@ vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authent
 const { AgentDetail } = await import('@/components/agent/AgentDetail');
 const { weekWindow } = await import('@/lib/home-agents');
 
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 const RULE: GovernanceRule = { id: 'r9', fleetId: 'f', changedBy: 'x', changedAt: '2026-10-01T00:00:00Z', version: 1, response: 'block', ruleType: 'call_rate', mode: 'enforce', appliesTo: 'all', params: { maxCalls: 60 } };
 
 describe('agent page layout', () => {
-  it('shows the tiles first, then the rows in order, each a closed button that says its value', () => {
-    const html = renderToStaticMarkup(h(AgentDetail, {
-      fleetId: 'f', agentId: 'lead-agent', from: 'home',
-      preview: {
-        agent: { agentId: 'lead-agent', status: 'idle', govV1: true, currentShift: null, lastShift: { watchNumber: 2, tasksCompleted: 3, tokensUsed: 10, minutesWorked: 1 } },
-        entries: [],
-        week: { saved: 3_000, rules: { blocks: 1, wouldBlocks: 0 } },
-        rules: [RULE],
-      },
-    }));
-    const at = (s: string) => html.indexOf(s);
-    expect(at('>Input saved<')).toBeGreaterThan(-1);
-    expect(at('>Input saved<')).toBeLessThan(at('>Score<'));
-    expect(at('>Score<')).toBeLessThan(at('>Rule activity<'));
-    expect(at('>Rule activity<')).toBeLessThan(at('>Runs<'));
-    expect(at('>Runs<')).toBeLessThan(at('>Recent runs<'));
-    expect(at('>Recent runs<')).toBeLessThan(at('>Now<'));
-    expect(at('>Now<')).toBeLessThan(at('>Rules on this agent<'));
-    expect(at('>Rules on this agent<')).toBeLessThan(at('>Setup<'));
-    // Every row starts closed, for every agent; its body is there, hidden.
-    expect(html.match(/<button type="button" id="agent-[a-z]+-button"[^>]*aria-expanded="false"/g)).toHaveLength(5);
-    expect(html).not.toMatch(/id="agent-[a-z]+-button"[^>]*aria-expanded="true"/);
-    for (const id of ['runs', 'now', 'rules', 'setup', 'activity']) expect(html).toContain(`id="agent-${id}-panel" class="`);
-    expect(html).toMatch(/Waiting for work[^<]* · 3 tasks/);
-    expect(at('>Setup<')).toBeLessThan(at('>Task type<'));
-    expect(at('>Task type<')).toBeLessThan(at('>Recent activity<'));
-    expect(html).toContain('>blocked<');
-    expect(html).toContain('Last run');
-    expect(html).toContain('href="/controls?rule=r9"');
+  it('shows the tiles first, then all six rows in order, each a closed button that says its value', async () => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const root = createRoot(el);
+    await act(async () => {
+      root.render(h(AgentDetail, {
+        fleetId: 'f', agentId: 'lead-agent', from: 'home',
+        preview: {
+          agent: { agentId: 'lead-agent', status: 'idle', govV1: true, currentShift: null, lastShift: { watchNumber: 2, tasksCompleted: 3, tokensUsed: 10, minutesWorked: 1 } },
+          entries: [],
+          week: { saved: 3_000, rules: { blocks: 1, wouldBlocks: 0 } },
+          rules: [RULE],
+          identity: [{ credential: 'bound_key', nameSource: 'explicit', calls: 9, lastAt: '2026-10-01T00:00:00Z' }],
+        },
+      }));
+    });
+    // The tiles, by their accessible names, in order, all before the first row.
+    const tiles = [...el.querySelectorAll('[data-c5="tiles"] > section')].map((t) => t.getAttribute('aria-label'));
+    expect(tiles).toEqual(['Input saved', 'Score', 'Rule activity', 'Runs']);
+    const rows = [...el.querySelectorAll<HTMLButtonElement>('button[id^="agent-"][id$="-button"][aria-expanded]')];
+    expect(rows.map((b) => b.id)).toEqual(['agent-runs-button', 'agent-now-button', 'agent-rules-button', 'agent-setup-button', 'agent-connects-button', 'agent-activity-button']);
+    expect(rows.map((b) => b.querySelector('span:nth-child(2)')?.textContent)).toEqual(['Recent runs', 'Now', 'Rules on this agent', 'Setup', 'How it connects', 'Recent activity']);
+    const lastTile = el.querySelector('[data-c5="tiles"]')!;
+    for (const b of rows) {
+      expect(lastTile.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // Closed for every agent, its body there but hidden, and a value beside the title.
+      expect(b.getAttribute('aria-expanded')).toBe('false');
+      expect(document.getElementById(b.getAttribute('aria-controls')!)?.hidden).toBe(true);
+      expect(b.querySelector('span:nth-child(3)')?.textContent?.trim()).not.toBe('');
+    }
+    expect(rows[1].textContent).toMatch(/Waiting for work[^·]* · 3 tasks/);
+    expect(rows[2].textContent).toContain('1 rule · 1 enforcing');
+    expect(rows[4].textContent).toContain('Own key 100%');
+    // Task type sits in Setup's body.
+    expect(document.getElementById('agent-setup-panel')?.textContent).toContain('Task type');
+    expect(el.textContent).toContain('blocked');
+    expect(el.querySelector('a[href="/controls?rule=r9"]')).not.toBeNull();
+    await act(async () => { root.unmount(); });
+    el.remove();
   });
 
   it('has one Pause button and a ⋯ menu, with "← Overview" above the title', () => {

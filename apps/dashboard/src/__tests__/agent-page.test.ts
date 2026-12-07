@@ -15,7 +15,7 @@ vi.mock('@/lib/agent-register-actions', () => ({ loadAgentRegister: async () => 
 vi.mock('@/lib/agent-contact-actions', () => ({ agentContactView: async () => ({ ok: false, error: 'test' }), setAgentContact: async () => ({ ok: false, error: 'test' }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams() }));
 
-const { dayCovered, healthMarks, historyStrip, historyTone, lastDays, latestHistoryDay, latestRunDay, runBars, runDaysState, runsOnDay, runsRowSummary, setupSummary } = await import('@/lib/agent-page');
+const { dayCovered, healthMarks, historyStrip, historyTone, lastDays, latestHistoryDay, neverCalled, runBars, runDaysState, runsOnDay, runsRowSummary, setupSummary } = await import('@/lib/agent-page');
 const { AgentWeekCard } = await import('@/components/agent/AgentWeekCard');
 const { AgentDetail } = await import('@/components/agent/AgentDetail');
 const { AgentIdentityView, identitySummary } = await import('@/components/identity/IdentityMix');
@@ -37,7 +37,6 @@ describe('runs per day', () => {
     expect(s).toMatchObject({ kind: 'ok', flaggedKnown: true });
     if (s.kind !== 'ok') throw new Error('unreachable');
     expect(s.days.map((d) => d.runs)).toEqual([0, 0, 5, 0, 0, 0, 1]);
-    expect(latestRunDay(s.days)).toBe(days[6]);
     const bars = runBars(s.days, true, NOW);
     expect(bars[2]).toMatchObject({ key: days[2], value: 5, foot: 2 });
     // A short weekday under the bar; the hover keeps the whole date.
@@ -51,7 +50,6 @@ describe('runs per day', () => {
     if (old.kind === 'ok') expect(runBars(old.days, false, NOW)[6].foot).toBeUndefined();
     expect(runDaysState({ fleetId: 'f', days: [{ day: localDay(NOW), runs: 3, flagged: 1 }], flaggedUnavailable: true }, NOW)).toMatchObject({ flaggedKnown: false });
     expect(runDaysState({ unsupported: true })).toEqual({ kind: 'unsupported' });
-    expect(latestRunDay([{ day: 'x', runs: 0 }])).toBeNull();
   });
 
   it('reuses the runs on the page for a day only when they hold all of that day’s runs', () => {
@@ -131,13 +129,22 @@ describe('the four tiles', () => {
     expect(text(renderToStaticMarkup(h(AgentWeekCard, { fleetId: 'f', agentId: 'a', preview, ...week })))).not.toContain('jobs');
   });
 
-  it('an agent with no calls says so in every tile, with no chart and no Table view', () => {
+  it('an agent that has never made a call says so in every tile, with no chart and no Table view', () => {
     const none = { runs: { kind: 'ok' as const, runs: [] }, days: { kind: 'ok' as const, flaggedKnown: true, days: days.map((day) => ({ day, runs: 0, flagged: 0 })) } };
-    const html = renderToStaticMarkup(h(AgentWeekCard, { fleetId: 'f', agentId: 'a', preview: { input: 0, saved: 0, rules: { blocks: 0, wouldBlocks: 0 } }, ...none }));
-    expect(text(html)).toBe(' Input saved No calls yet Score No calls yet Rule activity No calls yet Runs No calls yet ');
+    const html = renderToStaticMarkup(h(AgentWeekCard, { fleetId: 'f', agentId: 'a', preview: { input: 0, saved: 0, rules: { blocks: 0, wouldBlocks: 0 } }, ...none, neverCalled: true }));
+    expect(text(html)).toBe(' Last 7 days Input saved No calls yet Score No calls yet Rule activity No calls yet Runs No calls yet ');
     expect(html).not.toContain('Table view');
     expect(html).not.toContain('wr-chart');
     expect(html).not.toMatch(/\bNew\b/);
+  });
+
+  it('an established agent with a quiet week shows the week’s zeros, keeps jobs and Table view, and says no calls in the last 7 days', () => {
+    const none = { runs: { kind: 'ok' as const, runs: [] }, days: { kind: 'ok' as const, flaggedKnown: true, days: days.map((day) => ({ day, runs: 0, flagged: 0 })) } };
+    const html = renderToStaticMarkup(h(AgentWeekCard, { fleetId: 'f', agentId: 'a', preview: { input: 0, saved: 0, rules: { blocks: 0, wouldBlocks: 0 } }, ...none, jobs: { success: 5, failure: 0 } }));
+    expect(text(html)).toBe(' No calls in the last 7 days Input saved 0 Score — Rule activity 0 caught Runs 0 runs 100% jobs succeeded ');
+    expect(html).not.toContain('No calls yet');
+    expect(html).toContain('aria-label="Table view: Runs"');
+    expect(html).toContain('aria-label="Table view: Input saved"');
   });
 
   it('without day counts the Runs tile has no bars: it counts the runs listed, or says the runs couldn’t load; jobs stay', () => {
@@ -165,8 +172,14 @@ describe('the four tiles', () => {
     await act(async () => { how.click(); });
     expect(how.getAttribute('aria-expanded')).toBe('true');
     expect(document.getElementById(how.getAttribute('aria-controls')!)?.hidden).toBe(false);
-    // One tab stop a chart: input bars, score parts, rule bar, runs bars.
-    expect(el.querySelectorAll('[data-c5="tiles"] [tabindex="0"]')).toHaveLength(4);
+    // "Last 7 days" once, over the tiles; each Table view says the period too.
+    expect(el.querySelector('[data-c5="tiles"]')!.previousElementSibling?.textContent).toBe('Last 7 days');
+    // Tab stops in the tiles: a Table view each, the score parts, "How is the score worked out?", the rule caption (one link) and the runs bars.
+    // The input bars and the rule bar are hover only: their figures are in their names, captions and Table views.
+    const stops = [...el.querySelectorAll<HTMLElement>('[data-c5="tiles"] [tabindex="0"], [data-c5="tiles"] a, [data-c5="tiles"] button')];
+    expect(stops).toHaveLength(4 + 1 + 1 + 1 + 1);
+    expect(el.querySelectorAll('[data-c5="tiles"] [role="group"][tabindex="0"]')).toHaveLength(2);
+    expect([...el.querySelectorAll('[data-c5="tiles"] a')].map((a) => a.textContent)).toEqual(['2 blocked · 58 would have acted']);
     // Picking a day's bar hands the day to the page.
     await act(async () => { (el.querySelectorAll('.wr-bars__col')[4] as HTMLElement).click(); });
     expect(onPickDay).toHaveBeenCalledWith(days[4]);
@@ -179,6 +192,7 @@ describe('the four tiles', () => {
       return [...back.closest('section')!.querySelectorAll('tr')].map((r) => [...r.children].map((c) => c.textContent));
     };
     expect(await rows('Input saved')).toEqual([['Input without WhiteRoom, est.', '638K'], ['With WhiteRoom', '412K'], ['Saved', '226K less (35%)']]);
+    expect(el.querySelector('[data-c5="tiles"] caption')?.textContent).toBe('Input saved, Last 7 days');
     expect(await rows('Score')).toEqual([['Score, out of 10', '8'], ['Clean calls', '10 of 10'], ['Speed', '5.7 of 10'], ['Cost', 'not scored']]);
     expect(await rows('Rule activity')).toEqual([['Blocked', '2'], ['Would have acted', '58']]);
     const runRows = await rows('Runs');
@@ -197,7 +211,8 @@ describe('one click away', () => {
   const lines = [{ words: 'Own key', calls: 96, percent: 96 }, { words: 'Shared key, name sent by the agent', calls: 4, percent: 4 }];
 
   it('How it connects is closed, says the main way, and opens to one split bar with each share printed', async () => {
-    expect(identitySummary({ kind: 'ok', lines })).toBe('Own key 96%');
+    expect(identitySummary({ kind: 'ok', lines })).toBe('Own key 96% · 1 more');
+    expect(identitySummary({ kind: 'ok', lines: lines.slice(0, 1) })).toBe('Own key 96%');
     expect(identitySummary({ kind: 'ok', lines: [] })).toBe('No calls in the last 7 days.');
     const el = document.createElement('div');
     document.body.appendChild(el);
@@ -366,5 +381,16 @@ describe('Recent runs, a picked day', () => {
     expect(el.textContent).toContain('Couldn’t load this day’s runs. This day in Audit has them.');
     expect(el.textContent).toContain('⚠ Flagged');
     root.unmount();
+  });
+});
+
+describe('neverCalled', () => {
+  it('is true only for an agent with no lifetime calls and no run number', () => {
+    expect(neverCalled({ watchNumber: 0, tasksCompleted: 0, currentShift: null })).toBe(true);
+    expect(neverCalled({ lifetime: { tokensUsed: 0, tasksCompleted: 0, minutesWorked: 0 } })).toBe(true);
+    // Quiet this week, but it has worked before.
+    expect(neverCalled({ lifetime: { tokensUsed: 4_000, tasksCompleted: 3, minutesWorked: 9 } })).toBe(false);
+    expect(neverCalled({ watchNumber: 12 })).toBe(false);
+    expect(neverCalled({ lastShift: { watchNumber: 3, tasksCompleted: 1, tokensUsed: 10, minutesWorked: 1 } })).toBe(false);
   });
 });

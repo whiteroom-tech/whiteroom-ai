@@ -1179,14 +1179,12 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-agent-menu__item:hover:not(:disabled) { background: var(--sunk); }
 .wr-agent-menu__item:disabled { color: var(--tx3); cursor: default; }
 .wr-agent-menu__item:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.wr-agent-week { overflow: hidden; }
 .wr-agent-week__scroll { overflow-x: auto; }
 .wr-score-table { width: 100%; min-width: 520px; border-collapse: collapse; font-size: var(--fs-md); }
 .wr-score-table th { font-size: var(--fs-sm); font-weight: 600; color: var(--tx2); text-align: left; padding: 10px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .wr-score-table td { padding: 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .wr-score-table tbody tr:last-child td { border-bottom: 0; }
 .wr-score-table .is-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.wr-agent-health { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; font-size: var(--fs-sm); color: var(--tx2); }
 .wr-agent-health__label { font-weight: 600; color: var(--tx); }
 /* Agent page › How it connects (gap-closing spec 0.2). */
 .wr-identity-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -1200,7 +1198,6 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-replay__note { font-size: var(--fs-sm); color: var(--tx2); }
 .wr-identity-list__row { display: flex; justify-content: space-between; gap: 12px; font-size: var(--fs-md); }
 .wr-agent-title__id { font-family: var(--font-mono); color: var(--tx2); font-size: var(--fs-sm); font-weight: 400; margin-left: 8px; }
-.wr-agent-health[data-tone="warn"] .wr-agent-health__label { color: var(--warn); }
 .wr-agent-col { display: grid; gap: 16px; align-content: start; min-width: 0; }
 .wr-agent-cap { font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
 .wr-agent-run { display: grid; grid-template-columns: 40px 150px 64px minmax(0, 1fr); align-items: center; gap: 4px 12px; padding: 10px 20px; border-top: 1px solid var(--line); color: var(--tx); text-decoration: none; font-size: var(--fs-md); }

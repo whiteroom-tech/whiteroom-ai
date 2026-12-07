@@ -97,7 +97,7 @@ export function RecentRuns({ agentId, state, days = { kind: 'unsupported' }, pic
       {/* When the runs failed too, their own line says so: one line, not two. */}
       {days.kind === 'failed' && state.kind !== 'failed' && state.kind !== 'unsupported' && <p className={css.fallbackNote} role="status">Couldn’t load runs per day.</p>}
       {ok && (table ? (
-        <div className={css.daysTable}><DataTable<BarPoint> caption="Runs per day" columns={columns} rows={bars} rowKey={(b) => b.key} rowHeight={40} /></div>
+        <div className={css.daysTable}><DataTable<BarPoint> caption="Runs per day, last 7 days" columns={columns} rows={bars} rowKey={(b) => b.key} rowHeight={40} /></div>
       ) : (
         <div className={css.chart}>
           <BarSeries

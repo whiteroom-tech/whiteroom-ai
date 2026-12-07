@@ -86,6 +86,8 @@ const AGENTS: Record<string, AgentInfo | null> = {
   problem: { ...WORKING, taskType: undefined },
   oldproblem: WORKING,
   new: { agentId: ID, status: 'idle', govV1: true, watchNumber: 0, tasksCompleted: 0, currentShift: null },
+  // Established, but no calls in the last 7 days: its last run was earlier.
+  quiet: { ...WORKING, status: 'idle', currentShift: null, lastShift: LAST },
   loading: null,
 };
 
@@ -127,7 +129,7 @@ const REGISTER: Extract<RegisterView, { ok: true }> = { ok: true, role: 'owner',
 const IDENTITY: IdentityMixRow[] = [{ credential: 'bound_key', nameSource: 'explicit', calls: 396, lastAt: iso(1) }, { credential: 'fleet_key', nameSource: 'explicit', calls: 16, lastAt: iso(300) }];
 
 const STATES: [string, string][] = [
-  ['normal', 'Normal'], ['paused', 'Paused'], ['stopped', 'Stopped'], ['resting', 'Resting'], ['problem', 'Has a problem'], ['new', 'New, no calls'],
+  ['normal', 'Normal'], ['paused', 'Paused'], ['stopped', 'Stopped'], ['resting', 'Resting'], ['problem', 'Has a problem'], ['new', 'New, no calls'], ['quiet', 'Quiet week (no calls in 7 days)'],
   ['failed', 'Read failed'], ['loading', 'Loading'], ['notfound', 'Not found'], ['runsfailed', 'Runs per day failed'], ['runsloading', 'Runs per day still loading'],
   ['dayfailed', 'A day’s runs fail to load'], ['oldengine', 'Older engine'], ['reviewer', 'Reviewer'], ['oldproblem', 'Problem found over 30 days ago'],
 ];
@@ -139,6 +141,8 @@ export function AgentPreview() {
   const asked = search.get('state') ?? 'normal';
   const which = STATES.some(([k]) => k === asked) ? asked : 'normal';
   const isNew = which === 'new';
+  // No calls this week: the new agent, and the established one with a quiet week.
+  const empty = isNew || which === 'quiet';
   const problem = which === 'problem' || which === 'oldproblem';
   // Nothing is drawn on the server: the sample's times are made in the browser, so the two can't disagree.
   const [ready, setReady] = useState(false);
@@ -166,22 +170,23 @@ export function AgentPreview() {
           agent,
           notFound: which === 'notfound',
           failing: failed,
-          entries: isNew ? [] : ENTRIES,
-          week: isNew ? WEEK_NEW : problem ? WEEK_PROBLEM : WEEK,
+          entries: empty ? [] : ENTRIES,
+          week: empty ? WEEK_NEW : problem ? WEEK_PROBLEM : WEEK,
           rules: RULES,
-          runs: isNew ? [] : all.slice(0, 5),
+          runs: empty ? [] : all.slice(0, 5),
           runsState: failed ? { kind: 'failed' } : undefined,
-          runDays: failed || which === 'runsfailed' ? { kind: 'failed' } : which === 'runsloading' ? { kind: 'loading' } : which === 'oldengine' ? { kind: 'unsupported' } : isNew ? runDaysState({ fleetId: FLEET, days: [] }) : runDaysFor(byDay),
+          runDays: failed || which === 'runsfailed' ? { kind: 'failed' } : which === 'runsloading' ? { kind: 'loading' } : which === 'oldengine' ? { kind: 'unsupported' } : empty ? runDaysState({ fleetId: FLEET, days: [] }) : runDaysFor(byDay),
           // A short wait, as a real read has, so the day's "Loading…" can be seen.
           loadDay: (day) => new Promise((done, fail) => setTimeout(() => (which === 'dayfailed' ? fail(new Error('sample')) : done(byDay[day] ?? [])), 250)),
           // A new agent: the health check is waiting for more calls before it looks.
-          diagnosis: isNew ? WAITING : problem ? PROBLEM : HEALTHY,
+          diagnosis: empty ? WAITING : problem ? PROBLEM : HEALTHY,
           healthHistory: isNew || which === 'oldproblem' ? [] : problem ? HISTORY_PROBLEM : HISTORY,
-          jobs: isNew ? null : problem ? { success: 36, failure: 14 } : { success: 42, failure: 8 },
+          // The quiet agent's system still reported jobs this week.
+          jobs: isNew ? null : which === 'quiet' ? { success: 5, failure: 0 } : problem ? { success: 36, failure: 14 } : { success: 42, failure: 8 },
           name: isNew ? null : 'Lead intake',
           contact: which === 'reviewer' ? undefined : CONTACT,
           register: failed ? { ok: false, kind: 'error', error: 'Couldn’t load the register. Try again.' } : which === 'reviewer' ? { ...REGISTER, role: 'reviewer' } : isNew ? { ...REGISTER, entry: null, noted: false, updatedAt: null } : REGISTER,
-          identity: isNew ? [] : IDENTITY,
+          identity: empty ? [] : IDENTITY,
           rename: async (_f, _a, name) => name,
           registerDeps: { save: async (_f, _a, entry) => ({ ok: true, entry: entry as RegisterEntry, updatedAt: new Date().toISOString() }), note: async () => {} },
         }}

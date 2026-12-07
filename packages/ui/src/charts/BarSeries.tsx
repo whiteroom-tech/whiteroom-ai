@@ -1,7 +1,7 @@
 'use client';
 
 import { XLabels, YMax } from './axes';
-import { SrOnly, useChartPoints, type TipRow } from './interaction';
+import { SrOnly, useChartPoints, type TipPlacement, type TipRow } from './interaction';
 import { allZero, clean, maxOf, type Maybe } from './scale';
 import { chartColor, type ChartToken } from './tokens';
 
@@ -55,7 +55,7 @@ const WHOLE_FOOT: React.CSSProperties = { minHeight: 2, flex: 'none', borderTop:
  * (zero and missing bars get none); `ticks` picks which bars are labelled. On a phone a long series scrolls sideways
  * inside its card, each bar keeping a 44px tap target.
  */
-export function BarSeries({ bars, format, highlight, selectedKey, onSelect, label, height = 160, token = 'chart-1', footToken = 'chart-2', valueName = 'Total', footName = 'Part', markNames = {}, max: sharedMax, minBarPct = 0, zeroTicks = false, onActive, showValues = false, ticks }: {
+export function BarSeries({ bars, format, highlight, selectedKey, onSelect, label, height = 160, token = 'chart-1', footToken = 'chart-2', valueName = 'Total', footName = 'Part', markNames = {}, max: sharedMax, minBarPct = 0, zeroTicks = false, onActive, showValues = false, ticks, tipPlacement }: {
   bars: BarPoint[];
   format: (v: number) => string;
   highlight?: Set<string>;
@@ -86,6 +86,8 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
    * long series labels only its first, middle and last bar, which a sideways-scrolling chart can scroll out of view.
    */
   ticks?: number[];
+  /** Where the hover bubble prefers to sit; default above the bar. */
+  tipPlacement?: TipPlacement;
 }) {
   const n = bars.length;
   const values = bars.map((b) => b.value);
@@ -103,6 +105,7 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
     },
     onSelect: onSelect ? (i) => onSelect(bars[i].key) : undefined,
     onActive: onActive ? (i) => onActive(bars[i]?.key ?? null) : undefined,
+    tipPlacement,
   });
   if (n === 0) return null;
   const zero = allZero(values);

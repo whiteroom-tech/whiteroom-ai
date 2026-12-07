@@ -38,7 +38,7 @@ import type { ContactView } from '@/lib/agent-contact-actions';
 import type { RegisterView } from '@/lib/agent-register-actions';
 import type { IdentityMixRow } from '@/lib/agent-identity';
 import { scoreParts } from '@/lib/agent-scores';
-import { healthMarks, runDaysState, runsRowSummary, setupSummary, type RunDaysState } from '@/lib/agent-page';
+import { healthMarks, neverCalled, runDaysState, runsRowSummary, setupSummary, type RunDaysState } from '@/lib/agent-page';
 import css from './agent-page.module.css';
 import {
   agentHealthLine, breakEndsAt, canPause, canResume, headerAction, isNotFound, lastModel, nowCard, statusWords,
@@ -101,7 +101,6 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
   const [runs, setRuns] = useState<RecentRunsState>(preview ? preview.runsState ?? { kind: 'ok', runs: preview.runs ?? [] } : { kind: 'loading' });
   // Runs per day, the chart over Recent runs: its own read, so it never holds the page or the list back.
   const [days, setDays] = useState<RunDaysState>(preview ? preview.runDays ?? { kind: 'unsupported' } : { kind: 'loading' });
-  // One click away: closed on every visit, except Setup for an agent that has made no calls yet.
   // Every row is closed to start with, for every agent; nothing about it is kept between visits.
   const [setupOpen, setSetupOpen] = useState(false);
   const [runsOpen, setRunsOpen] = useState(false);
@@ -110,12 +109,24 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
   const [rulesSum, setRulesSum] = useState('Loading…');
   // The day whose runs Recent runs lists; null lists the five newest.
   const [pickedDay, setPickedDay] = useState<string | null>(null);
-  // A day's bar on the Runs tile: the Recent runs row opens on that day.
+  // A day's bar on the Runs tile: the Recent runs row opens on that day, its heading at the top of the view
+  // (below any sticky bar, via the row's scroll-margin) so the first runs show above a phone's bottom tabs,
+  // and the keyboard moves to the row's button.
   const pickDay = useCallback((day: string) => {
     setPickedDay(day);
     setRunsOpen(true);
-    requestAnimationFrame(() => document.getElementById('agent-runs-button')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+    requestAnimationFrame(() => {
+      const button = document.getElementById('agent-runs-button');
+      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      button?.closest('section')?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+      button?.focus({ preventScroll: true });
+    });
   }, []);
+  // Closing Recent runs lets go of the picked day, so the tile shows no bar selected.
+  const toggleRuns = () => {
+    if (runsOpen) setPickedDay(null);
+    setRunsOpen(!runsOpen);
+  };
   const [activityOpen, setActivityOpen] = useState(false);
   // What the Setup row says while closed, from the panels inside it.
   const [week, setWeek] = useState<AgentWeek | undefined>(preview?.week);
@@ -569,11 +580,11 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
             <>
             <AgentWeekCard
               fleetId={fleetId} authKey={authKey} agentId={agentId} preview={preview?.week} hasTaskType={!!agent.taskType} onSetTaskType={goToTaskType} jobs={jobs} onWeek={setWeek}
-              runs={runs} days={days} pickedDay={pickedDay} onPickDay={pickDay}
+              runs={runs} days={days} pickedDay={pickedDay} onPickDay={pickDay} neverCalled={neverCalled(agent)}
             />
             <HealthStrip fleetId={fleetId} agentId={agentId} authKey={authKey} preview={preview?.healthHistory} line={health} marks={marks} open={openChecks} />
             <div className={css.rows}>
-              <Disclosure id="agent-runs" title="Recent runs" flush tone={runsSum.warn ? 'warn' : undefined} summary={runsSum.text} open={runsOpen} onToggle={() => setRunsOpen((o) => !o)}>
+              <Disclosure id="agent-runs" title="Recent runs" flush tone={runsSum.warn ? 'warn' : undefined} summary={runsSum.text} open={runsOpen} onToggle={toggleRuns}>
                 <RecentRuns agentId={agentId} state={runs} days={days} picked={pickedDay} onPick={setPickedDay} fleetId={fleetId} authKey={authKey} onAuthError={onAuthError} loadDay={preview?.loadDay} />
               </Disclosure>
 
@@ -596,7 +607,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
               </Disclosure>
 
               <Disclosure id="agent-rules" title="Rules on this agent" flush summary={rulesSum} open={rulesOpen} onToggle={() => setRulesOpen((o) => !o)}>
-                <RulesOnAgent bare fleetId={fleetId} authKey={authKey} agentId={agentId} preview={preview ? (preview.rules ?? []) : undefined} onRules={setRules} onSummary={setRulesSum} />
+                <RulesOnAgent fleetId={fleetId} authKey={authKey} agentId={agentId} preview={preview ? (preview.rules ?? []) : undefined} onRules={setRules} onSummary={setRulesSum} />
               </Disclosure>
 
               <Disclosure

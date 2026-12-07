@@ -52,34 +52,35 @@ export function AgentIdentityPanel({ fleetId, agentId, authKey, preview, onAuthE
 const CONNECT_TOKENS: ChartToken[] = ['chart-1', 'chart-3', 'chart-neutral', 'chart-2'];
 const NO_CALLS = 'No calls in the last 7 days.';
 
-/** What the closed row says: "Own key 96% · 1 more · last 7 days". */
+/** What the closed row says: the main way and its share, and how many more ways there are ("Own key 96% · 1 more"). */
 export function identitySummary(state: MixState): string {
   if (state.kind !== 'ok') return 'Loading…';
-  const [first] = state.lines;
+  const [first, ...rest] = state.lines;
   if (!first) return NO_CALLS;
-  return `${first.words} ${percentText(first)}`;
+  return `${first.words} ${percentText(first)}${rest.length ? ` · ${rest.length} more` : ''}`;
 }
 
 /**
- * The row for a read, closed to start with: one bar split by how the calls
- * were identified, each way's share printed under it, and a Table view with
- * the same lines as a list. Hidden when the read failed (an engine without
- * identity_mix).
+ * The row for a read, closed to start with: "Last 7 days" as main has it,
+ * one bar split by how the calls were identified, each way's share printed
+ * under it, and a Table view with the same lines as a list. Hidden when the
+ * read failed (an engine without identity_mix).
  */
 export function AgentIdentityView({ state }: { state: MixState }) {
   const [open, setOpen] = useState(false);
   const [table, toggle] = useTableView();
   if (state.kind === 'failed') return null;
+  const lines = state.kind === 'ok' && state.lines.length > 0;
   return (
     <Disclosure id="agent-connects" title="How it connects" summary={identitySummary(state)} open={open} onToggle={() => setOpen((o) => !o)}>
+      <div className={css.connectsTop}><span className="wr-agent-cap">Last 7 days</span>{lines && toggle}</div>
       {state.kind === 'loading' ? (
         <div className="wr-agent-cap" aria-busy="true">Loading…</div>
       ) : state.lines.length === 0 ? (
         <div className="wr-agent-cap">{NO_CALLS}</div>
       ) : table ? (
         <>
-          <div className={css.right}>{toggle}</div>
-          <ul className="wr-identity-list">
+          <ul className="wr-identity-list" aria-label="How its calls were identified, last 7 days">
             {state.lines.map((l) => (
               <li key={l.words} className="wr-identity-list__row">
                 <span>{l.words}</span>
@@ -97,7 +98,6 @@ export function AgentIdentityView({ state }: { state: MixState }) {
               format={(v) => `${fmtCount(v)} ${plural(v, 'call')}`}
               parts={state.lines.map((l, i) => ({ label: l.words, value: l.calls, token: CONNECT_TOKENS[i % CONNECT_TOKENS.length], shareText: percentText(l), pattern: i >= CONNECT_TOKENS.length ? 'hatch' as const : undefined }))}
             />
-            {toggle}
           </div>
           <ul className={css.legend2}>
             {state.lines.map((l, i) => (
