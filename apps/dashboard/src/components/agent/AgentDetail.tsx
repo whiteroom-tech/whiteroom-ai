@@ -211,6 +211,9 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
   const resumingHold = useRef(false);
   // Whether the resume request in progress has returned.
   const resumeSent = useRef(false);
+  // A Resume the engine refused because the hold isn't the one this page showed: the next status read says whether to
+  // say so. No hold by then means it was resumed already (another tab, a teammate), which is what was asked: no error.
+  const holdChangedAsk = useRef(false);
   const [taskDraft, setTaskDraft] = useState<string | null>(null);
   const [taskSaving, setTaskSaving] = useState(false);
   const [taskNote, setTaskNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -248,6 +251,10 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
       setNotFound(false);
       setAgent({ ...res, agentId });
       statusOk = true;
+      if (holdChangedAsk.current) {
+        holdChangedAsk.current = false;
+        if (res.hold) setActionError({ text: 'The agent’s hold changed. Check it again.' });
+      }
       const again = SIDE_READS.filter((k) => failedReads.current[k] && !triedAgain.current[k]);
       if (again.length > 0) {
         for (const k of again) triedAgain.current[k] = true;
@@ -466,6 +473,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     setActionError(null);
     resumingHold.current = held || !!agent?.hold;
     resumeSent.current = false;
+    holdChangedAsk.current = false;
     setPending('resuming');
     try {
       await resumeAgent(fleetId, agentId, authKey, expected);
@@ -476,7 +484,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
       const failure = controlFailure(e);
       if (failure === 'sign-out') { onAuthError?.('Session expired. Please sign in again.'); return; }
       // The hold isn't the one this page showed (a Stop, or another pause, since): nothing changed, so show it as it is now.
-      if (holdChanged(e)) { refresh(); setActionError({ text: 'The agent’s hold changed. Check it again.' }); return; }
+      if (holdChanged(e)) { holdChangedAsk.current = true; refresh(); return; }
       setActionError(failure === 'refused'
         ? { text: (e as Error).message }
         : { text: `Couldn’t resume ${agentId}. ${e instanceof Error ? e.message : ''}`, retry: () => void resume(held, expected) });
