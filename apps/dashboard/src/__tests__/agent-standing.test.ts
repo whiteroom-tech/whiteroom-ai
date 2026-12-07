@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { packStatus, readPackStatus } from '@/lib/whiteroom/client';
 import {
   AGENTS_MAY_BE_MISSING, SIGNOFFS_UNREAD, STANDING_LABEL, STANDING_ORDER, STANDING_REASON, STANDING_TONE,
-  agentStanding, compareStanding, countLine, fleetStandings, standingContext, standingCounts, standingFilter,
+  agentStanding, compareStanding, countLine, fleetStandings, shownReason, standingContext, standingCounts, standingFilter,
   type Standing, type StandingContext,
 } from '@/lib/agent-standing';
 import { scoreGap } from '@/lib/packs';
@@ -553,5 +553,39 @@ describe('counts, order and filter', () => {
       ['renewals', 'unknown', 'Sign-off couldn’t be read'],
     ]);
     expect(standingContext(read, NOW)).toEqual({ pack: { id: 'insurance', version: 1 }, recordingOn: true, lookbackDays: 30, today: '2026-12-06' });
+  });
+});
+
+describe('the reason under the status word (dashboard polish spec §5.3)', () => {
+  const shown = (a: PackAgentItem) => shownReason({ agent: a, standing: of(a) });
+
+  it('drops the settings count when the Review column beside it says the same number', () => {
+    const failing = agent({ failing: ['ins.send', 'ins.named'] });
+    expect(of(failing).reason).toBe('2 settings didn’t pass');
+    expect(shown(failing)).toBeNull();
+    const unset = agent({ unset: ['ins.send'] });
+    expect(of(unset).reason).toBe('1 setting not set up');
+    expect(shown(unset)).toBeNull();
+  });
+
+  it('keeps the count when a live exception covers some rows, so it differs from the Review column', () => {
+    const live = [{ rowId: 'ins.send', endsOn: '2027-01-15' }];
+    const failing = agent({ failing: ['ins.send', 'ins.named'], signoff: withExceptions(live) });
+    expect(failing.rows.notPassed).toBe(2);
+    expect(shown(failing)).toBe('1 setting didn’t pass');
+    const unset = agent({ unset: ['ins.send', 'ins.models'], signoff: withExceptions(live) });
+    expect(unset.rows.notSetUp).toBe(2);
+    expect(shown(unset)).toBe('1 setting not set up');
+  });
+
+  it('keeps every other reason, and none that only repeats the word', () => {
+    const lapsed = agent({ failing: ['ins.send'], signoff: withExceptions([{ rowId: 'ins.send', endsOn: '2026-12-03' }]) });
+    expect(shown(lapsed)).toBe('Exception expired Dec 3');
+    expect(shown(agent({ signoff: signed({ outcome: 'not_approved', state: 'not_approved' }) }))).toBe(STANDING_REASON.notApproved);
+    expect(shown(agent({ incomplete: 1 }))).toBe('1 setting not checked');
+    expect(shown(agent({ signoff: null }))).toBe(STANDING_REASON.signoffUnread);
+    // "Not signed off" under "Not signed off" says nothing new; Passing has no reason.
+    expect(shown(agent())).toBeNull();
+    expect(shown(agent({ signoff: signed() }))).toBeNull();
   });
 });
