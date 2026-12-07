@@ -846,6 +846,8 @@ export interface GovernanceRuleSnapshot {
   alsoNotify?: boolean;
   appliesTo: GovernanceScope;
   params: GovernanceParams;
+  /** The job role the rule followed then (job roles engines only). */
+  roleId?: string;
 }
 
 export interface GovernanceHistoryEntry {

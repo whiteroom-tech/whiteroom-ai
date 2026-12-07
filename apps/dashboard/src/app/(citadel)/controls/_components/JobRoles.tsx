@@ -150,9 +150,9 @@ function RoleForm({ role, busy, submitLabel, onCancel, onSubmit }: {
   const [name, setName] = useState(role?.name ?? "");
   const [note, setNote] = useState(role?.note ?? "");
   const [tried, setTried] = useState(false);
-  /** The engine's refusal (a name taken, too long…), in its words. */
+  /** The engine's refusal (a name taken, a note too long…), in its words, until the next edit. */
   const [refused, setRefused] = useState<string | null>(null);
-  const nameErr = refused ?? (tried && !cleanRoleText(name) ? "Give the job role a name." : null);
+  const nameErr = tried && !cleanRoleText(name) ? "Give the job role a name." : null;
   return (
     <form className={css.form} noValidate onSubmit={async (e) => {
       e.preventDefault();
@@ -161,7 +161,8 @@ function RoleForm({ role, busy, submitLabel, onCancel, onSubmit }: {
       setRefused(await onSubmit(cleanRoleText(name), cleanRoleText(note)));
     }}>
       <Field label="Name" value={name} onChange={(v) => { setName(v); setRefused(null); }} error={nameErr} max={ROLE_NAME_MAX} placeholder="e.g. Claims analyst" />
-      <Field label="Note (optional)" value={note} onChange={setNote} error={null} max={ROLE_NOTE_MAX} multiline placeholder="What agents in this job role do" />
+      <Field label="Note (optional)" value={note} onChange={(v) => { setNote(v); setRefused(null); }} error={null} max={ROLE_NOTE_MAX} multiline placeholder="What agents in this job role do" />
+      {refused && <p className={css.err} role="alert">{refused}</p>}
       <div className={css.acts}>
         <Button onClick={onCancel} disabled={busy}>Cancel</Button>
         <Button type="submit" variant="primary" disabled={busy || !!nameErr}>{busy ? "Saving…" : submitLabel}</Button>

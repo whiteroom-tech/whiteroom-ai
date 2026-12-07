@@ -621,10 +621,11 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   // back as a new rule in Watch.
   // Removals added back in this visit: hidden at once, before the reload brings the log's own "added" line.
   const [restored, setRestored] = useState<Set<string>>(() => new Set());
+  /** A history line for a job role's rule, or a move onto or off one: its snapshots say (role_id), else the rule does now. */
+  const onRole = (h: GovernanceHistoryEntry) => !!(h.before?.roleId || h.after?.roleId || rules.find((r) => r.id === h.ruleId)?.roleId);
   const undoOf = (h: GovernanceHistoryEntry) => {
     // A job role's rule follows its role: an Undo would send agents the engine refuses for it, and a move onto or off a role is undone in Who.
-    const onRole = rules.find((r) => r.id === h.ruleId)?.roleId;
-    const u = restored.has(h.id) || onRole || /^(Job role →|Left its job role)/.test(h.description) ? null : undoFor(h, rules, history);
+    const u = restored.has(h.id) || onRole(h) ? null : undoFor(h, rules, history);
     return u?.kind === "restore" && listHidden(u.rule) ? null : u;
   };
   const undo = (u: Undo, entryId?: string) => {
@@ -800,8 +801,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       if (readDraft(fleetId)?.ruleId === saved.id) dropKept();
       const how = saved.mode === "enforce" ? (saved.response === undefined || saved.response === "block" ? "blocking" : "on") : saved.mode === "watch" ? "in Watch" : "off";
       const onRole = saved.roleId ? roles?.find((x) => x.id === saved.roleId) : undefined;
-      // A move onto or off a job role isn't undone from here: its Who is changed back the same way.
-      showToast(`Saved. ${RULE_LABELS[saved.ruleType]} is ${how} for ${onRole ? `job role ${onRole.name}` : whoFor(saved.appliesTo)}.`, changes.roleId === undefined ? () => live.current.undoSaved(rule, saved) : undefined);
+      // A job role's rule has no Undo here: its agents follow the role, and a move is changed back in Who.
+      showToast(`Saved. ${RULE_LABELS[saved.ruleType]} is ${how} for ${onRole ? `job role ${onRole.name}` : whoFor(saved.appliesTo)}.`, rule.roleId || saved.roleId ? undefined : () => live.current.undoSaved(rule, saved));
       void fetchData();
     } catch (e) {
       if (e instanceof WhiteRoomApiError && e.status === 409) {
