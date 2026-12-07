@@ -9,7 +9,7 @@
 // the page says "Agent not found". The fleet's owner, and (Rev 10, N7) a
 // reviewer of the fleet, read-only: no Edit tools.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Banner, Button, FONT_MONO, Panel } from '@whiteroom/ui';
 import { PageHeader } from '@/components/citadel/PageChrome';
@@ -24,6 +24,8 @@ import { PlanLine } from '@/components/audit/PlanLine';
 import { FootprintSection, useFootprint, type UseAsLabel } from '@/components/audit/Footprint';
 import { FOOTPRINT_QUESTION, type FootprintLoad } from '@/lib/footprint';
 import { ChangeLines } from '@/components/audit/ChangeWatch';
+import { SourceCite } from '@/components/audit/PackRegulations';
+import { sourceDetail } from '@/lib/pack-regulations';
 import { RegisterPanelView, useAgentRegister, type RegisterPrefill } from '@/components/identity/AgentRegisterPanel';
 import { toolLabelsOf, type ToolLabels } from '@/lib/agent-register';
 import type { RegisterView } from '@/lib/agent-register-actions';
@@ -183,7 +185,9 @@ export function ReviewBody({ agentId, view, industryHref = complianceHref(), rev
                       {c.status !== 'not_checked' && c.limits.length > 0 && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Doesn’t show: {c.limits.join(' ')}</div>}
                       {c.refs.length > 0 && (
                         <div style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
-                          Relates to {c.refs.map((r) => `${refText(sources, r)}${r.note ? ` (${r.note})` : ''}`).join(' · ')}
+                          Relates to {c.refs.map((r, i) => (
+                            <Fragment key={i}>{i > 0 && ' · '}<SourceCite detail={sourceDetail(sources, r.source)}>{refText(sources, r)}</SourceCite>{r.note ? ` (${r.note})` : ''}</Fragment>
+                          ))}
                         </div>
                       )}
                     </div>

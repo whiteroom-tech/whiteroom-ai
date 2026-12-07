@@ -1,0 +1,29 @@
+/* Regulations in this pack: one line per source, its citing rows one click away. And a citation with its source's full name on hover or focus. */
+
+.panel { padding: 14px 20px; display: grid; gap: 8px; min-width: 0; }
+.title { margin: 0; font-size: var(--fs-md); font-weight: 600; }
+.list { margin: 0; padding: 0; list-style: none; display: grid; min-width: 0; }
+.row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 7px 0; border-top: 1px solid var(--line); min-width: 0; }
+.row:first-child { border-top: 0; padding-top: 2px; }
+.what { flex: 1 1 320px; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.name { font-weight: 600; overflow-wrap: anywhere; }
+.key { font-family: var(--font-mono); font-size: var(--fs-sm); }
+.where { font-size: var(--fs-sm); color: var(--tx2); overflow-wrap: anywhere; }
+.none { flex: none; font-size: var(--fs-sm); color: var(--tx2); }
+.toggle { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 8px; margin: -2px -8px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: var(--fs-sm); color: var(--tx); cursor: pointer; }
+.toggle:hover { background: var(--brand-dim); }
+.toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.chev { display: inline-block; color: var(--tx2); transition: transform 120ms ease; }
+.toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.checks { flex-basis: 100%; margin: 4px 0 2px; padding: 0 0 0 18px; display: grid; gap: 3px; font-size: var(--fs-sm); min-width: 0; overflow-wrap: anywhere; }
+.checks[hidden] { display: none; }
+/* A long row label wraps; never cut or pushed past the panel. */
+.checks :global(.wr-link) { white-space: normal; overflow-wrap: anywhere; }
+.note { margin: 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--tx2); }
+@media (pointer: coarse) { .toggle { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+
+/* A citation in an agent's review: same text, a quiet underline says there's more on hover or focus. */
+.cite { text-decoration: underline dotted; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: help; border-radius: 2px; }
+.cite:hover { text-decoration-color: currentColor; }
+.cite:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }

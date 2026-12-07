@@ -214,3 +214,16 @@ export function summaryFailed(v: Extract<PackStatusView, { ok: true }>): Extract
   const items = v.status.agents.items.map((a) => ({ ...a, signoff: { kind: 'unknown' as const, reason: 'error' as const } }));
   return { ...v, status: { ...v.status, signoffComplete: false, agents: { ...v.status.agents, items } } };
 }
+
+// ── Regulations in this pack ─────────────────────────────────────────────
+
+/**
+ * The same reply with the sources list's edge cases, as ?sources=edge shows
+ * them: a source with no `where`, one no row cites, and a row citing a key
+ * the list doesn't have. Made-up names.
+ */
+export function withSourceEdges(v: Extract<PackStatusView, { ok: true }>): Extract<PackStatusView, { ok: true }> {
+  const sources = { ...v.status.pack.sources, sample_guidance: { name: 'Sample state guidance on automated decisions' }, sample_uncited: { name: 'Sample uncited circular', where: 'Sample state only' } };
+  const checks = v.status.checks.map((c) => (c.id === 'ins.models' ? { ...c, refs: [...c.refs, { source: 'sample_guidance', cite: '§2' }, { source: 'sample_unlisted', cite: '§4' }] } : c));
+  return { ...v, status: { ...v.status, pack: { ...v.status.pack, sources }, checks } };
+}

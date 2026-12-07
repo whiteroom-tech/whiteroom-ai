@@ -16,7 +16,7 @@ import { toolLabelsOf } from '@/lib/agent-register';
 import { ExamExportView, saveReadableCopy } from '@/components/audit/ExamExport';
 import { examExportHtml } from '@/lib/exam-export-report';
 import { EXPORT_STATES, sampleSignedExport } from './export-samples';
-import { SAMPLE_AGENTS, SAMPLE_FLEET, olderEngine, SAMPLE_NOW, sampleReview, sampleStatusView, summaryFailed, sampleView, withChanges } from './sample';
+import { SAMPLE_AGENTS, SAMPLE_FLEET, olderEngine, SAMPLE_NOW, sampleReview, sampleStatusView, summaryFailed, sampleView, withChanges, withSourceEdges } from './sample';
 import { REVIEW_STATES, SAMPLE_LINK_AGENTS, SAMPLE_NAMES, SAMPLE_REVIEWS, sampleFootprint, sampleRegister, SAMPLE_REGISTER, type ReviewSampleState } from './review-samples';
 
 /** The forms a review page can open with (?form=): a refused sign-off, or exceptions filled in wrong. */
@@ -43,7 +43,8 @@ const FORMS = {
  * &statuses=1: an engine with the sign-off summary, every agent status shown
  * (&agents=0 to 2000 for that many agents; &status=gaps for agents that may
  * be missing; &status=failed for a summary the engine couldn't read).
- * Without it the reply is an older engine's. &role=reviewer: the page as a
+ * Without it the reply is an older engine's. &sources=edge: the pack's
+ * sources with a missing `where`, one no row cites and a key it doesn't list. &role=reviewer: the page as a
  * fleet's reviewer sees it.
  * Otherwise the Compliance checks page with its reviews list, and the owner's
  * exam export panel: &export=idle|busy|done|reviewed|left-out|changed|too-many|too-big|running|timed-out|unreadable
@@ -56,7 +57,8 @@ export function IndustryPreview() {
   const footprint = sampleFootprint(q.get('footprint'));
   const changes = q.get('changes') === '1';
   const exportState = q.get('export') ?? 'idle';
-  const shown = (v: ReturnType<typeof sampleView>) => (changes ? withChanges(v) : v);
+  const edges = q.get('sources') === 'edge';
+  const shown = (v: ReturnType<typeof sampleView>) => { const w = changes ? withChanges(v) : v; return edges ? withSourceEdges(w) : w; };
   if (page && Object.hasOwn(REVIEW_STATES, page)) {
     const detail = REVIEW_STATES[page];
     const reviewer = q.get('role') === 'reviewer';

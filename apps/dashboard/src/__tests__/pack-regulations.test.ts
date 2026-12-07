@@ -1,0 +1,161 @@
+// @vitest-environment happy-dom
+// Regulations in this pack (Compliance checks): one entry per source, the
+// rows citing it counted once each, sorted by count then name; a source with
+// no `where`, one no row cites, and a key the pack doesn't list; the
+// disclosure; and a review citation's full name on hover or focus.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement as h } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock('@/lib/agent-register-actions', () => ({ loadAgentRegister: async () => ({ ok: false, kind: 'hidden', error: 'test' }), saveAgentRegister: async () => ({ ok: false, error: 'test' }) }));
+vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: async () => ({}) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => '/compliance', useSearchParams: () => new URLSearchParams('') }));
+vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authenticated', fleetId: 'f1' }) }));
+vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
+
+const { packRegulations, sourceDetail, citedBy, NOT_CITED, WHERE_NOT_STATED } = await import('@/lib/pack-regulations');
+const { PackRegulations, SourceCite, REGULATIONS_NOTE } = await import('@/components/audit/PackRegulations');
+const { IndustryStatus } = await import('@/components/audit/IndustryChecks');
+const { ReviewBody } = await import('@/components/agent/AgentReview');
+const { sampleReview, sampleView, withSourceEdges, SAMPLE_CHECKS, SAMPLE_NOW } = await import('@/app/dev/industry/sample');
+
+const SOURCES = {
+  b_law: { name: 'B Law', where: 'Everywhere' },
+  a_law: { name: 'A Law: the long title', where: 'New York only' },
+  no_where: { name: 'No Where Act' },
+  uncited: { name: 'Uncited Rule', where: 'Ohio only' },
+};
+const row = (id: string, question: string | null, sources: string[]) => ({ id, label: `Row ${id}`, question, refs: sources.map((source) => ({ source, cite: '§1' })) });
+
+describe('packRegulations', () => {
+  it('counts each row once per source and sorts by count, then name', () => {
+    const list = packRegulations(SOURCES, [
+      row('1', 'owner', ['a_law', 'a_law', 'b_law']),
+      row('2', 'owner', ['b_law']),
+      row('3', null, ['a_law', 'no_where']),
+    ]);
+    expect(list.map((r) => [r.key, r.checks.length])).toEqual([['a_law', 2], ['b_law', 2], ['no_where', 1], ['uncited', 0]]);
+    expect(list[0]).toMatchObject({ name: 'A Law: the long title', where: 'New York only', listed: true });
+    expect(list[0].checks.map((c) => c.id)).toEqual(['1', '3']);
+    expect(list.find((r) => r.key === 'no_where')!.where).toBeNull();
+  });
+
+  it('keeps a key the pack does not list, by its key', () => {
+    const list = packRegulations(SOURCES, [row('1', 'owner', ['mystery_key'])]);
+    expect(list[0]).toMatchObject({ key: 'mystery_key', name: 'mystery_key', where: null, listed: false });
+  });
+
+  it('says where it applies, or that it is not stated; nothing for an unlisted key', () => {
+    expect(sourceDetail(SOURCES, 'a_law')).toBe('A Law: the long title · New York only');
+    expect(sourceDetail(SOURCES, 'no_where')).toBe(`No Where Act · ${WHERE_NOT_STATED}`);
+    expect(sourceDetail(SOURCES, 'mystery_key')).toBeNull();
+    expect(sourceDetail(SOURCES, 'toString')).toBeNull();
+    expect(citedBy(1)).toBe('Cited by 1 check');
+    expect(citedBy(3)).toBe('Cited by 3 checks');
+  });
+
+  it('matches the sample pack', () => {
+    const v = sampleView();
+    const list = packRegulations(v.status.pack.sources, SAMPLE_CHECKS);
+    expect(list.map((r) => [r.key, r.checks.length])).toEqual([['naic_bulletin', 14], ['nydfs_500', 6], ['co_sb26_189', 1]]);
+  });
+});
+
+let root: Root | null = null;
+let el: HTMLElement;
+async function mount(node: React.ReactElement) {
+  el = document.createElement('div');
+  document.body.appendChild(el);
+  root = createRoot(el);
+  await act(async () => { root!.render(node); });
+}
+afterEach(async () => { await act(async () => root?.unmount()); root = null; el?.remove(); document.body.innerHTML = ''; });
+
+describe('PackRegulations', () => {
+  it('lists each source in full with where it applies, and opens the citing rows', async () => {
+    await mount(h(PackRegulations, { sources: SOURCES, checks: [row('1', 'owner', ['a_law', 'mystery_key']), row('2', null, ['a_law']), row('3', 'gone', ['no_where'])], questions: ['owner'] }));
+    const items = [...el.querySelectorAll('[data-regulation]')];
+    expect(items.map((i) => i.getAttribute('data-regulation'))).toEqual(['a_law', 'mystery_key', 'no_where', 'b_law', 'uncited']);
+    expect(el.querySelector('h2')!.textContent).toBe('Regulations in this pack');
+    expect(items[0].querySelector('strong')!.textContent).toBe('A Law: the long title');
+    expect(items[0].textContent).toContain('New York only');
+    expect(items[1].textContent).toContain(WHERE_NOT_STATED);
+    expect(items[2].textContent).toContain(WHERE_NOT_STATED);
+    expect(items[3].textContent).toContain(NOT_CITED);
+    expect(items[3].querySelector('button')).toBeNull();
+    expect(el.textContent).toContain(REGULATIONS_NOTE);
+
+    const btn = items[0].querySelector('button')!;
+    expect(btn.textContent).toContain('Cited by 2 checks');
+    const list = el.querySelector(`#${CSS.escape(btn.getAttribute('aria-controls')!)}`) as HTMLElement;
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect(list.hidden).toBe(true);
+    await act(async () => { btn.click(); });
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    expect(list.hidden).toBe(false);
+    // A row under a question with a tile links to it; one with no question is plain text.
+    const links = [...list.querySelectorAll('a')];
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Row 1', '#q-owner']]);
+    expect(list.textContent).toContain('Row 2');
+    // A question with no tile on the page: no link.
+    const nw = items[2].querySelector('button')!;
+    await act(async () => { nw.click(); });
+    expect(items[2].querySelector('a')).toBeNull();
+    await act(async () => { btn.click(); });
+    expect(list.hidden).toBe(true);
+  });
+
+  it('shows nothing for a pack with no sources and no citations', async () => {
+    await mount(h(PackRegulations, { sources: {}, checks: [], questions: [] }));
+    expect(el.innerHTML).toBe('');
+  });
+
+  it('sits after the question tiles, for the owner and a reviewer alike', async () => {
+    for (const reviewer of [false, true]) {
+      const v = withSourceEdges(sampleView());
+      await mount(h(IndustryStatus, { view: reviewer ? { ...v, reviewer: true } : v, now: SAMPLE_NOW, tools: h('div', { 'data-tools': true }) }));
+      const tiles = el.querySelector('[aria-label="By question"]')!;
+      const regs = el.querySelector('[data-pack-regulations]')!;
+      expect(tiles.nextElementSibling).toBe(regs);
+      expect(regs.nextElementSibling?.hasAttribute('data-tools')).toBe(true);
+      expect([...regs.querySelectorAll('[data-regulation]')].map((i) => i.getAttribute('data-regulation')))
+        .toEqual(['naic_bulletin', 'nydfs_500', 'co_sb26_189', 'sample_guidance', 'sample_unlisted', 'sample_uncited']);
+      await act(async () => root?.unmount()); root = null; el.remove();
+    }
+  });
+});
+
+describe('SourceCite', () => {
+  it('shows the full name and where on hover and focus, and closes on Escape', async () => {
+    await mount(h('div', { className: 'wr-shell' }, h(SourceCite, { detail: 'A Law: the long title · New York only' }, 'A Law §1')));
+    const cite = el.querySelector('[data-source-cite]') as HTMLElement;
+    expect(cite.tabIndex).toBe(0);
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    await act(async () => { cite.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); cite.focus(); });
+    const tip = document.querySelector('[role="tooltip"]')!;
+    expect(tip.textContent).toBe('A Law: the long title · New York only');
+    expect(cite.getAttribute('aria-describedby')).toBe(tip.id);
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    await act(async () => { cite.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); });
+    expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
+  });
+
+  it('is plain text for a key the pack does not list', async () => {
+    await mount(h(SourceCite, { detail: null }, 'mystery_key §4'));
+    expect(el.innerHTML).toBe('mystery_key §4');
+  });
+
+  it('keeps the review row’s words and adds each source’s detail', async () => {
+    await mount(h(ReviewBody, { agentId: 'claims-intake', view: withSourceEdges(sampleReview('claims-intake')) }));
+    expect(el.textContent).toContain('Relates to 23 NYCRR Part 500 500.7(a) access privileges · NAIC Model Bulletin §3 3.5');
+    const cites = [...el.querySelectorAll('[data-source-cite]')];
+    expect(cites.length).toBeGreaterThan(0);
+    // The unlisted key is cited as plain text, with no hover.
+    expect(el.textContent).toContain('sample_unlisted §4');
+    expect(cites.some((c) => c.textContent === 'sample_unlisted §4')).toBe(false);
+    expect(cites.some((c) => c.textContent === 'Sample state guidance on automated decisions §2')).toBe(true);
+  });
+});
