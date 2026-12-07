@@ -21,7 +21,7 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({
 
 const { ReviewBodyView, ReviewsList, ReviewView, SignoffForm } = await import('@/components/audit/Reviews');
 const { WhiteRoomApiError } = await import('@/lib/whiteroom/client');
-const { EXCEPTION_ERROR, FORM_ERROR, OWNER_STATEMENT, REQUIRED_REASON, REVIEW_REFUSALS, SIGNOFF_NOTE, STATE_LABEL, reviewRefusal, allRows } = await import('@/lib/reviews');
+const { EXCEPTION_ERROR, FORM_ERROR, OWNER_CONFIRMED_ALL, OWNER_STATEMENT, OWNER_STATEMENTS, REQUIRED_REASON, REVIEW_REFUSALS, SIGNOFF_NOTE, STATE_LABEL, reviewRefusal, allRows } = await import('@/lib/reviews');
 const { REVIEW_STATES, SAMPLE_LINK_AGENTS, SAMPLE_NAMES, SAMPLE_REVIEWS } = await import('@/app/dev/industry/review-samples');
 type Detail = import('@/lib/whiteroom/types').ReviewDetail;
 
@@ -394,5 +394,61 @@ describe('the review page’s loads', () => {
       expect(el.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
       act(() => root!.unmount());
     }
+  });
+});
+
+describe('a pack with several owner statements', () => {
+  // Invented statement rows (the repo is public): one tick confirms them all.
+  const several = (d: Detail): Detail => {
+    const base = d.rows.statements[0];
+    return { ...d, rows: { ...d.rows, statements: [base, { ...base, id: 'x.second', label: 'Sample statement two' }, { ...base, id: 'x.third', label: 'Sample statement three' }] } };
+  };
+
+  it('one statement: the box reads as today, with no list', async () => {
+    const D = REVIEW_STATES['not-signed-off'];
+    expect(D.rows.statements).toHaveLength(1);
+    await mount(h(SignoffForm, { detail: D, role: 'owner', now: NOW }));
+    expect(el.querySelector('label')!.textContent).toBe(OWNER_STATEMENT);
+    expect(el.querySelector('[data-statements]')).toBeNull();
+    expect(text()).not.toContain(OWNER_STATEMENTS);
+  });
+
+  it('several: one tick, the statements listed under it, and only owner_statement sent', async () => {
+    const D = several(REVIEW_STATES['not-signed-off']);
+    const onSignoff = vi.fn(async () => null);
+    await mount(h(SignoffForm, { detail: D, role: 'owner', onSignoff, now: NOW }));
+    expect(text()).toContain(OWNER_STATEMENTS);
+    expect(text()).not.toContain(OWNER_STATEMENT);
+    const list = el.querySelector('[data-statements]')!;
+    expect([...list.querySelectorAll('li')].map((li) => li.textContent)).toEqual([D.rows.statements[0].label, 'Sample statement two', 'Sample statement three']);
+    const boxes = el.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0].getAttribute('aria-describedby')).toBe(list.id);
+    await click(radio('not_approved'));
+    await click(boxes[0]);
+    await submit();
+    expect(onSignoff).toHaveBeenCalledWith({ outcome: 'not_approved', exceptions: [], owner_statement: true });
+  });
+
+  it('several: a reviewer sees no box and no list', async () => {
+    await mount(h(SignoffForm, { detail: several(REVIEW_STATES['not-signed-off']), role: 'reviewer', now: NOW }));
+    expect(el.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(el.querySelector('[data-statements]')).toBeNull();
+  });
+
+  it('the history says the owner confirmed the statements; with one, as today', async () => {
+    await mount(body(several(REVIEW_STATES.approved)));
+    expect(text()).toContain(OWNER_CONFIRMED_ALL);
+    expect(text()).not.toContain('The owner confirmed calls cannot go around WhiteRoom.');
+    act(() => root!.unmount());
+    await mount(body(REVIEW_STATES.approved));
+    expect(text()).toContain('The owner confirmed calls cannot go around WhiteRoom.');
+    expect(text()).not.toContain(OWNER_CONFIRMED_ALL);
+  });
+
+  it('the downloaded report says the same', async () => {
+    const { reviewReportHtml } = await import('@/lib/review-report');
+    expect(reviewReportHtml(several(REVIEW_STATES.approved), {}, NOW)).toContain(OWNER_CONFIRMED_ALL);
+    expect(reviewReportHtml(REVIEW_STATES.approved, {}, NOW)).toContain('The owner confirmed calls cannot go around WhiteRoom.');
   });
 });

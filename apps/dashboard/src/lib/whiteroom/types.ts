@@ -1370,6 +1370,8 @@ export interface PackStatusResult {
     /** The pack's lines, and the ones this fleet writes (null: not set). [] and null from an older engine (readPackStatus). */
     lines?: PackLine[];
     linesWritten?: string[] | null;
+    /** Whether the pack offers the exam export. readPackStatus sets true when an older engine sends none or it isn't a boolean. */
+    examExport?: boolean;
   };
   asOf: string;
   stages: { configuration: boolean; practice: boolean; signoff: boolean; changes: boolean };

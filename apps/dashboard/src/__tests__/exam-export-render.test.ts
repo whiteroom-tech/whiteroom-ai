@@ -80,6 +80,19 @@ describe('who sees the export', () => {
     expect(showExamExport(null)).toBe(false);
     expect(showExamExport(sampleView())).toBe(true);
   });
+
+  it('not for a pack that doesn’t offer it; shown as before when the field is missing', async () => {
+    const view = sampleView() as Extract<View, { ok: true }>;
+    const withPack = (pack: Record<string, unknown>) => ({ ...view, status: { ...view.status, pack: { ...view.status.pack, ...pack } } }) as View;
+    expect(showExamExport(withPack({ examExport: false }))).toBe(false);
+    expect(showExamExport(withPack({ examExport: true }))).toBe(true);
+    const { examExport: _gone, ...noField } = view.status.pack;
+    expect(showExamExport({ ...view, status: { ...view.status, pack: noField } })).toBe(true);
+    await mount(body(async () => withPack({ examExport: false })));
+    await flush();
+    expect(text()).toContain('agents evaluated');
+    expect(button('Download exam export')).toBeUndefined();
+  });
 });
 
 describe('downloading', () => {
