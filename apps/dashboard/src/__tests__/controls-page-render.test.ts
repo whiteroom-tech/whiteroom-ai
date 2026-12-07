@@ -3676,6 +3676,37 @@ describe('Controls: Procedure rules', () => {
     m.root.unmount();
   });
 
+  it('adds and removes allowed values, refuses a repeat, and switches between a limit and a list', async () => {
+    api.created.push(limit({}));
+    const m = await mount();
+    await m.open('approve_payment’s amount up to 5,000');
+    const check = () => m.el.querySelector('select[aria-label="Check"]') as HTMLSelectElement;
+    await choose(check(), 'one_of');
+    expect(m.el.querySelector('input[aria-label="Highest allowed value"]')).toBeNull();
+    expect(m.text()).toContain('No values allowed yet. Add at least one.');
+    const input = () => m.el.querySelector('input[aria-label="Allowed value"]') as HTMLInputElement;
+    const values = () => [...m.el.querySelectorAll('.gov-chip')].map((c) => c.firstChild?.textContent).filter((t) => t !== 'approve_payment');
+    await type(input(), ' 500 ');
+    await m.click(m.button('Add'));
+    expect(values()).toEqual(['500']);
+    expect(input().value).toBe('');
+    // Enter adds too.
+    await type(input(), '750');
+    await act(async () => { input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    await flush();
+    expect(values()).toEqual(['500', '750']);
+    await type(input(), '500');
+    expect(m.text()).toContain('That value is already on the list.');
+    expect(m.button('Add')!.disabled).toBe(true);
+    await m.click(m.el.querySelector('button[aria-label="Remove 500"]')!);
+    expect(values()).toEqual(['750']);
+    // Back to a limit: the number field returns, holding the saved limit.
+    await choose(check(), 'max');
+    expect((m.el.querySelector('input[aria-label="Highest allowed value"]') as HTMLInputElement).value).toBe('5000');
+    expect(m.el.querySelector('input[aria-label="Allowed value"]')).toBeNull();
+    m.root.unmount();
+  });
+
   it('a list the engine hid is read only and says how many values it has', async () => {
     api.created.push(limit({ check: 'one_of', value: [], valueCount: 3 }));
     const m = await mount();
