@@ -31,6 +31,9 @@ export async function GET(req: Request) {
   const fleetId = params.get('fleet_id');
   const read = params.get('read');
   if (!fleetId) return Response.json({ error: 'fleet_id is required.' }, { status: 400, ...NO_STORE });
+  // A request that names no read is refused before it is counted: only real reads use up the minute.
+  if (read !== 'access' && read !== 'summary' && read !== 'status') return Response.json({ error: 'Unknown read.' }, { status: 400, ...NO_STORE });
+  if (read === 'status' && !params.get('pack')) return Response.json({ error: 'pack is required.' }, { status: 400, ...NO_STORE });
   const userId = (await auth().catch(() => null))?.user?.id;
   const taken = userId ? takeAccountRequest(`readiness:${userId}`, READINESS_READS_PER_MINUTE) : null;
   if (taken && !taken.ok) {
@@ -41,14 +44,9 @@ export async function GET(req: Request) {
   try {
     if (read === 'access') return Response.json(await checkDataRiskAccess(fleetId), NO_STORE);
     if (read === 'summary') return Response.json(await loadFleetRegisterSummary(fleetId), NO_STORE);
-    if (read === 'status') {
-      const packId = params.get('pack');
-      if (!packId) return Response.json({ error: 'pack is required.' }, { status: 400, ...NO_STORE });
-      return Response.json(await loadPackStatus(fleetId, packId, undefined, true), NO_STORE);
-    }
+    return Response.json(await loadPackStatus(fleetId, params.get('pack') as string, undefined, true), NO_STORE);
   } catch {
     // The reads answer refusals themselves; anything thrown is a failed read, said without its cause.
     return Response.json({ ok: false, kind: 'error', error: COULD_NOT_LOAD }, { status: 503, ...NO_STORE });
   }
-  return Response.json({ error: 'Unknown read.' }, { status: 400, ...NO_STORE });
 }

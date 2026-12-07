@@ -85,6 +85,15 @@ describe('/api/fleet/readiness', () => {
     beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-07T12:00:10Z')); });
     afterEach(() => { vi.useRealTimers(); });
 
+    it('a request that names no real read is refused and not counted', async () => {
+      mocks.access.mockResolvedValue({ ok: true, fleetId: 'f1' });
+      for (let i = 0; i < READS_PER_MINUTE + 5; i++) {
+        expect((await get('?fleet_id=f1&read=nothing')).status).toBe(400);
+        expect((await get('?fleet_id=f1&read=status')).status).toBe(400);
+      }
+      expect((await access()).status).toBe(200);
+    });
+
     it('answers every read up to the limit, then refuses with 429 and when to try again, without running the read', async () => {
       mocks.access.mockResolvedValue({ ok: true, fleetId: 'f1' });
       for (let i = 0; i < READS_PER_MINUTE; i++) expect((await access()).status).toBe(200);
