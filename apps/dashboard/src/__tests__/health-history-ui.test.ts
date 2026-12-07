@@ -40,8 +40,8 @@ async function mount(node: ReturnType<typeof h>) {
 beforeEach(() => { api.history.mockReset(); api.download.mockReset(); api.build.mockClear(); api.actors.mockClear(); document.body.innerHTML = ''; });
 
 describe('Agent detail › Health strip', () => {
-  const OK = { tone: 'ok' as const, text: '1 of 1 passed · checked 2 hours ago' };
-  const WARN = { tone: 'warn' as const, text: '1 problem: Repeating the same call · checked 2 hours ago' };
+  const OK = { tone: 'ok' as const, text: 'Passed', checked: '2 hours ago' };
+  const WARN = { tone: 'warn' as const, text: '1 problem: Repeating the same call', checked: '2 hours ago' };
 
   it('Table view lists the newest ten, says how many more, and names who acted', async () => {
     api.history.mockResolvedValue({ events: [ev(0, { event: 'snoozed', actor: 'user:u9' }), ...Array.from({ length: 11 }, (_, i) => ev(i + 1))], cursor: null });
@@ -88,15 +88,15 @@ describe('Agent detail › Health strip', () => {
   it('says there were no problems once a check has looked at the agent; the check alone when history can’t be read', async () => {
     api.history.mockResolvedValue({ events: [], cursor: null });
     const m = await mount(h(HealthStrip, { fleetId: 'f', agentId: 'a', line: OK }));
-    expect(m.text()).toBe('Health check1 of 1 passedNo problems in the last 30 daysDetails on Performance and Cost →');
+    expect(m.text()).toBe('Health checkPassedNo problems in the last 30 daysDetails on Performance and Cost →');
     // When it was checked is the result's tooltip (and a line in Table view).
-    expect(m.el.querySelector('[title="Checked 2 hours ago"]')?.textContent).toBe('1 of 1 passed');
+    expect(m.el.querySelector('[title="Checked 2 hours ago"]')?.textContent).toBe('Passed');
     m.root.unmount();
     // An engine without history, or a failed read: the check, with no claim about the 30 days.
     for (const got of [() => Promise.resolve(null), () => Promise.reject(new Error('down'))]) {
       api.history.mockImplementationOnce(got);
       const alone = await mount(h(HealthStrip, { fleetId: 'f', agentId: 'a', line: OK }));
-      expect(alone.text()).toBe('Health check1 of 1 passedDetails on Performance and Cost →');
+      expect(alone.text()).toBe('Health checkPassedDetails on Performance and Cost →');
       alone.root.unmount();
     }
   });

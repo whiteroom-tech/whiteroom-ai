@@ -100,7 +100,7 @@ describe('agent page, health line', () => {
       },
     }));
     expect(html).toContain('Health check');
-    expect(html).toContain('1 of 1 passed');
+    expect(html).toContain('>Passed<');
     // One mark for the one check, named for a screen reader.
     expect(html).toContain('Health checks, one mark per check: A tool keeps failing Passed');
   });

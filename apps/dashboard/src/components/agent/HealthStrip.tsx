@@ -11,6 +11,7 @@ import { ROUTES } from '@/lib/routes';
 import { checkName, EVENT_LABEL, historyDays, whoActed } from '@/lib/health-history';
 import { CHECK_PAINT, HISTORY_PAINT, HISTORY_TONE_WORD, historyStrip, latestHistoryDay, type CheckMark, type HistoryCell } from '@/lib/agent-page';
 import { useTableView } from '@/components/agent/Disclosure';
+import type { AgentHealthLine } from '@/lib/agent-detail';
 import css from './agent-page.module.css';
 
 /** Days the strip covers, and the entries Table view lists. */
@@ -41,8 +42,8 @@ export function HealthStrip({ fleetId, agentId, authKey, preview, line, marks = 
   fleetId: string; agentId: string; authKey?: string;
   /** /dev/agent sample: nothing is fetched. */
   preview?: HealthHistoryEvent[];
-  /** The health check's line for this agent ("3 of 3 passed · checked 2 hours ago"); null when no check has looked at it. */
-  line: { tone: 'warn' | 'ok' | 'muted'; text: string } | null;
+  /** The health check's line for this agent ("All 3 passed", checked "2 hours ago"); null when no check has looked at it. */
+  line: AgentHealthLine | null;
   marks?: CheckMark[];
   /** The checks with a problem open now, by detector. */
   open?: string[];
@@ -77,7 +78,8 @@ export function HealthStrip({ fleetId, agentId, authKey, preview, line, marks = 
   if (!line && list.length === 0) return null;
 
   const warn = line?.tone === 'warn';
-  const [say, when] = line ? line.text.split(' · checked ') : ['', undefined];
+  const say = line?.text ?? '';
+  const when = line?.checked ?? undefined;
   const said = (e: HealthHistoryEvent) => `${EVENT_LABEL[e.event] ?? e.event}${e.actor ? ` by ${whoActed(e.actor, actions)}` : ''}`;
   const entry = (e: HealthHistoryEvent, i: number, Tag: 'div' | 'li' = 'div') => (
     <Tag key={`${e.at}-${i}`} className={css.entry}>

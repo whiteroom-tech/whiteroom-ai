@@ -80,7 +80,7 @@ describe('health marks and history strip', () => {
     const el = document.createElement('div');
     document.body.appendChild(el);
     const root = createRoot(el);
-    await act(async () => { root.render(h(HealthStrip, { fleetId: 'f', agentId: 'a', preview: [], line: { tone: 'warn', text: '1 problem: Repeating the same call · checked 2 hours ago' }, marks: healthMarks(d, 'a'), open: ['review_tool_loops'] })); });
+    await act(async () => { root.render(h(HealthStrip, { fleetId: 'f', agentId: 'a', preview: [], line: { tone: 'warn', text: '1 problem: Repeating the same call', checked: '2 hours ago' }, marks: healthMarks(d, 'a'), open: ['review_tool_loops'] })); });
     expect(el.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
     expect(el.querySelectorAll('[role="group"] > span[data-result]')).toHaveLength(4);
     expect(el.querySelector('a[href="/performance#agent-health-heading"]')?.textContent).toBe('Details on Performance and Cost →');

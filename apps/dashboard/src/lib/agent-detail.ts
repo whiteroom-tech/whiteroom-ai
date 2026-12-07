@@ -117,32 +117,38 @@ export function weekRuleWords(t: GovernanceTally): { count: number; word: string
   return out.length ? out : [{ count: 0, word: 'caught' }];
 }
 
+/** The health check's line for one agent: what it says, and how long ago it was checked (null while waiting). */
+export interface AgentHealthLine { tone: 'warn' | 'ok' | 'muted'; text: string; checked: string | null }
+
 /**
  * One line from the fleet health check for this agent, or null when the
- * check is off or hasn't looked at it: "1 problem: Repeating the same call ·
- * checked 2 hours ago", "4 of 5 passed · checked 1 day ago", or "Waiting for
- * more calls".
+ * check is off or hasn't looked at it. `text` is what it found: "1 problem:
+ * Repeating the same call", "All 3 passed" ("Passed" for one check),
+ * "2 passed · 1 needs more data", "2 passed" (the rest set aside), or
+ * "Waiting for more calls before the first check". `checked` is when, apart:
+ * "2 hours ago".
  */
-export function agentHealthLine(d: FleetDiagnosis | null, agentId: string, now: number = Date.now()): { tone: 'warn' | 'ok' | 'muted'; text: string } | null {
+export function agentHealthLine(d: FleetDiagnosis | null, agentId: string, now: number = Date.now()): AgentHealthLine | null {
   if (!d || !d.checkedAt) return null;
-  const checked = `checked ${timeAgo(d.checkedAt, now)}`;
+  const checked = timeAgo(d.checkedAt, now);
   const report = d.reports.find((r) => r.agentId === agentId);
   if (!report) {
-    return d.waiting.some((w) => w.agentId === agentId) ? { tone: 'muted', text: 'Waiting for more calls before the first check' } : null;
+    return d.waiting.some((w) => w.agentId === agentId) ? { tone: 'muted', text: 'Waiting for more calls before the first check', checked: null } : null;
   }
   const open = report.findings.filter((f) => f.status === 'open');
   if (open.length > 0) {
     const first = isDiagnosisDetector(open[0].detector) ? TITLES[open[0].detector] : 'A check found a problem';
     const more = open.length > 1 ? ` and ${open.length - 1} more` : '';
-    return { tone: 'warn', text: `${open.length} ${plural(open.length, 'problem')}: ${first}${more} · ${checked}` };
+    return { tone: 'warn', text: `${open.length} ${plural(open.length, 'problem')}: ${first}${more}`, checked };
   }
-  // The words Performance uses for the same report. "N of M" only when every check it ran passed: the marks beside the line show the rest.
+  // The words Performance uses for the same report. "All N" only when every check it ran passed: the marks beside the line show the rest.
   const passed = report.clear.length;
   const needs = report.notMeasured.length;
+  const all = report.findings.length === 0;
   const said = passed && needs ? `${passed} passed · ${needs} need${needs === 1 ? 's' : ''} more data`
-    : passed ? (report.findings.length === 0 ? `${passed} of ${passed} passed` : `${passed} passed`)
+    : passed ? (all ? (passed === 1 ? 'Passed' : `All ${passed} passed`) : `${passed} passed`)
       : needs ? 'Needs more data' : 'No problems found';
-  return { tone: 'ok', text: `${said} · ${checked}` };
+  return { tone: 'ok', text: said, checked };
 }
 
 /** The model the agent last called, from its newest audit entry that names one. */
