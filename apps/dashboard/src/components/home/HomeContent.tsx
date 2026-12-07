@@ -72,11 +72,12 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
   // null until the first load, so a report that lands first doesn't say "No changes yet".
   const [changes, setChanges] = useState<ChangeRow[] | null>(null);
   const [changesFailing, setChangesFailing] = useState(false);
-  // The agents' contacts, for the fleet's owner only. Read once per fleet; a failed or refused read shows nothing.
+  // The agents' contacts, for the fleet's owner only. Read when the fleet opens and on Refresh; a refused or failed read shows nothing.
   const [owners, setOwners] = useState<{ fleetId: string; value: FleetOwners } | null>(null);
   useEffect(() => {
     let live = true;
-    fleetOwnersView(fleetId).then((v) => { if (live && v.ok) setOwners({ fleetId, value: { owners: v.owners, partial: v.partial } }); }).catch(() => {});
+    const set = (v: FleetOwners | null) => { if (live) setOwners(v && { fleetId, value: v }); };
+    fleetOwnersView(fleetId).then((v) => set(v.ok ? { owners: v.owners, partial: v.partial } : null)).catch(() => set(null));
     return () => { live = false; };
   }, [fleetId, refreshSignal]);
   // Today's figures carry the day they were read for, so they're dropped (not shown as today's) after midnight.
