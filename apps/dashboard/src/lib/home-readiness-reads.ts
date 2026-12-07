@@ -7,6 +7,9 @@
 import type { OwnerReadRefusal, RegisterSummaryView } from '@/lib/agent-register-actions';
 import type { PackStatusView } from '@/lib/pack-actions';
 
+/** How many of these reads one account may make a minute (the route counts them). Overview asks three a refresh; this leaves room for several open tabs. */
+export const READINESS_READS_PER_MINUTE = 60;
+
 async function get<T extends { ok: boolean }>(fleetId: string, read: string, pack?: string): Promise<T> {
   const q = new URLSearchParams({ fleet_id: fleetId, read });
   if (pack) q.set('pack', pack);
