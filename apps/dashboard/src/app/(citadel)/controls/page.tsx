@@ -25,11 +25,13 @@ import { MeterColumn, RowMeter, RuleFigures } from "./_components/RuleFigures";
 import { useFleetAuth } from "@/hooks/useFleetAuth";
 import {
   WhiteRoomApiError, alertsGet, controlFailure, governanceCreateRule, governanceDeleteRule, governanceList, governanceUpdateRule, isAuthError,
-  performanceAgent, performanceFleetHourly, performanceIndex, ruleActions as fetchRuleActions, sendSeenList, toolsSeen,
+  performanceAgent, performanceFleetHourly, performanceIndex, roleAssign, roleCreate, roleDelete, roleUpdate, ruleActions as fetchRuleActions, sendSeenList, toolsSeen,
 } from "@/lib/whiteroom/client";
+import { JobRolesPanel, RolesByRoleCard } from "./_components/JobRoles";
+import { roleOfAgent, rulesByRole, rolesViewOf, type RolesView } from "@/lib/job-roles";
 import { wouldActsFor } from "@/lib/batched-reads";
 import type {
-  BlockStreakParams, GovernanceHistoryEntry, GovernanceListResult, GovernanceMode, GovernanceResponse, GovernanceRule, GovernanceRuleType, KeywordParams, ModelAllowlistParams, ModelRouteParams, RoutePlan, RuleActionCounts, RuleActionsResult, RuleWouldActResult, SpendCapParams, UnknownGovernanceRule,
+  BlockStreakParams, GovernanceHistoryEntry, JobRole, GovernanceListResult, GovernanceMode, GovernanceResponse, GovernanceRule, GovernanceRuleType, KeywordParams, ModelAllowlistParams, ModelRouteParams, RoutePlan, RuleActionCounts, RuleActionsResult, RuleWouldActResult, SpendCapParams, UnknownGovernanceRule,
 } from "@/lib/whiteroom/types";
 import { computeSuggestions, RESPONSE_EFFECT, RESPONSE_LABEL, RULE_LABELS, isKnownRuleType, tallyFromRuleActions, tallyTotal, UNKNOWN_RULE, type GovernanceSuggestions } from "@/lib/governance";
 import { FleetLogin } from "@/components/citadel/FleetLogin";
@@ -119,6 +121,11 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   /** What Model routing can do for the fleet's agents (governance_list routePlan); undefined where the engine doesn't say. */
   const [routePlan, setRoutePlan] = useState<RoutePlan | undefined>(undefined);
   const [actors, setActors] = useState<ControlActor[]>([]);
+  /** The fleet's job roles (governance_list roles): undefined where job roles aren't on, so none of their controls show. */
+  const [roles, setRoles] = useState<JobRole[] | undefined>(undefined);
+  /** The Add job role form is open (not in the URL: a reload goes back to the list). */
+  const [roleAdding, setRoleAdding] = useState(false);
+  const [roleBusy, setRoleBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   // True once the rules have actually been read (a failed read sets `loaded` too, with no rules).
   const [listed, setListed] = useState(false);
@@ -270,6 +277,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       setHeldReplies(d.heldReplies === "supported");
       setRouteEnforce(d.routeEnforce === true);
       setRuleTypes(Array.isArray(d.ruleTypes) ? d.ruleTypes : undefined);
+      setRoles(Array.isArray(d.roles) ? d.roles : undefined);
       // Taken only when it has the shape the switch reads: anything else leaves the switch with the rules alone.
       setRoutePlan(d.routePlan && Array.isArray(d.routePlan.pairs) && Array.isArray(d.routePlan.noCheaper) && Array.isArray(d.routePlan.paired) && Array.isArray(d.routePlan.idle) ? d.routePlan : undefined);
       setLoaded(true);
@@ -463,6 +471,36 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     return s ? `${pathname}?${s}` : pathname;
   };
 
+  // ── Job roles (job roles spec 15.2, 15.3) ───────────────────────
+  // The side panel from the URL: ?view=roles, or ?view=roles&role=jr_…. Only where roles are on.
+  const urlRolesView = roles ? rolesViewOf(searchParams) : null;
+  const rolesView: RolesView | null = urlRolesView?.kind === "list" && roleAdding ? { kind: "add" } : urlRolesView;
+  /** Opens the side panel on the list, the Add form or a role (null closes it). An open rule's unsaved edit is asked about first. */
+  const showRoles = (v: RolesView | null) => guard(() => {
+    setSelectedId(null);
+    setDraft(null);
+    setRoleAdding(v?.kind === "add");
+    router.replace(withParams({ view: v ? "roles" : null, role: v?.kind === "role" ? v.roleId : null, rule: null, rec: null }));
+  });
+  /** A role change, then the list read again. Resolves to what to tell the person, or null once saved. */
+  const roleCall = async <T,>(call: () => Promise<T>, after?: (res: T) => void): Promise<string | null> => {
+    setRoleBusy(true);
+    try {
+      const res = await call();
+      await fetchData();
+      after?.(res);
+      return null;
+    } catch (e) {
+      if (isAuthError(e)) { onAuthError(); return null; }
+      // It may or may not have saved (a timeout): read the list again so what shows is what's there.
+      void fetchData();
+      if (e instanceof WhiteRoomApiError && e.reason && e.status !== undefined && e.status < 500) return e.reason;
+      return "Couldn’t save this. The list was read again; check it before trying again.";
+    } finally {
+      setRoleBusy(false);
+    }
+  };
+
   // ── Save ────────────────────────────────────────────────────────
   /** Saves the draft, or asks first. */
   const save = (weakenChecked = false) => {
@@ -587,7 +625,9 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   // Removals added back in this visit: hidden at once, before the reload brings the log's own "added" line.
   const [restored, setRestored] = useState<Set<string>>(() => new Set());
   const undoOf = (h: GovernanceHistoryEntry) => {
-    const u = restored.has(h.id) ? null : undoFor(h, rules, history);
+    // A job role's rule follows its role: an Undo would send agents the engine refuses for it, and a move onto or off a role is undone in Who.
+    const onRole = rules.find((r) => r.id === h.ruleId)?.roleId;
+    const u = restored.has(h.id) || onRole || /^(Job role →|Left its job role)/.test(h.description) ? null : undoFor(h, rules, history);
     return u?.kind === "restore" && listHidden(u.rule) ? null : u;
   };
   const undo = (u: Undo, entryId?: string) => {
@@ -762,7 +802,9 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       if (selectedRef.current === saved.id) setDraft((cur) => (cur && JSON.stringify(cur) === sent ? draftFrom(saved) : cur));
       if (readDraft(fleetId)?.ruleId === saved.id) dropKept();
       const how = saved.mode === "enforce" ? (saved.response === undefined || saved.response === "block" ? "blocking" : "on") : saved.mode === "watch" ? "in Watch" : "off";
-      showToast(`Saved. ${RULE_LABELS[saved.ruleType]} is ${how} for ${whoFor(saved.appliesTo)}.`, () => live.current.undoSaved(rule, saved));
+      const onRole = saved.roleId ? roles?.find((x) => x.id === saved.roleId) : undefined;
+      // A move onto or off a job role isn't undone from here: its Who is changed back the same way.
+      showToast(`Saved. ${RULE_LABELS[saved.ruleType]} is ${how} for ${onRole ? `job role ${onRole.name}` : whoFor(saved.appliesTo)}.`, changes.roleId === undefined ? () => live.current.undoSaved(rule, saved) : undefined);
       void fetchData();
     } catch (e) {
       if (e instanceof WhiteRoomApiError && e.status === 409) {
@@ -923,6 +965,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   // ── What the page shows ─────────────────────────────────────────
   const shown = useMemo(() => rulesFor(rules, agentFilter), [rules, agentFilter]);
   const groups = useMemo(() => ruleGroups(shown), [shown]);
+  /** Every rule on each job role, whatever its mode, for the role panel. */
+  const roleRules = useMemo(() => rulesByRole(rules), [rules]);
   const canStop = stopping(shown);
   const overlap = spendOverlap(shown);
   const neverFirst = (r: GovernanceRule) => (overlap?.never.id === r.id ? money(overlap.first.params as SpendCapParams) : null);
@@ -1074,6 +1118,9 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const lists = !agentFilter ? (
     <>
       {card("Rules for all agents", groups.all.length ? "New agents get these too." : "No rules cover every agent.", <MeterColumn signature={meterKey(groups.all, allMeters)}>{groups.all.map((r) => row(r, false, r.id, allMeters))}</MeterColumn>)}
+      {roles && roles.length > 0 && (
+        <RolesByRoleCard roles={roles} rules={groups.byRole} row={(r, key) => row(r, false, key)} onManage={(id) => showRoles({ kind: "role", roleId: id })} />
+      )}
       {card("Rules for specific agents", groups.byAgent.length ? `Only ${groups.byAgent.map((g) => g.agent).join(", ")} ${groups.byAgent.length > 1 ? "have" : "has"} extra rules` : "No agent has extra rules.",
         <MeterColumn signature={groups.byAgent.map((g) => `${g.agent}=${meterKey(g.rules, ownMeters)}`).join("/")}>{groups.byAgent.map((g) => (
           <div key={g.agent}>
@@ -1097,6 +1144,11 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
               <Button size={32} onClick={() => guard(() => setAdding("open"))}>Add a rule for {agentFilter}</Button>
             </div>
           ));
+      })()}
+      {(() => {
+        const role = roles ? roleOfAgent(roles, agentFilter) : null;
+        if (!role) return null;
+        return <RolesByRoleCard roles={[role]} rules={groups.byRole} row={(r, key) => row(r, false, key)} onManage={(id) => showRoles({ kind: "role", roleId: id })} />;
       })()}
       <section className="wr-panel ctl-card">
         <button type="button" className="ctl-disc" aria-expanded={alsoOpen} onClick={() => setAlsoOpen((v) => !v)}>
@@ -1138,6 +1190,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                   {[{ value: "all", label: "All agents" }, ...(agentFilter && !agents.includes(agentFilter) ? [agentFilter] : []).concat(agents).map((a) => ({ value: a, label: a }))].map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </span>
+              {roles && <Button size={36} onClick={() => showRoles(rolesView ? null : { kind: "list" })} aria-expanded={!!rolesView}>Job roles</Button>}
               <Button variant="primary" size={36} onClick={() => guard(() => setAdding("open"))}>Add rule</Button>
             </PageHeader>
 
@@ -1258,6 +1311,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                   draft={draft}
                   onDraft={(d) => { setDraft(d); setError(null); }}
                   agents={agents}
+                  roles={roles}
                   fleetTools={fleetTools}
                   onToolPicker={readFleetTools}
                   govV1={govV1}
@@ -1288,6 +1342,20 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                 />
               </aside>
             </>
+          ) : rolesView && roles ? (
+            <JobRolesPanel
+              view={rolesView}
+              roles={roles}
+              rules={roleRules}
+              agents={agents}
+              busy={roleBusy}
+              onView={showRoles}
+              onOpenRule={(id) => openRule(id)}
+              onCreate={(name, note) => roleCall(() => roleCreate(fleetId, { name, note: note || undefined }, authKey), (res) => showRoles({ kind: "role", roleId: res.role.id }))}
+              onSave={(id, name, note) => roleCall(() => roleUpdate(fleetId, id, { name, note }, authKey))}
+              onDelete={(id) => roleCall(() => roleDelete(fleetId, id, authKey), () => { showRoles({ kind: "list" }); showToast("Job role deleted."); })}
+              onAssign={(c) => roleCall(() => roleAssign(fleetId, { agentId: c.agentId, roleId: c.roleId, fromRole: c.fromRole, seenRules: c.seenRules }, authKey), () => showToast(c.roleId ? `${c.agentId} is in ${c.to!.name}.` : `${c.agentId} has no job role now.`))}
+            />
           ) : (
             <aside aria-label="Rule details" className={`wr-panel ctl-editor is-empty${recent.length === 0 ? ' is-bare' : ''}`}>
               <h2 className="ctl-ed-title ctl-ed-pick">Select a rule to edit it</h2>

@@ -546,6 +546,8 @@ export interface RuleDraft {
   number: string;
   /** Old tool results only: its second number, the request size in tokens. */
   number2?: string;
+  /** The job role it follows (its agents are then the role's), or null for none. Absent: the rule's own is kept. */
+  roleId?: string | null;
 }
 
 const numberOf = (rule: Pick<GovernanceRule, 'ruleType' | 'params'>): string => {
@@ -569,6 +571,7 @@ export function draftFrom(rule: GovernanceRule): RuleDraft {
     params: JSON.parse(JSON.stringify(rule.ruleType === 'model_route' ? routeHeld(rule.params as ModelRouteParams) : rule.params)) as GovernanceParams,
     number: numberOf(rule),
     ...(rule.ruleType === 'trim_results' && { number2: number2Of(rule) }),
+    ...(rule.roleId && { roleId: rule.roleId }),
   };
 }
 
@@ -664,15 +667,24 @@ export function changeResponse(d: RuleDraft, response: GovernanceResponse): Rule
 
 /** What Save sends, from a valid draft: only what changed. Null when nothing did. */
 export function draftChanges(d: RuleDraft, rule: GovernanceRule): {
-  mode?: GovernanceMode; response?: GovernanceResponse; alsoNotify?: boolean; appliesTo?: GovernanceScope; params?: GovernanceParams;
+  mode?: GovernanceMode; response?: GovernanceResponse; alsoNotify?: boolean; appliesTo?: GovernanceScope; params?: GovernanceParams; roleId?: string | null;
 } | null {
   const p = draftParams(d);
   if ('error' in p) return null;
-  const out: { mode?: GovernanceMode; response?: GovernanceResponse; alsoNotify?: boolean; appliesTo?: GovernanceScope; params?: GovernanceParams } = {};
+  const out: { mode?: GovernanceMode; response?: GovernanceResponse; alsoNotify?: boolean; appliesTo?: GovernanceScope; params?: GovernanceParams; roleId?: string | null } = {};
   if (d.mode !== rule.mode) out.mode = d.mode;
   if (d.response !== (rule.response ?? 'block')) out.response = d.response;
   if (d.alsoNotify !== !!rule.alsoNotify) out.alsoNotify = d.alsoNotify;
-  if (!same(d.appliesTo, rule.appliesTo)) out.appliesTo = d.appliesTo;
+  const role = d.roleId === undefined ? rule.roleId ?? null : d.roleId;
+  if (role !== (rule.roleId ?? null)) {
+    // Onto a role, to another, or off one: the agents go too. On a role, the role's (an engine without
+    // job roles ignores role_id, and this keeps the rule from covering every agent); off one, those it keeps.
+    out.roleId = role;
+    out.appliesTo = d.appliesTo;
+  } else if (!role && !same(d.appliesTo, rule.appliesTo)) {
+    // A role's rule follows its role: its agents are never sent on their own.
+    out.appliesTo = d.appliesTo;
+  }
   // A list the engine hid (domainCount) is never written back: it would save an empty list over the real one.
   // Model routing is compared on what the editor holds, so a rule isn't "unsaved" the moment it opens.
   const saved = routes(rule) ? routeHeld(rule.params as ModelRouteParams) : rule.params;
@@ -971,14 +983,21 @@ export const notSetUp = (r: Pick<GovernanceRule, 'ruleType' | 'params' | 'applie
  * first, then the row order.
  */
 export function ruleGroups(rules: readonly GovernanceRule[]): {
-  all: GovernanceRule[]; byAgent: { agent: string; rules: GovernanceRule[] }[]; off: GovernanceRule[]; unset: GovernanceRule[];
+  all: GovernanceRule[]; byAgent: { agent: string; rules: GovernanceRule[] }[];
+  /** Rules that follow a job role, by role id: listed under their role, never again under each of its agents. */
+  byRole: Map<string, GovernanceRule[]>;
+  off: GovernanceRule[]; unset: GovernanceRule[];
 } {
   const sorted = [...rules].sort(ruleOrder);
   const on = sorted.filter((r) => r.mode !== 'off' && !notSetUp(r));
-  const owners = [...new Set(on.flatMap((r) => (r.appliesTo === 'all' ? [] : r.appliesTo)))].sort((a, b) => a.localeCompare(b));
+  const own = on.filter((r) => !r.roleId);
+  const owners = [...new Set(own.flatMap((r) => (r.appliesTo === 'all' ? [] : r.appliesTo)))].sort((a, b) => a.localeCompare(b));
+  const byRole = new Map<string, GovernanceRule[]>();
+  for (const r of on) if (r.roleId) byRole.set(r.roleId, [...(byRole.get(r.roleId) ?? []), r]);
   return {
-    all: on.filter((r) => r.appliesTo === 'all'),
-    byAgent: owners.map((agent) => ({ agent, rules: on.filter((r) => r.appliesTo !== 'all' && r.appliesTo.includes(agent)) })),
+    all: own.filter((r) => r.appliesTo === 'all'),
+    byAgent: owners.map((agent) => ({ agent, rules: own.filter((r) => r.appliesTo !== 'all' && r.appliesTo.includes(agent)) })),
+    byRole,
     off: sorted.filter((r) => r.mode === 'off' && !notSetUp(r)),
     unset: sorted.filter(notSetUp),
   };
