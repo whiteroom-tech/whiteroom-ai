@@ -14,3 +14,13 @@ describe('Run detail tab title', () => {
     expect(await title('%E0%A4%A')).toEqual({ absolute: 'Run · WhiteRoom' });
   });
 });
+
+describe('Agent page tab title', () => {
+  it('is the agent id, spaces and all', async () => {
+    const { generateMetadata: agentMeta } = await import('@/app/(citadel)/agents/[agentId]/layout');
+    const t = async (agentId: string) => (await agentMeta({ params: Promise.resolve({ agentId }) })).title;
+    expect(await t('lead-agent')).toEqual({ absolute: 'lead-agent · WhiteRoom' });
+    expect(await t('lead-agent%20hispanic_latino%20u1')).toEqual({ absolute: 'lead-agent hispanic_latino u1 · WhiteRoom' });
+    expect(await t('')).toEqual({ absolute: 'Agent · WhiteRoom' });
+  });
+});

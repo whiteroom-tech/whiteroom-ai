@@ -59,7 +59,10 @@ describe('the Now card', () => {
     expect(nowCard(idle, null, date, 'Waiting for work').runId).toBeNull();
   });
   it('shows the run in progress, and never lifetime totals as a run (M14)', () => {
-    expect(nowCard(working, [], date, 'Working')).toMatchObject({ status: 'Working', run: { label: 'Run', number: 8 }, figures: [{ value: '62', label: 'tasks this run' }, { value: '9.4', label: 'min so far' }], allTime: null });
+    expect(nowCard(working, [], date, 'Working')).toMatchObject({ status: 'Working', run: { label: 'Run', number: 8 }, figures: [{ value: '62', label: 'tasks this run' }, { value: '9.4 min', label: 'so far' }], allTime: null });
+    // A run past an hour reads in hours, not 1525.2 min.
+    const long: AgentInfo = { ...working, minutesWorked: 1525.2 };
+    expect(nowCard(long, [], date, 'Disconnected').figures[1]).toEqual({ value: '25 h 25 min', label: 'so far' });
     // Older engine: an idle agent's flat fields are lifetime totals, so no run is claimed.
     expect(nowCard({ agentId: 'a', status: 'idle', watchNumber: 41, tasksCompleted: 332 }, [], date, 'Waiting for work').run).toBeNull();
   });

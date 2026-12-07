@@ -7,6 +7,7 @@ import { AGENTS_PER_PAGE } from '@/lib/agent-paging';
 import type { RiskRating } from '@/lib/agent-register';
 import type { RiskAgent } from '@/lib/data-risk';
 import { count, type FootprintLoad } from '@/lib/footprint';
+import { AGENT_ID_UNSUPPORTED } from '@/lib/engine-agent-id';
 import { PLANS } from '@/lib/plans';
 import { hasGap, type Gap, type SuggestedLevel } from '@/lib/suggested-risk';
 import type { PacksLoad } from '@/lib/packs';
@@ -97,7 +98,7 @@ const n = (k: number, one: string, many: string) => `${count(k)} ${k === 1 ? one
 export function seenUsingText(load: FootprintLoad): string | null {
   if (load.kind === 'loading') return null;
   if (load.kind === 'error') return 'Couldn’t load';
-  if (load.kind === 'hidden') return 'Not available';
+  if (load.kind === 'hidden') return load.unsupportedId ? AGENT_ID_UNSUPPORTED : 'Not available';
   const f = load.footprint;
   if (f.calls.read === 0) return 'No calls yet';
   const plus = (text: string, cut: boolean) => (cut ? text.replace(/^(\S+)/, '$1+') : text);

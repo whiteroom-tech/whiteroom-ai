@@ -25,7 +25,7 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof impor
 
 const { Sidebar } = await import('@/components/Sidebar');
 const { ICON_PATHS, NAV, navFor } = await import('@/components/nav-items');
-const { dataRiskShown } = await import('@/hooks/useNavCaps');
+const { dataRiskShown, _forgetSessionFleet } = await import('@/hooks/useNavCaps');
 const { forgetPacks } = await import('@/hooks/usePacks');
 const { ControlDeniedError, WhiteRoomApiError } = await import('@/lib/whiteroom/client');
 const { SAMPLE_PACKS } = await import('@/app/dev/industry/sample');
@@ -72,6 +72,23 @@ describe('the item', () => {
 });
 
 describe('the sidebar, per state', () => {
+  it('outside a fleet session (Fleet key, Settings): the session’s fleet, so Data and Risk and Compliance checks show as on every other page', async () => {
+    _forgetSessionFleet();
+    auth.shared = null;
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ fleetId: 'f9' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      api.packsGet.mockResolvedValue({ ...PACKS(), fleetId: 'f9' });
+      await render();
+      expect(fetchMock).toHaveBeenCalledWith('/api/fleet/session', expect.objectContaining({ method: 'GET' }));
+      expect(api.packsGet).toHaveBeenCalledWith('f9');
+      expect(labels()).toEqual(['Overview', 'Controls', 'Performance and Cost', 'Audit', 'Sandbox', 'Data and Risk', 'Compliance checks', 'Fleet key', 'Settings']);
+    } finally {
+      vi.unstubAllGlobals();
+      _forgetSessionFleet();
+    }
+  });
+
   it('owner, pack on: shown after Sandbox, before Compliance checks', async () => {
     api.packsGet.mockResolvedValue(PACKS());
     await render();

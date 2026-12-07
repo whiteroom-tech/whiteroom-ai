@@ -119,6 +119,7 @@ const SIGN_ORDER: RiskSignId[] = ['needs_person_not_blocked', 'automates_decisio
 
 /** The first thing missing for "No warning signs seen", in the spec's order; null when nothing is. */
 function firstMissing(footprint: FootprintLoad, register: RegisterRead): string | null {
+  if (footprint.kind === 'hidden' && footprint.unsupportedId) return 'The footprint isn’t available for this agent id.';
   if (footprint.kind !== 'ok') return 'The footprint couldn’t be loaded.';
   const f = footprint.footprint;
   // Absent is never read as 0: an engine without the count can't rule out places kept under another agent.

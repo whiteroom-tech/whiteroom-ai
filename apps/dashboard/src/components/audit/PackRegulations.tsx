@@ -8,7 +8,7 @@
 
 import { useId, useState } from 'react';
 import { Hint } from '@whiteroom/ui';
-import { questionTileId, refText } from '@/lib/packs';
+import { focusLinkTarget, questionTileId, refText } from '@/lib/packs';
 import { citedBy, NOT_CITED, packRegulations, sourceDetail, WHERE_NOT_STATED } from '@/lib/pack-regulations';
 import type { PackCheckResult, PackRef, PackSource } from '@/lib/whiteroom/types';
 import css from './pack-regulations.module.css';
@@ -54,7 +54,7 @@ export function PackRegulations({ sources, checks, questions, byAgent = false }:
                   {/* Only while open: closed, the row labels aren't on the page. */}
                   {shown && r.checks.map((c) => (
                     <li key={c.id}>
-                      {c.question !== null && questions.includes(c.question) ? <a href={`#${questionTileId(c.question)}`} className="wr-link">{c.label}</a> : c.label}
+                      {c.question !== null && questions.includes(c.question) ? <a href={`#${questionTileId(c.question)}`} className="wr-link" onClick={focusLinkTarget}>{c.label}</a> : c.label}
                     </li>
                   ))}
                 </ul>

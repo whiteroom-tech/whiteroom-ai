@@ -130,7 +130,8 @@ export function footprintLimits(f: Pick<AgentFootprint, 'window'>): string[] {
  * linked to the agent (`hidden`: the block doesn't show); a failed or unreadable reply (`error`: says so, with
  * Try again); or the footprint.
  */
-export type FootprintLoad = { kind: 'loading' } | { kind: 'hidden' } | { kind: 'error' } | { kind: 'ok'; footprint: AgentFootprint };
+/** hidden `unsupportedId`: the agent's id is one the engine's API refuses, so it was never asked. */
+export type FootprintLoad = { kind: 'loading' } | { kind: 'hidden'; unsupportedId?: true } | { kind: 'error' } | { kind: 'ok'; footprint: AgentFootprint };
 
 /**
  * What the downloaded report carries: the footprint once loaded; 'unavailable'

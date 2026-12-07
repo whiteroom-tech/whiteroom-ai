@@ -751,7 +751,7 @@ a.wr-btn { text-decoration: none; }
 
 /* Run detail › What happened (components/runs/RunDetail) */
 .wr-timeline { margin: 0; padding: 0; list-style: none; }
-.wr-timeline > li { display: grid; grid-template-columns: 64px 18px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 11px 18px; border-bottom: 1px solid var(--line); transition: background-color .6s; }
+.wr-timeline > li { display: grid; grid-template-columns: 4.75rem 18px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 11px 18px; border-bottom: 1px solid var(--line); transition: background-color .6s; }
 .wr-timeline > li:last-child { border-bottom: 0; }
 .wr-timeline > li.is-highlighted { background: var(--brand-dim); transition: none; }
 .wr-timeline > li > .wr-tag { justify-self: start; }
@@ -1142,7 +1142,7 @@ section[aria-labelledby="runs-table-title"] .wr-panel__title { white-space: norm
 .wr-run-mtag.is-block::before { border-color: var(--on-brand); background: var(--on-brand); }
 .wr-run-ra { margin: 0; padding: 0; list-style: none; }
 .wr-run-ra > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 20px; border-bottom: 1px solid var(--line); font-size: var(--fs-md); }
-.wr-run-ra__time { min-width: 64px; font-size: var(--fs-sm); color: var(--tx2); font-variant-numeric: tabular-nums; }
+.wr-run-ra__time { min-width: 64px; white-space: nowrap; font-size: var(--fs-sm); color: var(--tx2); font-variant-numeric: tabular-nums; }
 .wr-run-ra__text { flex: 1 1 260px; min-width: 0; }
 .wr-run-ra__text strong { font-weight: 600; }
 .wr-run-ra__foot { margin: 0; padding: 10px 20px; font-size: var(--fs-sm); color: var(--tx2); }
@@ -1152,7 +1152,8 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-timeline > li:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .wr-timeline > li.is-shaded { background: var(--brand-dim); }
 .wr-timeline > li.is-highlighted { box-shadow: inset 3px 0 0 var(--brand); }
-.wr-timeline__time { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+/* "10:42 pm" stays on one line; its column is in rem, so it grows with the text size. */
+.wr-timeline__time { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wr-timeline__glyph { width: 18px; text-align: center; font-size: var(--fs-sm); color: var(--tx2); }
 .wr-timeline__glyph.is-done { color: var(--ok); }
 .wr-timeline__glyph.is-bad { color: var(--bad); }
@@ -1329,6 +1330,17 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-home-table td:first-child, .wr-home-table th:first-child { position: sticky; left: 0; z-index: 1; background: var(--card); }
 .wr-home-table tbody tr:hover td:first-child { background: var(--sunk); }
 .wr-home-table__name { font-family: var(--font-mono); font-weight: 500; color: var(--tx); text-decoration: none; }
+/* Room for every column at 1440px and up at the default text size: a long agent id ("lead-agent hispanic_latino u1")
+   and the rule words wrap inside a capped width instead of pushing Score, Checks and ⋯ out of the box, and a two-word
+   header can take two lines. The ⋯ column stays pinned at the right edge, as the name is at the left, so it is in
+   reach at every width and text size, even where the box still scrolls (A++). */
+.wr-home-table th { white-space: normal; vertical-align: bottom; }
+.wr-home-table td.wr-home-table__agent { white-space: normal; min-width: 9rem; max-width: 14rem; overflow-wrap: anywhere; }
+.wr-home-table td.wr-home-table__rules { white-space: normal; min-width: 7rem; max-width: 10.5rem; }
+.wr-home-table .wr-home-table__act { position: sticky; right: 0; z-index: 1; background: var(--card); box-shadow: inset 1px 0 0 var(--line); }
+.wr-home-table tbody tr:hover td.wr-home-table__act { background: var(--sunk); }
+/* An open menu or note paints over the pinned cells of the rows below it. */
+.wr-home-table td.wr-home-table__act:has(.wr-agent-actions__menu, .wr-agent-actions__error, dialog[open]) { z-index: 3; }
 .wr-home-table__name:hover { text-decoration: underline; }
 .wr-home-table__score { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-sm); white-space: nowrap; }
 .wr-home-changes { overflow: hidden; }

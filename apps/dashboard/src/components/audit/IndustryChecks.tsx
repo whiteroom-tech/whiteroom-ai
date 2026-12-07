@@ -29,7 +29,7 @@ import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
 import { changeFailureText, packSet } from '@/lib/whiteroom/client';
 import type { PackAgentItem, PacksGetResult } from '@/lib/whiteroom/types';
 import {
-  agentRulesLine, groupByQuestion, noAreaNote, notLiveYet, PASSED_ROW_NOTE, pickPack, questionGap, questionShort, questionTileId, refsShort, reviewHref, scoreGap, scoreLine,
+  agentRulesLine, groupByQuestion, noAreaNote, notLiveYet, PASSED_ROW_NOTE, pickPack, questionGap, questionShort, questionTileId, focusLinkTarget, refsShort, reviewHref, scoreGap, scoreLine,
   MAX_SENT_CONTACTS, reviewFleetOf, reviewerIndustryHref, type PacksLoad,
 } from '@/lib/packs';
 import { countLine, fleetStandings, SIGNOFFS_UNREAD, STANDING_LABEL, STANDING_TONE, standingFilter, type AgentStanding, type Standing } from '@/lib/agent-standing';
@@ -415,7 +415,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
           const n = q.agents;
           return (
             <span key={q.id}>
-              <a href={`#${questionTileId(q.id)}`}>
+              <a href={`#${questionTileId(q.id)}`} onClick={focusLinkTarget}>
                 {questionShort(q)}{' '}
                 {n ? <><strong>{n.allPassed}/{n.evaluated}</strong>{(n.allPassed < n.evaluated || n.evaluated === 0) && <span className={css.amber} role="img" aria-label="not every agent"> ⚠</span>}</> : 'Not checked yet'}
               </a>
@@ -437,7 +437,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
           const q = g.question.agents;
           const all = q !== null && q.evaluated > 0 && q.allPassed === q.evaluated;
           return (
-            <div key={g.question.id} id={questionTileId(g.question.id)} className={`wr-panel ${css.tile}`}>
+            <div key={g.question.id} id={questionTileId(g.question.id)} tabIndex={-1} className={`wr-panel ${css.tile}`}>
               <div style={{ fontWeight: 600 }}>{g.question.label}</div>
               {q && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', marginTop: -4 }}>passing every setting</div>}
               <div className={css.tileFigure}>

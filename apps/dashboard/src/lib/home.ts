@@ -5,7 +5,7 @@
 import type { AgentState, TagTone } from '@whiteroom/ui';
 import type { AgentHold, AgentInfo, AuditEntry, FleetHourlyDataPoint, FleetReport, ShiftMeasures } from '@/lib/whiteroom/types';
 import { deriveDisplayStatus } from '@/lib/fleet-helpers';
-import { fmtDay, fmtTime, fmtWhen, plural, usd, HOUR_MS } from '@/lib/format';
+import { fmtDay, fmtLength, fmtTime, fmtWhen, plural, usd, HOUR_MS } from '@/lib/format';
 import { dayKey, startOfDay } from '@/lib/zone-time';
 import { classifyAction, eventModel, prettyToolName, shortArg } from '@/lib/activity';
 import { MODE_LABEL } from '@/lib/vocab';
@@ -34,6 +34,8 @@ export function agentState(a: Pick<AgentInfo, 'status' | 'minutesRemaining' | 'h
 }
 
 const oneDecimal = (n: number) => Math.round(n * 10) / 10;
+/** How long a run has gone: "9.4 min" under an hour, else "25 h 25 min" (fmtLength), never 1525.2 min. */
+export const runMinutes = (minutes: number): string => (minutes < 60 ? `${oneDecimal(Math.max(0, minutes))} min` : fmtLength(minutes * 60));
 
 /**
  * The agent's shift under way, or null when it has none (audit M14). Older
@@ -62,7 +64,7 @@ export function runLine(a: AgentInfo, state: AgentState = agentState(a)): { labe
   const busy = state === 'working' || state === 'handover';
   // A run number of 0 (or none) has no run page to link to: the line is said without it.
   const num = (n: number | undefined) => (n && n > 0 ? n : null);
-  if (shift && busy) return { label: 'Run', run: num(shift.watchNumber), tasks: taskWord(shift.tasksCompleted), status: `${oneDecimal(shift.minutesWorked)} min so far` };
+  if (shift && busy) return { label: 'Run', run: num(shift.watchNumber), tasks: taskWord(shift.tasksCompleted), status: `${runMinutes(shift.minutesWorked)} so far` };
   const last = shift ?? a.lastShift;
   if (!last) return { label: 'No run yet', run: null, tasks: null, status: waiting };
   return { label: 'Last run', run: num(last.watchNumber), tasks: taskWord(last.tasksCompleted), status: waiting };

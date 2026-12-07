@@ -9,6 +9,7 @@ import { fmtCount, HOUR_MS } from '@/lib/format';
 import { addDays, dayStart, localDay } from '@/lib/runs';
 import { inputTokensOf } from '@/lib/performance-overview';
 import { weekDayTotals, type WeekDayTotals } from '@/lib/home-week-chart';
+import { isEngineAgentId } from '@/lib/engine-agent-id';
 import { auditSummary, performanceAgent, performanceAgentScores, performanceFleetHourly, ruleActions } from '@/lib/whiteroom/client';
 import type { AgentInfo, AgentPerformanceResult, AgentScore, FleetHourlyResult } from '@/lib/whiteroom/types';
 
@@ -147,7 +148,8 @@ function callsInput(r: AgentPerformanceResult | null): number | undefined {
  * figures while the others move on.
  */
 export async function agentInputs(fleetId: string, ids: string[], hours: number, authKey?: string): Promise<{ byAgent: Record<string, number>; failed: string[] }> {
-  const queue = [...new Set(ids)];
+  // An id the engine's API refuses (a space, say) isn't asked: it has no figure, and isn't a failed read.
+  const queue = [...new Set(ids)].filter(isEngineAgentId);
   const byAgent: Record<string, number> = {};
   const failed = new Set<string>();
   const worker = async () => {

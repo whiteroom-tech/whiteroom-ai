@@ -88,6 +88,8 @@ const AGENTS: Record<string, AgentInfo | null> = {
   new: { agentId: ID, status: 'idle', govV1: true, watchNumber: 0, tasksCompleted: 0, currentShift: null },
   // Established, but no calls in the last 7 days: its last run was earlier.
   quiet: { ...WORKING, status: 'idle', currentShift: null, lastShift: LAST },
+  // A run that has gone on for about a day: hours, not 1525.2 min.
+  longrun: { ...WORKING, currentShift: { watchNumber: 41, tasksCompleted: 0, minutesWorked: 1525.2, tokensUsed: 0 } },
   loading: null,
 };
 
@@ -131,7 +133,7 @@ const IDENTITY: IdentityMixRow[] = [{ credential: 'bound_key', nameSource: 'expl
 const STATES: [string, string][] = [
   ['normal', 'Normal'], ['paused', 'Paused'], ['stopped', 'Stopped'], ['resting', 'Resting'], ['problem', 'Has a problem'], ['new', 'New, no calls'], ['quiet', 'Quiet week (no calls in 7 days)'],
   ['failed', 'Read failed'], ['loading', 'Loading'], ['notfound', 'Not found'], ['runsfailed', 'Runs per day failed'], ['runsloading', 'Runs per day still loading'],
-  ['dayfailed', 'A day’s runs fail to load'], ['oldengine', 'Older engine'], ['reviewer', 'Reviewer'], ['oldproblem', 'Problem found over 30 days ago'],
+  ['dayfailed', 'A day’s runs fail to load'], ['oldengine', 'Older engine'], ['reviewer', 'Reviewer'], ['oldproblem', 'Problem found over 30 days ago'], ['longrun', 'A run of about a day'],
 ];
 
 /** /dev/agent?state=…: the state is in the address, so each one can be opened and photographed on its own. */

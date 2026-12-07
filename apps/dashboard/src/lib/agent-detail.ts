@@ -10,7 +10,7 @@ import type { AgentState } from '@whiteroom/ui';
 import { tallyParts, type GovernanceTally } from '@/lib/governance';
 import { TITLES, isDiagnosisDetector } from '@/lib/diagnosis/copy';
 import { fmtCount, fmtTokens, plural, timeAgo } from '@/lib/format';
-import { agentState, currentShift, taskWord } from '@/lib/home';
+import { agentState, currentShift, runMinutes, taskWord } from '@/lib/home';
 
 /** When the current break ends (epoch ms), or null when it can't be told. */
 export function breakEndsAt(a: Pick<AgentInfo, 'alarmAt' | 'restStartedAt' | 'restMinutes'>): number | null {
@@ -83,7 +83,7 @@ export interface NowCard {
   status: string;
   /** "Run #8 · 62 tasks · 9.4 min so far" or "Last run #4 · 6 tasks"; null with no run known. */
   run: { label: string; number: number } | null;
-  /** The run's figures, drawn large: 62 "tasks this run" and 9.4 "min so far", or 6 "tasks in the last run". */
+  /** The run's figures, drawn large: 62 "tasks this run" and "9.4 min" (or "25 h 25 min") "so far", or 6 "tasks in the last run". */
   figures: { value: string; label: string }[];
   /** When the last run started, from Recent runs, when it's there. */
   runId: string | null;
@@ -97,9 +97,8 @@ export function nowCard(a: AgentInfo, runs: RunSummary[] | null, fmtDate: (iso: 
   let run: NowCard['run'] = null;
   let figures: NowCard['figures'] = [];
   if (shift) {
-    const minutes = `${Math.round(shift.minutesWorked * 10) / 10}`;
     run = { label: 'Run', number: shift.watchNumber || 1 };
-    figures = [{ value: fmtCount(shift.tasksCompleted), label: `${plural(shift.tasksCompleted, 'task')} this run` }, { value: minutes, label: 'min so far' }];
+    figures = [{ value: fmtCount(shift.tasksCompleted), label: `${plural(shift.tasksCompleted, 'task')} this run` }, { value: runMinutes(shift.minutesWorked), label: 'so far' }];
   } else if (a.lastShift) {
     run = { label: 'Last run', number: a.lastShift.watchNumber };
     figures = [{ value: fmtCount(a.lastShift.tasksCompleted), label: `${plural(a.lastShift.tasksCompleted, 'task')} in the last run` }];

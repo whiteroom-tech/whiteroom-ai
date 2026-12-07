@@ -94,6 +94,7 @@ import { platform429Delay, withEngineReadRetry } from './engine-retry';
 import { ownerActionOf } from '@/lib/owner-actions';
 import { noteHeldSupport } from '@/lib/held-support';
 import { knownRulesOnly } from '@/lib/governance';
+import { isEngineAgentId } from '@/lib/engine-agent-id';
 import type { ReplayResult, ReplayRun } from '@/lib/replay';
 import { cleanToolName } from '@/lib/held-reply';
 import type { FootprintData, FootprintSeen } from '@/lib/whiteroom/types';
@@ -127,6 +128,23 @@ export class WhiteRoomApiError extends Error {
     this.reason = reason;
     this.code = code;
     this.detail = detail;
+  }
+}
+
+/** What a refused id says where a page shows the engine's reason as is. */
+const UNSUPPORTED_AGENT_ID_REASON = 'This agent’s id has characters the WhiteRoom API doesn’t take, so this isn’t available for it.';
+/** Code of UnsupportedAgentIdError. */
+export const AGENT_ID_UNSUPPORTED_CODE = 'agent_id_unsupported';
+
+/**
+ * The agent's id is one the engine's management API refuses (a space, say),
+ * though its proxy recorded calls under it. Thrown before any request is sent,
+ * so the page can say the read isn't available for that id.
+ */
+export class UnsupportedAgentIdError extends WhiteRoomApiError {
+  constructor() {
+    super(UNSUPPORTED_AGENT_ID_REASON, 400, UNSUPPORTED_AGENT_ID_REASON, AGENT_ID_UNSUPPORTED_CODE);
+    this.name = 'UnsupportedAgentIdError';
   }
 }
 
@@ -368,6 +386,8 @@ async function apiCall<T>(
   key?: string,
   opts?: PostOptions,
 ): Promise<T> {
+  // An id the engine's validator refuses is never sent: the 400 it would get is known.
+  if (body.agent_id !== undefined && !isEngineAgentId(body.agent_id)) throw new UnsupportedAgentIdError();
   const res = await postRaw(body, key, opts);
   if (!res.ok) throw await failureOf(res);
   try {
@@ -1941,7 +1961,8 @@ export async function reviewSignoff(fleetId: string, reviewId: string, input: Re
 
 /** Each listed type and the detail fields kept for it, with their kinds: nothing else from a reply reaches the page. */
 const COMPLIANCE_FIELDS: Record<ComplianceEvent['type'], Record<string, (v: unknown) => boolean>> = {
-  agent_signed_off: { agentId: str, reviewId: str, outcome: str, packId: str, packVersion: str, by: str, role: str },
+  // packVersion is the pack's whole-number version (engine packs.ts `version: number`), as review_get and packs_get send it.
+  agent_signed_off: { agentId: str, reviewId: str, outcome: str, packId: str, packVersion: (v) => Number.isSafeInteger(v), by: str, role: str },
   review_change_found: { agentId: str, reviewId: str, signoffId: str, reasons: strs },
   agent_register_changed: { agentId: str, registerHash: str, by: str },
 };

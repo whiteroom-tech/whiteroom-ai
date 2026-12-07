@@ -208,7 +208,7 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
           <div className={styles.two}>
             <div className={styles.col}>
               {selFootprint.kind === 'hidden' ? (
-                <Panel title="Footprint"><p className={styles.note} data-state="no-footprint">{d.olderEngine ? FOOTPRINT_NEEDS_NEWER : 'The footprint isn’t available for this fleet.'}</p></Panel>
+                <Panel title="Footprint"><p className={styles.note} data-state="no-footprint">{d.olderEngine ? FOOTPRINT_NEEDS_NEWER : selFootprint.unsupportedId ? 'The footprint isn’t available for this agent id.' : 'The footprint isn’t available for this fleet.'}</p></Panel>
               ) : (
                 <Panel bodyPadding={0}>
                   {selFootprint.kind !== 'error' && <div style={{ padding: '16px 20px 4px' }}><ToolsAskedFor load={selFootprint} role="owner" /></div>}

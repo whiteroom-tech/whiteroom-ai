@@ -131,3 +131,12 @@ export function timeAgo(ts: string | number | Date, now: number = Date.now()): s
   const d = Math.round(h / 24);
   return `${d} ${plural(d, 'day')} ago`;
 }
+
+/** "45 s", "23 min", "1 h 05 min". */
+export function fmtLength(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return `${s} s`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+}

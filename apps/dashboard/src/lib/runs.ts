@@ -8,7 +8,7 @@ import { activityRow, clock } from '@/lib/home';
 import { notRecordedText } from '@/lib/activity';
 import { REASON_LABELS, RULE_LABELS } from '@/lib/governance';
 import { MODE_LABEL, NOTIFY } from '@/lib/vocab';
-import { counted, dayLabel, fmtTime, plural, usd } from '@/lib/format';
+import { counted, dayLabel, fmtLength, fmtTime, plural, usd } from '@/lib/format';
 import { addDays as addZoneDays, daysBetween as zoneDaysBetween, clockOf, dayKey, formatInZone, hourOf, offsetLabel, startOfDay, viewerZone, zoneAbbr } from '@/lib/zone-time';
 
 export type RunsPreset = 'today' | '7d' | '30d';
@@ -202,14 +202,7 @@ export function stripDays<C extends { day: string; runs: number }>(counts: C[], 
   return Array.from({ length: n }, (_, i) => { const day = addDays(end, i - n + 1); return byDay.get(day) ?? { day, runs: 0 }; });
 }
 
-/** "45 s", "23 min", "1 h 05 min". */
-export function fmtLength(seconds: number): string {
-  const s = Math.max(0, Math.round(seconds));
-  if (s < 60) return `${s} s`;
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m} min`;
-  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
-}
+export { fmtLength } from '@/lib/format';
 
 export type StandOutTone = 'flag' | 'blocked' | 'rule' | 'failed' | 'coverage' | 'clean';
 

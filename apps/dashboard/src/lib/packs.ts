@@ -181,6 +181,17 @@ export function questionShort(q: Pick<PackQuestionResult, 'id' | 'label'>): stri
 /** A question's tile on Compliance checks: the strip's counts link to it. */
 export const questionTileId = (questionId: string) => `q-${questionId}`;
 
+/**
+ * A link to a question's tile: after the browser jumps to it, focus moves to
+ * the tile too (it has tabIndex -1), so a keyboard or screen reader user
+ * lands where the page scrolled to, not back at the link.
+ */
+export function focusLinkTarget(e: { currentTarget: HTMLAnchorElement }): void {
+  const id = e.currentTarget.hash.slice(1);
+  if (!id || typeof document === 'undefined') return;
+  requestAnimationFrame(() => document.getElementById(decodeURIComponent(id))?.focus({ preventScroll: true }));
+}
+
 /** "Not live yet": registered, no production call seen, and only while WhiteRoom found no gap in what it saw. */
 export function notLiveYet(a: PackAgentItem): boolean {
   return a.state === 'registered' && a.stateCertain;
