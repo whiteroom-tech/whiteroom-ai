@@ -4,7 +4,6 @@
 // contact row, the totals and the sort are the engine's, never worked out a
 // second time here. A plain module: no server-only imports.
 
-import { AGENTS_PER_PAGE, pageOf, type PageOf } from '@whiteroom/ui/paging';
 import { ROUTES } from '@/lib/routes';
 import type {
   PackAgentItem, PackCheckResult, PackCheckStatus, PackEvidence, PackQuestionResult, PackRef, PackSource, PacksGetResult, PackStatusResult,
@@ -52,9 +51,6 @@ export const UNAVAILABLE = 'This industry isn’t available.';
 
 /** The one line under the agent table. */
 export const PASSED_ROW_NOTE = 'A passed row does not mean a rule is met.';
-
-/** How many agents the table shows a page: the shared size for every agent list. */
-export { AGENTS_PER_PAGE };
 
 /**
  * What a load of the packs list came to, kept apart:
@@ -187,11 +183,6 @@ export const questionTileId = (questionId: string) => `q-${questionId}`;
 /** "Not live yet": registered, no production call seen, and only while WhiteRoom found no gap in what it saw. */
 export function notLiveYet(a: PackAgentItem): boolean {
   return a.state === 'registered' && a.stateCertain;
-}
-
-/** One page of the agent list, in the engine's order. `page` is clamped to the pages there are. */
-export function agentPage<T = PackAgentItem>(items: T[], page: number, per = AGENTS_PER_PAGE): PageOf<T> {
-  return pageOf(items, page, per);
 }
 
 /** `&fleet=…` for a reviewer's addresses: the fleet they review, which isn't their fleet session's. */

@@ -18,8 +18,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Banner, Button, DataTable, FONT_MONO, Pager, Panel, ProgressRing, SegmentedControl, SegmentStrip, SplitBar, StatusPill, StatusWord, Toggle, type ChartToken, type Column, type PillTone, type StripSegment } from '@whiteroom/ui';
+import { Banner, Button, DataTable, FONT_MONO, pageOf, Pager, Panel, ProgressRing, SegmentedControl, SegmentStrip, SplitBar, StatusPill, StatusWord, Toggle, type ChartToken, type Column, type PillTone, type StripSegment } from '@whiteroom/ui';
 import { useFleetAuth } from '@/hooks/useFleetAuth';
+import { AGENTS_PER_PAGE } from '@/lib/agent-paging';
 import { usePacks } from '@/hooks/usePacks';
 import { FleetLogin } from '@/components/citadel/FleetLogin';
 import { PageHeader } from '@/components/citadel/PageChrome';
@@ -28,7 +29,7 @@ import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
 import { changeFailureText, packSet } from '@/lib/whiteroom/client';
 import type { PackAgentItem, PacksGetResult } from '@/lib/whiteroom/types';
 import {
-  agentPage, groupByQuestion, notLiveYet, PASSED_ROW_NOTE, pickPack, questionGap, questionShort, questionTileId, refsShort, reviewHref, scoreGap, scoreLine,
+  groupByQuestion, notLiveYet, PASSED_ROW_NOTE, pickPack, questionGap, questionShort, questionTileId, refsShort, reviewHref, scoreGap, scoreLine,
   MAX_SENT_CONTACTS, reviewFleetOf, reviewerIndustryHref, type PacksLoad,
 } from '@/lib/packs';
 import { countLine, fleetStandings, SIGNOFFS_UNREAD, STANDING_LABEL, STANDING_TONE, standingFilter, type AgentStanding, type Standing } from '@/lib/agent-standing';
@@ -318,7 +319,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
   // A word that no agent has any more (after a reload) filters nothing.
   const filter = line.parts.some((p) => p.status === picked) ? picked : null;
   const listed = filter ? rows.filter(standingFilter(filter)) : rows;
-  const shown = agentPage(listed, page);
+  const shown = pageOf(listed, page, AGENTS_PER_PAGE);
   const notLive = items.filter(notLiveYet).length;
   const sources = status.pack.sources;
   const groups = groupByQuestion(status);
@@ -415,7 +416,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
 
       <DataTable caption="By agent" columns={columns} rows={shown.rows} rowKey={(r) => r.agent.agentId} rowHeight={64}
         empty="No agents yet. Agents show here once they’re registered or make a production call."
-        footer={shown.pages > 1 ? <Pager label="Agents" page={shown.page} total={listed.length} onPage={setPage} /> : undefined} />
+        footer={shown.pages > 1 ? <Pager label="Agents" one="agent" per={AGENTS_PER_PAGE} page={shown.page} total={listed.length} onPage={setPage} /> : undefined} />
 
       <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>An agent’s name opens its review, with every row and the rule it relates to.{changes ? ` ${CHANGE_LIMITS}` : ''}</p>
 

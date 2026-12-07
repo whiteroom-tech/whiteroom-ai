@@ -7,7 +7,7 @@
 // suggestion never changes the owner's rating, the register or a sign-off.
 // It is a first guess, always said as "Suggested". No server-only imports.
 
-import { RISK_ROWS_PER_PAGE, type RiskInputs, type RiskRating } from '@/lib/agent-register';
+import { RISK_INPUTS_MAX, type RiskInputs, type RiskRating } from '@/lib/agent-register';
 import { count, type FootprintLoad } from '@/lib/footprint';
 import type { AgentFootprint } from '@/lib/whiteroom/types';
 
@@ -248,7 +248,7 @@ export interface FootprintPlan {
  */
 export function footprintLoadPlan(view: { selected: string | null; visible: readonly string[]; settled?: Iterable<string> }): FootprintPlan {
   const settled = new Set(view.settled ?? []);
-  const wanted = [...(view.selected ? [view.selected] : []), ...view.visible.slice(0, RISK_ROWS_PER_PAGE)];
+  const wanted = [...(view.selected ? [view.selected] : []), ...view.visible.slice(0, RISK_INPUTS_MAX)];
   const order = [...new Set(wanted)].filter((id) => id && !settled.has(id));
   return { order, atOnce: FOOTPRINTS_AT_ONCE };
 }

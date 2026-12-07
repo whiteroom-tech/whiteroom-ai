@@ -2,7 +2,8 @@
 // Rev 8, sections 8.1 and 8.4 to 8.6; UX spec D2 and D4). The suggestion and
 // the Gap themselves are in lib/suggested-risk.ts. No server-only imports.
 
-import { AGENTS_PER_PAGE, pageOf, pageOfIndex, type PageOf } from '@whiteroom/ui/paging';
+import { pageOfIndex } from '@whiteroom/ui/paging';
+import { AGENTS_PER_PAGE } from '@/lib/agent-paging';
 import type { RiskRating } from '@/lib/agent-register';
 import type { RiskAgent } from '@/lib/data-risk';
 import { count, type FootprintLoad } from '@/lib/footprint';
@@ -14,6 +15,8 @@ export const DATA_RISK_TITLE = 'Data and Risk';
 export const DATA_RISK_LEAD = 'What each agent touches, and how risky it is. From calls that went through WhiteRoom.';
 export const SEEN_USING_NOTE = '“Seen using” is what WhiteRoom saw, not a full list of the agent’s data.';
 export const ORDER_NOTE = 'Once this page has loaded, checked agents with a gap come first. The order covers this page only.';
+/** A fleet read whole: the order runs across its pages. */
+export const ORDER_NOTE_ALL = 'Once loaded, checked agents with a gap come first, on every page.';
 export const NO_AGENTS = 'No agents connected yet. They appear here on their first call through WhiteRoom.';
 /** Rev 8, section 8.4, word for word. */
 export const REVIEWER_LINE = 'Data and Risk is for the fleet’s owner. You can see an agent’s footprint in its review.';
@@ -54,14 +57,16 @@ export function packChoice(load: PacksLoad, fleetId: string): PackChoice {
   return on ? { kind: 'on', packId: on.packId } : load.data.available.length ? { kind: 'off' } : { kind: 'not_offered' };
 }
 
-/** One page of the list, in its base order. `page` is clamped to the pages there are. */
-export function riskPage<T>(items: readonly T[], page: number, per = AGENTS_PER_PAGE): PageOf<T> {
-  return pageOf(items, page, per);
-}
-
 /** The page an agent is on, or 0 when it isn't in the list. */
 export function pageOfAgent(agents: readonly RiskAgent[], agentId: string | null, per = AGENTS_PER_PAGE): number {
   return pageOfIndex(agentId ? agents.findIndex((a) => a.agentId === agentId) : -1, per);
+}
+
+/** A fleet read whole, in the order it settled on (agent ids); an agent that order doesn't hold goes last. With none yet: as it came, by name. */
+export function inFleetOrder(agents: readonly RiskAgent[], order: readonly string[] | null): RiskAgent[] {
+  if (!order) return [...agents];
+  const at = new Map(order.map((id, i) => [id, i]));
+  return [...agents].sort((a, b) => (at.get(a.agentId) ?? order.length) - (at.get(b.agentId) ?? order.length));
 }
 
 const nameOf = (a: RiskAgent) => a.name ?? a.agentId;

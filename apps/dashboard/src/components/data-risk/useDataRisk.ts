@@ -11,9 +11,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { checkDataRiskAccess, loadFleetRegisterSummary, loadRiskInputs, type RegisterSummaryView, type RiskInputsView } from '@/lib/agent-register-actions';
-import { isRegisterAgentId, type RiskInputs, type RiskRating } from '@/lib/agent-register';
+import { pageOf } from '@whiteroom/ui/paging';
+import { AGENTS_PER_PAGE } from '@/lib/agent-paging';
+import { isRegisterAgentId, RISK_INPUTS_MAX, type RiskInputs, type RiskRating } from '@/lib/agent-register';
 import { loadRiskAgents, type RiskAgent, type RiskAgentReads, type RiskAgentsLoad } from '@/lib/data-risk';
-import { byName, pageOfAgent, riskPage, type PackChoice } from '@/lib/data-risk-view';
+import { byName, inFleetOrder, pageOfAgent, type PackChoice } from '@/lib/data-risk-view';
 import { loadPackStatus } from '@/lib/pack-actions';
 import type { FootprintLoad } from '@/lib/footprint';
 import { footprintLoadPlan, keepsFootprintReply, nextFootprintLoads, type RegisterRead } from '@/lib/suggested-risk';
@@ -46,13 +48,18 @@ type Keyed<T> = { key: string; value: T } | null;
 /** Reads in flight, across views: one for a view the page has left still takes a place until the engine answers. */
 type Flight = { scope: string; agentId: string };
 
-export function useDataRisk({ fleetId, userId, pack, selectedParam, reads = DATA_RISK_READS }: {
+export function useDataRisk({ fleetId, userId, pack, selectedParam, order = null, reads = DATA_RISK_READS }: {
   fleetId: string;
   /** The signed-in user, so a reply for another session is dropped. */
   userId: string;
   pack: PackChoice;
   /** The address's `agent`, or null. */
   selectedParam: string | null;
+  /**
+   * A fleet read whole (`wholeFleet`): the gap-first order the page settled on (agent ids), with the `orderKey` it was
+   * worked out for. An order for another fleet, pack or agent list is not used.
+   */
+  order?: { key: string; ids: readonly string[] } | null;
   reads?: DataRiskReads;
 }) {
   const packKey = pack.kind === 'on' ? `on:${pack.packId}` : pack.kind;
@@ -83,12 +90,22 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, reads = DATA
 
   // The page: the one holding the address's agent on first load, then the viewer's choice.
   const [pageState, setPage] = useState<Keyed<number>>(null);
-  const page = riskPage(agents, pageState?.key === scope ? pageState.value : pageOfAgent(agents, selectedParam));
-  const visibleIds = useMemo(() => page.rows.map((a) => a.agentId), [page.rows]);
-  const visibleKey = visibleIds.join('\u0000');
-  // Selected: the address's agent, else the first row, so the panels always have an agent to show.
+  // A fleet no bigger than one risk inputs read is read whole, once: its gap-first order then runs across
+  // every page, so a gap is never left on a later page. A bigger fleet is read and ordered a page at a time.
+  const wholeFleet = agents.length > 0 && agents.length <= RISK_INPUTS_MAX;
+  const orderKey = `${scope}\u0000${agents.map((a) => a.agentId).join('\u0000')}`;
+  const orderIds = wholeFleet && order?.key === orderKey ? order.ids : null;
+  const listed = useMemo(() => (orderIds ? inFleetOrder(agents, orderIds) : agents), [agents, orderIds]);
+  const page = pageOf(listed, pageState?.key === scope ? pageState.value : pageOfAgent(listed, selectedParam), AGENTS_PER_PAGE);
+  // The rows read: the page's, or the whole fleet's (by name, so a new order never reads anything again).
+  const readAgents = wholeFleet ? agents : page.rows;
+  const visibleKey = readAgents.map((a) => a.agentId).join('\u0000');
+  const visibleIds = useMemo(() => (visibleKey ? visibleKey.split('\u0000') : []), [visibleKey]);
+  // Selected: the address's agent, else the page's first row by name, so the panels always have an agent to show and
+  // the gap-first order, when it lands, doesn't change which one. After the viewer picks a page: that page's first row.
   // An id the list doesn't hold (an old link) is never read.
-  const selected = (selectedParam && agents.some((a) => a.agentId === selectedParam) ? selectedParam : visibleIds[0]) ?? null;
+  const firstRow = (pageState?.key === scope ? page.rows : pageOf(agents, page.page, AGENTS_PER_PAGE).rows)[0]?.agentId ?? null;
+  const selected = selectedParam && agents.some((a) => a.agentId === selectedParam) ? selectedParam : firstRow;
 
   // 2. The register summary (once per view) and the risk inputs (once per page). Read again after a register save.
   const [saves, setSaves] = useState(0);
@@ -203,6 +220,10 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, reads = DATA
     agentsLoad,
     list,
     agents,
+    /** Read whole and ordered across every page (a fleet within one read's cap); otherwise a page at a time. */
+    wholeFleet,
+    /** What an order for the whole fleet is kept under: the view and its agents, by name. */
+    orderKey,
     page,
     setPage: useCallback((p: number) => setPage({ key: scopeNow.current, value: p }), []),
     selected,

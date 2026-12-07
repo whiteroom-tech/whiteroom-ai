@@ -6,19 +6,24 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement as h, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { AGENTS_PER_PAGE, pageOf, pageOfIndex, pageRange, pageSpan } from '@whiteroom/ui/paging';
+import { pageOf as pageOfPer, pageOfIndex as pageOfIndexPer, pageRange, pageSpan as pageSpanPer } from '@whiteroom/ui/paging';
+import { AGENTS_PER_PAGE } from '@/lib/agent-paging';
+
+const pageOf = <T,>(items: readonly T[], page: number) => pageOfPer(items, page, AGENTS_PER_PAGE);
+const pageSpan = (total: number, page: number) => pageSpanPer(total, page, AGENTS_PER_PAGE);
+const pageOfIndex = (index: number) => pageOfIndexPer(index, AGENTS_PER_PAGE);
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock('@/auth', () => ({ auth: async () => null, signIn: vi.fn(), signOut: vi.fn(), handlers: {} }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
 
-const { Pager } = await import('@whiteroom/ui');
+const { Pager, showTop } = await import('@whiteroom/ui');
 const { HomeView } = await import('@/components/home/HomeContent');
-const packs = await import('@/lib/packs');
 const riskView = await import('@/lib/data-risk-view');
 type AgentInfo = import('@/lib/whiteroom/types').AgentInfo;
 type FleetReport = import('@/lib/whiteroom/types').FleetReport;
 type AgentsView = import('@/components/home/HomeContent').AgentsView;
+type Readiness = import('@/lib/home-readiness').Readiness;
 
 let root: Root | null = null;
 let el: HTMLElement;
@@ -32,7 +37,8 @@ const rerender = (node: React.ReactElement) => act(async () => { root!.render(no
 afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); });
 const q = <T extends HTMLElement = HTMLElement>(sel: string) => el.querySelector<T>(sel);
 const all = (sel: string) => [...el.querySelectorAll<HTMLElement>(sel)];
-const btn = (word: 'Previous' | 'Next') => all('[data-pager] button').find((b) => b.textContent!.includes(word)) as HTMLButtonElement;
+const KEYS = { First: 'first', Previous: 'previous', Next: 'next', Last: 'last' } as const;
+const btn = (word: keyof typeof KEYS) => q<HTMLButtonElement>(`[data-pager-button="${KEYS[word]}"]`)!;
 const click = (b: HTMLElement) => act(async () => { b.click(); });
 const range = () => q('[data-pager-range]')?.textContent ?? null;
 const said = () => q('[data-pager] [role="status"]')?.textContent ?? null;
@@ -40,9 +46,12 @@ const said = () => q('[data-pager] [role="status"]')?.textContent ?? null;
 describe('the paging rules', () => {
   it('a page is 12 agents, on every agent list', () => {
     expect(AGENTS_PER_PAGE).toBe(12);
-    expect(packs.AGENTS_PER_PAGE).toBe(12);
-    expect(packs.agentPage(Array.from({ length: 30 }, (_, i) => i), 0).rows).toHaveLength(12);
-    expect(riskView.riskPage(Array.from({ length: 30 }, (_, i) => i), 0).rows).toHaveLength(12);
+    expect(pageOf(Array.from({ length: 30 }, (_, i) => i), 0).rows).toHaveLength(12);
+  });
+
+  it('the page size is the caller’s: the shared rules name no list', () => {
+    expect(pageSpanPer(30, 0, 25)).toMatchObject({ pages: 2, to: 25 });
+    expect(pageOfIndexPer(30, 25)).toBe(1);
   });
 
   it('cuts a list into pages and says where the page sits', () => {
@@ -77,7 +86,7 @@ describe('the paging rules', () => {
     expect(pageOfIndex(-1)).toBe(0);
     const agents = Array.from({ length: 40 }, (_, i) => ({ agentId: `a${String(i).padStart(2, '0')}`, name: null }));
     const at = riskView.pageOfAgent(agents, 'a30');
-    expect(riskView.riskPage(agents, at).rows.map((a) => a.agentId)).toContain('a30');
+    expect(pageOf(agents, at).rows.map((a) => a.agentId)).toContain('a30');
   });
 
   it('words the range with thousands separators', () => {
@@ -88,7 +97,7 @@ describe('the paging rules', () => {
 
 function Paged({ total, start = 0, onPage = () => {} }: { total: number; start?: number; onPage?: (p: number) => void }) {
   const [page, setPage] = useState(start);
-  return h('div', null, h('h2', { id: 'list-top' }, 'Agents'), h(Pager, { label: 'Agents', page, total, anchorId: 'list-top', onPage: (p: number) => { onPage(p); setPage(p); } }));
+  return h('div', null, h('h2', { id: 'list-top' }, 'Agents'), h(Pager, { label: 'Agents', one: 'agent', per: AGENTS_PER_PAGE, page, total, anchorId: 'list-top', onPage: (p: number) => { onPage(p); setPage(p); } }));
 }
 
 describe('the pager', () => {
@@ -101,15 +110,45 @@ describe('the pager', () => {
     }
   });
 
-  it('shows Previous, the range and Next as real, named buttons', async () => {
-    await mount(h(Paged, { total: 47 }));
+  it('two pages: Previous, the range and Next as real, named buttons', async () => {
+    await mount(h(Paged, { total: 16 }));
     expect(q('nav[data-pager]')!.getAttribute('aria-label')).toBe('Agents pages');
     expect(all('[data-pager] button').map((b) => [b.tagName, b.getAttribute('type'), b.textContent, b.getAttribute('aria-label')])).toEqual([
-      ['BUTTON', 'button', '‹ Previous', 'Previous 12 agents'], ['BUTTON', 'button', 'Next ›', 'Next 12 agents'],
+      ['BUTTON', 'button', '‹ Previous', 'Previous agents'], ['BUTTON', 'button', 'Next ›', 'Next 4 agents'],
     ]);
-    expect(range()).toBe('1–12 of 47');
+    expect(range()).toBe('1–12 of 16');
     // The range sits between the two buttons.
     expect([...q('[data-pager]')!.children].map((c) => c.tagName)).toEqual(['BUTTON', 'SPAN', 'BUTTON', 'SPAN']);
+  });
+
+  it('a longer list adds First and Last, each one tab stop, named with the real count they bring', async () => {
+    await mount(h(Paged, { total: 47 }));
+    const names = () => all('[data-pager] button').map((b) => [b.textContent, b.getAttribute('aria-label'), b.getAttribute('aria-disabled')]);
+    expect(names()).toEqual([
+      ['«', 'First 12 agents', 'true'], ['‹ Previous', 'Previous agents', 'true'], ['Next ›', 'Next 12 agents', null], ['»', 'Last 11 agents', null],
+    ]);
+    // Every button is a plain button: one tab stop each, none taken out of the order.
+    expect(all('[data-pager] button').every((b) => b.tabIndex === 0 && !(b as HTMLButtonElement).disabled)).toBe(true);
+    await click(btn('Last'));
+    expect(range()).toBe('37–47 of 47');
+    expect(said()).toBe('Showing 37–47 of 47');
+    expect(names()).toEqual([
+      ['«', 'First 12 agents', null], ['‹ Previous', 'Previous 12 agents', null], ['Next ›', 'Next agents', 'true'], ['»', 'Last 11 agents', 'true'],
+    ]);
+    await click(btn('Previous'));
+    // From page 3 of 4, Next brings the last 11.
+    expect(btn('Next').getAttribute('aria-label')).toBe('Next 11 agents');
+    await click(btn('First'));
+    expect(range()).toBe('1–12 of 47');
+  });
+
+  it('keeps the range one width for the whole list, so the buttons after it never move as the digits grow', async () => {
+    await mount(h(Paged, { total: 1000 }));
+    const width = () => (q('[data-pager]') as HTMLElement).style.getPropertyValue('--pager-range');
+    const before = width();
+    expect(before).toBe(`${'1,000–1,000 of 1,000'.length}ch`);
+    await click(btn('Last'));
+    expect(width()).toBe(before);
   });
 
   it('is off at each end without leaving the tab order, and an off button does nothing', async () => {
@@ -147,13 +186,42 @@ describe('the pager', () => {
     expect(document.activeElement).toBe(btn('Next'));
   });
 
+  it('after a press, brings the list’s top into view only when it is off-screen, moving only its scrolling box', () => {
+    const box = document.createElement('div');
+    const top = document.createElement('h2');
+    box.appendChild(top);
+    document.body.appendChild(box);
+    box.style.overflowY = 'auto';
+    Object.defineProperties(box, { scrollHeight: { value: 2000 }, clientHeight: { value: 600 } });
+    box.getBoundingClientRect = () => ({ top: 100, bottom: 700 } as DOMRect);
+    const at = (y: number) => { top.getBoundingClientRect = () => ({ top: y } as DOMRect); };
+    box.scrollTop = 500;
+    // On screen: nothing moves.
+    at(300); showTop(top);
+    expect(box.scrollTop).toBe(500);
+    // Above the box (scrolled past): it comes back to the box's top.
+    at(-400); showTop(top);
+    expect(box.scrollTop).toBe(0);
+    box.remove();
+  });
+
+  it('a press scrolls to the list’s top; a list that changes on its own does not', async () => {
+    const seen: string[] = [];
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { seen.push(this.id || this.tagName); return { top: 0, bottom: 0 } as DOMRect; });
+    await mount(h(Paged, { total: 47 }));
+    expect(seen).not.toContain('list-top');
+    await click(btn('Next'));
+    expect(seen).toContain('list-top');
+    spy.mockRestore();
+  });
+
   it('a list that changes on its own is not announced, and a page past the end shows the last one', async () => {
-    await mount(h(Pager, { label: 'Agents', page: 3, total: 47, onPage: () => {} }));
+    await mount(h(Pager, { label: 'Agents', one: 'agent', per: AGENTS_PER_PAGE, page: 3, total: 47, onPage: () => {} }));
     expect(range()).toBe('37–47 of 47');
-    await rerender(h(Pager, { label: 'Agents', page: 3, total: 30, onPage: () => {} }));
+    await rerender(h(Pager, { label: 'Agents', one: 'agent', per: AGENTS_PER_PAGE, page: 3, total: 30, onPage: () => {} }));
     expect(range()).toBe('25–30 of 30');
     expect(said()).toBe('');
-    await rerender(h(Pager, { label: 'Agents', page: 3, total: 9, onPage: () => {} }));
+    await rerender(h(Pager, { label: 'Agents', one: 'agent', per: AGENTS_PER_PAGE, page: 3, total: 9, onPage: () => {} }));
     expect(q('[data-pager]')).toBeNull();
   });
 });
@@ -173,10 +241,17 @@ const weekOf = (agents: AgentInfo[]) => ({
   // The later the agent, the more input: "Most input" turns the list round.
   agents: Object.fromEntries(agents.map((a, i) => [a.agentId, { input: 1000 * (i + 1), saved: 10 }])),
 });
-function Home({ agents, start = 'cards' }: { agents: AgentInfo[]; start?: AgentsView }) {
+function Home({ agents, start = 'cards', readiness, refreshSignal, fleetId }: { agents: AgentInfo[]; start?: AgentsView; readiness?: Readiness; refreshSignal?: number; fleetId?: string }) {
   const [view, setView] = useState<AgentsView>(start);
-  return h(HomeView, { report: reportOf(agents), agents, changes: [], today: { calls: 5, costUsd: 1 }, failing: false, view, onViewChange: setView, liveFeed: null, week: weekOf(agents) });
+  return h(HomeView, { report: { ...reportOf(agents), ...(fleetId && { fleetId }) }, agents, changes: [], today: { calls: 5, costUsd: 1 }, failing: false, view, onViewChange: setView, liveFeed: null, week: weekOf(agents), readiness, refreshSignal });
 }
+const paused = (a: AgentInfo): AgentInfo => ({ ...a, hold: { state: 'paused', by: 'dashboard', reason: null, at: '2026-12-06T10:00:00Z' } });
+/** The compliance mark's reads, back: these agents fail their checks, the rest pass. */
+const marks = (agents: AgentInfo[], failing: string[]): Readiness => ({
+  kind: 'ok', fleetId: 'acme', register: new Map(),
+  checks: { packId: 'insurance', standings: new Map(agents.map((a) => [a.agentId, { status: failing.includes(a.agentId) ? 'failing' : 'passing', reason: null, rule: 1 }])) },
+});
+const attention = () => q('[data-pager-jump]');
 const names = () => all('.wr-agent-card__name, .wr-home-table__name').map((a) => a.textContent);
 const setValue = async (input: HTMLInputElement | HTMLSelectElement, value: string) => act(async () => {
   Object.getOwnPropertyDescriptor(input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype, 'value')!.set!.call(input, value);
@@ -202,9 +277,10 @@ describe('Overview’s agent list', () => {
         await mount(h(Home, { agents: fleet(n), start: view }));
         expect(names()).toHaveLength(12);
         expect(range()).toBe(`1–12 of ${n.toLocaleString('en-US')}`);
-        expect(q('.wr-home-count')!.textContent).toBe(String(n));
+        // One number format in the heading and the pager: "1,000" in both.
+        expect(q('.wr-home-count')!.textContent).toBe(n.toLocaleString('en-US'));
         // Agents working: none of the whole fleet, not of the page.
-        expect(el.textContent).toContain(`/ ${n}`);
+        expect(el.textContent).toContain(`/ ${n.toLocaleString('en-US')}`);
         act(() => root?.unmount()); root = null; el.remove();
       }
     });
@@ -258,6 +334,7 @@ describe('Overview’s agent list', () => {
     expect(names()).toEqual(['agent-0047']);
     expect(q('[data-pager]')).toBeNull();
     expect(q('.wr-home-count')!.textContent).toBe('47');
+    // A search finds an agent wherever the kept order had put it.
     // "1": 0001, 0010 to 0019, 0021, 0031, 0041.
     await setValue(find(), '1');
     expect(range()).toBe('1–12 of 14');
@@ -291,11 +368,53 @@ describe('Overview’s agent list', () => {
     expect(range()).toBe('13–24 of 30');
     expect(names()).toEqual(before);
     expect(said()).toBe('Showing 13–24 of 30');
+    // A status change: agent-0020 (on this page) is paused and agent-0003 (page 1) starts working. Sorted afresh, both
+    // would jump to page 1's top; kept, each stays in its row and says its new status.
+    const changed = agents.map((a) => (a.agentId === 'agent-0020' ? paused(a) : a.agentId === 'agent-0003' ? { ...a, status: 'working' as const, currentShift: { watchNumber: 1, tasksCompleted: 1, minutesWorked: 1, tokensUsed: 0 } } : a));
+    await rerender(h(Home, { agents: changed }));
+    expect(names()).toEqual(before);
+    const card = all('.wr-agent-card').find((c) => c.textContent!.includes('agent-0020'))!;
+    expect(card.textContent).toContain('Paused');
     // One more agent at the end.
-    await rerender(h(Home, { agents: [...agents, idle('agent-0031')] }));
+    await rerender(h(Home, { agents: [...changed, idle('agent-0031')] }));
     expect(range()).toBe('13–24 of 31');
     expect(names()).toEqual(before);
+    // Back to page 1: the list is put in order again, the paused and working agents first.
+    await click(btn('Previous'));
+    expect(names().slice(0, 2)).toEqual(['agent-0020', 'agent-0003']);
   });
+
+  it('Refresh puts the list in order again, on the page shown', async () => {
+    const agents = fleet(30);
+    await mount(h(Home, { agents, refreshSignal: 0 }));
+    await click(btn('Next'));
+    const changed = agents.map((a) => (a.agentId === 'agent-0030' ? paused(a) : a));
+    await rerender(h(Home, { agents: changed, refreshSignal: 0 }));
+    expect(names()).toEqual(fleet(30).slice(12, 24).map((a) => a.agentId));
+    await rerender(h(Home, { agents: changed, refreshSignal: 1 }));
+    expect(range()).toBe('13–24 of 30');
+    // agent-0030 went to the top of page 1, so page 2 starts one agent earlier.
+    expect(names()[0]).toBe('agent-0012');
+  });
+
+  it('a fleet switch goes back to page 1', async () => {
+    await mount(h(Home, { agents: fleet(30), fleetId: 'acme' }));
+    await click(btn('Next'));
+    await rerender(h(Home, { agents: fleet(30), fleetId: 'other-fleet' }));
+    expect(range()).toBe('1–12 of 30');
+  });
+
+  it('each bar is scaled to the whole fleet’s largest, on every page', async () => {
+    await mount(h(Home, { agents: fleet(30), start: 'table' }));
+    const maxes = () => new Set(all('[role="meter"][aria-label$=", input sent"]').map((m) => m.getAttribute('aria-valuemax')));
+    // agent-0030 sends the most (30,000), and it is on page 3.
+    expect(maxes()).toEqual(new Set(['30000']));
+    await click(btn('Next'));
+    expect(maxes()).toEqual(new Set(['30000']));
+    await click(btn('Last'));
+    expect(maxes()).toEqual(new Set(['30000']));
+  });
+
 
   it('a fleet that shrinks under the viewer shows its last page, then no pager', async () => {
     await mount(h(Home, { agents: fleet(30) }));
@@ -307,5 +426,54 @@ describe('Overview’s agent list', () => {
     await rerender(h(Home, { agents: fleet(9) }));
     expect(names()).toHaveLength(9);
     expect(q('[data-pager]')).toBeNull();
+  });
+});
+
+describe('needing attention, beyond the page shown', () => {
+  it('an agent failing its checks sorts after held agents and before plain rule activity, once the marks are in', async () => {
+    const agents = fleet(30);
+    agents[25] = paused(agents[25]);
+    const failing = ['agent-0029', 'agent-0014'];
+    await mount(h(Home, { agents, readiness: { kind: 'loading' } }));
+    // While the marks load: today's order.
+    expect(names().slice(0, 2)).toEqual(['agent-0026', 'agent-0001']);
+    await rerender(h(Home, { agents, readiness: marks(agents, failing) }));
+    expect(names().slice(0, 4)).toEqual(['agent-0026', 'agent-0014', 'agent-0029', 'agent-0001']);
+    // Applied once: a refresh of the marks that changes them doesn't move the rows again.
+    await rerender(h(Home, { agents, readiness: marks(agents, ['agent-0007']) }));
+    expect(names().slice(0, 4)).toEqual(['agent-0026', 'agent-0014', 'agent-0029', 'agent-0001']);
+  });
+
+  it('with the marks off, the order is as before', async () => {
+    const agents = fleet(30);
+    await mount(h(Home, { agents }));
+    expect(names()).toEqual(fleet(30).slice(0, 12).map((a) => a.agentId));
+  });
+
+  it('says how many more need attention on later pages, and goes to the first one’s page', async () => {
+    const agents = fleet(40);
+    await mount(h(Home, { agents }));
+    expect(attention()).toBeNull();
+    // Three agents change after the list was put in order: kept in their rows, on pages 2 and 4.
+    const changed = agents.map((a) => (['agent-0015', 'agent-0038', 'agent-0040'].includes(a.agentId) ? paused(a) : a));
+    await rerender(h(Home, { agents: changed }));
+    expect(attention()!.textContent).toBe('3 more need attention on later pages');
+    expect(attention()!.tagName).toBe('BUTTON');
+    await click(attention()!);
+    expect(range()).toBe('13–24 of 40');
+    expect(names()).toContain('agent-0015');
+    // From page 2, two remain on page 4.
+    expect(attention()!.textContent).toBe('2 more need attention on later pages');
+    await click(attention()!);
+    expect(range()).toBe('37–40 of 40');
+    expect(attention()).toBeNull();
+  });
+
+  it('counts agents failing their checks too, and one is said as one', async () => {
+    const agents = fleet(40);
+    // 13 fail their checks: sorted first, they fill page 1 and one is left for page 2.
+    const failing = agents.slice(0, 13).map((a) => a.agentId);
+    await mount(h(Home, { agents, readiness: marks(agents, failing) }));
+    expect(attention()!.textContent).toBe('1 more needs attention on a later page');
   });
 });

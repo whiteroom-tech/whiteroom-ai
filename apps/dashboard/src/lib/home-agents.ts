@@ -5,7 +5,7 @@
 import { agentState, hourTotals, localTodayStart, sortAgents } from '@/lib/home';
 import { ruleActionsByAgent, tallyFromRuleActions, tallyTotal, type GovernanceTally } from '@/lib/governance';
 import { agentTotalsFromBuckets } from '@/lib/analytics-metrics';
-import { HOUR_MS } from '@/lib/format';
+import { fmtCount, HOUR_MS } from '@/lib/format';
 import { addDays, dayStart, localDay } from '@/lib/runs';
 import { inputTokensOf } from '@/lib/performance-overview';
 import { weekDayTotals, type WeekDayTotals } from '@/lib/home-week-chart';
@@ -41,21 +41,61 @@ export const TABLE_FROM = 12;
 /** Above this many agents, Home shows Find and Sort. */
 export const FIND_FROM = 12;
 
-/** Agents whose id contains the search (any case), in the chosen order. Ties keep needs-attention order. */
-export function shownAgents<T extends AgentInfo>(agents: T[], weeks: Record<string, AgentWeek>, search: string, sort: AgentSort): T[] {
+/** On hold or silent: paused, stopped, not reporting or disconnected. */
+export function isHeld(a: AgentInfo): boolean {
+  return ['paused', 'stopped', 'stale', 'disconnected'].includes(agentState(a));
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * Agents whose id contains the search (any case), in the chosen order. Ties keep needs-attention order.
+ * `failing`: agents whose compliance mark reads Failing; none while that isn't known.
+ */
+export function shownAgents<T extends AgentInfo>(agents: T[], weeks: Record<string, AgentWeek>, search: string, sort: AgentSort, failing: ReadonlySet<string> = NONE): T[] {
   const q = search.trim().toLowerCase();
   const base = sortAgents(agents.filter((a) => !q || a.agentId.toLowerCase().includes(q)));
   const week = (a: T) => weeks[a.agentId.toLowerCase()];
   if (sort === 'name') return [...base].sort((x, y) => x.agentId.localeCompare(y.agentId));
   if (sort === 'input') return [...base].sort((x, y) => (week(y)?.input ?? 0) - (week(x)?.input ?? 0));
   if (sort === 'saved') return [...base].sort((x, y) => (week(y)?.saved ?? 0) - (week(x)?.saved ?? 0));
-  // Needs attention (mockup): held and silent agents first, then agents with
-  // rule activity this week whatever their state, then sortAgents' order
-  // (working before waiting, then by name).
+  // Needs attention (mockup): held and silent agents first, then agents failing
+  // their compliance checks, then agents with rule activity this week whatever
+  // their state, then sortAgents' order (working before waiting, then by name).
   const caught = (a: T) => (week(a)?.rules && tallyTotal(week(a)!.rules!) > 0 ? 0 : 1);
   const rank = new Map(base.map((a, i) => [a, i]));
-  const held = (a: T) => (['paused', 'stopped', 'stale', 'disconnected'].includes(agentState(a)) ? 0 : 1);
-  return [...base].sort((x, y) => held(x) - held(y) || caught(x) - caught(y) || rank.get(x)! - rank.get(y)!);
+  const held = (a: T) => (isHeld(a) ? 0 : 1);
+  const fails = (a: T) => (failing.has(a.agentId) ? 0 : 1);
+  return [...base].sort((x, y) => held(x) - held(y) || fails(x) - fails(y) || caught(x) - caught(y) || rank.get(x)! - rank.get(y)!);
+}
+
+/**
+ * A list in an order kept from earlier (agent ids): rows stay where they were while their
+ * figures and status change. An agent that has gone is dropped; one the kept order doesn't
+ * hold goes last, in the list's own order. With none kept: the list as it came.
+ */
+export function inKeptAgentOrder<T extends AgentInfo>(live: T[], kept: readonly string[] | null): T[] {
+  if (!kept) return live;
+  const at = new Map(kept.map((id, i) => [id, i]));
+  return live.map((a, i) => ({ a, k: at.get(a.agentId) ?? kept.length + i })).sort((x, y) => x.k - y.k).map((x) => x.a);
+}
+
+/**
+ * Agents after the page shown (rows from index `to` on) that need someone: on hold, silent, or
+ * failing their compliance checks. `index`: the first one's place in the list. null when there are none.
+ */
+export function attentionAfter(ordered: readonly AgentInfo[], to: number, failing: ReadonlySet<string> = NONE): { count: number; index: number } | null {
+  let count = 0;
+  let index = -1;
+  for (let i = Math.max(0, to); i < ordered.length; i++) {
+    if (isHeld(ordered[i]) || failing.has(ordered[i].agentId)) { count++; if (index < 0) index = i; }
+  }
+  return count ? { count, index } : null;
+}
+
+/** "3 more need attention on later pages". */
+export function attentionAfterText(count: number): string {
+  return count === 1 ? '1 more needs attention on a later page' : `${fmtCount(count)} more need attention on later pages`;
 }
 
 /**

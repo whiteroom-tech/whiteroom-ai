@@ -30,10 +30,11 @@ const { ToolsAskedFor } = await import('@/components/data-risk/ToolsAskedFor');
 const { DATA_RISK_READS } = await import('@/components/data-risk/useDataRisk');
 const actions = await import('@/lib/agent-register-actions');
 const view = await import('@/lib/data-risk-view');
-const { RISK_ROWS_PER_PAGE } = await import('@/lib/agent-register');
-const { AGENTS_PER_PAGE } = await import('@whiteroom/ui/paging');
+const { RISK_INPUTS_MAX } = await import('@/lib/agent-register');
+const { AGENTS_PER_PAGE } = await import('@/lib/agent-paging');
+const { pageOf } = await import('@whiteroom/ui/paging');
 const { FOOTPRINTS_AT_ONCE, SUGGESTED_LABEL } = await import('@/lib/suggested-risk');
-const { SAMPLE_FLEET, SAMPLE_USER, SAMPLES, samplePacks, sampleReads } = await import('@/app/dev/data-risk/sample');
+const { SAMPLE_FLEET, SAMPLE_USER, SAMPLES, sampleAgents, samplePacks, sampleReads } = await import('@/app/dev/data-risk/sample');
 type SampleState = import('@/app/dev/data-risk/sample').SampleState;
 type Opts = Parameters<typeof sampleReads>[0] & { agent?: string | null; registerDeps?: Parameters<typeof DataRiskPage>[0]['registerDeps'] };
 
@@ -341,10 +342,10 @@ describe('bounded loading', () => {
     expect(all('[data-suggested]')).toHaveLength(AGENTS_PER_PAGE);
     expect(text()).toContain('1–12 of 1,000');
     expect(calls.maxInFlight).toBeLessThanOrEqual(FOOTPRINTS_AT_ONCE);
-    expect(calls.footprint.length).toBeLessThanOrEqual(RISK_ROWS_PER_PAGE + 1);
+    expect(calls.footprint.length).toBeLessThanOrEqual(RISK_INPUTS_MAX + 1);
     expect(new Set(calls.footprint).size).toBe(calls.footprint.length);
     expect(calls.inputs).toHaveLength(1);
-    expect(calls.inputs[0].length).toBeLessThanOrEqual(RISK_ROWS_PER_PAGE);
+    expect(calls.inputs[0].length).toBeLessThanOrEqual(RISK_INPUTS_MAX);
     expect(calls.summary).toBe(1);
   });
 
@@ -363,9 +364,64 @@ describe('bounded loading', () => {
     await act(async () => { all('button').find((b) => b.textContent === 'Next ›')!.click(); });
     await settle();
     expect(text()).toContain('13–24 of 60');
-    expect(calls.footprint.length - before).toBeLessThanOrEqual(RISK_ROWS_PER_PAGE);
+    expect(calls.footprint.length - before).toBeLessThanOrEqual(RISK_INPUTS_MAX);
     expect(calls.inputs).toHaveLength(2);
     expect(calls.summary).toBe(1);
+  });
+});
+
+describe('a fleet within one read: read once, ordered across its pages', () => {
+  const gaps = () => all('[data-gap]').map((e) => e.getAttribute('data-gap'));
+  const isGap = (k: string | null) => k === 'rating_lower' || k === 'unguarded';
+  const next = () => act(async () => { all('button').find((b) => b.textContent === 'Next ›')!.click(); });
+
+  it('20 agents: one register read and one footprint each when the page opens, none on Next; every gap is on page 1', async () => {
+    const calls = newCalls();
+    await mount({ agents: 20, calls });
+    await settle();
+    expect(calls.inputs).toHaveLength(1);
+    expect(calls.inputs[0]).toHaveLength(20);
+    expect(calls.footprint).toHaveLength(20);
+    expect(calls.summary).toBe(1);
+    expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
+    expect(text()).toContain(view.ORDER_NOTE_ALL);
+    const first = gaps();
+    const ids20 = sampleAgents(20).map((x) => x.agent.agentId);
+    const idOf = (r: HTMLElement) => ids20.find((id) => r.textContent!.includes(id))!;
+    const gapIds = new Set(all('[role="row"]').filter((r) => isGap(r.querySelector('[data-gap]')?.getAttribute('data-gap') ?? null)).map(idOf));
+    await next();
+    await settle();
+    expect(text()).toContain('13–20 of 20');
+    // Page 2 asked for nothing more.
+    expect([calls.inputs.length, calls.footprint.length, calls.summary]).toEqual([1, 20, 1]);
+    const second = gaps();
+    const order = [...first, ...second];
+    // Gap first across both pages: no gap after the first row without one.
+    const lastGap = order.map(isGap).lastIndexOf(true);
+    expect(order.slice(0, lastGap + 1).every(isGap)).toBe(true);
+    expect(second.some(isGap)).toBe(false);
+    // In name order, page 2 holds gaps: the order moved them to page 1.
+    const byNamePage2 = view.byName(sampleAgents(20).map((x) => x.agent)).slice(AGENTS_PER_PAGE).map((a) => a.agentId);
+    expect(byNamePage2.some((id) => gapIds.has(id))).toBe(true);
+  });
+
+  it('a link to an agent opens the page that holds it, in the settled order', async () => {
+    const target = 'agent-0011';
+    await mount({ agents: 20, agent: target });
+    await settle();
+    expect(rowOf(target).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('30 agents: a page at a time, ordered within the page, and the footnote says so', async () => {
+    const calls = newCalls();
+    await mount({ agents: 30, calls });
+    expect(calls.inputs).toHaveLength(1);
+    expect(calls.inputs[0]).toHaveLength(12);
+    expect(text()).toContain(view.ORDER_NOTE);
+    await next();
+    await settle();
+    expect(calls.inputs).toHaveLength(2);
+    expect(calls.inputs[1]).toHaveLength(12);
   });
 });
 
@@ -696,8 +752,8 @@ describe('the session', () => {
 
 describe('small rules', () => {
   it('pages, the page of an agent, and the address', () => {
-    expect(view.riskPage(Array.from({ length: 60 }, (_, i) => i), 9)).toMatchObject({ page: 4, pages: 5, from: 49, to: 60 });
-    expect(view.riskPage([], 3)).toMatchObject({ page: 0, pages: 1, from: 0, to: 0, rows: [] });
+    expect(pageOf(Array.from({ length: 60 }, (_, i) => i), 9, AGENTS_PER_PAGE)).toMatchObject({ page: 4, pages: 5, from: 49, to: 60 });
+    expect(pageOf([], 3, AGENTS_PER_PAGE)).toMatchObject({ page: 0, pages: 1, from: 0, to: 0, rows: [] });
     const agents = Array.from({ length: 60 }, (_, i) => ({ agentId: `a${i}`, name: null }));
     expect(view.pageOfAgent(agents, 'a30')).toBe(2);
     expect(view.pageOfAgent(agents, 'gone')).toBe(0);

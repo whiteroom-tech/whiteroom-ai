@@ -1,8 +1,6 @@
 // A long list, one page at a time. Plain functions (no React), so a server
-// file can use them too: import from '@whiteroom/ui/paging'.
-
-/** Rows a page of an agent list shows. */
-export const AGENTS_PER_PAGE = 12;
+// file can use them too: import from '@whiteroom/ui/paging'. The page size is
+// the caller's.
 
 export interface PageOf<T> {
   rows: T[];
@@ -16,7 +14,7 @@ export interface PageOf<T> {
 }
 
 /** The page's place in a list of `total` rows. `page` is held inside the pages there are. */
-export function pageSpan(total: number, page: number, per: number = AGENTS_PER_PAGE): Omit<PageOf<never>, 'rows'> {
+export function pageSpan(total: number, page: number, per: number): Omit<PageOf<never>, 'rows'> {
   const n = Math.max(0, Math.trunc(total) || 0);
   const size = Math.max(1, Math.trunc(per) || 1);
   const pages = Math.max(1, Math.ceil(n / size));
@@ -25,14 +23,14 @@ export function pageSpan(total: number, page: number, per: number = AGENTS_PER_P
 }
 
 /** One page of a list that is already filtered and sorted: paging is the last step. */
-export function pageOf<T>(items: readonly T[], page: number, per: number = AGENTS_PER_PAGE): PageOf<T> {
+export function pageOf<T>(items: readonly T[], page: number, per: number): PageOf<T> {
   const span = pageSpan(items.length, page, per);
   return { ...span, rows: items.slice(span.from ? span.from - 1 : 0, span.to) };
 }
 
 /** The page holding row `index` (from 0); 0 when the row isn't in the list. */
-export function pageOfIndex(index: number, per: number = AGENTS_PER_PAGE): number {
-  return index < 0 ? 0 : Math.floor(index / Math.max(1, per));
+export function pageOfIndex(index: number, per: number): number {
+  return index < 0 ? 0 : Math.floor(index / Math.max(1, Math.trunc(per) || 1));
 }
 
 /** "13–24 of 47". */

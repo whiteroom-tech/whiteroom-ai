@@ -16,7 +16,7 @@ import { getFleetAuthCookie } from '@/lib/fleet-session';
 import { reviewerAccess } from '@/lib/fleet-reviewers';
 import { industryPlanAllows } from '@/lib/industry-plan';
 import { INDUSTRY_PLAN_LINE, INDUSTRY_PLAN_LINE_REVIEWER } from '@/lib/industry-plan-words';
-import { BAD_AGENT_ID, checkEntry, isRegisterAgentId, RISK_ROWS_PER_PAGE, type RegisterEntry, type RegisterSummaryRow, type RiskInputsRow } from '@/lib/agent-register';
+import { BAD_AGENT_ID, checkEntry, isRegisterAgentId, RISK_INPUTS_MAX, type RegisterEntry, type RegisterSummaryRow, type RiskInputsRow } from '@/lib/agent-register';
 import { fleetRegisterSummary, fleetRiskInputs, readRegister, writeRegister } from '@/lib/agent-register-store';
 
 /**
@@ -150,7 +150,7 @@ export async function loadFleetRegisterSummary(fleetId: string): Promise<Registe
  * entry has no row.
  */
 export async function loadRiskInputs(fleetId: string, agentIds: string[]): Promise<RiskInputsView> {
-  if (!Array.isArray(agentIds) || agentIds.length > RISK_ROWS_PER_PAGE || !agentIds.every((id) => typeof id === 'string')) {
+  if (!Array.isArray(agentIds) || agentIds.length > RISK_INPUTS_MAX || !agentIds.every((id) => typeof id === 'string')) {
     return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
   }
   const refused = await ownerOnly(fleetId, OWNER_ONLY_DATA_RISK);
