@@ -32,12 +32,14 @@ export async function saveAgentName(
  * changes, so its history, rules, holds and keys stay as they are. Only the
  * fleet's owner can save one; the engine's refusal is shown as it is.
  */
-export function AgentNamePanel({ fleetId, agentId, authKey, name, onSaved }: {
+export function AgentNamePanel({ fleetId, agentId, authKey, name, onSaved, rename }: {
   fleetId: string;
   agentId: string;
   authKey?: string;
   name: string | null;
   onSaved: (name: string | null) => void;
+  /** In place of the engine call: /dev/agent saves nothing. */
+  rename?: typeof agentRename;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -46,7 +48,7 @@ export function AgentNamePanel({ fleetId, agentId, authKey, name, onSaved }: {
   async function save(value: string) {
     setSaving(true);
     setNote(null);
-    const got = await saveAgentName(fleetId, agentId, value, authKey);
+    const got = await saveAgentName(fleetId, agentId, value, authKey, rename);
     if (got.ok) { onSaved(got.name); setDraft(null); }
     setNote(got.note);
     setSaving(false);

@@ -9,7 +9,7 @@ import type { AgentInfo, AuditEntry, FleetDiagnosis, RunSummary } from '@/lib/wh
 import type { AgentState } from '@whiteroom/ui';
 import { tallyParts, type GovernanceTally } from '@/lib/governance';
 import { TITLES, isDiagnosisDetector } from '@/lib/diagnosis/copy';
-import { fmtTokens, plural, timeAgo } from '@/lib/format';
+import { fmtCount, fmtTokens, plural, timeAgo } from '@/lib/format';
 import { agentState, currentShift, taskWord } from '@/lib/home';
 
 /** When the current break ends (epoch ms), or null when it can't be told. */
@@ -82,7 +82,9 @@ export interface NowCard {
   /** Header right: the page header's own words ("Working", "Waiting for work", "Pausing…"), passed in so the two never disagree. */
   status: string;
   /** "Run #8 · 62 tasks · 9.4 min so far" or "Last run #4 · 6 tasks"; null with no run known. */
-  run: { label: string; number: number; tail: string } | null;
+  run: { label: string; number: number } | null;
+  /** The run's figures, drawn large: 62 "tasks this run" and 9.4 "min so far", or 6 "tasks in the last run". */
+  figures: { value: string; label: string }[];
   /** When the last run started, from Recent runs, when it's there. */
   runId: string | null;
   runDate: string | null;
@@ -93,16 +95,20 @@ export interface NowCard {
 export function nowCard(a: AgentInfo, runs: RunSummary[] | null, fmtDate: (iso: string) => string, status: string): NowCard {
   const shift = currentShift(a);
   let run: NowCard['run'] = null;
+  let figures: NowCard['figures'] = [];
   if (shift) {
-    run = { label: 'Run', number: shift.watchNumber || 1, tail: [taskWord(shift.tasksCompleted), `${Math.round(shift.minutesWorked * 10) / 10} min so far`].join(' · ') };
+    const minutes = `${Math.round(shift.minutesWorked * 10) / 10}`;
+    run = { label: 'Run', number: shift.watchNumber || 1 };
+    figures = [{ value: fmtCount(shift.tasksCompleted), label: `${plural(shift.tasksCompleted, 'task')} this run` }, { value: minutes, label: 'min so far' }];
   } else if (a.lastShift) {
-    run = { label: 'Last run', number: a.lastShift.watchNumber, tail: taskWord(a.lastShift.tasksCompleted) };
+    run = { label: 'Last run', number: a.lastShift.watchNumber };
+    figures = [{ value: fmtCount(a.lastShift.tasksCompleted), label: `${plural(a.lastShift.tasksCompleted, 'task')} in the last run` }];
   }
   const match = run ? (runs ?? []).find((r) => r.shift === run.number) : undefined;
   const allTime = a.lifetime
     ? `All time: ${[taskWord(a.lifetime.tasksCompleted), a.lifetime.tokensUsed ? `${fmtTokens(a.lifetime.tokensUsed)} tokens` : ''].filter(Boolean).join(' · ')}`
     : null;
-  return { status, run, runId: match?.runId ?? null, runDate: match ? fmtDate(match.startedAt) : null, allTime };
+  return { status, run, figures, runId: match?.runId ?? null, runDate: match ? fmtDate(match.startedAt) : null, allTime };
 }
 
 /** Rule activity on the Last 7 days card: Home's words ("2 blocked · 58 would have acted"), or "0 caught". */
@@ -111,27 +117,38 @@ export function weekRuleWords(t: GovernanceTally): { count: number; word: string
   return out.length ? out : [{ count: 0, word: 'caught' }];
 }
 
+/** The health check's line for one agent: what it says, and how long ago it was checked (null while waiting). */
+export interface AgentHealthLine { tone: 'warn' | 'ok' | 'muted'; text: string; checked: string | null }
+
 /**
  * One line from the fleet health check for this agent, or null when the
- * check is off or hasn't looked at it: "1 problem: Repeating the same call ·
- * checked 2 hours ago", "4 checks passed · checked 1 day ago", or "Waiting for
- * more calls".
+ * check is off or hasn't looked at it. `text` is what it found: "1 problem:
+ * Repeating the same call", "All 3 passed" ("Passed" for one check),
+ * "2 passed · 1 needs more data", "2 passed" (the rest set aside), or
+ * "Waiting for more calls before the first check". `checked` is when, apart:
+ * "2 hours ago".
  */
-export function agentHealthLine(d: FleetDiagnosis | null, agentId: string, now: number = Date.now()): { tone: 'warn' | 'ok' | 'muted'; text: string } | null {
+export function agentHealthLine(d: FleetDiagnosis | null, agentId: string, now: number = Date.now()): AgentHealthLine | null {
   if (!d || !d.checkedAt) return null;
-  const checked = `checked ${timeAgo(d.checkedAt, now)}`;
+  const checked = timeAgo(d.checkedAt, now);
   const report = d.reports.find((r) => r.agentId === agentId);
   if (!report) {
-    return d.waiting.some((w) => w.agentId === agentId) ? { tone: 'muted', text: 'Waiting for more calls before the first check' } : null;
+    return d.waiting.some((w) => w.agentId === agentId) ? { tone: 'muted', text: 'Waiting for more calls before the first check', checked: null } : null;
   }
   const open = report.findings.filter((f) => f.status === 'open');
   if (open.length > 0) {
     const first = isDiagnosisDetector(open[0].detector) ? TITLES[open[0].detector] : 'A check found a problem';
     const more = open.length > 1 ? ` and ${open.length - 1} more` : '';
-    return { tone: 'warn', text: `${open.length} ${plural(open.length, 'problem')}: ${first}${more} · ${checked}` };
+    return { tone: 'warn', text: `${open.length} ${plural(open.length, 'problem')}: ${first}${more}`, checked };
   }
+  // The words Performance uses for the same report. "All N" only when every check it ran passed: the marks beside the line show the rest.
   const passed = report.clear.length;
-  return { tone: 'ok', text: `${passed > 0 ? `${passed} ${plural(passed, 'check')} passed` : 'No problems found'} · ${checked}` };
+  const needs = report.notMeasured.length;
+  const all = report.findings.length === 0;
+  const said = passed && needs ? `${passed} passed · ${needs} need${needs === 1 ? 's' : ''} more data`
+    : passed ? (all ? (passed === 1 ? 'Passed' : `All ${passed} passed`) : `${passed} passed`)
+      : needs ? 'Needs more data' : 'No problems found';
+  return { tone: 'ok', text: said, checked };
 }
 
 /** The model the agent last called, from its newest audit entry that names one. */

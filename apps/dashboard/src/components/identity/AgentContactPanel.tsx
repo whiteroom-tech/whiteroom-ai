@@ -41,12 +41,21 @@ export async function runContactChange(
   apply.setSaving(false);
 }
 
+/** A person as the Contact list names them: "Sam Lee (sam@example.com)", else the email, else the id. */
+export const contactLabel = (p: { email: string | null; name: string | null; userId: string }) => (p.name ? `${p.name}${p.email ? ` (${p.email})` : ''}` : p.email ?? p.userId);
+
+/** Who the contact is, in the list's words; undefined when the viewer has no Contact panel (not the owner, or it didn't load). */
+export function contactNow(view: ContactView | null): string | undefined {
+  if (!view?.ok || !view.candidates[0]) return undefined;
+  return view.contact && view.contact.userId !== view.candidates[0].userId ? contactLabel(view.contact) : 'You, the owner';
+}
+
 /** The panel for a loaded view: nothing unless the viewer owns the fleet. */
 export function ContactPanelView({ view, saving, note, onChange }: { view: ContactView | null; saving: boolean; note: Note | null; onChange: (userId: string) => void }) {
   if (!view?.ok) return null;
   const [owner, ...members] = view.candidates;
   if (!owner) return null;
-  const label = (p: { email: string | null; name: string | null; userId: string }) => (p.name ? `${p.name}${p.email ? ` (${p.email})` : ''}` : p.email ?? p.userId);
+  const label = contactLabel;
   return (
     <Panel title="Contact">
       <p className="wr-agent-cap" style={{ margin: '0 0 6px' }}>
@@ -68,8 +77,13 @@ export function ContactPanelView({ view, saving, note, onChange }: { view: Conta
  * permissions. Only the fleet's owner sees it. Nothing sends a notice to it
  * yet: the first notice is C5's pause and ask, which calls noticeRecipient.
  */
-export function AgentContactPanel({ fleetId, agentId }: { fleetId: string; agentId: string }) {
+export function AgentContactPanel({ fleetId, agentId, onView }: {
+  fleetId: string; agentId: string;
+  /** The view each time it loads or a save changes it, for a page that says who the contact is elsewhere too. */
+  onView?: (view: ContactView | null) => void;
+}) {
   const [view, setView] = useState<ContactView | null>(null);
+  useEffect(() => { onView?.(view); }, [view, onView]);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
 

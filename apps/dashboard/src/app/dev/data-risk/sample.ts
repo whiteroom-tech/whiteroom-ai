@@ -30,6 +30,23 @@ const CLEAN: Omit<AgentFootprint, 'agentId'> = {
 const TWO_MODELS: AgentFootprint['models'] = [...CLEAN.models, { provider: 'openai', requested: 'gpt-5-mini', answered: 'gpt-5-mini-2026-08-07', calls: 60, ...SEEN }];
 const PLACE = { domain: 'claims-partner.example', tool: 'send_email', ...SEEN };
 
+const at = (place: string, lastSeen = SEEN.lastSeen) => ({ place, lastSeen });
+/**
+ * quote-assist's tools from an engine that sends the places each tool was
+ * asked to use (?seen=1). One tool per state of the System cell: several
+ * places, one place, the owner's label (send_email, which wins), nothing seen,
+ * a list that was cut, nothing seen with a cap reached, and no `seen` at all.
+ */
+export const SEEN_TOOLS: Tool[] = [
+  tool('lookup_policy', 120, { guards: ['blocked'], seen: { places: [at('policy-admin.example'), at('crm.example', '2026-12-03T09:10:00.000Z'), at('docs.example', '2026-11-21T15:00:00.000Z')], cut: false, notRead: 0 } }),
+  tool('get_account_summary', 61, { seen: { places: [at('core-banking.example')], cut: false, notRead: 0 } }),
+  tool('send_email', 33, { guards: ['send_limited'], seen: { places: [at('mail.example')], cut: false, notRead: 0 } }),
+  tool('deny_claim', 14, { tags: ['needs_person'], seen: { places: [], cut: false, notRead: 0 } }),
+  tool('export_report', 9, { seen: { places: [at('rates-and-filings-lookup.example'), at('files.example', '2026-12-01T08:00:00.000Z')], cut: true, notRead: 3 } }),
+  tool('fetch_page', 6, { seen: { places: [], cut: true, notRead: 0 } }),
+  tool('legacy_lookup', 4),
+];
+
 type Sample = { agent: RiskAgent; owner?: string; footprint: Partial<AgentFootprint> | 'error'; entry: Partial<RegisterEntry> | null };
 
 /** The named agents: between them, every suggested-risk level and every Gap value. */
@@ -120,8 +137,10 @@ export function samplePacks(state: SampleState): PacksLoad {
  * footprint read takes, so the queue can be seen working. `calls` counts the
  * reads made, by agent, for the bounds checks.
  */
-export function sampleReads({ state = 'owner', agents = 10, footprints = 'ok', delay = 0, calls }: {
+export function sampleReads({ state = 'owner', agents = 10, footprints = 'ok', delay = 0, calls, seen = false }: {
   state?: SampleState; agents?: number; footprints?: SampleFootprints; delay?: number;
+  /** quote-assist's footprint carries the places its tools were asked to use (SEEN_TOOLS). */
+  seen?: boolean;
   calls?: { footprint: string[]; inputs: string[][]; summary: number; inFlight: number; maxInFlight: number };
 } = {}): { reads: DataRiskReads; readRegister: (fleetId: string, agentId: string) => Promise<RegisterView> } {
   const samples = state === 'empty' ? [] : sampleAgents(agents);
@@ -170,6 +189,7 @@ export function sampleReads({ state = 'owner', agents = 10, footprints = 'ok', d
         const f: AgentFootprint = { ...CLEAN, ...s.footprint, fleetId, agentId };
         // An engine before the count of places kept under another agent.
         if (state === 'no-elsewhere') delete f.destinationsElsewhere;
+        if (seen && agentId === 'quote-assist') f.tools = SEEN_TOOLS;
         return f;
       } finally {
         if (calls) calls.inFlight--;

@@ -1,13 +1,15 @@
 'use client';
 
 import { XLabels, YMax } from './axes';
-import { SrOnly, useChartPoints, type TipRow } from './interaction';
+import { SrOnly, useChartPoints, type TipPlacement, type TipRow } from './interaction';
 import { allZero, clean, maxOf, type Maybe } from './scale';
 import { chartColor, type ChartToken } from './tokens';
 
 export type BarPoint = {
   key: string;
   label: string;
+  /** A shorter label under the bar ("Sun"), where `label` ("Sun, Dec 6") is too long for a column; hover and screen readers keep `label`. */
+  tick?: string;
   /** The bar's whole height; null is a missing day, drawn as a gap. */
   value: Maybe;
   /** The part of `value` drawn at the bar's foot in the second colour. */
@@ -53,7 +55,7 @@ const WHOLE_FOOT: React.CSSProperties = { minHeight: 2, flex: 'none', borderTop:
  * (zero and missing bars get none); `ticks` picks which bars are labelled. On a phone a long series scrolls sideways
  * inside its card, each bar keeping a 44px tap target.
  */
-export function BarSeries({ bars, format, highlight, selectedKey, onSelect, label, height = 160, token = 'chart-1', footToken = 'chart-2', valueName = 'Total', footName = 'Part', markNames = {}, max: sharedMax, minBarPct = 0, zeroTicks = false, onActive, showValues = false, ticks }: {
+export function BarSeries({ bars, format, highlight, selectedKey, onSelect, label, height = 160, token = 'chart-1', footToken = 'chart-2', valueName = 'Total', footName = 'Part', markNames = {}, max: sharedMax, minBarPct = 0, zeroTicks = false, onActive, showValues = false, ticks, tipPlacement }: {
   bars: BarPoint[];
   format: (v: number) => string;
   highlight?: Set<string>;
@@ -84,6 +86,8 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
    * long series labels only its first, middle and last bar, which a sideways-scrolling chart can scroll out of view.
    */
   ticks?: number[];
+  /** Where the hover bubble prefers to sit; default above the bar. */
+  tipPlacement?: TipPlacement;
 }) {
   const n = bars.length;
   const values = bars.map((b) => b.value);
@@ -101,6 +105,7 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
     },
     onSelect: onSelect ? (i) => onSelect(bars[i].key) : undefined,
     onActive: onActive ? (i) => onActive(bars[i]?.key ?? null) : undefined,
+    tipPlacement,
   });
   if (n === 0) return null;
   const zero = allZero(values);
@@ -139,7 +144,7 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
             })}
             {zero && <p className="wr-chart__zero">None in this range</p>}
           </div>
-          <XLabels labels={bars.map((b) => b.label)} every={12} ticks={ticks} />
+          <XLabels labels={bars.map((b) => b.tick ?? b.label)} every={12} ticks={ticks} />
         </div>
       </div>
       <SrOnly live>{pts.live}</SrOnly>

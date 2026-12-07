@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { FONT_MONO, Hint, Panel } from '@whiteroom/ui';
+import { FONT_MONO, Hint } from '@whiteroom/ui';
 import { governanceList } from '@/lib/whiteroom/client';
 import type { GovernanceRule, UnknownGovernanceRule } from '@/lib/whiteroom/types';
 import { usePoll } from '@/hooks/usePoll';
@@ -13,14 +13,15 @@ import { MODE_LABEL } from '@/lib/vocab';
 import { notSetUp, ruleCondition, rulesFor } from '@/lib/controls-view';
 import { RuleDoesTag } from '@/components/RuleDoesTag';
 import { plural } from '@/lib/format';
+import css from './agent-page.module.css';
 
 /**
- * The rules from Controls that cover this agent: the ones
- * that are on and set up, tagged the way Controls tags them, each linking to its rule.
- * Off rules and ones with nothing picked yet are counted, not listed, as Controls
- * puts them under "Off and not set up".
+ * The body of the agent page's "Rules on this agent" row: the rules from Controls that cover this agent that
+ * are on and set up, one line each (name, the tag Controls gives it, its condition), each linking to its rule,
+ * under a line with their count and "Open in Controls →". Off rules and ones with nothing picked yet are
+ * counted, not listed, as Controls puts them under "Off and not set up".
  */
-export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules }: {
+export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules, onSummary }: {
   fleetId: string;
   authKey?: string;
   agentId: string;
@@ -28,6 +29,8 @@ export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules }: {
   preview?: GovernanceRule[];
   /** The fleet's rules each time they're read, for a page that needs them too. */
   onRules?: (rules: GovernanceRule[]) => void;
+  /** The list in a few words ("3 rules · 1 enforcing"), for the row it sits in. */
+  onSummary?: (text: string) => void;
 }) {
   const [rules, setRules] = useState<GovernanceRule[] | null>(preview ?? null);
   const [unknownRules, setUnknownRules] = useState<UnknownGovernanceRule[]>([]);
@@ -52,14 +55,12 @@ export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules }: {
   // A newer engine's rule this build can't read: named as such, not linked.
   const unknownOn = rulesFor(unknownRules, agentId).filter((r) => r.mode !== 'off');
   const rest = restLine(covering.filter((r) => r.mode === 'off' && !notSetUp(r)).length, covering.filter(notSetUp).length);
+  const count = on.length + unknownOn.length;
+  const enforcing = on.filter((r) => r.mode === 'enforce').length + unknownOn.filter((r) => r.mode === 'enforce').length;
+  const summary = !rules ? (failed ? 'Couldn’t load' : 'Loading…') : count === 0 ? 'No rules are on' : `${count} ${plural(count, 'rule')} · ${enforcing} enforcing`;
+  useEffect(() => { onSummary?.(summary); }, [summary, onSummary]);
   const controlsLink = `${ROUTES.controls}?agent=${encodeURIComponent(agentId)}`;
-  return (
-    <Panel
-      title={<>Rules on this agent<Hint text={HELP.rulesThatApply} /></>}
-      count={rules ? on.length + unknownOn.length : undefined}
-      actions={<Link href={controlsLink} className="wr-link" style={{ fontSize: 'var(--fs-sm)' }}>Open in Controls &rarr;</Link>}
-      bodyPadding={0}
-    >
+  const body = (<>
       {!rules ? (
         <p role={failed ? 'status' : undefined} style={{ margin: 0, padding: '14px 18px', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
           {failed ? 'Couldn’t load the rules. Retrying…' : 'Loading rules…'}
@@ -76,20 +77,18 @@ export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules }: {
               const s = ruleCondition(r);
               return (
                 <li key={r.id} style={{ borderTop: '1px solid var(--line)' }}>
-                  <Link href={`${ROUTES.controls}?rule=${encodeURIComponent(r.id)}`} className="wr-agent-rule">
-                    <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
-                      {RULE_LABELS[r.ruleType]}
-                      <RuleDoesTag rule={r} />
-                    </span>
-                    <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx)' }}>{s.pre}<span style={{ fontFamily: FONT_MONO }}>{s.val}</span>{s.post}</span>
+                  <Link href={`${ROUTES.controls}?rule=${encodeURIComponent(r.id)}`} className={css.rule}>
+                    <span className={css.ruleName}>{RULE_LABELS[r.ruleType]}</span>
+                    <RuleDoesTag rule={r} />
+                    <span>{s.pre}<span style={{ fontFamily: FONT_MONO }}>{s.val}</span>{s.post}</span>
                   </Link>
                 </li>
               );
             })}
             {unknownOn.map((r) => (
               <li key={r.id} style={{ borderTop: '1px solid var(--line)' }}>
-                <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '12px 18px', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
-                  {UNKNOWN_RULE}
+                <span className={css.rule}>
+                  <span className={css.ruleName}>{UNKNOWN_RULE}</span>
                   <span className="ctl-mtag">{MODE_LABEL[r.mode]}</span>
                 </span>
               </li>
@@ -102,7 +101,17 @@ export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules }: {
           )}
         </>
       )}
-    </Panel>
+  </>);
+  const controls = <Link href={controlsLink} className="wr-link" style={{ fontSize: 'var(--fs-sm)' }}>Open in Controls &rarr;</Link>;
+  // The row's heading carries the title; the count stays in sight here while it is open.
+  return (
+    <div>
+      <div className={css.dayBar}>
+        <span className={css.cap}>On and set up<Hint text={HELP.rulesThatApply} />{rules && <span className={`wr-panel__count ${css.ruleCount}`}>{count}</span>}</span>
+        <span className={css.dayLinks}>{controls}</span>
+      </div>
+      {body}
+    </div>
   );
 }
 

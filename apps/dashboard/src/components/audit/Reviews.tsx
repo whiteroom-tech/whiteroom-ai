@@ -30,7 +30,7 @@ import { PlanLine } from '@/components/audit/PlanLine';
 import { saveBlob } from '@/lib/download';
 import { reviewReportFileName, reviewReportHtml } from '@/lib/review-report';
 import { FootprintSection, useFootprint } from '@/components/audit/Footprint';
-import { FOOTPRINT_QUESTION, reportFootprint, type FootprintLoad } from '@/lib/footprint';
+import { FOOTPRINT_QUESTION, reportFootprint, withoutSeen, type FootprintLoad } from '@/lib/footprint';
 import { toolLabelsOf, type ToolLabels } from '@/lib/agent-register';
 import { useAgentRegister } from '@/components/identity/AgentRegisterPanel';
 import { ChangeLines } from '@/components/audit/ChangeWatch';
@@ -265,7 +265,7 @@ function ReviewRow({ r }: { r: ReviewRowResult }) {
 }
 
 /** One loaded review. Pure, so /dev and the tests render it with sample data. */
-export function ReviewBodyView({ detail, role, names = {}, industryHref = complianceHref(), agents, onLink, onSignoff, now, formInitial, onDownload, footprint = { kind: 'hidden' }, onFootprintRetry, labels = {} }: {
+export function ReviewBodyView({ detail, role, names = {}, industryHref = complianceHref(), agents, onLink, onSignoff, now, formInitial, onDownload, footprint: footprintRead = { kind: 'hidden' }, onFootprintRetry, labels = {} }: {
   detail: ReviewDetail;
   role: 'owner' | 'reviewer';
   /** Signers' names by user id. */
@@ -293,6 +293,8 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = compli
   const latest = detail.signoffs[0];
   const owner = role === 'owner';
   // Under its question; after the rows if the industry has no such question.
+  // A review's page shows the footprint as its downloaded report does: without the places a tool was asked to use.
+  const footprint = withoutSeen(footprintRead);
   const footprintBlock = <FootprintSection load={footprint} onRetry={onFootprintRetry} labels={labels} />;
   const footprintPlaced = groups.some((g) => g.question?.id === FOOTPRINT_QUESTION);
 
