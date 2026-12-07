@@ -32,10 +32,14 @@ trap 'rm -rf "$tmp"' EXIT
 # Each pack file and practice-tools.ts, as committed (index.ts only lists the
 # packs). They are data and import types only.
 mkdir -p "$tmp/packs"
-for f in $(git -C "$ENGINE_DIR" ls-tree --name-only "$full" apps/engine/src/packs/); do
-  name="$(basename "$f")"
-  [ "$name" = index.ts ] && continue
-  case "$name" in *.ts) git -C "$ENGINE_DIR" show "$full:$f" > "$tmp/packs/$name" ;; esac
+# Subfolders too (packs/sources/: shared rule sources). Node's type stripping
+# doesn't map the engine's "./x.js" specifiers to x.ts, so the copy does (any
+# relative "./x.js" or '../x.js' string: static, side-effect, dynamic, re-export).
+for f in $(git -C "$ENGINE_DIR" ls-tree -r --name-only "$full" apps/engine/src/packs/); do
+  rel="${f#apps/engine/src/packs/}"
+  [ "$rel" = index.ts ] && continue
+  case "$rel" in *.ts) mkdir -p "$tmp/packs/$(dirname "$rel")"
+    git -C "$ENGINE_DIR" show "$full:$f" | sed -E "s#([\"'])(\.\.?/[^\"']+)\.js([\"'])#\1\2.ts\3#g" > "$tmp/packs/$rel" ;; esac
 done
 
 INCLUDE_REFS="$INCLUDE_REFS" node --no-warnings --experimental-strip-types --input-type=module - "$tmp" "$out/catalog.json" <<'JS'
@@ -44,7 +48,7 @@ import { pathToFileURL } from "node:url";
 const [dir, dest] = process.argv.slice(2);
 const refs = process.env.INCLUDE_REFS === "true";
 const packs = [];
-for (const f of readdirSync(`${dir}/packs`).sort()) {
+for (const f of readdirSync(`${dir}/packs`).filter((f) => f.endsWith(".ts")).sort()) {
   const mod = await import(pathToFileURL(`${dir}/packs/${f}`).href);
   for (const v of Object.values(mod)) if (v && typeof v === "object" && typeof v.id === "string" && Array.isArray(v.checks)) packs.push(v);
 }
