@@ -14,6 +14,7 @@ import { homeWeek, keepLastGood } from '@/lib/home-agents';
 import { flaggedByDay, ruleBarParts, ruleBarTotal, weekChartDays, weekDayTotals, weekSum } from '@/lib/home-week-chart';
 import { hourTotals, localTodayStart, todayTotals } from '@/lib/home';
 import { ruleOutcomes } from '@/lib/home-changes';
+import { addDays, localDay } from '@/lib/runs';
 import { tallyTotal } from '@/lib/governance';
 import { fmtTokens } from '@/lib/format';
 import { setViewerZone, startOfDay } from '@/lib/zone-time';
@@ -264,7 +265,7 @@ describe('Overview charts beside their figures', () => {
     const none = dom({ today: { calls: 0, costUsd: 0 } });
     expect(text(none)).toContain('No calls this week');
     // Today's read failing with nothing earlier: could not load, never "no calls" beside a tile that shows —.
-    const noToday = dom({ today: null });
+    const noToday = dom({ today: null, todayFailing: true });
     expect(text(noToday)).toContain('Model calls—');
     expect(text(noToday)).toContain('Couldn’t load this week. Retrying…');
     expect(text(noToday)).not.toContain('No calls this week');
@@ -279,6 +280,25 @@ describe('Overview charts beside their figures', () => {
     }
     expect(text(failed)).toContain('Model calls173');
     expect(text(none)).toContain('Model calls0no calls yet today');
+  });
+
+  it('a quiet week with a day not read yet (just after midnight, nothing failed) is loading, never "Couldn’t load"', () => {
+    const quiet = { calls: 0, costUsd: 0 };
+    // Every day read and at 0: empty.
+    expect(text(dom({ today: quiet }))).toContain('No calls this week');
+    // The week was last read yesterday: yesterday isn't in it yet. No read failed.
+    const yesterday = addDays(localDay(), -1);
+    const rolled = text(dom({ today: quiet, week: { ...WEEK, daysBefore: yesterday } }));
+    expect(rolled).toContain('Loading This week…');
+    expect(rolled).not.toContain('Couldn’t load this week');
+    expect(rolled).not.toContain('No calls this week');
+    // Today's figures not read yet for the new day, and that read hasn't failed.
+    const waiting = text(dom({ today: null }));
+    expect(waiting).toContain('Loading This week…');
+    expect(waiting).not.toContain('Couldn’t load this week');
+    // A read that did fail still says so: the week's own, or today's.
+    expect(text(dom({ today: quiet, week: { ...WEEK, days: undefined } }))).toContain('Couldn’t load this week. Retrying…');
+    expect(text(dom({ today: null, todayFailing: true }))).toContain('Couldn’t load this week. Retrying…');
   });
 
   it('an empty fleet list shows its empty copy and no bars', () => {

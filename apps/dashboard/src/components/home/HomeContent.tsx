@@ -546,7 +546,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
           </p>
         </section>
 
-        <ThisWeekCard days={chartDays} loaded={week !== null} failed={!!week && !week.days} />
+        <ThisWeekCard days={chartDays} loaded={week !== null} failed={!!week && !week.days} todayFailed={todayFailing} />
 
         <section aria-labelledby="home-changes" className="wr-home-section">
           <SectionHeader id="home-changes" title="Latest changes" sub="Rule and agent changes, newest first." />
