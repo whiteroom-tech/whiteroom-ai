@@ -17,6 +17,8 @@ import { getFleetAuthCookie } from '@/lib/fleet-session';
 import { NO_REVIEWER_SECRET, OWNER_MUST_REOPEN, REVIEWER_ROLE, reviewerAccess, reviewerSecretSet, ROLE_HEADER } from '@/lib/fleet-reviewers';
 import { holdsFleet } from '@/lib/control-actions';
 import { AGENT_ID, fleetContacts } from '@/lib/agent-contacts';
+import { fleetAreas } from '@/lib/agent-register-store';
+import type { Area } from '@/lib/agent-register';
 import { MAX_SENT_CONTACTS, UNAVAILABLE } from '@/lib/packs';
 import { industryPlanAllows } from '@/lib/industry-plan';
 import { INDUSTRY_PLAN_LINE, INDUSTRY_PLAN_LINE_REVIEWER } from '@/lib/industry-plan-words';
@@ -36,6 +38,13 @@ export type PackStatusView =
     ok: true; status: PackStatusResult; contacts: Record<string, { label: string; eligible: boolean }>; contactsPartial: boolean; contactsUnread: boolean;
     /** Read as the fleet's reviewer, not its owner: the view offers no changes. */
     reviewer?: boolean;
+    /**
+     * Only with `includeAreas` (the Compliance page): each listed agent's
+     * register area, for the rules that relate to its work. An agent with no
+     * area is left out. `{}` with `areasUnread` when the read failed.
+     */
+    areas?: Record<string, Area>;
+    areasUnread?: boolean;
   }
   | {
     ok: false; kind: 'hidden' | 'not_found' | 'unavailable' | 'error' | 'plan'; error: string;
@@ -51,8 +60,10 @@ const OWN_FLEET = 'This is one of your own fleets, not one you review. Sign in t
 /**
  * Every evaluated agent's rows (or one agent's, with `agentId`), for the fleet's owner or one of its reviewers.
  * `includeSignoff`: also each agent's sign-off summary, for a view that shows a status (same access as the rows).
+ * `includeAreas`: also each listed agent's register area (spec compliance-per-agent-regulations §4.2), for the
+ * Compliance page only: never with `agentId`, and Overview and Data and Risk don't ask for it.
  */
-export async function loadPackStatus(fleetId: string, packId: string, agentId?: string, includeSignoff = false): Promise<PackStatusView> {
+export async function loadPackStatus(fleetId: string, packId: string, agentId?: string, includeSignoff = false, includeAreas = false): Promise<PackStatusView> {
   if (typeof fleetId !== 'string' || !fleetId) return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
   if (typeof packId !== 'string' || !PACK_ID.test(packId)) return { ok: false, kind: 'unavailable', error: UNAVAILABLE };
   if (agentId !== undefined && (typeof agentId !== 'string' || !AGENT_ID.test(agentId))) return { ok: false, kind: 'not_found', error: 'Agent not found.' };
@@ -119,9 +130,23 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
     const status = await packStatus(fleetId, packId, { agentId, ineligibleContacts, ...(includeSignoff === true && { includeSignoff: true }) }, token, { headers });
     // A reply for another fleet is never shown.
     if (status.fleetId !== fleetId) return { ok: false, kind: 'error', error: COULD_NOT_LOAD };
+    // The areas (D3): only agentId and area, only for the agents in this reply, for the owner or a reviewer past the checks above.
+    // A failed read costs only the per-agent rules lines; the rest of the view still shows.
+    let areas: Record<string, Area> | undefined;
+    let areasUnread = false;
+    if (includeAreas === true && agentId === undefined) {
+      try {
+        areas = await fleetAreas(fleetId, status.agents.items.map((a) => a.agentId));
+      } catch (e) {
+        areas = {};
+        areasUnread = true;
+        console.error('[pack-actions] areas not read:', e instanceof Error ? e.message : 'unknown error');
+      }
+    }
     return {
       ok: true, status, contacts: Object.fromEntries(contacts.map((c) => [c.agentId, { label: c.label, eligible: c.eligible }])), contactsPartial: partial, contactsUnread,
       ...(reviewer && { reviewer: true }),
+      ...(areas && { areas }), ...(areasUnread && { areasUnread: true }),
     };
   } catch (e) {
     // The engine rejected the owner's stored token: the owner's to fix, never the reviewer's sign-in.

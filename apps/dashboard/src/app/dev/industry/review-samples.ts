@@ -5,8 +5,9 @@
 import type { AgentFootprint, FootprintData, FootprintDataKind, FootprintDataWay, Review, ReviewDetail, ReviewListItem, ReviewRequiredReason, ReviewRowResult, ReviewSignoff, ReviewState } from '@/lib/whiteroom/types';
 import { SAMPLE_FLEET, SAMPLE_WATCHES } from './sample';
 import type { FootprintLoad } from '@/lib/footprint';
-import type { RegisterEntry } from '@/lib/agent-register';
+import { areaOf, checkEntry, type RegisterEntry } from '@/lib/agent-register';
 import type { RegisterView } from '@/lib/agent-register-actions';
+import type { RegisterDeps } from '@/components/identity/AgentRegisterPanel';
 
 const row = (id: string, check: string, evidence: ReviewRowResult['evidence'], question: string, label: string, status: ReviewRowResult['status'], x: Partial<ReviewRowResult> = {}): ReviewRowResult => ({
   id, check, evidence, label, question, status, reason: null, fix: status === 'passed' ? null : 'Fix it on Controls.', ...x,
@@ -200,12 +201,24 @@ export const SAMPLE_REGISTER: RegisterEntry = {
   ],
 };
 
-/** The register as it can load (?register=): empty (nothing saved), full, reviewer (read-only); anything else none. */
-export function sampleRegister(kind: string | null, agentId = 'quote-assist'): RegisterView | undefined {
-  const entry = { ...SAMPLE_REGISTER, agentId };
+/**
+ * The register as it can load (?register=): empty (nothing saved), full, reviewer (read-only); anything else none.
+ * `area` (?area=): the saved entry's operational area instead of the sample's; `none` for no area.
+ */
+export function sampleRegister(kind: string | null, agentId = 'quote-assist', area: string | null = null): RegisterView | undefined {
+  const entry = { ...SAMPLE_REGISTER, agentId, ...(area !== null && { area: area === 'none' ? null : areaOf(area) }) };
   if (kind === 'empty') return { ok: true, role: 'owner', entry: null, noted: false, updatedAt: null };
   if (kind === 'full') return { ok: true, role: 'owner', entry, noted: true, updatedAt: '2026-12-05T10:00:00.000Z' };
   if (kind === 'not-noted') return { ok: true, role: 'owner', entry, noted: false, updatedAt: '2026-12-05T10:00:00.000Z' };
   if (kind === 'reviewer') return { ok: true, role: 'reviewer', entry, noted: true, updatedAt: '2026-12-05T10:00:00.000Z' };
   return undefined;
 }
+
+/** The register's save for /dev: checked as the server checks it, kept nowhere, and noted at once. */
+export const SAMPLE_REGISTER_DEPS: RegisterDeps = {
+  save: async (_fleetId, agentId, input) => {
+    const c = checkEntry(input, agentId);
+    return c.ok ? { ok: true, entry: c.entry, updatedAt: '2026-12-06T15:00:00.000Z' } : { ok: false, error: c.error };
+  },
+  note: async () => {},
+};

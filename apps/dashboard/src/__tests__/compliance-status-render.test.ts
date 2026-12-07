@@ -225,7 +225,7 @@ describe('one read, with the sign-off summary', () => {
     const read = vi.fn(async (fleetId: string) => withFleet(sampleStatusView(10), fleetId));
     await mount(body(read));
     await flush();
-    expect(read.mock.calls).toEqual([['f1', 'insurance', undefined, true]]);
+    expect(read.mock.calls).toEqual([['f1', 'insurance', undefined, true, true]]);
     expect(words().map((b) => b.textContent)).toContain('Failing2');
     expect(text()).toContain('10 agents evaluated');
   });

@@ -104,20 +104,20 @@ describe('/compliance', () => {
 
   it('opens the address’s pack for the owner, and the first one on when the address names none or one not shipped', async () => {
     await render(body('ria'));
-    expect(api.read).toHaveBeenLastCalledWith('f1', 'ria', undefined, true);
+    expect(api.read).toHaveBeenLastCalledWith('f1', 'ria', undefined, true, true);
     await act(async () => { root.unmount(); }); root = createRoot(el);
     await render(body('nope'));
-    expect(api.read).toHaveBeenLastCalledWith('f1', 'insurance', undefined, true);
+    expect(api.read).toHaveBeenLastCalledWith('f1', 'insurance', undefined, true, true);
     await act(async () => { root.unmount(); }); root = createRoot(el);
     await render(body(null));
-    expect(api.read).toHaveBeenLastCalledWith('f1', 'insurance', undefined, true);
+    expect(api.read).toHaveBeenLastCalledWith('f1', 'insurance', undefined, true, true);
   });
 
   it('follows a new pack in the address while the page stays open', async () => {
     await render(body('ria'));
-    expect(api.read).toHaveBeenLastCalledWith('f1', 'ria', undefined, true);
+    expect(api.read).toHaveBeenLastCalledWith('f1', 'ria', undefined, true, true);
     await render(body('insurance'));
-    expect(api.read).toHaveBeenLastCalledWith('f1', 'insurance', undefined, true);
+    expect(api.read).toHaveBeenLastCalledWith('f1', 'insurance', undefined, true, true);
   });
 
   it('a malformed review id: the existing “not found”, nothing asked, never the list', async () => {

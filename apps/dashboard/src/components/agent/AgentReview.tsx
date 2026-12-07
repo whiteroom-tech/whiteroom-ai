@@ -11,21 +11,25 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Banner, Button, FONT_MONO, Panel } from '@whiteroom/ui';
+import { Banner, Button, FONT_MONO, Panel, Tag } from '@whiteroom/ui';
 import { PageHeader } from '@/components/citadel/PageChrome';
 import { AgentTitle } from '@/components/agent/AgentTitle';
 import { contactText, NotLiveTag, StatusBadge } from '@/components/audit/IndustryChecks';
 import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
 import { usePacks } from '@/hooks/usePacks';
-import { UNAVAILABLE, EVIDENCE_LABEL, groupByQuestion, complianceHref, notLiveYet, PASSED_ROW_NOTE, refText, reviewerIndustryHref, rowFix, scoreGap, scoreLine } from '@/lib/packs';
+import {
+  UNAVAILABLE, EVIDENCE_LABEL, groupByQuestion, complianceHref, notLiveYet, PASSED_ROW_NOTE, reviewerIndustryHref, rowFix, scoreGap, scoreLine,
+  areaNoRules, recommendedFor, SET_AREA_PROMPT, typeForArea, typeIntro, typeRuleText,
+} from '@/lib/packs';
 import { ROUTES } from '@/lib/routes';
 import { ReviewsList } from '@/components/audit/Reviews';
 import { PlanLine } from '@/components/audit/PlanLine';
 import { FootprintSection, useFootprint, type UseAsLabel } from '@/components/audit/Footprint';
 import { FOOTPRINT_QUESTION, type FootprintLoad } from '@/lib/footprint';
 import { ChangeLines } from '@/components/audit/ChangeWatch';
-import { RegisterPanelView, useAgentRegister, type RegisterPrefill } from '@/components/identity/AgentRegisterPanel';
-import { toolLabelsOf, type ToolLabels } from '@/lib/agent-register';
+import { RelatesTo } from '@/components/audit/PackRegulations';
+import { RegisterPanelView, useAgentRegister, type RegisterDeps, type RegisterPrefill } from '@/components/identity/AgentRegisterPanel';
+import { areaOf, toolLabelsOf, type Area, type ToolLabels } from '@/lib/agent-register';
 import type { RegisterView } from '@/lib/agent-register-actions';
 
 /** Reads one agent's review. A reply for another fleet, agent or pack (it landed after a switch) is dropped. */
@@ -46,7 +50,7 @@ export function useAgentReview(fleetId: string, agentId: string, packId: string,
   return { view: state?.key === key ? state.view : null, reload };
 }
 
-export function AgentReview({ fleetId, agentId, packId, read, preview, previewFootprint, previewRegister, reviewer = false }: {
+export function AgentReview({ fleetId, agentId, packId, read, preview, previewFootprint, previewRegister, previewRegisterDeps, reviewer = false }: {
   fleetId: string; agentId: string; packId: string; read?: typeof loadPackStatus;
   /** Sample data for /dev: nothing is fetched. */
   preview?: PackStatusView;
@@ -54,6 +58,8 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, previewFo
   previewFootprint?: FootprintLoad;
   /** The register's sample for /dev. */
   previewRegister?: RegisterView;
+  /** The register's save for /dev: a save shows on the page at once, as a real one does. */
+  previewRegisterDeps?: RegisterDeps;
   /** Opened as a reviewer of this fleet (not its session's fleet): read-only, and the packs list isn't read (owner only). */
   reviewer?: boolean;
 }) {
@@ -71,7 +77,8 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, previewFo
   const footprint = useFootprint(fleetId, agentId, undefined, undefined, reviewer || !!preview || gate !== 'ok');
   // The agent's register: the owner edits it, a reviewer reads it (the server checks which). Its tool labels fill the footprint.
   const register = useAgentRegister(fleetId, agentId, !!preview || gate !== 'ok');
-  const registerView = previewRegister ?? (preview ? null : register.view);
+  // A save (register.set) shows at once, in /dev too: the panel, the footprint's labels and the rules for its work.
+  const registerView = register.view ?? previewRegister ?? null;
   // A place or data types WhiteRoom saw, on their way into the register's form ("Use as label"). The owner still saves them.
   const [prefill, setPrefill] = useState<RegisterPrefill | null>(null);
   const view = preview ?? (gate === 'ok' ? live.view : gate);
@@ -112,13 +119,19 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, previewFo
   return <>{crumb}{header}<div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}><ReviewBody agentId={agentId} view={view} industryHref={industryHref} reviews={reviews}
     footprint={fp} onFootprintRetry={() => void footprint.reload()}
     register={preview && !previewRegister ? undefined
-      : <RegisterPanelView view={registerView} agentId={agentId} fleetId={fleetId} onSaved={register.set} onRetry={() => void register.reload()} toolNames={toolNames} prefill={prefill} onPrefilled={() => setPrefill(null)} />}
+      : <RegisterPanelView view={registerView} agentId={agentId} fleetId={fleetId} onSaved={register.set} onRetry={() => void register.reload()} toolNames={toolNames} prefill={prefill} onPrefilled={() => setPrefill(null)} deps={previewRegisterDeps} />}
     labels={toolLabelsOf(registerView?.ok ? registerView.entry : null)}
+    area={registerView?.ok ? areaOf(registerView.entry?.area) : undefined}
     onUseAsLabel={canLabel ? (tool, fill) => setPrefill({ tool, ...fill }) : undefined} /></div></>;
 }
 
+/** A row's evidence label ("Setting", "Practice test"…). */
+function evidenceLabel(evidence: keyof typeof EVIDENCE_LABEL) {
+  return <span style={{ flex: 'none', fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', fontWeight: 600, letterSpacing: '.5px', textTransform: 'uppercase', color: 'var(--tx2)', border: '1px solid var(--line)', borderRadius: 4, padding: '2px 8px' }}>{EVIDENCE_LABEL[evidence]}</span>;
+}
+
 /** The review for a loaded reply. Pure, so /dev and the tests render it with sample data. */
-export function ReviewBody({ agentId, view, industryHref = complianceHref(), reviews, footprint = { kind: 'hidden' }, onFootprintRetry, register, labels = {}, onUseAsLabel }: {
+export function ReviewBody({ agentId, view, industryHref = complianceHref(), reviews, footprint = { kind: 'hidden' }, onFootprintRetry, register, labels = {}, onUseAsLabel, area }: {
   agentId: string; view: Extract<PackStatusView, { ok: true }>;
   /** Where "Compliance checks" goes back to: a reviewer's names the fleet. */
   industryHref?: string;
@@ -133,6 +146,12 @@ export function ReviewBody({ agentId, view, industryHref = complianceHref(), rev
   labels?: ToolLabels;
   /** The owner's "Use as label" in the footprint. Absent (a reviewer, or no register form): no button. */
   onUseAsLabel?: UseAsLabel;
+  /**
+   * The agent's area from its register, for "Rules for its work". null: the
+   * register loaded with no area. Undefined: the register is hidden, failed
+   * or plan-gated, so nothing is said.
+   */
+  area?: Area | null;
 }) {
   const { status, contacts } = view;
   const item = status.agents.items.find((a) => a.agentId === agentId);
@@ -142,6 +161,26 @@ export function ReviewBody({ agentId, view, industryHref = complianceHref(), rev
   const tagged = status.tagged.map((t) => t.tool);
   const footprintBlock = <FootprintSection load={footprint} onRetry={onFootprintRetry} labels={labels} onUseAsLabel={onUseAsLabel} />;
   const footprintPlaced = groups.some((g) => g.question.id === FOOTPRINT_QUESTION);
+  // The rules for its work (spec compliance-per-agent-regulations §4.2 b, c): only with the pack's agent types and a loaded register.
+  const agentTypes = status.pack.agentTypes;
+  const type = typeForArea(agentTypes, area);
+  const rulesBlock = agentTypes?.length && area !== undefined && (area || !view.reviewer) ? (
+    <div data-agent-rules-block={type ? type.id : area ? 'no-type' : 'no-area'} style={{ display: 'grid', gap: 2, marginTop: 6, fontSize: 'var(--fs-sm)', color: 'var(--tx2)', overflowWrap: 'anywhere' }}>
+      <h3 style={{ margin: 0, fontSize: 'var(--fs-sm)', fontWeight: 600, color: 'var(--tx)' }}>Rules for its work</h3>
+      {area && type ? (
+        <>
+          <div>{typeIntro(area, type)}</div>
+          {type.refs.length > 0 && (
+            <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 2 }}>
+              {type.refs.map((r, i) => <li key={`${r.source}/${i}`}>{typeRuleText(sources, r)}</li>)}
+            </ul>
+          )}
+        </>
+      ) : area ? <div>{areaNoRules(area)}</div>
+        : <div><a href="#register" className="wr-link" data-set-area>{SET_AREA_PROMPT.link}</a>{SET_AREA_PROMPT.rest}</div>}
+    </div>
+  ) : null;
+  const recommended = new Set(type?.recommendedChecks ?? []);
 
   return (
     <div className="wr-agent-page">
@@ -158,6 +197,7 @@ export function ReviewBody({ agentId, view, industryHref = complianceHref(), rev
           </div>
         )}
         <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Contact: {contactText(contacts[agentId], view)}</div>
+        {rulesBlock}
         <ChangeLines watch={item?.changed} lastChecked />
         <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Shows which controls are configured, each beside the rule it relates to. {PASSED_ROW_NOTE}</div>
       </section>
@@ -183,11 +223,17 @@ export function ReviewBody({ agentId, view, industryHref = complianceHref(), rev
                       {c.status !== 'not_checked' && c.limits.length > 0 && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Doesn’t show: {c.limits.join(' ')}</div>}
                       {c.refs.length > 0 && (
                         <div style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
-                          Relates to {c.refs.map((r) => `${refText(sources, r)}${r.note ? ` (${r.note})` : ''}`).join(' · ')}
+                          <RelatesTo sources={sources} refs={c.refs} />
                         </div>
                       )}
                     </div>
-                    <span style={{ flex: 'none', fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', fontWeight: 600, letterSpacing: '.5px', textTransform: 'uppercase', color: 'var(--tx2)', border: '1px solid var(--line)', borderRadius: 4, padding: '2px 8px' }}>{EVIDENCE_LABEL[c.evidence]}</span>
+                    {/* A row recommended for its type: the tag stacked over the evidence label, so the two stay together on the right. */}
+                    {type && recommended.has(c.id) ? (
+                      <span style={{ flex: 'none', display: 'grid', justifyItems: 'end', gap: 4 }}>
+                        <span data-recommended={c.id}><Tag tone="brand">{recommendedFor(type)}</Tag></span>
+                        {evidenceLabel(c.evidence)}
+                      </span>
+                    ) : evidenceLabel(c.evidence)}
                   </div>
                 ); })}
                 {g.question.id === FOOTPRINT_QUESTION && footprintBlock}

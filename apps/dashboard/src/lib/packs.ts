@@ -5,8 +5,9 @@
 // second time here. A plain module: no server-only imports.
 
 import { ROUTES } from '@/lib/routes';
+import { AREA_LABEL, type Area } from '@/lib/agent-register';
 import type {
-  PackAgentItem, PackCheckResult, PackCheckStatus, PackEvidence, PackQuestionResult, PackRef, PackSource, PacksGetResult, PackStatusResult,
+  PackAgentItem, PackAgentType, PackCheckResult, PackCheckStatus, PackEvidence, PackQuestionResult, PackRef, PackSource, PacksGetResult, PackStatusResult,
 } from '@/lib/whiteroom/types';
 
 /** Most stored contacts the dashboard sends to the engine; the engine accepts up to 2,500 agent ids. */
@@ -230,3 +231,68 @@ export function complianceWords(text: string): string {
 export function reviewFleetOf(asked: string | null, sessionFleet: string | null): string | null {
   return asked && asked !== sessionFleet ? asked : null;
 }
+
+// -- The rules for each agent's work (spec compliance-per-agent-regulations §4.2) --
+//
+// The owner's register area picks one of the pack's agent types, whose rules
+// "relate to" the agent's work. Never worded as applying, or as met. The
+// types, their rules and the area mapping come from the engine's pack_status
+// reply only: this public repo carries none of them.
+
+/** Said when an area maps to no type in the pack. */
+export const NO_RULES_FOR_AREA = 'No rules for this area in this pack yet';
+
+/** The pack's type for a register area, or null: no area, or an area no type lists. */
+export function typeForArea(agentTypes: readonly PackAgentType[] | undefined, area: Area | null | undefined): PackAgentType | null {
+  if (!area || !agentTypes) return null;
+  return agentTypes.find((t) => t.areas.includes(area)) ?? null;
+}
+
+/** A ref's source as named in full: the "(#…)" in the name stays (sourceShort would cut it). */
+const sourceFull = (sources: Record<string, PackSource>, key: string) => sources[key]?.name ?? key;
+
+/**
+ * The agents table's short line for a type: its label, then each ref's full
+ * source name with its note. "Claims · Sample Act (#n)", or for two refs
+ * "Pricing · Sample Act (#n) · Sample Law (#n), Sample lines only". Each
+ * source and note once.
+ */
+export function typeRulesShort(sources: Record<string, PackSource>, type: PackAgentType): string {
+  const parts = [...new Set(type.refs.map((r) => `${sourceFull(sources, r.source)}${r.note ? `, ${r.note}` : ''}`))];
+  return [type.label, ...parts].join(' · ');
+}
+
+/** The line under an agent's id on the Compliance page, or null for no line (no area, or a reply with no types). */
+export function agentRulesLine(sources: Record<string, PackSource>, agentTypes: readonly PackAgentType[] | undefined, area: Area | null | undefined): string | null {
+  if (!area || !agentTypes?.length) return null;
+  const type = typeForArea(agentTypes, area);
+  return type ? typeRulesShort(sources, type) : `${AREA_LABEL[area]} · ${NO_RULES_FOR_AREA}`;
+}
+
+/** A sentence's end: one full stop, unless it already ends in one. */
+const sentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
+
+/** One rule in full, for the review: "Sample Act (#n): Sample cite. Its note. Where it is." */
+export function typeRuleText(sources: Record<string, PackSource>, ref: PackRef): string {
+  const where = sources[ref.source]?.where;
+  return [`${sourceFull(sources, ref.source)}: ${sentence(ref.cite)}`, ref.note && sentence(ref.note), where && sentence(where)].filter(Boolean).join(' ');
+}
+
+/** The review's line above the rules: "From its area in the register: <area>. Decisions to watch: <decision>." */
+export function typeIntro(area: Area, type: PackAgentType): string {
+  return `From its area in the register: ${AREA_LABEL[area]}. Decisions to watch: ${sentence(type.decision)}`;
+}
+
+/** The review's line for an area no type lists. */
+export const areaNoRules = (area: Area) => `Its area (${AREA_LABEL[area]}) has no rules in this pack yet.`;
+
+/** The owner's prompt on the review when the agent has no area; it links to the register on the page. */
+export const SET_AREA_PROMPT = { link: 'Set its area in the register', rest: ' to see which rules relate to its work.' };
+
+/** The owner's note above the agents table: "3 agents have no area. …" */
+export function noAreaNote(n: number): string {
+  return `${n === 1 ? '1 agent has' : `${n.toLocaleString('en-US')} agents have`} no area. Set it in each agent’s register to see which rules relate to its work.`;
+}
+
+/** The review's tag beside the evidence label on a row recommended for the agent's type. */
+export const recommendedFor = (type: PackAgentType) => `Recommended for ${type.label}`;

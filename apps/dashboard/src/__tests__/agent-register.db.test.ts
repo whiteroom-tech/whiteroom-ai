@@ -138,6 +138,24 @@ suite('agent register against Postgres', () => {
     expect(await store.writeRegister('f2', emptyEntry('new-agent'), 'owner')).toMatchObject({ hash: expect.any(String) });
   });
 
+  it('fleetAreas: one read of this fleet’s areas, only the ids asked, a bad stored value dropped (compliance-per-agent-regulations)', async () => {
+    const put = async (fleet: string, agent: string, area: unknown) => {
+      const entry = { ...emptyEntry(agent), area };
+      await q(`INSERT INTO agent_register (fleet_id, agent_id, entry, hash, updated_by) VALUES ($1, $2, $3::jsonb, $4, 'o')`,
+        [fleet, agent, JSON.stringify(entry), store.registerHash(entry as never)]);
+    };
+    await put('f1', 'a1', 'catastrophe');
+    await put('f1', 'a2', 'not_an_area');
+    await put('f1', 'a3', null);
+    await put('f1', 'a4', 'fraud');
+    await put('f2', 'a5', 'reserves');
+    const spy = vi.spyOn(db(), 'query');
+    expect(await store.fleetAreas('f1', ['a1', 'a2', 'a3', 'a5', 'missing'])).toEqual({ a1: 'catastrophe' });
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+    expect(await store.fleetAreas('f1', [])).toEqual({});
+  });
+
   it('refuses a row whose entry names another agent, or a hash that isn’t sha256 hex', async () => {
     await expect(q(`INSERT INTO agent_register (fleet_id, agent_id, entry, hash, updated_by) VALUES ('f1', 'a1', '{"agentId":"a2"}', $1, 'o')`, ['0'.repeat(64)])).rejects.toThrow();
     await expect(q(`INSERT INTO agent_register (fleet_id, agent_id, entry, hash, updated_by) VALUES ('f1', 'a1', '{"agentId":"a1"}', 'nothex', 'o')`)).rejects.toThrow();

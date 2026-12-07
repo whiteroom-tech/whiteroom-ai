@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
   token: 'tok-f1' as string | null,
   plan: true as boolean | 'unknown',
   summary: vi.fn(),
+  areas: vi.fn(),
   contacts: vi.fn(),
   engine: vi.fn(),
   holds: vi.fn(async () => false),
@@ -37,7 +38,7 @@ vi.mock('@/lib/fleet-reviewers', () => ({
 }));
 vi.mock('@/lib/control-actions', () => ({ holdsFleet: m.holds }));
 vi.mock('@/lib/industry-plan', () => ({ industryPlanAllows: async () => m.plan }));
-vi.mock('@/lib/agent-register-store', () => ({ readRegister: vi.fn(), writeRegister: vi.fn(), fleetRegisterSummary: m.summary, fleetRiskInputs: vi.fn() }));
+vi.mock('@/lib/agent-register-store', () => ({ readRegister: vi.fn(), writeRegister: vi.fn(), fleetRegisterSummary: m.summary, fleetRiskInputs: vi.fn(), fleetAreas: m.areas }));
 vi.mock('@/lib/agent-contacts', async (orig) => ({ ...(await orig<typeof import('@/lib/agent-contacts')>()), fleetContacts: m.contacts }));
 vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), packStatus: m.engine }));
 
@@ -76,6 +77,9 @@ describe('/api/fleet/readiness, with the real checks', () => {
     // The whole fleet with its sign-off summary, as the owner, with the owner's own token.
     expect(m.engine).toHaveBeenCalledWith('f1', 'insurance', { agentId: undefined, ineligibleContacts: [], includeSignoff: true }, 'tok-f1',
       { headers: { 'x-wr-dashboard-secret': 'test-secret', 'x-wr-dashboard-user': 'owner' } });
+    // Overview never pays for, or gets, the per-agent areas (Compliance page only).
+    expect(m.areas).not.toHaveBeenCalled();
+    expect(await read('f1', 'status')).not.toHaveProperty('areas');
   });
 
   it('signed out: nothing', async () => {
