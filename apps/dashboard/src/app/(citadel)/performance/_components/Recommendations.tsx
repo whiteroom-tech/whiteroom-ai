@@ -98,7 +98,7 @@ export function RecommendationsCard({
               <button type="button" onClick={() => onSelectAgent(rec.agentId)} className="wr-agent-link">{rec.agentId}</button>
               {rec.status !== 'open' && <Badge status={rec.status} />}
               {/* A fix check has its own line below; without one, the verification state keeps its badge. */}
-              {!rec.fixCheck && rec.verificationStatus && rec.verificationStatus !== 'none' && <Badge status={rec.verificationStatus} size="small" />}
+              {!rec.fixCheck && rec.verificationStatus && rec.verificationStatus !== 'none' && <Badge status={rec.verificationStatus} />}
             </div>
             {rec.summary && <p style={{ margin: 0, fontSize: 'var(--fs-md)', lineHeight: 1.5, color: 'var(--tx)' }}>{rec.summary}</p>}
             {rec.fixCheck && <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: rec.fixCheck.state === 'still_happening' ? 'var(--warn-tx)' : 'var(--tx2)' }}>{fixCheckLine(rec.fixCheck)}</p>}
@@ -124,7 +124,7 @@ export function RecommendationsCard({
 
 
       {error && (
-        <div style={{ padding: '8px 12px', borderRadius: 6, background: 'var(--bad-bg)', color: 'var(--bad)', fontSize: 'var(--fs-sm)', marginTop: 8 }}>
+        <div style={{ padding: '8px 12px', borderRadius: 8, background: 'var(--bad-bg)', color: 'var(--bad)', fontSize: 'var(--fs-sm)', marginTop: 8 }}>
           {error}
         </div>
       )}
@@ -136,7 +136,7 @@ export function RecommendationsCard({
       {expanded && hasMore && (
         <div style={{ textAlign: 'center', margin: '12px 0' }}>
           <button onClick={onMore} disabled={loading} style={{
-            fontSize: 'var(--fs-sm)', fontWeight: 600, padding: '6px 16px', borderRadius: 6, cursor: loading ? 'wait' : 'pointer',
+            fontSize: 'var(--fs-sm)', fontWeight: 600, padding: '6px 16px', borderRadius: 8, cursor: loading ? 'wait' : 'pointer',
             background: 'var(--brand-dim)', color: 'var(--brand)', border: '1px solid var(--brand)', opacity: loading ? 0.5 : 1,
           }}>{loading ? 'Loading…' : 'Load more'}</button>
         </div>

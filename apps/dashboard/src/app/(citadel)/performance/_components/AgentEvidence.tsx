@@ -74,7 +74,7 @@ export function EvidenceView({ data, fleetId, recommendationId, authKey }: { dat
         <div style={CARD}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
             <h3 style={H3}>Recommendation</h3>
-            <div style={{ display: 'flex', gap: 6 }}><Badge status={rec.status} /><Badge status={rec.verificationStatus} size="small" /></div>
+            <div style={{ display: 'flex', gap: 6 }}><Badge status={rec.status} /><Badge status={rec.verificationStatus} /></div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 24px', fontSize: 'var(--fs-sm)' }}>
             {[
@@ -95,10 +95,10 @@ export function EvidenceView({ data, fleetId, recommendationId, authKey }: { dat
 
       {recommendationId && !diagDetector && (
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-          <button onClick={() => exportBrief('copy')} disabled={briefLoading} style={{ fontSize: 'var(--fs-sm)', fontWeight: 600, padding: '6px 14px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--card)', color: 'var(--tx)', cursor: 'pointer' }}>
+          <button onClick={() => exportBrief('copy')} disabled={briefLoading} style={{ fontSize: 'var(--fs-sm)', fontWeight: 600, padding: '6px 14px', borderRadius: 8, border: '1px solid var(--line)', background: 'var(--card)', color: 'var(--tx)', cursor: 'pointer' }}>
             {briefCopied ? 'Copied' : briefLoading ? 'Loading…' : 'Copy implementation brief'}
           </button>
-          <button onClick={() => exportBrief('download')} disabled={briefLoading} style={{ fontSize: 'var(--fs-sm)', fontWeight: 600, padding: '6px 14px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--card)', color: 'var(--tx)', cursor: 'pointer' }}>
+          <button onClick={() => exportBrief('download')} disabled={briefLoading} style={{ fontSize: 'var(--fs-sm)', fontWeight: 600, padding: '6px 14px', borderRadius: 8, border: '1px solid var(--line)', background: 'var(--card)', color: 'var(--tx)', cursor: 'pointer' }}>
             {briefLoading ? 'Loading…' : 'Download as Markdown'}
           </button>
           {briefError && <span role="alert" style={{ fontSize: 'var(--fs-sm)', color: 'var(--warn-tx)' }}>{briefError}</span>}
