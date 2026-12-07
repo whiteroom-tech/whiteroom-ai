@@ -2,15 +2,15 @@
 
 // "Regulations in this pack" on Compliance checks: each source the pack
 // cites, in full, where it applies, and the rows that cite it (one click
-// away). And SourceCite: a "Relates to" citation in an agent's review whose
-// full name and place show on hover or keyboard focus. Only the engine's
+// away). And RelatesTo: a review row's citations, whose sources' full names
+// and places show on hover or keyboard focus. Only the engine's
 // pack_status reply: no claim about which agents a regulation applies to.
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { questionTileId } from '@/lib/packs';
-import { citedBy, NOT_CITED, packRegulations, WHERE_NOT_STATED } from '@/lib/pack-regulations';
-import type { PackCheckResult, PackSource } from '@/lib/whiteroom/types';
+import { useId, useState } from 'react';
+import { Hint } from '@whiteroom/ui';
+import { questionTileId, refText } from '@/lib/packs';
+import { citedBy, NOT_CITED, packRegulations, sourceDetail, WHERE_NOT_STATED } from '@/lib/pack-regulations';
+import type { PackCheckResult, PackRef, PackSource } from '@/lib/whiteroom/types';
 import css from './pack-regulations.module.css';
 
 /** The quiet line under the list. */
@@ -64,58 +64,15 @@ export function PackRegulations({ sources, checks, questions }: {
   );
 }
 
-const GAP = 6;
-const EDGE = 8;
-const MAX_W = 320;
-
 /**
- * One citation's text, with its source's full name and where it applies on
- * hover or keyboard focus (the bubble Hint uses, in a portal so no panel
- * clips it). No detail (a key the pack doesn't list): plain text.
+ * A review row's "Relates to" line: the same words, one tab stop, and on
+ * hover or focus the shared Hint bubble names each cited source in full with
+ * where it applies, one per line. A key the pack doesn't list gets no line;
+ * with none listed, the line is plain text.
  */
-export function SourceCite({ detail, children }: { detail: string | null; children?: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
-  const anchor = useRef<HTMLSpanElement>(null);
-  const bubble = useRef<HTMLSpanElement>(null);
-  const id = useId();
-  const place = useCallback(() => {
-    const a = anchor.current?.getBoundingClientRect();
-    const b = bubble.current?.getBoundingClientRect();
-    if (!a || !b) return;
-    let top = a.bottom + GAP;
-    if (top + b.height > window.innerHeight - EDGE && a.top - GAP - b.height >= EDGE) top = a.top - GAP - b.height;
-    const left = Math.max(EDGE, Math.min(a.left, window.innerWidth - EDGE - b.width));
-    setPos({ top, left });
-  }, []);
-  useLayoutEffect(() => { if (open) place(); else setPos(null); }, [open, place]);
-  useEffect(() => {
-    if (!open) return;
-    // Follows its citation on scroll and resize: focusing one off screen scrolls it in, which mustn't close it.
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    window.addEventListener('scroll', place, true);
-    window.addEventListener('resize', place);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('scroll', place, true);
-      window.removeEventListener('resize', place);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [open, place]);
-  if (!detail) return <>{children}</>;
-  return (
-    <>
-      <span ref={anchor} tabIndex={0} className={css.cite} data-source-cite aria-describedby={open ? id : undefined}
-        onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}>
-        {children}
-      </span>
-      {open && typeof document !== 'undefined' && createPortal(
-        <span ref={bubble} id={id} role="tooltip" className="wr-hint__bubble"
-          style={{ maxWidth: MAX_W, top: pos?.top ?? -9999, left: pos?.left ?? -9999, visibility: pos ? 'visible' : 'hidden' }}>
-          {detail}
-        </span>,
-        anchor.current?.closest('.wr-shell') ?? document.body,
-      )}
-    </>
-  );
+export function RelatesTo({ sources, refs }: { sources: Record<string, PackSource>; refs: PackRef[] }) {
+  const cited = refs.map((r) => `${refText(sources, r)}${r.note ? ` (${r.note})` : ''}`).join(' · ');
+  const lines = [...new Set(refs.map((r) => r.source))].map((k) => sourceDetail(sources, k)).filter((d): d is string => d !== null);
+  if (lines.length === 0) return <>Relates to {cited}</>;
+  return <>Relates to <Hint text={lines.join(' ')} lines={lines} label={`Relates to ${cited}. ${lines.join('. ')}`} className={css.cite}>{cited}</Hint></>;
 }

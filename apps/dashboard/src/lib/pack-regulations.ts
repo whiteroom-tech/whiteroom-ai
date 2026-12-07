@@ -26,11 +26,11 @@ export interface PackRegulation {
 /** Shown when a source has no `where`. */
 export const WHERE_NOT_STATED = 'Where it applies isn’t stated';
 /** Shown for a listed source no row cites. */
-export const NOT_CITED = 'Not cited by any check';
+export const NOT_CITED = 'Not cited by any row';
 
-/** "Cited by 1 check", "Cited by 3 checks". */
+/** "Cited by 1 row", "Cited by 3 rows". */
 export function citedBy(n: number): string {
-  return `Cited by ${n} ${n === 1 ? 'check' : 'checks'}`;
+  return `Cited by ${n} ${n === 1 ? 'row' : 'rows'}`;
 }
 
 const whereOf = (s: PackSource | undefined): string | null => (s?.where?.trim() ? s.where.trim() : null);

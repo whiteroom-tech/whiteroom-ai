@@ -2,7 +2,7 @@
 // Regulations in this pack (Compliance checks): one entry per source, the
 // rows citing it counted once each, sorted by count then name; a source with
 // no `where`, one no row cites, and a key the pack doesn't list; the
-// disclosure; and a review citation's full name on hover or focus.
+// disclosure; and a review row's sources in full on hover or focus.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -16,7 +16,7 @@ vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authent
 vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
 
 const { packRegulations, sourceDetail, citedBy, NOT_CITED, WHERE_NOT_STATED } = await import('@/lib/pack-regulations');
-const { PackRegulations, SourceCite, REGULATIONS_NOTE } = await import('@/components/audit/PackRegulations');
+const { PackRegulations, RelatesTo, REGULATIONS_NOTE } = await import('@/components/audit/PackRegulations');
 const { IndustryStatus } = await import('@/components/audit/IndustryChecks');
 const { ReviewBody } = await import('@/components/agent/AgentReview');
 const { sampleReview, sampleView, withSourceEdges, SAMPLE_CHECKS, SAMPLE_NOW } = await import('@/app/dev/industry/sample');
@@ -52,8 +52,8 @@ describe('packRegulations', () => {
     expect(sourceDetail(SOURCES, 'no_where')).toBe(`No Where Act · ${WHERE_NOT_STATED}`);
     expect(sourceDetail(SOURCES, 'mystery_key')).toBeNull();
     expect(sourceDetail(SOURCES, 'toString')).toBeNull();
-    expect(citedBy(1)).toBe('Cited by 1 check');
-    expect(citedBy(3)).toBe('Cited by 3 checks');
+    expect(citedBy(1)).toBe('Cited by 1 row');
+    expect(citedBy(3)).toBe('Cited by 3 rows');
   });
 
   it('matches the sample pack', () => {
@@ -88,7 +88,7 @@ describe('PackRegulations', () => {
     expect(el.textContent).toContain(REGULATIONS_NOTE);
 
     const btn = items[0].querySelector('button')!;
-    expect(btn.textContent).toContain('Cited by 2 checks');
+    expect(btn.textContent).toContain('Cited by 2 rows');
     const list = el.querySelector(`#${CSS.escape(btn.getAttribute('aria-controls')!)}`) as HTMLElement;
     expect(btn.getAttribute('aria-expanded')).toBe('false');
     expect(list.hidden).toBe(true);
@@ -127,35 +127,31 @@ describe('PackRegulations', () => {
   });
 });
 
-describe('SourceCite', () => {
-  it('shows the full name and where on hover and focus, and closes on Escape', async () => {
-    await mount(h('div', { className: 'wr-shell' }, h(SourceCite, { detail: 'A Law: the long title · New York only' }, 'A Law §1')));
-    const cite = el.querySelector('[data-source-cite]') as HTMLElement;
-    expect(cite.tabIndex).toBe(0);
-    expect(document.querySelector('[role="tooltip"]')).toBeNull();
-    await act(async () => { cite.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); cite.focus(); });
-    const tip = document.querySelector('[role="tooltip"]')!;
-    expect(tip.textContent).toBe('A Law: the long title · New York only');
-    expect(cite.getAttribute('aria-describedby')).toBe(tip.id);
-    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
-    expect(document.querySelector('[role="tooltip"]')).toBeNull();
-    await act(async () => { cite.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); });
-    expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
-  });
+describe('RelatesTo', () => {
+  const anchors = () => [...el.querySelectorAll('[role="button"][aria-label^="Relates to"]')] as HTMLElement[];
 
-  it('is plain text for a key the pack does not list', async () => {
-    await mount(h(SourceCite, { detail: null }, 'mystery_key §4'));
-    expect(el.innerHTML).toBe('mystery_key §4');
-  });
-
-  it('keeps the review row’s words and adds each source’s detail', async () => {
-    await mount(h(ReviewBody, { agentId: 'claims-intake', view: withSourceEdges(sampleReview('claims-intake')) }));
+  it('keeps the review row’s words, with one tab stop per row naming each listed source', async () => {
+    await mount(h('div', { className: 'wr-shell' }, h(ReviewBody, { agentId: 'claims-intake', view: withSourceEdges(sampleReview('claims-intake')) })));
     expect(el.textContent).toContain('Relates to 23 NYCRR Part 500 500.7(a) access privileges · NAIC Model Bulletin §3 3.5');
-    const cites = [...el.querySelectorAll('[data-source-cite]')];
-    expect(cites.length).toBeGreaterThan(0);
-    // The unlisted key is cited as plain text, with no hover.
-    expect(el.textContent).toContain('sample_unlisted §4');
-    expect(cites.some((c) => c.textContent === 'sample_unlisted §4')).toBe(false);
-    expect(cites.some((c) => c.textContent === 'Sample state guidance on automated decisions §2')).toBe(true);
+    const rowsWithRefs = sampleReview('claims-intake').status.checks.filter((c) => c.refs.length > 0 && c.question !== null).length;
+    expect(anchors()).toHaveLength(rowsWithRefs);
+    for (const a of anchors()) expect(a.tabIndex).toBe(0);
+    const models = anchors().find((a) => a.textContent!.includes('sample_unlisted'))!;
+    expect(models.textContent).toBe('NAIC Model Bulletin §3 3.1 approval of AI systems · Sample state guidance on automated decisions §2 · sample_unlisted §4');
+    expect(models.getAttribute('aria-label')).toBe(`Relates to ${models.textContent}. NAIC Model Bulletin: Use of Artificial Intelligence Systems by Insurers · As adopted by each state. Sample state guidance on automated decisions · ${WHERE_NOT_STATED}`);
+    await act(async () => { models.focus(); });
+    const tip = document.querySelector('[role="tooltip"]')!;
+    // One line per listed source; the unlisted key has none.
+    expect([...tip.children].map((c) => c.textContent)).toEqual([
+      'NAIC Model Bulletin: Use of Artificial Intelligence Systems by Insurers · As adopted by each state',
+      `Sample state guidance on automated decisions · ${WHERE_NOT_STATED}`,
+    ]);
+    expect(models.getAttribute('aria-describedby')).toBe(tip.id);
+  });
+
+  it('is plain text when no cited source is listed', async () => {
+    await mount(h('div', null, h(RelatesTo, { sources: SOURCES, refs: [{ source: 'mystery_key', cite: '§4' }] })));
+    expect(el.textContent).toBe('Relates to mystery_key §4');
+    expect(el.querySelector('[role="button"]')).toBeNull();
   });
 });
