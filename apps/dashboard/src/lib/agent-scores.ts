@@ -93,11 +93,6 @@ export function outOfTen(value: number): string {
   return places(value / 10);
 }
 
-/** The closed row of "How is the score worked out?": "Clean calls 10 · Speed 5.7 · Cost not scored yet". */
-export function scoreSummary(parts: Pick<ScorePart, 'label' | 'value'>[]): string {
-  return parts.map((p) => `${p.label} ${p.value == null ? 'not scored yet' : outOfTen(p.value)}`).join(' · ');
-}
-
 /**
  * The worked sum under the table: "(10 + 5.7) ÷ 2 = 7.85 → 8". The score is
  * the average of the parts that have data, rounded. Null with none scored.

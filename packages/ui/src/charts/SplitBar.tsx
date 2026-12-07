@@ -4,7 +4,11 @@ import { SrOnly, useChartPoints } from './interaction';
 import { clean, shares } from './scale';
 import { CHART_TRACK, partMark, partPaint, type ChartToken, type PartPattern } from './tokens';
 
-export type SplitPart = { label: string; value: number | null; token: ChartToken; pattern?: PartPattern };
+export type SplitPart = {
+  label: string; value: number | null; token: ChartToken; pattern?: PartPattern;
+  /** The share as the page prints it elsewhere ("3%"), so the hover and the reading say the same; default: worked out here, rounded. */
+  shareText?: string;
+};
 
 // A share just short of whole never reads as 100%, and a sliver never as 0%.
 const pctText = (f: number) => (f > 0 && f < 0.01 ? '<1%' : f >= 0.995 && f < 1 ? '>99%' : `${Math.round(f * 100)}%`);
@@ -33,7 +37,7 @@ export function SplitBar({ parts, total, height = 12, label, format = (v) => v.t
     n: shown.length,
     tip: (k) => {
       const { p, f: share } = shown[k];
-      return { label: p.label, rows: [{ name: pctText(share), value: format(clean(p.value) ?? 0), token: p.token, kind: partMark(p.pattern) }] };
+      return { label: p.label, rows: [{ name: p.shareText ?? pctText(share), value: format(clean(p.value) ?? 0), token: p.token, kind: partMark(p.pattern) }] };
     },
   });
   // The end parts take the bar's rounded ends themselves, so an edged part (outline, dashed) closes cleanly instead of being cut off.
@@ -42,7 +46,7 @@ export function SplitBar({ parts, total, height = 12, label, format = (v) => v.t
     const left = k === 0 ? END : 0, right = k === shown.length - 1 && rest <= 0.0005 ? END : 0;
     return left || right ? { borderRadius: `${left}px ${right}px ${right}px ${left}px` } : {};
   };
-  const reading = parts.map((p, i) => `${p.label} ${format(clean(p.value) ?? 0)} (${pctText(f[i])})`).join(', ');
+  const reading = parts.map((p, i) => `${p.label} ${format(clean(p.value) ?? 0)} (${p.shareText ?? pctText(f[i])})`).join(', ');
 
   return (
     <div className="wr-chart wr-split" role="group" aria-label={`${label}: ${shown.length ? reading : 'none'}`} {...pts.frameProps} tabIndex={tabStop ? pts.frameProps.tabIndex : undefined}>

@@ -12,6 +12,9 @@ const MAX_W = 280;
 /** One line of a hover bubble: a key in the mark's style, the value, then the series name. */
 export type TipRow = { name: string; value: string; token?: ChartToken; kind?: MarkKind };
 
+/** Where the hover bubble sits by default: above its point (the usual), or below it, e.g. when a chart's big figure sits above the bars. */
+export type TipPlacement = 'above' | 'below';
+
 /** What the bubble and the screen reader get for a point: its label ("Fri, Dec 4") and every value there. */
 export type TipContent = { label: string; rows: TipRow[]; note?: string };
 
@@ -34,10 +37,11 @@ export function MarkKey({ token, kind = 'solid', size = 12 }: { token: ChartToke
 /**
  * The hover bubble: the same look and portal as `Hint` (.wr-hint__bubble on
  * the nearest .wr-shell, position: fixed), above its anchor, flipping below
- * when there's no room and shifting away from the viewport edges. Names and
- * labels render as text nodes, never HTML.
+ * when there's no room and shifting away from the viewport edges. With
+ * `placement="below"` it prefers below and flips above. Names and labels
+ * render as text nodes, never HTML.
  */
-export function ChartTip({ anchor, content, id }: { anchor: HTMLElement | null; content: TipContent | null; id: string }) {
+export function ChartTip({ anchor, content, id, placement = 'above' }: { anchor: HTMLElement | null; content: TipContent | null; id: string; placement?: TipPlacement }) {
   const bubble = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
 
@@ -47,12 +51,15 @@ export function ChartTip({ anchor, content, id }: { anchor: HTMLElement | null; 
     if (!a || !b || !content) { setPos(null); return; }
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    let top = a.top - GAP - b.height;
-    if (top < EDGE && a.bottom + GAP + b.height <= vh - EDGE) top = a.bottom + GAP;
+    const above = a.top - GAP - b.height;
+    const below = a.bottom + GAP;
+    let top: number;
+    if (placement === 'below') top = below + b.height <= vh - EDGE || above < EDGE ? below : above;
+    else top = above < EDGE && below + b.height <= vh - EDGE ? below : above;
     let left = a.left + a.width / 2 - b.width / 2;
     left = Math.max(EDGE, Math.min(left, vw - EDGE - b.width));
     setPos({ top, left });
-  }, [anchor, content]);
+  }, [anchor, content, placement]);
 
   if (!content || !anchor || typeof document === 'undefined') return null;
   return createPortal(
@@ -85,12 +92,14 @@ export function ChartTip({ anchor, content, id }: { anchor: HTMLElement | null; 
  * selects it. The point under focus gets `focused` for its 2px brand ring,
  * and its reading goes to an aria-live region.
  */
-export function useChartPoints({ n, tip, onSelect, onActive }: {
+export function useChartPoints({ n, tip, onSelect, onActive, tipPlacement }: {
   n: number;
   tip: (i: number) => TipContent;
   onSelect?: (i: number) => void;
   /** Told the point under the pointer or the arrow keys as it changes, and -1 when the bubble closes (leave, blur, Esc). */
   onActive?: (i: number) => void;
+  /** Where the bubble prefers to sit; default above. */
+  tipPlacement?: TipPlacement;
 }) {
   const [active, setActive] = useState(-1);
   const [open, setOpen] = useState(false);
@@ -165,7 +174,7 @@ export function useChartPoints({ n, tip, onSelect, onActive }: {
     focused: kbd && at >= 0 ? at : -1,
     frameProps,
     pointProps,
-    tipNode: <ChartTip anchor={at >= 0 ? cols.current[at] ?? null : null} content={content} id={tipId} />,
+    tipNode: <ChartTip anchor={at >= 0 ? cols.current[at] ?? null : null} content={content} id={tipId} placement={tipPlacement} />,
     // Announced only for keyboard moves; a hover isn't read out.
     live: kbd && at >= 0 ? tipText(tip(at)) : '',
   };

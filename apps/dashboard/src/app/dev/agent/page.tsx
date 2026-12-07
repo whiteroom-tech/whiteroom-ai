@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { AgentPreview } from './preview';
 
@@ -6,5 +7,6 @@ export const metadata = { title: 'Agent preview' };
 
 export default function Page() {
   if (process.env.NODE_ENV === 'production') notFound();
-  return <AgentPreview />;
+  // The preview reads its state from the address (?state=paused).
+  return <Suspense><AgentPreview /></Suspense>;
 }
