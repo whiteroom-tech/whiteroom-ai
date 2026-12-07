@@ -104,32 +104,32 @@ describe('the count line', () => {
     const bar = el.querySelector('[data-count-line] .wr-split')!.getAttribute('aria-label')!;
     expect(bar).toContain('Agents by status: Failing 6 (24%)');
     expect([...bar.matchAll(/ (\d+) \(/g)].reduce((a, m) => a + Number(m[1]), 0)).toBe(25);
-    // Counts cover every agent, not the page: 1,000 agents, 25 rows shown.
+    // Counts cover every agent, not the page: 1,000 agents, 12 rows shown.
     await rerender(status(sampleStatusView(1000)));
     expect(words().map((b) => b.textContent)[0]).toBe('Failing200');
     expect(words().reduce((a, b) => a + Number(b.querySelector('strong')!.textContent!.replace(/,/g, '')), 0)).toBe(1000);
-    expect(rows()).toHaveLength(25);
-    expect(text()).toContain('1–25 of 1000');
+    expect(rows()).toHaveLength(12);
+    expect(text()).toContain('1–12 of 1,000');
   });
 
   it('each word filters the table, and picking it again or Show all clears it', async () => {
     await mount(status(sampleStatusView(1000)));
-    await click([...el.querySelectorAll('button')].find((b) => b.textContent === 'Next'));
-    expect(text()).toContain('26–50 of 1000');
+    await click([...el.querySelectorAll('button')].find((b) => b.textContent === 'Next ›'));
+    expect(text()).toContain('13–24 of 1,000');
     await click(word('Needs review'));
     expect(word('Needs review')!.getAttribute('aria-pressed')).toBe('true');
     // Back to the first page of the filtered rows.
-    expect(text()).toContain('1–25 of 100');
+    expect(text()).toContain('1–12 of 100');
     expect(rows().every((r) => cells(r)[1].startsWith('Needs review'))).toBe(true);
     await click(word('Passing with exceptions'));
     expect(rows().every((r) => cells(r)[1].startsWith('Passing with exceptions'))).toBe(true);
     expect(word('Needs review')!.getAttribute('aria-pressed')).toBe('false');
     await click(word('Passing with exceptions'));
-    expect(text()).toContain('1–25 of 1000');
+    expect(text()).toContain('1–12 of 1,000');
     await click(word('Unknown'));
-    expect(text()).toContain('1–25 of 100');
+    expect(text()).toContain('1–12 of 100');
     await click([...el.querySelectorAll('button')].find((b) => b.textContent === 'Show all'));
-    expect(text()).toContain('1–25 of 1000');
+    expect(text()).toContain('1–12 of 1,000');
     expect(words().every((b) => b.getAttribute('aria-pressed') === 'false')).toBe(true);
   });
 
@@ -255,15 +255,15 @@ describe('one read, with the sign-off summary', () => {
     await mount(h(Page));
     await flush();
     await click(word('Failing'));
-    await click([...el.querySelectorAll('button')].find((b) => b.textContent === 'Next'));
-    expect(text()).toContain('26–50 of 200');
+    await click([...el.querySelectorAll('button')].find((b) => b.textContent === 'Next ›'));
+    expect(text()).toContain('13–24 of 200');
     // The reload is out: everything that was showing still is.
     await act(async () => { void reload(); });
     await flush();
     expect(read).toHaveBeenCalledTimes(2);
     expect(text()).not.toContain('Loading…');
     expect(pressed()).toEqual(['Failing200']);
-    expect(text()).toContain('26–50 of 200');
+    expect(text()).toContain('13–24 of 200');
     // It lands with one agent fewer failing: the same filter, the same page, the new counts.
     const next = sampleStatusView(1000);
     const first = next.status.agents.items.findIndex((a) => a.agentId === 'claims-intake');
@@ -271,7 +271,7 @@ describe('one read, with the sign-off summary', () => {
     await act(async () => { land(withFleet({ ...next, status: { ...next.status, agents: { ...next.status.agents, items } } }, 'f1')); });
     await flush();
     expect(pressed()).toEqual(['Failing199']);
-    expect(text()).toContain('26–50 of 199');
+    expect(text()).toContain('13–24 of 199');
   });
 
   it('another industry starts with no filter, on its first page', async () => {
@@ -279,13 +279,13 @@ describe('one read, with the sign-off summary', () => {
     await mount(body(read, two('f1')));
     await flush();
     await click(word('Failing'));
-    await click([...el.querySelectorAll('button')].find((b) => b.textContent === 'Next'));
-    expect(text()).toContain('26–50 of 200');
+    await click([...el.querySelectorAll('button')].find((b) => b.textContent === 'Next ›'));
+    expect(text()).toContain('13–24 of 200');
     await click([...el.querySelectorAll('button, [role="radio"]')].find((b) => b.textContent === 'RIA'));
     await flush();
     expect(read.mock.calls.map((c) => (c as unknown[])[1])).toEqual(['insurance', 'ria']);
     expect(pressed()).toEqual([]);
-    expect(text()).toContain('1–25 of 1000');
+    expect(text()).toContain('1–12 of 1,000');
   });
 
   it('a read that failed, or a pack that is off, shows no count line or strip', async () => {
@@ -326,13 +326,13 @@ describe('one read, with the sign-off summary', () => {
     await flush();
     const asked = read.mock.calls.length;
     await click(word('Needs review'));
-    await click([...el.querySelectorAll('button')].find((b) => b.textContent === 'Next'));
+    await click([...el.querySelectorAll('button')].find((b) => b.textContent === 'Next ›'));
     expect(pressed()).toEqual(['Needs review100']);
-    expect(text()).toContain('26–50 of 100');
+    expect(text()).toContain('13–24 of 100');
     await rerender(view('ria'));
     await flush();
     expect(read.mock.calls.length).toBe(asked);
     expect(pressed()).toEqual([]);
-    expect(text()).toContain('1–25 of 1000');
+    expect(text()).toContain('1–12 of 1,000');
   });
 });

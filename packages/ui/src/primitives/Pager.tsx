@@ -1,0 +1,78 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { AGENTS_PER_PAGE, pageRange, pageSpan } from './paging';
+
+/**
+ * Brings the element's top into view if it is outside what its scrolling box shows. Only that box
+ * is moved (scrollIntoView would also shift every clipped ancestor, the app's frame included).
+ */
+function showTop(el: HTMLElement): void {
+  const top = el.getBoundingClientRect().top;
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) {
+      const box = p.getBoundingClientRect();
+      if (top < box.top || top > Math.min(box.bottom, window.innerHeight)) p.scrollTop += top - box.top;
+      return;
+    }
+  }
+  if (top < 0 || top > window.innerHeight) window.scrollBy(0, top);
+}
+
+/**
+ * Previous / Next for a long list, with "13–24 of 47" between them. Nothing
+ * is rendered while the list fits on one page. `page` counts from 0 and is
+ * shown held inside the pages there are, so a list that shrinks never shows
+ * an empty page.
+ *
+ * At either end the button is aria-disabled, not disabled: it stays in the
+ * tab order and keeps focus, so pressing Next onto the last page doesn't
+ * drop focus to the top of the document. After a press the new range is
+ * announced (polite), and the top of the list is scrolled into view only if
+ * it is off-screen. `anchorId`: the element that marks the list's top (its
+ * heading, say); without it, the table the pager sits in, or its parent.
+ */
+export function Pager({ page, total, per = AGENTS_PER_PAGE, onPage, label, anchorId }: {
+  page: number;
+  /** Rows in the whole list, after any filter. */
+  total: number;
+  per?: number;
+  onPage: (page: number) => void;
+  /** What is paged, for the control's name: "Agents". */
+  label: string;
+  anchorId?: string;
+}) {
+  const span = pageSpan(total, page, per);
+  const nav = useRef<HTMLElement>(null);
+  // The range said aloud, set by a press only: a list that refreshes on its own stays quiet.
+  const [said, setSaid] = useState<{ n: number; text: string }>({ n: 0, text: '' });
+  useEffect(() => {
+    if (!said.n) return;
+    const el = (anchorId && document.getElementById(anchorId)) || nav.current?.closest<HTMLElement>('[role="table"],[role="grid"]') || nav.current?.parentElement;
+    if (el) showTop(el);
+  }, [said.n, anchorId]);
+
+  if (span.pages <= 1) return null;
+  const go = (to: number) => {
+    if (to < 0 || to >= span.pages) return;
+    setSaid((s) => ({ n: s.n + 1, text: `Showing ${pageRange(pageSpan(total, to, per))}` }));
+    onPage(to);
+  };
+  const first = span.page === 0;
+  const last = span.page >= span.pages - 1;
+  const off = { opacity: 0.6, cursor: 'not-allowed' } as const;
+  return (
+    <nav ref={nav} aria-label={`${label} pages`} data-pager style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
+      <button type="button" className="wr-btn wr-btn--secondary wr-btn--h32" aria-label={`Previous ${per} ${label.toLowerCase()}`} aria-disabled={first || undefined} style={first ? off : undefined} onClick={() => go(span.page - 1)}>
+        <span aria-hidden="true">‹</span> Previous
+      </button>
+      <span data-pager-range style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{pageRange(span)}</span>
+      <button type="button" className="wr-btn wr-btn--secondary wr-btn--h32" aria-label={`Next ${per} ${label.toLowerCase()}`} aria-disabled={last || undefined} style={last ? off : undefined} onClick={() => go(span.page + 1)}>
+        Next <span aria-hidden="true">›</span>
+      </button>
+      {/* Said only while it is the range shown: after a filter or sort moves the list, the next press is announced afresh. */}
+      <span role="status" aria-live="polite" className="wr-sr-only">{said.text === `Showing ${pageRange(span)}` ? said.text : ''}</span>
+    </nav>
+  );
+}

@@ -163,12 +163,15 @@ describe('the view and its switch', () => {
     const base = sampleStatus().agents.items[1];
     const items = Array.from({ length: 30 }, (_, i) => ({ ...base, agentId: `agent-${String(i).padStart(2, '0')}` }));
     await mount(h(IndustryStatus, { view: sampleView({ agents: { total: 30, sort: 'attention_then_id', items } }) }));
-    expect(text()).toContain('agent-24');
-    expect(text()).not.toContain('agent-25');
-    expect(text()).toContain('1–25 of 30');
-    await click(button('Next'));
-    expect(text()).toContain('agent-29');
+    expect(text()).toContain('agent-11');
+    expect(text()).not.toContain('agent-12');
+    expect(text()).toContain('1–12 of 30');
+    await click(button('Next ›'));
+    expect(text()).toContain('agent-23');
     expect(text()).not.toContain('agent-00');
+    await click(button('Next ›'));
+    expect(text()).toContain('agent-29');
+    expect(text()).toContain('25–30 of 30');
   });
 });
 

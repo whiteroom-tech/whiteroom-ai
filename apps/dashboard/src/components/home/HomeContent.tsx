@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Hint, SegmentedControl, SelectChip, SkeletonCard, StatCard, StatusPill } from '@whiteroom/ui';
+import { Hint, pageOf, Pager, SegmentedControl, SelectChip, SkeletonCard, StatCard, StatusPill } from '@whiteroom/ui';
 import { fleetOwnersView } from '@/lib/agent-contact-actions';
 import { ownerText, type FleetOwners } from '@/lib/home-owners';
 import { checkWatch, fleetReport, isAuthError, listRuns, performanceFleetHourly, ruleActions, runDays } from '@/lib/whiteroom/client';
@@ -352,6 +352,13 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   // Search and sort only while their controls are shown (above FIND_FROM agents): a fleet that shrinks can't stay filtered.
   const finding = agents.length > FIND_FROM;
   const sorted = shownAgents(agents, weeks, finding ? search : '', finding ? sort : 'attention');
+  // The list a page at a time: the whole fleet is searched and sorted first, then cut, so agents needing attention are on page 1.
+  // A new search, sort or view starts at page 1; a refresh keeps the page (held inside the pages there are).
+  const [page, setPage] = useState(0);
+  const listKey = `${view}\n${finding ? sort : ''}\n${finding ? search.trim() : ''}`;
+  const [pagedFor, setPagedFor] = useState(listKey);
+  if (pagedFor !== listKey) { setPagedFor(listKey); setPage(0); }
+  const paged = pageOf(sorted, pagedFor === listKey ? page : 0);
   const weekOf = (id: string) => weeks[id.toLowerCase()];
   const quiet = !!today && today.calls === 0 && !todayFailing;
   const nameNote = inferredNameNote(agents);
@@ -431,7 +438,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
             <p className="wr-home-card wr-home-empty">No agent matches &ldquo;{search}&rdquo;.</p>
           ) : view === 'cards' ? (
             <div className="wr-home-agents">
-              {sorted.map((a) => {
+              {paged.rows.map((a) => {
                 const w = weekOf(a.agentId);
                 const line = runLine(a);
                 return (
@@ -468,7 +475,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
                   </tr>
                 </thead>
                 <tbody>
-                  {sorted.map((a) => {
+                  {paged.rows.map((a) => {
                     const w = weekOf(a.agentId);
                     const line = runLine(a);
                     const outcomes = w?.rules ? ruleOutcomes(w.rules) : '';
@@ -492,6 +499,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
             </div>
           )}
           {barMax.rules > 0 && sorted.length > 0 && <RuleBarLegend />}
+          {sorted.length > 0 && <div className={homeChartCss.pager}><Pager label="Agents" page={paged.page} total={sorted.length} onPage={setPage} anchorId="home-agents" /></div>}
           <p className="wr-home-note" style={{ marginTop: 8 }}>
             {sort === 'attention' || !finding ? 'Agents needing attention first. ' : ''}Score out of 10: clean calls, speed and cost (once a task type is set), averaged.
           </p>

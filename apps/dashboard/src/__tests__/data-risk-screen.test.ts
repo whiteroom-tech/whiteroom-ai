@@ -31,6 +31,7 @@ const { DATA_RISK_READS } = await import('@/components/data-risk/useDataRisk');
 const actions = await import('@/lib/agent-register-actions');
 const view = await import('@/lib/data-risk-view');
 const { RISK_ROWS_PER_PAGE } = await import('@/lib/agent-register');
+const { AGENTS_PER_PAGE } = await import('@whiteroom/ui/paging');
 const { FOOTPRINTS_AT_ONCE, SUGGESTED_LABEL } = await import('@/lib/suggested-risk');
 const { SAMPLE_FLEET, SAMPLE_USER, SAMPLES, samplePacks, sampleReads } = await import('@/app/dev/data-risk/sample');
 type SampleState = import('@/app/dev/data-risk/sample').SampleState;
@@ -337,8 +338,8 @@ describe('bounded loading', () => {
     const calls = newCalls();
     await mount({ agents: 1000, calls, delay: 1 });
     await settle(); await settle();
-    expect(all('[data-suggested]')).toHaveLength(RISK_ROWS_PER_PAGE);
-    expect(text()).toContain('1–25 of 1,000');
+    expect(all('[data-suggested]')).toHaveLength(AGENTS_PER_PAGE);
+    expect(text()).toContain('1–12 of 1,000');
     expect(calls.maxInFlight).toBeLessThanOrEqual(FOOTPRINTS_AT_ONCE);
     expect(calls.footprint.length).toBeLessThanOrEqual(RISK_ROWS_PER_PAGE + 1);
     expect(new Set(calls.footprint).size).toBe(calls.footprint.length);
@@ -359,9 +360,9 @@ describe('bounded loading', () => {
     const calls = newCalls();
     await mount({ agents: 60, calls });
     const before = calls.footprint.length;
-    await act(async () => { all('button').find((b) => b.textContent === 'Next')!.click(); });
+    await act(async () => { all('button').find((b) => b.textContent === 'Next ›')!.click(); });
     await settle();
-    expect(text()).toContain('26–50 of 60');
+    expect(text()).toContain('13–24 of 60');
     expect(calls.footprint.length - before).toBeLessThanOrEqual(RISK_ROWS_PER_PAGE);
     expect(calls.inputs).toHaveLength(2);
     expect(calls.summary).toBe(1);
@@ -418,7 +419,7 @@ describe('rows don’t move under the pointer', () => {
     await mount({ agents: 30 }, held(pending));
     await landAll(pending);
     expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
-    await act(async () => { all('button').find((b) => b.textContent === 'Next')!.click(); });
+    await act(async () => { all('button').find((b) => b.textContent === 'Next ›')!.click(); });
     await settle();
     expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('by-name');
   });
@@ -449,12 +450,12 @@ describe('late replies are dropped', () => {
     await start(60);
     const old = pending.splice(0);
     expect(old).toHaveLength(FOOTPRINTS_AT_ONCE);
-    await act(async () => { all('button').find((b) => b.textContent === 'Next')!.click(); });
+    await act(async () => { all('button').find((b) => b.textContent === 'Next ›')!.click(); });
     await settle();
     const before = calls.started;
     for (const p of old) await act(async () => { await p.land(); });
     await settle();
-    expect(text()).toContain('26–50 of 60');
+    expect(text()).toContain('13–24 of 60');
     // Every row on the new page still waits for its own read; none shows the old page's answer.
     expect(all('[data-suggested]').every((e) => e.getAttribute('data-suggested') === 'checking')).toBe(true);
     expect(pending.every((p) => !old.some((o) => o.agentId === p.agentId))).toBe(true);
@@ -695,10 +696,10 @@ describe('the session', () => {
 
 describe('small rules', () => {
   it('pages, the page of an agent, and the address', () => {
-    expect(view.riskPage(Array.from({ length: 60 }, (_, i) => i), 9)).toMatchObject({ page: 2, pages: 3, from: 51, to: 60 });
+    expect(view.riskPage(Array.from({ length: 60 }, (_, i) => i), 9)).toMatchObject({ page: 4, pages: 5, from: 49, to: 60 });
     expect(view.riskPage([], 3)).toMatchObject({ page: 0, pages: 1, from: 0, to: 0, rows: [] });
     const agents = Array.from({ length: 60 }, (_, i) => ({ agentId: `a${i}`, name: null }));
-    expect(view.pageOfAgent(agents, 'a30')).toBe(1);
+    expect(view.pageOfAgent(agents, 'a30')).toBe(2);
     expect(view.pageOfAgent(agents, 'gone')).toBe(0);
     expect(view.dataRiskHref('/data-risk', new URLSearchParams('agent=a&x=1'), 'b c')).toBe('/data-risk?agent=b+c&x=1');
   });

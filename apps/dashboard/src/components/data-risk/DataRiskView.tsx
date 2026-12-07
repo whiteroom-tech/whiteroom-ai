@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Banner, Button, DataTable, Panel, Skeleton, SkeletonCard, StatusPill, type Column, type PillTone } from '@whiteroom/ui';
+import { Banner, Button, DataTable, Pager, Panel, Skeleton, SkeletonCard, StatusPill, type Column, type PillTone } from '@whiteroom/ui';
 import { useFleetAuth, type FleetAuthState } from '@/hooks/useFleetAuth';
 import { usePacks } from '@/hooks/usePacks';
 import { FleetLogin } from '@/components/citadel/FleetLogin';
@@ -170,14 +170,10 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
       <DataTable caption="Agents" columns={columns} rows={rows} rowKey={(r) => r.agent.agentId} rowHeight={64}
         onOpen={(r) => onSelect(r.agent.agentId)} selectedKey={selected ?? undefined} empty={NO_AGENTS}
         footer={d.agents.length > 0 ? (
-          <span className={styles.foot}>
-            {d.page.pages > 1 && <>
-              <span>{d.page.from.toLocaleString('en-US')}–{d.page.to.toLocaleString('en-US')} of {d.agents.length.toLocaleString('en-US')}</span>
-              <Button size={28} disabled={d.page.page === 0} onClick={() => d.setPage(d.page.page - 1)}>Previous</Button>
-              <Button size={28} disabled={d.page.page >= d.page.pages - 1} onClick={() => d.setPage(d.page.page + 1)}>Next</Button>
-            </>}
+          <div className={styles.foot}>
+            <Pager label="Agents" page={d.page.page} total={d.agents.length} onPage={d.setPage} />
             <span>{ORDER_NOTE}</span>
-          </span>
+          </div>
         ) : undefined} />
       </div>
       {d.agents.length > 0 && <p className={`${styles.note} ${styles.phoneOnly}`}>{d.registerOffered ? SCROLL_NOTE : SCROLL_NOTE.replace(', Your risk', '')}</p>}

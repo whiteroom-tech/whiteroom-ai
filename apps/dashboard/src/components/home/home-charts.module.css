@@ -30,3 +30,7 @@
 
 .legend { margin-top: 10px; }
 .legend :global(.wr-legend) { padding: 0; }
+
+/* Previous / Next under the agent list; no gap is left when the fleet fits on one page. */
+.pager { margin-top: 12px; }
+.pager:empty { display: none; }

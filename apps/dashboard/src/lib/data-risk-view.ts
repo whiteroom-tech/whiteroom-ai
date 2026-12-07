@@ -2,7 +2,8 @@
 // Rev 8, sections 8.1 and 8.4 to 8.6; UX spec D2 and D4). The suggestion and
 // the Gap themselves are in lib/suggested-risk.ts. No server-only imports.
 
-import { RISK_ROWS_PER_PAGE, type RiskRating } from '@/lib/agent-register';
+import { AGENTS_PER_PAGE, pageOf, pageOfIndex, type PageOf } from '@whiteroom/ui/paging';
+import type { RiskRating } from '@/lib/agent-register';
 import type { RiskAgent } from '@/lib/data-risk';
 import { count, type FootprintLoad } from '@/lib/footprint';
 import { PLANS } from '@/lib/plans';
@@ -54,16 +55,13 @@ export function packChoice(load: PacksLoad, fleetId: string): PackChoice {
 }
 
 /** One page of the list, in its base order. `page` is clamped to the pages there are. */
-export function riskPage<T>(items: readonly T[], page: number, per = RISK_ROWS_PER_PAGE): { rows: T[]; page: number; pages: number; from: number; to: number } {
-  const pages = Math.max(1, Math.ceil(items.length / per));
-  const p = Math.min(Math.max(0, Math.trunc(page) || 0), pages - 1);
-  return { rows: items.slice(p * per, p * per + per), page: p, pages, from: items.length ? p * per + 1 : 0, to: Math.min(items.length, p * per + per) };
+export function riskPage<T>(items: readonly T[], page: number, per = AGENTS_PER_PAGE): PageOf<T> {
+  return pageOf(items, page, per);
 }
 
 /** The page an agent is on, or 0 when it isn't in the list. */
-export function pageOfAgent(agents: readonly RiskAgent[], agentId: string | null, per = RISK_ROWS_PER_PAGE): number {
-  const i = agentId ? agents.findIndex((a) => a.agentId === agentId) : -1;
-  return i < 0 ? 0 : Math.floor(i / per);
+export function pageOfAgent(agents: readonly RiskAgent[], agentId: string | null, per = AGENTS_PER_PAGE): number {
+  return pageOfIndex(agentId ? agents.findIndex((a) => a.agentId === agentId) : -1, per);
 }
 
 const nameOf = (a: RiskAgent) => a.name ?? a.agentId;
