@@ -29,7 +29,7 @@ import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
 import { changeFailureText, packSet } from '@/lib/whiteroom/client';
 import type { PackAgentItem, PackCheckResult, PackSource, PacksGetResult } from '@/lib/whiteroom/types';
 import {
-  agentRulesLine, gapLink, groupByQuestion, noAreaNote, notLiveYet, PASSED_ROW_NOTE, pickPack, protectionGaps, QUESTION_FROM_TEST, questionTileId, focusLinkTarget, refsShort, reviewHref, rowFix, scoreGap, scoreLine,
+  agentRulesLine, gapLink, groupByQuestion, linesWrittenWords, noAreaNote, notLiveYet, PASSED_ROW_NOTE, pickPack, protectionGaps, QUESTION_FROM_TEST, questionTileId, focusLinkTarget, refsShort, reviewHref, rowFix, scoreGap, scoreLine,
   MAX_SENT_CONTACTS, reviewFleetOf, reviewerIndustryHref, type PacksLoad, type ProtectionGap, type QuestionGroup,
 } from '@/lib/packs';
 import { counted } from '@/lib/format';
@@ -40,6 +40,7 @@ import { ReviewView, useReviewsSection } from '@/components/audit/Reviews';
 import { CHANGE_LIMITS } from '@/lib/reviews';
 import { PlanLine } from '@/components/audit/PlanLine';
 import { ChangeCell } from '@/components/audit/ChangeWatch';
+import { PackLines } from '@/components/audit/PackLines';
 import { ExamExportPanel } from '@/components/audit/ExamExport';
 import { PackRegulations } from '@/components/audit/PackRegulations';
 
@@ -271,10 +272,11 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
         ) : (
           <>
             {/* Keyed by pack: another industry starts with no filter, on its first page. A reload keeps both. */}
-            <IndustryStatus key={packId} view={view} chooser={chooser || null} toggle={toggle} reviewsLine={reviews.line}
+            <IndustryStatus key={packId} view={view} chooser={chooser || null} toggle={toggle} reviewsLine={reviews.line} fleetId={fleetId} onLinesSaved={() => void status.reload()}
               tools={<ToolTags fleetId={fleetId} agents={view.status.agents.items.map((a) => a.agentId)} onSaved={() => void status.reload()} />} />
             {/* The exam export (Phase 4): the owner's only (P4-2). A loaded view has passed the plan gate (P4-1). */}
-            {showExamExport(view) && <ExamExportPanel key={`${fleetId}/${packId}`} fleetId={fleetId} packId={packId} />}
+            {showExamExport(view) && <ExamExportPanel key={`${fleetId}/${packId}`} fleetId={fleetId} packId={packId}
+              linesWritten={linesWrittenWords(view.status.pack)} />}
           </>
         )}
       {failed}
@@ -398,13 +400,18 @@ function ProtectionGaps({ checks, linkOf }: { checks: PackCheckResult[]; linkOf:
  * The view for a loaded reply. Pure, so /dev and the tests render it with sample data.
  * `now`: the clock an exception's end date is read against.
  */
-export function IndustryStatus({ view, chooser = null, toggle = null, tools = null, reviewsLine = null, reviewFleet, now }: {
+export function IndustryStatus({ view, chooser = null, toggle = null, tools = null, reviewsLine = null, reviewFleet, now, fleetId, onLinesSaved, linesSave }: {
   view: Extract<PackStatusView, { ok: true }>;
   chooser?: React.ReactNode;
   toggle?: React.ReactNode;
   tools?: React.ReactNode;
   /** The line under the status bar when a review needs action (useReviewsSection). */
   reviewsLine?: React.ReactNode;
+  /** The owner's: with both, Lines written has a Change button. A reviewer passes neither. */
+  fleetId?: string;
+  onLinesSaved?: () => void;
+  /** /dev and tests: stands in for the save. */
+  linesSave?: (lines: string[] | null) => Promise<unknown>;
   /** Shown to a reviewer of this fleet: each review link names it. */
   reviewFleet?: string;
   now?: Date;
@@ -451,7 +458,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
             {notLiveYet(a) && <NotLiveTag />}
           </span>
           {areas && Object.hasOwn(areas, a.agentId) && (
-            <span data-agent-rules={a.agentId} style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{agentRulesLine(sources, agentTypes, areas[a.agentId])}</span>
+            <span data-agent-rules={a.agentId} style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{agentRulesLine(sources, agentTypes, areas[a.agentId], !!status.pack.linesWritten)}</span>
           )}
         </span>
       ),
@@ -487,6 +494,8 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
         <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
           {status.scope.evaluated} {status.scope.evaluated === 1 ? 'agent' : 'agents'} evaluated{notLive > 0 ? ` · ${notLive} not live yet` : ''}
         </span>
+        <PackLines lines={status.pack.lines ?? []} written={status.pack.linesWritten ?? null}
+          owner={fleetId && onLinesSaved && !view.reviewer ? { fleetId, packId: status.pack.id, onSaved: onLinesSaved } : undefined} onSave={linesSave} />
         <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           {chooser}
           {toggle && <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 'var(--fs-sm)' }}>{toggle}On</label>}
@@ -530,7 +539,8 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
 
       <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>An agent’s name opens its review, with every row and the rule it relates to.{changes ? ` ${CHANGE_LIMITS}` : ''}</p>
 
-      <PackRegulations sources={sources} checks={status.checks} questions={groups.map((g) => g.question.id)} byAgent={areas !== null && Object.keys(areas).length > 0} />
+      <PackRegulations sources={sources} checks={status.checks} questions={groups.map((g) => g.question.id)} byAgent={areas !== null && Object.keys(areas).length > 0}
+        listedFor={linesWrittenWords(status.pack)} />
 
       {tools}
     </>

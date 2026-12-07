@@ -35,8 +35,8 @@ const EXPORT_SHORT = 'A signed file for an exam';
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
 
 /** Saves the readable copy of a signed export. */
-export function saveReadableCopy(signed: SignedExport, save: typeof saveBlob = saveBlob, leftOut: LeftOut | null = null): void {
-  save(new Blob([examExportHtml(signed, leftOut)], { type: 'text/html' }), exportFileName(signed, 'html'));
+export function saveReadableCopy(signed: SignedExport, save: typeof saveBlob = saveBlob, leftOut: LeftOut | null = null, linesWritten: string | null = null): void {
+  save(new Blob([examExportHtml(signed, leftOut, linesWritten)], { type: 'text/html' }), exportFileName(signed, 'html'));
 }
 
 /**
@@ -44,8 +44,10 @@ export function saveReadableCopy(signed: SignedExport, save: typeof saveBlob = s
  * Closed until the viewer opens it, or until their download lands a result or
  * a refusal, which is shown inside it.
  */
-export function ExamExportPanel({ fleetId, packId, run = packExport, save = saveBlob }: {
+export function ExamExportPanel({ fleetId, packId, run = packExport, save = saveBlob, linesWritten = null }: {
   fleetId: string; packId: string; run?: typeof packExport; save?: typeof saveBlob;
+  /** The lines the fleet writes, as words, for the readable copy's header. Not part of the signed export. */
+  linesWritten?: string | null;
 }) {
   const [state, setState] = useState<ExamExportState>({ kind: 'idle' });
   const [open, setOpen] = useState(false);
@@ -70,7 +72,7 @@ export function ExamExportPanel({ fleetId, packId, run = packExport, save = save
   }
   function readable(done: Extract<ExamExportState, { kind: 'done' }>) {
     try {
-      saveReadableCopy(done.signed, save, done.leftOut ?? null);
+      saveReadableCopy(done.signed, save, done.leftOut ?? null, linesWritten);
       setState({ ...done, readableFailed: false });
     } catch {
       land({ ...done, readableFailed: true });

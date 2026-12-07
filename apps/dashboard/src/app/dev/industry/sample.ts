@@ -2,7 +2,7 @@
 // person, tool and figure is sample data, shaped like the engine's
 // pack_status reply (Rev 9). No real fleet.
 
-import type { AgentSignoff, AgentSignoffSigned, ChangeWatch, PackAgentItem, PackAgentType, PackCheckResult, PackSource, PackStatusResult, PacksGetResult } from '@/lib/whiteroom/types';
+import type { AgentSignoff, AgentSignoffSigned, ChangeWatch, PackAgentItem, PackAgentType, PackCheckResult, PackLine, PackRef, PackSource, PackStatusResult, PacksGetResult } from '@/lib/whiteroom/types';
 import type { Area } from '@/lib/agent-register';
 import type { PackStatusView } from '@/lib/pack-actions';
 
@@ -264,6 +264,37 @@ export function withAgentRules(v: Extract<PackStatusView, { ok: true }>, mode: s
   }
   const typed = mode === 'old' ? v : withSampleTypes(v);
   return { ...typed, areas, ...(mode === 'failed' && { areasUnread: true }) };
+}
+
+// ── Lines written (insurance pack lines written spec §6) ─────────────────
+
+/** MADE-UP lines (the repo is public). */
+export const SAMPLE_LINES: PackLine[] = [{ id: 'line_a', label: 'Sample line A' }, { id: 'line_b', label: 'Sample line B' }];
+
+/**
+ * The reply with the pack's lines (?lines=), on top of the sample types:
+ * `unset` lines offered, none picked; `set` line B picked, so the rate law
+ * (line A only) leaves the list and the pricing desk's rules; `empty` line B
+ * picked with both pricing sources on line A, so the pricing desk has none.
+ * Narrowed here as the engine narrows it.
+ */
+export function withSampleLines(v: Extract<PackStatusView, { ok: true }>, mode: string | null): Extract<PackStatusView, { ok: true }> {
+  if (mode !== 'unset' && mode !== 'set' && mode !== 'empty') return v;
+  const typed = v.status.pack.agentTypes?.length ? v : withSampleTypes(v);
+  const lineA = new Set(mode === 'empty' ? ['sample_law_303', 'sample_act_202'] : ['sample_law_303']);
+  const tagged = Object.fromEntries(Object.entries(typed.status.pack.sources).map(([k, s]) => [k, lineA.has(k) ? { ...s, lines: ['line_a'] } : s]));
+  const pack = { ...typed.status.pack, lines: SAMPLE_LINES, linesWritten: mode === 'unset' ? null : ['line_b'] };
+  if (mode === 'unset') return { ...typed, status: { ...typed.status, pack: { ...pack, sources: tagged } } };
+  const keep = (refs: PackRef[]) => refs.filter((r) => !lineA.has(r.source));
+  const sources = Object.fromEntries(Object.entries(tagged).filter(([k]) => !lineA.has(k)));
+  return {
+    ...typed,
+    status: {
+      ...typed.status,
+      pack: { ...pack, sources, agentTypes: (pack.agentTypes ?? []).map((t) => ({ ...t, refs: keep(t.refs) })) },
+      checks: typed.status.checks.map((c) => ({ ...c, refs: keep(c.refs) })),
+    },
+  };
 }
 
 // ── Regulations in this pack ─────────────────────────────────────────────

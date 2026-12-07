@@ -12,7 +12,7 @@ import type { ControlActor } from '@/lib/control-actors';
 export const RECORDED_ACTIONS: ReadonlySet<string> = new Set([
   'pause_agent', 'stop_agent', 'deregister_agent',
   'governance_create_rule', 'governance_update_rule', 'governance_delete_rule',
-  'pack_set', 'tool_tags_set',
+  'pack_set', 'pack_lines_set', 'tool_tags_set',
   'review_signoff', 'reviewer_add', 'reviewer_remove',
   'role_create', 'role_update', 'role_delete', 'role_assign',
 ]);

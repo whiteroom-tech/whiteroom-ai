@@ -1208,7 +1208,9 @@ export type PackEvidence = 'configuration' | 'practice' | 'record' | 'owner_stat
 export type PackCheckStatus = 'passed' | 'not_passed' | 'not_set_up' | 'incomplete' | 'not_checked' | 'you_confirm';
 /** The rule a row relates to. `source` is a key into the pack's sources. */
 export interface PackRef { source: string; cite: string; note?: string }
-export interface PackSource { name: string; where?: string }
+export interface PackSource { name: string; where?: string; /** The pack lines it covers. Unset: every line. */ lines?: string[] }
+/** A line of business the fleet can say it writes (lines written spec §3). */
+export interface PackLine { id: string; label: string }
 /**
  * One of the pack's agent types (pack_status `pack.agentTypes`): the rules for
  * that line of work, the register areas that map to it, and the rows
@@ -1349,6 +1351,9 @@ export interface PackStatusResult {
     id: string; version: number; turnedOnAtVersion: number; name: string; reviewedOn: string; sources: Record<string, PackSource>;
     /** The pack's agent types. Absent from an older engine; readPackStatus sets [] for a missing or malformed list. */
     agentTypes?: PackAgentType[];
+    /** The pack's lines, and the ones this fleet writes (null: not set). [] and null from an older engine (readPackStatus). */
+    lines?: PackLine[];
+    linesWritten?: string[] | null;
   };
   asOf: string;
   stages: { configuration: boolean; practice: boolean; signoff: boolean; changes: boolean };

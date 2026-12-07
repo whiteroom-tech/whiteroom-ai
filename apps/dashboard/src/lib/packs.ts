@@ -7,7 +7,7 @@
 import { ROUTES } from '@/lib/routes';
 import { AREA_LABEL, type Area } from '@/lib/agent-register';
 import type {
-  PackAgentItem, PackAgentType, PackCheckResult, PackCheckStatus, PackEvidence, PackQuestionResult, PackRef, PackSource, PacksGetResult, PackStatusResult,
+  PackAgentItem, PackAgentType, PackCheckResult, PackCheckStatus, PackEvidence, PackLine, PackQuestionResult, PackRef, PackSource, PacksGetResult, PackStatusResult,
 } from '@/lib/whiteroom/types';
 
 /** Most stored contacts the dashboard sends to the engine; the engine accepts up to 2,500 agent ids. */
@@ -295,6 +295,8 @@ export function reviewFleetOf(asked: string | null, sessionFleet: string | null)
 
 /** Said when an area maps to no type in the pack. */
 export const NO_RULES_FOR_AREA = 'No rules for this area in this pack yet';
+/** A type whose rules all belong to lines the fleet doesn't write (lines written spec §6). */
+export const NONE_FOR_LINES = 'None for the lines you write';
 
 /** The pack's type for a register area, or null: no area, or an area no type lists. */
 export function typeForArea(agentTypes: readonly PackAgentType[] | undefined, area: Area | null | undefined): PackAgentType | null {
@@ -311,16 +313,18 @@ const sourceFull = (sources: Record<string, PackSource>, key: string) => sources
  * "Pricing · Sample Act (#n) · Sample Law (#n), Sample lines only". Each
  * source and note once.
  */
-export function typeRulesShort(sources: Record<string, PackSource>, type: PackAgentType): string {
+export function typeRulesShort(sources: Record<string, PackSource>, type: PackAgentType, linesSet = false): string {
+  // No refs says "none for the lines you write" only when the fleet has set its lines; else it's just the label, as before.
+  if (type.refs.length === 0) return linesSet ? `${type.label} · ${NONE_FOR_LINES}` : type.label;
   const parts = [...new Set(type.refs.map((r) => `${sourceFull(sources, r.source)}${r.note ? `, ${r.note}` : ''}`))];
   return [type.label, ...parts].join(' · ');
 }
 
 /** The line under an agent's id on the Compliance page, or null for no line (no area, or a reply with no types). */
-export function agentRulesLine(sources: Record<string, PackSource>, agentTypes: readonly PackAgentType[] | undefined, area: Area | null | undefined): string | null {
+export function agentRulesLine(sources: Record<string, PackSource>, agentTypes: readonly PackAgentType[] | undefined, area: Area | null | undefined, linesSet = false): string | null {
   if (!area || !agentTypes?.length) return null;
   const type = typeForArea(agentTypes, area);
-  return type ? typeRulesShort(sources, type) : `${AREA_LABEL[area]} · ${NO_RULES_FOR_AREA}`;
+  return type ? typeRulesShort(sources, type, linesSet) : `${AREA_LABEL[area]} · ${NO_RULES_FOR_AREA}`;
 }
 
 /** A sentence's end: one full stop, unless it already ends in one. */
@@ -339,6 +343,17 @@ export function typeIntro(area: Area, type: PackAgentType): string {
 
 /** The review's line for an area no type lists. */
 export const areaNoRules = (area: Area) => `Its area (${AREA_LABEL[area]}) has no rules in this pack yet.`;
+
+/** The pack bar's words for the lines the fleet writes: "All" when not set, else their labels in the pack's order. */
+export function linesWrittenText(lines: readonly PackLine[], written: readonly string[] | null | undefined): string {
+  if (!written) return 'All';
+  return lines.filter((l) => written.includes(l.id)).map((l) => l.label).join(', ') || 'All';
+}
+
+/** The lines the fleet set, as words; null when none are set (the report header and the regulations note then say nothing). */
+export function linesWrittenWords(pack: { lines?: readonly PackLine[]; linesWritten?: readonly string[] | null }): string | null {
+  return pack.linesWritten ? linesWrittenText(pack.lines ?? [], pack.linesWritten) : null;
+}
 
 /** The owner's prompt on the review when the agent has no area; it links to the register on the page. */
 export const SET_AREA_PROMPT = { link: 'Set its area in the register', rest: ' to see which rules relate to its work.' };

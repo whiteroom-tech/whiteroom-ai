@@ -16,11 +16,15 @@ import css from './pack-regulations.module.css';
 
 /** The quiet line under the list. */
 export const REGULATIONS_NOTE = 'Every row applies to every agent. Which regulations apply to which agents isn’t set yet.';
+/** Under the list when the fleet has picked its lines. */
+export const listedForNote = (lines: string) => `Listed for: ${lines}.`;
 /** The same line once the rules for each agent's work are shown under its name. */
 export const REGULATIONS_NOTE_BY_AGENT = 'Every row applies to every agent. The rules that relate to each agent’s work are under its name above.';
 
-export function PackRegulations({ sources, checks, questions, byAgent = false }: {
+export function PackRegulations({ sources, checks, questions, byAgent = false, listedFor = null }: {
   sources: Record<string, PackSource>;
+  /** The lines the fleet writes, as words, when it has picked some: the list is only theirs. */
+  listedFor?: string | null;
   /** The agents table shows the rules for each agent's work. */
   byAgent?: boolean;
   checks: Pick<PackCheckResult, 'id' | 'label' | 'question' | 'refs'>[];
@@ -66,6 +70,7 @@ export function PackRegulations({ sources, checks, questions, byAgent = false }:
         })}
       </ul>
       <p className={css.note}>{byAgent ? REGULATIONS_NOTE_BY_AGENT : REGULATIONS_NOTE}</p>
+      {listedFor && <p className={css.note} data-listed-for>{listedForNote(listedFor)}</p>}
     </Disclosure>
   );
 }

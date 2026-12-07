@@ -65,6 +65,8 @@ import type {
   StoreKeyResult,
   TokenLoginResult,
   PackAgentType,
+  PackLine,
+  PackSource,
   PackCheckResult,
   PackRef,
   PacksGetResult,
@@ -1558,6 +1560,13 @@ export async function packSet(fleetId: string, packId: string, on: boolean, key?
   return list as PacksGetResult['on'];
 }
 
+/** The lines a fleet writes, for a pack that is on; null clears (every line). Dashboard only. */
+export async function packLinesSet(fleetId: string, packId: string, lines: string[] | null, key?: string): Promise<string[] | null> {
+  const res = await apiCall<{ success?: unknown; lines?: unknown }>({ action: 'pack_lines_set', fleet_id: fleetId, pack_id: packId, lines }, key);
+  if (res?.success !== true || !(res.lines === null || strs(res.lines))) throw unreadable('pack_lines_set');
+  return res.lines as string[] | null;
+}
+
 function isTagList(t: unknown): t is ToolTagList {
   return obj(t) && str(t.tag) && strs(t.tools) && num(t.version) && str(t.updatedBy) && str(t.updatedAt);
 }
@@ -1701,6 +1710,27 @@ export function readAgentTypes(v: unknown): PackAgentType[] {
   }));
 }
 
+/** The pack's lines and the fleet's, read together so a written id is always one of the lines. */
+function packLinesOf(pack: Record<string, unknown>): { lines: PackLine[]; linesWritten: string[] | null; sources: Record<string, PackSource> } {
+  const lines = readPackLines(pack.lines);
+  // Each source's own lines, kept only as a list of text; the page doesn't read them, but nothing odd passes through.
+  const sources = Object.fromEntries(Object.entries(pack.sources as Record<string, PackSource & { lines?: unknown }>).map(([k, { lines: l, ...s }]) => [k, strs(l) ? { ...s, lines: [...l] } : s]));
+  return { lines, linesWritten: readLinesWritten(pack.linesWritten, lines), sources };
+}
+
+/** pack_status `pack.lines`: [] when missing (an older engine) or malformed. */
+export function readPackLines(v: unknown): PackLine[] {
+  if (!Array.isArray(v) || !v.every((l) => obj(l) && str(l.id) && str(l.label))) return [];
+  return v.map((l) => ({ id: l.id, label: l.label }));
+}
+
+/** pack_status `pack.linesWritten`: the ids among `lines`, or null (not set, missing or malformed). */
+export function readLinesWritten(v: unknown, lines: PackLine[]): string[] | null {
+  if (!strs(v) || v.length === 0) return null;
+  const ids = new Set(lines.map((l) => l.id));
+  return v.every((id) => ids.has(id)) ? [...v] : null;
+}
+
 /**
  * Whether a pack_status reply is one this build can show: exactly the fields
  * the Audit view and the review read are checked, no more and no fewer.
@@ -1743,7 +1773,7 @@ export function readPackStatus(r: unknown): PackStatusResult | null {
     signoff: signoffOf(a.signoff), changed: readChangeWatch(a.changed),
   }));
   return {
-    ...read, pack: { ...read.pack, agentTypes: readAgentTypes(pack.agentTypes) }, agents: { ...read.agents, items }, flags,
+    ...read, pack: { ...read.pack, agentTypes: readAgentTypes(pack.agentTypes), ...packLinesOf(pack) }, agents: { ...read.agents, items }, flags,
     signoffAsOf: flags.signoff && isoish(r.signoffAsOf) ? r.signoffAsOf : null,
     signoffComplete: flags.signoff && r.signoffComplete === true && items.every((a) => a.signoff?.kind !== 'unknown'),
   };
