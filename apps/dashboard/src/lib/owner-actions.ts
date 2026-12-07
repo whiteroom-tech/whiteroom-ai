@@ -46,7 +46,7 @@ export const DASHBOARD_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'agent_rename', 'agent_key_rule_set', 'agent_retire', 'replay_start',
   // Industry checks (build spec Rev 9): an agent holding the fleet key mustn't
   // untag a tool, turn a pack off, or read the detailed status.
-  'packs_get', 'pack_set', 'tool_tags_get', 'tool_tags_set', 'pack_status',
+  'packs_get', 'pack_set', 'pack_lines_set', 'tool_tags_get', 'tool_tags_set', 'pack_status',
   // Reviews and sign-off (build spec Rev 10, Phase 2): the owner's, and the
   // fleet's reviewers' for the reads and sign-off (REVIEWER_ACTIONS).
   'reviews_list', 'review_get', 'review_signoff', 'review_create', 'review_link',

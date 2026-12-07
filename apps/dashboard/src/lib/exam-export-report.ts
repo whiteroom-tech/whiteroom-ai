@@ -110,7 +110,7 @@ const fieldsOf = (o: Record<string, unknown>) => Object.values(o).filter(isExpor
 const WHY: Record<string, string> = { high_risk: 'rated High', consumer_impact: 'direct consumer impact', financial_impact: 'material financial impact' };
 
 /** `leftOut`: registers the BFF couldn't send, so the copy says they're blank (they aren't in the signed file at all). */
-export function examExportHtml(s: SignedExport, leftOut: LeftOut | null = null): string {
+export function examExportHtml(s: SignedExport, leftOut: LeftOut | null = null, linesWritten: string | null = null): string {
   const e = s.export;
   const sig = s.signature;
   const items = e.items ?? {};
@@ -127,6 +127,7 @@ ${REPORT_STYLE}${MARK_STYLE}</head><body><main>
 <h1>${esc(e.pack.name)}: exam export</h1>
 ${e.draft ? `<p class="draft" data-draft>${esc(DRAFT_LINE)}</p>` : ''}
 ${leftOut ? `<p class="draft" data-left-out>${esc(leftOutText(leftOut))}</p>` : ''}
+${linesWritten ? `<p class="muted" data-lines-written>Lines written: ${esc(linesWritten)}</p>` : ''}
 <p class="muted">Laid out like the ${esc(e.supplement.name)} ${esc(e.supplement.version)}. Fleet ${esc(e.fleetId)} · Signed ${esc(when(sig.signedAt))} · Industry version ${esc(e.pack.version)} · Mapping version ${esc(e.mappingVersion)}</p>
 <p><strong>${esc(SIGNED_RECORD_LINE)}</strong></p>
 ${e.reading ? `<p class="muted">${esc(e.reading)}</p>` : ''}

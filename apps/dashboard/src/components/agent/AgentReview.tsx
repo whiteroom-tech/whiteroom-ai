@@ -19,7 +19,7 @@ import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
 import { usePacks } from '@/hooks/usePacks';
 import {
   UNAVAILABLE, EVIDENCE_LABEL, groupByQuestion, complianceHref, notLiveYet, PASSED_ROW_NOTE, reviewerIndustryHref, rowFix, scoreGap, scoreLine,
-  areaNoRules, recommendedFor, SET_AREA_PROMPT, typeForArea, typeIntro, typeRuleText,
+  areaNoRules, NONE_FOR_LINES, recommendedFor, SET_AREA_PROMPT, typeForArea, typeIntro, typeRuleText,
 } from '@/lib/packs';
 import { ROUTES } from '@/lib/routes';
 import { ReviewsList } from '@/components/audit/Reviews';
@@ -170,11 +170,11 @@ export function ReviewBody({ agentId, view, industryHref = complianceHref(), rev
       {area && type ? (
         <>
           <div>{typeIntro(area, type)}</div>
-          {type.refs.length > 0 && (
+          {type.refs.length > 0 ? (
             <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 2 }}>
               {type.refs.map((r, i) => <li key={`${r.source}/${i}`}>{typeRuleText(sources, r)}</li>)}
             </ul>
-          )}
+          ) : <div data-none-for-lines>{NONE_FOR_LINES}.</div>}
         </>
       ) : area ? <div>{areaNoRules(area)}</div>
         : <div><a href="#register" className="wr-link" data-set-area>{SET_AREA_PROMPT.link}</a>{SET_AREA_PROMPT.rest}</div>}

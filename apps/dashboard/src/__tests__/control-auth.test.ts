@@ -49,13 +49,14 @@ function fakeDb(held: Held[], holders: Holder[] = [{ userId: 'u1', provisioned: 
 
 describe('industry checks actions', () => {
   it('are the owner’s: every one goes through the owner check, for this fleet', () => {
-    for (const action of ['packs_get', 'pack_set', 'tool_tags_get', 'tool_tags_set', 'pack_status']) {
+    for (const action of ['packs_get', 'pack_set', 'pack_lines_set', 'tool_tags_get', 'tool_tags_set', 'pack_status']) {
       expect(controlActionOf(body({ action, fleet_id: 'f1' }))).toEqual({ action, fleetId: 'f1' });
     }
   });
 
   it('record who turned a pack on or off and who changed the tags; reads are not recorded', () => {
     expect(RECORDED_ACTIONS.has('pack_set')).toBe(true);
+    expect(RECORDED_ACTIONS.has('pack_lines_set')).toBe(true);
     expect(RECORDED_ACTIONS.has('tool_tags_set')).toBe(true);
     for (const read of ['packs_get', 'tool_tags_get', 'pack_status', 'agent_footprint']) expect(RECORDED_ACTIONS.has(read)).toBe(false);
   });
@@ -64,7 +65,7 @@ describe('industry checks actions', () => {
 describe('controlActionOf', () => {
   it('picks out exactly the dashboard-only actions', () => {
     expect([...DASHBOARD_ONLY_ACTIONS].sort()).toEqual(
-      ['agent_budget_set', 'agent_footprint', 'agent_key_rule_set', 'agent_new_run', 'agent_register_noted', 'agent_rename', 'agent_retire', 'alerts_get', 'alerts_set_health', 'alerts_set_slack', 'alerts_set_teams', 'alerts_test', 'compliance_events', 'compression_mode_set', 'compression_preview', 'create_policy', 'delete_bedrock_role', 'deregister_agent', 'fleet_data_settings_get', 'fleet_data_settings_set', 'gateway_key_add', 'gateway_key_revoke', 'goal_get', 'goal_set_owner', 'governance_create_rule', 'governance_delete_rule', 'governance_update_rule', 'health_history', 'held_reply_approve', 'held_reply_get', 'pack_export', 'pack_set', 'pack_status', 'packs_get', 'pause_agent', 'performance_feedback', 'purge_fleet', 'rebind_fleet_key', 'replay_start', 'resume_agent', 'review_create', 'review_get', 'review_link', 'review_signoff', 'reviews_list', 'rotate_proxy_keys', 'send_seen_list', 'set_policy_mode', 'stop_agent', 'store_bedrock_role', 'tool_tags_get', 'tool_tags_set', 'tools_seen'],
+      ['agent_budget_set', 'agent_footprint', 'agent_key_rule_set', 'agent_new_run', 'agent_register_noted', 'agent_rename', 'agent_retire', 'alerts_get', 'alerts_set_health', 'alerts_set_slack', 'alerts_set_teams', 'alerts_test', 'compliance_events', 'compression_mode_set', 'compression_preview', 'create_policy', 'delete_bedrock_role', 'deregister_agent', 'fleet_data_settings_get', 'fleet_data_settings_set', 'gateway_key_add', 'gateway_key_revoke', 'goal_get', 'goal_set_owner', 'governance_create_rule', 'governance_delete_rule', 'governance_update_rule', 'health_history', 'held_reply_approve', 'held_reply_get', 'pack_export', 'pack_lines_set', 'pack_set', 'pack_status', 'packs_get', 'pause_agent', 'performance_feedback', 'purge_fleet', 'rebind_fleet_key', 'replay_start', 'resume_agent', 'review_create', 'review_get', 'review_link', 'review_signoff', 'reviews_list', 'rotate_proxy_keys', 'send_seen_list', 'set_policy_mode', 'stop_agent', 'store_bedrock_role', 'tool_tags_get', 'tool_tags_set', 'tools_seen'],
     );
     // A key on the engine's cloud identity is the owner's to mint; any other key isn't a control action.
     expect(controlActionOf(body({ action: 'store_key', fleet_id: 'f1', provider: 'bedrock-sigv4' }))).toEqual({ action: 'store_key', fleetId: 'f1' });

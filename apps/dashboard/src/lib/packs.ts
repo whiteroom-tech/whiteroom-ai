@@ -7,7 +7,7 @@
 import { ROUTES } from '@/lib/routes';
 import { AREA_LABEL, type Area } from '@/lib/agent-register';
 import type {
-  PackAgentItem, PackAgentType, PackCheckResult, PackCheckStatus, PackEvidence, PackQuestionResult, PackRef, PackSource, PacksGetResult, PackStatusResult,
+  PackAgentItem, PackAgentType, PackCheckResult, PackCheckStatus, PackEvidence, PackLine, PackQuestionResult, PackRef, PackSource, PacksGetResult, PackStatusResult,
 } from '@/lib/whiteroom/types';
 
 /** Most stored contacts the dashboard sends to the engine; the engine accepts up to 2,500 agent ids. */
@@ -252,6 +252,8 @@ export function reviewFleetOf(asked: string | null, sessionFleet: string | null)
 
 /** Said when an area maps to no type in the pack. */
 export const NO_RULES_FOR_AREA = 'No rules for this area in this pack yet';
+/** A type whose rules all belong to lines the fleet doesn't write (lines written spec §6). */
+export const NONE_FOR_LINES = 'None for the lines you write';
 
 /** The pack's type for a register area, or null: no area, or an area no type lists. */
 export function typeForArea(agentTypes: readonly PackAgentType[] | undefined, area: Area | null | undefined): PackAgentType | null {
@@ -269,6 +271,7 @@ const sourceFull = (sources: Record<string, PackSource>, key: string) => sources
  * source and note once.
  */
 export function typeRulesShort(sources: Record<string, PackSource>, type: PackAgentType): string {
+  if (type.refs.length === 0) return `${type.label} · ${NONE_FOR_LINES}`;
   const parts = [...new Set(type.refs.map((r) => `${sourceFull(sources, r.source)}${r.note ? `, ${r.note}` : ''}`))];
   return [type.label, ...parts].join(' · ');
 }
@@ -296,6 +299,12 @@ export function typeIntro(area: Area, type: PackAgentType): string {
 
 /** The review's line for an area no type lists. */
 export const areaNoRules = (area: Area) => `Its area (${AREA_LABEL[area]}) has no rules in this pack yet.`;
+
+/** The pack bar's words for the lines the fleet writes: "All" when not set, else their labels in the pack's order. */
+export function linesWrittenText(lines: readonly PackLine[], written: readonly string[] | null | undefined): string {
+  if (!written) return 'All';
+  return lines.filter((l) => written.includes(l.id)).map((l) => l.label).join(', ') || 'All';
+}
 
 /** The owner's prompt on the review when the agent has no area; it links to the register on the page. */
 export const SET_AREA_PROMPT = { link: 'Set its area in the register', rest: ' to see which rules relate to its work.' };
