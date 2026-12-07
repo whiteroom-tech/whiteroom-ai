@@ -32,7 +32,7 @@ import { EmptyHome } from './EmptyHome';
 import { flaggedByDay, ruleBarTotal, weekChartDays } from '@/lib/home-week-chart';
 import { useHomeReadiness } from '@/hooks/useHomeReadiness';
 import { READINESS_OFF, type Readiness } from '@/lib/home-readiness';
-import { ReadinessCell, ReadinessHead, ReadinessMark, readinessTableClass } from './HomeReadiness';
+import { ChecksKey, ReadinessCell, ReadinessHead, ReadinessMark, readinessTableClass } from './HomeReadiness';
 import { hasTileTrend, homeChartCss, InputMeter, RuleBar, RuleBarLegend, SavedMeter, ThisWeekCard, TileTrend, type AgentBarMax } from './HomeCharts';
 
 export type AgentsView = 'cards' | 'table';
@@ -326,7 +326,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   onViewChange: (v: AgentsView) => void;
   /** The last 7 days; null until it loads (or if it can't). */
   week?: HomeWeek | null;
-  /** The compliance mark (status, with owner and your risk in its bubble), from its own reads; off by default. */
+  /** The compliance mark (status, with owner and your risk in its popover), from its own reads; off by default. */
   readiness?: Readiness;
   /** Today's rule activity; null when unknown. */
   todayRules?: GovernanceTally | null;
@@ -488,6 +488,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
               </table>
             </div>
           )}
+          {view === 'table' && sorted.length > 0 && <ChecksKey readiness={readiness} />}
           {barMax.rules > 0 && sorted.length > 0 && <RuleBarLegend />}
           <p className="wr-home-note" style={{ marginTop: 8 }}>
             {sort === 'attention' || !finding ? 'Agents needing attention first. ' : ''}Score out of 10: clean calls, speed and cost (once a task type is set), averaged.

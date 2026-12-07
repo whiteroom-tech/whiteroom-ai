@@ -2,7 +2,7 @@
 // 4.3 and 4.4; UX spec D5): what each read's outcome puts on the mark. Plain
 // functions, no reads. All agents, people and ids are made up.
 import { describe, expect, it } from 'vitest';
-import { AGENT_UNREAD, CHECKS_UNREAD, READINESS_OFF, readinessMissingIds, readinessOf, readinessPack, readinessParts, type Readiness } from '@/lib/home-readiness';
+import { AGENT_UNREAD, CHECKS_UNREAD, READINESS_OFF, dataRiskHref, readinessMissingIds, readinessOf, readinessPack, readinessParts, type Readiness } from '@/lib/home-readiness';
 import { READY_STATES, sampleReadiness } from '@/app/dev/home/readiness-sample';
 import { SAMPLE_PACKS, sampleStatus } from '@/app/dev/industry/sample';
 import { STANDING_ORDER } from '@/lib/agent-standing';
@@ -19,7 +19,7 @@ const statusView = (x: Partial<Extract<PackStatusView, { ok: true }>> = {}): Pac
 });
 const summaryView = (fleetId = FLEET): RegisterSummaryView => ({ ok: true, fleetId, rows: [{ agentId: 'claims-intake', riskRating: 'high', noted: false, updatedAt: '2026-12-01T10:00:00.000Z' }] });
 
-describe('whether there is a line at all', () => {
+describe('whether there is a mark at all', () => {
   it('only with a pack that is on, from the owner’s packs read', () => {
     expect(readinessPack({ kind: 'ok', data: SAMPLE_PACKS })).toBe('insurance');
     // Offered but off, not offered, the read still out, failed, or refused to someone who isn't the owner.
@@ -31,7 +31,7 @@ describe('whether there is a line at all', () => {
     expect(readinessPack({ kind: 'hidden', unsure: true })).toBeNull();
   });
 
-  it('a reviewer, a Free plan, a hidden view and a refused register read each turn the line off', () => {
+  it('a reviewer, a Free plan, a hidden view and a refused register read each turn the mark off', () => {
     expect(readinessOf(FLEET, 'insurance', statusView({ reviewer: true }), summaryView(), NOW)).toBe(READINESS_OFF);
     expect(readinessOf(FLEET, 'insurance', { ok: false, kind: 'plan', error: 'x' }, summaryView(), NOW)).toBe(READINESS_OFF);
     expect(readinessOf(FLEET, 'insurance', { ok: false, kind: 'hidden', error: 'x', off: true }, summaryView(), NOW)).toBe(READINESS_OFF);
@@ -46,7 +46,7 @@ describe('each read fails on its own', () => {
     const r = ok(readinessOf(FLEET, 'insurance', statusView(), summaryView(), NOW));
     const p = readinessParts('claims-intake', r);
     expect(p.owner).toEqual({ text: 'Dana Okafor', tone: 'plain' });
-    expect(p.risk).toEqual({ text: 'High', rating: 'high' });
+    expect(p.risk).toBe('High');
     expect(p.reviewHref).toBe('/agents/claims-intake?view=review&pack=insurance');
   });
 
@@ -56,7 +56,7 @@ describe('each read fails on its own', () => {
       expect(p.owner).toEqual({ text: 'Not checked', tone: 'muted' });
       expect(p.status.status).toBe('unknown');
       expect(p.reviewHref).toBeNull();
-      expect(p.risk?.text).toBe('High');
+      expect(p.risk).toBe('High');
     }
   });
 
@@ -98,7 +98,7 @@ describe('the words (Rev 8, section 4.3)', () => {
       { agentId: 'a', riskRating: 'low', noted: true, updatedAt: '' }, { agentId: 'b', riskRating: 'medium', noted: false, updatedAt: '' }, { agentId: 'c', riskRating: null, noted: false, updatedAt: '' },
     ] };
     const r = ok(readinessOf(FLEET, 'insurance', statusView(), summary, NOW));
-    expect(['a', 'b', 'c', 'no-entry'].map((id) => readinessParts(id, r).risk?.text)).toEqual(['Low', 'Medium', 'Not rated', 'Not rated']);
+    expect(['a', 'b', 'c', 'no-entry'].map((id) => readinessParts(id, r).risk)).toEqual(['Low', 'Medium', 'Not rated', 'Not rated']);
   });
 
   it('Compliance checks: the same word as the Compliance checks table, and Unknown from an older engine', () => {
@@ -122,13 +122,13 @@ describe('the words (Rev 8, section 4.3)', () => {
     expect(readinessMissingIds(IDS, { kind: 'loading' })).toEqual([]);
   });
 
-  it('the preview’s states: no line for off, Free and a reviewer', () => {
+  it('the preview’s states: no mark for off, Free and a reviewer', () => {
     expect(READY_STATES.filter((s) => sampleReadiness(IDS, s).kind === 'off')).toEqual(['off', 'free', 'reviewer']);
     expect(sampleReadiness(IDS, 'loading').kind).toBe('loading');
   });
 });
 
-describe('why a status reads as it does (the bubble’s first line)', () => {
+describe('why a status reads as it does (the popover’s reason)', () => {
   it('is the status’s own reason when it was read', () => {
     const r = ok(sampleReadiness(IDS, 'ok'));
     expect(readinessParts('agent-1', r).why).toBe('1 setting didn’t pass');
@@ -138,6 +138,13 @@ describe('why a status reads as it does (the bubble’s first line)', () => {
     expect(readinessParts('agent-1', ok(sampleReadiness(IDS, 'checks-failed'))).why).toBe(CHECKS_UNREAD);
     expect(readinessParts('agent-10', ok(sampleReadiness(IDS, 'new-agent'))).why).toBe(AGENT_UNREAD);
     expect(readinessParts('agent-10', ok(sampleReadiness(IDS, 'new-agent'))).status.status).toBe('unknown');
+  });
+});
+
+describe('the Data and Risk link', () => {
+  it('opens that page on the agent', () => {
+    expect(dataRiskHref('claims-intake')).toBe('/data-risk?agent=claims-intake');
+    expect(dataRiskHref('a b')).toBe('/data-risk?agent=a%20b');
   });
 });
 

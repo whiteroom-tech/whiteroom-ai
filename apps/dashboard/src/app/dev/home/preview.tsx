@@ -18,9 +18,9 @@ import { sampleReadiness, type ReadyState } from './readiness-sample';
 // the table; ?empty=1 is the no-agents state. The This week card: ?week=loading
 // (the week's first read still out), ?week=failed (its hourly read failed),
 // ?week=none (no calls in 7 days); ?dots=off hides the earlier days' flagged dots
-// (a failed 7-day read). ?n=25 or ?n=1000 is a fleet that size. ?ready= is the Readiness
-// line's reads (readiness-sample.ts): ok, loading, failed, checks-failed, risk-failed, old, cut,
-// new-agent, off (the default: no line), free, reviewer.
+// (a failed 7-day read). ?n=25 or ?n=1000 is a fleet that size. ?ready= is the compliance
+// mark's reads (readiness-sample.ts): ok, loading, failed, checks-failed, risk-failed, old, cut,
+// new-agent, off (the default: no mark), free, reviewer.
 const t = (hhmm: string) => `${new Date().toISOString().slice(0, 10)}T${hhmm}:00Z`;
 const ago = (days: number, hhmm = '15:00') => `${addDays(localDay(), -days)}T${hhmm}:00Z`;
 const BASE = {

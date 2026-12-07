@@ -2,7 +2,7 @@
 // 4.3 and 4.4; UX spec D5; laid out by the founder's decision as one compact
 // mark): each agent's Compliance checks status beside its run status on its
 // card and in the table's Checks column, with its owner and the owner's own
-// risk rating in the mark's hover bubble.
+// risk rating in the mark's popover.
 //
 // Two fleet-level reads feed it, whatever the fleet's size: the industry
 // status read with the sign-off summary, and the fleet register summary. They
@@ -13,6 +13,7 @@
 import { agentStanding, standingContext, type AgentStanding } from '@/lib/agent-standing';
 import { RISK_LABEL, type RiskRating } from '@/lib/agent-register';
 import { reviewHref, type PacksLoad } from '@/lib/packs';
+import { ROUTES } from '@/lib/routes';
 import type { RegisterSummaryView } from '@/lib/agent-register-actions';
 import type { PackStatusView } from '@/lib/pack-actions';
 
@@ -92,11 +93,11 @@ export interface ReadinessParts {
    * read and there is none. `note`: why a contact's name is amber (", no longer eligible").
    */
   owner: { text: string; note?: string; tone: 'plain' | 'muted' | 'warn' };
-  /** Your risk: the owner's own rating, or "Not rated". null: the register read failed, so the part is hidden. */
-  risk: { text: string; rating: RiskRating | null } | null;
+  /** Your risk: the owner's own rating as a word, or "Not rated". null: the register read failed, so the part is hidden. */
+  risk: string | null;
   /** Compliance checks: the status word. "Unknown" when it can't be worked out. */
   status: AgentStanding;
-  /** One line on why the status is what it is, for the bubble: the status's own reason, or why it couldn't be read. */
+  /** One line on why the status is what it is, for the popover: the status's own reason, or why it couldn't be read. */
   why: string | null;
   /** The agent's review page; null when the status read doesn't hold the agent (no review page to open). */
   reviewHref: string | null;
@@ -122,7 +123,7 @@ export function readinessParts(agentId: string, r: Extract<Readiness, { kind: 'o
   const standing = checks === 'failed' ? undefined : checks.standings.get(agentId);
   return {
     owner,
-    risk: register === 'failed' ? null : { text: rating ? RISK_LABEL[rating] : 'Not rated', rating },
+    risk: register === 'failed' ? null : rating ? RISK_LABEL[rating] : 'Not rated',
     status: standing ?? UNREAD,
     why: standing ? standing.reason : checks === 'failed' ? CHECKS_UNREAD : AGENT_UNREAD,
     reviewHref: standing && checks !== 'failed' ? reviewHref(agentId, checks.packId) : null,
@@ -135,3 +136,6 @@ export function readinessMissingIds(agentIds: readonly string[], r: Readiness): 
   const { standings } = r.checks;
   return [...new Set(agentIds.filter((id) => !standings.has(id)))].sort();
 }
+
+/** The agent on Data and Risk, where its owner and the owner's risk rating are kept. */
+export const dataRiskHref = (agentId: string): string => `${ROUTES.dataRisk}?agent=${encodeURIComponent(agentId)}`;

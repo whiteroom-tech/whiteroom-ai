@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Overview's compliance mark on screen (Rev 8 section 4.3, section 11 for step
-// 8): the mark on a card and in the table's Checks column, its bubble, and the reads behind them
+// 8): the mark on a card and in the table's Checks column, its popover, and the reads behind them
 // kept apart from the page's 30-second refresh. The engine and the two server
 // reads are mocked. All agents, people and ids are made up.
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +12,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 vi.mock('@/auth', () => ({ auth: async () => null, signIn: vi.fn(), signOut: vi.fn(), handlers: {} }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
+// A plain link, so a press can be followed to its end (was it stopped or not) without a router.
+vi.mock('next/link', () => ({ default: ({ prefetch: _prefetch, ...props }: Record<string, unknown>) => h('a', props) }));
 vi.mock('@/components/home/LiveFeedPanel', () => ({ LiveFeedPanel: () => null }));
 vi.mock('@/components/home/AgentActions', () => ({ AgentActions: () => h('button', { type: 'button' }, 'actions') }));
 vi.mock('@/lib/control-actors', async (orig) => ({ ...(await orig<typeof import('@/lib/control-actors')>()), fetchControlActors: async () => [] }));
@@ -34,6 +36,7 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({
 }));
 
 const { HOME_POLL_MS, HomeContent, HomeView } = await import('@/components/home/HomeContent');
+const { POPOVER_CLOSE_MS } = await import('@/components/home/HomeReadiness');
 const { forgetPacks } = await import('@/hooks/usePacks');
 const { forgetReadiness } = await import('@/hooks/useHomeReadiness');
 const { sampleReadiness } = await import('@/app/dev/home/readiness-sample');
@@ -95,7 +98,7 @@ describe('the mark on a card', () => {
     }
   });
 
-  it('adds no line to the card: owner and risk are not in its text', () => {
+  it('adds no text to the card: owner and risk are not in it', () => {
     const el = dom(view(sampleReadiness(IDS, 'ok')));
     const text = [...el.querySelectorAll('.wr-agent-card')].map((c) => c.textContent ?? '').join(' ');
     expect(text).not.toMatch(/Owner|Your risk|Dana Okafor|Compliance checks/);
@@ -106,7 +109,7 @@ describe('the mark on a card', () => {
 
   it('an owner who is no longer eligible is flagged on the mark itself, and only there', () => {
     const el = dom(view(sampleReadiness(IDS, 'ok')));
-    const flagged = [...el.querySelectorAll('.wr-agent-card')].filter((c) => c.querySelector('[title="Owner no longer eligible"]')).map((c) => c.querySelector('.wr-agent-card__name')?.textContent);
+    const flagged = [...el.querySelectorAll('.wr-agent-card')].filter((c) => c.querySelector('[data-readiness] [data-owner-sign]')).map((c) => c.querySelector('.wr-agent-card__name')?.textContent);
     expect(flagged).toEqual(['agent-07']);
   });
 
@@ -151,14 +154,14 @@ describe('the mark on a card', () => {
     expect(cards[0]).toContain('Owner: Dana Okafor. Your risk: High.');
   });
 
-  it('the mark opens the agent’s review; an agent the read doesn’t hold has no link but still takes focus', () => {
+  it('the mark opens the agent’s review; an agent the read doesn’t hold has a button for its popover instead', () => {
     const el = dom(view(sampleReadiness(IDS, 'new-agent')));
     const marks = [...el.querySelectorAll('.wr-agent-card [data-readiness]')];
     expect(marks[0].tagName).toBe('A');
     expect(marks[0].getAttribute('href')).toBe('/agents/agent-01?view=review&pack=insurance');
     const last = marks.at(-1)!;
-    expect(last.tagName).toBe('SPAN');
-    expect(last.getAttribute('tabindex')).toBe('0');
+    expect(last.tagName).toBe('BUTTON');
+    expect(last.getAttribute('type')).toBe('button');
     expect(last.getAttribute('aria-label')).toContain('Compliance checks: Unknown. No result for this agent yet.');
     expect(el.innerHTML).not.toContain('href="/agents/agent-10?view=review');
   });
@@ -228,9 +231,9 @@ async function mount(fleetId = 'sample-fleet') {
   await flush();
   const cards = () => [...el.querySelectorAll('.wr-agent-card')].map(withMarks);
   const html = () => el.innerHTML;
-  const lines = () => [...el.querySelectorAll('[data-readiness]')].map((c) => c.getAttribute('data-readiness'));
+  const marks = () => [...el.querySelectorAll('[data-readiness]')].map((c) => c.getAttribute('data-readiness'));
   const advance = async (ms: number) => { await act(async () => { vi.advanceTimersByTime(ms); }); await flush(); };
-  return { root, render, cards, html, lines, advance };
+  return { root, render, cards, html, marks, advance };
 }
 
 describe('the reads, apart from the 30-second refresh', () => {
@@ -265,7 +268,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     m.root.unmount();
   });
 
-  it('a read that never answers: the cards and the poll go on, and the line gives up after its wait', async () => {
+  it('a read that never answers: the cards and the poll go on, and the mark gives up after its wait', async () => {
     api.status.mockImplementation(() => new Promise(() => {}));
     api.summary.mockImplementation(() => new Promise(() => {}));
     const m = await mount();
@@ -286,7 +289,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     m.root.unmount();
   });
 
-  it('reads that throw or are refused as errors: the cards stay, the line says what it can', async () => {
+  it('reads that throw or are refused as errors: the cards stay, the mark says what it can', async () => {
     api.status.mockRejectedValue(new Error('down'));
     api.summary.mockResolvedValue({ ok: false, kind: 'error', error: 'Couldn’t load the register. Try again.' });
     const m = await mount();
@@ -298,7 +301,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     m.root.unmount();
   });
 
-  it('a failed page refresh doesn’t touch the line, and a failed line read doesn’t touch the page', async () => {
+  it('a failed page refresh doesn’t touch the mark, and a failed mark read doesn’t touch the page', async () => {
     const m = await mount();
     api.report.mockRejectedValue(new Error('engine down'));
     await m.advance(HOME_POLL_MS);
@@ -343,7 +346,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     m.root.unmount();
   });
 
-  it('not the owner, pack off, not offered, an older engine or a failed packs read: no line and no reads', async () => {
+  it('not the owner, pack off, not offered, an older engine or a failed packs read: no mark and no reads', async () => {
     const { ControlDeniedError, WhiteRoomApiError } = await import('@/lib/whiteroom/client');
     const cases: Array<() => Promise<unknown>> = [
       async () => { throw new ControlDeniedError('Only the fleet’s owner can do this.'); },
@@ -365,7 +368,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     }
   });
 
-  it('the check passes but a read then says it isn’t the owner’s: the line goes, the cards stay', async () => {
+  it('the check passes but a read then says it isn’t the owner’s: the mark goes, the cards stay', async () => {
     api.summary.mockResolvedValue({ ok: false, kind: 'reviewer', error: 'x' });
     api.status.mockImplementation(async (f: string) => ({ ...sampleSignoff(f), reviewer: true }));
     const m = await mount();
@@ -456,12 +459,12 @@ describe('the reads, apart from the 30-second refresh', () => {
     m.root.unmount();
   });
 
-  it('a Free fleet with a pack on sends neither read and never shows the loading line', async () => {
+  it('a Free fleet with a pack on sends neither read and never shows the loading mark', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
     api.access.mockImplementation(async () => { await gate; return { ok: false, kind: 'plan', error: 'x' }; });
     const m = await mount();
-    // The plan check is still out: no line yet, not even its loading words.
+    // The plan check is still out: no mark yet, not even its loading dot.
     expect(m.cards()).toHaveLength(2);
     expect(m.html()).not.toMatch(/Loading compliance|data-readiness|Owner:/);
     release();
@@ -485,21 +488,21 @@ describe('the reads, apart from the 30-second refresh', () => {
     }
   });
 
-  it('once the plan check passes the line is there, in its final place, while the reads are out', async () => {
+  it('once the plan check passes the mark is there, in its final place, while the reads are out', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
     api.status.mockImplementation(async (f: string) => { await gate; return sampleSignoff(f); });
     const m = await mount();
     expect(m.cards()[0]).toContain('| Loading compliance checks');
-    expect(m.lines()).toEqual(['loading', 'loading']);
+    expect(m.marks()).toEqual(['loading', 'loading']);
     release();
     await flush();
     // The same element, now with its values: one block per card before and after.
-    expect(m.lines()).toEqual(['ok', 'ok']);
+    expect(m.marks()).toEqual(['ok', 'ok']);
     m.root.unmount();
   });
 
-  it('coming back to Overview within a minute sends nothing and shows the line at once; Refresh reads again', async () => {
+  it('coming back to Overview within a minute sends nothing and shows the mark at once; Refresh reads again', async () => {
     const m = await mount();
     m.root.unmount();
     await act(async () => { vi.advanceTimersByTime(READINESS_SHARED_MS - 5_000); });
@@ -563,7 +566,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     await m.render(1, 'sample-fleet');
     await flush();
     expect(api.status.mock.calls.map((c) => c[0])).toEqual(['fleet-b', 'sample-fleet']);
-    expect(m.lines()).toEqual(['ok', 'ok']);
+    expect(m.marks()).toEqual(['ok', 'ok']);
     m.root.unmount();
   });
 
@@ -578,45 +581,152 @@ describe('the reads, apart from the 30-second refresh', () => {
   });
 });
 
-describe('the bubble', () => {
-  async function shown(v: 'cards' | 'table', state: 'ok' | 'failed' = 'ok') {
+describe('the popover', () => {
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, POPOVER_CLOSE_MS + 30)); });
+  async function shown(v: 'cards' | 'table', state: 'ok' | 'failed' | 'new-agent' = 'ok', ids = IDS) {
     const shell = document.createElement('div');
     shell.className = 'wr-shell';
     document.body.appendChild(shell);
     const root = createRoot(shell);
-    await act(async () => { root.render(h(HomeView, { report: reportOf(IDS), agents: agentsOf(IDS), changes: [], today: { calls: 0, costUsd: 0 }, failing: false, view: v, onViewChange: () => {}, liveFeed: null, readiness: sampleReadiness(IDS, state) })); });
+    await act(async () => { root.render(h(HomeView, { report: reportOf(ids), agents: agentsOf(ids), changes: [], today: { calls: 0, costUsd: 0 }, failing: false, view: v, onViewChange: () => {}, liveFeed: null, readiness: sampleReadiness(ids, state) })); });
     const marks = [...shell.querySelectorAll<HTMLElement>('[data-readiness]')];
-    const tip = () => shell.querySelector('[role="tooltip"]');
-    return { shell, root, marks, tip };
+    const pop = () => shell.querySelector<HTMLElement>('[data-readiness-popover]');
+    const lines = () => [...pop()!.children].map((c) => c.textContent);
+    return { shell, root, marks, pop, lines };
   }
   const over = (el: Element) => act(async () => { el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); });
   const out = (el: Element) => act(async () => { el.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); });
+  /** A press with this kind of pointer; says whether the mark stopped it from following its link. */
+  async function press(el: Element, pointerType: 'mouse' | 'touch') {
+    let stopped = false;
+    const watch = (e: Event) => { stopped = e.defaultPrevented; e.preventDefault(); };
+    document.addEventListener('click', watch);
+    await act(async () => {
+      const down = new MouseEvent('pointerdown', { bubbles: true });
+      Object.defineProperty(down, 'pointerType', { value: pointerType });
+      el.dispatchEvent(down);
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+    document.removeEventListener('click', watch);
+    return stopped;
+  }
+  const tab = (el: Element, shiftKey = false) => { const e = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }); act(() => { el.dispatchEvent(e); }); return e.defaultPrevented; };
 
   for (const v of ['cards', 'table'] as const) {
-    it(`${v}: opens on hover with why, Owner and Your risk; closes on leave`, async () => {
+    it(`${v}: hover opens it with the status, why, Owner, Your risk and both links; leaving closes it`, async () => {
       const m = await shown(v);
-      expect(m.tip()).toBeNull();
+      expect(m.pop()).toBeNull();
       await over(m.marks[0]);
-      expect([...m.tip()!.children].map((c) => c.textContent)).toEqual(['1 setting didn’t pass', 'Owner: Dana Okafor', 'Your risk: High']);
-      // The mark points at its bubble while it is open, and it sits in the themed shell.
-      expect(m.marks[0].getAttribute('aria-describedby')).toBe(m.tip()!.id);
-      await out(m.marks[0]);
-      expect(m.tip()).toBeNull();
+      expect(m.lines()).toEqual(['Failing', '1 setting didn’t pass', 'Owner: Dana Okafor', 'Your risk: High', 'Open review →Open in Data and Risk →']);
+      expect([...m.pop()!.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/agents/agent-01?view=review&pack=insurance', '/data-risk?agent=agent-01']);
+      // The mark's name says it all once: the popover is not read out again as its description.
       expect(m.marks[0].hasAttribute('aria-describedby')).toBe(false);
+      expect(m.marks[0].querySelector('[title]')).toBeNull();
+      await out(m.marks[0]);
+      await settle();
+      expect(m.pop()).toBeNull();
       m.root.unmount();
     });
   }
 
-  it('opens on keyboard focus, closes on Esc and on blur', async () => {
+  it('can be hovered: it stays open while the pointer crosses onto it and is over it', async () => {
+    const m = await shown('cards');
+    await over(m.marks[0]);
+    await out(m.marks[0]);
+    await over(m.pop()!);
+    await settle();
+    expect(m.pop()).not.toBeNull();
+    await out(m.pop()!);
+    await settle();
+    expect(m.pop()).toBeNull();
+    m.root.unmount();
+  });
+
+  it('keyboard focus opens it; the pointer leaving does not close it while the mark has focus; Esc and blur do', async () => {
     const m = await shown('cards');
     await act(async () => { m.marks[1].focus(); });
-    expect(m.tip()!.textContent).toContain('Owner: Priya Raman');
+    expect(m.pop()!.textContent).toContain('Owner: Priya Raman');
+    await over(m.marks[1]);
+    await out(m.marks[1]);
+    await settle();
+    expect(m.pop()).not.toBeNull();
     await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
-    expect(m.tip()).toBeNull();
-    await act(async () => { m.marks[1].blur(); m.marks[1].focus(); });
-    expect(m.tip()).not.toBeNull();
+    expect(m.pop()).toBeNull();
     await act(async () => { m.marks[1].blur(); });
-    expect(m.tip()).toBeNull();
+    await act(async () => { m.marks[1].focus(); });
+    expect(m.pop()).not.toBeNull();
+    await act(async () => { m.marks[1].blur(); });
+    await settle();
+    expect(m.pop()).toBeNull();
+    m.root.unmount();
+  });
+
+  it('Tab goes from the mark into its links, back to the mark past the last one, and then on', async () => {
+    const m = await shown('cards');
+    await act(async () => { m.marks[0].focus(); });
+    expect(tab(m.marks[0])).toBe(true);
+    const links = [...m.pop()!.querySelectorAll('a')];
+    expect(document.activeElement).toBe(links[0]);
+    // Focus inside keeps it open.
+    await settle();
+    expect(m.pop()).not.toBeNull();
+    // Between its links Tab is the browser's own; past the last it returns to the mark.
+    expect(tab(links[0])).toBe(false);
+    await act(async () => { links[1].focus(); });
+    expect(tab(links[1])).toBe(true);
+    expect(document.activeElement).toBe(m.marks[0]);
+    // From the mark, the next Tab leaves it; Shift+Tab from the first link also returns.
+    expect(tab(m.marks[0])).toBe(false);
+    await act(async () => { links[0].focus(); });
+    expect(tab(links[0], true)).toBe(true);
+    expect(document.activeElement).toBe(m.marks[0]);
+    // Esc from inside closes it and keeps focus on the mark.
+    await act(async () => { links[0].focus(); });
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+    expect(m.pop()).toBeNull();
+    expect(document.activeElement).toBe(m.marks[0]);
+    m.root.unmount();
+  });
+
+  it('a mouse click on the mark goes straight to the review', async () => {
+    const m = await shown('cards');
+    await over(m.marks[0]);
+    expect(await press(m.marks[0], 'mouse')).toBe(false);
+    // Not pinned: it closes once the pointer leaves.
+    await out(m.marks[0]);
+    await settle();
+    expect(m.pop()).toBeNull();
+    m.root.unmount();
+  });
+
+  it('on a touch screen the first tap opens it instead of leaving; a second tap, or its links, go on; a tap elsewhere closes it', async () => {
+    const m = await shown('cards');
+    expect(await press(m.marks[0], 'touch')).toBe(true);
+    expect(m.lines()[0]).toBe('Failing');
+    // It stays: there is no pointer to keep over it.
+    await settle();
+    expect(m.pop()).not.toBeNull();
+    // A tap inside it is not a tap elsewhere, and its links are plain links.
+    await act(async () => { m.pop()!.querySelector('a')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); });
+    expect(m.pop()).not.toBeNull();
+    expect(await press(m.marks[0], 'touch')).toBe(false);
+    await act(async () => { document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); });
+    expect(m.pop()).toBeNull();
+    // Closed, the next tap opens it again.
+    expect(await press(m.marks[0], 'touch')).toBe(true);
+    expect(m.pop()).not.toBeNull();
+    m.root.unmount();
+  });
+
+  it('a mark with no review to open is a button: pressing it opens and closes the popover, which still links to Data and Risk', async () => {
+    const m = await shown('cards', 'new-agent');
+    const last = m.marks.at(-1)!;
+    expect(last.tagName).toBe('BUTTON');
+    await press(last, 'mouse');
+    expect(m.lines()).toEqual(['Unknown', 'No result for this agent yet.', 'Owner: You, the owner', 'Your risk: Not rated', 'Open in Data and Risk →']);
+    expect(m.pop()!.querySelector('a')!.getAttribute('href')).toBe('/data-risk?agent=agent-10');
+    await press(last, 'mouse');
+    expect(m.pop()).toBeNull();
     m.root.unmount();
   });
 
@@ -624,37 +734,56 @@ describe('the bubble', () => {
     const m = await shown('cards');
     await act(async () => { m.marks[0].focus(); });
     await act(async () => { window.dispatchEvent(new Event('scroll')); });
-    expect(m.tip()).not.toBeNull();
+    expect(m.pop()).not.toBeNull();
     m.root.unmount();
   });
 
   it('keeps ", no longer eligible" whole, in amber, with the name', async () => {
     const m = await shown('cards');
     await over(m.marks[6]);
-    const owner = [...m.tip()!.querySelectorAll('span')].find((x) => x.children.length === 0 && x.textContent === 'Marcus Oyelaran-Whitfield, no longer eligible');
+    const owner = [...m.pop()!.querySelectorAll('span')].find((x) => x.children.length === 0 && x.textContent === 'Marcus Oyelaran-Whitfield, no longer eligible');
     expect(owner).toBeTruthy();
     expect(owner!.className).toMatch(/amber/);
     // An eligible owner's name is not amber.
     await out(m.marks[6]);
     await over(m.marks[0]);
-    expect(m.tip()!.innerHTML).not.toMatch(/amber/);
+    await settle();
+    expect(m.pop()!.innerHTML).not.toMatch(/amber/);
     m.root.unmount();
   });
 
-  it('a failed read: Unknown with its reason, Owner "Not checked", and no Your risk', async () => {
+  it('a failed read: Unknown with its reason, Owner "Not checked", no Your risk, and no review link', async () => {
     const m = await shown('cards', 'failed');
     await act(async () => { m.marks[0].focus(); });
-    expect([...m.tip()!.children].map((c) => c.textContent)).toEqual(['Compliance checks couldn’t be read. Press Refresh to try again.', 'Owner: Not checked']);
+    expect(m.lines()).toEqual(['Unknown', 'Compliance checks couldn’t be read. Press Refresh to try again.', 'Owner: Not checked', 'Open in Data and Risk →']);
     m.root.unmount();
   });
 
-  it('only one bubble at a time, and none at rest among 1,000 marks', async () => {
-    const m = await shown('table');
+  it('one popover at a time, and none at rest, among 1,000 marks', async () => {
+    const ids = Array.from({ length: 1000 }, (_, i) => `agent-${String(i).padStart(4, '0')}`);
+    const m = await shown('table', 'ok', ids);
+    expect(m.marks).toHaveLength(1000);
+    expect(m.shell.querySelectorAll('[data-readiness-popover]')).toHaveLength(0);
     await over(m.marks[0]);
     await out(m.marks[0]);
-    await over(m.marks[3]);
-    expect(m.shell.querySelectorAll('[role="tooltip"]')).toHaveLength(1);
+    await over(m.marks[999]);
+    await settle();
+    expect(m.shell.querySelectorAll('[data-readiness-popover]')).toHaveLength(1);
+    expect(m.pop()!.querySelector('a')!.getAttribute('href')).toContain('/agents/agent-0999');
     m.root.unmount();
+  });
+});
+
+describe('the key under the table', () => {
+  it('names each shape’s statuses, in table view, only while the column shows', () => {
+    const key = (html: string) => dom(html).querySelector('[data-checks-key]');
+    const items = [...key(view(sampleReadiness(IDS, 'ok'), 'table'))!.querySelectorAll('li')];
+    expect(items.map((li) => li.textContent)).toEqual(['Failing', 'Needs setup, Needs review, Passing with exceptions', 'Passing', 'Not signed off, Not checked, Unknown']);
+    expect(items.map((li) => li.querySelector('svg')?.getAttribute('data-shape'))).toEqual(['bad', 'warn', 'ok', 'muted']);
+    expect(key(view({ kind: 'loading' }, 'table'))).not.toBeNull();
+    expect(key(view(sampleReadiness(IDS, 'ok'), 'cards'))).toBeNull();
+    expect(key(view(undefined, 'table'))).toBeNull();
+    expect(key(view(sampleReadiness(IDS, 'free'), 'table'))).toBeNull();
   });
 });
 
