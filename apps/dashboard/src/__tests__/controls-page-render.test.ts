@@ -1490,6 +1490,19 @@ describe('Controls page, weakening a rule', () => {
     await m.click(copy);
     expect(api.create).toHaveBeenCalledWith('f1', expect.objectContaining({ ruleType: 'spend_cap', mode: 'watch', appliesTo: ['lead-agent'], roleId: 'jr_1' }), 'k');
     expect(m.el.querySelector('.wr-toast')!.textContent).toContain('Added a Spend cap rule just for job role Researchers, in Watch.');
+    // The same role copy again: no second rule, and the notice names the role.
+    await choose(m.el.querySelector('select[aria-label="Which agents this rule applies to"]') as HTMLSelectElement, 'role');
+    await m.click(m.button('Save'));
+    await m.click([...m.el.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Keep it for everyone, and add a copy just for job role Researchers')));
+    expect(api.create).toHaveBeenCalledTimes(1);
+    expect(m.text()).toContain("There's already a copy for job role Researchers.");
+    // A copy for the same agent by name isn't the role's copy: it is made.
+    await choose(m.el.querySelector('select[aria-label="Which agents this rule applies to"]') as HTMLSelectElement, 'some');
+    await choose(m.el.querySelector('select[aria-label="Add an agent"]') as HTMLSelectElement, 'lead-agent');
+    await m.click(m.button('Save'));
+    await m.click([...m.el.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Keep it for everyone, and add a copy just for lead-agent')));
+    expect(api.create).toHaveBeenCalledTimes(2);
+    expect(api.create).toHaveBeenLastCalledWith('f1', expect.not.objectContaining({ roleId: expect.anything() }), 'k');
     m.root.unmount();
   });
 

@@ -193,6 +193,15 @@ describe('the System cell', () => {
   });
 });
 
+describe('the tool line', () => {
+  it('says calls, and one call in the singular', async () => {
+    const f: Footprint = { ...SAMPLE_FOOTPRINT, tools: [{ ...SAMPLE_FOOTPRINT.tools[0], offered: 1, requested: 0 }, { ...SAMPLE_FOOTPRINT.tools[0], name: 'other_tool', offered: 1240, requested: 3 }] };
+    await mount(h(FootprintSection, { load: { kind: 'ok', footprint: f } }));
+    expect(text()).toContain('Available in 1 call · used in 0');
+    expect(text()).toContain('Available in 1,240 calls · used in 3');
+  });
+});
+
 describe('no “Use as label” on the System cell', () => {
   // An address in a tool's input is often data the tool records (a lead's website), not a system it reaches, so it is never offered as the tool's system.
   it('none, with or without onUseAsLabel, labeled or not', async () => {
