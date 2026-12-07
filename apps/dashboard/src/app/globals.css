@@ -1283,6 +1283,7 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 :is(.wr-agent-card, .wr-home-table) .wr-pill--muted { color: var(--tx2); }
 :is(.wr-agent-card, .wr-home-table) .wr-pill--ok .wr-pill__dot { color: var(--ok); }
 :is(.wr-agent-card, .wr-home-table) .wr-pill--warn .wr-pill__dot { color: var(--warn); }
+:is(.wr-agent-card, .wr-home-table) .wr-pill--bad .wr-pill__dot { color: var(--bad); }
 /* Overview's controls: 8px corners on buttons, inputs and segmented controls. */
 .wr-home :is(.wr-btn, .wr-input, .wr-seg, .wr-select select) { border-radius: 8px; }
 .wr-home .wr-seg__item { border-radius: 6px; }
