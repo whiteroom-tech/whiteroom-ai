@@ -77,7 +77,7 @@ type Dialog =
   | { kind: "weaken"; rule: GovernanceRule; next: GovernanceRule; reasons: string[] }
   | { kind: "downgrade"; rule: GovernanceRule; next: GovernanceRule }
   /** Narrowing a rule for all agents: keep it and add a copy, or move it. `reasons`: anything else the edit weakens. */
-  | { kind: "narrow"; rule: GovernanceRule; next: GovernanceRule; reasons: string[] }
+  | { kind: "narrow"; rule: GovernanceRule; next: GovernanceRule; reasons: string[]; role?: { id: string; name: string } }
   | { kind: "allow"; models: string[] }
   | { kind: "kwall"; rule: GovernanceRule }
   | { kind: "discard"; label: string; then: () => void };
@@ -519,7 +519,9 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       const reasons = weakenings(was, next);
       // Narrowing a rule for all agents asks who it should cover: a copy (the safe choice) or a move.
       if (selected.appliesTo === "all" && next.appliesTo !== "all" && next.appliesTo.length > 0) {
-        return ask({ kind: "narrow", rule: selected, next, reasons: weakenings(selected, { ...next, appliesTo: "all" }) });
+        // Onto a job role: the dialog names the role, and a copy follows the role (its members now and later).
+        const onto = draft.roleId ? roles?.find((x) => x.id === draft.roleId) : undefined;
+        return ask({ kind: "narrow", rule: selected, next, reasons: weakenings(selected, { ...next, appliesTo: "all" }), ...(onto && { role: { id: onto.id, name: onto.name } }) });
       }
       // Only stepping down from Enforce, nothing else weaker: "Stop blocking with this rule?"
       if (was.mode === "enforce" && next.mode !== "enforce" && !weakenings(selected, { ...next, mode: selected.mode }).length) {
@@ -744,7 +746,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   // Narrowing a rule for all agents can keep it and add a copy just for the picked agents instead:
   // the original rule's settings (only the narrowing, none of the edit's other changes), in Record
   // only like any new rule. The original is left as it was.
-  const copyFor = async (rule: GovernanceRule, agentsPicked: string[]) => {
+  const copyFor = async (rule: GovernanceRule, agentsPicked: string[], role?: { id: string; name: string }) => {
     if (!agentsPicked.length || saving) return;
     const hidden = hiddenList(rule);
     if (hidden) {
@@ -755,11 +757,12 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     const next = { ...rule, appliesTo: agentsPicked };
     // Already made (say, Save and Copy again): don't add a second, identical rule. Identical means
     // the same type, settings, response, alert and agents, whatever order the settings come in.
-    if (rules.some((r) => r.ruleType === next.ruleType && sameValue(r.params, next.params) && sameValue(r.appliesTo, agentsPicked)
+    const who = role ? `job role ${role.name}` : agentsPicked.join(", ");
+    if (rules.some((r) => r.ruleType === next.ruleType && sameValue(r.params, next.params) && (role ? r.roleId === role.id : !r.roleId && sameValue(r.appliesTo, agentsPicked))
       && (r.response ?? "block") === (next.response ?? "block") && !!r.alsoNotify === !!next.alsoNotify)) {
       setDialog(null);
       setDraft((cur) => (cur ? { ...cur, appliesTo: "all" } : cur));
-      setNotice(`There's already a copy for ${agentsPicked.join(", ")}. The rule for all agents is unchanged.`);
+      setNotice(`There's already a copy for ${who}. The rule for all agents is unchanged.`);
       return;
     }
     const forFleet = fleetId;
@@ -770,14 +773,15 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     try {
       const { rule: created } = await governanceCreateRule(fleetId, {
         ruleType: next.ruleType, mode: "watch", response: next.response, alsoNotify: next.alsoNotify, params: next.params, appliesTo: agentsPicked,
-        description: `Added a copy of the ${RULE_LABELS[next.ruleType]} rule for ${agentsPicked.join(", ")}`,
+        ...(role && { roleId: role.id }),
+        description: `Added a copy of the ${RULE_LABELS[next.ruleType]} rule for ${who}`,
       }, authKey);
       // Signed into another fleet meanwhile: this answer isn't for the page now on screen.
       if (fleetRef.current !== forFleet) return;
       setRules((rs) => [...rs, created]);
       // The rest of the edit stays: only the narrowing is undone (the original keeps covering all agents).
       setDraft((cur) => (cur ? { ...cur, appliesTo: "all" } : cur));
-      showToast(`Added a ${RULE_LABELS[next.ruleType]} rule just for ${agentsPicked.join(", ")}, in Watch. Everyone else keeps the original.`, () => live.current.undoAdded(created));
+      showToast(`Added a ${RULE_LABELS[next.ruleType]} rule just for ${who}, in Watch. Everyone else keeps the original.`, () => live.current.undoAdded(created));
       void fetchData();
     } catch (e) {
       if (fleetRef.current === forFleet) handleError(e, "add the copy");
@@ -1421,8 +1425,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
         ) : null}
         busy={saving}
         choices={dialog?.kind === "narrow" && dialog.next.appliesTo !== "all" ? [
-          { label: <>Keep it for everyone, and add a copy just for {dialog.next.appliesTo.join(", ")}</>, tone: "primary", onClick: () => { if (dialog?.kind === "narrow" && dialog.next.appliesTo !== "all") void copyFor(dialog.rule, dialog.next.appliesTo); } },
-          { label: <>Move it to {dialog.next.appliesTo.join(", ")} only: {loseCount(agents, dialog.next.appliesTo)}</>, tone: "bad", onClick: () => { setDialog(null); save(true); } },
+          { label: <>Keep it for everyone, and add a copy just for {dialog.role ? `job role ${dialog.role.name}` : dialog.next.appliesTo.join(", ")}</>, tone: "primary", onClick: () => { if (dialog?.kind === "narrow" && dialog.next.appliesTo !== "all") void copyFor(dialog.rule, dialog.next.appliesTo, dialog.role); } },
+          { label: <>Move it to {dialog.role ? `job role ${dialog.role.name}` : dialog.next.appliesTo.join(", ")} only: {loseCount(agents, dialog.next.appliesTo)}</>, tone: "bad", onClick: () => { setDialog(null); save(true); } },
         ] : []}
         onCancel={cancelDialog}
       />

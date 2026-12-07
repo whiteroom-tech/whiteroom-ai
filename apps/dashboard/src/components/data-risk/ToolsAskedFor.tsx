@@ -14,6 +14,8 @@ import styles from './data-risk.module.css';
 /** The guard words beside a bar. A tag is never one of them. */
 const GUARD_WORD: Record<FootprintGuard, string> = { blocked: 'Blocked', send_limited: 'Send limited' };
 export const NO_GUARD = 'No guard';
+/** What a bar counts, under the heading. */
+export const TOOLS_CAPTION = 'Each bar is how many calls the model asked to run that tool. The colour shows whether a rule guards it.';
 
 /** The tools the agent asked for, most asked for first. */
 export function toolsAskedFor(f: AgentFootprint): AgentFootprint['tools'] {
@@ -45,6 +47,7 @@ export function ToolsAskedFor({ load, role }: { load: FootprintLoad; role: 'owne
         <h3 style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 600 }}>Tools asked for · last {f.window.days} days</h3>
         {tools.length > 0 && <Legend items={[{ label: 'Guarded', token: 'chart-1' }, { label: NO_GUARD, token: 'chart-2' }]} />}
       </div>
+      {tools.length > 0 && <p className={styles.note} data-tools-caption>{TOOLS_CAPTION}</p>}
       {tools.length === 0 ? <p className={styles.note}>No tools asked for.</p> : (
         <ul className={styles.tools}>
           {tools.map((t) => {

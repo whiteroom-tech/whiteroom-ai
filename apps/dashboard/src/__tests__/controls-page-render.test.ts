@@ -106,6 +106,8 @@ const api = vi.hoisted(() => ({
   seenAsked: [] as string[],
   /** What replay_start was sent: fleet, rule, days, key. */
   replayStarts: [] as unknown[][],
+  /** The fleet's job roles, where on. */
+  roles: undefined as Array<{ id: string; name: string; note: string | null; agents: Array<{ id: string; since: string }> }> | undefined,
 }));
 const { knownRulesOnly } = await import('@/lib/governance');
 vi.mock('@/lib/whiteroom/client', async (orig) => ({
@@ -113,7 +115,7 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({
   // Read as the real governanceList reads the engine's reply (knownRulesOnly).
   governanceList: async () => {
     api.lists++; if (api.listFail) throw new Error('down'); if (api.listGate) await api.listGate;
-    return knownRulesOnly({ fleetId: 'f1', rules: api.empty ? [] : [...RULES.map((r) => api.saved[r.id] ?? r), ...api.created, ...(api.unknown as unknown as GovernanceRule[])], history: api.history as GovernanceListResult['history'], agents: ['lead-agent', 'market-researcher'], govV1: api.govV1, ...(api.heldReplies && { heldReplies: api.heldReplies }), ...(api.routeEnforce && { routeEnforce: true }), ...(api.routePlan && { routePlan: api.routePlan }), ...(api.ruleTypes && { ruleTypes: api.ruleTypes }), ...(api.skipped && { skippedRules: api.skipped }) });
+    return knownRulesOnly({ fleetId: 'f1', rules: api.empty ? [] : [...RULES.map((r) => api.saved[r.id] ?? r), ...api.created, ...(api.unknown as unknown as GovernanceRule[])], history: api.history as GovernanceListResult['history'], agents: ['lead-agent', 'market-researcher'], govV1: api.govV1, ...(api.heldReplies && { heldReplies: api.heldReplies }), ...(api.routeEnforce && { routeEnforce: true }), ...(api.routePlan && { routePlan: api.routePlan }), ...(api.ruleTypes && { ruleTypes: api.ruleTypes }), ...(api.skipped && { skippedRules: api.skipped }), ...(api.roles && { roles: api.roles }) });
   },
   performanceRecommendationGet: () => new Promise(() => {}),
   alertsGet: async () => api.alerts,
@@ -182,7 +184,7 @@ beforeEach(() => {
   // An unsaved edit is kept in sessionStorage across visits (controls-draft): each test starts with none.
   sessionStorage.clear();
   nav.params = new URLSearchParams(); nav.replace.mockClear(); nav.push.mockClear();
-  api.update.mockReset(); api.remove.mockClear(); api.create.mockReset(); api.created = []; api.saved = {}; api.lists = 0; api.alerts = { slack: null, teams: null }; api.govV1 = false; api.models = null; api.hourly = []; api.listGate = null; api.actionsGate = null; api.listFail = false; api.empty = false; api.would = {}; api.agentCalls = {}; api.history = []; api.totals = null; api.byRule = {}; api.unknown = []; api.tools = []; api.toolsAsked = 0; api.toolsFail = false; api.toolsHang = false; api.toolsReplies = null; api.replayStarts = []; session.key = 'k';
+  api.update.mockReset(); api.remove.mockClear(); api.create.mockReset(); api.created = []; api.saved = {}; api.lists = 0; api.alerts = { slack: null, teams: null }; api.govV1 = false; api.models = null; api.hourly = []; api.listGate = null; api.actionsGate = null; api.listFail = false; api.empty = false; api.would = {}; api.agentCalls = {}; api.history = []; api.totals = null; api.byRule = {}; api.unknown = []; api.tools = []; api.toolsAsked = 0; api.toolsFail = false; api.toolsHang = false; api.toolsReplies = null; api.replayStarts = []; api.roles = undefined; session.key = 'k';
   api.ruleTypes = undefined; api.heldReplies = undefined; api.routeEnforce = false; api.routePlan = undefined; api.skipped = undefined; api.seenRows = {}; api.seenFull = false; api.seenAsked = []; api.seenFail = false;
   api.oldEngine = false; api.wouldBatches = []; api.wouldSingle = 0; resetBatchSupport();
   document.body.innerHTML = '';
@@ -1470,6 +1472,25 @@ describe('Controls page, weakening a rule', () => {
     await choose(m4.el.querySelector('select[aria-label="Limit unit"]') as HTMLSelectElement, 'tokens');
     expect(whenHint(m4)).not.toContain('Your fleet spends about');
     m4.root.unmount();
+  });
+
+  it('narrowing a rule for all agents onto a job role names the role, and its copy follows the role', async () => {
+    api.roles = [{ id: 'jr_1', name: 'Researchers', note: null, agents: [{ id: 'lead-agent', since: '2026-12-01T00:00:00Z' }] }];
+    api.create.mockImplementation(async (_f: string, r: Record<string, unknown>) => { const rule = { ...base, id: 'r9', ...r }; api.created.push(rule as GovernanceRule); return { rule }; });
+    const m = await mount();
+    await m.open('$190');
+    await choose(m.el.querySelector('select[aria-label="Which agents this rule applies to"]') as HTMLSelectElement, 'role');
+    await m.click(m.button('Save'));
+    const dialog = [...m.el.querySelectorAll('dialog[open]')].at(-1)!;
+    expect(dialog.textContent).toContain('Who should this rule cover?');
+    const copy = [...dialog.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Keep it for everyone, and add a copy just for job role Researchers'))!;
+    expect(copy).toBeTruthy();
+    expect([...dialog.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Move it to job role Researchers only'))!.textContent).toContain('1 agent will lose this rule');
+    expect(dialog.textContent).not.toContain('just for lead-agent');
+    await m.click(copy);
+    expect(api.create).toHaveBeenCalledWith('f1', expect.objectContaining({ ruleType: 'spend_cap', mode: 'watch', appliesTo: ['lead-agent'], roleId: 'jr_1' }), 'k');
+    expect(m.el.querySelector('.wr-toast')!.textContent).toContain('Added a Spend cap rule just for job role Researchers, in Watch.');
+    m.root.unmount();
   });
 
   it('narrowing a rule for all agents can keep it and add a copy just for them', async () => {

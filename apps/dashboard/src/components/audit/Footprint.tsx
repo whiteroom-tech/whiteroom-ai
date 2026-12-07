@@ -19,7 +19,7 @@ import { agentFootprint, ControlDeniedError, isUnknownAction, UnsupportedAgentId
 import { PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import type { AgentFootprint, FootprintData, FootprintSeen } from '@/lib/whiteroom/types';
 import { dataText, dataTypeLabel, KIND_DATA_TYPE, systemText, TOLD, type DataType, type ToolLabels } from '@/lib/agent-register';
-import { count, cutNote, RULES_OFF, seenDay, FOOTPRINT_TITLE, footprintLimits, guardText, incompleteText, tagText, modelText, NOT_LABELED, SAW, scopeText, hasSeen, SEEN_CUT, SEEN_CUT_NONE, SEEN_LIMIT, USE_AS_LABEL, DATA_CUT, DATA_CUT_NONE, DATA_LIMIT, dataLines, hasData, type FootprintLoad } from '@/lib/footprint';
+import { count, cutNote, RULES_OFF, seenDay, FOOTPRINT_TITLE, footprintLimits, guardText, incompleteText, tagText, modelText, NOT_LABELED, SAW, scopeText, hasSeen, SEEN_CUT, SEEN_HEADING, SEEN_CUT_NONE, SEEN_LIMIT, USE_AS_LABEL, DATA_CUT, DATA_CUT_NONE, DATA_LIMIT, dataLines, hasData, type FootprintLoad } from '@/lib/footprint';
 
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
 const mono = { fontFamily: FONT_MONO, overflowWrap: 'anywhere' as const, whiteSpace: 'normal' as const };
@@ -73,11 +73,12 @@ const toldCell = (text: string | null) => (text
 
 /**
  * The System cell for a tool the owner hasn't labeled, when the read carries
- * what WhiteRoom saw. The most recent place, "+N" for the rest (the list opens
- * on a tap or a click), marked "WhiteRoom saw". `onUse`: the owner's button.
- * Nothing seen reads "Not labeled yet", as before.
+ * what WhiteRoom saw: "Web addresses in its input", the most recent, "+N" for
+ * the rest (the list opens on a tap or a click), marked "WhiteRoom saw". No
+ * "Use as label": an address in a tool's input is often data it records (a
+ * lead's website), not a system it reaches. Nothing seen reads "Not labeled yet".
  */
-function SeenSystem({ tool, seen, onUse }: { tool: string; seen: FootprintSeen; onUse?: UseAsLabel }) {
+function SeenSystem({ seen }: { seen: FootprintSeen }) {
   const [first, ...rest] = seen.places;
   if (!first) {
     if (!seen.cut) return <span style={{ ...cap, whiteSpace: 'normal' }} data-seen-system="none">{NOT_LABELED}</span>;
@@ -85,6 +86,7 @@ function SeenSystem({ tool, seen, onUse }: { tool: string; seen: FootprintSeen; 
   }
   return (
     <span style={{ display: 'grid', gap: 4, padding: '8px 0', minWidth: 0, justifyItems: 'start' }} data-seen-system={rest.length ? 'several' : 'one'}>
+      <span style={{ ...cap, whiteSpace: 'normal' }} data-seen-heading>{SEEN_HEADING}</span>
       {rest.length === 0 ? <span style={mono} data-seen-place>{first.place}</span> : (
         <details style={{ minWidth: 0, maxWidth: '100%' }}>
           <summary style={{ cursor: 'pointer', whiteSpace: 'normal' }} aria-label={`${first.place} and ${rest.length} more`}>
@@ -96,10 +98,7 @@ function SeenSystem({ tool, seen, onUse }: { tool: string; seen: FootprintSeen; 
         </details>
       )}
       {seen.cut && <span style={{ ...cap, whiteSpace: 'normal' }} data-seen-cut>{SEEN_CUT}</span>}
-      <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-        {saw}
-        {onUse && <Button size={28} aria-label={`${USE_AS_LABEL}: ${first.place} for ${tool}`} onClick={() => onUse(tool, { system: first.place })}>{USE_AS_LABEL}</Button>}
-      </span>
+      {saw}
     </span>
   );
 }
@@ -172,7 +171,7 @@ function FootprintBody({ f, labels, onUseAsLabel }: { f: AgentFootprint; labels:
   const systemCell = (t: AgentFootprint['tools'][number]) => {
     const told = systemText(Object.hasOwn(labels, t.name) ? labels[t.name] : undefined);
     // The owner's label is the record: with one, what WhiteRoom saw isn't shown beside it.
-    return told || !t.seen ? toldCell(told) : <SeenSystem tool={t.name} seen={t.seen} onUse={onUseAsLabel} />;
+    return told || !t.seen ? toldCell(told) : <SeenSystem seen={t.seen} />;
   };
   const dataCell = (t: AgentFootprint['tools'][number]) => {
     const told = dataText(Object.hasOwn(labels, t.name) ? labels[t.name] : undefined);
@@ -193,7 +192,7 @@ function FootprintBody({ f, labels, onUseAsLabel }: { f: AgentFootprint; labels:
       key: 'tool', header: 'Tool', width: w.tool, render: (t) => { const tag = tagText(t.tags); return (
         <span style={{ display: 'grid', padding: '6px 0', minWidth: 0 }}>
           <span style={mono}>{t.name}</span>
-          <span style={{ ...cap, whiteSpace: 'normal' }}>Offered in {count(t.offered)} · asked for in {count(t.requested)}{t.providerRun ? ' · run by the provider' : ''}</span>
+          <span style={{ ...cap, whiteSpace: 'normal' }}>Available in {count(t.offered)} {t.offered === 1 ? 'call' : 'calls'} · used in {count(t.requested)}{t.providerRun ? ' · run by the provider' : ''}</span>
           {tag && <span style={{ ...cap, whiteSpace: 'normal' }}>{tag}</span>}
         </span>
       ); },
