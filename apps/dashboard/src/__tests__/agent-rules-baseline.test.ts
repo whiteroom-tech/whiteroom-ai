@@ -5,7 +5,9 @@
 // agent with no area, the page and the review render exactly as they did
 // before the feature. The snapshots in __snapshots__/agent-rules-baseline/
 // were written from origin/main's components (before this change), so these
-// compare against what shipped, not against the new code itself.
+// compare against what shipped, not against the new code itself. Since then the
+// page's name cells wrap long agent ids (white-space: normal, PR #575), a layout
+// change made outside this feature, and the page snapshots carry it.
 // Every source, type and area mapping here is made up (the repo is public).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement as h } from 'react';
