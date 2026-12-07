@@ -229,6 +229,8 @@
 
 /* Keep the shared navigation usable on narrow screens without squeezing content. */
 .citadel-mobile-menu, .wr-tabbar, .wr-menu-scrim { display: none; }
+/* Page title: at most 60% of the header, so the actions keep room. A long agent id with no break points wraps instead of overflowing. */
+.citadel-page-header h1 { max-width: 60%; overflow-wrap: anywhere; }
 @media (max-width: 720px) {
   .citadel-layout { grid-template-columns: 1fr !important; }
   .citadel-layout > aside { display: none !important; }
@@ -259,7 +261,7 @@
      fit (Agent detail, Runs), they wrap below; long names wrap rather than clip. */
   .citadel-page-header { height: auto !important; min-height: 56px; flex-wrap: wrap; row-gap: 8px; padding: 8px 16px !important; gap: 8px !important; }
   .citadel-page-header > * { flex-shrink: 0; max-width: 100%; }
-  .citadel-page-header > h1 { max-width: 100%; flex-wrap: wrap; white-space: normal !important; overflow-wrap: anywhere; }
+  .citadel-page-header h1 { max-width: 100%; flex-wrap: wrap; white-space: normal !important; }
   .citadel-page-actions { gap: 8px !important; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
   .citadel-page-fleet { display: none; }
   .citadel-hide-mobile { display: none !important; }
@@ -1166,7 +1168,6 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
   .wr-run-crumb { padding: 12px 16px 0; }
   .wr-run-summary { font-size: var(--fs-md); }
   .wr-timeline__rule { justify-content: flex-start; }
-  .wr-run-crumb + .citadel-page-header h1 { max-width: 100% !important; }
   .wr-timeline > li { grid-template-columns: 4.25rem 16px minmax(0, 1fr); padding-inline: 16px; }
   .wr-timeline__time { white-space: nowrap; }
 }

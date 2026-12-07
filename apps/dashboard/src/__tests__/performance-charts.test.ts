@@ -13,7 +13,7 @@ import { hasLine, priorFits, priorWindow, readDays, savedLine, spanDays, tileLin
 import { setViewerZone, startOfDay } from '@/lib/zone-time';
 import { healthByAgent } from '@/lib/agent-health';
 import { governanceCounts } from '@/lib/governance';
-import { actedTotal, caughtToken, rulesLegend, RulesSummary, TOP_RULES } from '@/app/(citadel)/performance/_components/RulesSummary';
+import { caughtToken, stoppedTotal, rulesLegend, RulesSummary, TOP_RULES } from '@/app/(citadel)/performance/_components/RulesSummary';
 import { SavedInTotal } from '@/components/performance/SavingsPanels';
 import type { GovernanceRule } from '@/lib/whiteroom/types';
 
@@ -303,19 +303,22 @@ describe('What your rules caught, as bars', () => {
     // The sub-line stays as it was.
     expect(html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).toContain('40 blocked · 66 would have acted · 2 paused · 1 stopped · 7 alerted');
   });
-  it('adds one row for every time a rule acted, and Model routing on the same scale', () => {
-    expect(actedTotal(counts)).toBe(50);
-    expect(meters.find((m) => m.label === 'Blocked, paused or alerted')!.now).toBe(50);
+  it('adds a row for what rules stopped and a row for alerts, and Model routing on the same scale', () => {
+    // An alert stops nothing: it has its own row, apart from blocks, pauses and stops.
+    expect(stoppedTotal(counts)).toBe(43);
+    expect(meters.find((m) => m.label === 'Blocked, paused or stopped')!.now).toBe(43);
+    expect(meters.find((m) => m.label === 'Alerts sent')!.now).toBe(7);
     expect(meters.find((m) => m.label.includes('could use a cheaper model'))!.now).toBe(80);
     // One scale: the largest count on the card.
     expect(new Set(meters.map((m) => m.max))).toEqual(new Set([80]));
   });
-  it('colours a row by its rule\'s mode, with the word beside it', () => {
-    expect(caughtToken({ mode: 'enforce', blocked: 0, wouldBlock: 9 })).toBe('chart-2');
-    expect(caughtToken({ mode: 'watch', blocked: 9, wouldBlock: 0 })).toBe('chart-neutral');
-    expect(caughtToken({ mode: null, blocked: 9, wouldBlock: 1 })).toBe('chart-2');
-    expect(caughtToken({ mode: null, blocked: 0, wouldBlock: 1 })).toBe('chart-neutral');
-    expect(html).toContain('Acted (Enforce)');
+  it('colours a row by what happened in the range, not by the rule\'s mode now', () => {
+    expect(caughtToken({ blocked: 0, wouldBlock: 9 })).toBe('chart-neutral');
+    expect(caughtToken({ blocked: 9, wouldBlock: 0 })).toBe('chart-2');
+    expect(caughtToken({ blocked: 9, wouldBlock: 1 })).toBe('chart-2');
+    // A tie reads as would-have-acted: the quieter colour.
+    expect(caughtToken({ blocked: 3, wouldBlock: 3 })).toBe('chart-neutral');
+    expect(html).toContain('Acted or alerted');
     expect(html).toContain('Would have acted (Watch)');
   });
   it('the legend names only the colours drawn', () => {
@@ -330,8 +333,8 @@ describe('What your rules caught, as bars', () => {
     // Only Watch rules caught something: one item.
     expect(labels({ counts: { ...governanceCounts([]), wouldBlocks: 30 }, byRuleId: { b: acts(0, 30) }, rules: [rule('b', 'watch')] })).toEqual(['Would have acted (Watch)']);
     // An Enforce rule acted: its colour, for its row and the acted row.
-    expect(labels({ counts: { ...governanceCounts([]), blocks: 40 }, byRuleId: { a: acts(40, 0) }, rules: [rule('a', 'enforce')] })).toEqual(['Acted (Enforce)']);
-    expect(labels({ counts, byRuleId, rules, routeWatch: { calls: 80, unpricedCalls: 0, baselineMicros: 2_000_000, costMicros: 1_000_000 } })).toEqual(['Acted (Enforce)', 'Would have acted (Watch)', 'Model routing']);
+    expect(labels({ counts: { ...governanceCounts([]), blocks: 40 }, byRuleId: { a: acts(40, 0) }, rules: [rule('a', 'enforce')] })).toEqual(['Acted or alerted']);
+    expect(labels({ counts, byRuleId, rules, routeWatch: { calls: 80, unpricedCalls: 0, baselineMicros: 2_000_000, costMicros: 1_000_000 } })).toEqual(['Acted or alerted', 'Would have acted (Watch)', 'Model routing']);
   });
 });
 

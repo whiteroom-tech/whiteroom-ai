@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { agreementSaid, fmtSpan, RulesSummary } from '@/app/(citadel)/performance/_components/RulesSummary';
+import { agreementSaid, fmtSpan, routingNow, RulesSummary } from '@/app/(citadel)/performance/_components/RulesSummary';
 import { SavedInTotal } from '@/components/performance/SavingsPanels';
 import { routeSaved, type RouteWatch } from '@/lib/analytics-metrics';
 import { governanceCounts } from '@/lib/governance';
@@ -19,9 +19,25 @@ const render = (routeWatch: Parameters<typeof RulesSummary>[0]['routeWatch'], ru
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 describe('Model routing on Performance', () => {
+  it('says the mode now apart from what happened in the range: off, mixed, or not known', () => {
+    const sent = { calls: 0, unpricedCalls: 0, baselineMicros: 0, costMicros: 0, routed: { calls: 12, unpricedCalls: 0, baselineMicros: 8_000_000, costMicros: 3_000_000 } };
+    // Calls went to a cheaper model in the range, and the rule has since been turned off.
+    const off = text(render(sent, [{ ...route('a'), mode: 'off' }]));
+    expect(off).toContain('12 calls went to a cheaper model');
+    expect(off).toContain('Model routing is now: Off .');
+    expect(routingNow([{ ...route('a'), mode: 'watch' }, { ...route('b'), mode: 'enforce' }])).toBe('Mixed');
+    expect(routingNow([])).toBe('Off');
+    // Rules that couldn't be read: never a guess.
+    expect(routingNow(null)).toBe('not known');
+    // No routing rows, no line.
+    expect(text(render(null))).not.toContain('is now');
+  });
+
   it('shows the calls, what they cost as sent and on the cheaper model, and that it isn’t a saving', () => {
     const html = render({ calls: 41, unpricedCalls: 0, baselineMicros: 12_400_000, costMicros: 6_200_000 });
-    expect(text(html)).toContain('Model routing 41 calls could use a cheaper model · $12.40 as sent, $6.20 on the cheaper model Watch');
+    expect(text(html)).toContain('Model routing 41 calls could use a cheaper model · $12.40 as sent, $6.20 on the cheaper model');
+    // The row is what happened in the range; the mode now is said apart.
+    expect(text(html)).toContain('Model routing is now: Watch .');
     expect(text(html)).toContain('The same usage at list prices. Nothing was changed, so this isn’t a saving.');
     // The one rule opens from the row.
     expect(html).toContain('href="/controls?rule=gr_route"');
@@ -42,7 +58,7 @@ describe('Model routing on Performance', () => {
   it('shows the calls that went to a cheaper model on their own row, and never as a saving', () => {
     const none = { calls: 0, unpricedCalls: 0, baselineMicros: 0, costMicros: 0 };
     const routed = text(render({ ...none, routed: { calls: 12, unpricedCalls: 1, baselineMicros: 8_000_000, costMicros: 3_000_000 } }));
-    expect(routed).toContain('Model routing 12 calls went to a cheaper model · $8.00 on the model asked for, $3.00 on the cheaper model · 1 not priced Enforce');
+    expect(routed).toContain('Model routing 12 calls went to a cheaper model · $8.00 on the model asked for, $3.00 on the cheaper model · 1 not priced');
     expect(routed).toContain('The same usage at list prices. Until enough runs are measured, the difference is the estimate in Saved in total, under Cost.');
     expect(routed).not.toContain('could use a cheaper model');
     // The one rule opens from this row too.
@@ -64,7 +80,7 @@ describe('Model routing on Performance', () => {
   it('says how many routed calls the cheaper model didn’t answer or refused, also when none got through', () => {
     const none = { calls: 0, unpricedCalls: 0, baselineMicros: 0, costMicros: 0 };
     const some = text(render({ ...none, routed: { calls: 12, unpricedCalls: 0, baselineMicros: 8_000_000, costMicros: 3_000_000, failedCalls: 3, refusedCalls: 2 } }));
-    expect(some).toContain('12 calls went to a cheaper model · $8.00 on the model asked for, $3.00 on the cheaper model · 3 got no answer · 2 refused by the cheaper model, sent to the model asked for Enforce');
+    expect(some).toContain('12 calls went to a cheaper model · $8.00 on the model asked for, $3.00 on the cheaper model · 3 got no answer · 2 refused by the cheaper model, sent to the model asked for');
     const onlyRefused = text(render({ ...none, routed: { ...none, refusedCalls: 4 } }));
     expect(onlyRefused).toContain('0 calls went to a cheaper model · 4 refused by the cheaper model, sent to the model asked for');
     expect(onlyRefused).not.toContain('$');
