@@ -1155,7 +1155,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
         <button type="button" className="ctl-disc" aria-expanded={alsoOpen} onClick={() => setAlsoOpen((v) => !v)}>
           <span className="ctl-disc__chev" aria-hidden="true">›</span>
           Also covered by {groups.all.length} {groups.all.length === 1 ? "rule" : "rules"} for all agents
-          <span className="ctl-cap" style={{ marginLeft: "auto" }}>{modeCount(groups.all)}</span>
+          <span className="ctl-cap">{modeCount(groups.all)}</span>
         </button>
         {alsoOpen && <div>{groups.all.map((r) => row(r))}</div>}
       </section>

@@ -113,7 +113,7 @@ export function SuggestionDraft({ fleetId, authKey, recId, existingRule, onDone,
         <dd style={{ margin: 0 }}>
           <input id="suggestion-amount" inputMode="numeric" value={shownAmount} disabled={!!existingRule} aria-invalid={!valid} aria-describedby={existingRule ? 'suggestion-existing' : undefined}
             onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ''))}
-            style={{ ...MONO, width: 120, padding: '5px 8px', borderRadius: 6, border: `1px solid ${valid ? 'var(--line2)' : 'var(--bad)'}`, background: 'var(--sunk)', color: 'var(--tx)' }} />
+            style={{ ...MONO, width: 120, padding: '5px 8px', borderRadius: 8, border: `1px solid ${valid ? 'var(--line2)' : 'var(--bad)'}`, background: 'var(--sunk)', color: 'var(--tx)' }} />
           {' '}<span style={{ color: 'var(--tx2)', whiteSpace: 'nowrap' }}>{loaded.text.suffix}</span>
           {amount !== '' && !valid && <span style={{ display: 'block', fontSize: 'var(--fs-sm)', color: 'var(--bad)', marginTop: 6 }}>Enter a whole number from 1 to {fmtCount(field.max)}.</span>}
           {farAbove && !existingRule && <span style={{ display: 'block', fontSize: 'var(--fs-sm)', color: 'var(--tx2)', marginTop: 6 }}>That&apos;s over 10× the suggested {fmtCount(loaded.suggested)}.</span>}
@@ -134,11 +134,11 @@ export function SuggestionDraft({ fleetId, authKey, recId, existingRule, onDone,
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         {existingRule ? (
           <button type="button" className="dx-main-btn" onClick={() => onDone(existingRule.id, '')} style={{
-            fontSize: 'var(--fs-sm)', fontWeight: 600, padding: '7px 16px', borderRadius: 6, border: '1px solid var(--brand)',
+            fontSize: 'var(--fs-sm)', fontWeight: 600, padding: '7px 16px', borderRadius: 8, border: '1px solid var(--brand)',
             background: 'var(--brand)', color: 'var(--bg)', cursor: 'pointer',
           }}>Show the rule</button>
         ) : (<button type="button" className="dx-main-btn" disabled={saving || !valid} onClick={() => void add()} style={{
-          fontSize: 'var(--fs-sm)', fontWeight: 600, padding: '7px 16px', borderRadius: 6, border: '1px solid var(--brand)',
+          fontSize: 'var(--fs-sm)', fontWeight: 600, padding: '7px 16px', borderRadius: 8, border: '1px solid var(--brand)',
           background: 'var(--brand)', color: 'var(--bg)', cursor: saving ? 'wait' : 'pointer', opacity: saving || !valid ? 0.6 : 1,
         }}>{saving ? 'Adding…' : failure ? 'Try again' : 'Add in Watch'}</button>)}
         <button type="button" className="dx-link" onClick={() => onCancel(!!failure)}>Cancel</button>

@@ -17,7 +17,7 @@
 .form { display: flex; flex-direction: column; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .lbl { font-size: var(--fs-sm); font-weight: 600; color: var(--tx2); }
-.input { padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line2); background: var(--sunk); color: var(--tx); font: inherit; font-size: var(--fs-md); resize: vertical; }
+.input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line2); background: var(--sunk); color: var(--tx); font: inherit; font-size: var(--fs-md); resize: vertical; }
 .input[aria-invalid="true"] { border-color: var(--bad); }
 .err { margin: 0; font-size: var(--fs-sm); color: var(--bad); }
 .acts { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
