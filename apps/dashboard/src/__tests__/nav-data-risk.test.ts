@@ -25,7 +25,8 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof impor
 
 const { Sidebar } = await import('@/components/Sidebar');
 const { ICON_PATHS, NAV, navFor } = await import('@/components/nav-items');
-const { dataRiskShown, _forgetSessionFleet } = await import('@/hooks/useNavCaps');
+const { dataRiskShown, forgetSessionFleet, readSessionFleet, AUTH_CHANGED_EVENT } = await import('@/hooks/useNavCaps');
+const { broadcastAuthChange } = await vi.importActual<typeof import('@/hooks/useFleetAuth')>('@/hooks/useFleetAuth');
 const { forgetPacks } = await import('@/hooks/usePacks');
 const { ControlDeniedError, WhiteRoomApiError } = await import('@/lib/whiteroom/client');
 const { SAMPLE_PACKS } = await import('@/app/dev/industry/sample');
@@ -71,9 +72,83 @@ describe('the item', () => {
   });
 });
 
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const FULL = ['Overview', 'Controls', 'Performance and Cost', 'Audit', 'Sandbox', 'Data and Risk', 'Compliance checks', 'Fleet key', 'Settings'];
+
+describe('the nav’s fleet outside a fleet session', () => {
+  beforeEach(() => { forgetSessionFleet(); auth.shared = null; });
+  afterEach(() => { vi.unstubAllGlobals(); forgetSessionFleet(); });
+
+  it('a page that knows its fleet (Fleet key) makes no session read; null while it has none reads nothing at all', async () => {
+    const fetchMock = vi.fn(async () => json({ fleetId: 'other' }));
+    vi.stubGlobal('fetch', fetchMock);
+    api.packsGet.mockResolvedValue({ ...PACKS(), fleetId: 'f5' });
+    await act(async () => { root.render(h(Sidebar, { fleet: 'f5' })); }); await flush();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(api.packsGet).toHaveBeenCalledWith('f5');
+    expect(labels()).toEqual(FULL);
+    api.packsGet.mockClear();
+    await act(async () => { root.render(h(Sidebar, { fleet: null })); }); await flush();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(api.packsGet).not.toHaveBeenCalled();
+    expect(item()).toBeNull();
+  });
+
+  it('a 401, a failed read or a fleetId that isn’t a string falls back to the stored fleet, and isn’t kept', async () => {
+    for (const answer of [async () => json({ signedIn: false }, 401), async () => { throw new TypeError('network'); }, async () => json({ fleetId: 42 }), async () => json({ fleetId: '' })]) {
+      act(() => root.unmount()); root = createRoot(el); forgetPacks(); api.packsGet.mockReset();
+      localStorage.setItem('wr_fleet', 'f7');
+      const fetchMock = vi.fn(answer);
+      vi.stubGlobal('fetch', fetchMock);
+      api.packsGet.mockResolvedValue({ ...PACKS(), fleetId: 'f7' });
+      await render();
+      expect(api.packsGet).toHaveBeenCalledWith('f7');
+      expect(api.packsGet).not.toHaveBeenCalledWith(42);
+      // Not kept: the next read asks again.
+      await readSessionFleet();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it('a failed earlier read never clears a newer one in flight', async () => {
+    let fail!: () => void;
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => new Promise((_r, reject) => { fail = () => reject(new TypeError('network')); }))
+      .mockImplementation(async () => json({ fleetId: 'f9' }));
+    vi.stubGlobal('fetch', fetchMock);
+    const first = readSessionFleet();
+    forgetSessionFleet(); // a sign-in elsewhere
+    const second = readSessionFleet();
+    fail();
+    expect(await first).toBeNull();
+    expect(await second).toBe('f9');
+    // The newer read is still the shared one: no third request.
+    expect(await readSessionFleet()).toBe('f9');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads again after a sign-in in another tab (wr_auth_ping) or this one (broadcastAuthChange)', async () => {
+    let fleet = 'f1';
+    const fetchMock = vi.fn(async () => json({ fleetId: fleet }));
+    vi.stubGlobal('fetch', fetchMock);
+    api.packsGet.mockImplementation(async (id: string) => ({ ...PACKS(), fleetId: id }));
+    await render();
+    expect(api.packsGet).toHaveBeenLastCalledWith('f1');
+    fleet = 'f2';
+    await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'wr_auth_ping', newValue: '1' })); }); await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(api.packsGet).toHaveBeenLastCalledWith('f2');
+    fleet = 'f3';
+    await act(async () => { broadcastAuthChange(); }); await flush();
+    expect(AUTH_CHANGED_EVENT).toBe('wr:auth-changed');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(api.packsGet).toHaveBeenLastCalledWith('f3');
+  });
+});
+
 describe('the sidebar, per state', () => {
-  it('outside a fleet session (Fleet key, Settings): the session’s fleet, so Data and Risk and Compliance checks show as on every other page', async () => {
-    _forgetSessionFleet();
+  it('outside a fleet session (Organization): the session’s fleet, so Data and Risk and Compliance checks show as on every other page', async () => {
+    forgetSessionFleet();
     auth.shared = null;
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ fleetId: 'f9' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchMock);
@@ -85,7 +160,7 @@ describe('the sidebar, per state', () => {
       expect(labels()).toEqual(['Overview', 'Controls', 'Performance and Cost', 'Audit', 'Sandbox', 'Data and Risk', 'Compliance checks', 'Fleet key', 'Settings']);
     } finally {
       vi.unstubAllGlobals();
-      _forgetSessionFleet();
+      forgetSessionFleet();
     }
   });
 

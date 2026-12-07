@@ -22,7 +22,7 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof impor
 
 const { Sidebar } = await import('@/components/Sidebar');
 const { NAV, navFor } = await import('@/components/nav-items');
-const { complianceShown } = await import('@/hooks/useNavCaps');
+const { complianceShown, forgetSessionFleet } = await import('@/hooks/useNavCaps');
 const { forgetPacks } = await import('@/hooks/usePacks');
 const { ControlDeniedError, WhiteRoomApiError } = await import('@/lib/whiteroom/client');
 const { SAMPLE_PACKS } = await import('@/app/dev/industry/sample');
@@ -36,7 +36,9 @@ beforeEach(() => {
   auth.shared = { status: 'authenticated', fleetId: 'f1' };
   el = document.createElement('div'); document.body.appendChild(el); root = createRoot(el);
 });
-afterEach(() => { act(() => root.unmount()); el.remove(); localStorage.clear(); });
+// Outside a fleet session the nav asks /api/fleet/session; here it has no session (401), so the stored fleet is used.
+beforeEach(() => { vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 }))); forgetSessionFleet(); });
+afterEach(() => { act(() => root.unmount()); el.remove(); localStorage.clear(); vi.unstubAllGlobals(); });
 
 const render = async () => { await act(async () => { root.render(h(Sidebar)); }); await flush(); };
 const item = () => el.querySelector<HTMLAnchorElement>('a[href="/compliance"]');

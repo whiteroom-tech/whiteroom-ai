@@ -35,7 +35,11 @@ export function agentState(a: Pick<AgentInfo, 'status' | 'minutesRemaining' | 'h
 
 const oneDecimal = (n: number) => Math.round(n * 10) / 10;
 /** How long a run has gone: "9.4 min" under an hour, else "25 h 25 min" (fmtLength), never 1525.2 min. */
-export const runMinutes = (minutes: number): string => (minutes < 60 ? `${oneDecimal(Math.max(0, minutes))} min` : fmtLength(minutes * 60));
+export const runMinutes = (minutes: number): string => {
+  // Rounded to what is shown before picking the form, so 59.96 reads "1 h 00 min", never "60 min".
+  const shown = oneDecimal(Math.max(0, minutes));
+  return shown < 60 ? `${shown} min` : fmtLength(minutes * 60);
+};
 
 /**
  * The agent's shift under way, or null when it has none (audit M14). Older

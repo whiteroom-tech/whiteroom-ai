@@ -110,7 +110,7 @@ describe('agent contact actions', () => {
     const v = await fleetOwnersView('f1');
     expect(flightUnsafePath(v)).toBeNull();
     expect(v.ok && Object.getPrototypeOf(v.owners)).toBe(Object.prototype);
-    // An odd id is still just a key: it doesn't change the object's prototype.
+    // On the server an odd id is just a key: it doesn't change the object's prototype (the client's decoding drops it).
     if (!v.ok) throw new Error('expected ok');
     expect(ownerText(v, '__proto__')).toBe('Owner: Sam Lee, no longer eligible');
     expect(ownerText(v, 'toString')).toBe('Owner: you');

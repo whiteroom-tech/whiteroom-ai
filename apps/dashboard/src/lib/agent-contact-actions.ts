@@ -68,8 +68,10 @@ export async function fleetOwnersView(fleetId: string): Promise<FleetOwnersView>
   try {
     const rows = await fleetContacts(fleetId, o.userId);
     // A plain object: a server action can't send a null-prototype one (the
-    // client gets an error instead). fromEntries defines own properties, so an
-    // id like "__proto__" stays a key; the client reads with Object.hasOwn.
+    // client gets an error instead). fromEntries defines own properties, so
+    // here an id like "__proto__" can't change the object's prototype. It
+    // doesn't survive the trip: the client's decoding drops a "__proto__" key,
+    // so that agent reads as having no contact. The client reads with Object.hasOwn.
     const owners = Object.fromEntries(rows.slice(0, MAX_SENT_CONTACTS).map((r) => [r.agentId, { label: r.label, eligible: r.eligible }]));
     return { ok: true, owners, partial: rows.length > MAX_SENT_CONTACTS };
   } catch (e) {

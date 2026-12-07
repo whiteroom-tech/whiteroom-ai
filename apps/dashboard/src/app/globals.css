@@ -1341,6 +1341,15 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-home-table tbody tr:hover td.wr-home-table__act { background: var(--sunk); }
 /* An open menu or note paints over the pinned cells of the rows below it. */
 .wr-home-table td.wr-home-table__act:has(.wr-agent-actions__menu, .wr-agent-actions__error, dialog[open]) { z-index: 3; }
+/* Nothing a keyboard reaches hides under a pinned column (WCAG 2.4.11): scrolling a focused link into view
+   leaves room for the ⋯ column at the right and the name column at the left. */
+.wr-home-tablebox { scroll-padding-inline: 14rem 80px; }
+/* Phones: only ⋯ stays pinned, so the middle columns get the width; the name scrolls with them. */
+@media (max-width: 600px) {
+  .wr-home-tablebox { scroll-padding-inline-start: 0; }
+  .wr-home-table td:first-child, .wr-home-table th:first-child { position: static; }
+  .wr-home-table td.wr-home-table__agent { max-width: 11rem; }
+}
 .wr-home-table__name:hover { text-decoration: underline; }
 .wr-home-table__score { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-sm); white-space: nowrap; }
 .wr-home-changes { overflow: hidden; }

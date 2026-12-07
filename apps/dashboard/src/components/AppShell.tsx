@@ -14,7 +14,7 @@ import { applyTheme, storedTheme } from '@/lib/theme';
  * Below 720px the sidebar gives way to a bottom tab bar; its More opens the
  * sidebar over the page (globals.css).
  */
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children, fleet }: { children: React.ReactNode; /** The fleet the page shows, when it knows (Fleet key), for the nav; null while it has none. */ fleet?: string | null }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const shell = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
@@ -48,7 +48,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div ref={shell} className={`wr-shell wr-shell--tabs citadel-layout${menuOpen ? ' navigation-open' : ''}`}>
       <a href="#wr-content" className="wr-skip">Skip to content</a>
-      <Sidebar />
+      <Sidebar fleet={fleet} />
       <main id="wr-content" tabIndex={-1} inert={menuOpen} style={{ display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, outline: 'none' }}>
         <AccountClosingBanner />
         <AccountPlanBanner />

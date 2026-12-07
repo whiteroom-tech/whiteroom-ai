@@ -35,26 +35,35 @@ export function dataRiskShown(load: PacksLoad, onPage: boolean): boolean {
   return onPage || load.kind === 'ok' || load.kind === 'error' || (load.kind === 'hidden' && !load.unsure);
 }
 
-/** The fleet session's fleet, read once per page load and shared by every nav outside a FleetAuthProvider. */
+/** Fired in this tab by broadcastAuthChange (hooks/useFleetAuth) after a sign-in or sign-out; other tabs hear wr_auth_ping. */
+export const AUTH_CHANGED_EVENT = 'wr:auth-changed';
+
+/**
+ * The fleet session's fleet, for a nav outside a FleetAuthProvider whose page
+ * doesn't say which fleet it shows (Organization). One read is shared while it
+ * is in flight; only a read that named a fleet is kept, so a 401, an error or
+ * an odd reply is asked again next time. A sign-in or sign-out forgets it.
+ */
 let sessionFleetRead: Promise<string | null> | null = null;
-function readSessionFleet(): Promise<string | null> {
-  sessionFleetRead ??= fetch('/api/fleet/session', { method: 'GET', credentials: 'same-origin', cache: 'no-store' })
+export function readSessionFleet(): Promise<string | null> {
+  if (sessionFleetRead) return sessionFleetRead;
+  const read: Promise<string | null> = fetch('/api/fleet/session', { method: 'GET', credentials: 'same-origin', cache: 'no-store' })
     .then(async (res) => (res.ok ? ((await res.json()) as { fleetId?: unknown }).fleetId : null))
     .then((id) => (typeof id === 'string' && id ? id : null))
     .catch(() => null);
-  // A failed or empty read isn't kept: the next page (or a sign-in in another tab) asks again.
-  void sessionFleetRead.then((id) => { if (id === null) sessionFleetRead = null; });
-  return sessionFleetRead;
+  sessionFleetRead = read;
+  // Not kept unless it named a fleet. Only this read is dropped: a newer one started since stays.
+  void read.then((id) => { if (id === null && sessionFleetRead === read) sessionFleetRead = null; });
+  return read;
 }
-/** Test hook: forget the shared read. */
-export function _forgetSessionFleet(): void { sessionFleetRead = null; }
+/** Forget the shared read (after a sign-in or sign-out, and in tests). */
+export function forgetSessionFleet(): void { sessionFleetRead = null; }
 
 /**
- * Outside a FleetAuthProvider (Fleet key, Settings, Organization) the nav
- * learns the fleet from the same session check the fleet pages make, so it
- * offers the same items there. It only reads: signing out or switching stays
- * the fleet pages' job. A sign-in or sign-out in another tab (wr_auth_ping)
- * reads again.
+ * The session's fleet for the nav, when `active`. It only reads: signing out
+ * or switching fleet stays the fleet pages' job. It reads again after a
+ * sign-in or sign-out, in this tab (AUTH_CHANGED_EVENT) or another
+ * (wr_auth_ping).
  */
 function useSessionFleet(active: boolean): string | null {
   const [fleetId, setFleetId] = useState<string | null>(null);
@@ -67,9 +76,11 @@ function useSessionFleet(active: boolean): string | null {
   }, [active, attempt]);
   useEffect(() => {
     if (!active) return;
-    const onStorage = (e: StorageEvent) => { if (e.key === null || e.key === 'wr_auth_ping') { sessionFleetRead = null; setAttempt((a) => a + 1); } };
+    const again = () => { forgetSessionFleet(); setAttempt((a) => a + 1); };
+    const onStorage = (e: StorageEvent) => { if (e.key === null || e.key === 'wr_auth_ping') again(); };
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+    window.addEventListener(AUTH_CHANGED_EVENT, again);
+    return () => { window.removeEventListener('storage', onStorage); window.removeEventListener(AUTH_CHANGED_EVENT, again); };
   }, [active]);
   return active ? fleetId : null;
 }
@@ -77,16 +88,20 @@ function useSessionFleet(active: boolean): string | null {
 /**
  * What the nav shows, from one packs_get per fleet shared with the
  * Compliance checks page (usePacks): the nav adds no read of its own there,
- * and never starts that page's heavier reads. Inside a fleet session
- * (FleetAuthProvider) its fleet, once checked; elsewhere (Fleet key,
- * Settings, Organization) the session's fleet, else the one last stored,
- * `storedFleet`. A new fleet starts hidden, so nothing of the last fleet's shows.
+ * and never starts that page's heavier reads. Its fleet, in order:
+ * - inside a FleetAuthProvider (the fleet pages, Settings): that session's fleet, once checked;
+ * - `pageFleet`, when the page says which fleet it shows (Fleet key, from its
+ *   own provisioning): no session read, so nothing races its sign-in; null
+ *   while it has none;
+ * - otherwise (Organization) the session's fleet (useSessionFleet), else the
+ *   one last stored, `storedFleet`.
+ * A new fleet starts hidden, so nothing of the last fleet's shows.
  */
-export function useNavCaps(storedFleet: string | null): NavCaps {
+export function useNavCaps(storedFleet: string | null, pageFleet?: string | null): NavCaps {
   const pathname = usePathname();
   const auth = useSharedFleetAuth();
-  const sessionFleet = useSessionFleet(auth === null);
-  const fleetId = auth ? (auth.status === 'authenticated' ? auth.fleetId : null) : (sessionFleet ?? storedFleet);
+  const sessionFleet = useSessionFleet(auth === null && pageFleet === undefined);
+  const fleetId = auth ? (auth.status === 'authenticated' ? auth.fleetId : null) : pageFleet !== undefined ? pageFleet : (sessionFleet ?? storedFleet);
   const { load } = usePacks(fleetId);
   return { compliance: complianceShown(load, isUnder(pathname, ROUTES.compliance)), dataRisk: dataRiskShown(load, isUnder(pathname, ROUTES.dataRisk)) };
 }
