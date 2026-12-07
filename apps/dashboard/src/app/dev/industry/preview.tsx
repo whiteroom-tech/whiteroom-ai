@@ -16,8 +16,8 @@ import { toolLabelsOf } from '@/lib/agent-register';
 import { ExamExportView, saveReadableCopy } from '@/components/audit/ExamExport';
 import { examExportHtml } from '@/lib/exam-export-report';
 import { EXPORT_STATES, sampleSignedExport } from './export-samples';
-import { SAMPLE_AGENTS, SAMPLE_FLEET, olderEngine, SAMPLE_NOW, sampleReview, sampleStatusView, summaryFailed, sampleView, withChanges, withSourceEdges } from './sample';
-import { REVIEW_STATES, SAMPLE_LINK_AGENTS, SAMPLE_NAMES, SAMPLE_REVIEWS, sampleFootprint, sampleRegister, SAMPLE_REGISTER, type ReviewSampleState } from './review-samples';
+import { SAMPLE_AGENTS, SAMPLE_FLEET, olderEngine, SAMPLE_NOW, sampleReview, sampleStatusView, summaryFailed, sampleView, withAgentRules, withChanges, withSampleTypes, withSourceEdges } from './sample';
+import { REVIEW_STATES, SAMPLE_LINK_AGENTS, SAMPLE_NAMES, SAMPLE_REVIEWS, sampleFootprint, sampleRegister, SAMPLE_REGISTER, SAMPLE_REGISTER_DEPS, type ReviewSampleState } from './review-samples';
 
 /** The forms a review page can open with (?form=): a refused sign-off, or exceptions filled in wrong. */
 const FORMS = {
@@ -46,6 +46,13 @@ const FORMS = {
  * Without it the reply is an older engine's. &sources=edge: the pack's
  * sources with a missing `where`, one no row cites and a key it doesn't list. &role=reviewer: the page as a
  * fleet's reviewer sees it.
+ * &rules=on|none|old|failed: the rules for each agent's work (made-up types
+ * and sources): on the page, `on` hands each agent an area in turn, `none`
+ * gives none an area, `old` is an engine with no agent types, `failed` an
+ * areas read that failed. On an agent's review (?review=<id>&rules=on with
+ * &register=full|empty|reviewer and &area=catastrophe|reserves|fraud|none),
+ * the area comes from its register; with &register=empty the owner can pick
+ * an area in the register and Save, and the rules show without a reload.
  * Otherwise the Compliance checks page with its reviews list, and the owner's
  * exam export panel: &export=idle|busy|done|reviewed|left-out|changed|too-many|too-big|running|timed-out|unreadable
  * for its states, or &export=html for the readable copy (&draft=0: counsel reviewed). Nothing is fetched.
@@ -84,10 +91,15 @@ export function IndustryPreview() {
     );
   }
   if (review && SAMPLE_AGENTS.some((a) => a.agentId === review)) {
+    const rules = q.get('rules');
+    const reviewView = rules === 'on' ? withSampleTypes(sampleReview(review)) : sampleReview(review);
+    const registerKind = q.get('register');
+    const asReviewer = registerKind === 'reviewer';
     return (
       <AppShell>
         <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, flex: 1 }}>
-          <AgentReview fleetId={SAMPLE_FLEET} agentId={review} packId="insurance" preview={shown(sampleReview(review))} previewFootprint={footprint} previewRegister={sampleRegister(q.get('register'), review)} />
+          <AgentReview fleetId={SAMPLE_FLEET} agentId={review} packId="insurance" preview={shown(asReviewer ? { ...reviewView, reviewer: true } : reviewView)} previewFootprint={footprint}
+            previewRegister={sampleRegister(registerKind, review, q.get('area'))} previewRegisterDeps={SAMPLE_REGISTER_DEPS} reviewer={asReviewer} />
         </div>
       </AppShell>
     );
@@ -98,7 +110,7 @@ export function IndustryPreview() {
   const state = q.get('status');
   // Built only when a status sample is asked for.
   const summary = () => (state === 'failed' ? summaryFailed(sampleStatusView(count ?? 10)) : sampleStatusView(count ?? 10, state === 'gaps'));
-  const view = shown(q.get('statuses') === '1' ? summary() : count !== null ? olderEngine(summary()) : sampleView());
+  const view = withAgentRules(shown(q.get('statuses') === '1' ? summary() : count !== null ? olderEngine(summary()) : sampleView()), q.get('rules'));
   return (
     <AppShell>
       <div className="wr-runs-page">

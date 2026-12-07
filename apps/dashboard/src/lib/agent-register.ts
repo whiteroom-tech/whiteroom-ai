@@ -264,6 +264,8 @@ export interface RiskInputsRow extends RiskInputs { agentId: string }
 
 /** A stored rating, or null for anything that isn't one of the three. */
 export const ratingOf = (v: unknown): RiskRating | null => (oneOf(RISK_RATINGS, v) ? v : null);
+/** A stored area, checked against the list: anything else reads as no area (readRegister casts without checking). */
+export const areaOf = (v: unknown): Area | null => (oneOf(AREAS, v) ? v : null);
 
 /**
  * The risk inputs in an entry (or in the four fields read from one). Strict:

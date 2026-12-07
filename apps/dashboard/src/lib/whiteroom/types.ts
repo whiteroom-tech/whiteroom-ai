@@ -1193,6 +1193,12 @@ export type PackCheckStatus = 'passed' | 'not_passed' | 'not_set_up' | 'incomple
 /** The rule a row relates to. `source` is a key into the pack's sources. */
 export interface PackRef { source: string; cite: string; note?: string }
 export interface PackSource { name: string; where?: string }
+/**
+ * One of the pack's agent types (pack_status `pack.agentTypes`): the rules for
+ * that line of work, the register areas that map to it, and the rows
+ * recommended for it. `areas` are register area ids; `recommendedChecks` are row ids.
+ */
+export interface PackAgentType { id: string; label: string; decision: string; refs: PackRef[]; areas: string[]; recommendedChecks: string[] }
 
 /** One row of a pack_status reply, as the engine judged it. */
 export interface PackCheckResult {
@@ -1323,7 +1329,11 @@ export interface PackQuestionResult {
 /** pack_status: every evaluated agent's rows under the pack's questions, in one reply. */
 export interface PackStatusResult {
   fleetId: string;
-  pack: { id: string; version: number; turnedOnAtVersion: number; name: string; reviewedOn: string; sources: Record<string, PackSource> };
+  pack: {
+    id: string; version: number; turnedOnAtVersion: number; name: string; reviewedOn: string; sources: Record<string, PackSource>;
+    /** The pack's agent types. Absent from an older engine; readPackStatus sets [] for a missing or malformed list. */
+    agentTypes?: PackAgentType[];
+  };
   asOf: string;
   stages: { configuration: boolean; practice: boolean; signoff: boolean; changes: boolean };
   scope: {

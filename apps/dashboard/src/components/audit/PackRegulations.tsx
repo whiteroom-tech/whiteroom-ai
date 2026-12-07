@@ -15,9 +15,13 @@ import css from './pack-regulations.module.css';
 
 /** The quiet line under the list. */
 export const REGULATIONS_NOTE = 'Every row applies to every agent. Which regulations apply to which agents isn’t set yet.';
+/** The same line once the rules for each agent's work are shown under its name. */
+export const REGULATIONS_NOTE_BY_AGENT = 'Every row applies to every agent. The rules that relate to each agent’s work are under its name above.';
 
-export function PackRegulations({ sources, checks, questions }: {
+export function PackRegulations({ sources, checks, questions, byAgent = false }: {
   sources: Record<string, PackSource>;
+  /** The agents table shows the rules for each agent's work. */
+  byAgent?: boolean;
   checks: Pick<PackCheckResult, 'id' | 'label' | 'question' | 'refs'>[];
   /** The questions that have a tile on the page: a row under one links to it. */
   questions: string[];
@@ -59,7 +63,7 @@ export function PackRegulations({ sources, checks, questions }: {
           );
         })}
       </ul>
-      <p className={css.note}>{REGULATIONS_NOTE}</p>
+      <p className={css.note}>{byAgent ? REGULATIONS_NOTE_BY_AGENT : REGULATIONS_NOTE}</p>
     </section>
   );
 }

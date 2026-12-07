@@ -29,7 +29,7 @@ import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
 import { changeFailureText, packSet } from '@/lib/whiteroom/client';
 import type { PackAgentItem, PacksGetResult } from '@/lib/whiteroom/types';
 import {
-  groupByQuestion, notLiveYet, PASSED_ROW_NOTE, pickPack, questionGap, questionShort, questionTileId, refsShort, reviewHref, scoreGap, scoreLine,
+  agentRulesLine, groupByQuestion, noAreaNote, notLiveYet, PASSED_ROW_NOTE, pickPack, questionGap, questionShort, questionTileId, refsShort, reviewHref, scoreGap, scoreLine,
   MAX_SENT_CONTACTS, reviewFleetOf, reviewerIndustryHref, type PacksLoad,
 } from '@/lib/packs';
 import { countLine, fleetStandings, SIGNOFFS_UNREAD, STANDING_LABEL, STANDING_TONE, standingFilter, type AgentStanding, type Standing } from '@/lib/agent-standing';
@@ -80,7 +80,7 @@ export function usePackStatus(fleetId: string, packId: string | null, on: boolea
   const load = useCallback(async () => {
     if (!packId || !on) return;
     const asked = key;
-    const view = await read(fleetId, packId, undefined, true).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the compliance checks. Try again.' }));
+    const view = await read(fleetId, packId, undefined, true, true).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the compliance checks. Try again.' }));
     if (current.current === asked) setState({ key: asked, view });
   }, [fleetId, packId, on, key, read]);
   useEffect(() => { setState(null); void load(); }, [load]);
@@ -128,8 +128,8 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
   const current = useRef(fleetId);
   current.current = fleetId;
   const readOne = useCallback((asking: string, id: string) =>
-    // With the sign-off summary, so the pack shown needs no second read. A pack that is off is refused before any of that work.
-    read(asking, id, undefined, true).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the compliance checks. Try again.' })), [read]);
+    // With the sign-off summary and each agent's area, so the pack shown needs no second read. A pack that is off is refused before any of that work.
+    read(asking, id, undefined, true, true).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the compliance checks. Try again.' })), [read]);
   const load = useCallback(async () => {
     const asking = fleetId;
     setProbe(null);
@@ -329,6 +329,12 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
   const pick = (s: Standing | null) => { setPicked(s); setPage(0); };
   // An engine without the summary: said once, in place of "some sign-offs couldn't be read".
   const notes = status.flags.signoff ? line.notes : [...line.notes.filter((n) => n !== SIGNOFFS_UNREAD), STATUS_OLD_ENGINE];
+  // The rules for each agent's work (spec compliance-per-agent-regulations §4.2 a): only with the pack's agent types and a
+  // read of the areas. Without either (an older engine, a failed read, a caller that didn't ask) the table is as it was.
+  const agentTypes = status.pack.agentTypes;
+  const areas = view.areas && !view.areasUnread && agentTypes?.length ? view.areas : null;
+  // The owner's count of agents with no area; a reviewer gets no prompt.
+  const noArea = areas && !view.reviewer ? items.filter((a) => !Object.hasOwn(areas, a.agentId)).length : 0;
 
   const columns: Column<AgentRow>[] = [
     {
@@ -339,6 +345,9 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
             <span style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)', overflowWrap: 'anywhere' }}>{a.agentId}</span>
             {notLiveYet(a) && <NotLiveTag />}
           </span>
+          {areas && Object.hasOwn(areas, a.agentId) && (
+            <span data-agent-rules={a.agentId} style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{agentRulesLine(sources, agentTypes, areas[a.agentId])}</span>
+          )}
         </span>
       ),
     },
@@ -415,6 +424,8 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
         })}
       </nav>
 
+      {noArea > 0 && <p data-no-area-note style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{noAreaNote(noArea)}</p>}
+
       <DataTable caption="By agent" columns={columns} rows={shown.rows} rowKey={(r) => r.agent.agentId} rowHeight={64}
         empty="No agents yet. Agents show here once they’re registered or make a production call."
         footer={shown.pages > 1 ? <Pager label="Agents" one="agent" per={AGENTS_PER_PAGE} page={shown.page} total={listed.length} onPage={setPage} /> : undefined} />
@@ -440,7 +451,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
         })}
       </section>
 
-      <PackRegulations sources={sources} checks={status.checks} questions={groups.map((g) => g.question.id)} />
+      <PackRegulations sources={sources} checks={status.checks} questions={groups.map((g) => g.question.id)} byAgent={areas !== null && Object.keys(areas).length > 0} />
 
       {tools}
     </>

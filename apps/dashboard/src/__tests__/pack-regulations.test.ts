@@ -16,7 +16,7 @@ vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authent
 vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
 
 const { packRegulations, sourceDetail, citedBy, NOT_CITED, WHERE_NOT_STATED } = await import('@/lib/pack-regulations');
-const { PackRegulations, RelatesTo, REGULATIONS_NOTE } = await import('@/components/audit/PackRegulations');
+const { PackRegulations, RelatesTo, REGULATIONS_NOTE, REGULATIONS_NOTE_BY_AGENT } = await import('@/components/audit/PackRegulations');
 const { IndustryStatus } = await import('@/components/audit/IndustryChecks');
 const { ReviewBody } = await import('@/components/agent/AgentReview');
 const { sampleReview, sampleView, withSourceEdges, SAMPLE_CHECKS, SAMPLE_NOW } = await import('@/app/dev/industry/sample');
@@ -105,6 +105,12 @@ describe('PackRegulations', () => {
     expect(items[2].querySelector('a')).toBeNull();
     await act(async () => { btn.click(); });
     expect(list.hidden).toBe(true);
+  });
+
+  it('says the rules for each agent’s work are under its name once the table shows them', async () => {
+    await mount(h(PackRegulations, { sources: SOURCES, checks: [row('1', 'owner', ['a_law'])], questions: ['owner'], byAgent: true }));
+    expect(el.textContent).toContain(REGULATIONS_NOTE_BY_AGENT);
+    expect(el.textContent).not.toContain(REGULATIONS_NOTE);
   });
 
   it('shows nothing for a pack with no sources and no citations', async () => {
