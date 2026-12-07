@@ -94,7 +94,7 @@ import { noteHeldSupport } from '@/lib/held-support';
 import { knownRulesOnly } from '@/lib/governance';
 import type { ReplayResult, ReplayRun } from '@/lib/replay';
 import { cleanToolName } from '@/lib/held-reply';
-import type { FootprintSeen } from '@/lib/whiteroom/types';
+import type { FootprintData, FootprintSeen } from '@/lib/whiteroom/types';
 
 /** The longest tool name a rule, a tag or a picker takes: the engine's limit (MAX_TAG in its governance.ts). */
 export const TOOL_NAME_MAX = 128;
@@ -1789,6 +1789,25 @@ function readSeen(v: unknown): FootprintSeen | null {
   return places.length === seen.places.length ? seen : { ...seen, places };
 }
 
+const DATA_KINDS: ReadonlySet<string> = new Set(['key', 'email', 'card', 'vin']);
+const DATA_WAYS: ReadonlySet<string> = new Set(['sent', 'back']);
+/** At most each kind each way. */
+const DATA_KINDS_MAX = 8;
+const count0 = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0;
+/**
+ * A tool's `data` as this build shows it, or null for one it can't: a wrong
+ * shape, an unknown kind or way, a date that doesn't read, more than 8 kinds,
+ * or a kind repeated the same way.
+ */
+function readData(v: unknown): FootprintData | null {
+  if (!obj(v) || typeof v.cut !== 'boolean' || !obj(v.notRead) || !count0(v.notRead.sent) || !count0(v.notRead.back)) return null;
+  if (!Array.isArray(v.kinds) || v.kinds.length > DATA_KINDS_MAX) return null;
+  const pairs = new Set<string>();
+  const ok = v.kinds.every((k) => obj(k) && DATA_KINDS.has(k.kind as string) && DATA_WAYS.has(k.way as string)
+    && str(k.lastSeen) && !Number.isNaN(Date.parse(k.lastSeen)) && !pairs.has(`${k.kind}/${k.way}`) && !!pairs.add(`${k.kind}/${k.way}`));
+  return ok ? v as unknown as FootprintData : null;
+}
+
 /** Whether an agent_footprint reply is one this build can show. */
 export function readFootprint(r: unknown): AgentFootprint | null {
   if (!obj(r) || !str(r.fleetId) || !str(r.agentId) || !str(r.asOf)) return null;
@@ -1806,17 +1825,25 @@ export function readFootprint(r: unknown): AgentFootprint | null {
   if (Object.hasOwn(r, 'destinationsElsewhere') && !(Number.isSafeInteger(r.destinationsElsewhere) && (r.destinationsElsewhere as number) >= 0)) return null;
   if (!(models && tools && places)) return null;
   const read = r as unknown as AgentFootprint;
-  // A tool's `seen` is a hint: one this build can't read is dropped (it then reads as not available), and the footprint still shows.
+  // A tool's `seen` and `data` are hints: one this build can't read is dropped (it then reads as not available), and the footprint still shows.
   let changed = false;
-  const seenTools = read.tools.map((t) => {
-    if (!Object.hasOwn(t, 'seen')) return t;
-    const seen = readSeen(t.seen);
-    if (seen && seen === t.seen) return t;
-    changed = true;
-    const { seen: _was, ...rest } = t;
-    return seen ? { ...rest, seen } : rest;
+  const hintTools = read.tools.map((t) => {
+    let out: AgentFootprint['tools'][number] = t;
+    if (Object.hasOwn(t, 'seen')) {
+      const seen = readSeen(t.seen);
+      if (!seen || seen !== t.seen) {
+        const { seen: _was, ...rest } = out;
+        out = seen ? { ...rest, seen } : rest;
+      }
+    }
+    if (Object.hasOwn(t, 'data') && !readData(t.data)) {
+      const { data: _was, ...rest } = out;
+      out = rest;
+    }
+    if (out !== t) changed = true;
+    return out;
   });
-  return changed ? { ...read, tools: seenTools } : read;
+  return changed ? { ...read, tools: hintTools } : read;
 }
 
 /**
@@ -1829,8 +1856,8 @@ export async function agentFootprint(fleetId: string, agentId: string, reviewId?
   if (!read || read.fleetId !== fleetId || read.agentId !== agentId) throw unreadable('agent_footprint');
   if (!reviewId) return read;
   // A read that names a review is a reviewer's: the engine sends them no count of other agents' places, and none is kept here either.
-  // The same for the places a tool was asked to use: the owner's only.
-  const forReviewer = { ...read, tools: read.tools.map((t) => { if (!Object.hasOwn(t, 'seen')) return t; const { seen: _owners, ...rest } = t; return rest; }) };
+  // The same for the places a tool was asked to use and the kinds of data seen: the owner's only.
+  const forReviewer = { ...read, tools: read.tools.map((t) => { if (!Object.hasOwn(t, 'seen') && !Object.hasOwn(t, 'data')) return t; const { seen: _owners, data: _ownersData, ...rest } = t; return rest; }) };
   delete forReviewer.destinationsElsewhere;
   return forReviewer;
 }

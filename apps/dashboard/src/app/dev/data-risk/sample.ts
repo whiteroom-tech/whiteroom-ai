@@ -6,7 +6,7 @@ import type { RegisterView } from '@/lib/agent-register-actions';
 import type { RiskAgent } from '@/lib/data-risk';
 import type { PackStatusView } from '@/lib/pack-actions';
 import { WhiteRoomApiError } from '@/lib/whiteroom/client';
-import type { AgentFootprint, PacksGetResult } from '@/lib/whiteroom/types';
+import type { AgentFootprint, FootprintData, FootprintDataKind, FootprintDataWay, PacksGetResult } from '@/lib/whiteroom/types';
 import type { PacksLoad } from '@/lib/packs';
 import type { DataRiskReads } from '@/components/data-risk/useDataRisk';
 
@@ -46,6 +46,30 @@ export const SEEN_TOOLS: Tool[] = [
   tool('fetch_page', 6, { seen: { places: [], cut: true, notRead: 0 } }),
   tool('legacy_lookup', 4),
 ];
+
+const kindAt = (kind: FootprintDataKind, way: FootprintDataWay, lastSeen = SEEN.lastSeen) => ({ kind, way, lastSeen });
+const none = { sent: 0, back: 0 };
+/**
+ * The kinds of data seen per tool of quote-assist (?data=1). One tool per
+ * state of the Data cell: several kinds both ways with card numbers (maps),
+ * one kind that maps, the owner's label (send_email, which wins), one kind
+ * that doesn't map, a cut list with vehicle IDs, nothing seen with a cap
+ * reached, nothing seen, and no `data` at all (legacy_lookup).
+ */
+export const SAMPLE_DATA: Record<string, FootprintData> = {
+  lookup_policy: { kinds: [kindAt('card', 'back'), kindAt('email', 'sent', '2026-12-03T09:10:00.000Z'), kindAt('key', 'sent', '2026-11-21T15:00:00.000Z')], cut: false, notRead: none },
+  get_account_summary: { kinds: [kindAt('card', 'back')], cut: false, notRead: none },
+  send_email: { kinds: [kindAt('vin', 'sent')], cut: false, notRead: none },
+  deny_claim: { kinds: [kindAt('email', 'sent')], cut: false, notRead: none },
+  export_report: { kinds: [kindAt('vin', 'sent'), kindAt('key', 'back', '2026-12-01T08:00:00.000Z')], cut: true, notRead: { sent: 2, back: 0 } },
+  fetch_page: { kinds: [], cut: true, notRead: none },
+  archive_note: { kinds: [], cut: false, notRead: { sent: 0, back: 1 } },
+};
+/** quote-assist's tools with `data` (and `seen` too when asked). */
+export function dataTools(withSeen: boolean): Tool[] {
+  const tools = [...SEEN_TOOLS, tool('archive_note', 3)].map((t) => { if (withSeen) return t; const { seen: _seen, ...rest } = t; return rest; });
+  return tools.map((t) => (SAMPLE_DATA[t.name] ? { ...t, data: SAMPLE_DATA[t.name] } : t));
+}
 
 type Sample = { agent: RiskAgent; owner?: string; footprint: Partial<AgentFootprint> | 'error'; entry: Partial<RegisterEntry> | null };
 
@@ -137,10 +161,12 @@ export function samplePacks(state: SampleState): PacksLoad {
  * footprint read takes, so the queue can be seen working. `calls` counts the
  * reads made, by agent, for the bounds checks.
  */
-export function sampleReads({ state = 'owner', agents = 10, footprints = 'ok', delay = 0, calls, seen = false }: {
+export function sampleReads({ state = 'owner', agents = 10, footprints = 'ok', delay = 0, calls, seen = false, data = false }: {
   state?: SampleState; agents?: number; footprints?: SampleFootprints; delay?: number;
   /** quote-assist's footprint carries the places its tools were asked to use (SEEN_TOOLS). */
   seen?: boolean;
+  /** quote-assist's footprint carries the kinds of data seen per tool (SAMPLE_DATA). */
+  data?: boolean;
   calls?: { footprint: string[]; inputs: string[][]; summary: number; inFlight: number; maxInFlight: number };
 } = {}): { reads: DataRiskReads; readRegister: (fleetId: string, agentId: string) => Promise<RegisterView> } {
   const samples = state === 'empty' ? [] : sampleAgents(agents);
@@ -189,7 +215,8 @@ export function sampleReads({ state = 'owner', agents = 10, footprints = 'ok', d
         const f: AgentFootprint = { ...CLEAN, ...s.footprint, fleetId, agentId };
         // An engine before the count of places kept under another agent.
         if (state === 'no-elsewhere') delete f.destinationsElsewhere;
-        if (seen && agentId === 'quote-assist') f.tools = SEEN_TOOLS;
+        if (agentId === 'quote-assist' && data) f.tools = dataTools(seen);
+        else if (seen && agentId === 'quote-assist') f.tools = SEEN_TOOLS;
         return f;
       } finally {
         if (calls) calls.inFlight--;

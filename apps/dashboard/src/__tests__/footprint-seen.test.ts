@@ -206,7 +206,7 @@ describe('“Use as label”', () => {
     // lookup_policy, get_account_summary, export_report.
     expect(buttons(USE_AS_LABEL)).toHaveLength(3);
     await act(async () => { systemCell('lookup_policy').querySelector('button')!.click(); });
-    expect(onUseAsLabel).toHaveBeenCalledExactlyOnceWith('lookup_policy', 'policy-admin.example');
+    expect(onUseAsLabel).toHaveBeenCalledExactlyOnceWith('lookup_policy', { system: 'policy-admin.example' });
   });
 
   it('a label with only data types still has no system, so the place and the button show', async () => {

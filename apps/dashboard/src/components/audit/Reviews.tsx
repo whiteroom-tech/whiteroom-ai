@@ -293,7 +293,7 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = compli
   const latest = detail.signoffs[0];
   const owner = role === 'owner';
   // Under its question; after the rows if the industry has no such question.
-  // A review's page shows the footprint as its downloaded report does: without the places a tool was asked to use.
+  // A review's page shows the footprint as its downloaded report does: without the places a tool was asked to use or the kinds of data seen.
   const footprint = withoutSeen(footprintRead);
   const footprintBlock = <FootprintSection load={footprint} onRetry={onFootprintRetry} labels={labels} />;
   const footprintPlaced = groups.some((g) => g.question?.id === FOOTPRINT_QUESTION);

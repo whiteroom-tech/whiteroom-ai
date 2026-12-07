@@ -7,6 +7,8 @@
 // The types, fixed lists, words and the strict check every save goes through.
 // No server-only imports: the panel and the footprint use the lists and words.
 
+import type { FootprintDataKind } from '@/lib/whiteroom/types';
+
 export const AREAS = [
   'marketing', 'premium_quotes', 'underwriting', 'ratemaking', 'claims',
   'customer_service', 'utilization_management', 'fraud', 'investment',
@@ -45,6 +47,14 @@ export const DATA_TYPES = ['d01', 'd02', 'd03', 'd04', 'd05', 'd06', 'd07', 'd08
 export type DataType = (typeof DATA_TYPES)[number];
 const DATA_TYPE_SET: ReadonlySet<string> = new Set(DATA_TYPES);
 export const dataTypeLabel = (d: DataType): string => DATA_TYPE_LABELS[DATA_TYPES.indexOf(d)] ?? d;
+export const isDataType = (v: unknown): v is DataType => typeof v === 'string' && DATA_TYPE_SET.has(v);
+
+/**
+ * The kinds of data WhiteRoom sees that always mean one Exhibit D type: card
+ * numbers are personal financial information (d19), vehicle IDs are vehicle
+ * data (d22). Nothing else maps, so nothing else is offered as a label.
+ */
+export const KIND_DATA_TYPE: Readonly<Partial<Record<FootprintDataKind, DataType>>> = { card: 'd19', vin: 'd22' };
 
 /**
  * An agent id the engine takes: its ID_PATTERN (performance/run-id.ts) and

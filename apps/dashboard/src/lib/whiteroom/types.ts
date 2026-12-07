@@ -1468,6 +1468,22 @@ export type FootprintTag = 'needs_person';
  */
 export interface FootprintSeen { places: Array<{ place: string; lastSeen: string }>; cut: boolean; notRead: number }
 
+/** The kinds of data WhiteRoom looks for in a named agent's tool arguments and results. */
+export type FootprintDataKind = 'key' | 'email' | 'card' | 'vin';
+/** `sent`: in what the tool was sent (its arguments). `back`: in what it returned. */
+export type FootprintDataWay = 'sent' | 'back';
+/**
+ * The kinds of data WhiteRoom saw going to a tool and coming back from it,
+ * most recent first. Only the kind, never a value. `cut`: a cap was reached,
+ * so there may be more. `notRead`: calls or results too large to read. The
+ * owner's, and a hint only: never the owner's label.
+ */
+export interface FootprintData {
+  kinds: Array<{ kind: FootprintDataKind; way: FootprintDataWay; lastSeen: string }>;
+  cut: boolean;
+  notRead: { sent: number; back: number };
+}
+
 export interface AgentFootprint {
   fleetId: string;
   agentId: string;
@@ -1483,7 +1499,9 @@ export interface AgentFootprint {
   modelsCut: boolean;
   tools: Array<{ name: string; offered: number; requested: number; providerRun: boolean; firstSeen: string; lastSeen: string; guards: FootprintGuard[]; tags: FootprintTag[];
     /** Absent: not available (off for the fleet, an older engine, or a reviewer's read). Absent is never read as "nothing seen". */
-    seen?: FootprintSeen }>;
+    seen?: FootprintSeen;
+    /** The kinds of data seen. Absent: not available (off for the fleet, an older engine, or a reviewer's read), never "nothing seen". */
+    data?: FootprintData }>;
   toolsCut: boolean;
   /** Only tools on a "Where tools can send data" rule, only places off its list; a place two agents sent to shows only for the first. */
   destinations: Array<{ domain: string; tool: string; firstSeen: string; lastSeen: string }>;

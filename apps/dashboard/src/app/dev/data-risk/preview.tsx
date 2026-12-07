@@ -16,6 +16,7 @@ const FOOTPRINTS: SampleFootprints[] = ['ok', 'slow', 'failed', 'loading'];
  * &agents=<n>: how many agents, 10 by default (25 fills a page; 1000 pages).
  * &footprints=slow|failed|loading: each footprint read takes 1.5 s, fails, or never answers; &delay=<ms> for any other pace.
  * &seen=1: quote-assist's footprint carries the places its tools were asked to use (each state of the System cell; open it with &agent=quote-assist).
+ * &data=1: quote-assist's footprint carries the kinds of data seen per tool (each state of the Data cell; with &seen=1 both).
  * &agent=<id>: the selected agent. &other=reviewer|own|other: a fleet named in the address that isn't the one signed in to.
  * Nothing is fetched, and a save stays in the page.
  */
@@ -28,7 +29,8 @@ export function DataRiskPreview() {
   const agents = Math.min(Math.max(Number(q.get('agents')) || 10, 0), 1000);
   const delay = Math.min(Math.max(Number(q.get('delay')) || 0, 0), 10_000);
   const seen = q.get('seen') === '1';
-  const sample = useMemo(() => sampleReads({ state, agents, footprints, delay, seen }), [state, agents, footprints, delay, seen]);
+  const data = q.get('data') === '1';
+  const sample = useMemo(() => sampleReads({ state, agents, footprints, delay, seen, data }), [state, agents, footprints, delay, seen, data]);
   const other = q.get('other');
   if (other) {
     return (
@@ -41,7 +43,7 @@ export function DataRiskPreview() {
   return (
     <AppShell>
       <DataRiskShell fleetId={SAMPLE_FLEET}>
-        <DataRiskPage key={`${state}/${agents}/${footprints}/${delay}/${seen}`} fleetId={SAMPLE_FLEET} userId={SAMPLE_USER} packs={samplePacks(state)} onRetryPacks={() => {}}
+        <DataRiskPage key={`${state}/${agents}/${footprints}/${delay}/${seen}/${data}`} fleetId={SAMPLE_FLEET} userId={SAMPLE_USER} packs={samplePacks(state)} onRetryPacks={() => {}}
           selectedParam={q.get('agent')} onSelect={(id) => router.replace(dataRiskHref(pathname, q, id), { scroll: false })}
           reads={sample.reads} readRegister={sample.readRegister}
           registerDeps={{ save: async (_f, _a, input) => ({ ok: true, entry: input as never, updatedAt: '2026-12-06T12:00:00.000Z' }), note: async () => {} }} />
