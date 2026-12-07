@@ -5,7 +5,7 @@
 // shown, with the rows it names. A plain module: no server-only imports.
 
 import { WhiteRoomApiError } from '@/lib/whiteroom/client';
-import type { ChangeGapReason, ChangeReason, ReviewDetail, ReviewOutcome, ReviewRequiredReason, ReviewRowResult, ReviewSignoffInput, ReviewState } from '@/lib/whiteroom/types';
+import type { ChangeGapReason, ChangeReason, ReviewDetail, ReviewOutcome, ReviewRequiredReason, ReviewRowResult, ReviewSignoff, ReviewSignoffInput, ReviewState } from '@/lib/whiteroom/types';
 import { complianceHref } from '@/lib/packs';
 import { findPack, type CatalogQuestion } from '@/lib/sandbox/industry/recommend';
 import { formatInZone } from '@/lib/zone-time';
@@ -96,8 +96,15 @@ export function ownerStatementText(d: Pick<ReviewDetail, 'rows'>): { text: strin
   return rows.length > 1 ? { text: OWNER_STATEMENTS, list: rows.map((r) => r.label) } : { text: OWNER_STATEMENT, list: [] };
 }
 
-/** The history's line for a sign-off whose box was ticked. */
-export const ownerConfirmedText = (d: Pick<ReviewDetail, 'rows'>) => (statementRows(d).length > 1 ? OWNER_CONFIRMED_ALL : OWNER_CONFIRMED);
+/**
+ * The history's line for a sign-off whose box was ticked. Today's sentence
+ * only when the review has exactly one statement and the sign-off was made
+ * at the review's current pack version; otherwise (several, none because the
+ * pack isn't shown, or an older version) the neutral line.
+ */
+export function ownerConfirmedText(d: Pick<ReviewDetail, 'rows' | 'review'>, s: Pick<ReviewSignoff, 'packVersion'>): string {
+  return statementRows(d).length === 1 && s.packVersion === d.review.packVersion ? OWNER_CONFIRMED : OWNER_CONFIRMED_ALL;
+}
 
 /** The engine's limits on an exception (concepts/reviews.ts EXCEPTION_LIMITS). */
 export const EXCEPTION_LIMITS = { count: 50, reason: 500, owner: 128, years: 1 } as const;

@@ -428,13 +428,13 @@ describe('contact and reference words', () => {
     const { refsShort } = await import('@/lib/packs');
     // Invented sources: only the cite shapes matter here.
     const sources = { a: { name: 'Sample Regulation' }, b: { name: 'Sample Opinion' }, c: { name: 'Sample Act: long title' }, d: { name: 'Bulletin: long title' }, e: { name: 'Part 500' } };
-    expect(refsShort(sources, [{ source: 'a', cite: 'Art. 9(4)(c)-(d)' }])).toBe('Sample Regulation: Art. 9(4)(c)-(d)');
-    expect(refsShort(sources, [{ source: 'b', cite: 'paras 3.10 and 3.30' }])).toBe('Sample Opinion: paras 3.10 and 3.30');
-    expect(refsShort(sources, [{ source: 'c', cite: 'Annex III 5(c)' }])).toBe('Sample Act: Annex III 5(c)');
+    expect(refsShort(sources, [{ source: 'a', cite: 'Art. 1(2)(a)-(b)' }])).toBe('Sample Regulation: Art. 1(2)(a)-(b)');
+    expect(refsShort(sources, [{ source: 'b', cite: 'paras 1.10 and 1.20' }])).toBe('Sample Opinion: paras 1.10 and 1.20');
+    expect(refsShort(sources, [{ source: 'c', cite: 'Annex II 3(c)' }])).toBe('Sample Act: Annex II 3(c)');
     // Each whole cite once, in order, by source.
     expect(refsShort(sources, [
-      { source: 'a', cite: 'Art. 9(4)(c)-(d)' }, { source: 'b', cite: 'paras 3.10 and 3.30' }, { source: 'a', cite: 'Art. 32(1)(b)' }, { source: 'a', cite: 'Art. 9(4)(c)-(d)' },
-    ])).toBe('Sample Regulation: Art. 9(4)(c)-(d), Art. 32(1)(b) · Sample Opinion: paras 3.10 and 3.30');
+      { source: 'a', cite: 'Art. 1(2)(a)-(b)' }, { source: 'b', cite: 'paras 1.10 and 1.20' }, { source: 'a', cite: 'Art. 1(2)(a)' }, { source: 'a', cite: 'Art. 1(2)(a)-(b)' },
+    ])).toBe('Sample Regulation: Art. 1(2)(a)-(b), Art. 1(2)(a) · Sample Opinion: paras 1.10 and 1.20');
     // The US formats, unchanged.
     expect(refsShort(sources, [{ source: 'd', cite: '§3 3.1 and 3.4' }])).toBe('Bulletin: §3 3.1, 3.4');
     expect(refsShort(sources, [{ source: 'd', cite: '§3 2.3(d)' }, { source: 'd', cite: '§3 3.6 record retention' }])).toBe('Bulletin: §3 2.3(d), 3.6');

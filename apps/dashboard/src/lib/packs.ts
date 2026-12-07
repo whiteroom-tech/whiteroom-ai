@@ -93,7 +93,7 @@ export function refText(sources: Record<string, PackSource>, ref: PackRef): stri
 
 /**
  * A cite's sections: "§3 3.1 and 3.4 testing" reads { lead: "§3", sections: ["3.1", "3.4"] }; words after them are left out.
- * A cite with a number that doesn't start with one ("Art. 9(4)", "paras 3.10 and 3.30") doesn't parse: it is kept whole.
+ * A cite with a number that doesn't start with one ("Art. 1(2)", "paras 1.10 and 1.20") doesn't parse: it is kept whole.
  * A cite with no number ("review on request") has no sections.
  */
 function citeSections(cite: string): { lead: string | null; sections: string[]; whole: string | null } {

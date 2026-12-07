@@ -419,7 +419,7 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = compli
                   <li key={s.id} data-signoff={s.id}>
                     <div><span style={{ fontWeight: 600 }}>{OUTCOME_LABEL[s.outcome]}</span> · {signerText(s.signer, s.role, names)}{s.role === 'reviewer' ? ' (reviewer)' : ''} · {day(s.signedAt)}</div>
                     {s.agentId && <div style={{ color: 'var(--tx2)' }}>For {s.agentId}</div>}
-                    {s.ownerStatement === true && <div style={{ color: 'var(--tx2)' }}>{ownerConfirmedText(detail)}</div>}
+                    {s.ownerStatement === true && <div style={{ color: 'var(--tx2)' }}>{ownerConfirmedText(detail, s)}</div>}
                     {s.exceptions.length > 0 && (
                       <ul style={{ margin: '4px 0 0', paddingLeft: 18, color: 'var(--tx2)', display: 'grid', gap: 2 }}>
                         {s.exceptions.map((e) => (

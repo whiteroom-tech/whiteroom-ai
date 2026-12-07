@@ -77,7 +77,7 @@ ${g.rows.map((r) => `<tr><td><strong>${esc(r.label)}</strong>${r.status !== 'pas
 ${placed ? '' : fp}
 <h2>Sign-off history</h2>
 <div class="card">${d.signoffs.length ? d.signoffs.map((s) => `<p><strong>${esc(OUTCOME_LABEL[s.outcome])}</strong> · ${esc(signerText(s.signer, s.role, names))}${s.role === 'reviewer' ? ' (reviewer)' : ' (owner)'} · ${esc(when(s.signedAt))}${s.agentId ? ` · for ${esc(s.agentId)}` : ''} · industry version ${esc(s.packVersion)}
-${s.ownerStatement === true ? `<br><span class="muted">${esc(ownerConfirmedText(d))}</span>` : ''}
+${s.ownerStatement === true ? `<br><span class="muted">${esc(ownerConfirmedText(d, s))}</span>` : ''}
 ${s.exceptions.map((e) => `<br><span class="muted">Exception: ${esc(label(e.rowId))}: ${esc(e.reason)} · owner ${esc(e.owner)} · ends ${esc(day(e.endsOn))}</span>`).join('')}</p>`).join('\n') : '<p class="muted">Not signed off yet.</p>'}</div>
 <p class="muted">${esc(SIGNOFF_NOTE)} ${esc(PASSED_ROW_NOTE)}</p>
 <p class="muted">Downloaded ${esc(when(now.toISOString()))}.</p>

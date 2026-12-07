@@ -21,7 +21,7 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({
 
 const { ReviewBodyView, ReviewsList, ReviewView, SignoffForm } = await import('@/components/audit/Reviews');
 const { WhiteRoomApiError } = await import('@/lib/whiteroom/client');
-const { EXCEPTION_ERROR, FORM_ERROR, OWNER_CONFIRMED_ALL, OWNER_STATEMENT, OWNER_STATEMENTS, REQUIRED_REASON, REVIEW_REFUSALS, SIGNOFF_NOTE, STATE_LABEL, reviewRefusal, allRows } = await import('@/lib/reviews');
+const { EXCEPTION_ERROR, FORM_ERROR, OWNER_CONFIRMED, OWNER_CONFIRMED_ALL, OWNER_STATEMENT, OWNER_STATEMENTS, REQUIRED_REASON, REVIEW_REFUSALS, SIGNOFF_NOTE, STATE_LABEL, reviewRefusal, allRows, ownerConfirmedText, ownerStatementText, statementRows } = await import('@/lib/reviews');
 const { REVIEW_STATES, SAMPLE_LINK_AGENTS, SAMPLE_NAMES, SAMPLE_REVIEWS } = await import('@/app/dev/industry/review-samples');
 type Detail = import('@/lib/whiteroom/types').ReviewDetail;
 
@@ -444,6 +444,28 @@ describe('a pack with several owner statements', () => {
     await mount(body(REVIEW_STATES.approved));
     expect(text()).toContain('The owner confirmed calls cannot go around WhiteRoom.');
     expect(text()).not.toContain(OWNER_CONFIRMED_ALL);
+  });
+
+  it('the history line: today’s sentence only for one statement at the same version', () => {
+    const d = REVIEW_STATES.approved;
+    const same = { packVersion: d.review.packVersion };
+    const count = (n: number): Detail => ({ ...d, rows: { ...d.rows, statements: Array.from({ length: n }, (_, i) => ({ ...d.rows.statements[0], id: `x.${i}`, label: `Sample statement ${i}` })) } });
+    expect(ownerConfirmedText(count(1), same)).toBe(OWNER_CONFIRMED);
+    expect(ownerConfirmedText(count(0), same)).toBe(OWNER_CONFIRMED_ALL);
+    expect(ownerConfirmedText(count(9), same)).toBe(OWNER_CONFIRMED_ALL);
+    expect(ownerConfirmedText(count(1), { packVersion: d.review.packVersion - 1 })).toBe(OWNER_CONFIRMED_ALL);
+  });
+
+  it('only owner_statement rows count; none falls back to today’s box and the neutral history line', () => {
+    const d = REVIEW_STATES['not-signed-off'];
+    const base = d.rows.statements[0];
+    const mixed: Detail = { ...d, rows: { ...d.rows, statements: [base, { ...base, id: 'x.other', label: 'Sample setting row', evidence: 'configuration' }] } };
+    expect(statementRows(mixed).map((r) => r.id)).toEqual([base.id]);
+    expect(ownerStatementText(mixed)).toEqual({ text: OWNER_STATEMENT, list: [] });
+    const empty: Detail = { ...d, rows: { ...d.rows, statements: [] } };
+    expect(statementRows(empty)).toEqual([]);
+    expect(ownerStatementText(empty)).toEqual({ text: OWNER_STATEMENT, list: [] });
+    expect(ownerConfirmedText(empty, { packVersion: d.review.packVersion })).toBe(OWNER_CONFIRMED_ALL);
   });
 
   it('the downloaded report says the same', async () => {
