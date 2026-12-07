@@ -11,10 +11,11 @@ export const ROLE_NOTE_MAX = 300;
 /** What the side panel shows: the list, the Add form, or one role. */
 export type RolesView = { kind: 'list' } | { kind: 'add' } | { kind: 'role'; roleId: string };
 
-/** The side panel from the URL: `?view=roles`, or `&role=jr_…` for one role. A rule or suggestion in the URL wins. */
+/** The side panel from the URL: `?view=roles`, `&role=new` for Add job role, or `&role=jr_…` for one role. A rule or suggestion in the URL wins. */
 export function rolesViewOf(params: { get(name: string): string | null }): RolesView | null {
   if (params.get('rule') || params.get('rec') || params.get('view') !== 'roles') return null;
   const role = params.get('role');
+  if (role === 'new') return { kind: 'add' };
   return role ? { kind: 'role', roleId: role } : { kind: 'list' };
 }
 

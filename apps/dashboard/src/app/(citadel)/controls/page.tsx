@@ -123,8 +123,6 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const [actors, setActors] = useState<ControlActor[]>([]);
   /** The fleet's job roles (governance_list roles): undefined where job roles aren't on, so none of their controls show. */
   const [roles, setRoles] = useState<JobRole[] | undefined>(undefined);
-  /** The Add job role form is open (not in the URL: a reload goes back to the list). */
-  const [roleAdding, setRoleAdding] = useState(false);
   const [roleBusy, setRoleBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   // True once the rules have actually been read (a failed read sets `loaded` too, with no rules).
@@ -473,14 +471,12 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
 
   // ── Job roles (job roles spec 15.2, 15.3) ───────────────────────
   // The side panel from the URL: ?view=roles, or ?view=roles&role=jr_…. Only where roles are on.
-  const urlRolesView = roles ? rolesViewOf(searchParams) : null;
-  const rolesView: RolesView | null = urlRolesView?.kind === "list" && roleAdding ? { kind: "add" } : urlRolesView;
+  const rolesView: RolesView | null = roles ? rolesViewOf(searchParams) : null;
   /** Opens the side panel on the list, the Add form or a role (null closes it). An open rule's unsaved edit is asked about first. */
   const showRoles = (v: RolesView | null) => guard(() => {
     setSelectedId(null);
     setDraft(null);
-    setRoleAdding(v?.kind === "add");
-    router.replace(withParams({ view: v ? "roles" : null, role: v?.kind === "role" ? v.roleId : null, rule: null, rec: null }));
+    router.replace(withParams({ view: v ? "roles" : null, role: v?.kind === "role" ? v.roleId : v?.kind === "add" ? "new" : null, rule: null, rec: null }));
   });
   /** A role change, then the list read again. Resolves to what to tell the person, or null once saved. */
   const roleCall = async <T,>(call: () => Promise<T>, after?: (res: T) => void): Promise<string | null> => {
@@ -491,7 +487,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       after?.(res);
       return null;
     } catch (e) {
-      if (isAuthError(e)) { onAuthError(); return null; }
+      // Not saved: the panel keeps the change open while sign-in is asked for.
+      if (isAuthError(e)) { onAuthError(); return "Sign in again to save this."; }
       // It may or may not have saved (a timeout): read the list again so what shows is what's there.
       void fetchData();
       if (e instanceof WhiteRoomApiError && e.reason && e.status !== undefined && e.status < 500) return e.reason;

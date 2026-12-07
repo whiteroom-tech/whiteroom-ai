@@ -22,6 +22,7 @@ describe('rolesViewOf', () => {
   it('opens the list or one role from ?view=roles, and nothing otherwise', () => {
     expect(rolesViewOf(params({ view: 'roles' }))).toEqual({ kind: 'list' });
     expect(rolesViewOf(params({ view: 'roles', role: 'jr_a' }))).toEqual({ kind: 'role', roleId: 'jr_a' });
+    expect(rolesViewOf(params({ view: 'roles', role: 'new' }))).toEqual({ kind: 'add' });
     expect(rolesViewOf(params({ role: 'jr_a' }))).toBeNull();
     expect(rolesViewOf(params({ view: 'roles', rule: 'gr_1' }))).toBeNull();
     expect(rolesViewOf(params({ view: 'roles', rec: 'x' }))).toBeNull();
