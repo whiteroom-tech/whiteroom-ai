@@ -19,7 +19,9 @@ import { StatusBadge } from '@/components/audit/StatusBadge';
 import { reviewSignerNames } from '@/lib/review-actions';
 import { agentNamesGet, ControlDeniedError, governanceList, isUnknownAction, reviewGet, reviewLink, reviewSignoff, reviewsList, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import type { ReviewDetail, ReviewListItem, ReviewOutcome, ReviewRowResult, ReviewSignoffInput, ReviewState } from '@/lib/whiteroom/types';
-import { complianceHref, EVIDENCE_LABEL, rowFix, PASSED_ROW_NOTE, reviewerIndustryHref } from '@/lib/packs';
+import { complianceHref, EVIDENCE_LABEL, focusLinkTarget, rowFix, PASSED_ROW_NOTE, reviewerIndustryHref } from '@/lib/packs';
+import { counted } from '@/lib/format';
+import { Disclosure } from '@/components/agent/Disclosure';
 import {
   allRows, checkSignoff, EXCEPTION_ERROR, EXCEPTION_LIMITS, exceptionWindow, failingRows, FORM_ERROR, groupReviewRows, OUTCOME_LABEL, OWNER_STATEMENT, requiredReasonText,
   reviewDay as day, REVIEW_ID_RE, reviewPageHref, reviewRefusal, reviewTitle, rowCounts, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE, type ExceptionDraft, type SignoffCheck, type SignoffDraft,
@@ -92,7 +94,7 @@ export function ReviewsList({ fleetId, reviewFleet, agentId, reviewer = false, r
   agentId?: string;
   reviewer?: boolean;
   read?: typeof reviewsList;
-  /** Sample data for /dev and tests: nothing is fetched. */
+  /** A read already made (Compliance checks' shared one), or sample data for /dev and tests: nothing is fetched. */
   preview?: ReviewsLoad;
   /** A short list for a side panel. */
   compact?: boolean;
@@ -149,6 +151,44 @@ export function ReviewsList({ fleetId, reviewFleet, agentId, reviewer = false, r
   return (
     <DataTable caption="Reviews" columns={columns} rows={rows} rowKey={(r) => r.id} rowHeight={64} empty={empty} />
   );
+}
+
+const REVIEWS_ROW = 'reviews';
+
+/**
+ * Reviews on Compliance checks, from one read: the line at the top when a
+ * review needs action, and the closed row at the foot that lists them. While
+ * the read is out or has failed there is no line, and the row says which. The
+ * row opens only when the viewer opens it or follows the line's link.
+ */
+export function useReviewsSection(fleetId: string, { reviewFleet, reviewer = false, preview }: { reviewFleet?: string; reviewer?: boolean; preview?: ReviewsLoad } = {}): { line: React.ReactNode; row: React.ReactNode } {
+  const live = useReviews(fleetId, reviewsList, !!preview);
+  const [open, setOpen] = useState(false);
+  const load = preview ?? live.load;
+  if (load.kind === 'hidden') return { line: null, row: null };
+  const waiting = load.kind === 'ok' ? load.reviews.filter((r) => r.state === 'review_required') : [];
+  const needs = `${waiting.length === 1 ? 'needs' : 'need'} action`;
+  const summary = load.kind === 'loading' ? 'Loading the reviews…'
+    : load.kind === 'error' ? 'Couldn’t load the reviews.'
+      : load.reviews.length === 0 ? 'No reviews yet'
+        : `${counted(load.reviews.length, 'review')}${waiting.length ? ` · ${waiting.length} ${needs}` : ''}`;
+  return {
+    line: waiting.length > 0 && (
+      <p data-reviews-line style={{ margin: 0, display: 'flex', flexWrap: 'wrap', gap: '2px 12px', fontSize: 'var(--fs-sm)', color: 'var(--warn-tx)' }}>
+        <strong style={{ fontWeight: 600 }}>{counted(waiting.length, 'review')} {needs}.</strong>
+        {waiting.length === 1
+          ? <Link href={reviewPageHref(waiting[0].id, reviewFleet)} className="wr-link">Open the review</Link>
+          : <a href={`#${REVIEWS_ROW}-button`} className="wr-link" onClick={(e) => { setOpen(true); focusLinkTarget(e); }}>See the reviews</a>}
+      </p>
+    ),
+    row: (
+      <Disclosure id={REVIEWS_ROW} title="Reviews" summary={summary} tone={load.kind === 'error' ? 'bad' : waiting.length ? 'warn' : undefined} flush={load.kind === 'ok'}
+        open={open} onToggle={() => setOpen((o) => !o)}
+        actions={load.kind === 'error' && <Button size={28} onClick={() => void live.reload()}>Try again</Button>}>
+        {load.kind === 'ok' ? <ReviewsList fleetId={fleetId} reviewFleet={reviewFleet} reviewer={reviewer} preview={load} /> : <p style={cap}>{summary}</p>}
+      </Disclosure>
+    ),
+  };
 }
 
 // ── One review ───────────────────────────────────────────────────────────

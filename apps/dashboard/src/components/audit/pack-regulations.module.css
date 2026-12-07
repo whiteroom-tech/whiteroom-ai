@@ -1,7 +1,5 @@
 /* Regulations in this pack: one line per source, its citing rows one click away. And a citation with its source's full name on hover or focus. */
 
-.panel { padding: 14px 20px; display: grid; gap: 8px; min-width: 0; }
-.title { margin: 0; font-size: var(--fs-md); font-weight: 600; }
 .list { margin: 0; padding: 0; list-style: none; display: grid; min-width: 0; }
 .row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 7px 0; border-top: 1px solid var(--line); min-width: 0; }
 .row:first-child { border-top: 0; padding-top: 2px; }
@@ -19,7 +17,7 @@
 .checks[hidden] { display: none; }
 /* A long row label wraps; never cut or pushed past the panel. */
 .checks :global(.wr-link) { white-space: normal; overflow-wrap: anywhere; }
-.note { margin: 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--tx2); }
+.note { margin: 8px 0 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--tx2); }
 @media (pointer: coarse) { .toggle { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
 

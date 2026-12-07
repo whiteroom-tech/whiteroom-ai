@@ -6,17 +6,21 @@
 // to 128 characters). Each save sends the list's version; when someone else
 // changed it, the list is read again and the editor says so. Tagging a tool
 // blocks nothing: "Draft a Block tools rule" opens a draft, and a rule is
-// made only when the owner confirms it, in Watch.
+// made only when the owner confirms it, in Watch. A closed row on the page
+// (dashboard polish spec §5.3): its two actions sit in the header, and using
+// one opens it.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Banner, Button, FONT_MONO, Panel, SegmentedControl } from '@whiteroom/ui';
+import { Banner, Button, FONT_MONO, SegmentedControl } from '@whiteroom/ui';
+import { Disclosure } from '@/components/agent/Disclosure';
 import { GroupPicker } from '@/app/(citadel)/controls/_components/pickers';
 import {
   changeFailureText, governanceCreateRule, governanceList, TOOL_NAME_MAX, toolsSeen, toolTagsGet, toolTagsSet,
 } from '@/lib/whiteroom/client';
 import type { GovernanceRule, ToolTagsSetResult } from '@/lib/whiteroom/types';
-import { NEEDS_PERSON } from '@/lib/packs';
+import { NEEDS_PERSON, TOOLS_ROW_ID } from '@/lib/packs';
+import { counted } from '@/lib/format';
 import { MODE_LABEL } from '@/lib/vocab';
 import { ROUTES } from '@/lib/routes';
 
@@ -74,6 +78,7 @@ export function ToolTags({ fleetId, agents, deps = DEFAULT_DEPS, onSaved, previe
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
   const [drafting, setDrafting] = useState(false);
+  const [open, setOpen] = useState(false);
   const current = useRef(fleetId);
   current.current = fleetId;
 
@@ -113,24 +118,24 @@ export function ToolTags({ fleetId, agents, deps = DEFAULT_DEPS, onSaved, previe
     }
   }
 
-  if (failed) {
-    return (
-      <Panel title="Tools that need a person">
-        <Banner variant="error" actions={<Button size={28} onClick={() => void load()}>Try again</Button>}>Couldn’t load the list.</Banner>
-      </Panel>
-    );
-  }
-  if (!loaded) return <Panel title="Tools that need a person"><p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p></Panel>;
-
-  const tools = draft ?? loaded.tools;
+  const tools = draft ?? loaded?.tools ?? [];
   const editing = draft !== null;
-  const groups = loaded.seen.length ? [{ label: 'Seen on your agents', options: loaded.seen.map((t) => ({ id: t, label: t })) }] : [];
+  const groups = loaded?.seen.length ? [{ label: 'Seen on your agents', options: loaded.seen.map((t) => ({ id: t, label: t })) }] : [];
+  const idle = !!loaded && !editing && !drafting;
+  // A save that failed is said on the closed row too, in its red.
+  const bad = failed ? COULD_NOT_LOAD : note && !note.ok ? note.text : null;
+  const summary = bad ?? (!loaded ? 'Loading…'
+    : `${loaded.tools.length ? `${counted(loaded.tools.length, 'tool')} tagged` : 'No tools tagged yet'}. ${TAGGING_NOTE}`);
 
   return (
-    <Panel title="Tools that need a person" actions={!editing && !drafting && <Button size={28} onClick={() => { setDraft(loaded.tools); setNote(null); }}>Edit tools</Button>}>
+    <Disclosure id={TOOLS_ROW_ID} title="Tools that need a person" summary={summary} tone={bad ? 'bad' : undefined} open={open} onToggle={() => setOpen((o) => !o)}
+      actions={failed ? <Button size={28} onClick={() => void load()}>Try again</Button> : idle && <>
+        <Button size={28} onClick={() => { setDraft(loaded.tools); setNote(null); setOpen(true); }}>Edit tools</Button>
+        {loaded.tools.length > 0 && <Button size={28} onClick={() => { setDrafting(true); setOpen(true); }}>Draft a Block tools rule</Button>}
+      </>}>
       <div style={{ display: 'grid', gap: 10 }}>
-        <p className="wr-agent-cap" style={{ margin: 0 }}>The tools your own policy says an agent must not run. You choose them. Tagging a tool blocks nothing on its own.</p>
-        {editing ? (
+        <p className="wr-agent-cap" style={{ margin: 0 }}>The tools your own policy says an agent must not run. You choose them. {TAGGING_NOTE}</p>
+        {failed ? <Banner variant="error">{COULD_NOT_LOAD}</Banner> : !loaded ? <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p> : editing ? (
           <>
             <GroupPicker values={tools} onChange={setDraft} groups={groups} addLabel="+ Add tool" ariaLabel="Add a tool that needs a person"
               chooseLabel={groups.length ? 'Choose a tool…' : undefined} otherLabel="Other (type tool name)…" placeholder="tool name" maxLength={TOOL_NAME_MAX} />
@@ -146,17 +151,16 @@ export function ToolTags({ fleetId, agents, deps = DEFAULT_DEPS, onSaved, previe
           </div>
         ) : <p style={{ margin: 0, fontSize: 'var(--fs-sm)' }}>No tools tagged yet.</p>}
         {note && <p role="status" style={{ margin: 0, fontSize: 'var(--fs-sm)', color: note.ok ? 'var(--ok)' : 'var(--bad)' }}>{note.text}</p>}
-        {!editing && !drafting && loaded.tools.length > 0 && (
-          <div><Button size={32} onClick={() => setDrafting(true)}>Draft a Block tools rule</Button></div>
-        )}
-        {drafting && !editing && (
+        {loaded && drafting && !editing && (
           <BlockToolsDraft fleetId={fleetId} tools={loaded.tools} agents={agents} onClose={() => setDrafting(false)} />
         )}
       </div>
-    </Panel>
+    </Disclosure>
   );
 }
 
+const COULD_NOT_LOAD = 'Couldn’t load the list.';
+const TAGGING_NOTE = 'Tagging a tool blocks nothing on its own.';
 const CODE = { fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', background: 'var(--sunk)', border: '1px solid var(--line)', borderRadius: 4, padding: '2px 8px', overflowWrap: 'anywhere' } as const;
 
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((t) => b.includes(t));
