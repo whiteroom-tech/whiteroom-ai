@@ -17,7 +17,8 @@ const last = (n: number, tasks: number) => ({ currentShift: null, lastShift: { w
 const tally = (blocks: number, wouldBlocks: number) => ({ blocks, wouldBlocks, paused: 0, stopped: 0, toldYou: 0 });
 
 function sampleFleet(n: number, turn: number) {
-  const ids = Array.from({ length: n }, (_, i) => `agent-${String(i + 1).padStart(4, '0')}`);
+  // Some ids are long and have spaces, as a staging fleet's do.
+  const ids = Array.from({ length: n }, (_, i) => `agent-${String(i + 1).padStart(4, '0')}${i % 5 === 3 ? ' hispanic_latino u1' : ''}`);
   // Every ninth agent is working; with &live=1 one more starts each turn, somewhere down the list.
   const working = (i: number) => i % 9 === 4 || (turn > 0 && i === (turn * 7) % n);
   const agents: AgentInfo[] = ids.map((agentId, i) => (working(i)

@@ -276,7 +276,7 @@ export function PerformancePreview() {
           <RangeDates idPrefix="perf" fromDay={span.fromDay} toDay={span.toDay} oldest={perfOldest(30)} today={localDay()} maxDays={PERF_MAX_DAYS} onFrom={(d) => moveEnd('from', d)} onTo={(d) => moveEnd('to', d)} />
         </div>
       )}
-      <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24 }}>
+      <div className="wr-page-body wr-page-body--pad" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
         {/* The same order as the page: the five tiles, Cost, Agent health with Recommendations, Rules, closing line. */}
         {!empty && (
           <section aria-label="Overview">

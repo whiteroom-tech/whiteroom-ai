@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { BarSeries, Button, MeterBar, ScoreRing, SplitBar, partPaint, useChartPoints } from '@whiteroom/ui';
 import { usePoll } from '@/hooks/usePoll';
@@ -63,7 +63,7 @@ function Tile({ label, empty, rows, children, foot }: {
  * has but is quiet this week shows the week's zeros as main did, and the
  * caption over the tiles says "No calls in the last 7 days".
  */
-export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType = false, onSetTaskType, jobs = null, onWeek, runs = { kind: 'unsupported' }, days = { kind: 'unsupported' }, pickedDay = null, onPickDay, neverCalled = false }: {
+export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType = false, onSetTaskType, jobs = null, onWeek, readAgain = 0, onRead, runs = { kind: 'unsupported' }, days = { kind: 'unsupported' }, pickedDay = null, onPickDay, neverCalled = false }: {
   fleetId: string;
   authKey?: string;
   agentId: string;
@@ -82,6 +82,10 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
   days?: RunDaysState;
   pickedDay?: string | null;
   onPickDay?: (day: string) => void;
+  /** Changes when the page's poll works again after a read failed: this card reads again if its last read failed. */
+  readAgain?: number;
+  /** After each read: whether every one of its reads answered. */
+  onRead?: (ok: boolean) => void;
   /** The agent has never made a call (no lifetime totals, no run number): only then do the tiles say "No calls yet". */
   neverCalled?: boolean;
 }) {
@@ -89,14 +93,22 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
   const [loaded, setLoaded] = useState(!!preview);
   const [how, setHow] = useState(false);
   const howId = useId();
+  // The last read had a part that failed (its figures stayed as before, or empty).
+  const weekFailed = useRef(false);
   const load = useCallback(async (stale: () => boolean) => {
     const { audit, scores, rules, agentCalls } = await loadWeekReads(fleetId, authKey, { agentId });
     if (stale()) return;
     // A read that failed keeps what loaded before; one that worked and doesn't mention the agent is none.
     setWeek((prev) => agentWeekFrom(prev, agentId, audit, scores, rules, agentCalls));
     setLoaded(true);
-  }, [fleetId, authKey, agentId]);
-  usePoll(load, { intervalMs: WEEK_POLL_MS, enabled: !!fleetId && !preview });
+    weekFailed.current = !audit || !scores || !!scores.error || !rules || !agentCalls || 'error' in agentCalls;
+    onRead?.(!weekFailed.current);
+  }, [fleetId, authKey, agentId, onRead]);
+  const { refresh } = usePoll(load, { intervalMs: WEEK_POLL_MS, enabled: !!fleetId && !preview });
+  // The page's poll works again: a read that failed is tried once more, not left until the next 5-minute read.
+  useEffect(() => {
+    if (readAgain > 0 && weekFailed.current && !preview) refresh();
+  }, [readAgain, refresh, preview]);
   useEffect(() => { onWeek?.(week); }, [week, onWeek]);
 
   const tokens = weekTokens(week);

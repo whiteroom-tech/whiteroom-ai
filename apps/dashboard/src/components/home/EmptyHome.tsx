@@ -17,7 +17,7 @@ import { ConnectCaveat } from '@/components/ConnectCaveat';
 export function EmptyHome() {
   const caveat = useConnectCaveat();
   return (
-    <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24 }}>
+    <div className="wr-page-body wr-page-body--pad" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
       <div style={{ maxWidth: 560, margin: '24px auto 0' }}>
         <Panel bodyPadding="28px 30px">
           <div style={{ display: 'grid', gap: 16 }}>

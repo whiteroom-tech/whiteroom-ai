@@ -583,7 +583,8 @@ export function Onboarding({ name, email, apiKey, fleetId, fleetToken, isNew, no
   return (
     <>
       <PageHeader title="Fleet key" fleetId={fleetId} fleetTitle={`Signed in as ${email}`} />
-      <div style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
+      {/* relative: what is placed absolutely inside (screen-reader-only text) stays in this scroll box, not making the window scroll. */}
+      <div style={{ flex: 1, overflow: 'auto', minHeight: 0, position: 'relative' }}>
         <div className="wr-setup-page">
           {notice}
           <PageLead>Connect an agent to WhiteRoom.</PageLead>

@@ -6,7 +6,7 @@
 /* The agent list. A column header carries its source under it. */
 .head { display: grid; gap: 1px; padding: 6px 0; min-width: 0; }
 .source { font-size: var(--fs-sm); font-weight: 400; color: var(--tx2); }
-.agent { display: grid; min-width: 0; padding: 6px 0; text-align: left; }
+.agent { display: grid; min-width: 0; padding: 6px 0; text-align: left; white-space: normal; } /* A long id wraps (at its spaces, else anywhere); never cut off under the next column. */
 .name { font-weight: 600; color: var(--brand); white-space: normal; overflow-wrap: anywhere; }
 .id { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--tx2); overflow-wrap: anywhere; }
 .idOnly { font-family: var(--font-mono); font-weight: 500; color: var(--brand); overflow-wrap: anywhere; }

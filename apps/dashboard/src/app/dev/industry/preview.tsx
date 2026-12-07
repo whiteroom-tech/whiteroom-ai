@@ -101,7 +101,7 @@ export function IndustryPreview() {
     <AppShell>
       <div className="wr-runs-page">
         <PageHeader title="Compliance checks" fleetId={SAMPLE_FLEET} badge={reviewer ? <span className="wr-agent-cap">Reviewer</span> : undefined} />
-        <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
+        <div className="wr-page-body wr-page-body--pad" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
           {reviewer ? <IndustryStatus view={{ ...view, reviewer: true }} reviewFleet={SAMPLE_FLEET} now={SAMPLE_NOW} /> : (
             <IndustryStatus view={view} toggle={<Toggle checked label="Insurance checks" onChange={() => {}} />} now={SAMPLE_NOW}
               tools={<ToolTags fleetId={SAMPLE_FLEET} agents={SAMPLE_AGENTS.map((a) => a.agentId)} preview={{ tools: ['deny_claim', 'cancel_policy'], version: 3, seen: ['deny_claim', 'read_claim', 'save_note'] }} />} />

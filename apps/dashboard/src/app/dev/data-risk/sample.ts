@@ -129,11 +129,12 @@ export const SAMPLES: Sample[] = [
 
 const pad = (i: number) => String(i).padStart(4, '0');
 /** `n` agents: the named ones, then generated ones that repeat their footprints and entries. */
-export function sampleAgents(n: number): Sample[] {
+export function sampleAgents(n: number, long = false): Sample[] {
   const out = SAMPLES.slice(0, n);
   for (let i = out.length; i < n; i++) {
     const like = SAMPLES[i % SAMPLES.length];
-    out.push({ ...like, owner: undefined, agent: { agentId: `agent-${pad(i)}`, name: i % 3 === 0 ? null : `Agent ${pad(i)}` } });
+    // With `long`, some ids are long and have spaces, as a staging fleet's do: the Agent column wraps them.
+    out.push({ ...like, owner: undefined, agent: { agentId: `agent-${pad(i)}${long && i % 4 === 1 ? ' hispanic_latino u1' : ''}`, name: i % 3 === 0 ? null : `Agent ${pad(i)}` } });
   }
   return out;
 }
@@ -161,15 +162,17 @@ export function samplePacks(state: SampleState): PacksLoad {
  * footprint read takes, so the queue can be seen working. `calls` counts the
  * reads made, by agent, for the bounds checks.
  */
-export function sampleReads({ state = 'owner', agents = 10, footprints = 'ok', delay = 0, calls, seen = false, data = false }: {
+export function sampleReads({ state = 'owner', agents = 10, footprints = 'ok', delay = 0, calls, seen = false, data = false, long = false }: {
   state?: SampleState; agents?: number; footprints?: SampleFootprints; delay?: number;
+  /** Some generated agents get long ids with spaces (sampleAgents). */
+  long?: boolean;
   /** quote-assist's footprint carries the places its tools were asked to use (SEEN_TOOLS). */
   seen?: boolean;
   /** quote-assist's footprint carries the kinds of data seen per tool (SAMPLE_DATA). */
   data?: boolean;
   calls?: { footprint: string[]; inputs: string[][]; summary: number; inFlight: number; maxInFlight: number };
 } = {}): { reads: DataRiskReads; readRegister: (fleetId: string, agentId: string) => Promise<RegisterView> } {
-  const samples = state === 'empty' ? [] : sampleAgents(agents);
+  const samples = state === 'empty' ? [] : sampleAgents(agents, long);
   const by = new Map(samples.map((s) => [s.agent.agentId, s]));
   const never = new Promise<never>(() => {});
   const older = state === 'older-engine' || state === 'older-engine-pack-off';

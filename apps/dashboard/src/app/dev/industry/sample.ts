@@ -186,7 +186,8 @@ const STATUS_KINDS: Array<{ name: string; notPassed?: string[]; notSetUp?: strin
 export function sampleStatusView(n: number, gaps = false): Extract<PackStatusView, { ok: true }> {
   const items: PackAgentItem[] = Array.from({ length: n }, (_, i) => {
     const k = STATUS_KINDS[i % STATUS_KINDS.length];
-    const agentId = `${k.name.toLowerCase().replace(/ /g, '-')}${i < STATUS_KINDS.length ? '' : `-${String(Math.floor(i / STATUS_KINDS.length) + 1).padStart(3, '0')}`}`;
+    // Some generated ids are long and have spaces, as a staging fleet's do: the name column wraps them.
+    const agentId = `${k.name.toLowerCase().replace(/ /g, '-')}${i < STATUS_KINDS.length ? '' : `-${String(Math.floor(i / STATUS_KINDS.length) + 1).padStart(3, '0')}`}${i >= STATUS_KINDS.length && i % 4 === 1 ? ' hispanic_latino u1' : ''}`;
     const a = agent(agentId, i === 0 ? null : k.name, 8 - (k.notPassed?.length ?? 0) - (k.notSetUp?.length ?? 0), k.notPassed ?? [], k.notSetUp ?? [], k.state ?? 'live');
     return { ...a, signoff: k.signoff(agentId) };
   });

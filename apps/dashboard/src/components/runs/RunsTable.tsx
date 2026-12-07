@@ -530,7 +530,7 @@ export function RunsTable({ preview, retentionDays, viewSwitch }: {
         <Button onClick={() => { setExportError(null); setExportOpen(true); }}>Export .xlsx</Button>
       </PageHeader>
 
-      <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
+      <div className="wr-page-body wr-page-body--pad" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
         {viewSwitch && <div className="wr-runs-filters">{viewSwitch}</div>}
         <div className="wr-runs-filters">
           {(flagsKnown || rulesKnown || show !== 'all') && (

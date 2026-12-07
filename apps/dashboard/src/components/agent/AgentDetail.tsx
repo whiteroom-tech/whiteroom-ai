@@ -218,6 +218,14 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     return () => clearInterval(id);
   }, []);
 
+  // Reads beside the status poll that failed (recent runs, runs per day, the last 7 days' tiles). The first poll
+  // that works after one failed reads them once more; if that fails too they say so until a reload. A poll that
+  // fails (the engine away) allows another try once it's back.
+  const failedReads = useRef({ runs: false, days: false, week: false });
+  const triedAgain = useRef(false);
+  const [readAgain, setReadAgain] = useState(0);
+  const onWeekRead = useCallback((ok: boolean) => { failedReads.current.week = !ok; }, []);
+
   const load = useCallback(async (stale: () => boolean) => {
     try {
       // The activity request starts alongside the status one, not after it.
@@ -237,9 +245,13 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
       setEntries(log.entries);
       setFailing(false);
       setUpdatedAt(Date.now());
+      const f = failedReads.current;
+      if (!(f.runs || f.days || f.week)) triedAgain.current = false;
+      else if (!triedAgain.current) { triedAgain.current = true; setReadAgain((n) => n + 1); }
     } catch (e) {
       if (stale()) return;
       if (isAuthError(e)) { onAuthError?.('Session expired. Please sign in again.'); return; }
+      triedAgain.current = false;
       setFailing(true);
     }
   }, [agentId, fleetId, authKey, onAuthError]);
@@ -257,25 +269,27 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     if (runsFor.current !== `${fleetId}/${agentId}`) { runsFor.current = `${fleetId}/${agentId}`; setRuns({ kind: 'loading' }); }
     let live = true;
     listRuns(fleetId, { ...runsDays('7d'), agentId, pageSize: 5 }, authKey).then(
-      (res) => { if (live) setRuns('unsupported' in res ? { kind: 'unsupported' } : { kind: 'ok', runs: res.runs }); },
+      (res) => { if (!live) return; failedReads.current.runs = false; setRuns('unsupported' in res ? { kind: 'unsupported' } : { kind: 'ok', runs: res.runs }); },
       (e: unknown) => {
         if (!live) return;
         if (isAuthError(e)) { onAuthError?.('Session expired. Please sign in again.'); return; }
+        failedReads.current.runs = true;
         setRuns((r) => (r.kind === 'ok' ? r : { kind: 'failed' }));
       },
     );
     // The day counts go out beside the list, never before or after it: a slow or failed one leaves the list as it is.
     runDays(fleetId, { ...runsDays('7d'), agentId }, authKey).then(
-      (res) => { if (live) setDays(runDaysState(res)); },
+      (res) => { if (!live) return; failedReads.current.days = false; setDays(runDaysState(res)); },
       (e: unknown) => {
         if (!live) return;
         if (isAuthError(e)) { onAuthError?.('Session expired. Please sign in again.'); return; }
+        failedReads.current.days = true;
         // A refresh that fails keeps the bars it had.
         setDays((d) => (d.kind === 'ok' ? d : { kind: 'failed' }));
       },
     );
     return () => { live = false; };
-  }, [fleetId, authKey, agentId, preview, runNumber, onAuthError]);
+  }, [fleetId, authKey, agentId, preview, runNumber, onAuthError, readAgain]);
 
   const jobs = useJobOutcomes(fleetId, agentId, authKey, preview ? preview.jobs ?? null : undefined);
 
@@ -616,6 +630,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
             <>
             <AgentWeekCard
               fleetId={fleetId} authKey={authKey} agentId={agentId} preview={preview?.week} hasTaskType={!!agent.taskType} onSetTaskType={goToTaskType} jobs={jobs} onWeek={setWeek}
+              readAgain={readAgain} onRead={onWeekRead}
               runs={runs} days={days} pickedDay={pickedDay} onPickDay={pickDay} neverCalled={neverCalled(agent)}
             />
             <HealthStrip fleetId={fleetId} agentId={agentId} authKey={authKey} preview={preview?.healthHistory} line={health} marks={marks} open={openChecks} />
