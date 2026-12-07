@@ -21,10 +21,10 @@ import { UNAVAILABLE, EVIDENCE_LABEL, groupByQuestion, complianceHref, notLiveYe
 import { ROUTES } from '@/lib/routes';
 import { ReviewsList } from '@/components/audit/Reviews';
 import { PlanLine } from '@/components/audit/PlanLine';
-import { FootprintSection, useFootprint } from '@/components/audit/Footprint';
+import { FootprintSection, useFootprint, type UseAsLabel } from '@/components/audit/Footprint';
 import { FOOTPRINT_QUESTION, type FootprintLoad } from '@/lib/footprint';
 import { ChangeLines } from '@/components/audit/ChangeWatch';
-import { RegisterPanelView, useAgentRegister } from '@/components/identity/AgentRegisterPanel';
+import { RegisterPanelView, useAgentRegister, type RegisterPrefill } from '@/components/identity/AgentRegisterPanel';
 import { toolLabelsOf, type ToolLabels } from '@/lib/agent-register';
 import type { RegisterView } from '@/lib/agent-register-actions';
 
@@ -72,8 +72,8 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, previewFo
   // The agent's register: the owner edits it, a reviewer reads it (the server checks which). Its tool labels fill the footprint.
   const register = useAgentRegister(fleetId, agentId, !!preview || gate !== 'ok');
   const registerView = previewRegister ?? (preview ? null : register.view);
-  // A place WhiteRoom saw, on its way into the register's form ("Use as label"). The owner still saves it.
-  const [prefill, setPrefill] = useState<{ tool: string; system: string } | null>(null);
+  // A place or data types WhiteRoom saw, on their way into the register's form ("Use as label"). The owner still saves them.
+  const [prefill, setPrefill] = useState<RegisterPrefill | null>(null);
   const view = preview ?? (gate === 'ok' ? live.view : gate);
   const retry = gate === 'ok' ? live.reload : packs.retry;
   const industryHref = reviewer ? reviewerIndustryHref(fleetId, packId) : complianceHref({ pack: packId });
@@ -114,7 +114,7 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, previewFo
     register={preview && !previewRegister ? undefined
       : <RegisterPanelView view={registerView} agentId={agentId} fleetId={fleetId} onSaved={register.set} onRetry={() => void register.reload()} toolNames={toolNames} prefill={prefill} onPrefilled={() => setPrefill(null)} />}
     labels={toolLabelsOf(registerView?.ok ? registerView.entry : null)}
-    onUseAsLabel={canLabel ? (tool, place) => setPrefill({ tool, system: place }) : undefined} /></div></>;
+    onUseAsLabel={canLabel ? (tool, fill) => setPrefill({ tool, ...fill }) : undefined} /></div></>;
 }
 
 /** The review for a loaded reply. Pure, so /dev and the tests render it with sample data. */
@@ -132,7 +132,7 @@ export function ReviewBody({ agentId, view, industryHref = complianceHref(), rev
   /** The owner's tool labels ("You told us"), shown in the footprint. */
   labels?: ToolLabels;
   /** The owner's "Use as label" in the footprint. Absent (a reviewer, or no register form): no button. */
-  onUseAsLabel?: (tool: string, place: string) => void;
+  onUseAsLabel?: UseAsLabel;
 }) {
   const { status, contacts } = view;
   const item = status.agents.items.find((a) => a.agentId === agentId);

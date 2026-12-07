@@ -17,9 +17,9 @@ import { usePacks } from '@/hooks/usePacks';
 import { FleetLogin } from '@/components/citadel/FleetLogin';
 import { PageHeader } from '@/components/citadel/PageChrome';
 import { PlanLine } from '@/components/audit/PlanLine';
-import { FootprintSection } from '@/components/audit/Footprint';
+import { FootprintSection, type LabelFill } from '@/components/audit/Footprint';
 import { contactText } from '@/components/audit/IndustryChecks';
-import { useAgentRegister } from '@/components/identity/AgentRegisterPanel';
+import { useAgentRegister, type RegisterPrefill } from '@/components/identity/AgentRegisterPanel';
 import { checkDataRiskAccess, type RegisterView } from '@/lib/agent-register-actions';
 import { RISK_LABEL, riskInputsOf, toolLabelsOf, TOLD, type RiskRating } from '@/lib/agent-register';
 import type { RiskAgent } from '@/lib/data-risk';
@@ -77,7 +77,7 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
   const { registerRead, footprintOf, yourRisk, selected } = d;
   // The register's form, open for one agent at a time. Held here so the footprint's "Use as label" can open it.
   const [editing, setEditing] = useState<string | null>(null);
-  const [prefill, setPrefill] = useState<{ key: string; tool: string; system: string } | null>(null);
+  const [prefill, setPrefill] = useState<({ key: string } & RegisterPrefill) | null>(null);
 
   // The selected agent's answers come from its full register once that is read: it is the freshest after a save.
   const selectedRegister: RegisterRead | null = useMemo(() => {
@@ -169,7 +169,7 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
   const editKey = sel ? `${fleetId}/${sel.agent.agentId}` : null;
   // Only for the owner, and only where the register is offered: otherwise there is no form to open.
   const canLabel = d.registerOffered && !!register.view?.ok && register.view.role === 'owner' && !!editKey;
-  const onUseAsLabel = canLabel ? (tool: string, place: string) => { setEditing(editKey); setPrefill({ key: editKey, tool, system: place }); } : undefined;
+  const onUseAsLabel = canLabel ? (tool: string, fill: LabelFill) => { setEditing(editKey); setPrefill({ key: editKey, tool, ...fill }); } : undefined;
 
   return (
     <>

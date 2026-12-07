@@ -5,7 +5,7 @@
 // marked "You told us"; a tool with none reads "Not labeled yet". No
 // server-only imports.
 
-import type { AgentFootprint, FootprintGuard, FootprintTag } from '@/lib/whiteroom/types';
+import type { AgentFootprint, FootprintData, FootprintDataKind, FootprintDataWay, FootprintGuard, FootprintTag } from '@/lib/whiteroom/types';
 import { formatInZone } from '@/lib/zone-time';
 
 /** The pack question the footprint sits under. */
@@ -84,13 +84,33 @@ export const SEEN_LIMIT = 'Places seen are web addresses the model asked a tool 
 /** Whether the read carries places seen for any tool (absent: off for the fleet, an older engine, or a reviewer's read). */
 export const hasSeen = (f: Pick<AgentFootprint, 'tools'>): boolean => f.tools.some((t) => t.seen !== undefined);
 
+/** The kinds of data seen, in a line of the Data cell: "card numbers, email addresses". */
+export const DATA_KIND_TEXT: Record<FootprintDataKind, string> = { key: 'access keys', email: 'email addresses', card: 'card numbers', vin: 'vehicle IDs' };
+export const DATA_WAY_TEXT: Record<FootprintDataWay, string> = { sent: 'Sent', back: 'Returned' };
+/** Beside the kinds of data seen for a tool when a cap was reached. */
+export const DATA_CUT = SEEN_CUT;
+/** The same, for a tool with no kind shown. */
+export const DATA_CUT_NONE = 'Data seen may be missing.';
+/** Added to "What the footprint doesn't show" when the read carries the kinds of data seen. */
+export const DATA_LIMIT = 'Data seen covers four kinds in what a named agent’s tools were sent and returned: access keys, email addresses, card numbers and vehicle IDs. A tool can handle other data that never shows here.';
+/** Whether the read carries the kinds of data seen for any tool (absent: off for the fleet, an older engine, or a reviewer's read). */
+export const hasData = (f: Pick<AgentFootprint, 'tools'>): boolean => f.tools.some((t) => t.data !== undefined);
+/** One line per way, sent first: "Sent: card numbers, email addresses". Kinds in the order given (most recent first). */
+export function dataLines(d: FootprintData): Array<{ way: FootprintDataWay; text: string }> {
+  return (['sent', 'back'] as const).flatMap((way) => {
+    const kinds = [...new Set(d.kinds.filter((k) => k.way === way).map((k) => k.kind))];
+    return kinds.length ? [{ way, text: `${DATA_WAY_TEXT[way]}: ${kinds.map((k) => DATA_KIND_TEXT[k]).join(', ')}` }] : [];
+  });
+}
+
 /**
- * The read without the places seen, for a page that shows the footprint as the
- * downloaded report does (a review's page). The same load when there are none.
+ * The read without the places and kinds of data seen, for a page that shows
+ * the footprint as the downloaded report does (a review's page). The same
+ * load when there are none.
  */
 export function withoutSeen(load: FootprintLoad): FootprintLoad {
-  if (load.kind !== 'ok' || !hasSeen(load.footprint)) return load;
-  return { kind: 'ok', footprint: { ...load.footprint, tools: load.footprint.tools.map((t) => { if (t.seen === undefined) return t; const { seen: _seen, ...rest } = t; return rest; }) } };
+  if (load.kind !== 'ok' || (!hasSeen(load.footprint) && !hasData(load.footprint))) return load;
+  return { kind: 'ok', footprint: { ...load.footprint, tools: load.footprint.tools.map((t) => { if (t.seen === undefined && t.data === undefined) return t; const { seen: _seen, data: _data, ...rest } = t; return rest; }) } };
 }
 
 /** What the footprint doesn't show, in plain words. */

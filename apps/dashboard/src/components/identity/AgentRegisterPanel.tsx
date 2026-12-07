@@ -13,7 +13,7 @@ import { Banner, Button, FONT_MONO, Panel, SegmentedControl, SelectChip, Tag, Te
 import { loadAgentRegister, saveAgentRegister, type RegisterView } from '@/lib/agent-register-actions';
 import { agentRegisterNoted, isUnknownAction, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import {
-  AREA_LABEL, AREAS, DATA_TYPES, dataText, dataTypeLabel, DECISION_ROLE_LABEL, DECISION_ROLES, emptyEntry, isHttpsLink, LIMITS,
+  AREA_LABEL, AREAS, DATA_TYPES, dataText, dataTypeLabel, DECISION_ROLE_LABEL, DECISION_ROLES, emptyEntry, isDataType, isHttpsLink, LIMITS,
   NOT_NOTED, NOTE_AGENT_NOT_FOUND, NOTE_FAILED, REGISTER_NOTE, REGISTER_NOTE_REVIEWER, REGISTER_TITLE, RISK_LABEL, RISK_RATINGS, STATUS_LABEL, STATUSES, TOLD,
   type DataType, type RegisterEntry, type RegisterTool,
 } from '@/lib/agent-register';
@@ -21,18 +21,24 @@ import { formatInZone } from '@/lib/zone-time';
 import { useFootprint } from '@/components/audit/Footprint';
 
 export type RegisterNote = { tone: 'ok' | 'warn' | 'bad'; text: string };
-export type RegisterPrefill = { tool: string; system: string };
+export type RegisterPrefill = { tool: string; system?: string; dataTypes?: DataType[] };
 
 /**
- * The draft with a prefilled system for one tool. Only an empty system is
- * filled: what the owner typed stays, and so does every other field.
+ * The draft with a prefilled system or data types for one tool. Only an
+ * empty system, and only empty data types, are filled: what the owner typed
+ * or picked stays, and so does every other field. The same draft when
+ * nothing goes in.
  */
 export function withPrefill(draft: RegisterEntry, prefill: RegisterPrefill): RegisterEntry {
   const old = draft.tools.find((t) => t.tool === prefill.tool);
-  const system = prefill.system.trim().slice(0, LIMITS.system);
-  if (!system || old?.system.trim()) return draft;
+  const system = (prefill.system ?? '').trim().slice(0, LIMITS.system);
+  const dataTypes = [...new Set((prefill.dataTypes ?? []).filter(isDataType))].sort();
+  const fillSystem = !!system && !old?.system.trim();
+  const fillData = dataTypes.length > 0 && !old?.dataTypes.length;
+  if (!fillSystem && !fillData) return draft;
   if (!old && draft.tools.length >= LIMITS.tools) return draft;
-  return { ...draft, tools: [...draft.tools.filter((t) => t.tool !== prefill.tool), { ...(old ?? { tool: prefill.tool, dataTypes: [] }), system }] };
+  const base = old ?? { tool: prefill.tool, system: '', dataTypes: [] };
+  return { ...draft, tools: [...draft.tools.filter((t) => t.tool !== prefill.tool), { ...base, ...(fillSystem && { system }), ...(fillData && { dataTypes }) }] };
 }
 
 /** Reads one agent's register. A reply for another agent (it landed after a switch) is dropped. `skip`: nothing is read. */
@@ -94,9 +100,9 @@ const NOT_ANSWERED = 'Not answered';
 export function RegisterPanelView({ view, agentId, toolNames = [], onSaved, onRetry, deps, fleetId, prefill, onPrefilled }: {
   view: RegisterView | null; agentId: string; fleetId: string; toolNames?: readonly string[];
   /**
-   * One tool's system to put in the owner's form (a place WhiteRoom saw, from
-   * the footprint's "Use as label"). It goes in only if that tool's system is
-   * empty in the form, and nothing is saved until the owner presses Save.
+   * One tool's system or data types to put in the owner's form (from the
+   * footprint's "Use as label"). Each goes in only if that tool's is empty in
+   * the form, and nothing is saved until the owner presses Save.
    */
   prefill?: RegisterPrefill | null;
   /** Once the form has taken the prefill, so it isn't put in again. */
@@ -186,9 +192,9 @@ function RegisterEditor({ view, agentId, fleetId, toolNames, onSaved, deps, pref
     return { ...d, tools: [...d.tools.filter((t) => t.tool !== tool), { ...old, ...patch }] };
   });
 
-  // "Use as label": the place goes into the live draft, then its field is shown and focused. Nothing is saved here.
+  // "Use as label": the place or data types go into the live draft, then the field is shown and focused. Nothing is saved here.
   const form = useRef<HTMLDivElement>(null);
-  const [focusTool, setFocusTool] = useState<string | null>(null);
+  const [focusTool, setFocusTool] = useState<{ tool: string; field: 'system' | 'data' } | null>(null);
   const prefilled = useRef(onPrefilled);
   prefilled.current = onPrefilled;
   // The latest draft, for the effect below.
@@ -199,14 +205,18 @@ function RegisterEditor({ view, agentId, fleetId, toolNames, onSaved, deps, pref
     if (!prefill || busy) return;
     prefilled.current?.();
     // Refused (the system isn't empty, or the register is full): nothing changes, and no row is focused later.
-    if (withPrefill(live.current.draft, prefill) === live.current.draft) { setFocusTool(null); return; }
+    const next = withPrefill(live.current.draft, prefill);
+    if (next === live.current.draft) { setFocusTool(null); return; }
     setDraft((d) => withPrefill(d, prefill));
-    setFocusTool(prefill.tool);
+    // The field that changed: the system if it went in, else the data types.
+    const old = live.current.draft.tools.find((t) => t.tool === prefill.tool);
+    const now = next.tools.find((t) => t.tool === prefill.tool);
+    setFocusTool({ tool: prefill.tool, field: now?.system !== (old?.system ?? '') ? 'system' : 'data' });
   }, [prefill, busy]);
   useEffect(() => {
     if (focusTool === null) return;
-    const row = [...(form.current?.querySelectorAll<HTMLElement>('[data-tool-label]') ?? [])].find((r) => r.dataset.toolLabel === focusTool);
-    const input = row?.querySelector<HTMLInputElement>('input[type="text"], input:not([type])');
+    const row = [...(form.current?.querySelectorAll<HTMLElement>('[data-tool-label]') ?? [])].find((r) => r.dataset.toolLabel === focusTool.tool);
+    const input = focusTool.field === 'data' ? row?.querySelector<HTMLElement>('summary') : row?.querySelector<HTMLInputElement>('input[type="text"], input:not([type])');
     // One try: a row that isn't there now is never focused by a later change.
     setFocusTool(null);
     if (!input) return;

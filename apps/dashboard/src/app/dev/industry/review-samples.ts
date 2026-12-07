@@ -2,7 +2,7 @@
 // review_get and reviews_list replies (industry checks Rev 10, Phase 2).
 // Every agent, person, id and date is sample data. No real fleet.
 
-import type { AgentFootprint, Review, ReviewDetail, ReviewListItem, ReviewRequiredReason, ReviewRowResult, ReviewSignoff, ReviewState } from '@/lib/whiteroom/types';
+import type { AgentFootprint, FootprintData, FootprintDataKind, FootprintDataWay, Review, ReviewDetail, ReviewListItem, ReviewRequiredReason, ReviewRowResult, ReviewSignoff, ReviewState } from '@/lib/whiteroom/types';
 import { SAMPLE_FLEET, SAMPLE_WATCHES } from './sample';
 import type { FootprintLoad } from '@/lib/footprint';
 import type { RegisterEntry } from '@/lib/agent-register';
@@ -150,7 +150,28 @@ export const SAMPLE_SEEN: Record<string, NonNullable<AgentFootprint['tools'][num
 };
 export const SAMPLE_FOOTPRINT_SEEN: AgentFootprint = { ...SAMPLE_FOOTPRINT, tools: SAMPLE_FOOTPRINT.tools.map((t) => ({ ...t, seen: SAMPLE_SEEN[t.name] })) };
 
-/** The footprint as it can load (?footprint=): incomplete, empty, error, loading, seen (with the places each tool was asked to use); anything else the sample. */
+const kindAt = (kind: FootprintDataKind, way: FootprintDataWay, lastSeen: string) => ({ kind, way, lastSeen });
+/**
+ * The same footprint from an engine that sends the kinds of data seen per
+ * tool (`data`), most recent first. Between the tools: both ways with a kind
+ * that maps (card numbers), one way with none that maps (email addresses), a
+ * labeled tool (in SAMPLE_REGISTER) that also has data, nothing seen, and a
+ * cut list with vehicle IDs.
+ */
+export const SAMPLE_DATA: Record<string, FootprintData> = {
+  cancel_policy: { kinds: [kindAt('card', 'back', '2026-12-05T11:40:00.000Z'), kindAt('email', 'sent', '2026-12-04T09:00:00.000Z')], cut: false, notRead: { sent: 0, back: 0 } },
+  deny_claim: { kinds: [kindAt('email', 'sent', '2026-12-04T10:00:00.000Z')], cut: false, notRead: { sent: 0, back: 0 } },
+  read_claim: { kinds: [kindAt('vin', 'back', '2026-12-05T11:00:00.000Z')], cut: false, notRead: { sent: 0, back: 3 } },
+  send_email: { kinds: [], cut: false, notRead: { sent: 0, back: 0 } },
+  web_search: { kinds: [kindAt('vin', 'back', '2026-12-04T14:00:00.000Z'), kindAt('key', 'sent', '2026-12-02T08:00:00.000Z')], cut: true, notRead: { sent: 0, back: 0 } },
+};
+export const SAMPLE_FOOTPRINT_DATA: AgentFootprint = { ...SAMPLE_FOOTPRINT, tools: SAMPLE_FOOTPRINT.tools.map((t) => ({ ...t, data: SAMPLE_DATA[t.name] })) };
+export const SAMPLE_FOOTPRINT_SEEN_DATA: AgentFootprint = { ...SAMPLE_FOOTPRINT, tools: SAMPLE_FOOTPRINT_SEEN.tools.map((t) => ({ ...t, data: SAMPLE_DATA[t.name] })) };
+
+/**
+ * The footprint as it can load (?footprint=): incomplete, empty, error, loading, seen (with the places each tool was asked to use),
+ * data (with the kinds of data seen), seen-data (both); anything else the sample.
+ */
 export function sampleFootprint(kind: string | null): FootprintLoad {
   if (kind === 'error' || kind === 'loading') return { kind };
   if (kind === 'hidden') return { kind: 'hidden' };
@@ -161,6 +182,8 @@ export function sampleFootprint(kind: string | null): FootprintLoad {
     return { kind: 'ok', footprint: { ...SAMPLE_FOOTPRINT, incomplete: { unknownToolCalls: 12, recordingOff: false }, mayBeIncomplete: true, calls: { ...SAMPLE_FOOTPRINT.calls, read: 2000, limitHit: true } } };
   }
   if (kind === 'seen') return { kind: 'ok', footprint: SAMPLE_FOOTPRINT_SEEN };
+  if (kind === 'data') return { kind: 'ok', footprint: SAMPLE_FOOTPRINT_DATA };
+  if (kind === 'seen-data') return { kind: 'ok', footprint: SAMPLE_FOOTPRINT_SEEN_DATA };
   return { kind: 'ok', footprint: SAMPLE_FOOTPRINT };
 }
 
