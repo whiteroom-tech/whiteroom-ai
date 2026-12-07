@@ -27,7 +27,7 @@ vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
 const { DataRiskPage, DataRiskView, OtherFleet } = await import('@/components/data-risk/DataRiskView');
 const { forgetPacks } = await import('@/hooks/usePacks');
 const packActions = await import('@/lib/pack-actions');
-const { ToolsAskedFor } = await import('@/components/data-risk/ToolsAskedFor');
+const { ToolsAskedFor, TOOLS_CAPTION } = await import('@/components/data-risk/ToolsAskedFor');
 const { DATA_RISK_READS } = await import('@/components/data-risk/useDataRisk');
 const actions = await import('@/lib/agent-register-actions');
 const view = await import('@/lib/data-risk-view');
@@ -135,6 +135,16 @@ describe('the owner’s page', () => {
     const guard = all('[data-tool]').map((t) => t.lastElementChild!.textContent);
     expect(guard).toEqual(['Blocked', 'No guard', 'Send limited', 'No guardneeds a person']);
     expect(el.querySelector('[data-tools-asked] h3')!.textContent).toBe('Tools asked for · last 30 days');
+    expect(el.querySelector('[data-tools-caption]')!.textContent).toBe(TOOLS_CAPTION);
+  });
+
+  it('tools asked for: no caption when no tool was asked for', async () => {
+    const f = await sampleReads().reads.footprint(SAMPLE_FLEET, 'quote-assist');
+    act(() => root?.unmount()); el.remove();
+    el = document.createElement('div'); document.body.appendChild(el); root = createRoot(el);
+    await act(async () => { root!.render(h(ToolsAskedFor, { load: { kind: 'ok', footprint: { ...f, tools: f.tools.map((t) => ({ ...t, requested: 0 })) } }, role: 'owner' })); });
+    expect(el.textContent).toContain('No tools asked for.');
+    expect(el.querySelector('[data-tools-caption]')).toBeNull();
   });
 
   it('places kept under another agent: the owner gets the line; a reviewer’s view never does', async () => {

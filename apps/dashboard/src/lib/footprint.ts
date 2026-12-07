@@ -75,6 +75,10 @@ export function cutNote(f: AgentFootprint, list: 'models' | 'tools' | 'destinati
 
 /** Where the owner has no data types and a kind of data seen always means one: the button that puts those data types in the register's form. */
 export const USE_AS_LABEL = 'Use as label';
+/** Under a tool's name, on the page and in the report: "Available in 1,240 calls · used in 3". */
+export function toolLine(t: Pick<AgentFootprint['tools'][number], 'offered' | 'requested' | 'providerRun'>): string {
+  return `Available in ${count(t.offered)} ${t.offered === 1 ? 'call' : 'calls'} · used in ${count(t.requested)}${t.providerRun ? ' · run by the provider' : ''}`;
+}
 /** Above the places seen for a tool, in its System cell. */
 export const SEEN_HEADING = 'Web addresses in its input';
 /** Beside the places seen for a tool when a cap was reached. */

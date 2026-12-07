@@ -183,7 +183,8 @@ describe('the report', () => {
     // Counts and dates as the page shows them.
     expect(section).toContain('Dec 5, 2026</td>');
     expect(section).toContain('1,180');
-    expect(section).toContain('Offered in 1,240');
+    expect(section).toContain('Available in 1,240 calls');
+    expect(section).not.toContain('Offered in');
     expect(section).not.toMatch(/passed|failed|certified|compliant/i);
     expect(reviewReportHtml(REVIEW_STATES.linked, {}, new Date())).not.toContain('<h3>Footprint');
   });
