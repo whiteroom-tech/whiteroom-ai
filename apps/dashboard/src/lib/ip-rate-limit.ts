@@ -24,6 +24,8 @@ export const DEFAULT_IP_REQUESTS_PER_MINUTE = 1000;
 interface Entry { window: number; current: number; previous: number }
 // Least recently seen first: every request re-inserts its address.
 const entries = new Map<string, Entry>();
+// Signed-in accounts are counted in their own table, so a flood of addresses can't push an account's count out, nor the reverse.
+const accountEntries = new Map<string, Entry>();
 
 /** IP_REQUESTS_PER_MINUTE: a whole number, 0 to turn the limit off. Anything else is the default. */
 export function ipRequestsPerMinute(env: Record<string, string | undefined> = process.env): number {
@@ -40,6 +42,15 @@ export type Taken = { ok: true } | { ok: false; retryAfterSeconds: number };
  * at `limit` a minute.
  */
 export function takeIpRequest(ip: string, limit: number, now = Date.now()): Taken {
+  return take(entries, ip, limit, now);
+}
+
+/** The same count for a signed-in account's use of one route: `key` names the route and the account. */
+export function takeAccountRequest(key: string, limit: number, now = Date.now()): Taken {
+  return take(accountEntries, key, limit, now);
+}
+
+function take(entries: Map<string, Entry>, ip: string, limit: number, now: number): Taken {
   const window = Math.floor(now / WINDOW_MS);
   let entry = entries.get(ip);
   if (entry) {
@@ -69,4 +80,5 @@ export function takeIpRequest(ip: string, limit: number, now = Date.now()): Take
 /** Tests only: forget every address. */
 export function _resetIpRateLimit(): void {
   entries.clear();
+  accountEntries.clear();
 }

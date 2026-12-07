@@ -17,7 +17,7 @@
 import { checkDataRiskAccess, loadFleetRegisterSummary } from '@/lib/agent-register-actions';
 import { loadPackStatus } from '@/lib/pack-actions';
 import { auth } from '@/auth';
-import { takeIpRequest } from '@/lib/ip-rate-limit';
+import { takeAccountRequest } from '@/lib/ip-rate-limit';
 import { READINESS_READS_PER_MINUTE } from '@/lib/home-readiness-reads';
 
 export const runtime = 'nodejs';
@@ -32,7 +32,7 @@ export async function GET(req: Request) {
   const read = params.get('read');
   if (!fleetId) return Response.json({ error: 'fleet_id is required.' }, { status: 400, ...NO_STORE });
   const userId = (await auth().catch(() => null))?.user?.id;
-  const taken = userId ? takeIpRequest(`readiness:${userId}`, READINESS_READS_PER_MINUTE) : null;
+  const taken = userId ? takeAccountRequest(`readiness:${userId}`, READINESS_READS_PER_MINUTE) : null;
   if (taken && !taken.ok) {
     // The shape of a failed read, so Overview shows one and asks again later.
     return Response.json({ ok: false, kind: 'error', error: 'Too many requests. Wait a minute and try again.' },

@@ -140,4 +140,11 @@ describe('/api/fleet/readiness', () => {
       expect((await access()).status).toBe(200);
     });
   });
+
+  it('an account\u2019s count survives a flood of addresses: the two are counted apart', async () => {
+    const { takeIpRequest, takeAccountRequest, MAX_TRACKED } = await import('@/lib/ip-rate-limit');
+    expect(takeAccountRequest('readiness:u1', 1)).toEqual({ ok: true });
+    for (let i = 0; i <= MAX_TRACKED; i++) takeIpRequest(`10.0.${i >> 8}.${i & 255}`, 1000);
+    expect(takeAccountRequest('readiness:u1', 1).ok).toBe(false);
+  });
 });
