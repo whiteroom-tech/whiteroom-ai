@@ -15,7 +15,7 @@
 // older engine, a summary that couldn't be read) every agent reads Unknown
 // and the rest of the page is as it was.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Banner, Button, DataTable, FONT_MONO, MeterBar, pageOf, Pager, Panel, SegmentedControl, SegmentStrip, SplitBar, StatusPill, StatusWord, Toggle, type ChartToken, type Column, type PillTone, type StripSegment } from '@whiteroom/ui';
@@ -404,10 +404,10 @@ function ProtectionGaps({ checks, linkOf }: { checks: PackCheckResult[]; linkOf:
 }
 
 /** One agent's settings that didn't pass or aren't set up, each with its fix and where to make it. `linkOf` null: a reviewer gets no links. */
-function AgentGaps({ agent, checks, linkOf }: { agent: PackAgentItem; checks: PackCheckResult[]; linkOf: ((c: PackCheckResult) => ReturnType<typeof gapLink>) | null }) {
+function AgentGaps({ id, agent, gaps, linkOf }: { id: string; agent: PackAgentItem; gaps: ReturnType<typeof agentGaps>; linkOf: ((c: PackCheckResult) => ReturnType<typeof gapLink>) | null }) {
   return (
-    <ul className={`${css.gapList} ${css.agentGaps}`} data-agent-gaps={agent.agentId} aria-label={`Settings to fix for ${agent.name ?? agent.agentId}`}>
-      {agentGaps(agent, checks).map(({ check: c, status }) => {
+    <ul id={id} className={`${css.gapList} ${css.agentGaps}`} data-agent-gaps={agent.agentId} aria-label={`Settings to fix for ${agent.name ?? agent.agentId}`}>
+      {gaps.map(({ check: c, status }) => {
         const fix = rowFix(c);
         const link = linkOf?.(c) ?? null;
         return (
@@ -453,10 +453,12 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
   const [picked, setPicked] = useState<Standing | null>(null);
   // The agent whose settings that didn't pass are listed under its row.
   const [open, setOpen] = useState<string | null>(null);
+  const gapsId = `${useId()}-gaps`;
   // Read again with each reply, so an exception that ended while the page was open stops counting.
   const clock = useMemo(() => now ?? new Date(), [status, now]);
   const items = status.agents.items;
   const rows = useMemo<AgentRow[]>(() => fleetStandings(status, clock), [status, clock]);
+  const gapsOf = useMemo(() => new Map(items.map((a) => [a.agentId, agentGaps(a, status.checks)])), [items, status.checks]);
   const line = useMemo(() => countLine(status, rows), [status, rows]);
   // A word that no agent has any more (after a reload) filters nothing.
   const filter = line.parts.some((p) => p.status === picked) ? picked : null;
@@ -512,9 +514,9 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
         <span className={css.review}>
           <SegmentStrip label="Settings" segments={settingsStrip(a)} />
           <span style={{ fontFamily: FONT_MONO, fontWeight: 600 }}>{scoreLine(a)}</span>
-          {scoreGap(a) && (agentGaps(a, status.checks).length > 0
+          {scoreGap(a) && (gapsOf.get(a.agentId)?.length
             // The count opens the settings behind it, under the row.
-            ? <button type="button" className={css.gapToggle} data-tone={a.rows.notPassed ? 'bad' : 'warn'} aria-expanded={open === a.agentId} data-agent-gaps-toggle={a.agentId}
+            ? <button type="button" className={css.gapToggle} data-tone={a.rows.notPassed ? 'bad' : 'warn'} aria-expanded={open === a.agentId} aria-controls={open === a.agentId ? gapsId : undefined} data-agent-gaps-toggle={a.agentId}
                 aria-label={`${scoreGap(a)} for ${a.name ?? a.agentId}`} onClick={() => setOpen((o) => (o === a.agentId ? null : a.agentId))}>
                 <span className={css.chev} aria-hidden="true">›</span>{scoreGap(a)}
               </button>
@@ -574,7 +576,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
       {noArea > 0 && <p data-no-area-note style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{noAreaNote(noArea)}</p>}
 
       <DataTable caption="By agent" columns={columns} rows={shown.rows} rowKey={(r) => r.agent.agentId} rowHeight={64}
-        expandedKey={open ?? undefined} renderExpanded={({ agent: a }) => <AgentGaps agent={a} checks={status.checks} linkOf={view.reviewer ? null : (c) => { const l = agentGapLink(c, a.agentId); return l?.href.startsWith('#') && !tools ? null : l; }} />}
+        expandedKey={open ?? undefined} renderExpanded={({ agent: a }) => <AgentGaps id={gapsId} agent={a} gaps={gapsOf.get(a.agentId) ?? []} linkOf={view.reviewer ? null : (c) => { const l = agentGapLink(c, a.agentId); return l?.href.startsWith('#') && !tools ? null : l; }} />}
         empty="No agents yet. Agents show here once they’re registered or make a production call."
         footer={shown.pages > 1 ? <Pager label="Agents" one="agent" per={AGENTS_PER_PAGE} page={shown.page} total={listed.length} onPage={setPage} /> : undefined} />
 

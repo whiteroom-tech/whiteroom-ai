@@ -84,6 +84,28 @@ describe('the row\'s drill-down', () => {
     await click(toggle(agent.agentId));
     expect(list(agent.agentId)).toBeNull();
   });
+  it('names the open list on its button, and opening another agent closes the first', async () => {
+    const { agent, view: v } = view();
+    const other = { ...v.status.agents.items[1], notPassed: ['r.named'], notSetUp: [], rows: { ...v.status.agents.items[1].rows, notPassed: 1, notSetUp: 0 } };
+    const two = { ...v, status: { ...v.status, agents: { ...v.status.agents, items: [agent, other, ...v.status.agents.items.slice(2)] } } };
+    await mount(h(IndustryStatus, { view: two, now: SAMPLE_NOW }));
+    expect(toggle(agent.agentId)!.hasAttribute('aria-controls')).toBe(false);
+    await click(toggle(agent.agentId));
+    expect(toggle(agent.agentId)!.getAttribute('aria-controls')).toBe(list(agent.agentId)!.id);
+    await click(toggle(other.agentId));
+    expect(list(agent.agentId)).toBeNull();
+    expect(toggle(agent.agentId)!.getAttribute('aria-expanded')).toBe('false');
+    expect([...list(other.agentId)!.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Row r.named Fix r.named.Didn’t passOpen the agent']);
+  });
+  it('gives no link to the tools row on a page without that row', async () => {
+    const v = sampleView({ checks: [check('r.tools', { check: 'tools_tagged', scope: 'fleet', status: 'not_set_up' })] });
+    const [first, ...rest] = v.status.agents.items;
+    const agent = { ...first, notPassed: [], notSetUp: ['r.tools'], rows: { ...first.rows, notPassed: 0, notSetUp: 1 } };
+    await mount(h(IndustryStatus, { view: { ...v, status: { ...v.status, agents: { ...v.status.agents, items: [agent, ...rest] } } }, now: SAMPLE_NOW }));
+    await click(toggle(agent.agentId));
+    expect(list(agent.agentId)!.querySelectorAll('li')).toHaveLength(1);
+    expect(list(agent.agentId)!.querySelectorAll('a')).toHaveLength(0);
+  });
   it('gives a reviewer the list without links', async () => {
     const { agent, view: v } = view({ reviewer: true });
     await mount(h(IndustryStatus, { view: v, now: SAMPLE_NOW }));
