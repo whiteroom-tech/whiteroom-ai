@@ -92,6 +92,27 @@ describe('reading `seen`', () => {
     expect(mixed.tools[1].seen?.places[0].place).toBe('crm.example');
   });
 
+  it('drops one whose place is too long or carries a hidden character', () => {
+    const at = '2026-12-05T11:40:00.000Z';
+    const good = { place: 'crm.example', lastSeen: at };
+    expect(readFootprint({ ...SAMPLE_FOOTPRINT, tools: tools({ places: [{ place: 'x'.repeat(80), lastSeen: at }], cut: false, notRead: 0 }) })!.tools[0].seen?.places).toHaveLength(1);
+    // Too long; a control character; a zero-width space; a right-to-left override; a BOM; a line separator.
+    for (const place of ['x'.repeat(81), 'crm\u0007.example', 'crm\u200b.example', 'elpmaxe\u202e.mrc', '\ufeffcrm.example', 'crm\u2028.example', 'crm\n.example', '']) {
+      const read = readFootprint({ ...SAMPLE_FOOTPRINT, tools: tools({ places: [good, { place, lastSeen: at }], cut: false, notRead: 0 }) });
+      expect(read, JSON.stringify(place)).not.toBeNull();
+      expect(read!.tools[0], JSON.stringify(place)).not.toHaveProperty('seen');
+    }
+  });
+
+  it('keeps at most 20 places, and a repeated place once (the first)', () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ place: `s${i}.example`, lastSeen: `2026-12-05T11:${String(59 - i).padStart(2, '0')}:00.000Z` }));
+    const kept = readFootprint({ ...SAMPLE_FOOTPRINT, tools: tools({ places: many, cut: true, notRead: 1 }) })!.tools[0].seen!;
+    expect(kept.places).toEqual(many.slice(0, 20));
+    expect(kept).toMatchObject({ cut: true, notRead: 1 });
+    const repeated = [{ place: 'crm.example', lastSeen: 'first' }, { place: 'docs.example', lastSeen: 'x' }, { place: 'crm.example', lastSeen: 'second' }];
+    expect(readFootprint({ ...SAMPLE_FOOTPRINT, tools: tools({ places: repeated, cut: false, notRead: 0 }) })!.tools[0].seen!.places).toEqual(repeated.slice(0, 2));
+  });
+
   it('without the field the reply is read as it was', () => {
     expect(readFootprint(SAMPLE_FOOTPRINT)).toBe(SAMPLE_FOOTPRINT);
     for (const t of readFootprint(SAMPLE_FOOTPRINT)!.tools) expect(t).not.toHaveProperty('seen');
@@ -137,7 +158,8 @@ describe('the System cell', () => {
     expect(cell.querySelector('[data-seen-system="several"]')).not.toBeNull();
     expect(cell.querySelector('summary')!.textContent).toBe('policy-admin.example +2');
     expect([...cell.querySelectorAll('details li')].map((li) => li.textContent)).toEqual(['crm.example', 'docs.example']);
-    expect(cell.querySelector('details')!.getAttribute('title')).toBe('policy-admin.example, crm.example, docs.example');
+    // The open list is the whole list: no title repeats it.
+    expect(cell.querySelector('details')!.hasAttribute('title')).toBe(false);
     expect(cell.textContent).toContain(SAW);
     expect(cell.textContent).not.toContain(TOLD);
   });
@@ -193,10 +215,23 @@ describe('“Use as label”', () => {
     expect((systemCell('get_account_summary').nextElementSibling as HTMLElement).querySelector('[data-told]')).not.toBeNull();
   });
 
-  it('a reviewer’s review page never has it, even if a reply carried places', async () => {
-    await mount(h(ReviewBodyView, { detail: REVIEW_STATES.linked, role: 'reviewer', footprint: { kind: 'ok', footprint: SAMPLE_FOOTPRINT_SEEN } }));
-    expect(el.querySelector('[data-footprint]')).not.toBeNull();
-    expect(buttons(USE_AS_LABEL)).toHaveLength(0);
+  it('a review’s page, the owner’s or a reviewer’s, stays as it was: no places, no button, the report’s footprint', async () => {
+    const labels = toolLabelsOf(SAMPLE_REGISTER);
+    for (const role of ['owner', 'reviewer'] as const) {
+      const onDownload = vi.fn();
+      await mount(h(ReviewBodyView, { detail: REVIEW_STATES.linked, role, labels, footprint: { kind: 'ok', footprint: SAMPLE_FOOTPRINT } }));
+      const plain = el.querySelector('[data-footprint]')!.outerHTML;
+      await render(h(ReviewBodyView, { detail: REVIEW_STATES.linked, role, labels, onDownload, footprint: { kind: 'ok', footprint: SAMPLE_FOOTPRINT_SEEN } }));
+      expect(el.querySelector('[data-footprint]')!.outerHTML).toBe(plain);
+      expect(el.querySelector('[data-seen-system]')).toBeNull();
+      expect(el.querySelector('[data-seen-limit]')).toBeNull();
+      expect(text()).not.toContain('policy-admin.example');
+      expect(buttons(USE_AS_LABEL)).toHaveLength(0);
+      // The downloaded report is given the same footprint the page shows.
+      await act(async () => { buttons('Download report')[0].click(); });
+      expect(onDownload.mock.calls[0][2]).toEqual({ kind: 'ok', footprint: SAMPLE_FOOTPRINT });
+      act(() => root?.unmount()); root = null; el.remove();
+    }
   });
 
   it('an agent’s review: the owner gets it, a reviewer doesn’t, and neither does a page with no register form', async () => {
@@ -274,6 +309,38 @@ describe('the register form’s prefill', () => {
     await render(panel({ prefill: { tool: 'read_claim', system: 'claims-core.example' } }));
     expect(input('System for read_claim')!.value).toBe('Claims system');
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('a prefill that is refused focuses nothing, then or later', async () => {
+    await mount(panel());
+    await render(panel({ prefill: { tool: 'read_claim', system: 'claims-core.example' } }));
+    expect(document.activeElement).not.toBe(input('System for read_claim'));
+    // A later change to the draft doesn't send focus to that row.
+    await type(el.querySelector('textarea')!, 'Something else');
+    await type(input('System for deny_claim')!, 'Typed');
+    expect(document.activeElement).not.toBe(input('System for read_claim'));
+    expect(input('System for read_claim')!.value).toBe('Claims system');
+  });
+
+  it('while a save is in flight it isn’t applied, so nothing vanishes when the save lands', async () => {
+    let land!: (v: unknown) => void;
+    const slowSave = vi.fn((_f: string, _a: string, entry: unknown) => new Promise((r) => { land = () => r({ ok: true, entry, updatedAt: '2026-12-06T12:00:00.000Z' }); }));
+    const onPrefilled = vi.fn();
+    const deps = { save: slowSave as never, note: async () => {} };
+    await mount(panel({ deps }));
+    await act(async () => { buttons('Save')[0].click(); });
+    expect(slowSave).toHaveBeenCalledTimes(1);
+    await render(panel({ deps, prefill: { tool: 'cancel_policy', system: 'policy-admin.example' }, onPrefilled }));
+    expect(input('System for cancel_policy')!.value).toBe('');
+    expect(onPrefilled).toHaveBeenCalledTimes(1);
+    await act(async () => { land(null); });
+    await settle();
+    expect(input('System for cancel_policy')!.value).toBe('');
+    expect(document.activeElement).not.toBe(input('System for cancel_policy'));
+    // Once the save has landed, the same button works.
+    await render(panel({ deps, prefill: { tool: 'cancel_policy', system: 'policy-admin.example' }, onPrefilled }));
+    expect(input('System for cancel_policy')!.value).toBe('policy-admin.example');
+    expect(slowSave).toHaveBeenCalledTimes(1);
   });
 
   it('a reviewer’s read-only register ignores it', async () => {

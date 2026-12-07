@@ -93,6 +93,8 @@ import { ownerActionOf } from '@/lib/owner-actions';
 import { noteHeldSupport } from '@/lib/held-support';
 import { knownRulesOnly } from '@/lib/governance';
 import type { ReplayResult, ReplayRun } from '@/lib/replay';
+import { cleanToolName } from '@/lib/held-reply';
+import type { FootprintSeen } from '@/lib/whiteroom/types';
 
 /** The longest tool name a rule, a tag or a picker takes: the engine's limit (MAX_TAG in its governance.ts). */
 export const TOOL_NAME_MAX = 128;
@@ -1769,9 +1771,23 @@ export async function reviewLink(fleetId: string, reviewId: string, agentId: str
 const FOOTPRINT_GUARDS: ReadonlySet<string> = new Set(['blocked', 'send_limited']);
 const FOOTPRINT_TAGS: ReadonlySet<string> = new Set(['needs_person']);
 const stringOrNull = (v: unknown) => v === null || str(v);
-/** Whether a tool's `seen` is one this build can show. */
-const isSeen = (v: unknown) => obj(v) && typeof v.cut === 'boolean' && Number.isSafeInteger(v.notRead) && (v.notRead as number) >= 0
-  && Array.isArray(v.places) && v.places.every((p) => obj(p) && str(p.place) && p.place.trim() !== '' && str(p.lastSeen));
+const SEEN_PLACE_MAX = 80;
+const SEEN_PLACES_MAX = 20;
+/**
+ * A tool's `seen` as this build shows it, or null for one it can't: a wrong
+ * shape, or a place that is empty, too long, or carries a control, zero-width
+ * or bidirectional character. At most 20 places, a repeated one kept once.
+ * The same object when nothing had to change.
+ */
+function readSeen(v: unknown): FootprintSeen | null {
+  if (!obj(v) || typeof v.cut !== 'boolean' || !Number.isSafeInteger(v.notRead) || (v.notRead as number) < 0 || !Array.isArray(v.places)) return null;
+  const ok = v.places.every((p) => obj(p) && str(p.place) && p.place.trim() !== '' && p.place.length <= SEEN_PLACE_MAX && !cleanToolName(p.place).changed && str(p.lastSeen));
+  if (!ok) return null;
+  const seen = v as unknown as FootprintSeen;
+  const names = new Set<string>();
+  const places = seen.places.filter((p) => !names.has(p.place) && !!names.add(p.place)).slice(0, SEEN_PLACES_MAX);
+  return places.length === seen.places.length ? seen : { ...seen, places };
+}
 
 /** Whether an agent_footprint reply is one this build can show. */
 export function readFootprint(r: unknown): AgentFootprint | null {
@@ -1791,8 +1807,16 @@ export function readFootprint(r: unknown): AgentFootprint | null {
   if (!(models && tools && places)) return null;
   const read = r as unknown as AgentFootprint;
   // A tool's `seen` is a hint: one this build can't read is dropped (it then reads as not available), and the footprint still shows.
-  if (!read.tools.some((t) => Object.hasOwn(t, 'seen') && !isSeen(t.seen))) return read;
-  return { ...read, tools: read.tools.map((t) => { if (!Object.hasOwn(t, 'seen') || isSeen(t.seen)) return t; const { seen: _bad, ...rest } = t; return rest; }) };
+  let changed = false;
+  const seenTools = read.tools.map((t) => {
+    if (!Object.hasOwn(t, 'seen')) return t;
+    const seen = readSeen(t.seen);
+    if (seen && seen === t.seen) return t;
+    changed = true;
+    const { seen: _was, ...rest } = t;
+    return seen ? { ...rest, seen } : rest;
+  });
+  return changed ? { ...read, tools: seenTools } : read;
 }
 
 /**

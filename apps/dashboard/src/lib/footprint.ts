@@ -84,6 +84,15 @@ export const SEEN_LIMIT = 'Places seen are web addresses the model asked a tool 
 /** Whether the read carries places seen for any tool (absent: off for the fleet, an older engine, or a reviewer's read). */
 export const hasSeen = (f: Pick<AgentFootprint, 'tools'>): boolean => f.tools.some((t) => t.seen !== undefined);
 
+/**
+ * The read without the places seen, for a page that shows the footprint as the
+ * downloaded report does (a review's page). The same load when there are none.
+ */
+export function withoutSeen(load: FootprintLoad): FootprintLoad {
+  if (load.kind !== 'ok' || !hasSeen(load.footprint)) return load;
+  return { kind: 'ok', footprint: { ...load.footprint, tools: load.footprint.tools.map((t) => { if (t.seen === undefined) return t; const { seen: _seen, ...rest } = t; return rest; }) } };
+}
+
 /** What the footprint doesn't show, in plain words. */
 export function footprintLimits(f: Pick<AgentFootprint, 'window'>): string[] {
   return [

@@ -78,7 +78,7 @@ function SeenSystem({ tool, seen, onUse }: { tool: string; seen: FootprintSeen; 
   return (
     <span style={{ display: 'grid', gap: 4, padding: '8px 0', minWidth: 0, justifyItems: 'start' }} data-seen-system={rest.length ? 'several' : 'one'}>
       {rest.length === 0 ? <span style={mono} data-seen-place>{first.place}</span> : (
-        <details style={{ minWidth: 0, maxWidth: '100%' }} title={seen.places.map((p) => p.place).join(', ')}>
+        <details style={{ minWidth: 0, maxWidth: '100%' }}>
           <summary style={{ cursor: 'pointer', whiteSpace: 'normal' }} aria-label={`${first.place} and ${rest.length} more`}>
             <span style={mono} data-seen-place>{first.place}</span> <span style={{ color: 'var(--tx2)', whiteSpace: 'nowrap' }} data-seen-more>+{rest.length}</span>
           </summary>

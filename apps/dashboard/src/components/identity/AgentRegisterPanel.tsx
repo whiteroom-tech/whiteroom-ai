@@ -189,20 +189,27 @@ function RegisterEditor({ view, agentId, fleetId, toolNames, onSaved, deps, pref
   const [focusTool, setFocusTool] = useState<string | null>(null);
   const prefilled = useRef(onPrefilled);
   prefilled.current = onPrefilled;
+  // The latest draft and whether a save is on its way, for the effect below.
+  const live = useRef({ draft, busy });
+  live.current = { draft, busy };
   useEffect(() => {
     if (!prefill) return;
+    prefilled.current?.();
+    // While a save is in flight the form is about to become what the server kept: a place put in now would vanish.
+    // Refused (the system isn't empty, or the register is full): nothing changes, and no row is focused later.
+    if (live.current.busy || withPrefill(live.current.draft, prefill) === live.current.draft) { setFocusTool(null); return; }
     setDraft((d) => withPrefill(d, prefill));
     setFocusTool(prefill.tool);
-    prefilled.current?.();
   }, [prefill]);
   useEffect(() => {
     if (focusTool === null) return;
     const row = [...(form.current?.querySelectorAll<HTMLElement>('[data-tool-label]') ?? [])].find((r) => r.dataset.toolLabel === focusTool);
     const input = row?.querySelector<HTMLInputElement>('input[type="text"], input:not([type])');
+    // One try: a row that isn't there now is never focused by a later change.
+    setFocusTool(null);
     if (!input) return;
     input.scrollIntoView?.({ block: 'center' });
     input.focus({ preventScroll: true });
-    setFocusTool(null);
   }, [focusTool, draft]);
 
   async function save() {
