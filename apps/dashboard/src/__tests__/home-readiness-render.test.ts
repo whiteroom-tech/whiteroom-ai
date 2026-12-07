@@ -41,7 +41,10 @@ const { forgetPacks } = await import('@/hooks/usePacks');
 const { forgetReadiness } = await import('@/hooks/useHomeReadiness');
 const { sampleReadiness } = await import('@/app/dev/home/readiness-sample');
 const { SAMPLE_PACKS, sampleView } = await import('@/app/dev/industry/sample');
-const { READINESS_REREAD_MS, READINESS_SHARED_MS, READINESS_WAIT_MS } = await import('@/lib/home-readiness');
+const { READINESS_REREAD_MS, READINESS_SHARED_MS, READINESS_WAIT_MS, failingAgents } = await import('@/lib/home-readiness');
+const { shownAgents } = await import('@/lib/home-agents');
+const { AGENTS_PER_PAGE } = await import('@/lib/agent-paging');
+const { pageOf } = await import('@whiteroom/ui/paging');
 type Readiness = import('@/lib/home-readiness').Readiness;
 type FleetReport = import('@/lib/whiteroom/types').FleetReport;
 type AgentInfo = import('@/lib/whiteroom/types').AgentInfo;
@@ -800,7 +803,7 @@ describe('the key under the table', () => {
 });
 
 describe('1,000 agents', () => {
-  it('12 cards or rows a page, each with its mark; walking the pages shows every agent once, from the two reads', async () => {
+  it('12 cards or rows a page, each with its mark: page 1, a page reached by the attention line, and the last', async () => {
     const ids = Array.from({ length: 1000 }, (_, i) => `agent-${String(i).padStart(4, '0')}`);
     const r = sampleReadiness(ids, 'ok');
     for (const v of ['cards', 'table'] as const) {
@@ -808,22 +811,34 @@ describe('1,000 agents', () => {
       document.body.appendChild(shell);
       const root = createRoot(shell);
       await act(async () => { root.render(h(HomeView, { report: reportOf(ids), agents: agentsOf(ids), changes: [], today: { calls: 0, costUsd: 0 }, failing: false, view: v, onViewChange: () => {}, liveFeed: null, readiness: r })); });
-      const seen: string[] = [];
-      for (let page = 0; page < 84; page++) {
+      const check = (n: number) => {
         const items = [...shell.querySelectorAll(v === 'cards' ? '.wr-agent-card' : 'tbody tr')];
-        expect(items).toHaveLength(page < 83 ? 12 : 4);
+        expect(items).toHaveLength(n);
         for (const it of items) {
           expect(it.querySelectorAll('[data-readiness="ok"]')).toHaveLength(1);
           expect(it.querySelector('[data-readiness]')!.getAttribute('aria-label')).toMatch(/^Compliance checks: /);
           if (v === 'table') expect(it.querySelectorAll('td')).toHaveLength(9);
-          seen.push(it.querySelector('.wr-agent-card__name, .wr-home-table__name')!.textContent!);
         }
-        await act(async () => { shell.querySelector<HTMLElement>('[data-pager-button="next"]')!.click(); });
-      }
-      expect(seen).toHaveLength(1000);
-      expect(new Set(seen)).toEqual(new Set(ids));
+      };
+      const range = () => shell.querySelector('[data-pager-range]')!.textContent;
+      check(12);
+      expect(range()).toBe('1–12 of 1,000');
+      await act(async () => { shell.querySelector<HTMLElement>('[data-pager-jump]')!.click(); });
+      expect(range()).toBe('13–24 of 1,000');
+      check(12);
+      await act(async () => { shell.querySelector<HTMLElement>('[data-pager-button="last"]')!.click(); });
+      expect(range()).toBe('997–1,000 of 1,000');
+      check(4);
       act(() => root.unmount());
       shell.remove();
     }
+  });
+
+  it('the pages of the sorted fleet hold every agent exactly once', () => {
+    const ids = Array.from({ length: 1000 }, (_, i) => `agent-${String(i).padStart(4, '0')}`);
+    const sorted = shownAgents(agentsOf(ids), {}, '', 'attention', failingAgents(sampleReadiness(ids, 'ok')));
+    const seen = Array.from({ length: 84 }, (_, p) => pageOf(sorted, p, AGENTS_PER_PAGE).rows.map((a) => a.agentId)).flat();
+    expect(seen).toHaveLength(1000);
+    expect(new Set(seen)).toEqual(new Set(ids));
   });
 });

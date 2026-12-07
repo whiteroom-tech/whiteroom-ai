@@ -248,6 +248,7 @@ export interface FootprintPlan {
  */
 export function footprintLoadPlan(view: { selected: string | null; visible: readonly string[]; settled?: Iterable<string> }): FootprintPlan {
   const settled = new Set(view.settled ?? []);
+  // RISK_INPUTS_MAX caps footprints as well as risk inputs: a view never reads more agents than one risk inputs read takes.
   const wanted = [...(view.selected ? [view.selected] : []), ...view.visible.slice(0, RISK_INPUTS_MAX)];
   const order = [...new Set(wanted)].filter((id) => id && !settled.has(id));
   return { order, atOnce: FOOTPRINTS_AT_ONCE };

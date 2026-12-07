@@ -2,14 +2,13 @@
    so the buttons always share one line; from 640px it sits between Previous and Next. */
 .pager { display: grid; grid-template-columns: repeat(4, max-content); justify-content: start; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--tx2); min-width: 0; }
 .range { grid-column: 1 / -1; grid-row: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.jump { grid-column: 1 / -1; }
 .btn { padding-inline: 10px; }
 .btn[aria-disabled='true'] { opacity: .6; cursor: not-allowed; }
 .btn[aria-disabled='true']:hover { border-color: var(--line2); }
+.jump { margin: 8px 0 0; font-size: var(--fs-sm); }
 .link { padding: 0; border: 0; background: none; font: inherit; color: var(--brand); cursor: pointer; text-align: left; text-decoration: underline; text-underline-offset: 2px; }
 @media (min-width: 640px) {
   .pager { display: flex; flex-wrap: wrap; gap: 8px 10px; }
   /* As wide as the list's widest range, so the buttons after it never move as the digits grow. */
   .range { min-width: var(--pager-range, 0); text-align: center; }
-  .jump { flex-basis: 100%; }
 }

@@ -69,16 +69,6 @@ export function shownAgents<T extends AgentInfo>(agents: T[], weeks: Record<stri
   return [...base].sort((x, y) => held(x) - held(y) || fails(x) - fails(y) || caught(x) - caught(y) || rank.get(x)! - rank.get(y)!);
 }
 
-/**
- * A list in an order kept from earlier (agent ids): rows stay where they were while their
- * figures and status change. An agent that has gone is dropped; one the kept order doesn't
- * hold goes last, in the list's own order. With none kept: the list as it came.
- */
-export function inKeptAgentOrder<T extends AgentInfo>(live: T[], kept: readonly string[] | null): T[] {
-  if (!kept) return live;
-  const at = new Map(kept.map((id, i) => [id, i]));
-  return live.map((a, i) => ({ a, k: at.get(a.agentId) ?? kept.length + i })).sort((x, y) => x.k - y.k).map((x) => x.a);
-}
 
 /**
  * Agents after the page shown (rows from index `to` on) that need someone: on hold, silent, or

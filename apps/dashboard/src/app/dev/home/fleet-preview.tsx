@@ -11,7 +11,8 @@ import { sampleReadiness, type ReadyState } from './readiness-sample';
 // /dev/home?agents=<n>: Overview with a made-up fleet of that size (1 to 1,000), to check the
 // agent list's paging. &view=cards|table picks the view; without it the fleet's size does.
 // &live=1 changes one agent's status every 3 seconds, as a refresh would. &ready=<state>: the compliance
-// mark (readiness-sample.ts); its reads "land" 1.5 s after the page opens and after Refresh. Nothing is fetched.
+// mark (readiness-sample.ts); its reads "land" 1.5 s after the page opens and after Refresh. &slowweek=1: the
+// last 7 days land 2 s after the page opens, as on a real page where the report comes first. Nothing is fetched.
 const last = (n: number, tasks: number) => ({ currentShift: null, lastShift: { watchNumber: n, tasksCompleted: tasks, tokensUsed: 0, minutesWorked: 0 } });
 const tally = (blocks: number, wouldBlocks: number) => ({ blocks, wouldBlocks, paused: 0, stopped: 0, toldYou: 0 });
 
@@ -39,12 +40,18 @@ function sampleFleet(n: number, turn: number) {
   return { agents, report, week };
 }
 
-export function FleetPreview({ agents: n, view: initialView = null, live = false, ready = 'off' }: { agents: number; view?: AgentsView | null; live?: boolean; ready?: ReadyState }) {
+export function FleetPreview({ agents: n, view: initialView = null, live = false, ready = 'off', slowWeek = false }: { agents: number; view?: AgentsView | null; live?: boolean; ready?: ReadyState; slowWeek?: boolean }) {
   const [view, setView] = useState<AgentsView | null>(initialView);
   const [turn, setTurn] = useState(0);
   const [refreshSignal, setRefreshSignal] = useState(0);
   const [holds, setHolds] = useState<Record<string, AgentHold | null>>({});
   const [marksIn, setMarksIn] = useState(false);
+  const [weekIn, setWeekIn] = useState(!slowWeek);
+  useEffect(() => {
+    if (!slowWeek) return;
+    const t = setTimeout(() => setWeekIn(true), 2000);
+    return () => clearTimeout(t);
+  }, [slowWeek]);
   useEffect(() => {
     if (!live) return;
     const t = setInterval(() => setTurn((x) => x + 1), 3000);
@@ -68,7 +75,7 @@ export function FleetPreview({ agents: n, view: initialView = null, live = false
       </PageHeader>
       <HomeView
         report={{ ...sample.report, holds: reportHolds }} agents={agents} changes={[]} today={{ calls: 173, costUsd: 2.37 }} failing={false}
-        view={view} onViewChange={setView} todayRules={tally(2, 47)} week={sample.week} flaggedToday={0}
+        view={view} onViewChange={setView} todayRules={tally(2, 47)} week={weekIn ? sample.week : null} flaggedToday={0}
         liveFeed={null} fleet={{ fleetId: 'preview', preview: true }} readiness={readiness} refreshSignal={refreshSignal}
         onActed={(id, hold) => { if (id) setHolds((h) => ({ ...h, [id]: hold ?? null })); }}
       />

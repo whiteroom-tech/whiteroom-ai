@@ -470,6 +470,51 @@ describe('rows don’t move under the pointer', () => {
     expect(ids()).toEqual(settledOrder);
   });
 
+  describe('a fleet within one read', () => {
+    const isGap = (k: string | null) => k === 'rating_lower' || k === 'unguarded';
+    const ids20 = () => sampleAgents(20).map((x) => x.agent.agentId);
+    const shownIds = () => all('[role="row"]').filter((r) => r.querySelector('[data-suggested]')).map((r) => ids20().find((id) => r.textContent!.includes(id))!);
+    const byName20 = () => view.byName(sampleAgents(20).map((x) => x.agent)).map((a) => a.agentId);
+    const press = (label: string) => act(async () => { all('button').find((b) => b.textContent === label)!.click(); });
+
+    it('paged on before the order lands: page 2 keeps its rows; the order is used on coming back to page 1', async () => {
+      const pending: Pending[] = [];
+      await mount({ agents: 20 }, held(pending));
+      await press('Next ›'); await settle();
+      expect(shownIds()).toEqual(byName20().slice(12));
+      await landAll(pending);
+      // Everything has settled, but page 2 is what the viewer is looking at: nothing is swapped under them.
+      expect(shownIds()).toEqual(byName20().slice(12));
+      expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('by-name');
+      await press('‹ Previous'); await settle();
+      expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
+      const kinds = all('[data-gap]').map((e) => e.getAttribute('data-gap'));
+      expect(isGap(kinds[0])).toBe(true);
+      // A row is selected on the page shown.
+      expect(all('[role="row"][aria-selected="true"]')).toHaveLength(1);
+    });
+
+    it('a link to an agent on page 2: that page stays put when the order lands', async () => {
+      const pending: Pending[] = [];
+      const target = byName20()[15];
+      await mount({ agents: 20, agent: target }, held(pending));
+      const before = shownIds();
+      expect(before).toContain(target);
+      await landAll(pending);
+      expect(shownIds()).toEqual(before);
+      expect(rowOf(target).getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('the default selection is a row on page 1 once the order lands', async () => {
+      const pending: Pending[] = [];
+      await mount({ agents: 20 }, held(pending));
+      await landAll(pending);
+      expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
+      const sel = all('[role="row"][aria-selected="true"]');
+      expect(sel).toHaveLength(1);
+    });
+  });
+
   it('a new page starts in name order again', async () => {
     const pending: Pending[] = [];
     await mount({ agents: 30 }, held(pending));

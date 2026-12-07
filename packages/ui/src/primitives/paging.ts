@@ -30,7 +30,8 @@ export function pageOf<T>(items: readonly T[], page: number, per: number): PageO
 
 /** The page holding row `index` (from 0); 0 when the row isn't in the list. */
 export function pageOfIndex(index: number, per: number): number {
-  return index < 0 ? 0 : Math.floor(index / Math.max(1, Math.trunc(per) || 1));
+  const i = Math.trunc(index);
+  return !(i >= 0) ? 0 : Math.floor(i / Math.max(1, Math.trunc(per) || 1));
 }
 
 /** "13–24 of 47". */

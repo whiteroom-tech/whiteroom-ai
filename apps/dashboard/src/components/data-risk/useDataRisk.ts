@@ -12,10 +12,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { checkDataRiskAccess, loadFleetRegisterSummary, loadRiskInputs, type RegisterSummaryView, type RiskInputsView } from '@/lib/agent-register-actions';
 import { pageOf } from '@whiteroom/ui/paging';
-import { AGENTS_PER_PAGE } from '@/lib/agent-paging';
+import { AGENTS_PER_PAGE, inKeptOrder } from '@/lib/agent-paging';
 import { isRegisterAgentId, RISK_INPUTS_MAX, type RiskInputs, type RiskRating } from '@/lib/agent-register';
 import { loadRiskAgents, type RiskAgent, type RiskAgentReads, type RiskAgentsLoad } from '@/lib/data-risk';
-import { byName, inFleetOrder, pageOfAgent, type PackChoice } from '@/lib/data-risk-view';
+import { byName, pageOfAgent, type PackChoice } from '@/lib/data-risk-view';
 import { loadPackStatus } from '@/lib/pack-actions';
 import type { FootprintLoad } from '@/lib/footprint';
 import { footprintLoadPlan, keepsFootprintReply, nextFootprintLoads, type RegisterRead } from '@/lib/suggested-risk';
@@ -94,17 +94,27 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, order = null
   // every page, so a gap is never left on a later page. A bigger fleet is read and ordered a page at a time.
   const wholeFleet = agents.length > 0 && agents.length <= RISK_INPUTS_MAX;
   const orderKey = `${scope}\u0000${agents.map((a) => a.agentId).join('\u0000')}`;
-  const orderIds = wholeFleet && order?.key === orderKey ? order.ids : null;
-  const listed = useMemo(() => (orderIds ? inFleetOrder(agents, orderIds) : agents), [agents, orderIds]);
+  // The settled order is put in use only while page 1 is shown, so rows on a later page are never swapped under the
+  // viewer: one who has paged on gets it on coming back to page 1.
+  const [used, setUsed] = useState<Keyed<readonly string[]>>(null);
+  const usedIds = used?.key === orderKey ? used.value : null;
+  const listed = useMemo(() => (usedIds ? inKeptOrder(agents, usedIds, (a) => a.agentId) : agents), [agents, usedIds]);
   const page = pageOf(listed, pageState?.key === scope ? pageState.value : pageOfAgent(listed, selectedParam), AGENTS_PER_PAGE);
+  const wanted = wholeFleet && order?.key === orderKey ? order.ids : null;
+  if (wanted && wanted !== usedIds && page.page === 0) {
+    setUsed({ key: orderKey, value: wanted });
+    // Page 1 stays page 1, even if the address's agent moves to another page with the new order.
+    if (pageState?.key !== scope) setPage({ key: scope, value: 0 });
+  }
   // The rows read: the page's, or the whole fleet's (by name, so a new order never reads anything again).
   const readAgents = wholeFleet ? agents : page.rows;
   const visibleKey = readAgents.map((a) => a.agentId).join('\u0000');
   const visibleIds = useMemo(() => (visibleKey ? visibleKey.split('\u0000') : []), [visibleKey]);
-  // Selected: the address's agent, else the page's first row by name, so the panels always have an agent to show and
-  // the gap-first order, when it lands, doesn't change which one. After the viewer picks a page: that page's first row.
+  // Selected: the address's agent, else a row on the page shown, so the panels always have an agent to show: the
+  // page's first by name while it is on the page (so the order landing doesn't change it), else the page's first row.
   // An id the list doesn't hold (an old link) is never read.
-  const firstRow = (pageState?.key === scope ? page.rows : pageOf(agents, page.page, AGENTS_PER_PAGE).rows)[0]?.agentId ?? null;
+  const byNameFirst = pageOf(agents, page.page, AGENTS_PER_PAGE).rows[0]?.agentId;
+  const firstRow = (page.rows.some((a) => a.agentId === byNameFirst) ? byNameFirst : page.rows[0]?.agentId) ?? null;
   const selected = selectedParam && agents.some((a) => a.agentId === selectedParam) ? selectedParam : firstRow;
 
   // 2. The register summary (once per view) and the risk inputs (once per page). Read again after a register save.
@@ -224,6 +234,8 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, order = null
     wholeFleet,
     /** What an order for the whole fleet is kept under: the view and its agents, by name. */
     orderKey,
+    /** The whole fleet's gap-first order is in use (it waits for page 1). */
+    orderApplied: !!usedIds,
     page,
     setPage: useCallback((p: number) => setPage({ key: scopeNow.current, value: p }), []),
     selected,

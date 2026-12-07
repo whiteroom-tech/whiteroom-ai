@@ -12,7 +12,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { Banner, Button, DataTable, Pager, Panel, Skeleton, SkeletonCard, StatusPill, type Column, type PillTone } from '@whiteroom/ui';
 import { useFleetAuth, type FleetAuthState } from '@/hooks/useFleetAuth';
-import { AGENTS_PER_PAGE } from '@/lib/agent-paging';
+import { AGENTS_PER_PAGE, inKeptOrder } from '@/lib/agent-paging';
 import { usePacks } from '@/hooks/usePacks';
 import { FleetLogin } from '@/components/citadel/FleetLogin';
 import { PageHeader } from '@/components/citadel/PageChrome';
@@ -24,7 +24,7 @@ import { checkDataRiskAccess, type RegisterView } from '@/lib/agent-register-act
 import { RISK_LABEL, riskInputsOf, toolLabelsOf, TOLD, type RiskRating } from '@/lib/agent-register';
 import type { RiskAgent } from '@/lib/data-risk';
 import {
-  DATA_RISK_LEAD, DATA_RISK_PLAN_LINE, DATA_RISK_TITLE, dataRiskHref, DIFFERENT_THINGS, FOOTPRINT_NEEDS_NEWER, inKeptOrder, needsNewerServerLine, NO_AGENTS, NOT_RATED, ORDER_NOTE, ORDER_NOTE_ALL, orderRows, OWN_FLEET_LINE, OWNER_ONLY_LINE, pageSettled,
+  DATA_RISK_LEAD, DATA_RISK_PLAN_LINE, DATA_RISK_TITLE, dataRiskHref, DIFFERENT_THINGS, FOOTPRINT_NEEDS_NEWER, needsNewerServerLine, NO_AGENTS, NOT_RATED, ORDER_NOTE, ORDER_NOTE_ALL, orderRows, OWN_FLEET_LINE, OWNER_ONLY_LINE, pageSettled,
   packChoice, RATINGS_UNREAD, ratingDiffers, REGISTER_UNREAD, REGISTERED_ONLY_NOT_OFFERED, REGISTERED_ONLY_OFF, REVIEWER_LINE, SCROLL_NOTE, SEEN_USING_NOTE, seenUsingText, type PackChoice,
 } from '@/lib/data-risk-view';
 import { SAW, type FootprintLoad } from '@/lib/footprint';
@@ -132,7 +132,7 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
 
   const list = d.list;
   // A fleet read whole is already in its kept order (the hook cuts the page from it).
-  const rows = d.wholeFleet ? pageRows : inKeptOrder(pageRows, kept?.key === pageKey ? kept.ids : null);
+  const rows = d.wholeFleet ? pageRows : inKeptOrder(pageRows, kept?.key === pageKey ? kept.ids : null, (r) => r.agent.agentId);
   const selectedAgent = d.agents.find((a) => a.agentId === selected) ?? null;
   const sel = selectedAgent ? rows.find((r) => r.agent.agentId === selected) ?? rowOf(selectedAgent) : null;
   const contacts = list.source === 'checks' ? list : null;
@@ -179,7 +179,7 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
       {d.inputsFailed ? <p className={styles.note} data-state="register-unread">{REGISTER_UNREAD}</p>
         : d.summaryFailed && <p className={styles.note} data-state="ratings-unread">{RATINGS_UNREAD}</p>}
 
-      <div className={d.registerOffered ? styles.tableRated : styles.tableUnrated} data-ordered={kept?.key === pageKey ? 'settled' : 'by-name'}>
+      <div className={d.registerOffered ? styles.tableRated : styles.tableUnrated} data-ordered={(d.wholeFleet ? d.orderApplied : kept?.key === pageKey) ? 'settled' : 'by-name'}>
       <DataTable caption="Agents" columns={columns} rows={rows} rowKey={(r) => r.agent.agentId} rowHeight={64}
         onOpen={(r) => onSelect(r.agent.agentId)} selectedKey={selected ?? undefined} empty={NO_AGENTS}
         footer={d.agents.length > 0 ? (

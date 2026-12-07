@@ -84,6 +84,8 @@ describe('the paging rules', () => {
     expect(pageOfIndex(12)).toBe(1);
     expect(pageOfIndex(999)).toBe(83);
     expect(pageOfIndex(-1)).toBe(0);
+    expect(pageOfIndex(Number.NaN)).toBe(0);
+    expect(pageOfIndex(12.7)).toBe(1);
     const agents = Array.from({ length: 40 }, (_, i) => ({ agentId: `a${String(i).padStart(2, '0')}`, name: null }));
     const at = riskView.pageOfAgent(agents, 'a30');
     expect(pageOf(agents, at).rows.map((a) => a.agentId)).toContain('a30');
@@ -205,6 +207,41 @@ describe('the pager', () => {
     box.remove();
   });
 
+  it('with no scrolling box around the list, scrolls the window, and only when the top is off-screen', () => {
+    const top = document.createElement('h2');
+    document.body.appendChild(top);
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    top.getBoundingClientRect = () => ({ top: 200 } as DOMRect);
+    showTop(top);
+    expect(scrollBy).not.toHaveBeenCalled();
+    top.getBoundingClientRect = () => ({ top: -350 } as DOMRect);
+    showTop(top);
+    expect(scrollBy).toHaveBeenCalledWith(0, -350);
+    scrollBy.mockRestore();
+    top.remove();
+  });
+
+  it('the jump line: there until its page is shown; pressing it then leaves focus on the range, not the page’s top', async () => {
+    function Jumping() {
+      const [page, setPage] = useState(0);
+      return h(Pager, { label: 'Agents', one: 'agent', per: AGENTS_PER_PAGE, page, total: 47, onPage: setPage, jump: { text: '2 more need attention on later pages', page: 2 } });
+    }
+    await mount(h(Jumping));
+    const jumpBtn = () => q<HTMLButtonElement>('[data-pager-jump]');
+    expect(jumpBtn()!.textContent).toBe('2 more need attention on later pages');
+    jumpBtn()!.focus();
+    await click(jumpBtn()!);
+    expect(range()).toBe('25–36 of 47');
+    expect(jumpBtn()).toBeNull();
+    expect(document.activeElement).toBe(q('[data-pager-range]'));
+    expect(q('[data-pager-range]')!.getAttribute('tabindex')).toBe('-1');
+    // Elsewhere, it is back.
+    await click(btn('First'));
+    expect(jumpBtn()).not.toBeNull();
+    // The line sits outside the buttons' row, so it never sets their width.
+    expect(q('[data-pager]')!.contains(jumpBtn())).toBe(false);
+  });
+
   it('a press scrolls to the list’s top; a list that changes on its own does not', async () => {
     const seen: string[] = [];
     const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { seen.push(this.id || this.tagName); return { top: 0, bottom: 0 } as DOMRect; });
@@ -241,9 +278,10 @@ const weekOf = (agents: AgentInfo[]) => ({
   // The later the agent, the more input: "Most input" turns the list round.
   agents: Object.fromEntries(agents.map((a, i) => [a.agentId, { input: 1000 * (i + 1), saved: 10 }])),
 });
-function Home({ agents, start = 'cards', readiness, refreshSignal, fleetId }: { agents: AgentInfo[]; start?: AgentsView; readiness?: Readiness; refreshSignal?: number; fleetId?: string }) {
+type Week = Omit<ReturnType<typeof weekOf>, 'agents'> & { agents: Record<string, { input: number; saved: number; rules?: { blocks: number; wouldBlocks: number; paused: number; stopped: number; toldYou: number } }> };
+function Home({ agents, start = 'cards', readiness, refreshSignal, fleetId, week }: { agents: AgentInfo[]; start?: AgentsView; readiness?: Readiness; refreshSignal?: number; fleetId?: string; week?: Week | null }) {
   const [view, setView] = useState<AgentsView>(start);
-  return h(HomeView, { report: { ...reportOf(agents), ...(fleetId && { fleetId }) }, agents, changes: [], today: { calls: 5, costUsd: 1 }, failing: false, view, onViewChange: setView, liveFeed: null, week: weekOf(agents), readiness, refreshSignal });
+  return h(HomeView, { report: { ...reportOf(agents), ...(fleetId && { fleetId }) }, agents, changes: [], today: { calls: 5, costUsd: 1 }, failing: false, view, onViewChange: setView, liveFeed: null, week: week === undefined ? weekOf(agents) : week, readiness, refreshSignal });
 }
 const paused = (a: AgentInfo): AgentInfo => ({ ...a, hold: { state: 'paused', by: 'dashboard', reason: null, at: '2026-12-06T10:00:00Z' } });
 /** The compliance mark's reads, back: these agents fail their checks, the rest pass. */
@@ -395,6 +433,31 @@ describe('Overview’s agent list', () => {
     expect(range()).toBe('13–24 of 30');
     // agent-0030 went to the top of page 1, so page 2 starts one agent earlier.
     expect(names()[0]).toBe('agent-0012');
+  });
+
+  it('the week landing after the report puts the list in order once: rule activity this week moves an agent up', async () => {
+    const agents = fleet(30);
+    // The real page: the report first, the week a moment later.
+    await mount(h(Home, { agents, week: null }));
+    expect(names()[0]).toBe('agent-0001');
+    const week = weekOf(agents) as Week;
+    week.agents['agent-0025'] = { ...week.agents['agent-0025'], rules: { blocks: 2, wouldBlocks: 1, paused: 0, stopped: 0, toldYou: 0 } };
+    await rerender(h(Home, { agents, week }));
+    expect(names()[0]).toBe('agent-0025');
+    // The week's later rereads move nothing.
+    const later = weekOf(agents) as Week;
+    later.agents['agent-0030'] = { ...later.agents['agent-0030'], rules: { blocks: 5, wouldBlocks: 0, paused: 0, stopped: 0, toldYou: 0 } };
+    await rerender(h(Home, { agents, week: later }));
+    expect(names()[0]).toBe('agent-0025');
+  });
+
+  it('Most input before the week lands: sorted again when it does', async () => {
+    const agents = fleet(30);
+    await mount(h(Home, { agents, week: null }));
+    await setValue(sort(), 'input');
+    expect(names()[0]).toBe('agent-0001');
+    await rerender(h(Home, { agents, week: weekOf(agents) }));
+    expect(names()[0]).toBe('agent-0030');
   });
 
   it('a fleet switch goes back to page 1', async () => {

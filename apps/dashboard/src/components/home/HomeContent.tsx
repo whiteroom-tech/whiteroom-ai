@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Hint, pageOf, pageOfIndex, Pager, SegmentedControl, SelectChip, SkeletonCard, StatCard, StatusPill } from '@whiteroom/ui';
-import { AGENTS_PER_PAGE } from '@/lib/agent-paging';
+import { AGENTS_PER_PAGE, inKeptOrder } from '@/lib/agent-paging';
 import { fleetOwnersView } from '@/lib/agent-contact-actions';
 import { ownerText, type FleetOwners } from '@/lib/home-owners';
 import { checkWatch, fleetReport, isAuthError, listRuns, performanceFleetHourly, ruleActions, runDays } from '@/lib/whiteroom/client';
@@ -13,7 +13,7 @@ import { usePoll } from '@/hooks/usePoll';
 import { safeGet, safeSet } from '@/lib/safe-storage';
 import { HELP } from '@/lib/metric-definitions';
 import { ROUTED_WORDS, tallyFromRuleActions, tallyTotal, type GovernanceTally } from '@/lib/governance';
-import { AGENT_SORTS, attentionAfter, attentionAfterText, FIND_FROM, homeWeek, inKeptAgentOrder, keepLastGood, loadWeekReads, weekFailures, shownAgents, TABLE_FROM, WEEK_POLL_MS, type AgentSort, type AgentWeek, type HomeWeek } from '@/lib/home-agents';
+import { AGENT_SORTS, attentionAfter, attentionAfterText, FIND_FROM, homeWeek, keepLastGood, loadWeekReads, weekFailures, shownAgents, TABLE_FROM, WEEK_POLL_MS, type AgentSort, type AgentWeek, type HomeWeek } from '@/lib/home-agents';
 import { CHANGE_TYPES, lastActiveDay, latestChanges, ruleOutcomes, type ChangeRow } from '@/lib/home-changes';
 import { auditLogByType } from '@/lib/batched-reads';
 import { fetchControlActors, oldestTime, type ControlActor } from '@/lib/control-actors';
@@ -375,13 +375,14 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   // The order is kept between the 30-second refreshes, so no row moves to another page under the pointer: a row whose
   // status or figures change is updated where it is (a paused agent stays on its page, saying Paused), a new agent goes
   // last. It is worked out again on load, on Refresh, on a new search, sort, view or fleet, on going back to page 1,
-  // and once when the compliance marks arrive (an agent failing its checks then sorts into the attention group).
+  // and once each when the week's figures and the compliance marks arrive (rule activity and Most input / Most saved need
+  // the week; an agent failing its checks sorts into the attention group). The week's own 5-minute rereads move nothing.
   const [resorts, setResorts] = useState(0);
-  const orderKey = `${listKey}\n${refreshSignal}\n${resorts}\n${readiness.kind === 'ok' ? 'marks' : ''}`;
+  const orderKey = `${listKey}\n${refreshSignal}\n${resorts}\n${week ? 'week' : ''}\n${readiness.kind === 'ok' ? 'marks' : ''}`;
   const [kept, setKept] = useState<{ key: string; ids: string[] } | null>(null);
   const keptIds = kept?.key === orderKey ? kept.ids : null;
   if (!keptIds) setKept({ key: orderKey, ids: fresh.map((a) => a.agentId) });
-  const sorted = inKeptAgentOrder(fresh, keptIds);
+  const sorted = inKeptOrder(fresh, keptIds, (a) => a.agentId);
   const paged = pageOf(sorted, pagedFor === listKey ? page : 0, AGENTS_PER_PAGE);
   const toPage = (p: number) => { if (p === 0 && paged.page !== 0) setResorts((r) => r + 1); setPage(p); };
   // Agents after this page that need someone (on hold, silent, or failing their checks): one line by the pager, to the first one's page.

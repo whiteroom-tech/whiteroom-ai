@@ -62,13 +62,6 @@ export function pageOfAgent(agents: readonly RiskAgent[], agentId: string | null
   return pageOfIndex(agentId ? agents.findIndex((a) => a.agentId === agentId) : -1, per);
 }
 
-/** A fleet read whole, in the order it settled on (agent ids); an agent that order doesn't hold goes last. With none yet: as it came, by name. */
-export function inFleetOrder(agents: readonly RiskAgent[], order: readonly string[] | null): RiskAgent[] {
-  if (!order) return [...agents];
-  const at = new Map(order.map((id, i) => [id, i]));
-  return [...agents].sort((a, b) => (at.get(a.agentId) ?? order.length) - (at.get(b.agentId) ?? order.length));
-}
-
 const nameOf = (a: RiskAgent) => a.name ?? a.agentId;
 /** The list's base order: by name, then id. Pages are cut from this, so a page never changes as footprints load. */
 export function byName(agents: readonly RiskAgent[]): RiskAgent[] {
@@ -92,16 +85,6 @@ export function pageSettled(rows: readonly { level: SuggestedLevel; gap: Gap }[]
   return rows.every((r) => r.level !== 'checking' && r.gap.kind !== 'checking');
 }
 
-/**
- * The rows in a kept order (agent ids, set once when the page settled). With
- * none kept yet they stay as they came, by name, so no row moves while
- * footprints land. An id the kept order doesn't hold goes last.
- */
-export function inKeptOrder<T extends { agent: RiskAgent }>(rows: readonly T[], kept: readonly string[] | null): T[] {
-  if (!kept) return [...rows];
-  const at = new Map(kept.map((id, i) => [id, i]));
-  return [...rows].sort((a, b) => (at.get(a.agent.agentId) ?? kept.length) - (at.get(b.agent.agentId) ?? kept.length));
-}
 
 const n = (k: number, one: string, many: string) => `${count(k)} ${k === 1 ? one : many}`;
 

@@ -32,7 +32,8 @@ export function showTop(el: HTMLElement): void {
  * button is named with what it brings ("Next 4 agents"). After a press the new range is announced
  * (polite), and the top of the list is scrolled into view only if it is off-screen. `anchorId`:
  * the element that marks the list's top (its heading, say); without it, the table the pager sits
- * in, or its parent. `jump`: one more way to a page, said in words under the buttons.
+ * in, or its parent. `jump`: one more way to a page, said in words under the buttons; gone while that page
+ * is shown. Pressing it when it is the last such page moves focus to the range (it would otherwise fall to the page's top).
  */
 export function Pager({ page, total, per, onPage, label, one, anchorId, jump }: {
   page: number;
@@ -49,12 +50,20 @@ export function Pager({ page, total, per, onPage, label, one, anchorId, jump }: 
 }) {
   const span = pageSpan(total, page, per);
   const nav = useRef<HTMLElement>(null);
+  const rangeRef = useRef<HTMLSpanElement>(null);
+  const jumpRef = useRef<HTMLButtonElement>(null);
+  // A press on the jump line: if the line is gone after it (nothing more later on), focus goes to the range, not to the page's top.
+  const jumped = useRef(false);
   // The range said aloud, set by a press only: a list that refreshes on its own stays quiet.
   const [said, setSaid] = useState<{ n: number; text: string }>({ n: 0, text: '' });
   useEffect(() => {
     if (!said.n) return;
     const el = (anchorId && document.getElementById(anchorId)) || nav.current?.closest<HTMLElement>('[role="table"],[role="grid"]') || nav.current?.parentElement;
     if (el) showTop(el);
+    if (jumped.current) {
+      jumped.current = false;
+      if (!jumpRef.current) rangeRef.current?.focus();
+    }
   }, [said.n, anchorId]);
 
   if (span.pages <= 1) return null;
@@ -74,16 +83,20 @@ export function Pager({ page, total, per, onPage, label, one, anchorId, jump }: 
   );
   // The widest this list's range gets, in digits: its last page.
   const widest = `${pageRange({ from: lastSpan.total, to: lastSpan.total, total: lastSpan.total }).length}ch`;
+  const showJump = !!jump && jump.page !== span.page;
   return (
+    <>
     <nav ref={nav} aria-label={`${label} pages`} data-pager className={css.pager} style={{ ['--pager-range' as string]: widest }}>
       {ends && button(`First ${count(Math.min(per, span.total))}`, first, 0, <span aria-hidden="true">«</span>, 'first')}
       {button(first ? `Previous ${many}` : `Previous ${count(per)}`, first, span.page - 1, <><span aria-hidden="true">‹</span> Previous</>, 'previous')}
-      <span data-pager-range className={css.range}>{pageRange(span)}</span>
+      <span ref={rangeRef} tabIndex={-1} data-pager-range className={css.range}>{pageRange(span)}</span>
       {button(last ? `Next ${many}` : `Next ${count(Math.min(per, span.total - span.to))}`, last, span.page + 1, <>Next <span aria-hidden="true">›</span></>, 'next')}
       {ends && button(`Last ${count(lastSpan.to - lastSpan.from + 1)}`, last, span.pages - 1, <span aria-hidden="true">»</span>, 'last')}
-      {jump && jump.page !== span.page && <span className={css.jump}><button type="button" data-pager-jump className={css.link} onClick={() => go(jump.page)}>{jump.text}</button></span>}
       {/* Said only while it is the range shown: after a filter or sort moves the list, the next press is announced afresh. */}
       <span role="status" aria-live="polite" className="wr-sr-only">{said.text === `Showing ${pageRange(span)}` ? said.text : ''}</span>
     </nav>
+    {/* Under the buttons and outside their grid, so its length never sets where they sit. */}
+    {showJump && <p className={css.jump}><button ref={jumpRef} type="button" data-pager-jump className={css.link} onClick={() => { jumped.current = true; go(jump.page); }}>{jump.text}</button></p>}
+    </>
   );
 }
