@@ -449,7 +449,7 @@ describe('contact and reference words', () => {
     const sources = {
       a: { name: 'Regulation (XX) 1/2000 (Sample Act)' }, b: { name: 'Regulation (XX) 2/2001 (Sample Rules)' },
       c: { name: 'Directive 3/2002/XX (Sample Code)' }, d: { name: 'Sample Opinion on things (SAMPLE-1-2)' }, e: { name: 'Sample Model Act (#900)' },
-      f: { name: 'Sample Bulletin (Draft)' },
+      f: { name: 'Sample Bulletin (Draft)' }, g: { name: 'Sample Bulletin: Use of AI 2023 (Draft)' },
     };
     expect(sourceShort(sources, 'a')).toBe('Sample Act');
     expect(sourceShort(sources, 'c')).toBe('Sample Code');
@@ -457,6 +457,7 @@ describe('contact and reference words', () => {
     expect(sourceShort(sources, 'e')).toBe('Sample Model Act');
     // A qualifier on a name that isn't a numbered act is not its title.
     expect(sourceShort(sources, 'f')).toBe('Sample Bulletin');
+    expect(sourceShort(sources, 'g')).toBe('Sample Bulletin');
     // Two sources never merge into one group.
     expect(refsShort(sources, [{ source: 'a', cite: 'Art. 1(2)' }, { source: 'b', cite: 'Art. 3(4)(a)' }])).toBe('Sample Act: Art. 1(2) · Sample Rules: Art. 3(4)(a)');
     expect(refText(sources, { source: 'b', cite: 'Art. 3(4)(a)' })).toBe('Sample Rules Art. 3(4)(a)');
@@ -466,6 +467,7 @@ describe('contact and reference words', () => {
     const { questionPendingNote, QUESTION_FROM_TEST, QUESTION_FROM_OWNER, packNameInText } = await import('@/lib/packs');
     expect(questionPendingNote([{ evidence: 'owner_statement' }, { evidence: 'owner_statement' }])).toBe(QUESTION_FROM_OWNER);
     expect(questionPendingNote([{ evidence: 'practice' }, { evidence: 'owner_statement' }])).toBe(QUESTION_FROM_TEST);
+    expect(questionPendingNote([])).toBe(QUESTION_FROM_TEST);
     expect(QUESTION_FROM_OWNER).toBe('The owner confirms these at sign-off, in each agent’s review.');
     expect(packNameInText('Insurance')).toBe('insurance');
     expect(packNameInText('Sample (XX)')).toBe('Sample (XX)');

@@ -82,7 +82,7 @@ export function pickPack(data: PacksGetResult, asked: string | null): string {
 
 /**
  * A source's short name. A name ending in a short title in brackets reads as
- * that title when the name is a numbered act ("Regulation (XX) 1/2000 (Sample Act)" reads
+ * that title when the name is an act ("Regulation (XX) 1/2000 (Sample Act)" reads
  * "Sample Act"; "Some Bulletin (Draft)" stays "Some Bulletin"); a
  * bracket with a digit in it is a number, not a title ("(No. 9)"), and is cut.
  * Otherwise the part before a colon or bracket ("NAIC Model Bulletin: Use of…"
@@ -90,9 +90,9 @@ export function pickPack(data: PacksGetResult, asked: string | null): string {
  */
 export function sourceShort(sources: Record<string, PackSource>, key: string): string {
   const name = sources[key]?.name ?? key;
-  // Only a numbered act ("Regulation (XX) 1/2000 (Sample Act)", "Directive 1/2000 (Sample)"):
-  // a qualifier such as "(Draft)" on another name is not its title.
-  const title = /\d[^()]*\(([^()\d]+)\)\s*$/.test(name) ? /\(([^()\d]+)\)\s*$/.exec(name)?.[1].trim() : undefined;
+  // Only an act named "Regulation …" or "Directive …" with no colon ("Regulation (XX) 1/2000
+  // (Sample Act)"): a qualifier such as "(Draft)" on any other name is not its title.
+  const title = /^(?:Regulation|Directive)\b[^:]*\(([^()\d]+)\)\s*$/.exec(name)?.[1].trim();
   if (title) return title;
   return name.split(/[:(]/)[0].trim() || name;
 }
