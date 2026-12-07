@@ -191,7 +191,7 @@ export function HealthChecks({ diagnosis }: { diagnosis: FleetDiagnosis | null }
           <div key={g.title} className="wr-hck__row">
             <span>{g.title}</span>
             <span className="wr-agent-name" style={{ fontSize: 'var(--fs-sm)', fontWeight: 600, color: 'var(--warn-tx)' }}>{g.problemAgents.join(', ')}</span>
-            <span className="wr-cap" style={{ color: g.passed ? 'var(--ok)' : undefined }}>
+            <span className={g.passed ? 'wr-cap wr-hck__ok' : 'wr-cap'}>
               {[g.passed ? `${g.passed} passed` : '', g.setAside ? `${g.setAside} set aside` : ''].filter(Boolean).join(' · ')}
             </span>
             <span className="wr-cap">

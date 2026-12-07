@@ -46,7 +46,7 @@ export function SavedInTotal({ whiteRoomMicros, partial, route }: { whiteRoomMic
   const total = whiteRoomMicros + route.micros;
   const bar = whiteRoomMicros > 0 || route.micros > 0;
   return (
-    <div className="wr-pcard" style={{ marginBottom: 16, padding: '14px 20px' }}>
+    <div className="wr-pcard" style={{ marginBottom: 16, padding: '16px 20px' }}>
       <div className="wr-ctrl__row" style={{ borderBottom: 0, padding: 0 }}>
         <span className="wr-ctrl__name">Saved in total</span>
         <span className="wr-cap">

@@ -792,15 +792,24 @@ a.wr-agent-name:hover { color: var(--brand); text-decoration: underline; }
 .wr-crumb-btn { font-size: var(--fs-sm); font-weight: 600; color: var(--brand); background: none; border: 0; padding: 0; cursor: pointer; }
 .wr-btn--brand-outline { color: var(--brand); border-color: var(--brand); }
 /* Disclosure row (Spend by model, Cost prediction, By day, All rules and agents, Health checks). */
-.wr-disc { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; border-top: 1px solid var(--line); padding: 16px 20px; color: var(--tx); font: 600 var(--fs-md)/1.5 var(--font-sans); cursor: pointer; text-align: left; }
+/* Looks like the agent page's closed row: title, then what it holds in a quiet line beside it. */
+.wr-disc { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; width: 100%; min-height: 56px; background: none; border: 0; border-top: 1px solid var(--line); padding: 14px 20px; color: var(--tx); font: 600 var(--fs-card)/1.45 var(--font-sans); cursor: pointer; text-align: left; }
 .wr-disc--first { border-top: 0; }
 .wr-disc:hover { background: var(--sunk); }
 .wr-disc:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .wr-disc__chev { display: inline-block; width: 12px; flex: none; transition: transform .15s; }
 .wr-disc[aria-expanded="true"] .wr-disc__chev { transform: rotate(90deg); }
 .wr-disc > :nth-child(2) { white-space: nowrap; }
-@media (max-width: 640px) { .wr-disc { flex-wrap: wrap; } .wr-disc__note { flex-basis: 100%; text-align: left !important; padding-left: 20px; } }
-.wr-disc__note { margin-left: auto; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); text-align: right; }
+.wr-disc__note { flex: 1 1 300px; min-width: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); overflow-wrap: anywhere; }
+.wr-disc__body { border-top: 1px solid var(--line); padding-top: 16px; }
+/* A status in a list, quiet: a coloured mark, then the word in the text colour. */
+.wr-pbadge { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); line-height: 1.2; font-weight: 500; color: var(--tx); white-space: nowrap; }
+.wr-pbadge::before, .wr-hck__ok::before { content: ""; display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 99px; background: var(--mark, var(--ok)); }
+.wr-hck__ok { color: var(--tx); }
+.wr-hck__ok::before { margin-right: 6px; }
+/* This page's buttons, inputs and segmented controls: 8px corners. */
+.wr-recs .wr-btn, .wr-recs .wr-input, .wr-recs .wr-seg, .wr-pred .wr-btn, .wr-pred .wr-input, .wr-pred .wr-select select, .wr-health__status .wr-btn { border-radius: 8px; }
+.wr-recs .wr-seg__item { border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) { .wr-disc__chev { transition: none; } }
 /* Mode tags, as on Controls. */
 .wr-mtag { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); line-height: 1.5; font-weight: 500; white-space: nowrap; color: var(--tx2); }
@@ -924,7 +933,7 @@ a.wr-ctrl__row:hover .wr-ctrl__name { color: var(--brand); text-decoration: unde
 .wr-hba__bars .wr-bars__inner { min-width: 0; }
 .wr-hba__bars .wr-bars__plot { border-top: 0; gap: 6px; }
 .wr-hba__runs { justify-self: end; padding: 8px 0; text-align: right; }
-.wr-hba__foot { margin: 0; padding: 10px 20px; border-top: 1px solid var(--line); }
+.wr-hba__foot { margin: 0; padding: 12px 20px; border-top: 1px solid var(--line); }
 @container (max-width: 640px) {
   .wr-hba__head { display: none; }
   .wr-hba__row { grid-template-columns: minmax(0, 1fr) auto; }
@@ -936,6 +945,9 @@ a.wr-ctrl__row:hover .wr-ctrl__name { color: var(--brand); text-decoration: unde
   .wr-hba__agent { grid-column: 1 / -1; }
 }
 /* Health checks, unfolded: one row per check. */
+/* The fold's body: no gap over the table, and its heading row brings no second line. */
+.wr-hck .wr-disc__body { padding-top: 0; }
+.wr-hck__row.wr-hck__head { border-top: 0; }
 .wr-hck__row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 150px) minmax(0, 1.5fr); gap: 4px 20px; align-items: baseline; padding: 9px 20px; border-top: 1px solid var(--line); }
 @media (max-width: 720px) { .wr-hck__head { display: none; } .wr-hck__row { grid-template-columns: minmax(0, 1fr); } .wr-hck__row > :empty { display: none; } }
 /* A recommendation row: its text, and its buttons beside it when the card is wide enough. */
@@ -946,14 +958,14 @@ a.wr-ctrl__row:hover .wr-ctrl__name { color: var(--brand); text-decoration: unde
 .wr-rec__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* On a phone the buttons stay one wrapped row from the left, not a centred stack. */
 .wr-rec__acts.dx-acts { flex-direction: row; align-items: center; }
-.wr-rec__pin { align-self: flex-start; padding: 2px 10px; border-radius: 99px; background: var(--brand-dim); color: var(--brand); font-size: var(--fs-sm); font-weight: 600; }
+.wr-rec__pin { align-self: flex-start; padding: 2px 10px; border-radius: 99px; background: var(--sunk); color: var(--tx2); font-size: var(--fs-sm); font-weight: 600; }
 @container (min-width: 900px) {
   .wr-rec { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   .wr-rec__acts { justify-content: flex-end; max-width: 440px; }
   .wr-rec__full { grid-column: 1 / -1; }
 }
 .wr-recs { overflow: hidden; display: flex; flex-direction: column; }
-.wr-recs__head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+.wr-recs__head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
 .wr-recs__body { padding: 0 20px; flex: 1; }
 .wr-recs__body > article:last-of-type { border-bottom: 0 !important; }
 .wr-recs__foot { padding: 12px 20px; border-top: 1px solid var(--line); }

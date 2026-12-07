@@ -83,19 +83,19 @@ export function DiagnosisRow({ rec, mark, onSelectAgent, onSelectEvidence, onFee
       <div className="dx-acts wr-rec__acts">
         {open && action?.kind === 'rule' && !rule && (
           <Link href={`${ROUTES.controls}?rec=${encodeURIComponent(rec.id)}`} className="dx-main-btn" style={{
-            display: 'inline-flex', alignItems: 'center', fontSize: 'var(--fs-sm)', fontWeight: 600, padding: '6px 14px', borderRadius: 6,
+            display: 'inline-flex', alignItems: 'center', fontSize: 'var(--fs-sm)', fontWeight: 600, padding: '6px 14px', borderRadius: 8,
             background: 'var(--brand)', color: 'var(--bg)', border: '1px solid var(--brand)', textDecoration: 'none',
           }}>Add {RULE_LABEL[action.rule]} in Watch</Link>
         )}
         {open && rule && (
           <Link href={`${ROUTES.controls}?rule=${encodeURIComponent(rule.id)}`} className="dx-main-btn" style={{
-            display: 'inline-flex', alignItems: 'center', fontSize: 'var(--fs-sm)', fontWeight: 600, padding: '6px 14px', borderRadius: 6,
+            display: 'inline-flex', alignItems: 'center', fontSize: 'var(--fs-sm)', fontWeight: 600, padding: '6px 14px', borderRadius: 8,
             background: rule.mode === 'watch' ? 'var(--brand)' : 'var(--brand-dim)', color: rule.mode === 'watch' ? 'var(--bg)' : 'var(--brand)', border: '1px solid var(--brand)', textDecoration: 'none',
           }}>Open the rule</Link>
         )}
         {open && action?.kind === 'howto' && (
           <button type="button" className="dx-main-btn" aria-expanded={howOpen} aria-controls={howId} onClick={() => setHowOpen((v) => !v)} style={{
-            fontSize: 'var(--fs-sm)', fontWeight: 600, padding: '6px 14px', borderRadius: 6, cursor: 'pointer',
+            fontSize: 'var(--fs-sm)', fontWeight: 600, padding: '6px 14px', borderRadius: 8, cursor: 'pointer',
             background: 'var(--brand-dim)', color: 'var(--brand)', border: '1px solid var(--brand)',
           }}>{howOpen ? 'Hide how to fix' : 'How to fix'}</button>
         )}

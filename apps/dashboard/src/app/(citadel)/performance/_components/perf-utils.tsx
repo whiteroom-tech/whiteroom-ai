@@ -61,7 +61,7 @@ export function SpendByModel({ models, pricesNote, trend, stale }: {
   const colorOf = (i: number) => MODEL_COLORS[i % MODEL_COLORS.length];
   const note = [`${models.length} ${models.length === 1 ? 'model' : 'models'}`, trend].filter(Boolean).join(' · ');
   return (
-    <div className="wr-pcard" style={{ overflow: 'hidden' }}>
+    <div className="wr-pcard" style={{ overflow: 'hidden', marginBottom: 16 }}>
       <Disclosure label="Spend by model" note={note} open={open} onToggle={() => setOpen((v) => !v)} controls={bodyId} first>
         <div style={{ padding: '0 20px 20px' }}>
           {shares.length > 0 && (
