@@ -649,7 +649,7 @@
 .wr-live-step__text { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--tx2); overflow-wrap: anywhere; white-space: pre-wrap; }
 .wr-live-step[data-failed] .wr-live-step__label { color: var(--bad); }
 .wr-live-meta { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--tx3); }
-.wr-live-badge { display: inline-flex; align-items: center; gap: 6px; min-height: 1.375rem; margin-left: 10px; padding: 0 9px; border-radius: 6px; background: var(--brand-dim); color: var(--brand); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+.wr-live-badge { display: inline-flex; align-items: center; gap: 6px; min-height: 1.375rem; margin-left: 10px; padding: 0 9px; border-radius: 99px; background: var(--sunk); color: var(--tx2); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
 .wr-btn--reveal { background: var(--brand-dim); color: var(--brand); border-color: var(--brand); font-weight: 600; }
 .wr-link { font-size: var(--fs-sm); font-weight: 500; color: var(--brand); text-decoration: none; white-space: nowrap; }
 .wr-link:hover { text-decoration: underline; }
@@ -1258,7 +1258,7 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-facts__btn { font: inherit; font-size: var(--fs-sm); font-weight: 500; padding: 2px 10px; border-radius: 8px; border: 1px solid var(--line2); background: var(--sunk); color: var(--tx); cursor: pointer; vertical-align: 2px; }
 .wr-home-today { display: grid; gap: 0; }
 .wr-home-today__title { margin: 0 0 8px; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
-.wr-home-quiet { margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: var(--fs-md); color: var(--tx); }
+.wr-home-quiet { margin: 0 0 16px; padding: 12px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); font-size: var(--fs-md); color: var(--tx); }
 .wr-home-quiet .wr-link { font-size: inherit; }
 .wr-home-strip { gap: 16px; }
 .wr-home-section { min-width: 0; }
@@ -1266,9 +1266,9 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-home-note { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
 .wr-home-muted { color: var(--tx2); }
 .wr-home-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
-.wr-home-empty { margin: 0; padding: 14px 20px; font-size: var(--fs-sm); color: var(--tx2); }
+.wr-home-empty { margin: 0; padding: 14px 18px; font-size: var(--fs-sm); color: var(--tx2); }
 .wr-home-agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(400px, 100%), 1fr)); gap: 12px; }
-.wr-agent-card { min-width: 0; padding: 14px 16px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); color: var(--tx); }
+.wr-agent-card { min-width: 0; padding: 14px 16px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); color: var(--tx); }
 .wr-agent-card__head { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .wr-agent-card__who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; flex: 1 1 auto; min-width: 0; }
 .wr-agent-card__name { min-width: 0; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 600; color: var(--tx); text-decoration: none; }
@@ -1278,6 +1278,14 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-agent-card__line { margin-top: 6px; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
 .wr-agent-card__week { margin-top: 4px; font-size: var(--fs-sm); font-weight: 500; color: var(--tx); }
 .wr-agent-card__line .wr-link, .wr-home-table .wr-link { font-size: inherit; }
+/* Status on the agent cards and table is quiet (as .wr-pill--quiet): the dot keeps the colour, the word reads as text. */
+:is(.wr-agent-card, .wr-home-table) .wr-pill { color: var(--tx); font-weight: 500; }
+:is(.wr-agent-card, .wr-home-table) .wr-pill--muted { color: var(--tx2); }
+:is(.wr-agent-card, .wr-home-table) .wr-pill--ok .wr-pill__dot { color: var(--ok); }
+:is(.wr-agent-card, .wr-home-table) .wr-pill--warn .wr-pill__dot { color: var(--warn); }
+/* Overview's controls: 8px corners on buttons, inputs and segmented controls. */
+.wr-home :is(.wr-btn, .wr-input, .wr-seg, .wr-select select) { border-radius: 8px; }
+.wr-home .wr-seg__item { border-radius: 6px; }
 .wr-score-ring { display: block; flex: none; }
 /* The ⋯: a small bordered button that opens its menu in place. */
 .wr-agent-actions { position: relative; display: inline-block; }
@@ -1331,13 +1339,13 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-home-table__name:hover { text-decoration: underline; }
 .wr-home-table__score { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-sm); white-space: nowrap; }
 .wr-home-changes { overflow: hidden; }
-.wr-home-change { display: flex; gap: 12px; align-items: center; padding: 10px 20px; border-top: 1px solid var(--line); color: var(--tx); text-decoration: none; font-size: var(--fs-md); }
+.wr-home-change { display: flex; gap: 12px; align-items: center; padding: 10px 18px; border-top: 1px solid var(--line); color: var(--tx); text-decoration: none; font-size: var(--fs-md); }
 .wr-home-change:first-child { border-top: 0; }
 .wr-home-change:hover { background: var(--sunk); }
 .wr-home-change:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .wr-home-change__time { min-width: 84px; flex: none; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); font-variant-numeric: tabular-nums; }
 .wr-home-change__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.wr-home-livefeed { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px 20px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.wr-home-livefeed { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px 18px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
 .wr-home-livefeed__title { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--fs-card); font-weight: 600; color: var(--tx); }
 .wr-home-livefeed__sub { margin: 2px 0 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
 .wr-home-livefeed .wr-btn--reveal { background: var(--sunk); color: var(--tx); border-color: var(--line2); font-weight: 500; }
