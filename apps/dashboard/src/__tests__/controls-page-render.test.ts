@@ -231,6 +231,28 @@ describe('Controls page', () => {
     m.root.unmount();
   });
 
+  it('the two rule lists close and open from their titles; closed, the line under the title says what is inside', async () => {
+    const m = await mount();
+    const cardOf = (title: string) => [...m.el.querySelectorAll('.ctl-card')].find((p) => p.querySelector('.ctl-card__title')?.textContent === title)!;
+    for (const title of ['Rules for all agents', 'Rules for specific agents']) {
+      const fold = cardOf(title).querySelector('.ctl-card__title button') as HTMLButtonElement;
+      expect(fold.getAttribute('aria-expanded'), title).toBe('true');
+      const body = m.el.querySelector(`#${fold.getAttribute('aria-controls')}`) as HTMLElement;
+      const rows = body.querySelectorAll('.ctl-row').length;
+      expect(rows, title).toBeGreaterThan(0);
+      await m.click(fold);
+      expect(fold.getAttribute('aria-expanded'), title).toBe('false');
+      expect(body.hidden).toBe(true);
+      expect(cardOf(title).querySelectorAll('.ctl-row')).toHaveLength(0);
+      await m.click(fold);
+      expect(cardOf(title).querySelectorAll('.ctl-row')).toHaveLength(rows);
+    }
+    await m.click(cardOf('Rules for all agents').querySelector('.ctl-card__title button')!);
+    expect(cardOf('Rules for all agents').querySelector('.ctl-cap')!.textContent).toBe('1 Enforce · 2 Watch');
+    // The other cards keep a plain title.
+    expect([...m.el.querySelectorAll('.ctl-card__title')].find((t) => t.textContent!.startsWith('Off and not set up'))!.querySelector('button')).toBeNull();
+  });
+
   it('shows nothing that counts until the rules are read: no 0s while loading', async () => {
     let open!: () => void;
     api.listGate = new Promise<void>((r) => { open = r; });

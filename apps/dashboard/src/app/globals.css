@@ -1027,6 +1027,15 @@ button.ctl-row.is-on, button.ctl-row.is-on:hover { background: var(--brand-dim);
 .ctl-disc { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; width: 100%; min-height: 56px; padding: 14px 20px; border: 0; background: none; color: var(--tx); font: inherit; font-size: var(--fs-card); line-height: 1.45; font-weight: 600; text-align: left; cursor: pointer; }
 .ctl-disc > .ctl-cap { flex: 1 1 300px; min-width: 0; overflow-wrap: anywhere; }
 .ctl-disc:hover { background: var(--sunk); }
+/* A card title that closes the card's body (Rules for all agents, Rules for specific agents). */
+.ctl-fold { display: inline-flex; align-items: baseline; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ctl-fold:hover { text-decoration: underline; text-decoration-color: var(--line); }
+.ctl-fold:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+/* The chevron is drawn here, so the title's text stays the title alone. */
+.ctl-fold::before { content: "›"; display: inline-block; width: 12px; color: var(--tx2); transition: transform .15s; }
+.ctl-fold[aria-expanded="true"]::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .ctl-fold::before { transition: none; } }
+@media (pointer: coarse) { .ctl-fold { min-height: 44px; } }
 .ctl-disc__chev { display: inline-block; width: 12px; transition: transform .15s; }
 .ctl-disc[aria-expanded="true"] .ctl-disc__chev { transform: rotate(90deg); }
 .ctl-state { padding: 20px; display: flex; flex-direction: column; gap: 10px; }

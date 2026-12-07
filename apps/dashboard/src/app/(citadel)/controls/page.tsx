@@ -170,6 +170,9 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const showToast = useCallback((message: string, undo?: () => void) => setToastState({ id: ++toastId.current, message, undo }), []);
   /** "Also covered by N rules for all agents", while one agent is picked. */
   const [alsoOpen, setAlsoOpen] = useState(false);
+  // The two long rule lists can be closed; both start open.
+  const [allOpen, setAllOpen] = useState(true);
+  const [ownOpen, setOwnOpen] = useState(true);
   /** Each agent's average daily spend (14 days), for a spend cap on specific agents; null: couldn't read. */
   const [agentSpend, setAgentSpend] = useState<Record<string, { perDay: number; days: number } | null>>({});
   /** Each agent's calls since a rule's last change, for the Enforce confirm's "every call" warning. */
@@ -1064,16 +1067,21 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     );
   };
 
-  const card = (title: React.ReactNode, sub: React.ReactNode, body: React.ReactNode, extra?: React.ReactNode, label?: string) => (
+  // `fold`: the title becomes a button that closes the card's body; closed, the line under it says what's inside.
+  const card = (title: React.ReactNode, sub: React.ReactNode, body: React.ReactNode, extra?: React.ReactNode, label?: string, fold?: { id: string; open: boolean; toggle: () => void; closed: React.ReactNode }) => (
     <section className="wr-panel ctl-card" aria-label={label}>
       <div className="ctl-card__head">
         <div style={{ minWidth: 0 }}>
-          <h2 className="wr-panel__title ctl-card__title">{title}</h2>
-          {sub && <p className="ctl-cap" style={{ margin: "2px 0 0" }}>{sub}</p>}
+          <h2 className="wr-panel__title ctl-card__title">
+            {fold
+              ? <button type="button" className="ctl-fold" aria-expanded={fold.open} aria-controls={fold.id} onClick={fold.toggle}>{title}</button>
+              : title}
+          </h2>
+          {(fold && !fold.open ? fold.closed : sub) && <p className="ctl-cap" style={{ margin: "2px 0 0" }}>{fold && !fold.open ? fold.closed : sub}</p>}
         </div>
         {extra}
       </div>
-      {body}
+      {fold ? <div id={fold.id} hidden={!fold.open}>{fold.open && body}</div> : body}
     </section>
   );
 
@@ -1118,7 +1126,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const ownMeters = rowMeters(groups.byAgent.flatMap((g) => g.rules), countCtx);
   const lists = !agentFilter ? (
     <>
-      {card("Rules for all agents", groups.all.length ? "New agents get these too." : "No rules cover every agent.", <MeterColumn signature={meterKey(groups.all, allMeters)}>{groups.all.map((r) => row(r, false, r.id, allMeters))}</MeterColumn>)}
+      {card("Rules for all agents", groups.all.length ? "New agents get these too." : "No rules cover every agent.", <MeterColumn signature={meterKey(groups.all, allMeters)}>{groups.all.map((r) => row(r, false, r.id, allMeters))}</MeterColumn>, undefined, undefined,
+        groups.all.length ? { id: "ctl-rules-all", open: allOpen, toggle: () => setAllOpen((v) => !v), closed: modeCount(groups.all) } : undefined)}
       {roles && roles.length > 0 && (
         <RolesByRoleCard roles={roles} rules={groups.byRole} row={(r, key) => row(r, false, key)} onManage={(id) => showRoles({ kind: "role", roleId: id })} />
       )}
@@ -1131,7 +1140,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
             </div>
             {g.rules.map((r) => row(r, false, `${g.agent}:${r.id}`, ownMeters))}
           </div>
-        ))}</MeterColumn>)}
+        ))}</MeterColumn>, undefined, undefined,
+        groups.byAgent.length ? { id: "ctl-rules-own", open: ownOpen, toggle: () => setOwnOpen((v) => !v), closed: `Only ${groups.byAgent.map((g) => g.agent).join(", ")} ${groups.byAgent.length > 1 ? "have" : "has"} extra rules` } : undefined)}
       {offCard}
     </>
   ) : (
