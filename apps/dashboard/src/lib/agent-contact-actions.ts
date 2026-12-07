@@ -6,7 +6,8 @@
 import { auth } from '@/auth';
 import { controlAccessError } from '@/lib/control-auth';
 import { getFleetAuthCookie } from '@/lib/fleet-session';
-import { AGENT_ID, clearStaleContact, contactCandidates, isContactAllowed, storedContact, writeContact, type ContactPerson } from '@/lib/agent-contacts';
+import { AGENT_ID, clearStaleContact, contactCandidates, fleetContacts, isContactAllowed, storedContact, writeContact, type ContactPerson } from '@/lib/agent-contacts';
+import { MAX_SENT_CONTACTS } from '@/lib/packs';
 
 export type ContactView =
   | { ok: true; contact: ContactPerson | null; candidates: ContactPerson[] }
@@ -55,5 +56,21 @@ export async function setAgentContact(fleetId: string, agentId: string, contactU
     return { ok: true };
   } catch {
     return { ok: false, error: 'Couldn’t save. Try again.' };
+  }
+}
+
+/** Each agent's stored contact by agent id, for Home. An agent with none has the owner. Owner only; anyone else gets nothing. */
+export type FleetOwnersView = { ok: true; owners: Record<string, { label: string; eligible: boolean }>; partial: boolean } | { ok: false };
+
+export async function fleetOwnersView(fleetId: string): Promise<FleetOwnersView> {
+  const o = await ownerOf(fleetId);
+  if ('error' in o) return { ok: false };
+  try {
+    const rows = await fleetContacts(fleetId, o.userId);
+    const owners: FleetOwnersView & { ok: true } = { ok: true, owners: Object.create(null), partial: rows.length > MAX_SENT_CONTACTS };
+    for (const r of rows.slice(0, MAX_SENT_CONTACTS)) owners.owners[r.agentId] = { label: r.label, eligible: r.eligible };
+    return owners;
+  } catch {
+    return { ok: false };
   }
 }

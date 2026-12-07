@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Hint, SegmentedControl, SelectChip, SkeletonCard, StatCard, StatusPill } from '@whiteroom/ui';
+import { fleetOwnersView } from '@/lib/agent-contact-actions';
+import { ownerText, type FleetOwners } from '@/lib/home-owners';
 import { checkWatch, fleetReport, isAuthError, listRuns, performanceFleetHourly, ruleActions, runDays } from '@/lib/whiteroom/client';
 import type { AgentHold, AgentInfo, FleetHourlyResult, FleetReport } from '@/lib/whiteroom/types';
 import { usePoll } from '@/hooks/usePoll';
@@ -70,6 +72,13 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
   // null until the first load, so a report that lands first doesn't say "No changes yet".
   const [changes, setChanges] = useState<ChangeRow[] | null>(null);
   const [changesFailing, setChangesFailing] = useState(false);
+  // The agents' contacts, for the fleet's owner only. Read once per fleet; a failed or refused read shows nothing.
+  const [owners, setOwners] = useState<{ fleetId: string; value: FleetOwners } | null>(null);
+  useEffect(() => {
+    let live = true;
+    fleetOwnersView(fleetId).then((v) => { if (live && v.ok) setOwners({ fleetId, value: { owners: v.owners, partial: v.partial } }); }).catch(() => {});
+    return () => { live = false; };
+  }, [fleetId, refreshSignal]);
   // Today's figures carry the day they were read for, so they're dropped (not shown as today's) after midnight.
   const [flaggedToday, setFlaggedToday] = useState<{ day: string; count: number } | null>(null);
   const [lastActive, setLastActive] = useState<LastActive | null>(null);
@@ -287,6 +296,7 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
       todayRules={todayRules?.day === day ? todayRules.tally : null}
       liveFeed={<LiveFeedPanel fleetId={fleetId} authKey={authKey} refreshSignal={refreshSignal} />}
       fleet={{ fleetId, authKey }}
+      owners={owners?.fleetId === fleetId ? owners.value : null}
       onActed={() => { refresh(); refreshChanges(); }}
       onAuthError={onAuthError}
     />
@@ -297,7 +307,7 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
  * Home's layout from plain data, so it can be previewed with sample data
  * (/dev/home) without a fleet.
  */
-export function HomeView({ report, agents, changes, changesFailing = false, flaggedToday = null, lastActive = null, flaggedDays = null, flaggedBefore, today, todayFailing = false, failing, view: viewPref, onViewChange, week = null, todayRules = null, liveFeed, fleet, onActed, onAuthError }: {
+export function HomeView({ report, agents, changes, changesFailing = false, flaggedToday = null, lastActive = null, flaggedDays = null, flaggedBefore, today, todayFailing = false, failing, view: viewPref, onViewChange, week = null, todayRules = null, liveFeed, fleet, onActed, onAuthError, owners = null }: {
   report: FleetReport;
   agents: AgentInfo[];
   /** Latest rule and agent changes; null while the first load is pending. */
@@ -324,6 +334,8 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   liveFeed: React.ReactNode;
   /** The fleet, for Pause/Stop/Resume. `preview` (/dev/home) shows the controls without sending anything. */
   fleet?: { fleetId: string; authKey?: string; preview?: boolean };
+  /** Each agent's contact, for the fleet's owner. null (anyone else, or not read): no owner line shows. */
+  owners?: FleetOwners | null;
   /** After Pause, Stop or Resume: reload now rather than at the next poll (a preview applies the hold itself). */
   onActed?: (agentId?: string, hold?: AgentHold | null) => void;
   onAuthError?: (message: string) => void;
@@ -428,6 +440,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
                       <span className="wr-agent-card__who">
                         <Link prefetch={false} href={agentHref(a.agentId)} className="wr-agent-card__name">{a.agentId}</Link>
                         <StatusPill state={agentState(a)} />
+                        {owners && <span className="wr-home-table__cap" style={{ flexBasis: '100%' }} data-owner>{ownerText(owners, a.agentId)}</span>}
                       </span>
                       <span className="wr-agent-card__end">
                         {w?.score?.score != null && <ScoreRing score={w.score.score} />}
@@ -462,7 +475,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
                     return (
                       // The name is the row's link; a click anywhere else on the row (not on a link or button) opens it too.
                       <tr key={a.agentId} onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button,[role=menu],[role=status],[role=alert],dialog')) router.push(agentHref(a.agentId)); }}>
-                        <td><Link prefetch={false} href={agentHref(a.agentId)} className="wr-home-table__name">{a.agentId}</Link></td>
+                        <td><Link prefetch={false} href={agentHref(a.agentId)} className="wr-home-table__name">{a.agentId}</Link>{owners && <div className="wr-home-table__cap" data-owner>{ownerText(owners, a.agentId)}</div>}</td>
                         <td><StatusPill state={agentState(a)} /></td>
                         <td>{line.tasks ? <>{line.run !== null && <><Link prefetch={false} href={runHref(`${a.agentId}~${line.run}`)} className="wr-link">#{line.run}</Link> </>}<span className="wr-home-table__cap">{line.run !== null ? '· ' : ''}{line.tasks}</span></> : <span className="wr-home-muted">—</span>}</td>
                         <td className="is-num">{w?.input !== undefined ? <Bit inCell end bar={<InputMeter agentId={a.agentId} value={w.input} max={barMax.input} />}>{fmtTokens(w.input)}</Bit> : '—'}</td>
