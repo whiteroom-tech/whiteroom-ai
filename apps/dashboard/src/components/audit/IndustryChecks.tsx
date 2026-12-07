@@ -73,22 +73,22 @@ type StatusState = { key: string; view: PackStatusView } | null;
  * summary. A reply that lands after the fleet or pack changed is dropped
  * (OneKeyPerAgent's model), and a new fleet starts empty, so the last fleet's
  * rows never show. `reload` swaps the new reply in place: what is showing
- * stays until it lands. The first read may be the one Overview and Data and
- * Risk share (lib/pack-status-shared.ts); `reload` always asks the server.
+ * stays until it lands. Every read asks the server, and its reply is then the
+ * one Overview and Data and Risk share (lib/pack-status-shared.ts).
  */
 export function usePackStatus(fleetId: string, packId: string | null, on: boolean, read: typeof loadPackStatus = loadPackStatus) {
   const key = `${fleetId}/${packId ?? ''}`;
   const [state, setState] = useState<StatusState>(null);
   const current = useRef(key);
   current.current = key;
-  const load = useCallback(async (fresh = false) => {
+  const load = useCallback(async () => {
     if (!packId || !on) return;
     const asked = key;
-    const view = await sharedPackStatus(fleetId, packId, 'owner', 2, () => read(fleetId, packId, undefined, true, true), fresh).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the compliance checks. Try again.' }));
+    const view = await sharedPackStatus(fleetId, packId, 'owner', 2, () => read(fleetId, packId, undefined, true, true), true).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the compliance checks. Try again.' }));
     if (current.current === asked) setState({ key: asked, view });
   }, [fleetId, packId, on, key, read]);
   useEffect(() => { setState(null); void load(); }, [load]);
-  return { view: state?.key === key ? state.view : null, reload: useCallback(() => load(true), [load]) };
+  return { view: state?.key === key ? state.view : null, reload: load };
 }
 
 /** Compliance checks, the page. */
@@ -133,7 +133,7 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
   current.current = fleetId;
   const readOne = useCallback((asking: string, id: string) =>
     // With the sign-off summary and each agent's area, so the pack shown needs no second read. A pack that is off is refused before any of that work.
-    sharedPackStatus(asking, id, 'reviewer', 2, () => read(asking, id, undefined, true, true)).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the compliance checks. Try again.' })), [read]);
+    sharedPackStatus(asking, id, 'reviewer', 2, () => read(asking, id, undefined, true, true), true).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the compliance checks. Try again.' })), [read]);
   const load = useCallback(async () => {
     const asking = fleetId;
     setProbe(null);

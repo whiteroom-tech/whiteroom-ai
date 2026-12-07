@@ -78,7 +78,7 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, order = null
   useEffect(() => {
     if (!ready) return;
     const asked = scope;
-    // The status read is the one Overview and Compliance checks share (lib/pack-status-shared.ts). After Try again it asks the server.
+    // The status read is the one Overview and Compliance checks share (lib/pack-status-shared.ts). Once Try again has been used it asks the server.
     const sharing: DataRiskReads = { ...reads, loadPackStatus: (f, p) => sharedPackStatus(f, p, 'owner', 0, () => reads.loadPackStatus(f, p), attempt > 0) };
     void loadRiskAgents(fleetId, pack.kind === 'on' ? pack.packId : null, sharing).catch((): RiskAgentsLoad => ({ kind: 'error' })).then((value) => {
       if (alive.current && scopeNow.current === asked) setAgents({ key: asked, value });

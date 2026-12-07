@@ -182,18 +182,20 @@ describe('a change made from this tab clears it', () => {
     expect(await kept()).toBe(true);
   });
 
-  it('a register save and a contact save clear it; a save that failed leaves it', async () => {
+  it('a register save and a contact save clear it, whether or not the save went through', async () => {
     const entry = {} as never;
     await fill();
     await saveRegister(FLEET, 'agent-1', entry, { save: async () => ({ ok: false, error: 'no' }) as never, note: async () => {} });
-    expect(await kept()).toBe(true);
+    expect(await kept()).toBe(false);
+    await fill();
     await saveRegister(FLEET, 'agent-1', entry, { save: async () => ({ ok: true, entry, updatedAt: '2026-12-01T00:00:00.000Z' }) as never, note: async () => {} });
     expect(await kept()).toBe(false);
 
     const view = { ok: true, contact: null, candidates: [{ userId: 'owner' }, { userId: 'u2' }] } as never;
     await fill();
     await saveContactChoice(FLEET, 'agent-1', 'u2', view, { set: async () => ({ ok: false, error: 'no' }), read: async () => view });
-    expect(await kept()).toBe(true);
+    expect(await kept()).toBe(false);
+    await fill();
     await saveContactChoice(FLEET, 'agent-1', 'u2', view, { set: async () => ({ ok: true }), read: async () => view });
     expect(await kept()).toBe(false);
   });
@@ -248,27 +250,29 @@ describe('the three pages', () => {
     expect(asked).toEqual(['overview', 'compliance', 'data-risk', 'data-risk', 'compliance', 'overview']);
   });
 
-  it('after: from Compliance checks, Overview and Data and Risk send none', async () => {
-    await visit(Compliance); await visit(Overview); await visit(DataRisk); await visit(Compliance);
+  it('after: from Compliance checks, Overview and Data and Risk send none; Compliance checks itself always asks', async () => {
+    await visit(Compliance); await visit(Overview); await visit(DataRisk);
     expect(asked).toEqual(['compliance']);
+    await visit(Compliance);
+    expect(asked).toEqual(['compliance', 'compliance']);
   });
 
-  it('after: from Overview, Data and Risk sends none; Compliance checks asks once more, for the areas', async () => {
+  it('after: from Overview, Data and Risk sends none; Compliance checks asks on each visit', async () => {
     await visit(Overview); await visit(DataRisk);
     expect(asked).toEqual(['overview']);
     await visit(Compliance); await visit(DataRisk); await visit(Compliance);
-    expect(asked).toEqual(['overview', 'compliance']);
+    expect(asked).toEqual(['overview', 'compliance', 'compliance']);
   });
 
   it('after: no page sends more than its one read, whatever the order', async () => {
     await visit(DataRisk); await visit(Overview); await visit(Compliance);
     expect(asked).toEqual(['data-risk', 'overview', 'compliance']);
     await visit(DataRisk); await visit(Overview); await visit(Compliance);
-    expect(asked).toHaveLength(3);
+    expect(asked).toEqual(['data-risk', 'overview', 'compliance', 'compliance']);
   });
 
   it('two readers at once send one read', async () => {
-    await mount(() => h('div', null, h(Compliance), h(Compliance), h(DataRisk)) as never);
+    await mount(() => h('div', null, h(Compliance), h(DataRisk), h(DataRisk)) as never);
     expect(asked).toEqual(['compliance']);
   });
 

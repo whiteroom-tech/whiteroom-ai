@@ -11,6 +11,7 @@ import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
 import { CopyChip } from '@/components/citadel/CopyChip';
 import { PROVIDER_LABELS, issuedEnvHint } from '@/lib/provider-key-form';
 import { KEY_HEADER_LINE, PROXY_ORIGIN } from '@/lib/setup';
+import { clearPackStatus } from '@/lib/pack-status-shared';
 import { replaceProxyUrls, rotateApiKey, type CredentialChange, type CredentialKey } from '@/lib/owner-credentials';
 
 export type RotationKind = 'api-key' | 'proxy-urls';
@@ -22,7 +23,8 @@ export async function attempt(
   actions: { rotateApiKey: typeof rotateApiKey; replaceProxyUrls: typeof replaceProxyUrls } = { rotateApiKey, replaceProxyUrls },
 ): Promise<ReturnType<typeof nextStep>> {
   const input = { disconnect: [], reissueCloudIdentityKeys };
-  const result = kind === 'api-key' ? await actions.rotateApiKey(input) : await actions.replaceProxyUrls(input);
+  // New keys or addresses can change what the compliance status says: the next read asks the server, whether or not this went through.
+  const result = await (kind === 'api-key' ? actions.rotateApiKey(input) : actions.replaceProxyUrls(input)).finally(clearPackStatus);
   return nextStep(result, reissueCloudIdentityKeys);
 }
 

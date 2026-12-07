@@ -2,9 +2,13 @@
 // Compliance checks and Data and Risk: the read in flight, then its reply for
 // a minute, as hooks/usePacks.ts shares the packs list. Kept in memory only,
 // under the signed-in user, the fleet, the pack and the role it was asked as.
+// Compliance checks always asks the server, as it did before, and its reply
+// then serves the other two pages.
 // Only a reply with rows is kept: a refusal or a failure is asked again.
-// Dropped whole when the user changes or signs out, and after any change made
-// from this tab (lib/whiteroom/client.ts, the register and contact saves).
+// Dropped whole when the user changes or signs out (lib/session-local-state.ts),
+// after any engine change made from this tab (lib/whiteroom/client.ts), after
+// the register, contact and key saves, and on leaving Settings or Organization,
+// whose saves go round the engine client.
 
 import type { PackStatusView } from '@/lib/pack-actions';
 

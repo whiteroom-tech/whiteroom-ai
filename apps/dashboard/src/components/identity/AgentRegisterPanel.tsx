@@ -81,8 +81,8 @@ export async function noteRegister(fleetId: string, agentId: string, deps: Pick<
 /** Saves the draft, then always asks the engine to record it: a repeat of its last hash writes nothing there. */
 export async function saveRegister(fleetId: string, agentId: string, draft: RegisterEntry, deps: Deps = DEPS): Promise<{ entry: RegisterEntry | null; updatedAt: string | null; noted: boolean; note: RegisterNote; retry: boolean }> {
   const res = await deps.save(fleetId, agentId, draft).catch(() => ({ ok: false as const, error: 'Couldn’t save. Try again.' }));
+  clearPackStatus(); // whether or not the save went through
   if (!res.ok) return { entry: null, updatedAt: null, noted: false, note: { tone: 'bad', text: res.error }, retry: false };
-  clearPackStatus();
   return { entry: res.entry, updatedAt: res.updatedAt, ...(await noteRegister(fleetId, agentId, deps)) };
 }
 

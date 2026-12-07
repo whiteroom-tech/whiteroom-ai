@@ -18,8 +18,8 @@ export async function saveContactChoice(
 ): Promise<{ view: ContactView; note: Note }> {
   const ownerId = view.candidates[0]?.userId;
   const res = await deps.set(fleetId, agentId, userId === ownerId ? null : userId).catch(() => ({ ok: false as const, error: 'Couldn’t save. Try again.' }));
+  clearPackStatus(); // whether or not the save went through
   if (!res.ok) return { view, note: { ok: false, text: res.error } };
-  clearPackStatus();
   const next = await deps.read(fleetId, agentId).catch(() => null);
   return { view: next?.ok ? next : view, note: { ok: true, text: 'Saved.' } };
 }
