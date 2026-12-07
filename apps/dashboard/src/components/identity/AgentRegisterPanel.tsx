@@ -21,6 +21,19 @@ import { formatInZone } from '@/lib/zone-time';
 import { useFootprint } from '@/components/audit/Footprint';
 
 export type RegisterNote = { tone: 'ok' | 'warn' | 'bad'; text: string };
+export type RegisterPrefill = { tool: string; system: string };
+
+/**
+ * The draft with a prefilled system for one tool. Only an empty system is
+ * filled: what the owner typed stays, and so does every other field.
+ */
+export function withPrefill(draft: RegisterEntry, prefill: RegisterPrefill): RegisterEntry {
+  const old = draft.tools.find((t) => t.tool === prefill.tool);
+  const system = prefill.system.trim().slice(0, LIMITS.system);
+  if (!system || old?.system.trim()) return draft;
+  if (!old && draft.tools.length >= LIMITS.tools) return draft;
+  return { ...draft, tools: [...draft.tools.filter((t) => t.tool !== prefill.tool), { ...(old ?? { tool: prefill.tool, dataTypes: [] }), system }] };
+}
 
 /** Reads one agent's register. A reply for another agent (it landed after a switch) is dropped. `skip`: nothing is read. */
 export function useAgentRegister(fleetId: string, agentId: string | null, skip = false, read: typeof loadAgentRegister = loadAgentRegister) {
@@ -76,8 +89,16 @@ const NOT_ANSWERED = 'Not answered';
  * reviewer, or below the plan (the review already says so). `toolNames`: the
  * tools the footprint saw, offered for labels beside any already labeled.
  */
-export function RegisterPanelView({ view, agentId, toolNames = [], onSaved, onRetry, deps, fleetId }: {
+export function RegisterPanelView({ view, agentId, toolNames = [], onSaved, onRetry, deps, fleetId, prefill, onPrefilled }: {
   view: RegisterView | null; agentId: string; fleetId: string; toolNames?: readonly string[];
+  /**
+   * One tool's system to put in the owner's form (a place WhiteRoom saw, from
+   * the footprint's "Use as label"). It goes in only if that tool's system is
+   * empty in the form, and nothing is saved until the owner presses Save.
+   */
+  prefill?: RegisterPrefill | null;
+  /** Once the form has taken the prefill, so it isn't put in again. */
+  onPrefilled?: () => void;
   /** After a save: the new view. */
   onSaved?: (view: RegisterView) => void;
   onRetry?: () => void;
@@ -90,7 +111,7 @@ export function RegisterPanelView({ view, agentId, toolNames = [], onSaved, onRe
     return <Panel title={REGISTER_TITLE}><Banner variant="error" actions={onRetry && <Button size={28} onClick={onRetry}>Try again</Button>}>Couldn’t load the register.</Banner></Panel>;
   }
   if (view.role === 'reviewer') return <RegisterReadOnly view={view} />;
-  return <RegisterEditor key={`${fleetId}/${agentId}`} view={view} agentId={agentId} fleetId={fleetId} toolNames={toolNames} onSaved={onSaved} deps={deps} />;
+  return <RegisterEditor key={`${fleetId}/${agentId}`} view={view} agentId={agentId} fleetId={fleetId} toolNames={toolNames} onSaved={onSaved} deps={deps} prefill={prefill} onPrefilled={onPrefilled} />;
 }
 
 /** A reviewer's view: every answer as the owner gave it, marked "You told us". Nothing to change. */
@@ -140,9 +161,10 @@ const boolOf = (t: Tri): boolean | null => (t === 'unset' ? null : t === 'yes');
 const TRI = [{ value: 'yes' as const, label: 'Yes' }, { value: 'no' as const, label: 'No' }, { value: 'unset' as const, label: 'Not answered' }];
 
 /** The owner's form. Starts from the saved entry, or an empty one. */
-function RegisterEditor({ view, agentId, fleetId, toolNames, onSaved, deps }: {
+function RegisterEditor({ view, agentId, fleetId, toolNames, onSaved, deps, prefill, onPrefilled }: {
   view: Extract<RegisterView, { ok: true }>; agentId: string; fleetId: string; toolNames: readonly string[];
   onSaved?: (view: RegisterView) => void; deps?: Deps;
+  prefill?: RegisterPrefill | null; onPrefilled?: () => void;
 }) {
   const id = useId();
   const [draft, setDraft] = useState<RegisterEntry>(() => view.entry ?? emptyEntry(agentId));
@@ -161,6 +183,27 @@ function RegisterEditor({ view, agentId, fleetId, toolNames, onSaved, deps }: {
     const old = d.tools.find((t) => t.tool === tool) ?? { tool, system: '', dataTypes: [] };
     return { ...d, tools: [...d.tools.filter((t) => t.tool !== tool), { ...old, ...patch }] };
   });
+
+  // "Use as label": the place goes into the live draft, then its field is shown and focused. Nothing is saved here.
+  const form = useRef<HTMLDivElement>(null);
+  const [focusTool, setFocusTool] = useState<string | null>(null);
+  const prefilled = useRef(onPrefilled);
+  prefilled.current = onPrefilled;
+  useEffect(() => {
+    if (!prefill) return;
+    setDraft((d) => withPrefill(d, prefill));
+    setFocusTool(prefill.tool);
+    prefilled.current?.();
+  }, [prefill]);
+  useEffect(() => {
+    if (focusTool === null) return;
+    const row = [...(form.current?.querySelectorAll<HTMLElement>('[data-tool-label]') ?? [])].find((r) => r.dataset.toolLabel === focusTool);
+    const input = row?.querySelector<HTMLInputElement>('input[type="text"], input:not([type])');
+    if (!input) return;
+    input.scrollIntoView?.({ block: 'center' });
+    input.focus({ preventScroll: true });
+    setFocusTool(null);
+  }, [focusTool, draft]);
 
   async function save() {
     setBusy(true);
@@ -197,7 +240,7 @@ function RegisterEditor({ view, agentId, fleetId, toolNames, onSaved, deps }: {
 
   return (
     <Panel title={REGISTER_TITLE} actions={told}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12 }} data-register="edit">
+      <div ref={form} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12 }} data-register="edit">
         <p style={cap}>{REGISTER_NOTE}</p>
         {field('Status', <SelectChip label="Status" value={draft.status} onChange={(v) => set('status', v)} options={STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))} />)}
         {field('Use case', (

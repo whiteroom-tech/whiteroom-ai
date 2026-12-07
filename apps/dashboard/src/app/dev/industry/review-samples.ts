@@ -134,7 +134,23 @@ export const SAMPLE_FOOTPRINT: AgentFootprint = {
   destinationsCut: false,
 };
 
-/** The footprint as it can load (?footprint=): incomplete, empty, error, loading; anything else the sample. */
+const seenAt = (place: string, lastSeen: string) => ({ place, lastSeen });
+/**
+ * The same footprint from an engine that sends the places each tool was asked
+ * to use (`seen`), most recent first. Between the tools: several places, one
+ * place, a labeled tool (in SAMPLE_REGISTER) that also has places, nothing
+ * seen, and a list that was cut.
+ */
+export const SAMPLE_SEEN: Record<string, NonNullable<AgentFootprint['tools'][number]['seen']>> = {
+  cancel_policy: { places: [seenAt('policy-admin.example', '2026-12-05T11:40:00.000Z'), seenAt('crm.example', '2026-12-03T09:10:00.000Z'), seenAt('docs.example', '2026-11-21T15:00:00.000Z')], cut: false, notRead: 0 },
+  deny_claim: { places: [seenAt('claims-core.example', '2026-12-04T10:00:00.000Z')], cut: false, notRead: 0 },
+  read_claim: { places: [seenAt('claims-core.example', '2026-12-05T11:00:00.000Z')], cut: false, notRead: 2 },
+  send_email: { places: [], cut: false, notRead: 0 },
+  web_search: { places: [seenAt('rates-and-filings-lookup.example', '2026-12-04T14:00:00.000Z'), seenAt('news.example', '2026-12-02T08:00:00.000Z')], cut: true, notRead: 0 },
+};
+export const SAMPLE_FOOTPRINT_SEEN: AgentFootprint = { ...SAMPLE_FOOTPRINT, tools: SAMPLE_FOOTPRINT.tools.map((t) => ({ ...t, seen: SAMPLE_SEEN[t.name] })) };
+
+/** The footprint as it can load (?footprint=): incomplete, empty, error, loading, seen (with the places each tool was asked to use); anything else the sample. */
 export function sampleFootprint(kind: string | null): FootprintLoad {
   if (kind === 'error' || kind === 'loading') return { kind };
   if (kind === 'hidden') return { kind: 'hidden' };
@@ -144,6 +160,7 @@ export function sampleFootprint(kind: string | null): FootprintLoad {
   if (kind === 'incomplete') {
     return { kind: 'ok', footprint: { ...SAMPLE_FOOTPRINT, incomplete: { unknownToolCalls: 12, recordingOff: false }, mayBeIncomplete: true, calls: { ...SAMPLE_FOOTPRINT.calls, read: 2000, limitHit: true } } };
   }
+  if (kind === 'seen') return { kind: 'ok', footprint: SAMPLE_FOOTPRINT_SEEN };
   return { kind: 'ok', footprint: SAMPLE_FOOTPRINT };
 }
 

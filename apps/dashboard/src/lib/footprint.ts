@@ -73,6 +73,17 @@ export function cutNote(f: AgentFootprint, list: 'models' | 'tools' | 'destinati
   return f.destinationsCut ? 'Some places may be missing: the list of places is full.' : null;
 }
 
+/** Where the owner has no label and WhiteRoom saw places: the button that puts the most recent one in the register's form. */
+export const USE_AS_LABEL = 'Use as label';
+/** Beside the places seen for a tool when a cap was reached. */
+export const SEEN_CUT = 'There may be more.';
+/** The same, for a tool with no place shown. */
+export const SEEN_CUT_NONE = 'Places may be missing.';
+/** Added to "What the footprint doesn't show" when the read carries places seen. */
+export const SEEN_LIMIT = 'Places seen are web addresses the model asked a tool to use, for named agents only. A tool can reach a system that never shows here.';
+/** Whether the read carries places seen for any tool (absent: off for the fleet, an older engine, or a reviewer's read). */
+export const hasSeen = (f: Pick<AgentFootprint, 'tools'>): boolean => f.tools.some((t) => t.seen !== undefined);
+
 /** What the footprint doesn't show, in plain words. */
 export function footprintLimits(f: Pick<AgentFootprint, 'window'>): string[] {
   return [

@@ -72,6 +72,9 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
   const d = useDataRisk({ fleetId, userId, pack, selectedParam, reads });
   const register = useAgentRegister(fleetId, d.selected, !d.registerOffered, readRegister);
   const { registerRead, footprintOf, yourRisk, selected } = d;
+  // The register's form, open for one agent at a time. Held here so the footprint's "Use as label" can open it.
+  const [editing, setEditing] = useState<string | null>(null);
+  const [prefill, setPrefill] = useState<{ key: string; tool: string; system: string } | null>(null);
 
   // The selected agent's answers come from its full register once that is read: it is the freshest after a save.
   const selectedRegister: RegisterRead | null = useMemo(() => {
@@ -157,6 +160,10 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
   const toolNames = selFootprint.kind === 'ok' ? selFootprint.footprint.tools.map((t) => t.name) : undefined;
   const labels = register.view?.ok ? toolLabelsOf(register.view.entry) : undefined;
   const onSaved = (view: RegisterView) => { register.set(view); d.registerSaved(); };
+  const editKey = sel ? `${fleetId}/${sel.agent.agentId}` : null;
+  // Only for the owner, and only where the register is offered: otherwise there is no form to open.
+  const canLabel = d.registerOffered && !!register.view?.ok && register.view.role === 'owner' && !!editKey;
+  const onUseAsLabel = canLabel ? (tool: string, place: string) => { setEditing(editKey); setPrefill({ key: editKey, tool, system: place }); } : undefined;
 
   return (
     <>
@@ -204,13 +211,15 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
                 <Panel bodyPadding={0}>
                   {selFootprint.kind !== 'error' && <div style={{ padding: '16px 20px 4px' }}><ToolsAskedFor load={selFootprint} role="owner" /></div>}
                   <div className={selFootprint.kind === 'error' ? styles.print : undefined}>
-                    <FootprintSection load={selFootprint} onRetry={() => d.retryFootprint(sel.agent.agentId)} labels={labels} />
+                    <FootprintSection load={selFootprint} onRetry={() => d.retryFootprint(sel.agent.agentId)} labels={labels} onUseAsLabel={onUseAsLabel} />
                   </div>
                 </Panel>
               )}
             </div>
             {d.registerOffered && (
-              <RegisterSummary view={register.view} fleetId={fleetId} agentId={sel.agent.agentId} toolNames={toolNames} onSaved={onSaved} onRetry={() => void register.reload()} deps={registerDeps} />
+              <RegisterSummary view={register.view} fleetId={fleetId} agentId={sel.agent.agentId} toolNames={toolNames} onSaved={onSaved} onRetry={() => void register.reload()} deps={registerDeps}
+                editing={editing === editKey} onEditing={(open) => { setEditing(open ? editKey : null); setPrefill(null); }}
+                prefill={prefill && prefill.key === editKey ? prefill : null} onPrefilled={() => setPrefill(null)} />
             )}
           </div>
         </>

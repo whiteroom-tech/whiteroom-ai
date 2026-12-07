@@ -1769,6 +1769,9 @@ export async function reviewLink(fleetId: string, reviewId: string, agentId: str
 const FOOTPRINT_GUARDS: ReadonlySet<string> = new Set(['blocked', 'send_limited']);
 const FOOTPRINT_TAGS: ReadonlySet<string> = new Set(['needs_person']);
 const stringOrNull = (v: unknown) => v === null || str(v);
+/** Whether a tool's `seen` is one this build can show. */
+const isSeen = (v: unknown) => obj(v) && typeof v.cut === 'boolean' && Number.isSafeInteger(v.notRead) && (v.notRead as number) >= 0
+  && Array.isArray(v.places) && v.places.every((p) => obj(p) && str(p.place) && p.place.trim() !== '' && str(p.lastSeen));
 
 /** Whether an agent_footprint reply is one this build can show. */
 export function readFootprint(r: unknown): AgentFootprint | null {
@@ -1785,7 +1788,11 @@ export function readFootprint(r: unknown): AgentFootprint | null {
   const places = Array.isArray(r.destinations) && r.destinations.every((d) => obj(d) && str(d.domain) && str(d.tool) && str(d.firstSeen) && str(d.lastSeen));
   // Absent (a reviewer's read, an older engine) is fine and stays absent; present, it must be a whole count.
   if (Object.hasOwn(r, 'destinationsElsewhere') && !(Number.isSafeInteger(r.destinationsElsewhere) && (r.destinationsElsewhere as number) >= 0)) return null;
-  return models && tools && places ? r as unknown as AgentFootprint : null;
+  if (!(models && tools && places)) return null;
+  const read = r as unknown as AgentFootprint;
+  // A tool's `seen` is a hint: one this build can't read is dropped (it then reads as not available), and the footprint still shows.
+  if (!read.tools.some((t) => Object.hasOwn(t, 'seen') && !isSeen(t.seen))) return read;
+  return { ...read, tools: read.tools.map((t) => { if (!Object.hasOwn(t, 'seen') || isSeen(t.seen)) return t; const { seen: _bad, ...rest } = t; return rest; }) };
 }
 
 /**
@@ -1798,7 +1805,8 @@ export async function agentFootprint(fleetId: string, agentId: string, reviewId?
   if (!read || read.fleetId !== fleetId || read.agentId !== agentId) throw unreadable('agent_footprint');
   if (!reviewId) return read;
   // A read that names a review is a reviewer's: the engine sends them no count of other agents' places, and none is kept here either.
-  const forReviewer = { ...read };
+  // The same for the places a tool was asked to use: the owner's only.
+  const forReviewer = { ...read, tools: read.tools.map((t) => { if (!Object.hasOwn(t, 'seen')) return t; const { seen: _owners, ...rest } = t; return rest; }) };
   delete forReviewer.destinationsElsewhere;
   return forReviewer;
 }

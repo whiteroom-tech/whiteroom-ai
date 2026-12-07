@@ -5,15 +5,18 @@
 // "What does it touch, and where does its data go?". Every line is marked
 // "WhiteRoom saw". An inventory: no line passes or fails. The system and data
 // columns are the owner's labels from the agent register, marked "You told
-// us"; a tool with none reads "Not labeled yet".
+// us"; a tool with none reads "Not labeled yet". Where the owner gave no
+// system and WhiteRoom saw the web addresses a tool was asked to use, the
+// System cell shows them, marked "WhiteRoom saw", and the owner can put the
+// most recent one in the register's form. It is never saved for them.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Banner, Button, DataTable, FONT_MONO, Tag, type Column } from '@whiteroom/ui';
 import { agentFootprint, ControlDeniedError, isUnknownAction, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { PLAN_REQUIRED } from '@/lib/industry-plan-words';
-import type { AgentFootprint } from '@/lib/whiteroom/types';
+import type { AgentFootprint, FootprintSeen } from '@/lib/whiteroom/types';
 import { dataText, systemText, TOLD, type ToolLabels } from '@/lib/agent-register';
-import { count, cutNote, RULES_OFF, seenDay, FOOTPRINT_TITLE, footprintLimits, guardText, incompleteText, tagText, modelText, NOT_LABELED, SAW, scopeText, type FootprintLoad } from '@/lib/footprint';
+import { count, cutNote, RULES_OFF, seenDay, FOOTPRINT_TITLE, footprintLimits, guardText, incompleteText, tagText, modelText, NOT_LABELED, SAW, scopeText, hasSeen, SEEN_CUT, SEEN_CUT_NONE, SEEN_LIMIT, USE_AS_LABEL, type FootprintLoad } from '@/lib/footprint';
 
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
 const mono = { fontFamily: FONT_MONO, overflowWrap: 'anywhere' as const, whiteSpace: 'normal' as const };
@@ -59,11 +62,51 @@ const toldCell = (text: string | null) => (text
   ? <span style={{ display: 'grid', gap: 2, padding: '6px 0', minWidth: 0 }} data-told><span style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{text}</span><span style={{ ...cap, whiteSpace: 'normal' }}>{TOLD}</span></span>
   : notLabeled);
 
+
+/**
+ * The System cell for a tool the owner hasn't labeled, when the read carries
+ * what WhiteRoom saw. The most recent place, "+N" for the rest (the list opens
+ * on a tap or a click), marked "WhiteRoom saw". `onUse`: the owner's button.
+ * Nothing seen reads "Not labeled yet", as before.
+ */
+function SeenSystem({ tool, seen, onUse }: { tool: string; seen: FootprintSeen; onUse?: (tool: string, place: string) => void }) {
+  const [first, ...rest] = seen.places;
+  if (!first) {
+    if (!seen.cut) return <span style={{ ...cap, whiteSpace: 'normal' }} data-seen-system="none">{NOT_LABELED}</span>;
+    return <span style={{ display: 'grid', gap: 2, padding: '6px 0', minWidth: 0 }} data-seen-system="none">{notLabeled}<span style={{ ...cap, whiteSpace: 'normal' }} data-seen-cut>{SEEN_CUT_NONE}</span></span>;
+  }
+  return (
+    <span style={{ display: 'grid', gap: 4, padding: '8px 0', minWidth: 0, justifyItems: 'start' }} data-seen-system={rest.length ? 'several' : 'one'}>
+      {rest.length === 0 ? <span style={mono} data-seen-place>{first.place}</span> : (
+        <details style={{ minWidth: 0, maxWidth: '100%' }} title={seen.places.map((p) => p.place).join(', ')}>
+          <summary style={{ cursor: 'pointer', whiteSpace: 'normal' }} aria-label={`${first.place} and ${rest.length} more`}>
+            <span style={mono} data-seen-place>{first.place}</span> <span style={{ color: 'var(--tx2)', whiteSpace: 'nowrap' }} data-seen-more>+{rest.length}</span>
+          </summary>
+          <ul style={{ margin: '4px 0 0', padding: 0, listStyle: 'none', display: 'grid', gap: 2 }}>
+            {rest.map((p) => <li key={p.place} style={{ ...cap, ...mono }}>{p.place}</li>)}
+          </ul>
+        </details>
+      )}
+      {seen.cut && <span style={{ ...cap, whiteSpace: 'normal' }} data-seen-cut>{SEEN_CUT}</span>}
+      <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+        {saw}
+        {onUse && <Button size={28} aria-label={`Use ${first.place} as the label for ${tool}`} onClick={() => onUse(tool, first.place)}>{USE_AS_LABEL}</Button>}
+      </span>
+    </span>
+  );
+}
+
 /** The footprint block for a loaded (or loading) read. Pure, so /dev and the tests render it with sample data. */
-export function FootprintSection({ load, onRetry, labels = {} }: {
+export function FootprintSection({ load, onRetry, labels = {}, onUseAsLabel }: {
   load: FootprintLoad; onRetry?: () => void;
   /** The owner's tool labels from the agent register, by tool name. */
   labels?: ToolLabels;
+  /**
+   * Puts a place WhiteRoom saw into the register's form as that tool's system,
+   * for the owner to save. Pass it only for the fleet's owner, and only where
+   * the register is offered. Absent: no button.
+   */
+  onUseAsLabel?: (tool: string, place: string) => void;
 }) {
   if (load.kind === 'hidden') return null;
   return (
@@ -74,13 +117,24 @@ export function FootprintSection({ load, onRetry, labels = {} }: {
       </div>
       {load.kind === 'loading' ? <p style={cap}>Loading the footprint…</p>
         : load.kind === 'error' ? <Banner variant="error" actions={onRetry && <Button size={28} onClick={onRetry}>Try again</Button>}>Couldn’t load the footprint.</Banner>
-          : <FootprintBody f={load.footprint} labels={labels} />}
+          : <FootprintBody f={load.footprint} labels={labels} onUseAsLabel={onUseAsLabel} />}
     </div>
   );
 }
 
-function FootprintBody({ f, labels }: { f: AgentFootprint; labels: ToolLabels }) {
+function FootprintBody({ f, labels, onUseAsLabel }: { f: AgentFootprint; labels: ToolLabels; onUseAsLabel?: (tool: string, place: string) => void }) {
   const incomplete = incompleteText(f);
+  // Only when the read carries places seen: without them the table is as it was.
+  const seenShown = hasSeen(f);
+  // With places to show, System takes room from its neighbours; the table's least width stays the same.
+  const w = seenShown
+    ? { tool: 'minmax(148px, 1.6fr)', guard: 'minmax(96px, .9fr)', system: 'minmax(148px, 1.2fr)', data: 'minmax(94px, .8fr)' }
+    : { tool: 'minmax(170px, 1.8fr)', guard: 'minmax(110px, 1fr)', system: 'minmax(96px, .7fr)', data: 'minmax(110px, .9fr)' };
+  const systemCell = (t: AgentFootprint['tools'][number]) => {
+    const told = systemText(Object.hasOwn(labels, t.name) ? labels[t.name] : undefined);
+    // The owner's label is the record: with one, what WhiteRoom saw isn't shown beside it.
+    return told || !t.seen ? toldCell(told) : <SeenSystem tool={t.name} seen={t.seen} onUse={onUseAsLabel} />;
+  };
   type M = AgentFootprint['models'][number];
   type T = AgentFootprint['tools'][number];
   type D = AgentFootprint['destinations'][number];
@@ -92,7 +146,7 @@ function FootprintBody({ f, labels }: { f: AgentFootprint; labels: ToolLabels })
   ];
   const tools: Column<T>[] = [
     {
-      key: 'tool', header: 'Tool', width: 'minmax(170px, 1.8fr)', render: (t) => { const tag = tagText(t.tags); return (
+      key: 'tool', header: 'Tool', width: w.tool, render: (t) => { const tag = tagText(t.tags); return (
         <span style={{ display: 'grid', padding: '6px 0', minWidth: 0 }}>
           <span style={mono}>{t.name}</span>
           <span style={{ ...cap, whiteSpace: 'normal' }}>Offered in {count(t.offered)} · asked for in {count(t.requested)}{t.providerRun ? ' · run by the provider' : ''}</span>
@@ -100,9 +154,9 @@ function FootprintBody({ f, labels }: { f: AgentFootprint; labels: ToolLabels })
         </span>
       ); },
     },
-    { key: 'guard', header: 'Guarded by', width: 'minmax(110px, 1fr)', render: (t) => <span style={{ whiteSpace: 'normal', color: t.guards.length ? undefined : 'var(--tx2)' }}>{guardText(t.guards)}</span> },
-    { key: 'system', header: 'System', width: 'minmax(96px, .7fr)', render: (t) => toldCell(systemText(Object.hasOwn(labels, t.name) ? labels[t.name] : undefined)) },
-    { key: 'data', header: 'Data', width: 'minmax(110px, .9fr)', render: (t) => toldCell(dataText(Object.hasOwn(labels, t.name) ? labels[t.name] : undefined)) },
+    { key: 'guard', header: 'Guarded by', width: w.guard, render: (t) => <span style={{ whiteSpace: 'normal', color: t.guards.length ? undefined : 'var(--tx2)' }}>{guardText(t.guards)}</span> },
+    { key: 'system', header: 'System', width: w.system, render: systemCell },
+    { key: 'data', header: 'Data', width: w.data, render: (t) => toldCell(dataText(Object.hasOwn(labels, t.name) ? labels[t.name] : undefined)) },
     { key: 'saw', header: 'Source', width: 'max-content', render: () => saw },
   ];
   const places: Column<D>[] = [
@@ -131,6 +185,7 @@ function FootprintBody({ f, labels }: { f: AgentFootprint; labels: ToolLabels })
         {label('What the footprint doesn’t show')}
         <ul style={{ margin: 0, paddingLeft: 18, fontSize: 'var(--fs-sm)', color: 'var(--tx2)', display: 'grid', gap: 4 }}>
           {footprintLimits(f).map((l) => <li key={l}>{l}</li>)}
+          {seenShown && <li data-seen-limit>{SEEN_LIMIT}</li>}
         </ul>
       </div>
     </>

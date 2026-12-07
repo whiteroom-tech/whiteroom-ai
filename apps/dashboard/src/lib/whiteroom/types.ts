@@ -1461,6 +1461,13 @@ export type FootprintTag = 'needs_person';
  * models, tools and the places its tools sent to, as WhiteRoom saw them in
  * its latest production calls. An inventory: nothing passes or fails.
  */
+/**
+ * The web addresses WhiteRoom saw a tool asked to use, most recent first.
+ * `cut`: a cap was reached, so there may be more. `notRead`: calls whose
+ * arguments weren't read. The owner's, and a hint only: never the owner's label.
+ */
+export interface FootprintSeen { places: Array<{ place: string; lastSeen: string }>; cut: boolean; notRead: number }
+
 export interface AgentFootprint {
   fleetId: string;
   agentId: string;
@@ -1474,7 +1481,9 @@ export interface AgentFootprint {
   rulesOn: boolean;
   models: Array<{ provider: string; requested: string | null; answered: string | null; calls: number; firstSeen: string; lastSeen: string }>;
   modelsCut: boolean;
-  tools: Array<{ name: string; offered: number; requested: number; providerRun: boolean; firstSeen: string; lastSeen: string; guards: FootprintGuard[]; tags: FootprintTag[] }>;
+  tools: Array<{ name: string; offered: number; requested: number; providerRun: boolean; firstSeen: string; lastSeen: string; guards: FootprintGuard[]; tags: FootprintTag[];
+    /** Absent: not available (off for the fleet, an older engine, or a reviewer's read). Absent is never read as "nothing seen". */
+    seen?: FootprintSeen }>;
   toolsCut: boolean;
   /** Only tools on a "Where tools can send data" rule, only places off its list; a place two agents sent to shows only for the first. */
   destinations: Array<{ domain: string; tool: string; firstSeen: string; lastSeen: string }>;

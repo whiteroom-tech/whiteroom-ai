@@ -72,6 +72,8 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, previewFo
   // The agent's register: the owner edits it, a reviewer reads it (the server checks which). Its tool labels fill the footprint.
   const register = useAgentRegister(fleetId, agentId, !!preview || gate !== 'ok');
   const registerView = previewRegister ?? (preview ? null : register.view);
+  // A place WhiteRoom saw, on its way into the register's form ("Use as label"). The owner still saves it.
+  const [prefill, setPrefill] = useState<{ tool: string; system: string } | null>(null);
   const view = preview ?? (gate === 'ok' ? live.view : gate);
   const retry = gate === 'ok' ? live.reload : packs.retry;
   const industryHref = reviewer ? reviewerIndustryHref(fleetId, packId) : complianceHref({ pack: packId });
@@ -102,18 +104,21 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, previewFo
   }
   // The tools the footprint saw, offered in the register for labels.
   const fp = previewFootprint ?? footprint.load;
+  // The owner's only, and only with the form on the page: a reviewer reads the register and can't change it.
+  const canLabel = !reviewer && !!registerView?.ok && registerView.role === 'owner';
   const toolNames = fp.kind === 'ok' ? fp.footprint.tools.map((t) => t.name) : undefined;
   // Reviews linked to this agent (Phase 2), beside its rows. Not with sample data.
   const reviews = preview ? undefined : <ReviewsList fleetId={fleetId} agentId={agentId} reviewer={reviewer} reviewFleet={reviewer ? fleetId : undefined} compact />;
   return <>{crumb}{header}<div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}><ReviewBody agentId={agentId} view={view} industryHref={industryHref} reviews={reviews}
     footprint={fp} onFootprintRetry={() => void footprint.reload()}
     register={preview && !previewRegister ? undefined
-      : <RegisterPanelView view={registerView} agentId={agentId} fleetId={fleetId} onSaved={register.set} onRetry={() => void register.reload()} toolNames={toolNames} />}
-    labels={toolLabelsOf(registerView?.ok ? registerView.entry : null)} /></div></>;
+      : <RegisterPanelView view={registerView} agentId={agentId} fleetId={fleetId} onSaved={register.set} onRetry={() => void register.reload()} toolNames={toolNames} prefill={prefill} onPrefilled={() => setPrefill(null)} />}
+    labels={toolLabelsOf(registerView?.ok ? registerView.entry : null)}
+    onUseAsLabel={canLabel ? (tool, place) => setPrefill({ tool, system: place }) : undefined} /></div></>;
 }
 
 /** The review for a loaded reply. Pure, so /dev and the tests render it with sample data. */
-export function ReviewBody({ agentId, view, industryHref = complianceHref(), reviews, footprint = { kind: 'hidden' }, onFootprintRetry, register, labels = {} }: {
+export function ReviewBody({ agentId, view, industryHref = complianceHref(), reviews, footprint = { kind: 'hidden' }, onFootprintRetry, register, labels = {}, onUseAsLabel }: {
   agentId: string; view: Extract<PackStatusView, { ok: true }>;
   /** Where "Compliance checks" goes back to: a reviewer's names the fleet. */
   industryHref?: string;
@@ -126,6 +131,8 @@ export function ReviewBody({ agentId, view, industryHref = complianceHref(), rev
   register?: React.ReactNode;
   /** The owner's tool labels ("You told us"), shown in the footprint. */
   labels?: ToolLabels;
+  /** The owner's "Use as label" in the footprint. Absent (a reviewer, or no register form): no button. */
+  onUseAsLabel?: (tool: string, place: string) => void;
 }) {
   const { status, contacts } = view;
   const item = status.agents.items.find((a) => a.agentId === agentId);
@@ -133,7 +140,7 @@ export function ReviewBody({ agentId, view, industryHref = complianceHref(), rev
   const later = item?.rows.later ?? 0;
   const groups = groupByQuestion(status);
   const tagged = status.tagged.map((t) => t.tool);
-  const footprintBlock = <FootprintSection load={footprint} onRetry={onFootprintRetry} labels={labels} />;
+  const footprintBlock = <FootprintSection load={footprint} onRetry={onFootprintRetry} labels={labels} onUseAsLabel={onUseAsLabel} />;
   const footprintPlaced = groups.some((g) => g.question.id === FOOTPRINT_QUESTION);
 
   return (
