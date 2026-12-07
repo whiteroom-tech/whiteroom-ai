@@ -424,8 +424,9 @@
 .wr-pill__dot--fill { background: currentColor; }
 /* Quiet: in a table of statuses the dot carries the colour and the word reads as text. */
 .wr-pill--quiet { color: var(--tx); font-weight: 500; }
+/* A plain status (Not checked, Unknown) stays a step quieter than one that needs something. */
+.wr-pill--quiet.wr-pill--muted { color: var(--tx2); }
 .wr-pill--quiet.wr-pill--ok .wr-pill__dot { color: var(--ok); }
-.wr-pill--quiet.wr-pill--muted .wr-pill__dot { color: var(--tx2); }
 .wr-pill--quiet.wr-pill--warn .wr-pill__dot { color: var(--warn); }
 .wr-pill--quiet.wr-pill--bad .wr-pill__dot { color: var(--bad); }
 
@@ -1067,41 +1068,6 @@ button.ctl-row.is-on, button.ctl-row.is-on:hover { background: var(--brand-dim);
 .wr-runs-chip:hover { border-color: var(--tx2); }
 .wr-runs-chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
-/* Runs per day / by hour: a card with a title, a legend, the busiest count and true bar heights. */
-.wr-runchart { padding: 16px 20px 12px; }
-.wr-runchart__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 10px; }
-.wr-runchart .wr-panel__title { white-space: normal; }
-.wr-runchart__legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
-.wr-runchart__legend > span { display: inline-flex; align-items: center; gap: 6px; }
-.wr-runchart__legend.is-foot { margin-top: 10px; }
-.wr-runchart__key { width: 10px; height: 10px; border-radius: 2px; background: color-mix(in srgb, var(--tx3) 60%, var(--card)); flex: none; }
-.wr-runchart__key.is-in { background: var(--brand); }
-.wr-runchart__key.is-flag { background: var(--warn); }
-.wr-runchart__key.is-rule { height: 4px; background: var(--warn); }
-.wr-runchart__paging { display: inline-flex; gap: 2px; }
-.wr-runchart__paging [aria-disabled="true"] { opacity: .6; cursor: default; }
-.wr-runchart .wr-panel__title:focus { outline: none; }
-.wr-runchart .wr-panel__title:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 3px; }
-.wr-runchart__actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.wr-runchart__note { font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
-.wr-runchart__plot { position: relative; }
-.wr-runchart__max { position: absolute; left: 0; top: -2px; font-size: var(--fs-sm); color: var(--tx3); font-variant-numeric: tabular-nums; pointer-events: none; }
-.wr-runchart__bars { display: grid; gap: 2px; align-items: end; height: 72px; border-bottom: 1px solid var(--line2); }
-.wr-runchart__bars.is-hours { grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; height: 84px; }
-.wr-runchart__day { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; padding: 0; border: 0; border-radius: 3px 3px 0 0; background: transparent; cursor: pointer; min-width: 0; }
-.wr-runchart__day:disabled { cursor: default; }
-.wr-runchart__day:not(:disabled):hover { background: var(--brand-dim); }
-.wr-runchart__day:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
-.wr-runchart__day.is-selected { outline: 2px solid var(--tx); outline-offset: 1px; }
-.wr-runchart__bar { position: relative; display: block; width: 100%; border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--tx3) 60%, var(--card)); overflow: hidden; }
-.wr-runchart__day.is-in .wr-runchart__bar { background: var(--brand); }
-.wr-runchart__day.is-selected .wr-runchart__bar { background: var(--tx); }
-.wr-runchart__day:disabled .wr-runchart__bar { background: var(--line2); }
-.wr-runchart__bar.has-rule { box-shadow: inset 0 3px 0 var(--warn); }
-.wr-runchart__flag { position: absolute; left: 0; right: 0; bottom: 0; background: var(--warn); }
-.wr-runchart__count { font-size: var(--fs-sm); line-height: 1.3; color: var(--tx2); font-variant-numeric: tabular-nums; }
-.wr-runchart__ticks { display: grid; margin-top: 6px; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); white-space: nowrap; }
-.wr-runchart__hticks { display: grid; grid-template-columns: repeat(8, 1fr); margin-top: 6px; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
 
 /* Runs table: one link per run, "What stood out" with its icon, rows dimmed while a new filter loads. */
 .wr-runs-body { transition: opacity .15s; }

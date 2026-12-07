@@ -67,6 +67,8 @@ const PAIRS: [string, string][] = [
   ['bad', 'bad-bg'],
   ['ho', 'ho-bg'],
   ['info', 'info-bg'],
+  // Supporting text on a tinted fill (a note inside a banner) and on a track.
+  ...['tx2', 'tx3'].flatMap((t) => ['warn-bg', 'bad-bg', 'ok-bg', 'info-bg', 'ho-bg', 'track'].map((f): [string, string] => [t, f])),
 ];
 
 describe.each([
