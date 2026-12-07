@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Agent status on Compliance checks, rendered (sidebar and Readiness build
 // spec Rev 8 step 5; Dashboard UX spec D1): the status column, the count line
-// and its filters, the one-line strip of question counts, the settings strip,
+// and its filters, the compact question tiles, the settings strip,
 // and the page's one read, which asks for the sign-off summary. An older
 // engine reads Unknown for every agent and loses nothing else. All agents,
 // people and ids are made up.
