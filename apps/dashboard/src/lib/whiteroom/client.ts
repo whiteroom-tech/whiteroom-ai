@@ -1623,13 +1623,7 @@ export function readAgentSignoff(v: unknown, practice: readonly string[], statem
   };
 }
 
-/**
- * Whether a pack_status reply is one this build can show: exactly the fields
- * the Audit view and the review read are checked, no more and no fewer.
- * Anything else is "couldn't load". What the agent status rests on (each
- * agent's sign-off summary, the scope flags) is read on its own: unreadable,
- * it is "unknown" or "not certain" for that agent or flag, and the reply still loads.
- */
+/** A rule reference in the PackRef shape. */
 const isRef = (r: unknown): r is PackRef => obj(r) && str(r.source) && str(r.cite) && (r.note === undefined || str(r.note));
 
 /**
@@ -1649,6 +1643,13 @@ export function readAgentTypes(v: unknown): PackAgentType[] {
   }));
 }
 
+/**
+ * Whether a pack_status reply is one this build can show: exactly the fields
+ * the Audit view and the review read are checked, no more and no fewer.
+ * Anything else is "couldn't load". What the agent status rests on (each
+ * agent's sign-off summary, the scope flags) is read on its own: unreadable,
+ * it is "unknown" or "not certain" for that agent or flag, and the reply still loads.
+ */
 export function readPackStatus(r: unknown): PackStatusResult | null {
   if (!obj(r)) return null;
   const { pack, scope, questions, agents, checks, tagged } = r as Record<string, unknown>;
