@@ -17,13 +17,14 @@ import { AgentTitle } from '@/components/agent/AgentTitle';
 import { contactText, NotLiveTag, StatusBadge } from '@/components/audit/IndustryChecks';
 import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
 import { usePacks } from '@/hooks/usePacks';
-import { UNAVAILABLE, EVIDENCE_LABEL, groupByQuestion, complianceHref, notLiveYet, PASSED_ROW_NOTE, refText, reviewerIndustryHref, rowFix, scoreGap, scoreLine } from '@/lib/packs';
+import { UNAVAILABLE, EVIDENCE_LABEL, groupByQuestion, complianceHref, notLiveYet, PASSED_ROW_NOTE, reviewerIndustryHref, rowFix, scoreGap, scoreLine } from '@/lib/packs';
 import { ROUTES } from '@/lib/routes';
 import { ReviewsList } from '@/components/audit/Reviews';
 import { PlanLine } from '@/components/audit/PlanLine';
 import { FootprintSection, useFootprint, type UseAsLabel } from '@/components/audit/Footprint';
 import { FOOTPRINT_QUESTION, type FootprintLoad } from '@/lib/footprint';
 import { ChangeLines } from '@/components/audit/ChangeWatch';
+import { RelatesTo } from '@/components/audit/PackRegulations';
 import { RegisterPanelView, useAgentRegister, type RegisterPrefill } from '@/components/identity/AgentRegisterPanel';
 import { toolLabelsOf, type ToolLabels } from '@/lib/agent-register';
 import type { RegisterView } from '@/lib/agent-register-actions';
@@ -183,7 +184,7 @@ export function ReviewBody({ agentId, view, industryHref = complianceHref(), rev
                       {c.status !== 'not_checked' && c.limits.length > 0 && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Doesn’t show: {c.limits.join(' ')}</div>}
                       {c.refs.length > 0 && (
                         <div style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
-                          Relates to {c.refs.map((r) => `${refText(sources, r)}${r.note ? ` (${r.note})` : ''}`).join(' · ')}
+                          <RelatesTo sources={sources} refs={c.refs} />
                         </div>
                       )}
                     </div>

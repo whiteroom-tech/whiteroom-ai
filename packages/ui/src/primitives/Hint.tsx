@@ -7,20 +7,45 @@ import { Icon } from './icons';
 const GAP = 8;
 const MAX_W = 280;
 const EDGE = 8;
+/** A scroll this soon after keyboard focus is the browser bringing the anchor into view: the bubble follows it instead of closing. */
+export const FOCUS_SCROLL_MS = 100;
+
+/** The one open bubble's close: opening another closes it, so only one shows at a time. */
+let closeOpen: (() => void) | null = null;
 
 /**
  * The ⓘ next to a label (README › Labels and hover help). Opens on hover or
- * keyboard focus, closes on leave, blur or Esc. The bubble renders in a portal
+ * keyboard focus, closes on leave, blur or Esc. Focus a click brings counts
+ * as hover only, so leaving closes it. The bubble renders in a portal
  * on document.body with position: fixed, so no panel's overflow can clip it;
  * it opens below, flips above when there's no room, and shifts away from the
- * viewport edges.
+ * viewport edges. A scroll or resize closes it, except the scroll keyboard
+ * focus itself causes. Only one bubble is open at a time.
+ *
+ * With `children`, the anchor is that content (text that carries more on
+ * hover or focus) instead of the icon: `label` is its accessible name,
+ * `className` its style, and `lines` (when given) are the bubble's lines in
+ * place of `text`. The bubble starts at the anchor's left edge.
  */
-export function Hint({ text, size = 13 }: { text: string; size?: number }) {
-  const [open, setOpen] = useState(false);
+export function Hint({ text, size = 13, children, label, className, lines }: {
+  text: string;
+  size?: number;
+  children?: React.ReactNode;
+  label?: string;
+  className?: string;
+  lines?: string[];
+}) {
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const open = hovered || focused;
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const icon = useRef<HTMLSpanElement>(null);
   const bubble = useRef<HTMLSpanElement>(null);
+  const focusAt = useRef(-Infinity);
+  /** A press on the anchor: the focus it brings is the pointer's, not the keyboard's, so leaving still closes the bubble. */
+  const pressed = useRef(false);
   const id = useId();
+  const anchored = children !== undefined;
 
   const place = useCallback(() => {
     const a = icon.current?.getBoundingClientRect();
@@ -30,11 +55,11 @@ export function Hint({ text, size = 13 }: { text: string; size?: number }) {
     const vh = window.innerHeight;
     let top = a.bottom + GAP;
     if (top + b.height > vh - EDGE && a.top - GAP - b.height >= EDGE) top = a.top - GAP - b.height;
-    let left = a.left + a.width / 2 - 16;
+    let left = anchored ? a.left : a.left + a.width / 2 - 16;
     left = Math.min(left, vw - EDGE - b.width);
     left = Math.max(left, EDGE);
     setPos({ top, left });
-  }, []);
+  }, [anchored]);
 
   useLayoutEffect(() => {
     if (open) place();
@@ -43,17 +68,21 @@ export function Hint({ text, size = 13 }: { text: string; size?: number }) {
 
   useEffect(() => {
     if (!open) return;
-    const close = () => setOpen(false);
+    const close = () => { setHovered(false); setFocused(false); };
+    if (closeOpen && closeOpen !== close) closeOpen();
+    closeOpen = close;
+    const onScroll = () => { if (performance.now() - focusAt.current < FOCUS_SCROLL_MS) place(); else close(); };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', close);
     window.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('scroll', close, true);
+      if (closeOpen === close) closeOpen = null;
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', close);
       window.removeEventListener('keydown', onKey);
     };
-  }, [open]);
+  }, [open, place]);
 
   return (
     <>
@@ -61,15 +90,23 @@ export function Hint({ text, size = 13 }: { text: string; size?: number }) {
         ref={icon}
         tabIndex={0}
         role="button"
-        aria-label={`What is this? ${text}`}
+        aria-label={label ?? `What is this? ${text}`}
         aria-describedby={open ? id : undefined}
-        className="wr-hint"
-        onMouseEnter={() => setOpen(true)}
-        onMouseLeave={() => setOpen(false)}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
+        className={className ?? 'wr-hint'}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        onPointerDown={() => { pressed.current = true; }}
+        onMouseDown={() => { pressed.current = true; }}
+        onFocus={() => {
+          const byPointer = pressed.current;
+          pressed.current = false;
+          if (byPointer) return;
+          focusAt.current = performance.now();
+          setFocused(true);
+        }}
+        onBlur={() => { pressed.current = false; setFocused(false); }}
       >
-        <Icon name="info" size={size} />
+        {anchored ? children : <Icon name="info" size={size} />}
       </span>
       {open && typeof document !== 'undefined' && createPortal(
         <span
@@ -79,7 +116,7 @@ export function Hint({ text, size = 13 }: { text: string; size?: number }) {
           className="wr-hint__bubble"
           style={{ maxWidth: MAX_W, top: pos?.top ?? -9999, left: pos?.left ?? -9999, visibility: pos ? 'visible' : 'hidden' }}
         >
-          {text}
+          {lines ? lines.map((l, i) => <span key={i} style={{ display: 'block' }}>{l}</span>) : text}
         </span>,
         // Inside the icon's own themed shell, so the bubble gets that theme's
         // tokens; document.body otherwise.
