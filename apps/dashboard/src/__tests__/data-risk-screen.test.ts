@@ -15,11 +15,12 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 const live = vi.hoisted(() => ({
   session: { data: null, status: 'unauthenticated' } as { data: { user: { id: string } } | null; status: string },
   auth: { status: 'checking', fleetId: null, needs: null } as { status: string; fleetId: string | null; needs: string | null },
-  api: { packsGet: vi.fn(), agentFootprint: vi.fn(), fleetReport: vi.fn(), agentNamesGet: vi.fn() },
+  api: { packsGet: vi.fn(), agentFootprint: vi.fn(), agentFootprints: vi.fn(), fleetReport: vi.fn(), agentNamesGet: vi.fn() },
+  real: {} as typeof import('@/lib/whiteroom/client'),
 }));
 vi.mock('next-auth/react', () => ({ useSession: () => live.session }));
 vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => live.auth, useSharedFleetAuth: () => null }));
-vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), ...live.api }));
+vi.mock('@/lib/whiteroom/client', async (orig) => { live.real = await orig<typeof import('@/lib/whiteroom/client')>(); return { ...live.real, ...live.api }; });
 vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: async () => ({}) }));
 vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
 
@@ -815,7 +816,7 @@ describe('two saves, answered out of order', () => {
 });
 
 describe('the session', () => {
-  const pageReads = () => [actions.checkDataRiskAccess, actions.loadFleetRegisterSummary, actions.loadRiskInputs, actions.loadAgentRegister, packActions.loadPackStatus, live.api.agentFootprint, live.api.fleetReport, live.api.agentNamesGet] as ReturnType<typeof vi.fn>[];
+  const pageReads = () => [actions.checkDataRiskAccess, actions.loadFleetRegisterSummary, actions.loadRiskInputs, actions.loadAgentRegister, packActions.loadPackStatus, live.api.agentFootprint, live.api.agentFootprints, live.api.fleetReport, live.api.agentNamesGet] as ReturnType<typeof vi.fn>[];
   const render = async () => { await act(async () => { root!.render(h(DataRiskView)); }); await settle(); };
 
   it('while the session loads nothing is asked; once it is known each read goes out once', async () => {
@@ -831,6 +832,7 @@ describe('the session', () => {
     vi.mocked(actions.loadRiskInputs).mockImplementation(sample.reads.riskInputs);
     vi.mocked(actions.loadAgentRegister).mockImplementation(sample.readRegister);
     live.api.agentFootprint.mockImplementation((f: string, a: string) => sample.reads.footprint(f, a));
+    live.api.agentFootprints.mockImplementation(async (f: string, ids: string[]) => ({ fleetId: f, footprints: await Promise.all(ids.map((a) => sample.reads.footprint(f, a))) }));
     el = document.createElement('div'); document.body.appendChild(el); root = createRoot(el);
     try {
       await render();
@@ -846,12 +848,15 @@ describe('the session', () => {
       expect(actions.loadFleetRegisterSummary).toHaveBeenCalledTimes(1);
       expect(actions.loadRiskInputs).toHaveBeenCalledTimes(1);
       expect(actions.loadAgentRegister).toHaveBeenCalledTimes(1);
-      // One footprint read per agent, none twice.
-      expect(live.api.agentFootprint.mock.calls.map((c) => c[1]).sort()).toEqual(SAMPLES.slice(0, 3).map((x) => x.agent.agentId).sort());
+      // Each agent's footprint asked for once: the selected agent's on its own, the other two in one call.
+      expect(live.api.agentFootprint).toHaveBeenCalledTimes(1);
+      expect(live.api.agentFootprints).toHaveBeenCalledTimes(1);
+      expect([live.api.agentFootprint.mock.calls[0][1], ...live.api.agentFootprints.mock.calls[0][1]].sort()).toEqual(SAMPLES.slice(0, 3).map((x) => x.agent.agentId).sort());
       // A later render with the same session asks nothing more.
       await render();
       expect(actions.checkDataRiskAccess).toHaveBeenCalledTimes(1);
-      expect(live.api.agentFootprint).toHaveBeenCalledTimes(3);
+      expect(live.api.agentFootprint).toHaveBeenCalledTimes(1);
+      expect(live.api.agentFootprints).toHaveBeenCalledTimes(1);
     } finally {
       live.auth = { status: 'checking', fleetId: null, needs: null };
       live.session = { data: null, status: 'unauthenticated' };
@@ -886,5 +891,167 @@ describe('small rules', () => {
     expect(view.packChoice(samplePacks('owner'), SAMPLE_FLEET)).toEqual({ kind: 'on', packId: 'insurance' });
     expect(view.packChoice(samplePacks('pack-off'), SAMPLE_FLEET).kind).toBe('off');
     expect(view.packChoice(samplePacks('owner'), 'another-fleet').kind).toBe('wait');
+  });
+});
+
+// An engine with agent_footprints: the same page from fewer requests. Every test above runs without it
+// (the sample reads have no `footprints`), which is what an older engine gets.
+describe('footprints in one call (an engine with agent_footprints)', () => {
+  type Sample = ReturnType<typeof sampleReads>;
+  type Batch = NonNullable<Awaited<ReturnType<NonNullable<Sample['reads']['footprints']>>>>;
+  type Asked = { one?: string; many?: string[] };
+  const { WhiteRoomApiError } = live.real;
+  /**
+   * The sample's read for one agent behind both calls, so both give the same footprints: `asked` lists each
+   * request the page sent. `change`: what the engine's reply becomes. `hold`: the call for many never answers.
+   */
+  const engine = (asked: Asked[], opts: { change?: (r: Batch) => Batch | null; hold?: boolean; fail?: () => Error } = {}) => (s: Sample) => {
+    const real = s.reads.footprint;
+    s.reads.footprint = (f, a) => { asked.push({ one: a }); return real(f, a); };
+    s.reads.footprints = async (f, ids) => {
+      asked.push({ many: ids });
+      if (opts.hold) await new Promise(() => {});
+      if (opts.fail) throw opts.fail();
+      // As the engine does: an agent whose read fails gets an error marker, and the rest still come back.
+      const r: Batch = { fleetId: f, footprints: await Promise.all(ids.map((id) => real(f, id).catch(() => ({ agentId: id, error: 'The footprint couldn’t be read. Try again.' })))) };
+      return opts.change ? opts.change(r) : r;
+    };
+  };
+  const ones = (asked: Asked[]) => asked.flatMap((a) => (a.one ? [a.one] : []));
+  const manys = (asked: Asked[]) => asked.flatMap((a) => (a.many ? [a.many] : []));
+  const remount = () => { act(() => root?.unmount()); root = null; el.remove(); };
+  const next = async () => { await act(async () => { all('button').find((b) => b.textContent === 'Next ›')!.click(); }); await settle(); };
+
+  it('the first page, 12 agents: 2 requests where there were 12, and the same page', async () => {
+    const each = newCalls();
+    await mount({ agents: 12, calls: each });
+    expect(each.footprint).toHaveLength(12);
+    const before = el.innerHTML;
+    remount();
+    const asked: Asked[] = [];
+    await mount({ agents: 12 }, engine(asked));
+    // The selected agent's own read, then the other 11 rows in one call.
+    expect(asked).toHaveLength(2);
+    expect(asked[0].one).toBe(each.footprint[0]);
+    expect(asked[1].many).toHaveLength(11);
+    expect([asked[0].one, ...asked[1].many!].sort()).toEqual([...each.footprint].sort());
+    expect(el.innerHTML).toBe(before);
+    expect(all('[data-suggested="checking"]')).toHaveLength(0);
+  });
+
+  it('the next page: 2 requests for its 12 rows, none for the page left', async () => {
+    const asked: Asked[] = [];
+    await mount({ agents: 60 }, engine(asked));
+    expect(asked).toHaveLength(2);
+    const first = new Set([asked[0].one!, ...asked[1].many!]);
+    await next();
+    expect(text()).toContain('13–24 of 60');
+    expect(asked).toHaveLength(4);
+    expect(asked[2].one).toBeTruthy();
+    expect(asked[3].many).toHaveLength(11);
+    expect([asked[2].one!, ...asked[3].many!].some((id) => first.has(id))).toBe(false);
+    expect(all('[data-suggested="checking"]')).toHaveLength(0);
+  });
+
+  it('a selected agent: its own read goes first and its row and panel don’t wait for the call for the rest', async () => {
+    const asked: Asked[] = [];
+    await mount({ agents: 25, agent: 'quote-assist' }, engine(asked, { hold: true }));
+    expect(asked[0]).toEqual({ one: 'quote-assist' });
+    expect(asked[1].many).toHaveLength(24);
+    expect(asked[1].many).not.toContain('quote-assist');
+    expect(asked).toHaveLength(2);
+    // The call for the other 24 is still out: they wait, the selected agent is shown.
+    expect(rowOf('quote-assist').querySelector('[data-suggested]')!.textContent).toBe('High');
+    expect(all('[data-tool]')).toHaveLength(4);
+    expect(all('[data-suggested="checking"]')).toHaveLength(AGENTS_PER_PAGE - 1);
+  });
+
+  it('an agent the engine marks failed: that row says so, the rest show, and nothing is asked again', async () => {
+    const asked: Asked[] = [];
+    await mount({ agent: 'quote-assist' }, engine(asked));
+    expect(rowOf('ria-client-chat').textContent).toContain('Couldn’t load');
+    expect(rowOf('ria-client-chat').querySelector('[data-gap]')!.textContent).toBe('Not enough data');
+    expect(rowOf('quote-assist').querySelector('[data-suggested]')!.textContent).toBe('High');
+    expect(rowOf('payout-bot').textContent).not.toContain('Couldn’t load');
+    expect(asked).toHaveLength(2);
+  });
+
+  it('Try again for one agent’s footprint reads that agent only', async () => {
+    const asked: Asked[] = [];
+    let failed = false;
+    await mount({ agent: 'quote-assist' }, (s) => {
+      const real = s.reads.footprint;
+      s.reads.footprint = async (f, a) => { if (a === 'quote-assist' && !failed) { failed = true; throw new Error('sample'); } return real(f, a); };
+      engine(asked)(s);
+    });
+    expect(rowOf('quote-assist').textContent).toContain('Couldn’t load');
+    const alert = all('[role="alert"]').find((a) => a.textContent?.includes('Couldn’t load the footprint.'))!;
+    const before = asked.length;
+    await act(async () => { [...alert.querySelectorAll('button')].find((b) => b.textContent === 'Try again')!.click(); });
+    await settle();
+    expect(asked.slice(before)).toEqual([{ one: 'quote-assist' }]);
+    expect(rowOf('quote-assist').querySelector('[data-suggested]')!.textContent).toBe('High');
+    expect(all('[data-tool]')).toHaveLength(4);
+  });
+
+  it('an entry that names another fleet or agent is never shown; the rest of the call is', async () => {
+    const asked: Asked[] = [];
+    await mount({ agent: 'renewals' }, engine(asked, {
+      change: (r) => ({ ...r, footprints: r.footprints.map((f) => (f.agentId === 'quote-assist' ? { ...f, fleetId: 'another-fleet' } : f.agentId === 'payout-bot' ? { ...r.footprints.find((x) => x.agentId === 'quote-assist')!, agentId: 'quote-assist' } : f)) }),
+    }));
+    for (const id of ['quote-assist', 'payout-bot']) {
+      expect(rowOf(id).textContent).toContain('Couldn’t load');
+      expect(rowOf(id).textContent).not.toContain('4 tools');
+    }
+    expect(rowOf('lead-agent-bench').textContent).not.toContain('Couldn’t load');
+    expect(rowOf('lead-agent-bench').querySelector('[data-suggested]')!.getAttribute('data-suggested')).not.toBe('checking');
+  });
+
+  it('a reply that names another fleet: none of its agents is shown', async () => {
+    const asked: Asked[] = [];
+    await mount({ agent: 'renewals' }, engine(asked, { change: (r) => ({ ...r, fleetId: 'another-fleet' }) }));
+    for (const id of asked[1].many!) expect(rowOf(id).textContent).toContain('Couldn’t load');
+    expect(rowOf('renewals').textContent).not.toContain('Couldn’t load');
+    expect(asked).toHaveLength(2);
+  });
+
+  it('the call fails whole: each of its rows says so, as a failed read for one agent does', async () => {
+    const asked: Asked[] = [];
+    await mount({ agent: 'renewals' }, engine(asked, { fail: () => new WhiteRoomApiError('HTTP 503', 503) }));
+    for (const id of asked[1].many!) expect(rowOf(id).textContent).toContain('Couldn’t load');
+    expect(rowOf('renewals').textContent).not.toContain('Couldn’t load');
+    expect(asked).toHaveLength(2);
+  });
+
+  for (const [name, opts] of [
+    ['answers null', { change: () => null }],
+    ['answers “Unknown action”', { fail: () => new WhiteRoomApiError('HTTP 400', 400, 'Unknown action.') }],
+  ] as const) {
+    it(`an engine without the call (${name}): one read per agent as before, the same page, and it isn’t tried again`, async () => {
+      const each = newCalls();
+      await mount({ agents: 60, calls: each });
+      const before = el.innerHTML;
+      remount();
+      const asked: Asked[] = [];
+      await mount({ agents: 60 }, engine(asked, opts));
+      expect(manys(asked)).toHaveLength(1);
+      // Every row of the page is read on its own, the selected agent first, each once.
+      expect(ones(asked)[0]).toBe(each.footprint[0]);
+      expect([...ones(asked)].sort()).toEqual([...each.footprint].sort());
+      expect(el.innerHTML).toBe(before);
+      await next();
+      expect(manys(asked)).toHaveLength(1);
+      expect(ones(asked)).toHaveLength(2 * AGENTS_PER_PAGE);
+      expect(all('[data-suggested="checking"]')).toHaveLength(0);
+    });
+  }
+
+  it('the page’s real reads: the client’s call for many agents, and its read for one with no review named', async () => {
+    live.api.agentFootprints.mockResolvedValue(null);
+    expect(await DATA_RISK_READS.footprints!('f1', ['a', 'b'])).toBeNull();
+    expect(live.api.agentFootprints).toHaveBeenCalledWith('f1', ['a', 'b']);
+    live.api.agentFootprint.mockResolvedValue({});
+    await DATA_RISK_READS.footprint('f1', 'a');
+    expect(live.api.agentFootprint).toHaveBeenCalledWith('f1', 'a');
   });
 });

@@ -8,6 +8,8 @@ const api = vi.hoisted(() => ({ audit: vi.fn(), scores: vi.fn(), rules: vi.fn(),
 vi.mock('@/lib/whiteroom/client', async (orig) => ({
   ...(await orig<typeof import('@/lib/whiteroom/client')>()),
   auditSummary: api.audit, performanceAgentScores: api.scores, ruleActions: api.rules, performanceFleetHourly: api.hourly, performanceAgent: api.agent,
+  // An engine without the one read for every agent: each agent's input is read on its own.
+  performanceAgentsTotals: async () => null,
 }));
 const { agentWeekFrom, loadWeekReads } = await import('@/lib/home-agents');
 

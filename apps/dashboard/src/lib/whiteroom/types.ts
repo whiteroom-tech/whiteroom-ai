@@ -356,6 +356,13 @@ export interface AgentPerformanceResult {
   error?: string;
 }
 
+/** performance_agents_totals: performance_agent's totals for each agent asked, in that order; `error` where one couldn't be read. */
+export interface AgentsTotalsResult {
+  fleetId: string;
+  period: { start: string; end: string };
+  agents: Array<{ agentId: string; totals: AgentPerformanceResult['totals']; error?: undefined } | { agentId: string; error: string; totals?: undefined }>;
+}
+
 export interface AgentScore {
   agentId: string;
   calls: number;
@@ -1564,6 +1571,12 @@ export interface AgentFootprint {
    * never read as 0.
    */
   destinationsElsewhere?: number;
+}
+
+/** agent_footprints: each agent asked, in that order: its footprint, or `error` where it couldn't be read. */
+export interface AgentFootprintsResult {
+  fleetId: string;
+  footprints: Array<AgentFootprint | { agentId: string; error: string }>;
 }
 
 /** The compliance event types the Audit trail lists (Rev 8, section 6). Any other type in a reply is dropped. */

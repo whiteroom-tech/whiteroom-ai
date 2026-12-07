@@ -4,8 +4,10 @@
 // one hook so the page and its preview run the same loading:
 // 1. the agent list, after the server's owner and plan check;
 // 2. the fleet register summary ("Your risk") and the risk inputs for the visible rows;
-// 3. footprints from one shared queue: the selected agent first, then the
-//    visible rows, two at a time, never more than a page of them.
+// 3. footprints, two calls at a time, never more than a page of them: the
+//    selected agent's own read first, then the visible rows in one call. From
+//    an engine without that call, one shared queue: the selected agent first,
+//    then the visible rows, two at a time.
 // Every reply carries the view it was asked for (user, fleet, pack). One for
 // a view the page has left is dropped, and a new fleet starts empty.
 
@@ -19,9 +21,10 @@ import { byName, pageOfAgent, type PackChoice } from '@/lib/data-risk-view';
 import { loadPackStatus } from '@/lib/pack-actions';
 import { sharedPackStatus } from '@/lib/pack-status-shared';
 import type { FootprintLoad } from '@/lib/footprint';
-import { footprintLoadPlan, keepsFootprintReply, nextFootprintLoads, type RegisterRead } from '@/lib/suggested-risk';
-import { agentFootprint, agentNamesGet, fleetReport, isUnknownAction } from '@/lib/whiteroom/client';
-import type { AgentFootprint } from '@/lib/whiteroom/types';
+import { footprintLoadPlan, keepsFootprintReply, nextFootprintCalls, nextFootprintLoads, type RegisterRead } from '@/lib/suggested-risk';
+import { agentFootprint, agentFootprints, agentNamesGet, fleetReport, FOOTPRINTS_MAX, isUnknownAction, UnsupportedAgentIdError } from '@/lib/whiteroom/client';
+import { isEngineAgentId } from '@/lib/engine-agent-id';
+import type { AgentFootprint, AgentFootprintsResult } from '@/lib/whiteroom/types';
 import { footprintLoadOf } from '@/components/audit/Footprint';
 
 export interface DataRiskReads extends RiskAgentReads {
@@ -29,6 +32,11 @@ export interface DataRiskReads extends RiskAgentReads {
   summary: (fleetId: string) => Promise<RegisterSummaryView>;
   /** The owner's footprint read: no review is named. */
   footprint: (fleetId: string, agentId: string) => Promise<AgentFootprint>;
+  /**
+   * The same for many agents in one call (FOOTPRINTS_MAX at most): an entry per agent asked, in that order. Null,
+   * or left out: an engine without it, and every footprint is read on its own.
+   */
+  footprints?: (fleetId: string, agentIds: string[]) => Promise<AgentFootprintsResult | null>;
 }
 
 /** The page's real reads. The access check is the server's (checkDataRiskAccess). */
@@ -40,14 +48,16 @@ export const DATA_RISK_READS: DataRiskReads = {
   riskInputs: loadRiskInputs,
   summary: loadFleetRegisterSummary,
   footprint: (fleetId, agentId) => agentFootprint(fleetId, agentId),
+  footprints: (fleetId, agentIds) => agentFootprints(fleetId, agentIds),
 };
 
 /** What the "Your risk" column reads for one agent. `unread`: the summary read failed. */
 export type YourRisk = { kind: 'loading' } | { kind: 'unread' } | { kind: 'ok'; rating: RiskRating | null };
 
 type Keyed<T> = { key: string; value: T } | null;
-/** Reads in flight, across views: one for a view the page has left still takes a place until the engine answers. */
-type Flight = { scope: string; agentId: string };
+/** Calls in flight, across views: one for a view the page has left still takes a place until the engine answers. */
+type Flight = { scope: string; agentIds: string[] };
+type Landed = { load: FootprintLoad; older: boolean };
 
 export function useDataRisk({ fleetId, userId, pack, selectedParam, order = null, reads = DATA_RISK_READS }: {
   fleetId: string;
@@ -180,10 +190,12 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, order = null
     return ratings ? { kind: 'ok', rating: ratings.get(agentId) ?? null } : { kind: 'unread' };
   }, [summary, ratings]);
 
-  // 3. Footprints, from one queue.
+  // 3. Footprints, two calls at a time.
   const [prints, setPrints] = useState<{ key: string; byAgent: Record<string, FootprintLoad>; olderEngine: boolean }>({ key: scope, byAgent: {}, olderEngine: false });
   const printsNow = prints.key === scope ? prints : { key: scope, byAgent: {} as Record<string, FootprintLoad>, olderEngine: false };
   const flights = useRef<Flight[]>([]);
+  // The engine answered that it has no call for many agents: each footprint is read on its own from then on.
+  const noBatch = useRef(false);
   const [tick, setTick] = useState(0);
   const view = useRef({ userId, fleetId, selected, visible: visibleIds });
   view.current = { userId, fleetId, selected, visible: visibleIds };
@@ -192,29 +204,55 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, order = null
     if (!list || printsNow.olderEngine) return;
     const settled = Object.keys(printsNow.byAgent).filter((id) => printsNow.byAgent[id].kind !== 'loading');
     const plan = footprintLoadPlan({ selected, visible: visibleIds, settled });
-    const starting = nextFootprintLoads(plan, { inFlight: flights.current.map((f) => f.agentId), settled });
-    for (const agentId of starting) {
-      const flight: Flight = { scope, agentId };
+    /** Starts one call for these agents; `read` answers one load per agent, in order, or null (no call for many agents). */
+    const start = (agentIds: string[], read: Promise<Landed[] | null>) => {
+      const flight: Flight = { scope, agentIds };
       flights.current.push(flight);
-      const asked = { userId, fleetId, agentId };
-      void reads.footprint(fleetId, agentId).then(
-        (footprint): { load: FootprintLoad; older: boolean } => ({
-          // The reply must name the fleet and agent asked for.
-          load: footprint.fleetId === fleetId && footprint.agentId === agentId ? { kind: 'ok', footprint } : { kind: 'error' }, older: false,
-        }),
-        (e): { load: FootprintLoad; older: boolean } => ({ load: footprintLoadOf(e), older: isUnknownAction(e) }),
-      ).then(({ load, older }) => {
+      void read.then((loads) => {
         flights.current = flights.current.filter((f) => f !== flight);
+        if (!loads) noBatch.current = true;
         if (!alive.current) return;
         // A reply for an old fleet, agent or session is dropped; its place in the queue is free again either way.
-        if (scopeNow.current === flight.scope && keepsFootprintReply(asked, view.current)) {
+        const kept = (loads ?? []).map((l, i) => ({ agentId: agentIds[i], ...l }))
+          .filter(({ agentId }) => scopeNow.current === flight.scope && keepsFootprintReply({ userId, fleetId, agentId }, view.current));
+        if (kept.length) {
           setPrints((p) => {
             const base = p.key === flight.scope ? p : { key: flight.scope, byAgent: {}, olderEngine: false };
-            return { key: base.key, byAgent: { ...base.byAgent, [agentId]: load }, olderEngine: base.olderEngine || older };
+            const byAgent = { ...base.byAgent };
+            // The selected agent can be in two calls: a footprint already shown is never replaced by a failed read.
+            for (const k of kept) if (byAgent[k.agentId]?.kind !== 'ok' || k.load.kind === 'ok') byAgent[k.agentId] = k.load;
+            return { key: base.key, byAgent, olderEngine: base.olderEngine || kept.some((k) => k.older) };
           });
         }
         setTick((t) => t + 1);
       });
+    };
+    // The reply must name the fleet and agent asked for.
+    const shown = (f: AgentFootprint | { agentId: string; error: string } | undefined, agentId: string): Landed => (
+      { load: f && !('error' in f) && f.fleetId === fleetId && f.agentId === agentId ? { kind: 'ok', footprint: f } : { kind: 'error' }, older: false }
+    );
+    const one = (agentId: string) => start([agentId], reads.footprint(fleetId, agentId).then(
+      (footprint) => [shown(footprint, agentId)],
+      (e) => [{ load: footprintLoadOf(e), older: isUnknownAction(e) }],
+    ));
+    const many = (agentIds: string[]) => {
+      // As in a read for one agent: an id the engine's API refuses is never sent, and its row is hidden.
+      const sent = agentIds.filter(isEngineAgentId);
+      start(agentIds, (sent.length ? reads.footprints!(fleetId, sent) : Promise.resolve({ fleetId, footprints: [] })).then(
+        (r) => r && agentIds.map((agentId) => (isEngineAgentId(agentId)
+          ? shown(r.fleetId === fleetId ? r.footprints[sent.indexOf(agentId)] : undefined, agentId)
+          : { load: footprintLoadOf(new UnsupportedAgentIdError()), older: false })),
+        // A call that failed whole is each agent's failed read; an engine without the call reads each on its own.
+        (e) => (isUnknownAction(e) ? null : agentIds.map(() => ({ load: footprintLoadOf(e), older: false }))),
+      ));
+    };
+    if (reads.footprints && !noBatch.current) {
+      for (const ids of nextFootprintCalls(plan, { selected, inFlight: flights.current.map((f) => f.agentIds) }, FOOTPRINTS_MAX)) {
+        if (ids.length === 1) one(ids[0]);
+        else many(ids);
+      }
+    } else {
+      for (const agentId of nextFootprintLoads(plan, { inFlight: flights.current.flatMap((f) => f.agentIds), settled })) one(agentId);
     }
     // `tick` re-runs this as each read ends, so the next one starts.
   }, [list, scope, selected, visibleKey, printsNow, tick, reads]);

@@ -52,6 +52,8 @@ export const DASHBOARD_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'reviews_list', 'review_get', 'review_signoff', 'review_create', 'review_link',
   // One agent's footprint names the places its tools sent to: the owner's, and a reviewer's for a linked review's agent.
   'agent_footprint',
+  // The same for a page of agents in one call (Data and Risk): the owner's only. Not a reviewer action.
+  'agent_footprints',
   // The agent register's hash, recorded in the audit trail on each save (Phase 4): the owner's.
   'agent_register_noted',
   // The signed exam export (Phase 4, P4-2): the owner's only. A reviewer reads the register instead.
