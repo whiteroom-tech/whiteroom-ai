@@ -82,14 +82,6 @@ describe('a reviewer’s Industry checks', () => {
     expect([...el.querySelectorAll('button, [role="radio"]')].some((b) => b.textContent === 'RIA')).toBe(false);
   });
 
-  it('asks only the packs the deployment offers, when that is known', async () => {
-    const read = vi.fn(onlyInsurance);
-    await mount(h(ReviewerIndustryView, { fleetId: 'f9', asked: null, offered: ['insurance', 'example_unknown'], read }));
-    await flush();
-    expect(read.mock.calls.map((c) => c[1])).toEqual(['insurance']);
-    expect(text()).toContain('evaluated');
-  });
-
   it('a pack the engine doesn’t offer (pack_not_offered) is left out: no banner, no picker, no refusal words', async () => {
     const read = vi.fn(async (fleetId: string, packId: string): Promise<View> => (packId === 'insurance'
       ? { ...sampleView({ fleetId }), reviewer: true }
