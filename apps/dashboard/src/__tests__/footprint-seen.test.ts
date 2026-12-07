@@ -322,7 +322,7 @@ describe('the register form’s prefill', () => {
     expect(input('System for read_claim')!.value).toBe('Claims system');
   });
 
-  it('while a save is in flight it isn’t applied, so nothing vanishes when the save lands', async () => {
+  it('while a save is in flight it waits, then goes in once the save has landed', async () => {
     let land!: (v: unknown) => void;
     const slowSave = vi.fn((_f: string, _a: string, entry: unknown) => new Promise((r) => { land = () => r({ ok: true, entry, updatedAt: '2026-12-06T12:00:00.000Z' }); }));
     const onPrefilled = vi.fn();
@@ -331,15 +331,14 @@ describe('the register form’s prefill', () => {
     await act(async () => { buttons('Save')[0].click(); });
     expect(slowSave).toHaveBeenCalledTimes(1);
     await render(panel({ deps, prefill: { tool: 'cancel_policy', system: 'policy-admin.example' }, onPrefilled }));
+    // Not yet: the form is about to become what the server kept.
     expect(input('System for cancel_policy')!.value).toBe('');
-    expect(onPrefilled).toHaveBeenCalledTimes(1);
+    expect(onPrefilled).not.toHaveBeenCalled();
     await act(async () => { land(null); });
     await settle();
-    expect(input('System for cancel_policy')!.value).toBe('');
-    expect(document.activeElement).not.toBe(input('System for cancel_policy'));
-    // Once the save has landed, the same button works.
-    await render(panel({ deps, prefill: { tool: 'cancel_policy', system: 'policy-admin.example' }, onPrefilled }));
     expect(input('System for cancel_policy')!.value).toBe('policy-admin.example');
+    expect(onPrefilled).toHaveBeenCalledTimes(1);
+    // Nothing more was saved.
     expect(slowSave).toHaveBeenCalledTimes(1);
   });
 

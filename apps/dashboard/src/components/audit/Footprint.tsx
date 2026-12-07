@@ -90,7 +90,7 @@ function SeenSystem({ tool, seen, onUse }: { tool: string; seen: FootprintSeen; 
       {seen.cut && <span style={{ ...cap, whiteSpace: 'normal' }} data-seen-cut>{SEEN_CUT}</span>}
       <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
         {saw}
-        {onUse && <Button size={28} aria-label={`Use ${first.place} as the label for ${tool}`} onClick={() => onUse(tool, first.place)}>{USE_AS_LABEL}</Button>}
+        {onUse && <Button size={28} aria-label={`${USE_AS_LABEL}: ${first.place} for ${tool}`} onClick={() => onUse(tool, first.place)}>{USE_AS_LABEL}</Button>}
       </span>
     </span>
   );
