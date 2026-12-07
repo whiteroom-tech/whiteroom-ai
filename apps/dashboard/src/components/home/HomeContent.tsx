@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Hint, pageOf, pageOfIndex, Pager, SegmentedControl, SelectChip, SkeletonCard, StatCard, StatusPill } from '@whiteroom/ui';
+import { Hint, pageOf, pageOfIndex, pageSpan, Pager, SegmentedControl, SelectChip, SkeletonCard, StatCard, StatusPill } from '@whiteroom/ui';
 import { AGENTS_PER_PAGE, inKeptOrder } from '@/lib/agent-paging';
 import { fleetOwnersView } from '@/lib/agent-contact-actions';
 import { ownerText, type FleetOwners } from '@/lib/home-owners';
@@ -376,9 +376,17 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   // status or figures change is updated where it is (a paused agent stays on its page, saying Paused), a new agent goes
   // last. It is worked out again on load, on Refresh, on a new search, sort, view or fleet, on going back to page 1,
   // and once each when the week's figures and the compliance marks arrive (rule activity and Most input / Most saved need
-  // the week; an agent failing its checks sorts into the attention group). The week's own 5-minute rereads move nothing.
+  // the week; an agent failing its checks sorts into the attention group). Those two arrivals are taken up only while
+  // page 1 is shown (or on Refresh): a viewer on a later page keeps their rows until they go back to page 1.
+  // The week counts as arrived on the first read that holds figures for the agents; a failed or empty one doesn't.
   const [resorts, setResorts] = useState(0);
-  const orderKey = `${listKey}\n${refreshSignal}\n${resorts}\n${week ? 'week' : ''}\n${readiness.kind === 'ok' ? 'marks' : ''}`;
+  const arrived = { week: !!week && Object.keys(week.agents ?? {}).length > 0, marks: readiness.kind === 'ok' };
+  const [taken, setTaken] = useState({ week: arrived.week, marks: arrived.marks, refresh: refreshSignal });
+  const onFirstPage = pageSpan(fresh.length, pagedFor === listKey ? page : 0, AGENTS_PER_PAGE).page === 0;
+  if ((onFirstPage || taken.refresh !== refreshSignal) && (taken.week !== arrived.week || taken.marks !== arrived.marks || taken.refresh !== refreshSignal)) {
+    setTaken({ ...arrived, refresh: refreshSignal });
+  }
+  const orderKey = `${listKey}\n${taken.refresh}\n${resorts}\n${taken.week ? 'week' : ''}\n${taken.marks ? 'marks' : ''}`;
   const [kept, setKept] = useState<{ key: string; ids: string[] } | null>(null);
   const keptIds = kept?.key === orderKey ? kept.ids : null;
   if (!keptIds) setKept({ key: orderKey, ids: fresh.map((a) => a.agentId) });

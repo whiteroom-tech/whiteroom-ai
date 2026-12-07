@@ -451,6 +451,68 @@ describe('Overview’s agent list', () => {
     expect(names()[0]).toBe('agent-0025');
   });
 
+  // Every agent once across the pages, walking from page 1.
+  const walk = async () => {
+    const seen: string[] = [];
+    for (;;) {
+      seen.push(...names());
+      if (btn('Next').getAttribute('aria-disabled') === 'true') return seen;
+      await click(btn('Next'));
+    }
+  };
+  const ruled = (agents: AgentInfo[], id: string) => {
+    const week = weekOf(agents) as Week;
+    week.agents[id] = { ...week.agents[id], rules: { blocks: 2, wouldBlocks: 1, paused: 0, stopped: 0, toldYou: 0 } };
+    return week;
+  };
+
+  it('the week landing while page 2 is shown moves nothing there; back on page 1 it is used, and the pages hold every agent once', async () => {
+    const agents = fleet(30);
+    await mount(h(Home, { agents, week: null }));
+    await click(btn('Next'));
+    const before = names();
+    await rerender(h(Home, { agents, week: ruled(agents, 'agent-0025') }));
+    expect(names()).toEqual(before);
+    await click(btn('Previous'));
+    expect(names()[0]).toBe('agent-0025');
+    const seen = await walk();
+    expect(seen).toHaveLength(30);
+    expect(new Set(seen)).toEqual(new Set(agents.map((a) => a.agentId)));
+  });
+
+  it('the marks landing while page 2 is shown move nothing there; back on page 1 they are used, every agent once', async () => {
+    const agents = fleet(30);
+    await mount(h(Home, { agents, readiness: { kind: 'loading' } }));
+    await click(btn('Next'));
+    const before = names();
+    await rerender(h(Home, { agents, readiness: marks(agents, ['agent-0029']) }));
+    expect(names()).toEqual(before);
+    await click(btn('Previous'));
+    expect(names()[0]).toBe('agent-0029');
+    const seen = await walk();
+    expect(seen).toHaveLength(30);
+    expect(new Set(seen).size).toBe(30);
+  });
+
+  it('a first week read with no agents in it doesn’t count as the week arriving: the next good read is used', async () => {
+    const agents = fleet(30);
+    await mount(h(Home, { agents, week: null }));
+    await rerender(h(Home, { agents, week: { ...weekOf(agents), agents: {} } }));
+    await rerender(h(Home, { agents, week: ruled(agents, 'agent-0025') }));
+    expect(names()[0]).toBe('agent-0025');
+  });
+
+  it('Refresh on page 2 takes up a week that landed there', async () => {
+    const agents = fleet(30);
+    await mount(h(Home, { agents, week: null, refreshSignal: 0 }));
+    await click(btn('Next'));
+    await rerender(h(Home, { agents, week: ruled(agents, 'agent-0025'), refreshSignal: 0 }));
+    await rerender(h(Home, { agents, week: ruled(agents, 'agent-0025'), refreshSignal: 1 }));
+    expect(range()).toBe('13–24 of 30');
+    // agent-0025 went to the top of page 1, so page 2 starts one agent earlier.
+    expect(names()[0]).toBe('agent-0012');
+  });
+
   it('Most input before the week lands: sorted again when it does', async () => {
     const agents = fleet(30);
     await mount(h(Home, { agents, week: null }));

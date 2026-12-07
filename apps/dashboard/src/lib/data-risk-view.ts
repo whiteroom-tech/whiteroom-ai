@@ -16,7 +16,9 @@ export const DATA_RISK_LEAD = 'What each agent touches, and how risky it is. Fro
 export const SEEN_USING_NOTE = '“Seen using” is what WhiteRoom saw, not a full list of the agent’s data.';
 export const ORDER_NOTE = 'Once this page has loaded, checked agents with a gap come first. The order covers this page only.';
 /** A fleet read whole: the order runs across its pages. */
-export const ORDER_NOTE_ALL = 'Once loaded, checked agents with a gap come first, on every page.';
+export const ORDER_NOTE_ALL = 'Checked agents with a gap come first, on every page.';
+/** A fleet read whole, before that order is in use (still loading, or the viewer hasn't been back to page 1). */
+export const ORDER_NOTE_WAITING = 'By name for now. Once page 1 has loaded, checked agents with a gap come first, on every page.';
 export const NO_AGENTS = 'No agents connected yet. They appear here on their first call through WhiteRoom.';
 /** Rev 8, section 8.4, word for word. */
 export const REVIEWER_LINE = 'Data and Risk is for the fleet’s owner. You can see an agent’s footprint in its review.';
@@ -84,7 +86,6 @@ export function orderRows<T extends { agent: RiskAgent; level: SuggestedLevel; g
 export function pageSettled(rows: readonly { level: SuggestedLevel; gap: Gap }[]): boolean {
   return rows.every((r) => r.level !== 'checking' && r.gap.kind !== 'checking');
 }
-
 
 const n = (k: number, one: string, many: string) => `${count(k)} ${k === 1 ? one : many}`;
 

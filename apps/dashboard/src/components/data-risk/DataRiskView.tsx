@@ -24,7 +24,7 @@ import { checkDataRiskAccess, type RegisterView } from '@/lib/agent-register-act
 import { RISK_LABEL, riskInputsOf, toolLabelsOf, TOLD, type RiskRating } from '@/lib/agent-register';
 import type { RiskAgent } from '@/lib/data-risk';
 import {
-  DATA_RISK_LEAD, DATA_RISK_PLAN_LINE, DATA_RISK_TITLE, dataRiskHref, DIFFERENT_THINGS, FOOTPRINT_NEEDS_NEWER, needsNewerServerLine, NO_AGENTS, NOT_RATED, ORDER_NOTE, ORDER_NOTE_ALL, orderRows, OWN_FLEET_LINE, OWNER_ONLY_LINE, pageSettled,
+  DATA_RISK_LEAD, DATA_RISK_PLAN_LINE, DATA_RISK_TITLE, dataRiskHref, DIFFERENT_THINGS, FOOTPRINT_NEEDS_NEWER, needsNewerServerLine, NO_AGENTS, NOT_RATED, ORDER_NOTE, ORDER_NOTE_ALL, ORDER_NOTE_WAITING, orderRows, OWN_FLEET_LINE, OWNER_ONLY_LINE, pageSettled,
   packChoice, RATINGS_UNREAD, ratingDiffers, REGISTER_UNREAD, REGISTERED_ONLY_NOT_OFFERED, REGISTERED_ONLY_OFF, REVIEWER_LINE, SCROLL_NOTE, SEEN_USING_NOTE, seenUsingText, type PackChoice,
 } from '@/lib/data-risk-view';
 import { SAW, type FootprintLoad } from '@/lib/footprint';
@@ -185,7 +185,7 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
         footer={d.agents.length > 0 ? (
           <div className={styles.foot}>
             <Pager label="Agents" one="agent" per={AGENTS_PER_PAGE} page={d.page.page} total={d.agents.length} onPage={d.setPage} />
-            <span>{d.wholeFleet && d.page.pages > 1 ? ORDER_NOTE_ALL : ORDER_NOTE}</span>
+            <span>{d.wholeFleet && d.page.pages > 1 ? (d.orderApplied ? ORDER_NOTE_ALL : ORDER_NOTE_WAITING) : ORDER_NOTE}</span>
           </div>
         ) : undefined} />
       </div>

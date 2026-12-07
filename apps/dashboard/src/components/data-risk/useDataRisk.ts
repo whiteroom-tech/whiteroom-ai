@@ -95,13 +95,16 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, order = null
   const wholeFleet = agents.length > 0 && agents.length <= RISK_INPUTS_MAX;
   const orderKey = `${scope}\u0000${agents.map((a) => a.agentId).join('\u0000')}`;
   // The settled order is put in use only while page 1 is shown, so rows on a later page are never swapped under the
-  // viewer: one who has paged on gets it on coming back to page 1.
+  // viewer: one who has paged on gets it on coming back to page 1. With an agent in the address, it waits while it
+  // would take that agent off page 1: the linked agent stays in view and no page moves under the reader.
   const [used, setUsed] = useState<Keyed<readonly string[]>>(null);
   const usedIds = used?.key === orderKey ? used.value : null;
   const listed = useMemo(() => (usedIds ? inKeptOrder(agents, usedIds, (a) => a.agentId) : agents), [agents, usedIds]);
   const page = pageOf(listed, pageState?.key === scope ? pageState.value : pageOfAgent(listed, selectedParam), AGENTS_PER_PAGE);
   const wanted = wholeFleet && order?.key === orderKey ? order.ids : null;
-  if (wanted && wanted !== usedIds && page.page === 0) {
+  const linked = selectedParam && agents.some((a) => a.agentId === selectedParam) ? selectedParam : null;
+  const keepsLinked = (ids: readonly string[]) => !linked || ids.indexOf(linked) < AGENTS_PER_PAGE;
+  if (wanted && wanted !== usedIds && page.page === 0 && keepsLinked(wanted)) {
     setUsed({ key: orderKey, value: wanted });
     // Page 1 stays page 1, even if the address's agent moves to another page with the new order.
     if (pageState?.key !== scope) setPage({ key: scope, value: 0 });

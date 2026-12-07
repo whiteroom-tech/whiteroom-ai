@@ -69,7 +69,6 @@ export function shownAgents<T extends AgentInfo>(agents: T[], weeks: Record<stri
   return [...base].sort((x, y) => held(x) - held(y) || fails(x) - fails(y) || caught(x) - caught(y) || rank.get(x)! - rank.get(y)!);
 }
 
-
 /**
  * Agents after the page shown (rows from index `to` on) that need someone: on hold, silent, or
  * failing their compliance checks. `index`: the first one's place in the list. null when there are none.

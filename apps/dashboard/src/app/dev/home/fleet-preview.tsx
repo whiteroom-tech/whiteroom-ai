@@ -62,7 +62,7 @@ export function FleetPreview({ agents: n, view: initialView = null, live = false
     const t = setTimeout(() => setMarksIn(true), 1500);
     return () => clearTimeout(t);
   }, [refreshSignal]);
-  const sample = sampleFleet(n, turn);
+  const sample = useMemo(() => sampleFleet(n, turn), [n, turn]);
   const agents = sample.agents.map((a) => (a.agentId in holds ? { ...a, hold: holds[a.agentId] } : a));
   const ids = agents.map((a) => a.agentId).join('\n');
   const marks = useMemo(() => sampleReadiness(ids.split('\n'), ready), [ids, ready]);

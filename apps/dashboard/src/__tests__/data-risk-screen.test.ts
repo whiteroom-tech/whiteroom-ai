@@ -505,6 +505,36 @@ describe('rows don’t move under the pointer', () => {
       expect(rowOf(target).getAttribute('aria-selected')).toBe('true');
     });
 
+    it('the footnote says what is on screen: by name until the order is in use', async () => {
+      const pending: Pending[] = [];
+      await mount({ agents: 20 }, held(pending));
+      await press('Next ›'); await settle();
+      await landAll(pending);
+      expect(text()).toContain(view.ORDER_NOTE_WAITING);
+      expect(text()).not.toContain(view.ORDER_NOTE_ALL);
+      await press('‹ Previous'); await settle();
+      expect(text()).toContain(view.ORDER_NOTE_ALL);
+    });
+
+    it('25 agents, a link to one the order would push off page 1: it stays in view, highlighted, and the rows wait', async () => {
+      const ids25 = sampleAgents(25).map((x) => x.agent.agentId);
+      const idOf = (r: HTMLElement) => ids25.find((id) => r.textContent!.includes(id))!;
+      const rowIds = () => all('[role="row"]').filter((r) => r.querySelector('[data-suggested]')).map(idOf);
+      // Without a link: which agents on page 1 by name leave it once the order is in use.
+      await mount({ agents: 25 });
+      const ordered = rowIds();
+      const byNamePage1 = view.byName(sampleAgents(25).map((x) => x.agent)).slice(0, 12).map((a) => a.agentId);
+      const pushed = byNamePage1.filter((id) => !ordered.includes(id));
+      expect(pushed.length).toBeGreaterThan(0);
+      act(() => root?.unmount()); root = null; el.remove();
+      const pending: Pending[] = [];
+      await mount({ agents: 25, agent: pushed[0] }, held(pending));
+      await landAll(pending);
+      expect(rowIds()).toEqual(byNamePage1);
+      expect(rowOf(pushed[0]).getAttribute('aria-selected')).toBe('true');
+      expect(text()).toContain(view.ORDER_NOTE_WAITING);
+    });
+
     it('the default selection is a row on page 1 once the order lands', async () => {
       const pending: Pending[] = [];
       await mount({ agents: 20 }, held(pending));
