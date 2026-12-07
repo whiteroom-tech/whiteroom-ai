@@ -303,7 +303,7 @@ describe('What your rules caught, as bars', () => {
     // The sub-line stays as it was.
     expect(html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).toContain('40 blocked · 66 would have acted · 2 paused · 1 stopped · 7 alerted');
   });
-  it('adds one row for every time a rule acted, and Model routing on the same scale', () => {
+  it('adds a row for what rules stopped and a row for alerts, and Model routing on the same scale', () => {
     // An alert stops nothing: it has its own row, apart from blocks, pauses and stops.
     expect(stoppedTotal(counts)).toBe(43);
     expect(meters.find((m) => m.label === 'Blocked, paused or stopped')!.now).toBe(43);
@@ -316,6 +316,8 @@ describe('What your rules caught, as bars', () => {
     expect(caughtToken({ blocked: 0, wouldBlock: 9 })).toBe('chart-neutral');
     expect(caughtToken({ blocked: 9, wouldBlock: 0 })).toBe('chart-2');
     expect(caughtToken({ blocked: 9, wouldBlock: 1 })).toBe('chart-2');
+    // A tie reads as would-have-acted: the quieter colour.
+    expect(caughtToken({ blocked: 3, wouldBlock: 3 })).toBe('chart-neutral');
     expect(html).toContain('Acted or alerted');
     expect(html).toContain('Would have acted (Watch)');
   });

@@ -71,12 +71,12 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
   const top = topCaught(counts, byRuleId, rules, unknownRules, TOP_RULES);
   const stopped = counts ? stoppedTotal(counts) : 0;
   const alerts = counts?.toldYou ?? 0;
-  const watchCalls = routeWatch && routeWatch.calls > 0 ? routeWatch.calls : 0;
   const routedCalls = routeWatch?.routed?.calls ?? 0;
   // Routing's two rows: calls that could use a cheaper model (Watch), and calls that went to one (Enforce).
   const couldRoute = routeWatch && routeWatch.calls > 0 ? routeWatch : null;
   const sent = routeWatch?.routed;
   const didRoute = sent && sent.calls + (sent.failedCalls ?? 0) + (sent.refusedCalls ?? 0) > 0 ? sent : null;
+  const watchCalls = couldRoute?.calls ?? 0;
   // One scale for every bar on the card: the largest count on it.
   const max = Math.max(1, stopped, alerts, watchCalls, routedCalls, ...top.map((r) => r.blocked + r.wouldBlock));
   const anyBar = top.length > 0 || stopped + alerts > 0 || watchCalls > 0 || routedCalls > 0;
@@ -137,7 +137,7 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
       {couldRoute && <RouteRow totals={couldRoute} mode="watch" rules={rules} max={max} />}
       {didRoute && <RouteRow totals={didRoute} mode="enforce" rules={rules} max={max} measured={typeof routeWatch?.net?.savedMicros === 'number'} />}
       {/* The rows above are what happened in the range. The mode now is said apart: it can have changed since. */}
-      {(couldRoute || didRoute) && <p className="wr-cap" style={{ margin: 0, padding: '0 0 10px' }}>{RULE_LABELS.model_route} is now: <strong className="wr-strong">{routingNow(rules)}</strong>.</p>}
+      {(couldRoute || didRoute) && <p className="wr-cap" style={{ margin: 0, padding: '0 20px 10px' }}>{RULE_LABELS.model_route} is now: <strong className="wr-strong">{routingNow(rules)}</strong>.</p>}
       {agreementSaid(routeWatch?.agreement) && (
         <div className="wr-rules-route">
           <div className="wr-ctrl__row">

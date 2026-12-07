@@ -52,7 +52,7 @@ describe('PageHeader', () => {
     const out = renderToStaticMarkup(h(PageHeader, { title: 'Performance and Cost' }));
     expect(out.match(/<h1[^>]*>/)![0]).not.toMatch(/max-width|overflow-wrap/);
     const css = readFileSync(join(__dirname, '../app/globals.css'), 'utf8');
-    expect(css).toContain('.citadel-page-header h1 { max-width: 60%; overflow-wrap: break-word; }');
+    expect(css).toContain('.citadel-page-header h1 { max-width: 60%; overflow-wrap: anywhere; }');
     expect(css).toContain('.citadel-page-header h1 { max-width: 100%;');
   });
 });
