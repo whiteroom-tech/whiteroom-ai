@@ -158,7 +158,9 @@ describe('the Compliance page', () => {
 describe('agentRulesLine and the review', () => {
   it('a type with refs: [] reads as none for the lines written', () => {
     const v = withSampleLines(withSampleTypes(sampleView()), 'empty');
-    expect(agentRulesLine(v.status.pack.sources, v.status.pack.agentTypes, 'reserves')).toBe(`Pricing desk · ${NONE_FOR_LINES}`);
+    expect(agentRulesLine(v.status.pack.sources, v.status.pack.agentTypes, 'reserves', true)).toBe(`Pricing desk · ${NONE_FOR_LINES}`);
+    // No lines set: a type with no refs is just its label, as before.
+    expect(agentRulesLine(v.status.pack.sources, v.status.pack.agentTypes, 'reserves', false)).toBe('Pricing desk');
   });
 
   it('the review shows the intro and the none line, not an empty list', async () => {

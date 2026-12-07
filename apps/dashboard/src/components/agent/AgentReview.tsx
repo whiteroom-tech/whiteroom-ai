@@ -174,7 +174,7 @@ export function ReviewBody({ agentId, view, industryHref = complianceHref(), rev
             <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 2 }}>
               {type.refs.map((r, i) => <li key={`${r.source}/${i}`}>{typeRuleText(sources, r)}</li>)}
             </ul>
-          ) : <div data-none-for-lines>{NONE_FOR_LINES}.</div>}
+          ) : status.pack.linesWritten ? <div data-none-for-lines>{NONE_FOR_LINES}.</div> : null}
         </>
       ) : area ? <div>{areaNoRules(area)}</div>
         : <div><a href="#register" className="wr-link" data-set-area>{SET_AREA_PROMPT.link}</a>{SET_AREA_PROMPT.rest}</div>}

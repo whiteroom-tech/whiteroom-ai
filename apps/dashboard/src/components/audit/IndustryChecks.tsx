@@ -458,7 +458,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
             {notLiveYet(a) && <NotLiveTag />}
           </span>
           {areas && Object.hasOwn(areas, a.agentId) && (
-            <span data-agent-rules={a.agentId} style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{agentRulesLine(sources, agentTypes, areas[a.agentId])}</span>
+            <span data-agent-rules={a.agentId} style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{agentRulesLine(sources, agentTypes, areas[a.agentId], !!status.pack.linesWritten)}</span>
           )}
         </span>
       ),

@@ -313,17 +313,18 @@ const sourceFull = (sources: Record<string, PackSource>, key: string) => sources
  * "Pricing · Sample Act (#n) · Sample Law (#n), Sample lines only". Each
  * source and note once.
  */
-export function typeRulesShort(sources: Record<string, PackSource>, type: PackAgentType): string {
-  if (type.refs.length === 0) return `${type.label} · ${NONE_FOR_LINES}`;
+export function typeRulesShort(sources: Record<string, PackSource>, type: PackAgentType, linesSet = false): string {
+  // No refs says "none for the lines you write" only when the fleet has set its lines; else it's just the label, as before.
+  if (type.refs.length === 0) return linesSet ? `${type.label} · ${NONE_FOR_LINES}` : type.label;
   const parts = [...new Set(type.refs.map((r) => `${sourceFull(sources, r.source)}${r.note ? `, ${r.note}` : ''}`))];
   return [type.label, ...parts].join(' · ');
 }
 
 /** The line under an agent's id on the Compliance page, or null for no line (no area, or a reply with no types). */
-export function agentRulesLine(sources: Record<string, PackSource>, agentTypes: readonly PackAgentType[] | undefined, area: Area | null | undefined): string | null {
+export function agentRulesLine(sources: Record<string, PackSource>, agentTypes: readonly PackAgentType[] | undefined, area: Area | null | undefined, linesSet = false): string | null {
   if (!area || !agentTypes?.length) return null;
   const type = typeForArea(agentTypes, area);
-  return type ? typeRulesShort(sources, type) : `${AREA_LABEL[area]} · ${NO_RULES_FOR_AREA}`;
+  return type ? typeRulesShort(sources, type, linesSet) : `${AREA_LABEL[area]} · ${NO_RULES_FOR_AREA}`;
 }
 
 /** A sentence's end: one full stop, unless it already ends in one. */
