@@ -101,7 +101,7 @@ export function toolEstimateBlocker(p: ToolListParams & { targets?: unknown }): 
   return p.blockedTools.length === 0 ? 'Add a tool first.' : null;
 }
 
-export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, roles, fleetTools, onToolPicker, govV1, heldReplies = false, routeEnforce = false, onResume, onTryAgain, alertChannel, history, ruleHistory, actors, undoOf, onUndo, fleetDailySpend = null, agentSpend = [], status, startOpen = false, dirty, error, saving, onSave, onDiscard, onClose, onRemove, seen, onSeenRetry, onStaged }: {
+export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, roles, fleetTools, onToolPicker, govV1, heldReplies = false, routeEnforce = false, procedureEnforce = false, onResume, onTryAgain, alertChannel, history, ruleHistory, actors, undoOf, onUndo, fleetDailySpend = null, agentSpend = [], status, startOpen = false, dirty, error, saving, onSave, onDiscard, onClose, onRemove, seen, onSeenRetry, onStaged }: {
   /** The fleet, for the Estimate under the rule's settings; without it there is none. */
   fleetId?: string;
   authKey?: string;
@@ -124,6 +124,8 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, rol
   heldReplies?: boolean;
   /** Whether a Model routing rule can be set to Enforce on this fleet. */
   routeEnforce?: boolean;
+  /** Whether Require a step first and Limit a tool's values can be set to Enforce here; a rule already enforcing keeps the choice. */
+  procedureEnforce?: boolean;
   /** Turn a Model routing rule that suspended itself back on. */
   onResume?: () => void;
   /** Model routing: route an agent the rule is holding back again now. */
@@ -640,7 +642,7 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, rol
         <div className="gov-fill" style={{ alignSelf: 'flex-start', display: 'flex', maxWidth: '100%' }}>
           <SegmentedControl<GovernanceMode> label="What happens" value={draft.mode}
             onChange={(m) => onDraft(chooseMode(draft, m, rule, actions, (r) => !waitFor(r)))}
-            options={modeChoices(rule.ruleType, routeEnforce).map((m) => ({ value: m, label: MODE_LABEL[m] }))} />
+            options={modeChoices(rule.ruleType, routeEnforce, procedureEnforce || rule.mode === 'enforce').map((m) => ({ value: m, label: MODE_LABEL[m] }))} />
         </div>
         {/* Outside content, then send data only alerts: fixed text, no choice (DLP spec 3.3). The same for Repeated blocks on a fleet without Pause and Stop. */}
         {draft.mode === 'enforce' && oneAction && (

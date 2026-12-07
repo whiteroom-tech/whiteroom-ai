@@ -812,7 +812,10 @@ export function draftChanges(d: RuleDraft, rule: GovernanceRule): {
 }
 
 /** Why Save can't go ahead yet, or null. */
-export function draftProblem(d: RuleDraft, opts: { /** Whether the engine takes Enforce for Model routing on this fleet. */ routeEnforce?: boolean } = {}): string | null {
+export function draftProblem(d: RuleDraft, opts: {
+  /** Whether the engine takes Enforce for Model routing on this fleet. */ routeEnforce?: boolean;
+  /** Whether it takes Enforce for this procedure rule: offered on the fleet, or the rule already enforces. Absent: not checked. */ procedureEnforce?: boolean;
+} = {}): string | null {
   const p = draftParams(d);
   if ('error' in p) return p.error;
   if (d.ruleType === 'send_limit') {
@@ -834,6 +837,8 @@ export function draftProblem(d: RuleDraft, opts: { /** Whether the engine takes 
     const both = s.tools.find((t) => s.after.includes(t));
     if (both !== undefined) return stepInBoth(both);
   }
+  // Watch first (spec 14.3): the engine refuses Enforce where it isn't offered, unless the rule already enforces.
+  if (procedureType(d.ruleType) && d.mode === 'enforce' && opts.procedureEnforce === false) return 'This rule runs in Watch for now.';
   // Only Only alert me and Block (spec 4.1, 4.2): a Pause or Stop can't be saved.
   if ((d.ruleType === 'step_order' || d.ruleType === 'arg_limit') && d.response !== 'notify' && d.response !== 'block') return 'This rule can only alert you or block the call.';
   if (d.ruleType === 'model_route') {
@@ -1523,7 +1528,10 @@ export function whenSentence(rule: Pick<GovernanceRule, 'ruleType' | 'params'>):
 /** "What happens": Off · Watch · Enforce, in that order. */
 export const MODE_CHOICES: readonly GovernanceMode[] = ['off', 'watch', 'enforce'];
 /** The modes a rule type can be set to: Model routing is offered Enforce only where the engine takes it for the fleet. */
-export const modeChoices = (ruleType: GovernanceRuleType, routeEnforce = false): readonly GovernanceMode[] => (ruleType === 'model_route' && !routeEnforce ? MODE_CHOICES.filter((m) => m !== 'enforce') : MODE_CHOICES);
+/** Require a step first and Limit a tool's values: Enforce only where the engine offers it for them (Watch first, job roles spec §14.3). */
+const procedureType = (t: GovernanceRuleType | undefined) => t === 'step_order' || t === 'arg_limit';
+export const modeChoices = (ruleType: GovernanceRuleType, routeEnforce = false, procedureEnforce = true): readonly GovernanceMode[] =>
+  ((ruleType === 'model_route' && !routeEnforce) || (procedureType(ruleType) && !procedureEnforce) ? MODE_CHOICES.filter((m) => m !== 'enforce') : MODE_CHOICES);
 
 /**
  * The draft with a new mode. Leaving Enforce puts back the saved rule's

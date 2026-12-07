@@ -905,6 +905,8 @@ export interface GovernanceListResult {
   ruleTypes?: string[];
   /** Whether a Model routing rule can be set to Enforce on this fleet. Absent from older engines: read as no. */
   routeEnforce?: boolean;
+  /** Whether Require a step first and Limit a tool's values can be set to Enforce on this fleet (Watch first). Absent from older engines: read as no. */
+  procedureEnforce?: boolean;
   /** What Model routing can do for the fleet's agents, where it is offered: the pairs it can use and the agents it can't place. Absent from older engines. */
   routePlan?: RoutePlan;
   /** Stored rules the engine isn't running because it is an older version than the one that added their type. */
