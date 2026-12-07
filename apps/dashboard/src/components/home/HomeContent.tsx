@@ -509,7 +509,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
                   <tr>
                     <th scope="col">Agent</th><th scope="col">Status</th><th scope="col">Last run</th>
                     <th scope="col" className="is-num">Input sent</th><th scope="col" className="is-num">Input saved, est.</th>
-                    <th scope="col">{RULE_ACTIVITY}</th><th scope="col">Score</th><ReadinessHead readiness={readiness} /><th scope="col"><span className="wr-sr-only">Actions</span></th>
+                    <th scope="col">{RULE_ACTIVITY}</th><th scope="col">Score</th><ReadinessHead readiness={readiness} /><th scope="col" className="wr-home-table__act"><span className="wr-sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -521,15 +521,15 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
                     return (
                       // The name is the row's link; a click anywhere else on the row (not on a link or button) opens it too.
                       <tr key={a.agentId} onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button,[role=menu],[role=status],[role=alert],dialog')) router.push(agentHref(a.agentId)); }}>
-                        <td><Link prefetch={false} href={agentHref(a.agentId)} className="wr-home-table__name">{a.agentId}</Link>{owners && <div className="wr-home-table__cap" data-owner>{ownerText(owners, a.agentId)}</div>}</td>
+                        <td className="wr-home-table__agent"><Link prefetch={false} href={agentHref(a.agentId)} className="wr-home-table__name">{a.agentId}</Link>{owners && <div className="wr-home-table__cap" data-owner>{ownerText(owners, a.agentId)}</div>}</td>
                         <td><StatusPill state={agentState(a)} /></td>
                         <td>{line.tasks ? <>{line.run !== null && <><Link prefetch={false} href={runHref(`${a.agentId}~${line.run}`)} className="wr-link">#{line.run}</Link> </>}<span className="wr-home-table__cap">{line.run !== null ? '· ' : ''}{line.tasks}</span></> : <span className="wr-home-muted">—</span>}</td>
                         <td className="is-num">{w?.input !== undefined ? <Bit inCell end bar={<InputMeter agentId={a.agentId} value={w.input} max={barMax.input} />}>{fmtTokens(w.input)}</Bit> : '—'}</td>
                         <td className="is-num" style={{ color: w?.saved ? 'var(--ok)' : undefined }} title={w ? savedTitle(w) : undefined}>{w?.saved ? <Bit inCell end bar={<SavedMeter agentId={a.agentId} value={w.saved} max={barMax.saved} />}>{fmtTokens(w.saved)}</Bit> : '—'}</td>
-                        <td className="wr-home-table__cap" style={{ color: outcomes ? 'var(--tx)' : undefined }}>{outcomes && w?.rules ? <Bit inCell bar={<RuleBar agentId={a.agentId} rules={w.rules} max={barMax.rules} />}>{outcomes}</Bit> : '—'}</td>
+                        <td className="wr-home-table__cap wr-home-table__rules" style={{ color: outcomes ? 'var(--tx)' : undefined }}>{outcomes && w?.rules ? <Bit inCell bar={<RuleBar agentId={a.agentId} rules={w.rules} max={barMax.rules} />}>{outcomes}</Bit> : '—'}</td>
                         <td>{w?.score?.score != null ? <span className="wr-home-table__score"><ScoreRing score={w.score.score} />{speed != null && <span className="wr-home-table__cap">Speed {(speed / 10).toFixed(1).replace(/\.0$/, '')}</span>}</span> : <span className="wr-home-muted">—</span>}</td>
                         <ReadinessCell agentId={a.agentId} readiness={readiness} />
-                        <td className="is-num">{actions(a)}</td>
+                        <td className="is-num wr-home-table__act">{actions(a)}</td>
                       </tr>
                     );
                   })}

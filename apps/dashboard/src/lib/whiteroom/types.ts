@@ -1544,7 +1544,7 @@ export interface ComplianceEvent {
   reviewId?: string;
   outcome?: string;
   packId?: string;
-  packVersion?: string;
+  packVersion?: number;
   /** The dashboard user who acted (a sign-off's signer, the register's saver), maybe as "user:<id>". */
   by?: string;
   role?: string;

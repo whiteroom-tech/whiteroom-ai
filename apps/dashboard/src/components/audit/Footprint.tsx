@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Banner, Button, DataTable, FONT_MONO, Tag, type Column } from '@whiteroom/ui';
-import { agentFootprint, ControlDeniedError, isUnknownAction, WhiteRoomApiError } from '@/lib/whiteroom/client';
+import { agentFootprint, ControlDeniedError, isUnknownAction, UnsupportedAgentIdError, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import type { AgentFootprint, FootprintData, FootprintSeen } from '@/lib/whiteroom/types';
 import { dataText, dataTypeLabel, KIND_DATA_TYPE, systemText, TOLD, type DataType, type ToolLabels } from '@/lib/agent-register';
@@ -31,6 +31,7 @@ const mono = { fontFamily: FONT_MONO, overflowWrap: 'anywhere' as const, whiteSp
  * other failure, a sign-in failure included, says it couldn't load.
  */
 export function footprintLoadOf(e: unknown): FootprintLoad {
+  if (e instanceof UnsupportedAgentIdError) return { kind: 'hidden', unsupportedId: true };
   if (isUnknownAction(e) || e instanceof ControlDeniedError) return { kind: 'hidden' };
   if (e instanceof WhiteRoomApiError && (e.code === PLAN_REQUIRED || e.code === 'not_available' || e.code === 'review_not_found')) return { kind: 'hidden' };
   return { kind: 'error' };

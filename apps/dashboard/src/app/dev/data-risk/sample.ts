@@ -5,7 +5,8 @@ import { emptyEntry, riskInputsOf, type RegisterEntry } from '@/lib/agent-regist
 import type { RegisterView } from '@/lib/agent-register-actions';
 import type { RiskAgent } from '@/lib/data-risk';
 import type { PackStatusView } from '@/lib/pack-actions';
-import { WhiteRoomApiError } from '@/lib/whiteroom/client';
+import { UnsupportedAgentIdError, WhiteRoomApiError } from '@/lib/whiteroom/client';
+import { isEngineAgentId } from '@/lib/engine-agent-id';
 import type { AgentFootprint, FootprintData, FootprintDataKind, FootprintDataWay, PacksGetResult } from '@/lib/whiteroom/types';
 import type { PacksLoad } from '@/lib/packs';
 import type { DataRiskReads } from '@/components/data-risk/useDataRisk';
@@ -213,6 +214,8 @@ export function sampleReads({ state = 'owner', agents = 10, footprints = 'ok', d
         if (delay || footprints === 'slow') await wait(footprints === 'slow' ? 1500 : delay);
         // An engine without the action answers "Unknown action".
         if (older) throw new WhiteRoomApiError('HTTP 400', 400, 'Unknown action.');
+        // As the real client does: an id the engine's API refuses (a space) is never asked.
+        if (!isEngineAgentId(agentId)) throw new UnsupportedAgentIdError();
         const s = by.get(agentId);
         if (!s || s.footprint === 'error' || footprints === 'failed') throw new WhiteRoomApiError('HTTP 503', 503, 'The footprint couldn’t be read. Try again.');
         const f: AgentFootprint = { ...CLEAN, ...s.footprint, fleetId, agentId };

@@ -8,6 +8,7 @@
 // No server-only imports: the panel and the footprint use the lists and words.
 
 import type { FootprintDataKind } from '@/lib/whiteroom/types';
+import { isEngineAgentId } from '@/lib/engine-agent-id';
 
 export const AREAS = [
   'marketing', 'premium_quotes', 'underwriting', 'ratemaking', 'claims',
@@ -62,9 +63,7 @@ export const KIND_DATA_TYPE: Readonly<Partial<Record<FootprintDataKind, DataType
  * id could never be recorded in the audit trail, and would stop the fleet's
  * export, so it isn't saved.
  */
-const ENGINE_AGENT_ID = /^[a-zA-Z0-9_\-.:@]{1,128}$/;
-const RESERVED_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
-export const isRegisterAgentId = (id: unknown): id is string => typeof id === 'string' && ENGINE_AGENT_ID.test(id) && !RESERVED_KEYS.has(id);
+export const isRegisterAgentId = isEngineAgentId;
 export const BAD_AGENT_ID = 'The register needs an agent id of letters, numbers and _ - . : @ only.';
 
 export const STATUSES = ['in_use', 'in_development', 'retired'] as const;

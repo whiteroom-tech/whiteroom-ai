@@ -33,6 +33,8 @@
 /* Question tiles: the count as a ring, with its words beside it. */
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .tile { padding: 14px 18px; display: flex; flex-direction: column; gap: 4px; min-width: 0; scroll-margin-top: 12px; }
-.tile:target { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* Focused from a link (tabIndex -1): the :target ring shows where it landed; no second ring. */
+.tile:focus { outline: none; }
+.tile:target, .tile:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .tileFigure { display: flex; align-items: center; gap: 10px; margin: 2px 0; }
 .tileFigure :global(.wr-ring__null) { display: none; }

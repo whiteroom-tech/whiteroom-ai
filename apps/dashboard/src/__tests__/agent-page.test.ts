@@ -118,7 +118,7 @@ describe('the four tiles', () => {
     expect(html).toContain('aria-label="Rule activity, last 7 days: Rule acted 2 (3%), Would have acted (Watch) 58 (97%)"');
     expect(t).toContain('Runs 22 runs');
     expect(html.match(/class="wr-bars__col/g)).toHaveLength(7);
-    expect(t).toContain('72% jobs succeeded');
+    expect(t).toContain('72% of reported jobs succeeded');
     expect(html).toMatch(/data-tone="warn"[^>]*>72%/);
     expect(html).toContain('title="36 of 50 jobs succeeded · last 7 days · reported by your system"');
     // Two input bars and the two scored parts; Cost, not scored, is an empty outline.
@@ -141,7 +141,7 @@ describe('the four tiles', () => {
   it('an established agent with a quiet week shows the week’s zeros, keeps jobs and Table view, and says no calls in the last 7 days', () => {
     const none = { runs: { kind: 'ok' as const, runs: [] }, days: { kind: 'ok' as const, flaggedKnown: true, days: days.map((day) => ({ day, runs: 0, flagged: 0 })) } };
     const html = renderToStaticMarkup(h(AgentWeekCard, { fleetId: 'f', agentId: 'a', preview: { input: 0, saved: 0, rules: { blocks: 0, wouldBlocks: 0 } }, ...none, jobs: { success: 5, failure: 0 } }));
-    expect(text(html)).toBe(' No calls in the last 7 days Input saved 0 Score — Rule activity 0 caught Runs 0 runs 100% jobs succeeded ');
+    expect(text(html)).toBe(' No calls in the last 7 days Input saved 0 Score — Rule activity 0 caught Runs 0 runs 100% of reported jobs succeeded ');
     expect(html).not.toContain('No calls yet');
     expect(html).toContain('aria-label="Table view: Runs"');
     expect(html).toContain('aria-label="Table view: Input saved"');
@@ -150,12 +150,12 @@ describe('the four tiles', () => {
   it('without day counts the Runs tile has no bars: it counts the runs listed, or says the runs couldn’t load; jobs stay', () => {
     const runs = { kind: 'ok' as const, runs: [run(2, NOW), run(1, NOW - 3_600_000)] };
     const old = renderToStaticMarkup(h(AgentWeekCard, { fleetId: 'f', agentId: 'a', preview, jobs: { success: 42, failure: 8 }, runs, days: { kind: 'unsupported' } }));
-    expect(text(old)).toContain('Runs 2 newest runs 84% jobs succeeded');
+    expect(text(old)).toContain('Runs 2 newest runs 84% of reported jobs succeeded');
     expect(old).not.toContain('wr-bars');
     const failedDays = text(renderToStaticMarkup(h(AgentWeekCard, { fleetId: 'f', agentId: 'a', preview, runs, days: { kind: 'failed' } })));
     expect(failedDays).toContain('Runs 2 newest runs Couldn’t load runs per day.');
     const failed = text(renderToStaticMarkup(h(AgentWeekCard, { fleetId: 'f', agentId: 'a', preview, jobs: { success: 42, failure: 8 }, runs: { kind: 'failed' }, days: { kind: 'failed' } })));
-    expect(failed).toContain('Runs Couldn’t load recent runs. Reload to try again. 84% jobs succeeded');
+    expect(failed).toContain('Runs Couldn’t load recent runs. Reload to try again. 84% of reported jobs succeeded');
     expect(failed).not.toContain('runs per day');
   });
 

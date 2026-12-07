@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   activityRow, feedClock, afterFanOut, agentState, fanOutDue, FANOUT_START, onRefreshSignal, clock, hasUnknownAgents, mergeFanOut, hoursSinceLocalMidnight, kindOf, latestActivity, decodeEntities, liveExpandable, liveRow, readableArgs, removedHeld, matchesFilter,
-  overlayStatuses, pageWindow, parseUsd, savedByWhiteRoom, savedByWhiteRoomHint, runLine, runRest, sortAgents, stateSummary, todayTotals,
+  overlayStatuses, pageWindow, parseUsd, savedByWhiteRoom, savedByWhiteRoomHint, runLine, runMinutes, runRest, sortAgents, stateSummary, todayTotals,
 } from '@/lib/home';
 import { usd } from '@/lib/format';
 import type { AgentInfo, AuditEntry, FleetHourlyDataPoint } from '@/lib/whiteroom/types';
@@ -406,5 +406,26 @@ describe('live feed times', () => {
     expect(feedClock(new Date(2026, 9, 27, 13, 37).toISOString(), now)).toBe('Oct 27, 1:37 pm');
     expect(feedClock('nonsense', now)).toBe('');
     expect(liveRow({ id: 1, type: 'task_complete', timestamp: new Date(2026, 9, 27, 13, 37).toISOString(), agentId: 'a' } as never, now).time).toBe('Oct 27, 1:37 pm');
+  });
+});
+
+describe('how long a run has gone (runMinutes, runLine)', () => {
+  it('tenths of a minute under an hour; hours and minutes from the shown 60.0 up', () => {
+    expect(runMinutes(9.44)).toBe('9.4 min');
+    expect(runMinutes(59)).toBe('59 min');
+    expect(runMinutes(59.94)).toBe('59.9 min');
+    // Rounds to 60.0 as shown: never "60 min".
+    expect(runMinutes(59.96)).toBe('1 h 00 min');
+    expect(runMinutes(60)).toBe('1 h 00 min');
+    expect(runMinutes(61.4)).toBe('1 h 01 min');
+    expect(runMinutes(1525.2)).toBe('25 h 25 min');
+    expect(runMinutes(-3)).toBe('0 min');
+  });
+
+  it('Overview’s run line says it the same way', () => {
+    const working = (minutesWorked: number) => runLine(agent('a', 'working', { currentShift: { watchNumber: 8, tasksCompleted: 62, tokensUsed: 0, minutesWorked } }));
+    expect(working(9.44).status).toBe('9.4 min so far');
+    expect(working(59.96).status).toBe('1 h 00 min so far');
+    expect(working(1525.2).status).toBe('25 h 25 min so far');
   });
 });

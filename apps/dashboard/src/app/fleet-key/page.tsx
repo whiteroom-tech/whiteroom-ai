@@ -201,7 +201,7 @@ export default function DashboardPage() {
 
   if (opensAt) {
     return (
-      <AppShell>
+      <AppShell fleet={null}>
         <div style={{ padding: 24, maxWidth: 560 }}><SandboxOpensLaterLine opensAt={opensAt} /></div>
       </AppShell>
     );
@@ -210,7 +210,7 @@ export default function DashboardPage() {
   if (!props) return null;
 
   return (
-    <AppShell>
+    <AppShell fleet={props.fleetId}>
       {/* One-time lines sit in the page body above the lead, as Sandbox's do; plan banners are in AppShell's slot. */}
       <Onboarding
         {...props}

@@ -67,9 +67,13 @@ export async function fleetOwnersView(fleetId: string): Promise<FleetOwnersView>
   if ('error' in o) return { ok: false };
   try {
     const rows = await fleetContacts(fleetId, o.userId);
-    const owners: FleetOwnersView & { ok: true } = { ok: true, owners: Object.create(null), partial: rows.length > MAX_SENT_CONTACTS };
-    for (const r of rows.slice(0, MAX_SENT_CONTACTS)) owners.owners[r.agentId] = { label: r.label, eligible: r.eligible };
-    return owners;
+    // A plain object: a server action can't send a null-prototype one (the
+    // client gets an error instead). fromEntries defines own properties, so
+    // here an id like "__proto__" can't change the object's prototype. It
+    // doesn't survive the trip: the client's decoding drops a "__proto__" key,
+    // so that agent reads as having no contact. The client reads with Object.hasOwn.
+    const owners = Object.fromEntries(rows.slice(0, MAX_SENT_CONTACTS).map((r) => [r.agentId, { label: r.label, eligible: r.eligible }]));
+    return { ok: true, owners, partial: rows.length > MAX_SENT_CONTACTS };
   } catch (e) {
     console.error('[agent-contact-actions] contacts not read:', e instanceof Error ? e.message : 'unknown error');
     return { ok: false };

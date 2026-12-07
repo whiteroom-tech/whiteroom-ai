@@ -8,7 +8,7 @@ export type JobCounts = { success: number; failure: number };
 /**
  * Agent detail › Jobs (Agent Health item 3): what the customer's system
  * reported for this agent's jobs in the last 7 days, for the Runs tile's
- * "84% jobs succeeded" caption and its Table view rows. Null when nothing was
+ * "84% of reported jobs succeeded" caption and its Table view rows. Null when nothing was
  * reported, on engines without outcomes, and when the read fails: the
  * caption and rows are then left out. WhiteRoom verifies nothing: it shows
  * what was reported.

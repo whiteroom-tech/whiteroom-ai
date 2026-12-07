@@ -32,7 +32,7 @@ type Ev = import('@/lib/whiteroom/types').ComplianceEvent;
 
 // Copied from the engine's reply shape (engine concepts/compliance-events.ts): details per type, microsecond UTC times.
 const WIRE = {
-  signed: { type: 'agent_signed_off', time: '2026-12-05T15:10:00.123456Z', seq: 30, details: { agentId: 'a1', reviewId: 'rv_1', outcome: 'approved', packId: 'insurance', packVersion: '1.0.0', by: 'user:u1', role: 'owner' } },
+  signed: { type: 'agent_signed_off', time: '2026-12-05T15:10:00.123456Z', seq: 30, details: { agentId: 'a1', reviewId: 'rv_1', outcome: 'approved', packId: 'insurance', packVersion: 1, by: 'user:u1', role: 'owner' } },
   changed: { type: 'review_change_found', time: '2026-12-05T14:00:00.654321Z', seq: 20, details: { agentId: 'a2', reviewId: 'rv_2', signoffId: 'so_1', reasons: ['model_changed', 'tools_changed'] } },
   register: { type: 'agent_register_changed', time: '2026-12-04T09:00:00.000001Z', seq: 10, details: { agentId: 'a1', registerHash: 'h1', by: 'u1' } },
 };
@@ -83,6 +83,26 @@ describe('readComplianceEvents', () => {
     expect(readComplianceEvents(wire([{ ...WIRE.signed, details: { ...WIRE.signed.details, role: null } }]))!.events[0].role).toBeUndefined();
   });
 
+  it('reads a staging-shaped first page: one of each listed type, as the engine sends them', () => {
+    // The engine's own writers: reviews.ts (agent_signed_off, packVersion is the pack's number),
+    // change-detection.ts (review_change_found), industry-export.ts (agent_register_changed).
+    const reply = {
+      fleetId: 'f1',
+      events: [
+        { type: 'review_change_found', time: '2026-12-06T18:02:11.204518Z', seq: 41, details: { agentId: 'lead-agent hispanic_latino u1', reviewId: 'rv_sample_a', signoffId: 'so_sample_a', reasons: ['tools_changed'] } },
+        { type: 'agent_register_changed', time: '2026-12-06T17:40:00.000000Z', seq: 40, details: { agentId: 'claims-intake', registerHash: 'sample-hash', by: 'user:sample-owner' } },
+        { type: 'agent_signed_off', time: '2026-12-06T17:31:09.5Z', seq: 39, details: { agentId: 'claims-intake', reviewId: 'rv_sample_b', outcome: 'approved', packId: 'insurance', packVersion: 1, by: 'user:sample-owner', role: 'owner' } },
+        { type: 'some_future_type', time: '2026-12-06T17:00:00Z', seq: 38, details: { anything: 1 } },
+      ],
+      nextCursor: null, reachedStart: true, hasLegacyEvents: false,
+    };
+    const r = readComplianceEvents(reply);
+    expect(r).not.toBeNull();
+    expect(r!.events.map((e) => e.type)).toEqual(['review_change_found', 'agent_register_changed', 'agent_signed_off']);
+    expect(r!.events[2].packVersion).toBe(1);
+    expect(r!.events.map((e) => eventText(e))).toEqual(['Changed since sign-off: The tools it’s offered changed.', 'Register entry recorded', 'Signed off: Approved, by The owner']);
+  });
+
   it('drops an event of a type it doesn’t list', () => {
     expect(readComplianceEvents(wire([{ type: 'rule_changed', time: 'x' }, WIRE.signed]))!.events).toEqual([SIGNED]);
   });
@@ -94,7 +114,7 @@ describe('readComplianceEvents', () => {
       wire([], { time: 'not a time', seq: 1 }), wire([], { time: WIRE.signed.time, seq: 1.5 }),
       wire([{ ...WIRE.signed, seq: '30' }]), wire([{ ...WIRE.signed, time: 5 }]), wire([{ ...WIRE.signed, details: undefined }]),
       wire([{ ...WIRE.changed, details: { ...WIRE.changed.details, reasons: 'model_changed' } }]),
-      wire([{ ...WIRE.signed, details: { ...WIRE.signed.details, packVersion: 1 } }]),
+      wire([{ ...WIRE.signed, details: { ...WIRE.signed.details, packVersion: '1' } }]),
       wire([null]), wire([{ time: WIRE.signed.time, seq: 1, details: {} }]),
     ];
     for (const b of bad) expect(readComplianceEvents(b), JSON.stringify(b)).toBeNull();

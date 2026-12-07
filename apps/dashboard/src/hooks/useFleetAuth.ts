@@ -75,6 +75,8 @@ const RETRYABLE_MESSAGE =
 /** Nudges other tabs to re-check the cookie session (storage events only fire cross-tab). */
 export function broadcastAuthChange(): void {
   safeSet('wr_auth_ping', String(Date.now()));
+  // This tab's own listeners (the nav outside a fleet session, hooks/useNavCaps) hear it too.
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('wr:auth-changed'));
 }
 
 /** Said when the session is fine but a page's call was still refused. */

@@ -55,3 +55,14 @@ describe('agentInputs', () => {
     expect(await agentInputs('f', ['a'], 24)).toEqual({ byAgent: {}, failed: [] });
   });
 });
+
+describe('agentInputs with ids the engine API refuses', () => {
+  it('never asks for an id with a space (the engine answers 400), and doesn’t count it as a failed read', async () => {
+    api.agent.mockResolvedValue(calls(10));
+    const out = await agentInputs('f', ['lead-agent', 'lead-agent hispanic_latino u1'], 24);
+    expect(api.agent).toHaveBeenCalledTimes(1);
+    expect(api.agent.mock.calls[0][1]).toBe('lead-agent');
+    expect(out.failed).toEqual([]);
+    expect(out.byAgent).toEqual({ 'lead-agent': 10 });
+  });
+});

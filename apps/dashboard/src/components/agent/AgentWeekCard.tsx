@@ -140,7 +140,7 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
 
   const jobsCap = jobs && tone && (
     <p className={css.tcap} title={`${fmtCount(jobs.success)} of ${fmtCount(jobs.success + jobs.failure)} jobs succeeded · last 7 days · reported by your system`}>
-      <strong className={css.capFig} data-tone={tone}>{jobsPct(jobs)}%</strong> jobs succeeded
+      <strong className={css.capFig} data-tone={tone}>{jobsPct(jobs)}%</strong> of reported jobs succeeded
     </p>
   );
   const jobRows: [string, React.ReactNode][] = jobs && tone ? [['Jobs succeeded, reported by your system', `${fmtCount(jobs.success)} of ${fmtCount(jobs.success + jobs.failure)} (${jobsPct(jobs)}%)`], ['Jobs failed', fmtCount(jobs.failure)]] : [];

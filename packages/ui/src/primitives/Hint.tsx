@@ -5,7 +5,12 @@ import { createPortal } from 'react-dom';
 import { Icon } from './icons';
 
 const GAP = 8;
-const MAX_W = 280;
+// In rem, so the bubble grows with the text size (A+, A++) instead of taking more
+// lines: 17.5rem is 280px at the default size. A bubble of listed lines (a
+// review's "Relates to" sources) gets more room, so each source stays on a line
+// or two. Never wider than the window.
+const MAX_W = 'min(17.5rem, calc(100vw - 16px))';
+const MAX_W_LINES = 'min(26rem, calc(100vw - 16px))';
 const EDGE = 8;
 /** A scroll this soon after keyboard focus is the browser bringing the anchor into view: the bubble follows it instead of closing. */
 export const FOCUS_SCROLL_MS = 100;
@@ -114,7 +119,7 @@ export function Hint({ text, size = 13, children, label, className, lines }: {
           id={id}
           role="tooltip"
           className="wr-hint__bubble"
-          style={{ maxWidth: MAX_W, top: pos?.top ?? -9999, left: pos?.left ?? -9999, visibility: pos ? 'visible' : 'hidden' }}
+          style={{ maxWidth: lines ? MAX_W_LINES : MAX_W, top: pos?.top ?? -9999, left: pos?.left ?? -9999, visibility: pos ? 'visible' : 'hidden' }}
         >
           {lines ? lines.map((l, i) => <span key={i} style={{ display: 'block' }}>{l}</span>) : text}
         </span>,

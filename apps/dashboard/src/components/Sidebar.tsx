@@ -15,7 +15,8 @@ import { SidebarPreferences } from '@/components/SidebarPreferences';
 
 const ROLE_LABEL: Record<string, string> = { owner: 'Owner', admin: 'Admin', member: 'Member' };
 
-export function Sidebar() {
+/** `fleet`: the fleet the page shows, when it knows (Fleet key); null while it has none. Left out, the nav works it out (useNavCaps). */
+export function Sidebar({ fleet }: { fleet?: string | null }) {
   const pathname = usePathname();
   const { data: session } = useSession();
 
@@ -29,7 +30,7 @@ export function Sidebar() {
   }, []);
 
   // What the fleet can use: read once here, for the sidebar and the phone's More menu (the same panel).
-  const nav = navFor(useNavCaps(fleetId));
+  const nav = navFor(useNavCaps(fleetId, fleet));
 
   // Re-read on navigation so accepting or leaving an organization updates the
   // account menu without a reload.

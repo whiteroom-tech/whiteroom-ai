@@ -659,7 +659,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
 
               <Disclosure
                 id="agent-now" title="Now" open={nowOpen} onToggle={() => setNowOpen((o) => !o)}
-                summary={`${card.status} · ${card.run ? card.figures.map((f) => `${f.value} ${f.label.replace(' so far', '')}`).join(' · ') : 'No runs yet.'}`}
+                summary={`${card.status} · ${card.run ? card.figures.map((f) => [f.value, f.label.replace(/\s*so far$/, '')].filter(Boolean).join(' ')).join(' · ') : 'No runs yet.'}`}
               >
                 <div style={{ display: 'grid', gap: 6 }}>
                   {card.run ? (
