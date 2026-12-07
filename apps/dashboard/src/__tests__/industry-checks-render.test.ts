@@ -449,11 +449,14 @@ describe('contact and reference words', () => {
     const sources = {
       a: { name: 'Regulation (XX) 1/2000 (Sample Act)' }, b: { name: 'Regulation (XX) 2/2001 (Sample Rules)' },
       c: { name: 'Directive 3/2002/XX (Sample Code)' }, d: { name: 'Sample Opinion on things (SAMPLE-1-2)' }, e: { name: 'Sample Model Act (#900)' },
+      f: { name: 'Sample Bulletin (Draft)' },
     };
     expect(sourceShort(sources, 'a')).toBe('Sample Act');
     expect(sourceShort(sources, 'c')).toBe('Sample Code');
     expect(sourceShort(sources, 'd')).toBe('Sample Opinion on things');
     expect(sourceShort(sources, 'e')).toBe('Sample Model Act');
+    // A qualifier on a name that isn't a numbered act is not its title.
+    expect(sourceShort(sources, 'f')).toBe('Sample Bulletin');
     // Two sources never merge into one group.
     expect(refsShort(sources, [{ source: 'a', cite: 'Art. 1(2)' }, { source: 'b', cite: 'Art. 3(4)(a)' }])).toBe('Sample Act: Art. 1(2) · Sample Rules: Art. 3(4)(a)');
     expect(refText(sources, { source: 'b', cite: 'Art. 3(4)(a)' })).toBe('Sample Rules Art. 3(4)(a)');
