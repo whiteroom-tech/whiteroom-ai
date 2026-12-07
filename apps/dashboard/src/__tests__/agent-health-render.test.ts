@@ -36,6 +36,17 @@ describe('Agent health: the Checks column', () => {
     expect(row(el, 'lead').querySelector('.wr-hba__tag')!.textContent).toBe('A tool keeps failing');
   });
 
+  it('the checks bar is not a tab stop: its problems are the buttons beside it, and its name still reads the counts', () => {
+    const el = render({ state: 'ready', diagnosis: fleet([report('lead', [finding('a')], 2, 1)]), flagged: flagged([run('lead')]) });
+    const bar = row(el, 'lead').querySelector('.wr-hba__checks .wr-split')!;
+    expect(bar.hasAttribute('tabindex')).toBe(false);
+    expect(bar.getAttribute('role')).toBe('group');
+    expect(bar.getAttribute('aria-label')).toContain('Passed 2 checks');
+    // What Tab stops on in the row: the agent, its problem, the flagged-runs bars and the runs link.
+    const stops = [...row(el, 'lead').querySelectorAll<HTMLElement>('a, button, [tabindex="0"]')].map((x) => x.className.split(' ').pop());
+    expect(stops).toEqual(['wr-hba__agent', 'wr-hba__tag', 'wr-bars', 'wr-hba__runs']);
+  });
+
   it('shows a dash, not an empty bar, for an agent with no stored result or a result with no checks', () => {
     const el = render({ state: 'ready', diagnosis: fleet([report('lead', [finding('a')]), report('zero', [], 0, 0)]), flagged: flagged([run('zero'), run('unchecked')]) });
     for (const agent of ['zero', 'unchecked']) {

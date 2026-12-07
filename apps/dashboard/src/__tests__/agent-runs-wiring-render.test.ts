@@ -182,6 +182,29 @@ describe('Agent detail runs per day', () => {
     m.root.unmount();
   });
 
+  it('a page left open past midnight reads the day counts once more, for the 7 days ending on the new day', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date'], now: new Date('2026-10-27T23:59:20') });
+    api.watch.mockResolvedValue(idle(4));
+    api.runs.mockResolvedValue({ runs: [runAt(4, new Date())] });
+    api.days.mockResolvedValue({ fleetId: 'f1', days: [{ day: '2026-10-27', runs: 1, flagged: 0 }] });
+    const m = await mount();
+    expect(api.days.mock.calls.map((c) => [c[1].fromDay, c[1].toDay])).toEqual([['2026-10-21', '2026-10-27']]);
+    // Still the same day: the page's 15-second tick asks for nothing.
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    await flush();
+    expect(api.days).toHaveBeenCalledTimes(1);
+    // Past midnight, the agent idle on the same run: the window moves on, on that same tick.
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    await flush();
+    expect(api.days.mock.calls.map((c) => [c[1].fromDay, c[1].toDay])).toEqual([['2026-10-21', '2026-10-27'], ['2026-10-22', '2026-10-28']]);
+    // Once for the new day, not on every tick after; the runs list is not read again.
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    await flush();
+    expect(api.days).toHaveBeenCalledTimes(2);
+    expect(api.runs).toHaveBeenCalledTimes(1);
+    m.root.unmount();
+  });
+
   it('when the runs and the day counts both fail, says the runs failed once, not both lines', async () => {
     api.watch.mockResolvedValue(idle(4));
     api.runs.mockRejectedValue(new Error('down'));

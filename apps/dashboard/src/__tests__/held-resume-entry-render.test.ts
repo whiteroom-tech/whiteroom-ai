@@ -166,6 +166,21 @@ describe('the agent page header', () => {
     expect(button('Try again')).toBeUndefined();
     expect(api.resume).toHaveBeenCalledTimes(1);
   });
+
+  it('a second Resume, for a hold already lifted (another tab, a teammate), shows no error: the agent is resumed', async () => {
+    api.resume.mockRejectedValue(new WhiteRoomApiError('HTTP 409', 409, "The agent's hold changed. Check it again.", 'changed'));
+    await mount({ hold: RULE_PAUSE, heldReplies: 'supported', holdVersion: 5, heldReply: null });
+    // Resumed elsewhere since this page last read the agent.
+    api.watch.mockResolvedValue({ status: 'idle', watchNumber: 1, govV1: true, hold: null, heldReplies: 'supported', holdVersion: null, heldReply: null });
+    const reads = api.watch.mock.calls.length;
+    await click(button('Resume'));
+    expect(api.resume).toHaveBeenCalledTimes(1);
+    expect(el.textContent).not.toContain('The agent’s hold changed');
+    expect(el.querySelector('.wr-banner')).toBeNull();
+    expect(button('Pause')).toBeTruthy();
+    // The page's own status read after the refusal, and no other.
+    expect(api.watch.mock.calls.length).toBe(reads + 1);
+  });
 });
 
 describe('Home’s ⋯ menu', () => {

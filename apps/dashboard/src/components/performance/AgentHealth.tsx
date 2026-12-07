@@ -138,8 +138,9 @@ export function HealthByAgent({ flagged, diagnosis, state, line, onOpenRec, onSe
               {table.showProblems && (r.checks && r.checks.passed + r.checks.problems + r.checks.needsData > 0
                 ? (
                   <div className="wr-hba__checks">
+                    {/* Not a tab stop: the row's problems are the buttons beside it; hover and the bar's name keep the counts. */}
                     <SplitBar
-                      label={`Health checks for ${r.agentId}`} format={(v) => `${fmtCount(v)} ${plural(v, 'check')}`} height={10}
+                      label={`Health checks for ${r.agentId}`} format={(v) => `${fmtCount(v)} ${plural(v, 'check')}`} height={10} tabStop={false}
                       parts={[
                         { label: 'Passed', value: r.checks.passed, token: 'ok' },
                         { label: plural(r.checks.problems, 'Problem'), value: r.checks.problems, token: 'warn' },

@@ -520,7 +520,8 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
                     const speed = w?.score?.speedScore;
                     return (
                       // The name is the row's link; a click anywhere else on the row (not on a link or button) opens it too.
-                      <tr key={a.agentId} onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button,[role=menu],[role=status],[role=alert],dialog')) router.push(agentHref(a.agentId)); }}>
+                      // Not a click in the compliance mark's popover: it is drawn outside the row, but React passes its clicks up to it.
+                      <tr key={a.agentId} onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button,[role=menu],[role=status],[role=alert],dialog,[data-readiness-popover]')) router.push(agentHref(a.agentId)); }}>
                         <td className="wr-home-table__agent"><Link prefetch={false} href={agentHref(a.agentId)} className="wr-home-table__name">{a.agentId}</Link>{owners && <div className="wr-home-table__cap" data-owner>{ownerText(owners, a.agentId)}</div>}</td>
                         <td><StatusPill state={agentState(a)} /></td>
                         <td>{line.tasks ? <>{line.run !== null && <><Link prefetch={false} href={runHref(`${a.agentId}~${line.run}`)} className="wr-link">#{line.run}</Link> </>}<span className="wr-home-table__cap">{line.run !== null ? '· ' : ''}{line.tasks}</span></> : <span className="wr-home-muted">—</span>}</td>
@@ -545,7 +546,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
           </p>
         </section>
 
-        <ThisWeekCard days={chartDays} loaded={week !== null} failed={!!week && !week.days} />
+        <ThisWeekCard days={chartDays} loaded={week !== null} failed={!!week && !week.days} todayFailed={todayFailing} />
 
         <section aria-labelledby="home-changes" className="wr-home-section">
           <SectionHeader id="home-changes" title="Latest changes" sub="Rule and agent changes, newest first." />

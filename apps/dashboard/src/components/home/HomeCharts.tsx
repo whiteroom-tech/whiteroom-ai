@@ -24,18 +24,19 @@ export function weekDayLine(d: WeekChartDay): string {
  * This week: model calls per day for the last 7 days, today highlighted, with
  * a dot on a day that has flagged runs. `loaded` is false until the week's
  * first read lands; `days` then has gaps for the earlier days when that read
- * failed (`failed`).
+ * failed (`failed`). `todayFailed`: today's own read is failing.
  */
-export function ThisWeekCard({ days, loaded, failed }: { days: WeekChartDay[]; loaded: boolean; failed: boolean }) {
+export function ThisWeekCard({ days, loaded, failed, todayFailed = false }: { days: WeekChartDay[]; loaded: boolean; failed: boolean; todayFailed?: boolean }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const today = days[days.length - 1];
   const shown = days.find((d) => d.day === hovered) ?? days.find((d) => d.day === picked) ?? today;
   const anyFlagged = days.some((d) => d.flagged != null);
-  // "No calls this week" only when every day is known to be 0: a day that didn't load (today's read failing) is never called 0.
+  // "No calls this week" only when every day is known to be 0: a day that didn't load is never called 0.
+  // "Couldn't load" only when a read failed: a day not read yet (just after midnight, until the next read) is still loading.
   const state: ChartState = !loaded ? 'loading' : failed ? 'error'
     : days.some((d) => (d.calls ?? 0) > 0) ? 'ready'
-    : days.some((d) => d.calls == null) ? 'error' : 'empty';
+    : days.some((d) => d.calls == null) ? (todayFailed ? 'error' : 'loading') : 'empty';
   const legend: LegendItem[] = [{ label: 'Model calls', token: 'chart-1', kind: 'block' }];
   if (anyFlagged) legend.push({ label: 'Flagged run', token: 'chart-3', kind: 'dot' });
   const columns: Column<WeekChartDay>[] = [
