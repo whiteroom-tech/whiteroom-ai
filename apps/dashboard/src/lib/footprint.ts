@@ -73,7 +73,7 @@ export function cutNote(f: AgentFootprint, list: 'models' | 'tools' | 'destinati
   return f.destinationsCut ? 'Some places may be missing: the list of places is full.' : null;
 }
 
-/** Where the owner has no label and WhiteRoom saw places: the button that puts the most recent one in the register's form. */
+/** Where the owner has no data types and a kind of data seen always means one: the button that puts those data types in the register's form. */
 export const USE_AS_LABEL = 'Use as label';
 /** Above the places seen for a tool, in its System cell. */
 export const SEEN_HEADING = 'Web addresses in its input';

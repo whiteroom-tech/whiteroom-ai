@@ -59,8 +59,8 @@ export function useFootprint(fleetId: string, agentId: string | null, reviewId?:
   return { load: state?.key === key ? state.load : none, reload: load };
 }
 
-/** What "Use as label" puts in the register's form for one tool: a system, data types, or both. */
-export type LabelFill = { system?: string; dataTypes?: DataType[] };
+/** What "Use as label" puts in the register's form for one tool: data types (the System cell offers none). */
+export type LabelFill = { dataTypes: DataType[] };
 export type UseAsLabel = (tool: string, fill: LabelFill) => void;
 
 const saw = <Tag tone="muted">{SAW}</Tag>;
@@ -134,9 +134,8 @@ export function FootprintSection({ load, onRetry, labels = {}, onUseAsLabel }: {
   /** The owner's tool labels from the agent register, by tool name. */
   labels?: ToolLabels;
   /**
-   * Puts a place WhiteRoom saw into the register's form as that tool's system,
-   * or the data types the kinds of data seen always mean as its data types,
-   * for the owner to save. Pass it only for the fleet's owner, and only where
+   * Puts the data types the kinds of data seen always mean into the register's
+   * form as that tool's data types, for the owner to save. Pass it only for the fleet's owner, and only where
    * the register is offered. Absent: no button.
    */
   onUseAsLabel?: UseAsLabel;
