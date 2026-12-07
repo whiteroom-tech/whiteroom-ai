@@ -1,15 +1,15 @@
 // Pure helpers for the agent page's charts (Dashboard UX spec, C5): the runs
 // per day bars, the health check marks, the 30-day health history strip and
-// the Setup row's summary. No React, so each can be unit-tested.
+// what the closed rows say. No React, so each can be unit-tested.
 
 import type { BarPoint, ChartToken, PartPattern } from '@whiteroom/ui';
 import type { HealthHistoryEvent } from '@/lib/whiteroom/client';
 import type { FleetDiagnosis, RunDayCount, RunDaysResult, RunSummary } from '@/lib/whiteroom/types';
 import { dayLabel } from '@/lib/format';
-import { addDays, localDay, runDayLabel } from '@/lib/runs';
+import { addDays, fmtStarted, localDay, runDayLabel, standOut } from '@/lib/runs';
 import { dayKey, formatDayKey } from '@/lib/zone-time';
 import { checkName } from '@/lib/health-history';
-import { STATUS_LABEL, RISK_LABEL, type RegisterEntry } from '@/lib/agent-register';
+import type { RegisterEntry } from '@/lib/agent-register';
 
 /** The runs per day read: still out, the counts, failed, or not offered by this engine. */
 export type RunDaysState = { kind: 'loading' } | { kind: 'ok'; days: RunDayCount[]; flaggedKnown: boolean } | { kind: 'failed' } | { kind: 'unsupported' };
@@ -132,13 +132,25 @@ export function latestHistoryDay(cells: HistoryCell[]): string | null {
   return null;
 }
 
-// ── Setup row ──────────────────────────────────────────────────────────────
+// ── Rows ───────────────────────────────────────────────────────────────────
+
+/** What the closed Recent runs row says: the newest run, and amber when it was flagged. */
+export function runsRowSummary(state: { kind: 'loading' | 'failed' | 'unsupported' } | { kind: 'ok'; runs: RunSummary[] }): { text: string; warn: boolean } {
+  if (state.kind !== 'ok') return { text: state.kind === 'loading' ? 'Loading…' : state.kind === 'failed' ? 'Couldn’t load' : 'Not available yet', warn: false };
+  const r = state.runs[0];
+  if (!r) return { text: 'No runs in the last 7 days', warn: false };
+  const stood = standOut(r);
+  const flagged = stood.tone === 'flag';
+  return { text: `${flagged ? '⚠ ' : ''}Last run #${r.shift} · ${fmtStarted(r.startedAt)}${stood.tone === 'clean' ? '' : ` · ${stood.text.replace(' (Watch)', '')}`}`, warn: flagged };
+}
 
 export interface SetupPart { label: string; value: string; warn?: boolean }
 
 /**
- * What the closed Setup row says: each setting the viewer can see, with its value now.
- * A part the viewer has no panel for (no names on this engine, not the owner) is left out.
+ * What the closed Setup row says: the name, the contact, the task type, and the register only
+ * when it needs something ("Lead intake · You, the owner · Task type lead intake"). A part the
+ * viewer has no panel for (no names on this engine, not the owner) is left out. `label` names
+ * the part; it is written before the value only where the value alone wouldn't say what it is.
  */
 export function setupSummary(s: {
   /** undefined: this engine has no names. */
@@ -150,19 +162,14 @@ export function setupSummary(s: {
   costNotScored: boolean;
   /** undefined: no Register panel for this viewer. */
   register?: { entry: RegisterEntry | null; updatedAt: string | null } | 'error';
-}, fmtDate: (iso: string) => string = (iso) => iso): SetupPart[] {
+}): SetupPart[] {
   const out: SetupPart[] = [];
-  if (s.name !== undefined) out.push({ label: 'Name', value: s.name || 'not set' });
-  if (s.contact !== undefined) out.push({ label: 'Contact', value: s.contact });
+  if (s.name !== undefined) out.push({ label: '', value: s.name || 'No name' });
+  if (s.contact !== undefined) out.push({ label: '', value: s.contact });
   out.push(s.taskType
     ? { label: 'Task type', value: s.taskType }
     : { label: 'Task type', value: s.costNotScored ? 'not set, so Cost is not scored' : 'not set', warn: true });
   if (s.register === 'error') out.push({ label: 'Register', value: 'couldn’t load' });
-  else if (s.register) {
-    const e = s.register.entry;
-    out.push(e
-      ? { label: 'Register', value: [STATUS_LABEL[e.status], e.riskRating ? `${RISK_LABEL[e.riskRating]} risk` : null, s.register.updatedAt ? `last saved ${fmtDate(s.register.updatedAt)}` : null].filter(Boolean).join(' · ') }
-      : { label: 'Register', value: 'not filled in', warn: true });
-  }
+  else if (s.register && !s.register.entry) out.push({ label: 'Register', value: 'not filled in', warn: true });
   return out;
 }

@@ -1,4 +1,4 @@
-// Agent page › Last 7 days and Rules on this agent (redesign Phase 6a).
+// Agent page › the four tiles (last 7 days) and Rules on this agent.
 import { describe, expect, it, vi } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -20,18 +20,23 @@ describe('Last 7 days on the agent page', () => {
       score: { agentId: 'a', calls: 10, completeRate: 100, costDiligence: null, speedScore: 57, score: 8 },
     } }));
     const t = text(html);
-    expect(t).toContain('Input without WhiteRoom, est. 279K');
-    expect(t).toContain('With WhiteRoom 53.4K 226K less (81%)');
-    expect(t).toContain('Rule activity 2 blocked · 58 would have acted');
+    // Each tile prints one number; the exact figures are in the chart's reading (and its hover and Table view).
+    expect(t).toContain('Input saved 81% Without · with WhiteRoom');
+    expect(html).toContain('aria-label="Input in the last 7 days. Input without WhiteRoom, est. 279K. With WhiteRoom 53.4K, 226K less (81%)."');
+    expect(t).toContain('Rule activity 2 blocked');
+    expect(t).toContain('58 would have acted');
+    // Every tile's Table view is an icon button that names its tile.
+    for (const name of ['Input saved', 'Score', 'Rule activity']) expect(html).toContain(`aria-label="Table view: ${name}" title="Table view"`);
     // The ring shows the number and names it to screen readers; the words beside it don't repeat it.
     expect(html).toContain('aria-label="Score 8 out of 10"');
     expect(html).not.toMatch(/wr-score-ring"[^>]*aria-hidden/);
-    expect(t).toContain('Score out of 10');
     expect(t).not.toContain('8 out of 10');
-    // The three parts sit beside the question as bars, each with its number printed.
-    expect(t).toContain('How is the score worked out? Clean calls 10 Speed 5.7 Cost not scored');
+    // The three parts sit beside the ring as thin bars; a part with no score is an empty outlined bar.
+    expect(t).toContain('Clean calls Speed Cost How is the score worked out?');
     expect(html).toContain('aria-label="Score parts, each out of 10: Clean calls 10 of 10, Speed 5.7 of 10, Cost not scored"');
-    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*>.*How is the score worked out\?/);
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*>How is the score worked out\?/);
+    // The table and the worked sum sit under the tiles, closed until asked for.
+    expect(html).toMatch(/<section id="[^"]+" class="[^"]*" hidden="" aria-label="How the score is worked out"/);
     expect(t).toContain('Clean calls 10 of 10');
     expect(t).toContain('Speed 5.7 of 10');
     expect(t).toContain('Cost not scored');
@@ -43,24 +48,26 @@ describe('Last 7 days on the agent page', () => {
     const link = (rules?: { blocks: number; wouldBlocks: number }) => {
       const el = new Window().document.createElement('div');
       el.innerHTML = renderToStaticMarkup(h(AgentWeekCard, { fleetId: 'f', agentId: 'lead agent', preview: { rules } }));
-      return el.querySelector('a[href^="/runs"]');
+      return [...el.querySelectorAll('a[href^="/runs"]')];
     };
-    expect(link({ blocks: 2, wouldBlocks: 58 })?.getAttribute('href')).toBe('/runs?agent=lead%20agent&show=rules');
-    expect(link({ blocks: 2, wouldBlocks: 58 })?.textContent).toBe('2 blocked · 58 would have acted');
-    expect(link({ blocks: 0, wouldBlocks: 0 })).toBeNull();
-    expect(link(undefined)).toBeNull();
+    // Both counts are printed and both link to Audit.
+    expect(link({ blocks: 2, wouldBlocks: 58 }).map((a) => a.getAttribute('href'))).toEqual(['/runs?agent=lead%20agent&show=rules', '/runs?agent=lead%20agent&show=rules']);
+    expect(link({ blocks: 2, wouldBlocks: 58 }).map((a) => a.textContent)).toEqual(['2 blocked', '58 would have acted']);
+    expect(link({ blocks: 0, wouldBlocks: 0 })).toEqual([]);
+    expect(link(undefined)).toEqual([]);
   });
 
   it('shows — when a read failed, never 0, and no score breakdown without a score', () => {
     const t = text(renderToStaticMarkup(h(AgentWeekCard, { fleetId: 'f', agentId: 'a', preview: {} })));
-    expect(t).toContain('Input without WhiteRoom, est. —');
+    expect(t).toContain('Input saved —');
+    expect(t).toContain('Score —');
     expect(t).toContain('Rule activity —');
     expect(t).not.toContain('How is the score');
   });
 
   it('still says what was saved when the input is unknown, with no %', () => {
     const t = text(renderToStaticMarkup(h(AgentWeekCard, { fleetId: 'f', agentId: 'a', preview: { saved: 1_876_009 } })));
-    expect(t).toContain('With WhiteRoom — 1.88M saved');
+    expect(t).toContain('Input saved 1.88M saved');
     expect(t).not.toContain('%');
   });
 

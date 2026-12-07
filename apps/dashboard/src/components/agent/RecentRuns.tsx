@@ -2,14 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { BarSeries, DataTable, FONT_MONO, Hint, Legend, barFoot, type BarPoint, type Column, type LegendItem } from '@whiteroom/ui';
+import { BarSeries, DataTable, FONT_MONO, Legend, barFoot, type BarPoint, type Column, type LegendItem } from '@whiteroom/ui';
 import { isAuthError, listRuns } from '@/lib/whiteroom/client';
 import type { RunSummary } from '@/lib/whiteroom/types';
 import { counted, dayLabel, fmtCount } from '@/lib/format';
 import { fmtLength, fmtStarted, runHref, standOut } from '@/lib/runs';
 import { ROUTES } from '@/lib/routes';
 import { DAY_RUNS_MAX, dayCovered, runBars, runsOnDay, type RunDaysState } from '@/lib/agent-page';
-import { TableToggle } from '@/components/agent/Disclosure';
+import { useTableView } from '@/components/agent/Disclosure';
 import css from './agent-page.module.css';
 
 /** What the page knows about the agent's recent runs: still loading, the list, failed, or not offered by this engine. */
@@ -18,10 +18,8 @@ export type RecentRunsState = { kind: 'loading' } | { kind: 'ok'; runs: RunSumma
 /** One day's runs, newest first. The page's own read by default; /dev/agent passes sample runs. */
 export type LoadDayRuns = (day: string) => Promise<RunSummary[]>;
 
-const HINT = 'This agent’s runs each day for the last 7 days. Pick a day to list its runs.';
-const HINT_LIST = 'This agent’s newest runs in the last 7 days.';
-/** The plot's height, the room for the count above each bar included. Short, so the run rows start no lower than before the chart. */
-const PLOT = 76;
+/** The plot's height, the room for the count above each bar included. */
+const PLOT = 130;
 /** The plot with its day labels: the room kept while the day counts load, so the rows don't move when the bars arrive. */
 const CHART_ROOM = PLOT + 30;
 const note = (text: React.ReactNode) => <p style={{ margin: 0, padding: '14px 20px', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{text}</p>;
@@ -49,37 +47,40 @@ function RunList({ state }: { state: RecentRunsState }) {
 }
 
 /**
- * Agent detail › Recent runs: the newest runs, as the page has always listed
- * them, under a short chart of runs per day for the last 7 days (the flagged
- * ones at each bar's foot). Picking a day lists that day's runs instead;
- * picking it again, or "Newest runs", goes back. A picked day reuses the runs
- * the page already has when they cover it; otherwise it reads that day once.
- * Table view swaps the bars for the counts, each day linking to Audit; the
- * run rows stay.
+ * Agent detail › Recent runs, the row's body: runs per day for the last 7
+ * days as bars (the flagged ones at each bar's foot), then the five newest
+ * runs, as the page has always listed them. Picking a day (here or on the
+ * Runs tile; the page holds which) lists that day's runs instead; "Five
+ * newest" goes back. A picked day reuses the runs the page already has when
+ * they cover it; otherwise it reads that day once. Table view swaps the bars
+ * for the counts, each day linking to Audit; the run rows stay.
  *
  * The day counts are their own read and never hold the rows back: the rows
  * show as soon as the runs are in, and the bars join them. When the counts
- * fail the card says so above the rows; on an engine without them, or in a
- * week with no runs, the card is the rows alone.
+ * fail the body says so above the rows; on an engine without them, or in a
+ * week with no runs, it is the rows alone.
  */
-export function RecentRuns({ agentId, state, days = { kind: 'unsupported' }, fleetId, authKey, onAuthError, loadDay }: {
+export function RecentRuns({ agentId, state, days = { kind: 'unsupported' }, picked = null, onPick, fleetId, authKey, onAuthError, loadDay }: {
   agentId: string;
   state: RecentRunsState;
   days?: RunDaysState;
+  /** The day whose runs are listed; null lists the five newest. */
+  picked?: string | null;
+  onPick?: (day: string | null) => void;
   fleetId?: string;
   authKey?: string;
   onAuthError?: (msg: string) => void;
   loadDay?: LoadDayRuns;
 }) {
   const agentQ = `agent=${encodeURIComponent(agentId)}`;
-  const [picked, setPicked] = useState<string | null>(null);
-  const [table, setTable] = useState(false);
+  const [table, toggle] = useTableView();
   const ok = state.kind !== 'unsupported' && days.kind === 'ok' && days.days.some((d) => d.runs > 0) ? days : null;
   // The counts are still out: their room is kept (not for an engine without list_runs, which has none).
   const waiting = state.kind !== 'unsupported' && days.kind === 'loading';
   const bars = ok ? runBars(ok.days, ok.flaggedKnown) : [];
   const day = ok && picked ? ok.days.find((d) => d.day === picked) ?? null : null;
   const dayHref = (d: string) => `${ROUTES.runs}?${agentQ}&day=${d}`;
+  const all = <Link href={`${ROUTES.runs}?${agentQ}`} className="wr-link">All runs &rarr;</Link>;
   const legend: LegendItem[] = [
     { label: 'Runs', token: 'chart-1', kind: 'block' },
     ...(ok?.flaggedKnown ? [{ label: '⚠ Flagged', token: 'warn' as const, kind: 'block' as const }] : []),
@@ -90,15 +91,8 @@ export function RecentRuns({ agentId, state, days = { kind: 'unsupported' }, fle
     ...(ok?.flaggedKnown ? [{ key: 'flagged', header: 'Flagged', width: 'minmax(80px, 1fr)', numeric: true, render: (b: BarPoint) => fmtCount(barFoot(b) ?? 0) }] : []),
   ];
   return (
-    <section className={`wr-panel wr-chart-card ${css.runs}`} data-picked={day ? bars.findIndex((b) => b.key === day.day) : undefined}>
-      <div className={`wr-chart-card__head ${css.runsHead}`}>
-        <h2 className="wr-chart-card__title">Recent runs<Hint text={ok || waiting ? HINT : HINT_LIST} /></h2>
-        {ok && !table && <Legend items={legend} />}
-        <div className="wr-chart-card__tools">
-          <Link href={`${ROUTES.runs}?${agentQ}`} className="wr-link">All runs &rarr;</Link>
-          {ok && <TableToggle on={table} onToggle={() => setTable((v) => !v)} />}
-        </div>
-      </div>
+    <div className={css.runs} data-picked={day ? bars.findIndex((b) => b.key === day.day) : undefined}>
+      {ok && <div className={css.runsTop}>{!table && <Legend items={legend} />}<span className={css.hsEnd}>{toggle}</span></div>}
       {waiting && <div className={css.chartWait} style={{ height: CHART_ROOM }} role="status"><span className="wr-sr-only">Loading runs per day…</span></div>}
       {/* When the runs failed too, their own line says so: one line, not two. */}
       {days.kind === 'failed' && state.kind !== 'failed' && state.kind !== 'unsupported' && <p className={css.fallbackNote} role="status">Couldn’t load runs per day.</p>}
@@ -119,7 +113,7 @@ export function RecentRuns({ agentId, state, days = { kind: 'unsupported' }, fle
             zeroTicks
             selectedKey={day?.day}
             // Picking the picked day again goes back to the newest runs.
-            onSelect={(k) => setPicked((was) => (was === k ? null : k))}
+            onSelect={(k) => onPick?.(picked === k ? null : k)}
           />
         </div>
       ))}
@@ -131,14 +125,18 @@ export function RecentRuns({ agentId, state, days = { kind: 'unsupported' }, fle
               {ok.flaggedKnown && !!day.flagged && <> · <span className={css.flag}>⚠ {fmtCount(Math.min(day.flagged, day.runs))} flagged</span></>}
             </span>
             <span className={css.dayLinks}>
-              <button type="button" className={`wr-link ${css.linkBtn}`} onClick={() => setPicked(null)}>Newest runs</button>
+              <button type="button" className={`wr-link ${css.linkBtn}`} onClick={() => onPick?.(null)}>Five newest</button>
               <Link href={dayHref(day.day)} className="wr-link">This day in Audit &rarr;</Link>
+              {all}
             </span>
           </div>
           <DayRuns key={day.day} day={day.day} count={day.runs} agentId={agentId} loaded={state} fleetId={fleetId} authKey={authKey} onAuthError={onAuthError} loadDay={loadDay} />
-        </>) : <RunList state={state} />}
+        </>) : (<>
+          <div className={css.dayBar}><span>{state.kind === 'ok' && state.runs.length > 0 ? 'Five newest' : ''}</span><span className={css.dayLinks}>{all}</span></div>
+          <RunList state={state} />
+        </>)}
       </div>
-    </section>
+    </div>
   );
 }
 

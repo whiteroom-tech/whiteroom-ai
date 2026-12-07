@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { FONT_MONO, Hint, Panel } from '@whiteroom/ui';
 import { governanceList } from '@/lib/whiteroom/client';
@@ -21,7 +21,7 @@ import css from './agent-page.module.css';
  * Off rules and ones with nothing picked yet are counted, not listed, as Controls
  * puts them under "Off and not set up".
  */
-export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules }: {
+export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules, onSummary, bare = false }: {
   fleetId: string;
   authKey?: string;
   agentId: string;
@@ -29,6 +29,10 @@ export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules }: {
   preview?: GovernanceRule[];
   /** The fleet's rules each time they're read, for a page that needs them too. */
   onRules?: (rules: GovernanceRule[]) => void;
+  /** The list in a few words ("3 rules · 1 enforcing"), for the row it sits in. */
+  onSummary?: (text: string) => void;
+  /** No panel or title of its own: the row it sits in has them. */
+  bare?: boolean;
 }) {
   const [rules, setRules] = useState<GovernanceRule[] | null>(preview ?? null);
   const [unknownRules, setUnknownRules] = useState<UnknownGovernanceRule[]>([]);
@@ -53,14 +57,12 @@ export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules }: {
   // A newer engine's rule this build can't read: named as such, not linked.
   const unknownOn = rulesFor(unknownRules, agentId).filter((r) => r.mode !== 'off');
   const rest = restLine(covering.filter((r) => r.mode === 'off' && !notSetUp(r)).length, covering.filter(notSetUp).length);
+  const count = on.length + unknownOn.length;
+  const enforcing = on.filter((r) => r.mode === 'enforce').length + unknownOn.filter((r) => r.mode === 'enforce').length;
+  const summary = !rules ? (failed ? 'Couldn’t load' : 'Loading…') : count === 0 ? 'No rules are on' : `${count} ${plural(count, 'rule')} · ${enforcing} enforcing`;
+  useEffect(() => { onSummary?.(summary); }, [summary, onSummary]);
   const controlsLink = `${ROUTES.controls}?agent=${encodeURIComponent(agentId)}`;
-  return (
-    <Panel
-      title={<>Rules on this agent<Hint text={HELP.rulesThatApply} /></>}
-      count={rules ? on.length + unknownOn.length : undefined}
-      actions={<Link href={controlsLink} className="wr-link" style={{ fontSize: 'var(--fs-sm)' }}>Open in Controls &rarr;</Link>}
-      bodyPadding={0}
-    >
+  const body = (<>
       {!rules ? (
         <p role={failed ? 'status' : undefined} style={{ margin: 0, padding: '14px 18px', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
           {failed ? 'Couldn’t load the rules. Retrying…' : 'Loading rules…'}
@@ -101,6 +103,18 @@ export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules }: {
           )}
         </>
       )}
+  </>);
+  const controls = <Link href={controlsLink} className="wr-link" style={{ fontSize: 'var(--fs-sm)' }}>Open in Controls &rarr;</Link>;
+  // Inside the page's "Rules on this agent" row, which already carries the title and the count.
+  if (bare) return <div><div className={css.dayBar}><span className={css.cap}>On and set up<Hint text={HELP.rulesThatApply} /></span><span className={css.dayLinks}>{controls}</span></div>{body}</div>;
+  return (
+    <Panel
+      title={<>Rules on this agent<Hint text={HELP.rulesThatApply} /></>}
+      count={rules ? count : undefined}
+      actions={controls}
+      bodyPadding={0}
+    >
+      {body}
     </Panel>
   );
 }

@@ -1,86 +1,107 @@
-/* The agent page, chart-first (Dashboard UX spec C5, mockup version B). Page-scoped: nothing here is used elsewhere. */
+/* The agent page, minimal and chart-first (Dashboard UX spec C5, mockup version C). Page-scoped: nothing here is used elsewhere. */
 
 .tv { color: var(--tx2); }
-
-/* Last 7 days: the title, three labelled bars with their figures, rule activity and the score. */
-.weekRow { display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: center; padding: 6px 20px 8px; }
-.weekHead { display: flex; align-items: center; gap: 10px; padding: 10px 20px 0; }
-.weekHead > :last-child { margin-left: auto; }
-.inputs { flex: 1 1 500px; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 24px; align-items: start; line-height: 1.3; }
-.inBlock { display: grid; gap: 0; min-width: 0; }
-.inRow, .jobsRow { display: flex; align-items: center; gap: 4px 12px; min-width: 0; }
-.inRow > .bar, .jobsRow > .bar { flex: 1 1 80px; }
-.jobsRow { grid-column: 1 / -1; flex-wrap: wrap; }
-.discEnd { margin-left: auto; }
-.parts3 + .discEnd { margin-left: 0; }
-.label { font-size: var(--fs-sm); font-weight: 600; color: var(--tx2); }
-.labelRest { font-weight: 500; color: var(--tx2); }
-.bar { min-width: 80px; }
-.bar :global(.wr-split) { padding-block: 0; }
-.val { white-space: nowrap; }
-.fig { font-size: var(--fs-md); font-weight: 600; font-variant-numeric: tabular-nums; }
-.fig[data-tone="warn"], .jobs[data-tone="warn"] { color: var(--warn); }
 .cap { font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
-.less { font-size: var(--fs-sm); font-weight: 500; color: var(--ok); }
-/* Top-aligned and tight, so the Audit link sits no lower than it did before the bar was added. */
-.rules { display: grid; gap: 2px; min-width: 200px; align-self: flex-start; line-height: 1.2; }
-.rules :global(.wr-split) { padding-block: 0; }
-.rules :global(.wr-link) { font-size: inherit; }
-.ring { display: flex; align-items: center; gap: 10px; }
+.end { margin-left: auto; }
 
-/* "How is the score worked out?": a real button, with the three parts as small bars beside it. */
-.discHead { display: flex; align-items: center; gap: 8px 24px; flex-wrap: wrap; border-top: 1px solid var(--line); padding: 0 20px 0 0; }
-.dhb { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 20px; border: 0; background: none; color: var(--tx); font: inherit; font-size: var(--fs-md); font-weight: 600; text-align: left; cursor: pointer; }
-.dhb:hover { background: var(--sunk); }
-.dhb:focus-visible, .dzb:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
-.chev { display: inline-block; width: 12px; transition: transform .15s; }
-[aria-expanded="true"] > .chev { transform: rotate(90deg); }
-@media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
-.parts3 { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: center; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); padding: 4px; }
-.p3 { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; border-radius: 4px; }
-.p3[data-focus] { outline: 2px solid var(--brand); outline-offset: 2px; }
-.p3 b { color: var(--tx); font-weight: 600; font-variant-numeric: tabular-nums; }
-.p3bar { display: block; width: 72px; }
+/* Four tiles in a row (two by two on a phone): a small label, one big number, one small chart. */
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.tile { display: flex; flex-direction: column; gap: 12px; padding: 18px 22px 22px; min-height: 214px; min-width: 0; }
+.tile[data-empty] { min-height: 0; }
+.tl { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.tl h2 { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--tx2); }
+.big { display: block; font-size: var(--fs-num); line-height: 1.05; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--tx); }
+.big small { font-size: var(--fs-md); font-weight: 500; color: var(--tx2); }
+.tcap { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
+.capFig { font-weight: 600; color: var(--tx); }
+.capFig[data-tone="warn"] { color: var(--warn); }
+.capLink { font-size: inherit; font-weight: inherit; color: inherit; }
+.bigLink { display: block; text-decoration: none; color: inherit; border-radius: 6px; }
+.bigLink:hover .big { color: var(--brand); }
+.bigLink:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+/* Table view as an icon, so a tile carries no extra words. */
+.tvi { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--tx3); cursor: pointer; }
+.tvi:hover { background: var(--sunk); color: var(--tx); }
+.tvi:focus-visible { outline: 2px solid var(--brand); }
+.tile :global(.wr-split) { padding-block: 0; }
+
+/* Input saved: without and with WhiteRoom, on one scale. */
+.hbs { display: grid; gap: 6px; padding: 3px; }
+.hb { display: block; border-radius: 99px; }
+.hb :global(.wr-meter) { min-height: 0; padding-block: 0; }
+.hb[data-focus], .p3r[data-focus] { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* Score: the ring, then the three parts as thin labelled bars. */
+.sc { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
+.p3c { flex: 1 1 120px; display: grid; gap: 5px; padding: 3px; }
+.p3r { display: grid; grid-template-columns: auto minmax(24px, 1fr); align-items: center; gap: 8px; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); white-space: nowrap; border-radius: 4px; }
+.p3bar { display: block; }
 .p3bar :global(.wr-meter) { min-height: 0; padding-block: 0; }
 .p3none { display: block; height: 8px; border-radius: 99px; }
-.howBody { padding: 0 20px 18px; }
+.how { margin-top: auto; padding: 0; border: 0; background: none; text-align: left; font: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--brand); cursor: pointer; }
+.how:hover { text-decoration: underline; }
+.how:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.howBody { padding: 6px 20px 18px; }
+
+/* Runs: one small bar per day, flagged runs at the foot. No axis: the days are in the hover and the Table view. */
+.mbars :global(.wr-chart__x), .mbars :global(.wr-chart__ymax), .mbars :global(.wr-chart__zero),
+.runs :global(.wr-chart__ymax), .runs :global(.wr-chart__zero) { display: none; }
+.mbars :global(.wr-bars__plot) { border-top: 0; gap: 6px; }
 
 /* A chart's values as a two-column table (Table view). */
-.kv { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); margin-top: 8px; }
-.kv td, .kv th { padding: 5px 20px; border-top: 1px solid var(--line); text-align: left; font-weight: 400; }
+.kv { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.kv td, .kv th { padding: 5px 0; border-top: 1px solid var(--line); text-align: left; font-weight: 400; }
 .kv tr:first-child td, .kv tr:first-child th { border-top: 0; }
-.kv td:last-child { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
-.kvBox { flex-basis: 100%; border: 1px solid var(--line); border-radius: 14px; background: var(--card); overflow: hidden; }
-.kvBox .kv { margin-top: 0; }
+.kv td:last-child { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; padding-left: 8px; }
+.kv :global(.wr-link) { font-size: inherit; font-weight: inherit; }
 
-/* Health check: one mark per check, then the line as today. */
-.health { align-items: center; }
-/* The Table view button is taller than the line: it must not push the line down. */
-.health .tv { margin-block: -4px; }
+/* Health: one strip. Marks, the result, 30 days of history, the link. Amber, and never collapsed, with a problem open. */
+.hs { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 14px 22px; }
+.hsTitle { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--tx2); }
+.say { font-size: var(--fs-md); font-weight: 600; }
+.hs[data-tone="warn"] { background: var(--warn-bg); border-color: var(--warn-line); }
+.hs[data-tone="warn"] .say { color: var(--warn); }
+.hsEnd { margin-left: auto; display: inline-flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
 .cells { display: inline-flex; gap: 4px; align-items: center; padding: 3px; }
 .cell { width: 14px; height: 14px; border-radius: 4px; box-sizing: border-box; }
-.cell[data-result="problem"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--warn); margin: 0 3px; }
+.cell[data-result="problem"] { box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px var(--warn); margin: 0 3px; }
 .cell[data-result="needs_data"] { border: 2px dashed var(--chart-neutral); box-shadow: none !important; }
 .cell[data-focus] { outline: 2px solid var(--brand); outline-offset: 3px; }
-
-/* Health history: 30 days, a taller mark on each day with entries; the picked day's entries under it. */
-.hh { padding: 10px 18px 12px; }
-.hhRow { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
-.hhRow > h2 { margin: 0; }
-.strip { flex: 1 1 360px; display: flex; gap: 3px; align-items: center; min-width: 0; padding: 3px; }
+.strip { flex: 1 1 260px; display: flex; gap: 3px; align-items: center; min-width: 0; padding: 3px; }
 .day { flex: 1 1 0; min-width: 0; height: 10px; border-radius: 3px; background: var(--chart-track); }
 .day[data-tone] { height: 22px; border-radius: 4px; cursor: pointer; }
 .day[data-selected] { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--tx2); }
 .day[data-focus] { outline: 2px solid var(--brand); outline-offset: 2px; }
 .day[data-selected][data-focus] { outline-offset: 5px; }
-.say { margin: 8px 0 0; display: grid; gap: 2px; font-size: var(--fs-sm); }
-.hist { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: var(--fs-sm); }
+.under { flex-basis: 100%; display: grid; gap: 2px; font-size: var(--fs-sm); }
+.entries { display: grid; gap: 2px; }
+.entries:empty { display: none; }
 /* An entry: when it happened, then what. The time keeps its own width and a gap at any text size, and the words wrap under it when there is no room. */
 .entry { display: flex; flex-wrap: wrap; gap: 0 12px; }
 .entry > .cap { flex: none; min-width: 8.2em; }
-.open { margin: 8px 0 0; font-size: var(--fs-sm); color: var(--warn); }
+.checked { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; }
+.open { margin: 0; color: var(--warn); }
 .open strong { font-weight: 600; }
-.end { margin-left: auto; }
+
+/* The rows: each a button that says its value now. */
+.rows { display: grid; gap: 12px; }
+.dzH { margin: 0; font: inherit; }
+.dzb { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; width: 100%; min-height: 56px; padding: 14px 18px; border: 0; background: none; color: var(--tx); font: inherit; text-align: left; cursor: pointer; border-radius: inherit; }
+.dzb:hover { background: var(--sunk); }
+.dzb:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.chev { display: inline-block; width: 12px; font-size: var(--fs-card); font-weight: 600; transition: transform .15s; }
+[aria-expanded="true"] > .chev { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+.dzt { font-size: var(--fs-card); line-height: 1.45; font-weight: 600; white-space: nowrap; }
+.sum { flex: 1 1 300px; min-width: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); overflow-wrap: anywhere; }
+.w, .dz[data-tone="warn"] .sum { color: var(--warn); font-weight: 600; }
+.dz { overflow: hidden; }
+.dzBody { border-top: 1px solid var(--line); padding: 16px 18px; }
+.dzFlush { border-top: 1px solid var(--line); }
+.dzBody :global(.wr-panel), .dzFlush :global(.wr-panel) { box-shadow: none; }
+/* Setup's panels keep the width they had on the page: the body's side padding is given back. */
+.setupGrid { margin: 0 -18px; padding-inline: 0; }
+.setupGrid :global(.wr-panel) { border-radius: 0; border-inline: 0; }
 
 /* Now: two large figures, the run beside them, all-time totals as a caption. */
 .nowFigs { display: flex; flex-wrap: wrap; gap: 8px 36px; align-items: flex-end; }
@@ -92,46 +113,27 @@ a.rule:hover { background: var(--brand-dim); }
 a.rule:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .ruleName { color: var(--tx2); }
 
-/* Recent runs: a short chart of runs per day in the card's head, then the run rows edge to edge. */
-.runs :global(.wr-chart__ymax), .runs :global(.wr-chart__zero) { display: none; }
-.runsHead { flex-wrap: wrap; row-gap: 4px; padding-bottom: 12px; }
-.runsHead :global(.wr-legend) { padding: 0 0 0 6px; }
-.chart { padding: 0 18px 8px; }
+/* Recent runs, opened: runs per day, then the run rows edge to edge. */
+.runsTop { display: flex; align-items: center; gap: 12px; padding: 10px 18px 0; }
+.runsTop :global(.wr-legend) { padding: 0; }
+.chart { padding: 10px 18px 10px; }
 .chart :global(.wr-chart__x) { margin-top: 4px; }
 /* The picked day's label, bold under its bar. */
-.runs[data-picked="0"] :global(.wr-chart__x) > span:nth-child(1), .runs[data-picked="1"] :global(.wr-chart__x) > span:nth-child(2),
-.runs[data-picked="2"] :global(.wr-chart__x) > span:nth-child(3), .runs[data-picked="3"] :global(.wr-chart__x) > span:nth-child(4),
-.runs[data-picked="4"] :global(.wr-chart__x) > span:nth-child(5), .runs[data-picked="5"] :global(.wr-chart__x) > span:nth-child(6),
-.runs[data-picked="6"] :global(.wr-chart__x) > span:nth-child(7) { font-weight: 700; color: var(--tx); }
-.chartWait { margin: 0 18px 8px; border-radius: 8px; background: var(--sunk); }
-.daysTable { padding-bottom: 4px; }
-.list { border-top: 1px solid var(--line); }
+.runs[data-picked="0"] .chart :global(.wr-chart__x) > span:nth-child(1), .runs[data-picked="1"] .chart :global(.wr-chart__x) > span:nth-child(2),
+.runs[data-picked="2"] .chart :global(.wr-chart__x) > span:nth-child(3), .runs[data-picked="3"] .chart :global(.wr-chart__x) > span:nth-child(4),
+.runs[data-picked="4"] .chart :global(.wr-chart__x) > span:nth-child(5), .runs[data-picked="5"] .chart :global(.wr-chart__x) > span:nth-child(6),
+.runs[data-picked="6"] .chart :global(.wr-chart__x) > span:nth-child(7) { font-weight: 700; color: var(--tx); }
+.chartWait { margin: 10px 18px; border-radius: 8px; background: var(--sunk); }
+.daysTable { padding: 4px 0; }
+.list:not(:first-child) { border-top: 1px solid var(--line); }
 .dayBar { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; padding: 10px 20px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); font-weight: 600; }
 .dayLinks { margin-left: auto; display: inline-flex; gap: 6px 16px; flex-wrap: wrap; font-weight: 500; }
-.linkBtn { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; }
+.linkBtn { border: 0; background: none; padding: 0; font: inherit; font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
 .flag { color: var(--warn); font-weight: 600; }
 .runs :global(.wr-agent-run__what) { white-space: normal; }
 .note { margin: 0; padding: 14px 20px; font-size: var(--fs-sm); color: var(--tx2); }
 .note + .note, :global(.wr-agent-run) + .note { border-top: 1px solid var(--line); }
-.fallbackNote { margin: 0; padding: 0 18px 12px; font-size: var(--fs-md); color: var(--tx); }
-
-/* One click away: Setup, How it connects, Recent activity. Each row is a button that says its value now. */
-.dzH { margin: 0; font: inherit; }
-.dzb { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; width: 100%; min-height: 56px; padding: 14px 18px; border: 0; background: none; color: var(--tx); font: inherit; text-align: left; cursor: pointer; }
-.dzb:hover { background: var(--sunk); }
-.dzb .chev { font-size: var(--fs-card); font-weight: 600; }
-.dzt { font-size: var(--fs-card); line-height: 1.45; font-weight: 600; white-space: nowrap; }
-.sum { flex: 1 1 300px; min-width: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); overflow-wrap: anywhere; }
-.sum b { font-weight: 600; color: var(--tx); }
-.sum .w { color: var(--warn); font-weight: 600; }
-.dz[data-tone="warn"] { border-color: var(--warn); }
-.dz[data-tone="warn"] .dzt { color: var(--warn); }
-.dzBody { border-top: 1px solid var(--line); padding: 16px 18px; }
-/* The Setup panels keep the width they had on the page: the body's padding is given back. */
-.setupGrid { margin-inline: -18px; padding-inline: 0; }
-.setupGrid :global(.wr-panel) { border-radius: 0; border-inline: 0; }
-.dzFlush { border-top: 1px solid var(--line); }
-.dzBody :global(.wr-panel) { box-shadow: none; }
+.fallbackNote { margin: 0; padding: 12px 20px; font-size: var(--fs-md); color: var(--tx); }
 
 /* How it connects: one split bar, each share printed under it. */
 .connectsRow { display: flex; align-items: center; gap: 14px; }
@@ -141,19 +143,18 @@ a.rule:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .legend2 b { color: var(--tx); font-weight: 600; }
 .right { display: flex; justify-content: flex-end; }
 
+@media (max-width: 1100px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 720px) {
-  .weekRow { padding: 14px 20px; gap: 12px 24px; }
-  .inputs { flex-basis: 100%; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  .jobsRow > .label { flex-basis: 100%; }
-  .bar :global(.wr-meter), .bar :global(.wr-split), .rules :global(.wr-split) { padding-block: 6px; }
-  .parts3 { margin-left: 20px; padding-bottom: 12px; }
-  .discHead { padding-right: 12px; }
-  .dhb, .dzb { min-height: 44px; }
+  .tiles { gap: 12px; }
+  .tile { padding: 14px 14px 16px; min-height: 0; gap: 10px; }
+  .hs { padding: 14px 16px; }
   .strip { flex: 1 1 150px; }
-  .hhRow > h2 { flex-basis: 100%; }
+  .hsEnd { margin-left: 0; }
+  .dzb { min-height: 44px; }
   .day[data-tone] { height: 28px; }
   .cell { width: 18px; height: 18px; }
   .sum { flex-basis: 100%; }
   .entry > .cap { flex-basis: 100%; }
-  .hist { gap: 10px; }
 }

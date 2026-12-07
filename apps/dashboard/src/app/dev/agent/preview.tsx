@@ -14,7 +14,7 @@ import type { RegisterEntry } from '@/lib/agent-register';
 import { runDaysState, lastDays, type RunDaysState } from '@/lib/agent-page';
 import { dayStart } from '@/lib/runs';
 
-// Every state of the agent page (Dashboard UX spec C5, mockup version B), with made-up data: no real names, ids or keys.
+// Every state of the agent page (Dashboard UX spec C5, mockup version C), with made-up data: no real names, ids or keys.
 const ID = 'lead-agent';
 const FLEET = 'acme-claims-prod';
 const HOUR = 3600_000;
@@ -96,6 +96,7 @@ const report = (findings: FleetDiagnosis['reports'][number]['findings'], notMeas
     notMeasured }],
 });
 const HEALTHY = report([]);
+const WAITING: FleetDiagnosis = { ...HEALTHY, reports: [], readyAgents: 0, waiting: [{ agentId: ID, calls7d: 0 }] };
 const PROBLEM = report([{
   recommendationId: 'rec1', findingId: 'f1', findingVersion: 1, detector: 'review_tool_loops', detectorVersion: 1, status: 'open', measures: {},
   estWastedTokens: null, estWastedCostMicros: null, evidenceCallIds: [], coverage: 'full', limitations: null,
@@ -173,8 +174,8 @@ export function AgentPreview() {
           runDays: failed || which === 'runsfailed' ? { kind: 'failed' } : which === 'runsloading' ? { kind: 'loading' } : which === 'oldengine' ? { kind: 'unsupported' } : isNew ? runDaysState({ fleetId: FLEET, days: [] }) : runDaysFor(byDay),
           // A short wait, as a real read has, so the day's "Loading…" can be seen.
           loadDay: (day) => new Promise((done, fail) => setTimeout(() => (which === 'dayfailed' ? fail(new Error('sample')) : done(byDay[day] ?? [])), 250)),
-          // A new agent: no health check has looked at it, as main's sample has it.
-          diagnosis: isNew ? undefined : problem ? PROBLEM : HEALTHY,
+          // A new agent: the health check is waiting for more calls before it looks.
+          diagnosis: isNew ? WAITING : problem ? PROBLEM : HEALTHY,
           healthHistory: isNew || which === 'oldproblem' ? [] : problem ? HISTORY_PROBLEM : HISTORY,
           jobs: isNew ? null : problem ? { success: 36, failure: 14 } : { success: 42, failure: 8 },
           name: isNew ? null : 'Lead intake',

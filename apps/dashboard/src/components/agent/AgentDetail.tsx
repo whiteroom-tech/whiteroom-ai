@@ -21,9 +21,8 @@ import { asksForHeldCall, heldBannerLine } from '@/lib/held-reply';
 import { ActivityRows } from '@/components/home/ActivityRows';
 import { RecentRuns, type LoadDayRuns, type RecentRunsState } from '@/components/agent/RecentRuns';
 import { AgentWeekCard } from '@/components/agent/AgentWeekCard';
-import { HealthHistory } from '@/components/agent/HealthHistory';
+import { HealthStrip } from '@/components/agent/HealthStrip';
 import { useJobOutcomes } from '@/components/agent/JobOutcomes';
-import { HealthCheckLine } from '@/components/agent/HealthCheckLine';
 import { Disclosure } from '@/components/agent/Disclosure';
 import { RulesOnAgent } from '@/components/agent/RulesOnAgent';
 import { AgentNamePanel } from '@/components/identity/AgentNamePanel';
@@ -39,7 +38,7 @@ import type { ContactView } from '@/lib/agent-contact-actions';
 import type { RegisterView } from '@/lib/agent-register-actions';
 import type { IdentityMixRow } from '@/lib/agent-identity';
 import { scoreParts } from '@/lib/agent-scores';
-import { healthMarks, runDaysState, setupSummary, type RunDaysState } from '@/lib/agent-page';
+import { healthMarks, runDaysState, runsRowSummary, setupSummary, type RunDaysState } from '@/lib/agent-page';
 import css from './agent-page.module.css';
 import {
   agentHealthLine, breakEndsAt, canPause, canResume, headerAction, isNotFound, lastModel, nowCard, statusWords,
@@ -51,13 +50,13 @@ type Pending = 'pausing' | 'stopping' | 'resuming' | 'removing' | null;
 const shortDate = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric' });
 
 /**
- * Agent detail, chart-first (Dashboard UX spec C5): one agent's last 7 days
- * and score as bars, the health check as one mark per check, its health
- * history as a 30-day strip, what it's doing now, the rules on it, and its
- * runs per day with the picked day's runs under them. Setup (name, contact,
- * task type, register), How it connects and Recent activity are one click
- * away, each closed row saying its value now; nothing about open or closed
- * is kept between visits. The header has one
+ * Agent detail, minimal and chart-first (Dashboard UX spec C5, version C):
+ * four tiles for one agent's last 7 days (input saved, score, rule activity,
+ * runs), one health strip (amber and never collapsed while a problem is
+ * open), then six closed rows that each say their value now: Recent runs,
+ * Now, Rules on this agent, Setup, How it connects, Recent activity. Picking
+ * a day on the Runs tile opens Recent runs on that day. Nothing about open or
+ * closed is kept between visits. The header has one
  * Pause / Resume button (Pause shows a toast with Undo) and a ⋯ menu with
  * Stop… and Remove…. Actions are not optimistic: the status reads
  * "Pausing…" / "Resuming…" until the engine reports it, and a failure stays
@@ -103,8 +102,20 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
   // Runs per day, the chart over Recent runs: its own read, so it never holds the page or the list back.
   const [days, setDays] = useState<RunDaysState>(preview ? preview.runDays ?? { kind: 'unsupported' } : { kind: 'loading' });
   // One click away: closed on every visit, except Setup for an agent that has made no calls yet.
-  // Closed to start with, for every agent; nothing about it is kept between visits.
+  // Every row is closed to start with, for every agent; nothing about it is kept between visits.
   const [setupOpen, setSetupOpen] = useState(false);
+  const [runsOpen, setRunsOpen] = useState(false);
+  const [nowOpen, setNowOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [rulesSum, setRulesSum] = useState('Loading…');
+  // The day whose runs Recent runs lists; null lists the five newest.
+  const [pickedDay, setPickedDay] = useState<string | null>(null);
+  // A day's bar on the Runs tile: the Recent runs row opens on that day.
+  const pickDay = useCallback((day: string) => {
+    setPickedDay(day);
+    setRunsOpen(true);
+    requestAnimationFrame(() => document.getElementById('agent-runs-button')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+  }, []);
   const [activityOpen, setActivityOpen] = useState(false);
   // What the Setup row says while closed, from the panels inside it.
   const [week, setWeek] = useState<AgentWeek | undefined>(preview?.week);
@@ -467,9 +478,10 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     taskType: agent?.taskType,
     costNotScored,
     register: register?.ok ? { entry: register.entry, updatedAt: register.updatedAt } : register?.kind === 'error' ? 'error' : undefined,
-  }, shortDate);
-  // Amber while the agent has no task type: the row says so, and leads there.
-  const setupWarn = !!agent && !agent.taskType;
+  });
+  const runsSum = runsRowSummary(runs);
+  // Amber when Cost has no score for want of a task type; otherwise only a missing value is amber.
+  const setupWarn = !!agent && !agent.taskType && costNotScored;
   const openChecks = useMemo(() => (diagnosis?.reports.find((r) => r.agentId === agentId)?.findings ?? []).filter((f) => f.status === 'open').map((f) => f.detector), [diagnosis, agentId]);
 
   if (notFound) {
@@ -547,86 +559,94 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
           )}
 
           {!agent || !card ? (
-            <div className="wr-agent-grid" aria-busy="true">
-              {[220, 180].map((h, i) => <div key={i} style={{ height: h, borderRadius: 14, background: 'var(--card)', border: '1px solid var(--line)' }} />)}
-            </div>
+            <>
+              <div className={css.tiles} aria-busy="true">
+                {[0, 1, 2, 3].map((i) => <div key={i} style={{ height: 214, borderRadius: 14, background: 'var(--card)', border: '1px solid var(--line)' }} />)}
+              </div>
+              <div style={{ height: 56, borderRadius: 14, background: 'var(--card)', border: '1px solid var(--line)' }} />
+            </>
           ) : (
             <>
-            <AgentWeekCard fleetId={fleetId} authKey={authKey} agentId={agentId} preview={preview?.week} hasTaskType={!!agent.taskType} onSetTaskType={goToTaskType} jobs={jobs} onWeek={setWeek} />
-            {health && <HealthCheckLine line={health} marks={marks} />}
-            <HealthHistory fleetId={fleetId} agentId={agentId} authKey={authKey} preview={preview?.healthHistory} checked={!!health && health.tone !== 'muted'} open={openChecks} />
-            <div className="wr-agent-grid">
-              <div className="wr-agent-col">
-                <Panel title="Now" actions={<span className="wr-agent-cap">{card.status}</span>}>
-                  <div style={{ display: 'grid', gap: 6 }}>
-                    {card.run ? (
-                      <div className={css.nowFigs}>
-                        {card.figures.map((f) => <span key={f.label}><span className={css.nowN}>{f.value}</span> <span className="wr-agent-cap">{f.label}</span></span>)}
-                        <span className={`wr-agent-cap ${css.end}`}>
-                          {card.run.label} {card.runId ? <Link href={runHref(card.runId)} className="wr-link" style={{ fontFamily: FONT_MONO }}>#{card.run.number}</Link> : <span style={{ fontFamily: FONT_MONO }}>#{card.run.number}</span>}
-                          {card.runDate ? ` · ${card.runDate}` : ''}
-                        </span>
-                      </div>
-                    ) : <div className="wr-agent-cap">No runs yet.</div>}
-                    {card.allTime && <div className="wr-agent-cap">{card.allTime}</div>}
-                  </div>
-                </Panel>
+            <AgentWeekCard
+              fleetId={fleetId} authKey={authKey} agentId={agentId} preview={preview?.week} hasTaskType={!!agent.taskType} onSetTaskType={goToTaskType} jobs={jobs} onWeek={setWeek}
+              runs={runs} days={days} pickedDay={pickedDay} onPickDay={pickDay}
+            />
+            <HealthStrip fleetId={fleetId} agentId={agentId} authKey={authKey} preview={preview?.healthHistory} line={health} marks={marks} open={openChecks} />
+            <div className={css.rows}>
+              <Disclosure id="agent-runs" title="Recent runs" flush tone={runsSum.warn ? 'warn' : undefined} summary={runsSum.text} open={runsOpen} onToggle={() => setRunsOpen((o) => !o)}>
+                <RecentRuns agentId={agentId} state={runs} days={days} picked={pickedDay} onPick={setPickedDay} fleetId={fleetId} authKey={authKey} onAuthError={onAuthError} loadDay={preview?.loadDay} />
+              </Disclosure>
 
-                <RulesOnAgent fleetId={fleetId} authKey={authKey} agentId={agentId} preview={preview ? (preview.rules ?? []) : undefined} onRules={setRules} />
-              </div>
-
-              <div className="wr-agent-col">
-                <RecentRuns agentId={agentId} state={runs} days={days} fleetId={fleetId} authKey={authKey} onAuthError={onAuthError} loadDay={preview?.loadDay} />
-              </div>
-            </div>
-
-            <Disclosure
-              id="agent-setup" title="Setup" tone={setupWarn ? 'warn' : undefined} open={setupOpen} onToggle={() => setSetupOpen((o) => !o)}
-              summary={setup.map((p, i) => <span key={p.label}>{i > 0 && ' · '}{p.label} {p.warn ? <span className={css.w}>{p.value}</span> : <b>{p.value}</b>}</span>)}
-            >
-              <div className={`wr-agent-grid ${css.setupGrid}`}>
-                <div className="wr-agent-col">
-                  {namesOn && <AgentNamePanel fleetId={fleetId} agentId={agentId} authKey={authKey} name={name} onSaved={setName} rename={preview?.rename} />}
-
-                  {preview
-                    ? <ContactPanelView view={contact} saving={false} note={null} onChange={(userId) => setContact((v) => (v?.ok ? { ...v, contact: v.candidates.find((c) => c.userId === userId) ?? null } : v))} />
-                    : <AgentContactPanel key={`${fleetId}/${agentId}`} fleetId={fleetId} agentId={agentId} onView={setContact} />}
-
-                  <Panel title="Task type">
-                    <p className="wr-agent-cap" style={{ margin: '0 0 6px' }}>
-                      {taskNote ? <span role="status" style={{ color: taskNote.ok ? 'var(--ok)' : 'var(--bad)' }}>{taskNote.text}</span> : 'Used to estimate cost per task on Performance and Cost'}
-                    </p>
-                    <div ref={taskInput} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <TextInput
-                          ariaLabel="Task type"
-                          value={taskDraft ?? agent.taskType ?? ''}
-                          onChange={setTaskDraft}
-                          placeholder="e.g. claims triage"
-                          className="w-full"
-                        />
-                      </div>
-                      <Button disabled={taskDraft === null || !taskDraft.trim()} busy={taskSaving} busyLabel="Saving…" onClick={saveTaskType}>Save</Button>
+              <Disclosure
+                id="agent-now" title="Now" open={nowOpen} onToggle={() => setNowOpen((o) => !o)}
+                summary={`${card.status} · ${card.run ? card.figures.map((f) => `${f.value} ${f.label.replace(' so far', '')}`).join(' · ') : 'No runs yet.'}`}
+              >
+                <div style={{ display: 'grid', gap: 6 }}>
+                  {card.run ? (
+                    <div className={css.nowFigs}>
+                      {card.figures.map((f) => <span key={f.label}><span className={css.nowN}>{f.value}</span> <span className="wr-agent-cap">{f.label}</span></span>)}
+                      <span className={`wr-agent-cap ${css.end}`}>
+                        {card.run.label} {card.runId ? <Link href={runHref(card.runId)} className="wr-link" style={{ fontFamily: FONT_MONO }}>#{card.run.number}</Link> : <span style={{ fontFamily: FONT_MONO }}>#{card.run.number}</span>}
+                        {card.runDate ? ` · ${card.runDate}` : ''}
+                      </span>
                     </div>
-                  </Panel>
+                  ) : <div className="wr-agent-cap">No runs yet.</div>}
+                  {card.allTime && <div className="wr-agent-cap">{card.allTime}</div>}
                 </div>
+              </Disclosure>
 
-                <div className="wr-agent-col">
-                  {preview
-                    ? <RegisterPanelView view={register} agentId={agentId} fleetId={fleetId} onSaved={setRegister} deps={preview.registerDeps} />
-                    : <AgentRegisterPanel key={`${fleetId}/${agentId}/register`} fleetId={fleetId} agentId={agentId} onView={setRegister} />}
+              <Disclosure id="agent-rules" title="Rules on this agent" flush summary={rulesSum} open={rulesOpen} onToggle={() => setRulesOpen((o) => !o)}>
+                <RulesOnAgent bare fleetId={fleetId} authKey={authKey} agentId={agentId} preview={preview ? (preview.rules ?? []) : undefined} onRules={setRules} onSummary={setRulesSum} />
+              </Disclosure>
+
+              <Disclosure
+                id="agent-setup" title="Setup" tone={setupWarn ? 'warn' : undefined} open={setupOpen} onToggle={() => setSetupOpen((o) => !o)}
+                summary={setup.map((p, i) => <span key={i}>{i > 0 && ' · '}{p.label ? `${p.label} ` : ''}{p.warn ? <span className={css.w}>{p.value}</span> : p.value}</span>)}
+              >
+                <div className={`wr-agent-grid ${css.setupGrid}`}>
+                  <div className="wr-agent-col">
+                    {namesOn && <AgentNamePanel fleetId={fleetId} agentId={agentId} authKey={authKey} name={name} onSaved={setName} rename={preview?.rename} />}
+
+                    {preview
+                      ? <ContactPanelView view={contact} saving={false} note={null} onChange={(userId) => setContact((v) => (v?.ok ? { ...v, contact: v.candidates.find((c) => c.userId === userId) ?? null } : v))} />
+                      : <AgentContactPanel key={`${fleetId}/${agentId}`} fleetId={fleetId} agentId={agentId} onView={setContact} />}
+
+                    <Panel title="Task type">
+                      <p className="wr-agent-cap" style={{ margin: '0 0 6px' }}>
+                        {taskNote ? <span role="status" style={{ color: taskNote.ok ? 'var(--ok)' : 'var(--bad)' }}>{taskNote.text}</span> : 'Used to estimate cost per task on Performance and Cost'}
+                      </p>
+                      <div ref={taskInput} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <TextInput
+                            ariaLabel="Task type"
+                            value={taskDraft ?? agent.taskType ?? ''}
+                            onChange={setTaskDraft}
+                            placeholder="e.g. claims triage"
+                            className="w-full"
+                          />
+                        </div>
+                        <Button disabled={taskDraft === null || !taskDraft.trim()} busy={taskSaving} busyLabel="Saving…" onClick={saveTaskType}>Save</Button>
+                      </div>
+                    </Panel>
+                  </div>
+
+                  <div className="wr-agent-col">
+                    {preview
+                      ? <RegisterPanelView view={register} agentId={agentId} fleetId={fleetId} onSaved={setRegister} deps={preview.registerDeps} />
+                      : <AgentRegisterPanel key={`${fleetId}/${agentId}/register`} fleetId={fleetId} agentId={agentId} onView={setRegister} />}
+                  </div>
                 </div>
-              </div>
-            </Disclosure>
+              </Disclosure>
 
-            {(!preview || preview.identity) && <AgentIdentityPanel fleetId={fleetId} agentId={agentId} authKey={authKey} preview={preview?.identity} onAuthError={onAuthError} />}
+              {(!preview || preview.identity) && <AgentIdentityPanel fleetId={fleetId} agentId={agentId} authKey={authKey} preview={preview?.identity} onAuthError={onAuthError} />}
 
-            <Disclosure
-              id="agent-activity" title="Recent activity" flush open={activityOpen} onToggle={() => setActivityOpen((o) => !o)}
-              summary={activity[0] ? `${activity[0].time} · ${activity[0].text}` : 'Nothing yet for this agent.'}
-            >
-              <ActivityRows rows={activity} empty="Nothing yet for this agent." />
-            </Disclosure>
+              <Disclosure
+                id="agent-activity" title="Recent activity" flush open={activityOpen} onToggle={() => setActivityOpen((o) => !o)}
+                summary={activity[0] ? `${activity[0].time} · ${activity[0].text}` : 'Nothing yet for this agent.'}
+              >
+                <ActivityRows rows={activity} empty="Nothing yet for this agent." />
+              </Disclosure>
+            </div>
             </>
           )}
         </div>

@@ -86,9 +86,17 @@ describe('Last 7 days card, loading', () => {
     expect(api.agent.mock.calls[0].slice(1, 3)).toEqual(['Lead-Agent', hours]);
     const text = () => (el.textContent ?? '').replace(/\s+/g, ' ');
     // 1,000 input sent plus 3,000 saved: 75% less.
-    expect(text()).toContain('Input without WhiteRoom, est.4K');
-    expect(text()).toContain('3K less (75%)');
+    expect(text()).toContain('Input saved75%');
+    expect(el.innerHTML).toContain('Input without WhiteRoom, est. 4K. With WhiteRoom 1K, 3K less (75%).');
     expect(text()).toContain('Rule activity0');
+    // Table view lists the figures behind the tile, and the keyboard stays on its button.
+    const tv = el.querySelector<HTMLButtonElement>('button[aria-label="Table view: Input saved"]')!;
+    await act(async () => { tv.click(); });
+    expect(text()).toContain('Input without WhiteRoom, est.4KWith WhiteRoom1KSaved3K less (75%)');
+    const back = el.querySelector<HTMLButtonElement>('button[aria-label="Chart view: Input saved"]')!;
+    expect(back.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(back);
+    await act(async () => { back.click(); });
     // Every read fails on the next refresh: the figures stay.
     api.audit.mockRejectedValue(new Error('down'));
     api.scores.mockRejectedValue(new Error('down'));
@@ -101,7 +109,7 @@ describe('Last 7 days card, loading', () => {
     await act(async () => { vi.advanceTimersByTime(4 * 60_000); });
     await flush();
     expect(api.audit).toHaveBeenCalledTimes(2);
-    expect(text()).toContain('Input without WhiteRoom, est.4K');
+    expect(text()).toContain('Input saved75%');
     expect(text()).toContain('How is the score worked out?');
     root.unmount();
   });

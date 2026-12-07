@@ -54,7 +54,10 @@ describe('Agent detail recent runs', () => {
     api.runs.mockResolvedValue({ runs: [run(4)] });
     const m = await mount();
     expect(api.runs).toHaveBeenCalledTimes(1);
-    expect(m.el.querySelector('a[href="/runs/scout~4"]')?.textContent).toBe('#4');
+    expect(m.el.querySelector('#agent-now-panel a[href="/runs/scout~4"]')?.textContent).toBe('#4');
+    // The closed Recent runs row says the newest run.
+    expect(m.el.querySelector('#agent-runs-button')?.textContent).toContain('Last run #4 · ');
+    expect(m.el.querySelector('#agent-runs-button')?.getAttribute('aria-expanded')).toBe('false');
     m.root.unmount();
   });
 
@@ -66,11 +69,12 @@ describe('Agent detail recent runs', () => {
     expect(m.el.textContent).toContain('Last run #4');
     expect(m.el.querySelector('a[href="/runs/scout~4"]')).toBeNull();
     expect(m.el.textContent).toContain('Couldn’t load recent runs.');
+    expect(m.el.querySelector('#agent-runs-button')?.textContent).toContain('Couldn’t load');
     api.watch.mockResolvedValue(idle(5));
     await act(async () => { vi.advanceTimersByTime(10_500); });
     await flush();
     expect(api.runs).toHaveBeenCalledTimes(2);
-    expect(m.el.querySelector('a[href="/runs/scout~5"]')?.textContent).toBe('#5');
+    expect(m.el.querySelector('#agent-now-panel a[href="/runs/scout~5"]')?.textContent).toBe('#5');
     m.root.unmount();
   });
 
@@ -95,7 +99,7 @@ describe('Agent detail recent runs, when a run ends', () => {
     await act(async () => { vi.advanceTimersByTime(10_500); });
     await flush();
     expect(api.runs).toHaveBeenCalledTimes(2);
-    expect(m.el.querySelector('a[href="/runs/scout~8"]')?.textContent).toBe('#8');
+    expect(m.el.querySelector('#agent-now-panel a[href="/runs/scout~8"]')?.textContent).toBe('#8');
     m.root.unmount();
   });
 });
@@ -123,8 +127,8 @@ describe('Agent detail runs per day', () => {
     expect(api.runs).toHaveBeenCalledTimes(1);
     expect(m.el.querySelector('a[href="/runs/scout~4"].wr-agent-run')).not.toBeNull();
     expect(m.el.querySelector(`a[href="/runs?agent=scout&day=${today()}"]`)?.textContent).toBe('This day in Audit →');
-    // "Newest runs" goes back.
-    await act(async () => { ([...m.el.querySelectorAll('button')].find((b) => b.textContent === 'Newest runs') as HTMLElement).click(); });
+    // "Five newest" goes back.
+    await act(async () => { ([...m.el.querySelectorAll('button')].find((b) => b.textContent === 'Five newest') as HTMLElement).click(); });
     expect(m.el.querySelector('.wr-bars__col.is-selected')).toBeNull();
     m.root.unmount();
   });

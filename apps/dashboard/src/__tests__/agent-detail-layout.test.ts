@@ -1,6 +1,7 @@
-// The agent page put together, as in the mockup (C5, version B): Last 7 days
-// above the grid, Now and Rules on this agent on the left, Recent runs on the
-// right, then Setup (with Task type), and none of the cut panels.
+// The agent page put together, as in the mockup (C5, version C): four tiles,
+// the health strip, then six closed rows (Recent runs, Now, Rules on this
+// agent, Setup with Task type, How it connects, Recent activity), and none of
+// the cut panels.
 import { describe, expect, it, vi } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -17,7 +18,7 @@ const { weekWindow } = await import('@/lib/home-agents');
 const RULE: GovernanceRule = { id: 'r9', fleetId: 'f', changedBy: 'x', changedAt: '2026-10-01T00:00:00Z', version: 1, response: 'block', ruleType: 'call_rate', mode: 'enforce', appliesTo: 'all', params: { maxCalls: 60 } };
 
 describe('agent page layout', () => {
-  it('shows the week first, then Now, the rules and Recent runs, then Setup with Task type', () => {
+  it('shows the tiles first, then the rows in order, each a closed button that says its value', () => {
     const html = renderToStaticMarkup(h(AgentDetail, {
       fleetId: 'f', agentId: 'lead-agent', from: 'home',
       preview: {
@@ -28,11 +29,19 @@ describe('agent page layout', () => {
       },
     }));
     const at = (s: string) => html.indexOf(s);
-    expect(at('Last 7 days')).toBeGreaterThan(-1);
-    expect(at('Last 7 days')).toBeLessThan(at('>Now<'));
-    expect(at('>Now<')).toBeLessThan(at('Rules on this agent'));
-    expect(at('Rules on this agent')).toBeLessThan(at('Recent runs'));
-    expect(at('Recent runs')).toBeLessThan(at('>Setup<'));
+    expect(at('>Input saved<')).toBeGreaterThan(-1);
+    expect(at('>Input saved<')).toBeLessThan(at('>Score<'));
+    expect(at('>Score<')).toBeLessThan(at('>Rule activity<'));
+    expect(at('>Rule activity<')).toBeLessThan(at('>Runs<'));
+    expect(at('>Runs<')).toBeLessThan(at('>Recent runs<'));
+    expect(at('>Recent runs<')).toBeLessThan(at('>Now<'));
+    expect(at('>Now<')).toBeLessThan(at('>Rules on this agent<'));
+    expect(at('>Rules on this agent<')).toBeLessThan(at('>Setup<'));
+    // Every row starts closed, for every agent; its body is there, hidden.
+    expect(html.match(/<button type="button" id="agent-[a-z]+-button"[^>]*aria-expanded="false"/g)).toHaveLength(5);
+    expect(html).not.toMatch(/id="agent-[a-z]+-button"[^>]*aria-expanded="true"/);
+    for (const id of ['runs', 'now', 'rules', 'setup', 'activity']) expect(html).toContain(`id="agent-${id}-panel" class="`);
+    expect(html).toMatch(/Waiting for work[^<]* · 3 tasks/);
     expect(at('>Setup<')).toBeLessThan(at('>Task type<'));
     expect(at('>Task type<')).toBeLessThan(at('>Recent activity<'));
     expect(html).toContain('>blocked<');

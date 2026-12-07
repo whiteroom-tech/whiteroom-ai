@@ -5,10 +5,11 @@ import { Button } from '@whiteroom/ui';
 import css from './agent-page.module.css';
 
 /**
- * A section one click away: a heading that is a real button (aria-expanded)
- * and says the section's value now, so a closed row still reads. The body
- * stays mounted while closed, so its reads and any typing in it are kept;
- * nothing about open or closed is stored between visits.
+ * A row one click away: a heading that is a real button (aria-expanded) and
+ * says the row's value now, so a closed row still reads. A row that needs
+ * attention says its value in amber. The body stays mounted while closed, so
+ * its reads and any typing in it are kept; nothing about open or closed is
+ * stored between visits.
  */
 export function Disclosure({ id, title, summary, tone, open, onToggle, flush = false, children }: {
   id: string;
@@ -36,17 +37,18 @@ export function Disclosure({ id, title, summary, tone, open, onToggle, flush = f
   );
 }
 
-/** "Table view" / "Chart view" for a chart drawn outside a ChartCard: the same words and button as the card's own. */
-export function TableToggle({ on, onToggle, ref }: { on: boolean; onToggle: () => void; ref?: React.Ref<HTMLButtonElement> }) {
-  return <Button ref={ref} size={28} variant="ghost" className={css.tv} aria-pressed={on} onClick={onToggle}>{on ? 'Chart view' : 'Table view'}</Button>;
-}
+const TABLE_ICON = <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M2 6.5h12M2 9.8h12M6.5 6.5V13" /></svg>;
+const CHART_ICON = <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M3.5 13V8M8 13V3.5M12.5 13V6" /></svg>;
 
 /**
- * Table view for one chart: whether it is on, and its button. The button can
- * sit in a different place in each view, so after a press the keyboard is put
- * back on it: focus never falls to the page.
+ * Table view for one chart: whether it is on, and its button. With `icon`
+ * (what the chart shows, e.g. "Input saved") the button is an icon with that
+ * in its name and a tooltip, so a tile carries no extra words; otherwise it
+ * says "Table view" / "Chart view". The button can sit in a different place
+ * in each view, so after a press the keyboard is put back on it: focus never
+ * falls to the page.
  */
-export function useTableView(): [boolean, React.ReactNode] {
+export function useTableView(icon?: string): [boolean, React.ReactNode] {
   const [on, setOn] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const pressed = useRef(false);
@@ -55,5 +57,9 @@ export function useTableView(): [boolean, React.ReactNode] {
     pressed.current = false;
     button.current?.focus();
   }, [on]);
-  return [on, <TableToggle key="table-view" ref={button} on={on} onToggle={() => { pressed.current = true; setOn((v) => !v); }} />];
+  const press = () => { pressed.current = true; setOn((v) => !v); };
+  const words = on ? 'Chart view' : 'Table view';
+  return [on, icon
+    ? <button key="table-view" ref={button} type="button" className={css.tvi} aria-pressed={on} aria-label={`${words}: ${icon}`} title={words} onClick={press}>{on ? CHART_ICON : TABLE_ICON}</button>
+    : <Button key="table-view" ref={button} size={28} variant="ghost" className={css.tv} aria-pressed={on} onClick={press}>{words}</Button>];
 }

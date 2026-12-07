@@ -55,9 +55,9 @@ const NO_CALLS = 'No calls in the last 7 days.';
 /** What the closed row says: "Own key 96% · 1 more · last 7 days". */
 export function identitySummary(state: MixState): string {
   if (state.kind !== 'ok') return 'Loading…';
-  const [first, ...more] = state.lines;
+  const [first] = state.lines;
   if (!first) return NO_CALLS;
-  return `${first.words} ${percentText(first)}${more.length ? ` · ${more.length} more` : ''} · last 7 days`;
+  return `${first.words} ${percentText(first)}`;
 }
 
 /**
