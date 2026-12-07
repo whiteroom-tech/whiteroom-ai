@@ -2,7 +2,7 @@
 // page's grouping, and what a rule's Save sends when its Who is a job role.
 
 import { describe, expect, it } from 'vitest';
-import { cleanRoleText, membershipChange, roleModeWords, roleOfAgent, rolesViewOf, rulesByRole } from '@/lib/job-roles';
+import { cleanRoleText, membershipChange, roleHistory, roleModeWords, roleOfAgent, rolesViewOf, rulesByRole } from '@/lib/job-roles';
 import { draftChanges, draftFrom, ruleGroups } from '@/lib/controls-view';
 import type { GovernanceRule, JobRole } from '@/lib/whiteroom/types';
 
@@ -65,6 +65,34 @@ describe('membershipChange', () => {
     expect(c).toMatchObject({ title: 'Remove a1 from Claims?', confirmName: null, roleId: null, fromRole: 'jr_a' });
     expect(membershipChange(roles, rs, 'a1', 'jr_a')).toBeNull();
     expect(membershipChange(roles, rs, 'a1', 'jr_gone')).toBeNull();
+  });
+});
+
+describe('membershipChange: the typed name and the lost list', () => {
+  const into = (rb: Partial<GovernanceRule>) => membershipChange(roles, new Map([['jr_b', [rule('rb', { roleId: 'jr_b', appliesTo: [], ...rb })]]]), 'zz', 'jr_b')!;
+  it('asks for the name only for an enforcing rule that pauses or stops', () => {
+    expect(into({ response: 'pause' }).confirmName).toBe('Billing');
+    expect(into({ response: 'stop' }).confirmName).toBe('Billing');
+    expect(into({ response: 'pause', mode: 'watch' }).confirmName).toBeNull();
+    expect(into({ response: 'block' }).confirmName).toBeNull();
+    expect(into({ response: 'notify' }).confirmName).toBeNull();
+  });
+  it('names only enforcing rules as lost', () => {
+    const rs = new Map([['jr_a', [rule('e', { roleId: 'jr_a' }), rule('w', { roleId: 'jr_a', mode: 'watch' }), rule('o', { roleId: 'jr_a', mode: 'off' })]]]);
+    expect(membershipChange(roles, rs, 'a1', null)!.lost.map((r) => r.id)).toEqual(['e']);
+  });
+});
+
+describe('roleHistory: no Undo for a role’s rule', () => {
+  const snap = (roleId?: string) => ({ mode: 'enforce' as const, appliesTo: ['a1'], params: { blockedTools: ['rm'] }, ...(roleId && { roleId }) });
+  it('is true when the line’s before, its after or the rule now follows a role', () => {
+    expect(roleHistory({ ruleId: 'r1', before: snap('jr_a'), after: snap() }, [])).toBe(true);
+    expect(roleHistory({ ruleId: 'r1', before: snap(), after: snap('jr_a') }, [])).toBe(true);
+    expect(roleHistory({ ruleId: 'r1', before: snap(), after: snap() }, [{ id: 'r1', roleId: 'jr_a' }])).toBe(true);
+  });
+  it('is false for an ordinary rule’s line, and an older line with no snapshots', () => {
+    expect(roleHistory({ ruleId: 'r1', before: snap(), after: snap() }, [{ id: 'r1' }])).toBe(false);
+    expect(roleHistory({ ruleId: 'r1' }, [])).toBe(false);
   });
 });
 

@@ -1,7 +1,7 @@
 // Job roles on Controls (job roles spec 3.2, 15.3): what the Rules by job role
 // card, the Job roles side panel and its URLs read. Pure: no reads here.
 
-import type { GovernanceRule, JobRole } from '@/lib/whiteroom/types';
+import type { GovernanceHistoryEntry, GovernanceRule, JobRole } from '@/lib/whiteroom/types';
 import { leadCounts } from '@/lib/controls-view';
 
 /** The engine's limits (concepts/job-roles.ts), as the inputs' maxLength. The engine checks the rest and says what to fix. */
@@ -87,4 +87,13 @@ export function membershipChange(roles: readonly JobRole[], rules: ReadonlyMap<s
     roleId: to,
     seenRules: [...starts, ...stops].map((r) => ({ id: r.id, version: r.version })),
   };
+}
+
+/**
+ * A history line with no Undo: a job role's rule, or a move onto or off one.
+ * Its snapshots say (role_id), else the rule does now. An Undo there would send
+ * agents the engine refuses for a role's rule; a move is changed back in Who.
+ */
+export function roleHistory(h: Pick<GovernanceHistoryEntry, 'ruleId' | 'before' | 'after'>, rules: readonly Pick<GovernanceRule, 'id' | 'roleId'>[]): boolean {
+  return !!(h.before?.roleId || h.after?.roleId || rules.find((r) => r.id === h.ruleId)?.roleId);
 }

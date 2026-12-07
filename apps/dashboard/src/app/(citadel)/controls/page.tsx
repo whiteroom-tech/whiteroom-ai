@@ -28,7 +28,7 @@ import {
   performanceAgent, performanceFleetHourly, performanceIndex, roleAssign, roleCreate, roleDelete, roleUpdate, ruleActions as fetchRuleActions, sendSeenList, toolsSeen,
 } from "@/lib/whiteroom/client";
 import { JobRolesPanel, RolesByRoleCard } from "./_components/JobRoles";
-import { roleOfAgent, rulesByRole, rolesViewOf, type RolesView } from "@/lib/job-roles";
+import { roleHistory, roleOfAgent, rulesByRole, rolesViewOf, type RolesView } from "@/lib/job-roles";
 import { wouldActsFor } from "@/lib/batched-reads";
 import type {
   BlockStreakParams, GovernanceHistoryEntry, JobRole, GovernanceListResult, GovernanceMode, GovernanceResponse, GovernanceRule, GovernanceRuleType, KeywordParams, ModelAllowlistParams, ModelRouteParams, RoutePlan, RuleActionCounts, RuleActionsResult, RuleWouldActResult, SpendCapParams, UnknownGovernanceRule,
@@ -621,11 +621,9 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   // back as a new rule in Watch.
   // Removals added back in this visit: hidden at once, before the reload brings the log's own "added" line.
   const [restored, setRestored] = useState<Set<string>>(() => new Set());
-  /** A history line for a job role's rule, or a move onto or off one: its snapshots say (role_id), else the rule does now. */
-  const onRole = (h: GovernanceHistoryEntry) => !!(h.before?.roleId || h.after?.roleId || rules.find((r) => r.id === h.ruleId)?.roleId);
   const undoOf = (h: GovernanceHistoryEntry) => {
     // A job role's rule follows its role: an Undo would send agents the engine refuses for it, and a move onto or off a role is undone in Who.
-    const u = restored.has(h.id) || onRole(h) ? null : undoFor(h, rules, history);
+    const u = restored.has(h.id) || roleHistory(h, rules) ? null : undoFor(h, rules, history);
     return u?.kind === "restore" && listHidden(u.rule) ? null : u;
   };
   const undo = (u: Undo, entryId?: string) => {
