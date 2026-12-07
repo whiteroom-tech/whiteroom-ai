@@ -226,6 +226,9 @@ export const commandLookingTools = (tools: readonly string[]) => tools.filter(lo
 
 /** The engine's limit on each of a Require a step first rule's two lists. */
 export const STEP_TOOLS_MAX = TOOLS_PER_LIST;
+/** What the editor and Save say when a list is over its limit, or a tool is in both (one wording for both places). */
+export const STEP_LISTS_FULL = `A rule holds up to ${STEP_TOOLS_MAX} tools in each list. Remove one to save.`;
+export const stepInBoth = (tool: string) => `${tool} can’t be in both lists.`;
 /** The engine's limits on a Limit a tool's values rule: a max from 0 to a trillion, or a list of up to 50 values of up to 128 characters. */
 export const ARG_LIMIT_MAX = 1_000_000_000_000;
 export const ONE_OF_MAX = 50;
@@ -826,10 +829,10 @@ export function draftProblem(d: RuleDraft, opts: { /** Whether the engine takes 
   if (d.ruleType === 'data_deletion' && (p.params as DataDeletionParams).commandTools.length > COMMAND_TOOLS_MAX) return toolsFull(COMMAND_TOOLS_MAX);
   if (d.ruleType === 'step_order') {
     const s = p.params as StepOrderParams;
-    if (s.tools.length > STEP_TOOLS_MAX || s.after.length > STEP_TOOLS_MAX) return `A rule holds up to ${STEP_TOOLS_MAX} tools in each list. Remove one to save.`;
+    if (s.tools.length > STEP_TOOLS_MAX || s.after.length > STEP_TOOLS_MAX) return STEP_LISTS_FULL;
     // It could never pass (spec 4.1): the engine refuses it.
     const both = s.tools.find((t) => s.after.includes(t));
-    if (both !== undefined) return `${both} can’t be both a tool that needs a step first and the step.`;
+    if (both !== undefined) return stepInBoth(both);
   }
   // Only Only alert me and Block (spec 4.1, 4.2): a Pause or Stop can't be saved.
   if ((d.ruleType === 'step_order' || d.ruleType === 'arg_limit') && d.response !== 'notify' && d.response !== 'block') return 'This rule can only alert you or block the call.';

@@ -25,7 +25,7 @@ import { UNNAMED_CALLS_ENFORCE } from '@/lib/setup';
 import {
   canAddSeen, COMMAND_TOOLS_MAX, DELETION_DOCS_URL, domainEntry, domainProblem, domainsHidden, domainTotal, FLOW_TOOLS_MAX, FLOW_WHEN, looksLikeCommandRunner, looksLikeReader, looksLikeSender, SEEN_RESERVED_TEXT, seenFullLine, seenNotOnList, SEND_DOMAINS_MAX, SEND_TOOLS_MAX, toolsFull, toolsWithNoDomain, trims,
   CAREFUL_TOOL_MAX_CHARS, carefulOf, takesCareful,
-  ARG_MONEY_NOTE, ARG_UNREADABLE_NOTE, changeCheck, fieldProblem, ONE_OF_MAX, oneOfProblem, oneOfTotal, PROCEDURE_SEES_NOTE, STEP_LIMITS_NOTE, STEP_ONCE_NOTE, STEP_RUN_NOTE, STEP_TOOLS_MAX, valuesHidden,
+  ARG_MONEY_NOTE, ARG_UNREADABLE_NOTE, changeCheck, fieldProblem, ONE_OF_MAX, oneOfProblem, oneOfTotal, PROCEDURE_SEES_NOTE, STEP_LIMITS_NOTE, STEP_ONCE_NOTE, STEP_LISTS_FULL, STEP_RUN_NOTE, STEP_TOOLS_MAX, stepInBoth, valuesHidden,
 } from '@/lib/controls-view';
 import { AGENT_NOTE, heldNotes, offAllowlistNote, isMarker, KEYWORD_MAX, KEYWORD_MAX_CHARS, KEYWORD_WHERE, keywordFits, looksLikeDeleteOrChange, newMarker, agentGets, loopActs, canResumeApprove, changeUnit, chooseAction, chooseMode, draftParams, setResumeApproves, emptyPick, ladderIds, ladderOf, modeChoices, suspended, SUSPENDED_TAG, responseChoices, routes, sendsAlert, whatHappensLine, whenSentence, type RuleDraft } from '@/lib/controls-view';
 import { Chip, DeploymentModels, field, FieldSelect, GroupPicker, InlineSelect, MarkerChip, MODEL_GROUPS, NumberField, ScopeField, ToolPicker } from './pickers';
@@ -422,8 +422,8 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, rol
             <ToolPicker values={steps.tools} onChange={(tools) => setParams({ tools })} fleetTools={fleetTools} onShow={onToolPicker} ariaLabel="Add a tool that needs a step first" />
             <span style={{ fontSize: 'var(--fs-md)' }}>before it has used one of these:</span>
             <ToolPicker values={steps.after} onChange={(after) => setParams({ after })} fleetTools={fleetTools} onShow={onToolPicker} ariaLabel="Add a step that must come first" />
-            {(steps.tools.length > STEP_TOOLS_MAX || steps.after.length > STEP_TOOLS_MAX) && <p style={help}>A rule holds up to {STEP_TOOLS_MAX} tools in each list. Remove one to save.</p>}
-            {inBoth !== undefined && <p style={help}><span style={{ fontFamily: FONT_MONO }}>{inBoth}</span> can’t be in both lists.</p>}
+            {(steps.tools.length > STEP_TOOLS_MAX || steps.after.length > STEP_TOOLS_MAX) && <p style={help}>{STEP_LISTS_FULL}</p>}
+            {inBoth !== undefined && <p style={help}>{stepInBoth(inBoth)}</p>}
             <p style={help}>{STEP_ONCE_NOTE} {STEP_RUN_NOTE}</p>
             <p style={help}>{STEP_LIMITS_NOTE} {PROCEDURE_SEES_NOTE}</p>
           </>

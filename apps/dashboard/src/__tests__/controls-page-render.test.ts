@@ -3718,6 +3718,14 @@ describe('Controls: Procedure rules', () => {
     m.root.unmount();
   });
 
+  it('says a tool in both lists in the same words as Save', async () => {
+    api.created.push({ ...steps, params: { tools: ['approve_payment'], after: ['approve_payment'] } });
+    const m = await mount();
+    await m.open('approve_payment needs approve_payment first');
+    expect(m.text()).toContain('approve_payment can’t be in both lists.');
+    m.root.unmount();
+  });
+
   it('says why Add is off once the list is full', async () => {
     api.created.push(limit({ check: 'one_of', value: Array.from({ length: 50 }, (_, i) => `v${i}`) }));
     const m = await mount();

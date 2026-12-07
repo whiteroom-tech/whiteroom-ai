@@ -70,7 +70,7 @@ describe('Require a step first', () => {
   });
 
   it('refuses a tool in both lists and more than 50 in one', () => {
-    expect(draftProblem(draftFrom(steps({ after: ['approve_payment'] })))).toBe('approve_payment can’t be both a tool that needs a step first and the step.');
+    expect(draftProblem(draftFrom(steps({ after: ['approve_payment'] })))).toBe('approve_payment can’t be in both lists.');
     const many = Array.from({ length: 51 }, (_, i) => `t${i}`);
     expect(draftProblem(draftFrom(steps({ tools: many })))).toBe('A rule holds up to 50 tools in each list. Remove one to save.');
   });
