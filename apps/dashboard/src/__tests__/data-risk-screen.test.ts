@@ -473,6 +473,8 @@ describe('rows don’t move under the pointer', () => {
   describe('a fleet within one read', () => {
     const isGap = (k: string | null) => k === 'rating_lower' || k === 'unguarded';
     const ids20 = () => sampleAgents(20).map((x) => x.agent.agentId);
+    const ids21 = () => sampleAgents(21).map((x) => x.agent.agentId);
+    const shownIds21 = () => all('[role="row"]').filter((r) => r.querySelector('[data-suggested]')).map((r) => ids21().find((id) => r.textContent!.includes(id))!);
     const shownIds = () => all('[role="row"]').filter((r) => r.querySelector('[data-suggested]')).map((r) => ids20().find((id) => r.textContent!.includes(id))!);
     const byName20 = () => view.byName(sampleAgents(20).map((x) => x.agent)).map((a) => a.agentId);
     const press = (label: string) => act(async () => { all('button').find((b) => b.textContent === label)!.click(); });
@@ -533,6 +535,39 @@ describe('rows don’t move under the pointer', () => {
       expect(rowIds()).toEqual(byNamePage1);
       expect(rowOf(pushed[0]).getAttribute('aria-selected')).toBe('true');
       expect(text()).toContain(view.ORDER_NOTE_WAITING);
+    });
+
+    it('the fleet changes while page 2 is shown: its other rows stay, a removed agent drops out, a new one goes last', async () => {
+      await mount({ agents: 20 });
+      expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
+      const page1 = shownIds21();
+      await press('Next ›'); await settle();
+      const page2 = shownIds21();
+      expect(page2).toHaveLength(8);
+      // One agent on page 2 leaves, agent-0020 joins: the list is read again.
+      const gone = page2[3];
+      const next = sampleReads({ agents: 21 });
+      const read = next.reads.loadPackStatus;
+      next.reads.loadPackStatus = async (f, pk) => {
+        const r = await read(f, pk);
+        return r.ok ? { ...r, status: { ...r.status, agents: { ...r.status.agents, items: r.status.agents.items.filter((x) => x.agentId !== gone) } } } : r;
+      };
+      await act(async () => {
+        root!.render(h(DataRiskPage, {
+          fleetId: SAMPLE_FLEET, userId: SAMPLE_USER, packs: samplePacks('owner'), onRetryPacks: () => {}, selectedParam: null, onSelect: () => {}, reads: next.reads, readRegister: next.readRegister,
+        }));
+      });
+      await settle();
+      expect(text()).toContain('13–20 of 20');
+      expect(shownIds21()).toEqual([...page2.filter((id) => id !== gone), 'agent-0020']);
+      expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
+      // Every agent reachable exactly once.
+      await press('‹ Previous'); await settle();
+      const p1 = shownIds21();
+      await press('Next ›'); await settle();
+      const all20 = [...p1, ...shownIds21()];
+      expect(all20).toHaveLength(20);
+      expect(new Set(all20)).toEqual(new Set([...page1, ...page2.filter((id) => id !== gone), 'agent-0020']));
     });
 
     it('the default selection is a row on page 1 once the order lands', async () => {

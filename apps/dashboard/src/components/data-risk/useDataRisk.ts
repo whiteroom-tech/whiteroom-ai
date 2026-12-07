@@ -97,15 +97,19 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, order = null
   // The settled order is put in use only while page 1 is shown, so rows on a later page are never swapped under the
   // viewer: one who has paged on gets it on coming back to page 1. With an agent in the address, it waits while it
   // would take that agent off page 1: the linked agent stays in view and no page moves under the reader.
+  // The order in use outlives a change in the fleet: rows still there keep their place, a removed agent drops out and a
+  // new one goes last, until a fresh settled order is put in use on page 1. A fleet that grows past one read's cap goes
+  // over to a page at a time only on page 1 (or on a reload), so page 2 never changes under the viewer.
   const [used, setUsed] = useState<Keyed<readonly string[]>>(null);
-  const usedIds = used?.key === orderKey ? used.value : null;
+  const usedIds = used?.key === scope ? used.value : null;
   const listed = useMemo(() => (usedIds ? inKeptOrder(agents, usedIds, (a) => a.agentId) : agents), [agents, usedIds]);
   const page = pageOf(listed, pageState?.key === scope ? pageState.value : pageOfAgent(listed, selectedParam), AGENTS_PER_PAGE);
   const wanted = wholeFleet && order?.key === orderKey ? order.ids : null;
   const linked = selectedParam && agents.some((a) => a.agentId === selectedParam) ? selectedParam : null;
   const keepsLinked = (ids: readonly string[]) => !linked || ids.indexOf(linked) < AGENTS_PER_PAGE;
-  if (wanted && wanted !== usedIds && page.page === 0 && keepsLinked(wanted)) {
-    setUsed({ key: orderKey, value: wanted });
+  if (!wholeFleet && usedIds && page.page === 0) setUsed(null);
+  else if (wanted && wanted !== usedIds && page.page === 0 && keepsLinked(wanted)) {
+    setUsed({ key: scope, value: wanted });
     // Page 1 stays page 1, even if the address's agent moves to another page with the new order.
     if (pageState?.key !== scope) setPage({ key: scope, value: 0 });
   }
@@ -237,7 +241,7 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, order = null
     wholeFleet,
     /** What an order for the whole fleet is kept under: the view and its agents, by name. */
     orderKey,
-    /** The whole fleet's gap-first order is in use (it waits for page 1). */
+    /** The whole fleet's gap-first order is in use (it waits for page 1, and stays across a change in the fleet until then). */
     orderApplied: !!usedIds,
     page,
     setPage: useCallback((p: number) => setPage({ key: scopeNow.current, value: p }), []),

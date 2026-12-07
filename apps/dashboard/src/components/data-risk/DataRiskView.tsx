@@ -132,7 +132,7 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
 
   const list = d.list;
   // A fleet read whole is already in its kept order (the hook cuts the page from it).
-  const rows = d.wholeFleet ? pageRows : inKeptOrder(pageRows, kept?.key === pageKey ? kept.ids : null, (r) => r.agent.agentId);
+  const rows = d.wholeFleet || d.orderApplied ? pageRows : inKeptOrder(pageRows, kept?.key === pageKey ? kept.ids : null, (r) => r.agent.agentId);
   const selectedAgent = d.agents.find((a) => a.agentId === selected) ?? null;
   const sel = selectedAgent ? rows.find((r) => r.agent.agentId === selected) ?? rowOf(selectedAgent) : null;
   const contacts = list.source === 'checks' ? list : null;
@@ -179,13 +179,13 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
       {d.inputsFailed ? <p className={styles.note} data-state="register-unread">{REGISTER_UNREAD}</p>
         : d.summaryFailed && <p className={styles.note} data-state="ratings-unread">{RATINGS_UNREAD}</p>}
 
-      <div className={d.registerOffered ? styles.tableRated : styles.tableUnrated} data-ordered={(d.wholeFleet ? d.orderApplied : kept?.key === pageKey) ? 'settled' : 'by-name'}>
+      <div className={d.registerOffered ? styles.tableRated : styles.tableUnrated} data-ordered={(d.wholeFleet || d.orderApplied ? d.orderApplied : kept?.key === pageKey) ? 'settled' : 'by-name'}>
       <DataTable caption="Agents" columns={columns} rows={rows} rowKey={(r) => r.agent.agentId} rowHeight={64}
         onOpen={(r) => onSelect(r.agent.agentId)} selectedKey={selected ?? undefined} empty={NO_AGENTS}
         footer={d.agents.length > 0 ? (
           <div className={styles.foot}>
             <Pager label="Agents" one="agent" per={AGENTS_PER_PAGE} page={d.page.page} total={d.agents.length} onPage={d.setPage} />
-            <span>{d.wholeFleet && d.page.pages > 1 ? (d.orderApplied ? ORDER_NOTE_ALL : ORDER_NOTE_WAITING) : ORDER_NOTE}</span>
+            <span>{(d.wholeFleet || d.orderApplied) && d.page.pages > 1 ? (d.orderApplied ? ORDER_NOTE_ALL : ORDER_NOTE_WAITING) : ORDER_NOTE}</span>
           </div>
         ) : undefined} />
       </div>
