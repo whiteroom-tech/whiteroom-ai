@@ -144,6 +144,11 @@ describe('the view and its switch', () => {
     // The engine's order, as it came: the agent with a row that didn't pass first.
     const ids = [...el.querySelectorAll('a[href*="view=review"]')].map((a) => a.getAttribute('href'));
     expect(ids[0]).toBe('/agents/agent-7f3?view=review&pack=insurance');
+    // Each count links to the review that lists its settings.
+    const details = [...el.querySelectorAll('a[data-review-details]')];
+    expect(details).toHaveLength(6);
+    expect(details[0].getAttribute('href')).toBe('/agents/agent-7f3?view=review&pack=insurance');
+    expect(details[0].getAttribute('aria-label')).toBe('See each setting for agent-7f3');
     // "Not live yet" only while stateCertain.
     expect(text().match(/Not live yet/g)).toHaveLength(1);
   });

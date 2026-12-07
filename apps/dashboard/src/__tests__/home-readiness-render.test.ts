@@ -77,12 +77,12 @@ describe('the mark on a card', () => {
     expect(heads[0]).toEqual(['agent-01', 'Waiting', 'Failing']);
     expect(heads.map((x) => x[2])).toEqual(['Failing', 'Needs setup', 'Needs review', 'Unknown', 'Not checked', 'Not signed off', 'Passing with exceptions', 'Passing', 'Failing', 'Needs setup']);
     const cards = cardsOf(view(sampleReadiness(IDS, 'ok')));
-    expect(cards[0]).toContain('| Compliance checks: Failing. 1 setting didn’t pass. Owner: Dana Okafor. Your risk: High.');
-    expect(cards[1]).toContain('Owner: Priya Raman. Your risk: Medium.');
+    expect(cards[0]).toContain('| Compliance checks: Failing. 1 setting didn’t pass. Your risk: High.');
+    expect(cards[1]).toContain('Your risk: Medium.');
     expect(cards[4]).toContain('Compliance checks: Not checked.');
-    expect(cards[4]).toContain('Owner: You, the owner. Your risk: Not rated.');
+    expect(cards[4]).toContain('Your risk: Not rated.');
     expect(cards[6]).toContain('Compliance checks: Passing with exceptions.');
-    expect(cards[6]).toContain('Owner: Marcus Oyelaran-Whitfield, no longer eligible. Your risk: Medium.');
+    expect(cards[6]).toContain('Your risk: Medium.');
   });
 
   it('each group of statuses has its own shape, so they differ without colour or the word', () => {
@@ -107,10 +107,11 @@ describe('the mark on a card', () => {
     expect(el.querySelectorAll('.wr-agent-card__who [data-readiness]')).toHaveLength(IDS.length);
   });
 
-  it('an owner who is no longer eligible is flagged on the mark itself, and only there', () => {
+  it('says nothing about the owner, in its name or as a sign: the owner is on its own line under the agent’s name', () => {
     const el = dom(view(sampleReadiness(IDS, 'ok')));
-    const flagged = [...el.querySelectorAll('.wr-agent-card')].filter((c) => c.querySelector('[data-readiness] [data-owner-sign]')).map((c) => c.querySelector('.wr-agent-card__name')?.textContent);
-    expect(flagged).toEqual(['agent-07']);
+    const marks = [...el.querySelectorAll('[data-readiness]')];
+    expect(marks.some((m) => /Owner|eligible/.test(m.getAttribute('aria-label') ?? ''))).toBe(false);
+    expect(marks.every((m) => m.children.length === 2)).toBe(true);
   });
 
   it('keeps everything the card said before, whatever the reads did', () => {
@@ -136,22 +137,22 @@ describe('the mark on a card', () => {
     expect(marks.every((m) => m.getAttribute('data-readiness') === 'loading' && m.getAttribute('aria-label') === 'Loading compliance checks' && m.getAttribute('role') === 'img' && m.textContent === '')).toBe(true);
   });
 
-  it('both reads failed: Unknown, with why, Owner "Not checked", no Your risk; the agent shows as it did', () => {
+  it('both reads failed: Unknown, with why, no Your risk; the agent shows as it did', () => {
     const cards = cardsOf(view(sampleReadiness(IDS, 'failed')));
-    expect(cards.every((c) => c.endsWith('| Compliance checks: Unknown. Compliance checks couldn’t be read. Press Refresh to try again. Owner: Not checked.'))).toBe(true);
+    expect(cards.every((c) => c.endsWith('| Compliance checks: Unknown. Compliance checks couldn’t be read. Press Refresh to try again.'))).toBe(true);
     expect(cards[0]).toContain('agent-01WaitingUnknown');
   });
 
   it('the register read failed: no Your risk, the rest shows', () => {
     const cards = cardsOf(view(sampleReadiness(IDS, 'risk-failed')));
-    expect(cards[0]).toContain('Compliance checks: Failing. 1 setting didn’t pass. Owner: Dana Okafor.');
+    expect(cards[0]).toContain('Compliance checks: Failing. 1 setting didn’t pass.');
     expect(cards.join(' ')).not.toContain('Your risk');
   });
 
   it('an older engine: every status Unknown, owner and risk still said', () => {
     const cards = cardsOf(view(sampleReadiness(IDS, 'old')));
     expect(cards.every((c) => c.includes('| Compliance checks: Unknown.'))).toBe(true);
-    expect(cards[0]).toContain('Owner: Dana Okafor. Your risk: High.');
+    expect(cards[0]).toContain('Your risk: High.');
   });
 
   it('the mark opens the agent’s review; an agent the read doesn’t hold has a button for its popover instead', () => {
@@ -188,7 +189,7 @@ describe('the table', () => {
     const marks = [...dom(html).querySelectorAll('tbody [data-readiness]')];
     expect(marks).toHaveLength(IDS.length);
     expect(marks[0].getAttribute('href')).toBe('/agents/agent-01?view=review&pack=insurance');
-    expect(marks[6].getAttribute('aria-label')).toBe('Compliance checks: Passing with exceptions. 1 exception, until Jan 15, 2099. Owner: Marcus Oyelaran-Whitfield, no longer eligible. Your risk: Medium.');
+    expect(marks[6].getAttribute('aria-label')).toBe('Compliance checks: Passing with exceptions. 1 exception, until Jan 15, 2099. Your risk: Medium.');
   });
 
   it('keeps the eight columns and their cells as they were', () => {
@@ -243,8 +244,8 @@ describe('the reads, apart from the 30-second refresh', () => {
     expect(api.status.mock.calls).toEqual([['sample-fleet', 'insurance']]);
     expect(api.summary.mock.calls).toEqual([['sample-fleet']]);
     expect(m.cards()[0]).toContain('| Compliance checks: Unknown.');
-    expect(m.cards()[0]).toContain('Owner: Dana Okafor. Your risk: High.');
-    expect(m.cards()[1]).toContain('Owner: Priya Raman. Your risk: Not rated.');
+    expect(m.cards()[0]).toContain('Your risk: High.');
+    expect(m.cards()[1]).toContain('Your risk: Not rated.');
     m.root.unmount();
   });
 
@@ -283,7 +284,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     expect(api.report.mock.calls.length).toBe(reports + 1);
     expect(m.cards()[0]).toContain('Working');
     await m.advance(READINESS_WAIT_MS);
-    expect(m.cards()[0]).toMatch(/Compliance checks: Unknown\..*Owner: Not checked\./);
+    expect(m.cards()[0]).toMatch(/Compliance checks: Unknown\. Compliance checks couldn’t be read/);
     expect(m.cards()[0]).toContain('Working');
     expect(api.status).toHaveBeenCalledTimes(1);
     m.root.unmount();
@@ -294,7 +295,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     api.summary.mockResolvedValue({ ok: false, kind: 'error', error: 'Couldn’t load the register. Try again.' });
     const m = await mount();
     expect(m.cards()[0]).toContain('Waiting');
-    expect(m.cards()[0]).toMatch(/Compliance checks: Unknown\..*Owner: Not checked\./);
+    expect(m.cards()[0]).toMatch(/Compliance checks: Unknown\. Compliance checks couldn’t be read/);
     // Not asked again on the timer after failing.
     await m.advance(HOME_POLL_MS * 4);
     expect(api.status).toHaveBeenCalledTimes(1);
@@ -305,7 +306,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     const m = await mount();
     api.report.mockRejectedValue(new Error('engine down'));
     await m.advance(HOME_POLL_MS);
-    expect(m.cards()[0]).toContain('Owner: Dana Okafor. Your risk: High.');
+    expect(m.cards()[0]).toContain('Your risk: High.');
     expect(api.status).toHaveBeenCalledTimes(1);
     m.root.unmount();
   });
@@ -316,7 +317,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     api.summary.mockRejectedValue(new Error('down'));
     await m.render(1);
     await flush();
-    expect(m.cards()[0]).toContain('Owner: Dana Okafor. Your risk: High.');
+    expect(m.cards()[0]).toContain('Your risk: High.');
     m.root.unmount();
   });
 
@@ -324,8 +325,8 @@ describe('the reads, apart from the 30-second refresh', () => {
     api.status.mockImplementation(async () => sampleSignoff('other-fleet'));
     api.summary.mockImplementation(async () => ({ ...sampleRows(), fleetId: 'other-fleet' }));
     const m = await mount();
-    expect(m.cards()[0]).toMatch(/Compliance checks: Unknown\..*Owner: Not checked\./);
-    expect(m.cards().join(' ')).not.toContain('Dana Okafor');
+    expect(m.cards()[0]).toMatch(/Compliance checks: Unknown\. Compliance checks couldn’t be read/);
+    expect(m.cards().join(' ')).not.toContain('Your risk');
     m.root.unmount();
   });
 
@@ -360,7 +361,7 @@ describe('the reads, apart from the 30-second refresh', () => {
       api.packs.mockImplementation(packs);
       const m = await mount();
       expect(m.cards()).toHaveLength(2);
-      expect(m.cards().join(' ')).not.toMatch(/Owner:|Loading compliance/);
+      expect(m.cards().join(' ')).not.toMatch(/Compliance checks|Loading compliance/);
       expect(api.status).not.toHaveBeenCalled();
       expect(api.summary).not.toHaveBeenCalled();
       m.root.unmount();
@@ -373,7 +374,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     api.status.mockImplementation(async (f: string) => ({ ...sampleSignoff(f), reviewer: true }));
     const m = await mount();
     expect(m.cards()).toHaveLength(2);
-    expect(m.cards().join(' ')).not.toMatch(/Owner:|Dana Okafor/);
+    expect(m.cards().join(' ')).not.toMatch(/Compliance checks|Your risk/);
     m.root.unmount();
   });
 
@@ -466,10 +467,10 @@ describe('the reads, apart from the 30-second refresh', () => {
     const m = await mount();
     // The plan check is still out: no mark yet, not even its loading dot.
     expect(m.cards()).toHaveLength(2);
-    expect(m.html()).not.toMatch(/Loading compliance|data-readiness|Owner:/);
+    expect(m.html()).not.toMatch(/Loading compliance|data-readiness|Your risk/);
     release();
     await flush();
-    expect(m.html()).not.toMatch(/Loading compliance|data-readiness|Owner:/);
+    expect(m.html()).not.toMatch(/Loading compliance|data-readiness|Your risk/);
     expect(api.access).toHaveBeenCalledTimes(1);
     expect(api.status).not.toHaveBeenCalled();
     expect(api.summary).not.toHaveBeenCalled();
@@ -507,7 +508,7 @@ describe('the reads, apart from the 30-second refresh', () => {
     m.root.unmount();
     await act(async () => { vi.advanceTimersByTime(READINESS_SHARED_MS - 5_000); });
     const back = await mount();
-    expect(back.cards()[0]).toContain('Owner: Dana Okafor. Your risk: High.');
+    expect(back.cards()[0]).toContain('Your risk: High.');
     expect([api.access.mock.calls.length, api.summary.mock.calls.length, api.status.mock.calls.length]).toEqual([1, 1, 1]);
     await back.render(1);
     await flush();
@@ -523,11 +524,11 @@ describe('the reads, apart from the 30-second refresh', () => {
   it('a failed read is not kept: the next visit asks again', async () => {
     api.status.mockRejectedValueOnce(new Error('down'));
     const m = await mount();
-    expect(m.cards()[0]).toContain('Owner: Not checked');
+    expect(m.cards()[0]).toContain('Compliance checks: Unknown');
     m.root.unmount();
     const back = await mount();
     expect(api.status).toHaveBeenCalledTimes(2);
-    expect(back.cards()[0]).toContain('Owner: Dana Okafor');
+    expect(back.cards()[0]).toContain('Sign-off couldn’t be read');
     back.root.unmount();
   });
 
@@ -613,11 +614,11 @@ describe('the popover', () => {
   const tab = (el: Element, shiftKey = false) => { const e = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }); act(() => { el.dispatchEvent(e); }); return e.defaultPrevented; };
 
   for (const v of ['cards', 'table'] as const) {
-    it(`${v}: hover opens it with the status, why, Owner, Your risk and both links; leaving closes it`, async () => {
+    it(`${v}: hover opens it with the status, why, Your risk and both links; leaving closes it`, async () => {
       const m = await shown(v);
       expect(m.pop()).toBeNull();
       await over(m.marks[0]);
-      expect(m.lines()).toEqual(['Failing', '1 setting didn’t pass', 'Owner: Dana Okafor', 'Your risk: High', 'Open review →Open in Data and Risk →']);
+      expect(m.lines()).toEqual(['Failing', '1 setting didn’t pass', 'Your risk: High', 'Open review →Open in Data and Risk →']);
       expect([...m.pop()!.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/agents/agent-01?view=review&pack=insurance', '/data-risk?agent=agent-01']);
       // The mark's name says it all once: the popover is not read out again as its description.
       expect(m.marks[0].hasAttribute('aria-describedby')).toBe(false);
@@ -645,7 +646,7 @@ describe('the popover', () => {
   it('keyboard focus opens it; the pointer leaving does not close it while the mark has focus; Esc and blur do', async () => {
     const m = await shown('cards');
     await act(async () => { m.marks[1].focus(); });
-    expect(m.pop()!.textContent).toContain('Owner: Priya Raman');
+    expect(m.pop()!.textContent).toContain('Your risk: Medium');
     await over(m.marks[1]);
     await out(m.marks[1]);
     await settle();
@@ -723,7 +724,7 @@ describe('the popover', () => {
     const last = m.marks.at(-1)!;
     expect(last.tagName).toBe('BUTTON');
     await press(last, 'mouse');
-    expect(m.lines()).toEqual(['Unknown', 'No result for this agent yet.', 'Owner: You, the owner', 'Your risk: Not rated', 'Open in Data and Risk →']);
+    expect(m.lines()).toEqual(['Unknown', 'No result for this agent yet.', 'Your risk: Not rated', 'Open in Data and Risk →']);
     expect(m.pop()!.querySelector('a')!.getAttribute('href')).toBe('/data-risk?agent=agent-10');
     await press(last, 'mouse');
     expect(m.pop()).toBeNull();
@@ -738,24 +739,10 @@ describe('the popover', () => {
     m.root.unmount();
   });
 
-  it('keeps ", no longer eligible" whole, in amber, with the name', async () => {
-    const m = await shown('cards');
-    await over(m.marks[6]);
-    const owner = [...m.pop()!.querySelectorAll('span')].find((x) => x.children.length === 0 && x.textContent === 'Marcus Oyelaran-Whitfield, no longer eligible');
-    expect(owner).toBeTruthy();
-    expect(owner!.className).toMatch(/amber/);
-    // An eligible owner's name is not amber.
-    await out(m.marks[6]);
-    await over(m.marks[0]);
-    await settle();
-    expect(m.pop()!.innerHTML).not.toMatch(/amber/);
-    m.root.unmount();
-  });
-
-  it('a failed read: Unknown with its reason, Owner "Not checked", no Your risk, and no review link', async () => {
+  it('a failed read: Unknown with its reason, no Your risk, and no review link', async () => {
     const m = await shown('cards', 'failed');
     await act(async () => { m.marks[0].focus(); });
-    expect(m.lines()).toEqual(['Unknown', 'Compliance checks couldn’t be read. Press Refresh to try again.', 'Owner: Not checked', 'Open in Data and Risk →']);
+    expect(m.lines()).toEqual(['Unknown', 'Compliance checks couldn’t be read. Press Refresh to try again.', 'Open in Data and Risk →']);
     m.root.unmount();
   });
 

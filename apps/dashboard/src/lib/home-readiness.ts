@@ -1,7 +1,7 @@
 // Overview's compliance mark (sidebar and Readiness build spec Rev 8, sections
 // 4.3 and 4.4; UX spec D5; laid out by the founder's decision as one compact
 // mark): each agent's Compliance checks status beside its run status on its
-// card and in the table's Checks column, with its owner and the owner's own
+// card and in the table's Checks column, with the owner's own
 // risk rating in the mark's popover.
 //
 // Two fleet-level reads feed it, whatever the fleet's size: the industry
@@ -24,12 +24,10 @@ export const READINESS_REREAD_MS = 5 * 60_000;
 /** How long one fleet's reads are shared across visits to Overview before they are read again. */
 export const READINESS_SHARED_MS = 60_000;
 
-type Contact = { label: string; eligible: boolean };
-
 /** The industry status read, for the mark. `failed`: it threw, timed out, was refused as an error, or named another fleet. */
 export type ReadinessChecks =
   | 'failed'
-  | { packId: string; standings: ReadonlyMap<string, AgentStanding>; contacts: Readonly<Record<string, Contact>>; contactsCut: boolean };
+  | { packId: string; standings: ReadonlyMap<string, AgentStanding> };
 
 /** The fleet register summary, for the mark: each agent's rating (null: an entry with none). `failed`: Your risk is hidden. */
 export type ReadinessRegister = 'failed' | ReadonlyMap<string, RiskRating | null>;
@@ -78,8 +76,6 @@ export function readinessOf(fleetId: string, packId: string, status: PackStatusV
     checks = {
       packId,
       standings: new Map(status.status.agents.items.map((a) => [a.agentId, agentStanding(a, ctx)])),
-      contacts: status.contacts,
-      contactsCut: status.contactsPartial || status.contactsUnread,
     };
   }
   let register: ReadinessRegister = 'failed';
@@ -88,11 +84,6 @@ export function readinessOf(fleetId: string, packId: string, status: PackStatusV
 }
 
 export interface ReadinessParts {
-  /**
-   * Owner: the contact's name; "Not checked" when the read was cut or failed; "You, the owner" only when it was
-   * read and there is none. `note`: why a contact's name is amber (", no longer eligible").
-   */
-  owner: { text: string; note?: string; tone: 'plain' | 'muted' | 'warn' };
   /** Your risk: the owner's own rating as a word, or "Not rated". null: the register read failed, so the part is hidden. */
   risk: string | null;
   /** Compliance checks: the status word. "Unknown" when it can't be worked out. */
@@ -103,26 +94,18 @@ export interface ReadinessParts {
   reviewHref: string | null;
 }
 
-/** After an owner who no longer counts as the agent's contact. */
-export const NO_LONGER_ELIGIBLE = ', no longer eligible';
-
 /** Why a status reads Unknown when the read failed, and when it came back without this agent. */
 export const CHECKS_UNREAD = 'Compliance checks couldn’t be read. Press Refresh to try again.';
 export const AGENT_UNREAD = 'No result for this agent yet.';
 
 const UNREAD: AgentStanding = { status: 'unknown', reason: null, rule: 1 };
 
-/** One agent's three values. Only for `ok`: while loading there are none. */
+/** One agent's values. Only for `ok`: while loading there are none. */
 export function readinessParts(agentId: string, r: Extract<Readiness, { kind: 'ok' }>): ReadinessParts {
   const { checks, register } = r;
-  const contact = checks === 'failed' || !Object.hasOwn(checks.contacts, agentId) ? undefined : checks.contacts[agentId];
-  const owner: ReadinessParts['owner'] = contact
-    ? (contact.eligible ? { text: contact.label, tone: 'plain' } : { text: contact.label, note: NO_LONGER_ELIGIBLE, tone: 'warn' })
-    : checks === 'failed' || checks.contactsCut ? { text: 'Not checked', tone: 'muted' } : { text: 'You, the owner', tone: 'plain' };
   const rating = register === 'failed' ? null : register.get(agentId) ?? null;
   const standing = checks === 'failed' ? undefined : checks.standings.get(agentId);
   return {
-    owner,
     risk: register === 'failed' ? null : rating ? RISK_LABEL[rating] : 'Not rated',
     status: standing ?? UNREAD,
     why: standing ? standing.reason : checks === 'failed' ? CHECKS_UNREAD : AGENT_UNREAD,
@@ -137,5 +120,5 @@ export function readinessMissingIds(agentIds: readonly string[], r: Readiness): 
   return [...new Set(agentIds.filter((id) => !standings.has(id)))].sort();
 }
 
-/** The agent on Data and Risk, where its owner and the owner's risk rating are kept. */
+/** The agent on Data and Risk, where the owner's risk rating is kept. */
 export const dataRiskHref = (agentId: string): string => `${ROUTES.dataRisk}?agent=${encodeURIComponent(agentId)}`;

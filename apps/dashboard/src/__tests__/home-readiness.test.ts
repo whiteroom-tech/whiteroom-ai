@@ -42,18 +42,16 @@ describe('whether there is a mark at all', () => {
 });
 
 describe('each read fails on its own', () => {
-  it('both back: the contact, the rating and the status', () => {
+  it('both back: the rating and the status', () => {
     const r = ok(readinessOf(FLEET, 'insurance', statusView(), summaryView(), NOW));
     const p = readinessParts('claims-intake', r);
-    expect(p.owner).toEqual({ text: 'Dana Okafor', tone: 'plain' });
     expect(p.risk).toBe('High');
     expect(p.reviewHref).toBe('/agents/claims-intake?view=review&pack=insurance');
   });
 
-  it('a failed, thrown or timed-out status read: Owner "Not checked", status Unknown with no link, Your risk still shown', () => {
+  it('a failed, thrown or timed-out status read: status Unknown with no link, Your risk still shown', () => {
     for (const status of [null, { ok: false, kind: 'error', error: 'x' }, { ok: false, kind: 'unavailable', error: 'x' }] as const) {
       const p = readinessParts('claims-intake', ok(readinessOf(FLEET, 'insurance', status, summaryView(), NOW)));
-      expect(p.owner).toEqual({ text: 'Not checked', tone: 'muted' });
       expect(p.status.status).toBe('unknown');
       expect(p.reviewHref).toBeNull();
       expect(p.risk).toBe('High');
@@ -64,7 +62,7 @@ describe('each read fails on its own', () => {
     for (const summary of [null, { ok: false, kind: 'error', error: 'x' }] as const) {
       const p = readinessParts('claims-intake', ok(readinessOf(FLEET, 'insurance', statusView(), summary, NOW)));
       expect(p.risk).toBeNull();
-      expect(p.owner.text).toBe('Dana Okafor');
+      expect(p.why).not.toBe(CHECKS_UNREAD);
       expect(p.reviewHref).not.toBeNull();
     }
   });
@@ -80,19 +78,6 @@ describe('each read fails on its own', () => {
 });
 
 describe('the words (Rev 8, section 4.3)', () => {
-  it('Owner: "You, the owner" only when the contacts were read and there is none; "Not checked" when they were cut or unread', () => {
-    const none = ok(readinessOf(FLEET, 'insurance', statusView({ contacts: {} }), summaryView(), NOW));
-    expect(readinessParts('claims-intake', none).owner).toEqual({ text: 'You, the owner', tone: 'plain' });
-    for (const cut of [{ contactsPartial: true }, { contactsUnread: true }]) {
-      const r = ok(readinessOf(FLEET, 'insurance', statusView({ contacts: {}, ...cut }), summaryView(), NOW));
-      expect(readinessParts('claims-intake', r).owner).toEqual({ text: 'Not checked', tone: 'muted' });
-    }
-    const gone = ok(readinessOf(FLEET, 'insurance', statusView({ contacts: { 'claims-intake': { label: 'Dana Okafor', eligible: false } } }), summaryView(), NOW));
-    expect(readinessParts('claims-intake', gone).owner).toEqual({ text: 'Dana Okafor', note: ', no longer eligible', tone: 'warn' });
-    // A contact key that is an object's own built-in name is not a contact.
-    expect(readinessParts('constructor', none).owner.text).toBe('You, the owner');
-  });
-
   it('Your risk: the owner’s rating, or "Not rated" with no entry or no rating', () => {
     const summary: RegisterSummaryView = { ok: true, fleetId: FLEET, rows: [
       { agentId: 'a', riskRating: 'low', noted: true, updatedAt: '' }, { agentId: 'b', riskRating: 'medium', noted: false, updatedAt: '' }, { agentId: 'c', riskRating: null, noted: false, updatedAt: '' },

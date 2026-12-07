@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { COMPLIANCE_STATUS, Icon, type ComplianceStatus } from '@whiteroom/ui';
+import { COMPLIANCE_STATUS, type ComplianceStatus } from '@whiteroom/ui';
 import { dataRiskHref, readinessParts, type Readiness, type ReadinessParts } from '@/lib/home-readiness';
 import css from './home-readiness.module.css';
 
@@ -11,8 +11,7 @@ import css from './home-readiness.module.css';
 // by the founder's decision): the agent's Compliance checks status as a shape
 // and a word, beside its run status on a card and in the table's Checks
 // column. Its popover (hover, keyboard focus, or a first tap on a touch
-// screen) says the status, why, the owner and the owner's own risk rating,
-// and links to the review and to Data and Risk. It says nothing about how the
+// screen) says the status, why and the owner's own risk rating, and links to the review and to Data and Risk. It says nothing about how the
 // agent is running.
 
 const cx = (...names: Array<string | false | undefined>) => names.filter(Boolean).join(' ');
@@ -24,12 +23,9 @@ export const POPOVER_CLOSE_MS = 150;
 type Tone = 'ok' | 'warn' | 'bad' | 'muted';
 const statusOf = (status: ComplianceStatus) => COMPLIANCE_STATUS[status] ?? COMPLIANCE_STATUS.unknown;
 
-/** The owner as words: "Dana Okafor, no longer eligible". */
-const ownerText = (owner: ReadinessParts['owner']) => `${owner.text}${owner.note ?? ''}`;
-
 /** Everything the mark says, once, for a screen reader. */
 export function markLabel(parts: ReadinessParts): string {
-  return [`Compliance checks: ${statusOf(parts.status.status).word}`, parts.why, `Owner: ${ownerText(parts.owner)}`, parts.risk && `Your risk: ${parts.risk}`]
+  return [`Compliance checks: ${statusOf(parts.status.status).word}`, parts.why, parts.risk && `Your risk: ${parts.risk}`]
     .filter(Boolean).map((s) => String(s).replace(/\.$/, '')).join('. ') + '.';
 }
 
@@ -51,17 +47,13 @@ function Shape({ tone }: { tone: Tone | 'wait' }) {
   );
 }
 
-/** Beside the mark when the owner no longer counts as the agent's contact: an amber "!" in a circle, unlike any status shape. */
-const OwnerSign = () => <span className={css.sign} data-owner-sign="" aria-hidden="true"><Icon name="alertCircle" size={12} /></span>;
-
-/** What the popover holds: the status, why, Owner, Your risk, and where to go. */
+/** What the popover holds: the status, why, Your risk, and where to go. The owner is on the page already, under the agent's name. */
 function PopoverBody({ agentId, parts }: { agentId: string; parts: ReadinessParts }) {
   const s = statusOf(parts.status.status);
   return (
     <>
       <span className={cx(css.popHead, css[s.tone])}><Shape tone={s.tone} />{s.word}</span>
       {parts.why && <span>{parts.why}</span>}
-      <span><span className={css.label}>Owner: </span><span className={cx(parts.owner.tone === 'warn' && css.amber, parts.owner.tone === 'muted' && css.quiet)}>{ownerText(parts.owner)}</span></span>
       {parts.risk && <span><span className={css.label}>Your risk: </span>{parts.risk}</span>}
       <span className={css.popLinks}>
         {parts.reviewHref && <Link prefetch={false} href={parts.reviewHref} className="wr-link">Open review →</Link>}
@@ -193,7 +185,7 @@ function usePopover(toggles: boolean) {
 const wordSize = (word: string) => (word.length <= 8 ? css.short : word.length <= 15 ? css.medium : css.long);
 
 /**
- * The mark itself: the shape, the word where there is room, and the owner sign.
+ * The mark itself: the shape, and the word where there is room.
  * A link to the agent's review when there is one (a mouse click or Enter goes
  * straight there); otherwise a button that opens its popover.
  */
@@ -201,15 +193,13 @@ function Mark({ agentId, readiness }: { agentId: string; readiness: Extract<Read
   const parts = readinessParts(agentId, readiness);
   const s = statusOf(parts.status.status);
   const popover = usePopover(!parts.reviewHref);
-  const amber = parts.owner.tone === 'warn';
   const inner = (
     <>
       <Shape tone={s.tone} />
       <span className={css.word} aria-hidden="true">{s.word}</span>
-      {amber && <OwnerSign />}
     </>
   );
-  const shared = { className: cx(css.mark, css[s.tone], wordSize(s.word), amber && css.flagged), 'aria-label': markLabel(parts), 'data-readiness': 'ok', 'data-status': parts.status.status, ...popover.trigger };
+  const shared = { className: cx(css.mark, css[s.tone], wordSize(s.word)), 'aria-label': markLabel(parts), 'data-readiness': 'ok', 'data-status': parts.status.status, ...popover.trigger };
   return (
     <>
       {parts.reviewHref

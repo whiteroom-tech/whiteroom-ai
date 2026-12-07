@@ -154,6 +154,7 @@ export function HomePreview({ empty = false, busy = false, view: initialView = '
         todayRules={busy ? tally(2, 47) : tally(0, 0)}
         week={week}
         readiness={readiness}
+        owners={{ owners: agents[1] ? { [agents[1].agentId]: { label: 'Dana Okafor', eligible: true } } : {}, partial: false }}
         flaggedDays={dots && weekState !== 'loading' ? flaggedDays() : null}
         liveFeed={<LiveFeedPanel fleetId="preview" refreshSignal={0} preview={LIVE} previewOpen={busy} />}
         fleet={{ fleetId: 'preview', preview: true }}

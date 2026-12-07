@@ -8,11 +8,11 @@
    run status fill the row. It is a size container, so the mark fits itself to it: 8px after the run status
    where there is room, down to 2px where there isn't, always 2px clear of the score; and in the last 4px of
    squeeze (a slot under 14px) the shape itself goes from 10px down to no less than 6px, whole, rather than
-   being cut or pushing the name onto another line. The owner sign and the word show only at slot widths that
-   hold them (rules below). */
+   being cut or pushing the name onto another line. The word shows only at slot widths that hold it
+   (rules below). */
 .slot { flex: 1 1 0; min-width: 0; margin-inline: -10px; display: flex; align-items: center; container-type: inline-size; font-size: var(--fs-sm); }
 
-/* The mark: only the shape, the word and the sign are the link. Blank space beside it is not. */
+/* The mark: only the shape and the word are the link. Blank space beside it is not. */
 .mark { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; margin: 0 0 0 clamp(2px, calc(100cqi - 12px), 8px); padding: 0; height: 1.2em; border: 0; background: none; font: inherit; font-size: var(--fs-sm); line-height: 1.2; white-space: nowrap; color: var(--tx2); text-decoration: none; border-radius: 3px; cursor: pointer; }
 /* At least 24 by 24 to press, without taking any room. */
 .mark::after { content: ""; position: absolute; inset: min(0px, calc((1.2em - 26px) / 2)) -9px; }
@@ -29,24 +29,18 @@ a.mark:hover .word { text-decoration: underline; }
 .bad { color: var(--bad); }
 .warn .word, .bad .word { font-weight: 600; }
 .muted { color: var(--tx2); }
-/* The owner no longer counts as this agent's contact: seen without hovering. After the word; next to the shape when the word is hidden. */
-.sign { flex: none; display: inline-flex; margin-left: -1px; color: var(--warn-tx); }
 
 /* On a card, what shows depends on the slot's width (its font size is --fs-sm, so em follows Text size).
-   The slot ends at the score. Always: the shape. From 37px: the owner sign too (35px, and 2px clear).
+   The slot ends at the score. Always: the shape.
    The word needs its own width (by its length: short, medium, long) and leaves the header's 10px gap clear. */
-.slot .word, .slot .sign { display: none; }
-@container (min-width: 37px) { .slot .sign { display: inline-flex; } }
-@container (min-width: calc(4.2em + 34px)) { .slot .short:not(.flagged) .word { display: inline; } }
-@container (min-width: calc(4.2em + 51px)) { .slot .short.flagged .word { display: inline; } }
-@container (min-width: calc(6.9em + 34px)) { .slot .medium:not(.flagged) .word { display: inline; } }
-@container (min-width: calc(6.9em + 51px)) { .slot .medium.flagged .word { display: inline; } }
-@container (min-width: calc(11.4em + 34px)) { .slot .long:not(.flagged) .word { display: inline; } }
-@container (min-width: calc(11.4em + 51px)) { .slot .long.flagged .word { display: inline; } }
+.slot .word { display: none; }
+@container (min-width: calc(4.2em + 34px)) { .slot .short .word { display: inline; } }
+@container (min-width: calc(6.9em + 34px)) { .slot .medium .word { display: inline; } }
+@container (min-width: calc(11.4em + 34px)) { .slot .long .word { display: inline; } }
 
 /* In the table: the Checks column, before the ⋯ column.
    The eight existing columns need about 1,095px for their own contents, and the table card is 1,110px in a
-   1440px window, so there is no room for a word here: the mark is its shape (and the owner sign), with its
+   1440px window, so there is no room for a word here: the mark is its shape, with its
    words in its name, its popover and the key under the table, and every cell's side padding goes from 16px
    to 12px to make the room. No text is narrowed, nothing wraps and no row changes height. */
 .checks.checks :is(th, td) { padding-inline: 12px; }
@@ -64,13 +58,11 @@ a.mark:hover .word { text-decoration: underline; }
   .key.key { display: none; }
 }
 
-/* The popover: over everything, in the theme's own card colours so amber reads as amber. It can be hovered and its links pressed. */
+/* The popover: over everything, in the theme's own card colours. It can be hovered and its links pressed. */
 .popover { position: fixed; z-index: 1000; display: grid; gap: 2px; box-sizing: border-box; max-width: min(400px, calc(100vw - 16px)); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card); color: var(--tx); box-shadow: var(--shadow); font-family: var(--font-sans); font-size: var(--fs-sm); font-weight: 400; line-height: 1.45; white-space: normal; }
 /* No gap to cross between the mark and the popover. */
 .popover::before { content: ""; position: absolute; inset: -8px 0; z-index: -1; }
 .popHead { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .popover .label { color: var(--tx2); }
-.popover .amber { color: var(--warn-tx); font-weight: 600; }
-.popover .quiet { color: var(--tx2); }
 .popLinks { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; }
 .popLinks :global(.wr-link) { font-size: inherit; min-height: 24px; display: inline-flex; align-items: center; }
