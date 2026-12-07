@@ -32,6 +32,8 @@ export const RULE_LABELS: Record<GovernanceRuleType, string> = {
   trim_results: 'Old tool results',
   data_deletion: 'Data deletion',
   model_route: 'Model routing',
+  step_order: 'Require a step first',
+  arg_limit: 'Limit a tool’s values',
 };
 
 /** Each rule's category label on Controls, in sentence case (.ctl-cat upper-cases it). */
@@ -48,6 +50,8 @@ export const RULE_CATEGORY: Record<GovernanceRuleType, string> = {
   trim_results: 'Cost',
   data_deletion: 'Data protection',
   model_route: 'Cost',
+  step_order: 'Procedure',
+  arg_limit: 'Procedure',
 };
 
 /** What a rule of a type this build doesn't know shows as, wherever rules are listed. */
@@ -96,6 +100,10 @@ export const REASON_LABELS: Record<string, string> = {
   destination_not_allowed: 'domain not on the list',
   outside_then_send: 'sent after outside content',
   data_deletion: 'delete command',
+  step_missing: 'step not taken first',
+  // Over a max, or (one_of) not on the list: the event never says which value.
+  value_over_limit: 'value not allowed',
+  value_unreadable: 'couldn’t read the value',
 };
 
 /**
@@ -112,6 +120,8 @@ const OWN_REASON: Record<Exclude<GovernanceRuleType, 'block_streak' | 'trim_resu
   send_limit: 'destination_not_allowed',
   outside_then_send: 'outside_then_send',
   data_deletion: 'data_deletion',
+  step_order: 'step_missing',
+  arg_limit: 'value_over_limit',
 };
 
 /**
@@ -120,7 +130,8 @@ const OWN_REASON: Record<Exclude<GovernanceRuleType, 'block_streak' | 'trim_resu
  * else a label ("Spend cap"). A reason that only restates the rule is left
  * out; one that adds something stays ("Spend cap (too many calls)"). The
  * Keywords rule is named as a rule ("the Keywords rule"): its reason only
- * repeated it. So is Data deletion, mid-sentence: "the data deletion" isn't a thing.
+ * repeated it. So is Data deletion, mid-sentence: "the data deletion" isn't a thing,
+ * and so are the two procedure rules ("the Require a step first rule").
  */
 export function blockedByPhrase(ruleType: unknown, reason: unknown, lower: boolean): string {
   if (ruleType === 'keyword') return 'the Keywords rule';
@@ -128,6 +139,7 @@ export function blockedByPhrase(ruleType: unknown, reason: unknown, lower: boole
   const label = ruleLabel(ruleType);
   const r = String(reason ?? '');
   const why = (OWN_REASON as Record<string, string>)[String(ruleType)] === r ? undefined : REASON_LABELS[r];
+  if ((ruleType === 'step_order' || ruleType === 'arg_limit') && lower) return `the ${label} rule${why ? ` (${why})` : ''}`;
   return `${lower ? `the ${label.toLowerCase()}` : label}${why ? ` (${why})` : ''}`;
 }
 
@@ -200,6 +212,8 @@ export function governanceFromSummary(g: { blocks: number; wouldBlocks: number; 
       trim_results: g.byRule.trim_results ?? emptyTally(),
       data_deletion: g.byRule.data_deletion ?? emptyTally(),
       model_route: g.byRule.model_route ?? emptyTally(),
+      step_order: g.byRule.step_order ?? emptyTally(),
+      arg_limit: g.byRule.arg_limit ?? emptyTally(),
     },
   };
 }
@@ -210,7 +224,7 @@ export function governanceCounts(entries: AuditEntry[], sinceMs = 0): Governance
     blocks: 0,
     wouldBlocks: 0,
     byAgent: {},
-    byRule: { spend_cap: emptyTally(), loop_breaker: emptyTally(), model_allowlist: emptyTally(), tool_list: emptyTally(), call_rate: emptyTally(), keyword: emptyTally(), send_limit: emptyTally(), outside_then_send: emptyTally(), block_streak: emptyTally(), trim_results: emptyTally(), data_deletion: emptyTally(), model_route: emptyTally() },
+    byRule: { spend_cap: emptyTally(), loop_breaker: emptyTally(), model_allowlist: emptyTally(), tool_list: emptyTally(), call_rate: emptyTally(), keyword: emptyTally(), send_limit: emptyTally(), outside_then_send: emptyTally(), block_streak: emptyTally(), trim_results: emptyTally(), data_deletion: emptyTally(), model_route: emptyTally(), step_order: emptyTally(), arg_limit: emptyTally() },
   };
   for (const e of entries) {
     if (!isGovernanceDecision(e)) continue;

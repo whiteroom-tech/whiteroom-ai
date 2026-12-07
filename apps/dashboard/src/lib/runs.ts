@@ -421,6 +421,10 @@ const REASON_TEXT: Record<string, string> = {
   destination_not_allowed: 'a domain not on the list',
   outside_then_send: 'a send after outside content',
   data_deletion: 'a command that deletes data',
+  step_missing: 'a step it needs first wasn’t taken',
+  // Over a max, or not on a list: never which value.
+  value_over_limit: 'a value it doesn’t allow',
+  value_unreadable: 'a value it couldn’t read',
 };
 export function reasonText(reason: string | null | undefined): string | null {
   return reason ? REASON_TEXT[reason] ?? REASON_LABELS[reason] ?? null : null;

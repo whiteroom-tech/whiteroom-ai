@@ -725,11 +725,11 @@ export interface CustomControlInput {
 
 // -- Fleet governance rules (Controls page) --
 
-export type GovernanceRuleType = 'spend_cap' | 'loop_breaker' | 'model_allowlist' | 'tool_list' | 'call_rate' | 'keyword' | 'send_limit' | 'outside_then_send' | 'block_streak' | 'trim_results' | 'data_deletion' | 'model_route';
+export type GovernanceRuleType = 'spend_cap' | 'loop_breaker' | 'model_allowlist' | 'tool_list' | 'call_rate' | 'keyword' | 'send_limit' | 'outside_then_send' | 'block_streak' | 'trim_results' | 'data_deletion' | 'model_route' | 'step_order' | 'arg_limit';
 export type GovernanceMode = 'off' | 'watch' | 'enforce';
 /** What Enforce does (engine P2.3): notify, block, pause or stop. */
 export type GovernanceResponse = 'notify' | 'block' | 'pause' | 'stop';
-export type GovernanceReason = 'budget_exceeded' | 'loop_detected' | 'model_not_allowed' | 'tool_not_allowed' | 'rate_exceeded' | 'keyword_found' | 'destination_not_allowed' | 'outside_then_send' | 'data_deletion';
+export type GovernanceReason = 'budget_exceeded' | 'loop_detected' | 'model_not_allowed' | 'tool_not_allowed' | 'rate_exceeded' | 'keyword_found' | 'destination_not_allowed' | 'outside_then_send' | 'data_deletion' | 'step_missing' | 'value_over_limit' | 'value_unreadable';
 export type GovernanceScope = 'all' | string[];
 
 export interface SpendCapParams { dailyCap: number; scope: 'run' | 'day'; unit: 'tokens' | 'dollars' }
@@ -803,7 +803,23 @@ export interface ModelRouteParams {
   /** Sent on a save only, never read back: route this agent again now. */
   tryAgain?: string;
 }
-export type GovernanceParams = SpendCapParams | LoopBreakerParams | ModelAllowlistParams | ToolListParams | CallRateParams | KeywordParams | SendLimitParams | OutsideThenSendParams | BlockStreakParams | TrimResultsParams | DataDeletionParams | ModelRouteParams;
+/**
+ * Require a step first (job roles spec 4.1): a tool in `tools` can't be used
+ * until a result from one of `after` is in the conversation, once per
+ * conversation. Either list empty is "Not set up". A tool can't be in both.
+ */
+export interface StepOrderParams { tools: string[]; after: string[] }
+/**
+ * Limit a tool's values (job roles spec 4.2): `field` (a dot path) of each call
+ * to `tool` is at most `value` (max) or on the `value` list (one_of). No tool
+ * and field is "Not set up".
+ */
+export interface ArgLimitParams {
+  tool: string; field: string; check: 'max' | 'one_of'; value: number | string[];
+  /** Sent instead of a one_of list to a caller without the dashboard's secret (value is then empty). */
+  valueCount?: number;
+}
+export type GovernanceParams = SpendCapParams | LoopBreakerParams | ModelAllowlistParams | ToolListParams | CallRateParams | KeywordParams | SendLimitParams | OutsideThenSendParams | BlockStreakParams | TrimResultsParams | DataDeletionParams | ModelRouteParams | StepOrderParams | ArgLimitParams;
 
 export interface GovernanceRule {
   id: string;

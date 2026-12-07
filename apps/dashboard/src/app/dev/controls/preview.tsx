@@ -26,6 +26,11 @@ import { newMarker } from '@/lib/controls-view';
 // Data deletion (data_deletion): ?state=deletion adds one in Watch for all
 // agents, one blocking in Enforce for ops-scheduler, and one with no tools
 // (Not set up); ?state=deletion-old is an engine that doesn't take it.
+// Procedure rules (step_order, arg_limit): ?state=procedure adds a Require a
+// step first in Watch, a Limit a tool's values max in Enforce, a one_of list
+// and one with no tool (Not set up); ?state=procedure-hidden is a reader
+// without the dashboard's secret (valueCount); ?state=procedure-old is an
+// engine that doesn't take them (Add a rule leaves them out).
 // Hold for approval: ?state=held adds a Tool list rule on Enforce · Pause the
 // agent with "Resume can approve the held call" ticked, on an engine that
 // reports support (the checkbox shows only then).
@@ -51,6 +56,7 @@ let rules: GovernanceRule[] = state === 'empty' ? [] : [
   ...(state?.startsWith('send') ? sendRules() : []),
   ...(state === 'flow' ? flowRules() : []),
   ...(state === 'deletion' ? deletionRules() : []),
+  ...(state?.startsWith('procedure') && state !== 'procedure-old' ? procedureRules() : []),
   // Hold for approval: a Tool list rule on Enforce · Pause the agent, on a fleet whose engine supports keeping the held call.
   ...(state === 'held' ? [{ ...base, id: 'h1', version: 1, ruleType: 'tool_list', mode: 'enforce', response: 'pause', appliesTo: 'all', params: { blockedTools: ['approve_payment'], resumeApproves: true } } as GovernanceRule] : []),
   ...(state === 'unknown' ? [{ ...base, id: 'r12', version: 1, ruleType: 'made_up_type', mode: 'enforce', response: 'block', appliesTo: 'all', params: {} } as unknown as GovernanceRule] : []),
@@ -81,6 +87,16 @@ function deletionRules(): GovernanceRule[] {
     { ...base, id: 'd3', version: 1, ruleType: 'data_deletion', mode: 'watch', response: 'block', appliesTo: ['code-reviewer'], params: { commandTools: [] } },
   ];
 }
+function procedureRules(): GovernanceRule[] {
+  const hidden = state === 'procedure-hidden';
+  return [
+    { ...base, id: 'p1', version: 1, ruleType: 'step_order', mode: 'watch', response: 'block', appliesTo: 'all', params: { tools: ['approve_payment'], after: ['verify_identity'] } },
+    { ...base, id: 'p2', version: 1, ruleType: 'arg_limit', mode: 'enforce', response: 'block', appliesTo: ['invoice-reconciler'], params: { tool: 'issue_refund', field: 'amount', check: 'max', value: 500 } },
+    { ...base, id: 'p3', version: 1, ruleType: 'arg_limit', mode: 'watch', response: 'notify', appliesTo: 'all',
+      params: hidden ? { tool: 'set_region', field: 'region', check: 'one_of', value: [], valueCount: 3 } : { tool: 'set_region', field: 'region', check: 'one_of', value: ['us-east', 'us-west', 'eu-central'] } },
+    { ...base, id: 'p4', version: 1, ruleType: 'arg_limit', mode: 'watch', response: 'block', appliesTo: ['code-reviewer'], params: { tool: '', field: '', check: 'max', value: 0 } },
+  ];
+}
 const SEEN: Record<string, { tool: string; domain: string; agentId: string; firstSeen: string; canAdd?: boolean }[]> = {
   s1: state === 'send-cap'
     ? Array.from({ length: 500 }, (_, i) => ({ tool: 'http_request', domain: `vendor-${String(i + 1).padStart(3, '0')}.com`, agentId: 'support-triage', firstSeen: day(1 + (i % 9)) }))
@@ -92,7 +108,7 @@ const SEEN: Record<string, { tool: string; domain: string; agentId: string; firs
     ],
   s2: [{ tool: 'post_message', domain: '(none)', agentId: 'support-triage', firstSeen: day(1) }],
 };
-const RULE_TYPES = ['spend_cap', 'loop_breaker', 'model_allowlist', 'tool_list', 'call_rate', 'keyword', ...(state === 'send-old' ? [] : ['send_limit']), ...(state === 'flow-old' ? [] : ['outside_then_send']), 'block_streak', 'trim_results', 'model_route', ...(state === 'deletion-old' ? [] : ['data_deletion'])];
+const RULE_TYPES = ['spend_cap', 'loop_breaker', 'model_allowlist', 'tool_list', 'call_rate', 'keyword', ...(state === 'send-old' ? [] : ['send_limit']), ...(state === 'flow-old' ? [] : ['outside_then_send']), 'block_streak', 'trim_results', 'model_route', ...(state === 'deletion-old' ? [] : ['data_deletion']), ...(state === 'procedure-old' ? [] : ['step_order', 'arg_limit'])];
 const AGENTS = ['code-reviewer', 'contract-summarizer', 'invoice-reconciler', 'lead-agent', 'market-researcher', 'ops-scheduler', 'support-triage'];
 const history = state === 'empty' ? [] : [
   { id: 'h5', ruleId: 'r10', ruleType: 'loop_breaker', description: 'Added new Loop breaker rule', by: 'user:u1', time: new Date(Date.now() - 40 * 60_000).toISOString() },
@@ -118,7 +134,7 @@ function engine(body: Record<string, unknown>): unknown {
         model_allowlist: { allowedModels: [] }, tool_list: { blockedTools: [] }, call_rate: { maxCalls: 60 }, keyword: { keywords: [], where: 'incoming', wholeWord: true },
         send_limit: { tools: [], domains: [] }, outside_then_send: { readTools: [], sendTools: [] },
         block_streak: { threshold: 3 }, trim_results: { keepRecent: 5, minTokens: 50_000 }, data_deletion: { commandTools: [] },
-        model_route: { ladder: [] },
+        model_route: { ladder: [] }, step_order: { tools: [], after: [] }, arg_limit: { tool: '', field: '', check: 'max', value: 0 },
       };
       const rule = { ...base, changedAt: new Date().toISOString(), id: `n${++version}`, version: 1, ruleType: type, mode: 'watch', response: (body.response as GovernanceRule['response']) ?? (type === 'outside_then_send' ? 'notify' : 'block'), appliesTo: (body.applies_to as GovernanceRule['appliesTo']) ?? 'all', params: (body.params as GovernanceRule['params']) ?? defaults[type] } as GovernanceRule;
       rules = [...rules, rule];

@@ -2317,7 +2317,9 @@ describe('Controls: category labels', () => {
   const trim: GovernanceRule = { ...base, id: 't1', ruleType: 'trim_results', mode: 'watch', response: 'notify', appliesTo: 'all', params: { keepRecent: 5, minTokens: 50_000 } };
   const deletion: GovernanceRule = { ...base, id: 'd1', ruleType: 'data_deletion', mode: 'watch', response: 'block', appliesTo: 'all', params: { commandTools: ['run_sql'] } };
   const route: GovernanceRule = { ...base, id: 'mr1', ruleType: 'model_route', mode: 'watch', response: 'notify', appliesTo: ['code-reviewer'], params: { ladder: ['claude-opus-5-5', 'claude-sonnet-5-5'] } };
-  const everyType = () => { api.created.push(keyword, send, flow, streak, trim, deletion, route); api.saved.r6 = { ...RULES[5], mode: 'watch', params: { blockedTools: ['delete_file'] } }; };
+  const steps: GovernanceRule = { ...base, id: 'so1', ruleType: 'step_order', mode: 'watch', response: 'block', appliesTo: 'all', params: { tools: ['approve_payment'], after: ['verify_identity'] } };
+  const limit: GovernanceRule = { ...base, id: 'al1', ruleType: 'arg_limit', mode: 'watch', response: 'block', appliesTo: 'all', params: { tool: 'approve_payment', field: 'amount', check: 'max', value: 5000 } };
+  const everyType = () => { api.created.push(keyword, send, flow, streak, trim, deletion, route, steps, limit); api.saved.r6 = { ...RULES[5], mode: 'watch', params: { blockedTools: ['delete_file'] } }; };
   const nameToCat = Object.fromEntries(Object.entries(RULE_LABELS).map(([t, name]) => [name, RULE_CATEGORY[t as keyof typeof RULE_CATEGORY]]));
 
   it('shows each row’s category above its count and mode tag, for every type', async () => {
@@ -2350,7 +2352,7 @@ describe('Controls: category labels', () => {
       expect(m.el.querySelector('.gov-edhead__full')!.textContent).toBe(nameToCat[name] + name);
       opened.add(name);
     }
-    expect(opened.size).toBe(12);
+    expect(opened.size).toBe(14);
     m.root.unmount();
   });
 
@@ -3616,6 +3618,143 @@ describe('Controls page, figure cards and row bars (UX spec C3)', () => {
     expect(m.text()).toContain('0 caught, 0 blocked this week');
     expect(caught.querySelector('.wr-num')?.textContent).toBe('0');
     expect(caught.textContent).toContain('None this week.');
+    m.root.unmount();
+  });
+});
+
+// The two Procedure rules (job roles spec 4, 15.4).
+describe('Controls: Procedure rules', () => {
+  const ALL_TYPES = [...RULE_TEMPLATES.map((t) => t.type)];
+  const steps: GovernanceRule = { ...base, id: 'so1', ruleType: 'step_order', mode: 'watch', response: 'block', appliesTo: 'all', params: { tools: ['approve_payment'], after: ['verify_identity'] } };
+  const limit = (params: object): GovernanceRule => ({ ...base, id: 'al1', ruleType: 'arg_limit', mode: 'watch', response: 'block', appliesTo: 'all', params: { tool: 'approve_payment', field: 'amount', check: 'max', value: 5000, ...params } as GovernanceRule['params'] });
+
+  it('are offered under Procedure only when the engine’s ruleTypes has them, and added in Watch with the engine’s defaults', async () => {
+    const titles = async () => {
+      const m = await mount();
+      await m.click(m.button('Add rule'));
+      const t = [...m.el.querySelectorAll('button.gov-template')].map((b) => b.textContent ?? '').filter((x) => x.includes('Procedure'));
+      m.root.unmount();
+      document.body.innerHTML = '';
+      return t;
+    };
+    expect(await titles()).toEqual([]);
+    api.ruleTypes = ALL_TYPES.filter((t) => t !== 'step_order' && t !== 'arg_limit');
+    expect(await titles()).toEqual([]);
+    api.ruleTypes = ALL_TYPES;
+    expect(await titles()).toEqual([
+      'Require a step firstProcedureFor example, verify_identity before approve_payment.',
+      'Limit a tool’s valuesProcedureFor example, a refund tool’s amount up to 500, or a region from a list.',
+    ]);
+    api.create.mockImplementation(async () => { const rule = { ...steps, id: 'new', params: { tools: [], after: [] } }; api.created.push(rule); return { rule }; });
+    const m = await mount();
+    await m.click(m.button('Add rule'));
+    await m.click([...m.el.querySelectorAll('button.gov-template')].find((b) => b.textContent?.includes('Require a step first')));
+    expect(api.create).toHaveBeenCalledWith('f1', { ruleType: 'step_order', mode: 'watch' }, 'k');
+    expect(m.text()).toContain('Require a step first rule added in Watch. Pick its tools.');
+    expect(m.text()).toContain('Checked once per conversation, not before every use.');
+    expect(m.text()).toContain('If your agent sends a run id per conversation, a step is remembered for the whole run.');
+    expect(m.el.querySelector('[aria-label="Add a tool that needs a step first"]')).toBeTruthy();
+    expect(m.el.querySelector('[aria-label="Add a step that must come first"]')).toBeTruthy();
+    m.root.unmount();
+    document.body.innerHTML = '';
+    api.create.mockImplementation(async () => { const rule = limit({ tool: '', field: '', value: 0 }); api.created.push(rule); return { rule }; });
+    const m2 = await mount();
+    await m2.click(m2.button('Add rule'));
+    await m2.click([...m2.el.querySelectorAll('button.gov-template')].find((b) => b.textContent?.includes('Limit a tool’s values')));
+    expect(api.create).toHaveBeenLastCalledWith('f1', { ruleType: 'arg_limit', mode: 'watch' }, 'k');
+    expect(m2.text()).toContain('Limit a tool’s values rule added in Watch. Pick its tool and field.');
+    m2.root.unmount();
+  });
+
+  it('a max shows its field, number and the money note; a list shows its values only in the editor', async () => {
+    api.created.push(limit({}));
+    let m = await mount();
+    await m.open('approve_payment’s amount up to 5,000');
+    expect((m.el.querySelector('input[aria-label="Field"]') as HTMLInputElement).value).toBe('amount');
+    expect((m.el.querySelector('input[aria-label="Highest allowed value"]') as HTMLInputElement).value).toBe('5000');
+    expect(m.text()).toContain('For money, set the limit in whole units or cents. This is a guard, not an exact payment authorization.');
+    m.root.unmount();
+    document.body.innerHTML = '';
+    api.created = [limit({ check: 'one_of', value: ['US', 'CA'] })];
+    m = await mount();
+    expect(m.row('one of 2 allowed values').textContent).not.toContain('US');
+    await m.open('one of 2 allowed values');
+    expect([...m.el.querySelectorAll('.gov-chip')].map((c) => c.textContent)).toEqual(['approve_payment×', 'US×', 'CA×']);
+    expect(m.text()).not.toContain('For money');
+    m.root.unmount();
+  });
+
+  it('adds and removes allowed values, refuses a repeat, and switches between a limit and a list', async () => {
+    api.created.push(limit({}));
+    const m = await mount();
+    await m.open('approve_payment’s amount up to 5,000');
+    const check = () => m.el.querySelector('select[aria-label="Check"]') as HTMLSelectElement;
+    await choose(check(), 'one_of');
+    expect(m.el.querySelector('input[aria-label="Highest allowed value"]')).toBeNull();
+    expect(m.text()).toContain('No values allowed yet. Add at least one.');
+    const input = () => m.el.querySelector('input[aria-label="Allowed value"]') as HTMLInputElement;
+    const values = () => [...m.el.querySelectorAll('.gov-chip')].map((c) => c.firstChild?.textContent).filter((t) => t !== 'approve_payment');
+    await type(input(), ' 500 ');
+    await m.click(m.button('Add'));
+    expect(values()).toEqual(['500']);
+    expect(input().value).toBe('');
+    // Enter adds too.
+    await type(input(), '750');
+    await act(async () => { input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    await flush();
+    expect(values()).toEqual(['500', '750']);
+    await type(input(), '500');
+    expect(m.text()).toContain('That value is already on the list.');
+    expect(m.button('Add')!.disabled).toBe(true);
+    // A pasted value too long is said, not cut short.
+    await type(input(), 'x'.repeat(129));
+    expect(m.text()).toContain('A value holds up to 128 characters.');
+    await m.click(m.el.querySelector('button[aria-label="Remove 500"]')!);
+    expect(values()).toEqual(['750']);
+    // Back to a limit: the number field returns, holding the saved limit.
+    await choose(check(), 'max');
+    expect((m.el.querySelector('input[aria-label="Highest allowed value"]') as HTMLInputElement).value).toBe('5000');
+    expect(m.el.querySelector('input[aria-label="Allowed value"]')).toBeNull();
+    m.root.unmount();
+  });
+
+  it('keeps one tool: picking another replaces it, and removing it leaves none', async () => {
+    api.tools = ['approve_payment', 'issue_refund'];
+    api.created.push(limit({}));
+    const m = await mount();
+    await m.open('approve_payment’s amount up to 5,000');
+    const tools = () => [...m.el.querySelectorAll('.gov-chip')].map((c) => c.firstChild?.textContent);
+    expect(tools()).toEqual(['approve_payment']);
+    await choose(m.el.querySelector('select[aria-label="Pick the tool to check"]') as HTMLSelectElement, 'issue_refund');
+    expect(tools()).toEqual(['issue_refund']);
+    await m.click(m.el.querySelector('button[aria-label="Remove issue_refund"]')!);
+    expect(tools()).toEqual([]);
+    m.root.unmount();
+  });
+
+  it('says a tool in both lists in the same words as Save', async () => {
+    api.created.push({ ...steps, params: { tools: ['approve_payment'], after: ['approve_payment'] } });
+    const m = await mount();
+    await m.open('approve_payment needs approve_payment first');
+    expect(m.text()).toContain('approve_payment can’t be in both lists.');
+    m.root.unmount();
+  });
+
+  it('says why Add is off once the list is full', async () => {
+    api.created.push(limit({ check: 'one_of', value: Array.from({ length: 50 }, (_, i) => `v${i}`) }));
+    const m = await mount();
+    await m.open('one of 50 allowed values');
+    expect(m.button('Add')!.disabled).toBe(true);
+    expect(m.text()).toContain('A rule allows up to 50 values. Remove one to add another.');
+    m.root.unmount();
+  });
+
+  it('a list the engine hid is read only and says how many values it has', async () => {
+    api.created.push(limit({ check: 'one_of', value: [], valueCount: 3 }));
+    const m = await mount();
+    await m.click(m.row('one of 3 allowed values'));
+    expect(m.text()).toContain('3 allowed values are hidden here.');
+    expect(m.button('Change')!.closest('fieldset')!.disabled).toBe(true);
     m.root.unmount();
   });
 });

@@ -225,12 +225,14 @@ function windowText(e: AuditEntry, style: 'between' | 'range' = 'between'): stri
 /**
  * "the spend cap ×3": the rule, why when it adds something, and how many calls it stands for.
  * A Data deletion event adds the engine's own words for the tool and the kind of delete
- * ("run_sql was asked to drop a table"); they never hold the command.
+ * ("run_sql was asked to drop a table"); they never hold the command. So do the
+ * procedure rules ("Use verify_identity before approve_payment"): a list's
+ * values are never in them, only a max and the number asked for.
  */
 function governancePhrase(e: AuditEntry): string {
   const n = occurrences(e);
   const times = n > 1 ? ` ×${n}` : '';
-  const what = e.ruleType === 'data_deletion' && typeof e.message === 'string' && e.message ? `: ${e.message.replace(/\.$/, '')}` : '';
+  const what = (e.ruleType === 'data_deletion' || e.ruleType === 'step_order' || e.ruleType === 'arg_limit') && typeof e.message === 'string' && e.message ? `: ${e.message.replace(/\.$/, '')}` : '';
   return `${blockedByPhrase(e.ruleType, e.reason, true)}${times}${what}`;
 }
 

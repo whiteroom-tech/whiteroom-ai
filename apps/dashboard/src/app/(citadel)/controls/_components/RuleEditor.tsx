@@ -13,7 +13,7 @@ import type { GovernanceMode, GovernanceResponse, JobRole, LadderEntry } from '@
 import Link from 'next/link';
 import { Banner, Button, FONT_MONO, Hint, SegmentedControl } from '@whiteroom/ui';
 import type {
-  DataDeletionParams, GovernanceHistoryEntry, GovernanceRule, KeywordParams, KeywordWhere, LoopBreakerParams, ModelAllowlistParams, ModelRouteParams, OutsideThenSendParams, SendLimitParams, SendSeenRow, SpendCapParams, ToolListParams,
+  ArgLimitParams, DataDeletionParams, StepOrderParams, GovernanceHistoryEntry, GovernanceRule, KeywordParams, KeywordWhere, LoopBreakerParams, ModelAllowlistParams, ModelRouteParams, OutsideThenSendParams, SendLimitParams, SendSeenRow, SpendCapParams, ToolListParams,
 } from '@/lib/whiteroom/types';
 import { RESPONSE_LABEL, RULE_LABELS } from '@/lib/governance';
 import { actionAvailableFrom, canAct, keywordBlockCheck, stopCheck } from '@/lib/controls-guard';
@@ -25,9 +25,10 @@ import { UNNAMED_CALLS_ENFORCE } from '@/lib/setup';
 import {
   canAddSeen, COMMAND_TOOLS_MAX, DELETION_DOCS_URL, domainEntry, domainProblem, domainsHidden, domainTotal, FLOW_TOOLS_MAX, FLOW_WHEN, looksLikeCommandRunner, looksLikeReader, looksLikeSender, SEEN_RESERVED_TEXT, seenFullLine, seenNotOnList, SEND_DOMAINS_MAX, SEND_TOOLS_MAX, toolsFull, toolsWithNoDomain, trims,
   CAREFUL_TOOL_MAX_CHARS, carefulOf, takesCareful,
+  ARG_MONEY_NOTE, ARG_UNREADABLE_NOTE, changeCheck, fieldProblem, ONE_OF_MAX, oneOfProblem, oneOfTotal, PROCEDURE_SEES_NOTE, STEP_LIMITS_NOTE, STEP_ONCE_NOTE, STEP_LISTS_FULL, STEP_RUN_NOTE, STEP_TOOLS_MAX, stepInBoth, valuesHidden,
 } from '@/lib/controls-view';
 import { AGENT_NOTE, heldNotes, offAllowlistNote, isMarker, KEYWORD_MAX, KEYWORD_MAX_CHARS, KEYWORD_WHERE, keywordFits, looksLikeDeleteOrChange, newMarker, agentGets, loopActs, canResumeApprove, changeUnit, chooseAction, chooseMode, draftParams, setResumeApproves, emptyPick, ladderIds, ladderOf, modeChoices, suspended, SUSPENDED_TAG, responseChoices, routes, sendsAlert, whatHappensLine, whenSentence, type RuleDraft } from '@/lib/controls-view';
-import { Chip, DeploymentModels, field, GroupPicker, InlineSelect, MarkerChip, MODEL_GROUPS, NumberField, ScopeField, ToolPicker } from './pickers';
+import { Chip, DeploymentModels, field, FieldSelect, GroupPicker, InlineSelect, MarkerChip, MODEL_GROUPS, NumberField, ScopeField, ToolPicker } from './pickers';
 import { ReplayEstimate } from './ReplayEstimate';
 
 /** How a rule judged on the reply meets a streamed call and a Bedrock one. */
@@ -45,6 +46,8 @@ const ACTS: Record<Exclude<GovernanceRule['ruleType'], 'keyword' | 'loop_breaker
   trim_results: 'Acts before the request goes to the model.',
   model_route: 'Acts before the call goes to the model.',
   data_deletion: 'Acts before the agent gets the tool call.',
+  step_order: 'Acts before the agent gets the tool call.',
+  arg_limit: 'Acts before the agent gets the tool call.',
 };
 const KEYWORD_ACTS: Record<KeywordWhere, string> = {
   incoming: 'Acts before the call reaches the model.',
@@ -68,6 +71,9 @@ const WHEN_NOTES: Record<GovernanceRule['ruleType'], string | null> = {
   trim_results: 'Native Bedrock Converse calls aren’t trimmed.',
   model_route: 'Native Bedrock Converse calls aren’t covered.',
   data_deletion: HELD_REPLY_NOTE,
+  // Their lines (spec 4.1, 4.2) are in the editor, under When.
+  step_order: HELD_REPLY_NOTE,
+  arg_limit: HELD_REPLY_NOTE,
 };
 
 /** A Where tools can send data rule's Seen list, as the page has read it. */
@@ -75,6 +81,8 @@ export type SeenState = { status: 'loading' } | { status: 'failed' } | { status:
 const REPLY_NOTE = 'To block a streamed reply, it’s checked whole first, so its text arrives all at once. Bedrock replies are checked in Watch; in Enforce, Bedrock calls are refused.';
 /** A reader without the list sees only how many domains it has (engine domainCount). */
 const hiddenDomains = (p: SendLimitParams) => { const n = domainTotal(p); return n === 0 ? 'No domains are on the list.' : n === 1 ? '1 domain is hidden here.' : `${n} domains are hidden here.`; };
+/** A reader without the dashboard's secret sees only how many values a list allows (engine valueCount). */
+const hiddenValues = (p: ArgLimitParams) => { const n = oneOfTotal(p); return n === 1 ? '1 allowed value is hidden here.' : `${n} allowed values are hidden here.`; };
 /** The held-call option's ⓘ (Hold for approval spec §4). */
 export const RESUME_APPROVES_HINT = 'Resume shows you the call and can let it through once. Your agent has to send the same request again after Resume. Needs the live feed on (content capture on, personal details kept). Not on Bedrock.';
 
@@ -183,7 +191,23 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, rol
   const trim = trims(rule);
   // Model routing: the models the agent may use, strongest first. No action to pick here either.
   const route = routes(rule) ? (p as ModelRouteParams) : null;
-  const readOnly = domainsHidden(rule);
+  // Require a step first: the guarded tools, and the steps that must come first (one is enough).
+  const steps = rule.ruleType === 'step_order' ? (p as StepOrderParams) : null;
+  const inBoth = steps ? steps.tools.find((t) => steps.after.includes(t)) : undefined;
+  // Limit a tool's values: one field of one tool, at most a number or one of a list. A list the engine
+  // hid (no dashboard secret on the read) makes the editor read only, like a hidden domain list.
+  const limit = rule.ruleType === 'arg_limit' ? (p as ArgLimitParams) : null;
+  const oneOf = limit && limit.check === 'one_of' && Array.isArray(limit.value) ? limit.value : [];
+  const [allowed, setAllowed] = useState('');
+  const allowedWrong = limit ? oneOfProblem(allowed, oneOf) : null;
+  const addAllowed = () => {
+    const v = allowed.trim();
+    if (!limit || !v || allowedWrong) return;
+    setParams({ value: [...oneOf, v] });
+    setAllowed('');
+  };
+  const fieldWrong = limit ? fieldProblem(limit.field) : null;
+  const readOnly = domainsHidden(rule) || valuesHidden(rule);
   const [domain, setDomain] = useState('');
   const domainTyped = domainEntry(domain);
   const domainWrong = send ? domainProblem(domain, send.domains) : null;
@@ -289,6 +313,7 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, rol
             <Button size={28} onClick={() => setWhenOpen(true)} aria-expanded={false}>Change</Button>
           </div>
           {send && readOnly && <p style={{ ...help, color: 'var(--tx)' }}>{hiddenDomains(send)}</p>}
+          {limit && readOnly && <p style={{ ...help, color: 'var(--tx)' }}>{hiddenValues(limit)}</p>}
         </>) : <>
         {rule.ruleType === 'spend_cap' && (
           <div style={sentenceRow}>
@@ -389,6 +414,56 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, rol
               <a href={DELETION_DOCS_URL} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'underline' }}>See what it covers</a>
             </p>
             {draft.mode === 'watch' && <p style={help}>Check what it catches in Watch before you enforce it.</p>}
+          </>
+        )}
+        {steps && (
+          <>
+            <span style={{ fontSize: 'var(--fs-md)' }}>An agent asks for one of these tools:</span>
+            <ToolPicker values={steps.tools} onChange={(tools) => setParams({ tools })} fleetTools={fleetTools} onShow={onToolPicker} ariaLabel="Add a tool that needs a step first" />
+            <span style={{ fontSize: 'var(--fs-md)' }}>before it has used one of these:</span>
+            <ToolPicker values={steps.after} onChange={(after) => setParams({ after })} fleetTools={fleetTools} onShow={onToolPicker} ariaLabel="Add a step that must come first" />
+            {(steps.tools.length > STEP_TOOLS_MAX || steps.after.length > STEP_TOOLS_MAX) && <p style={help}>{STEP_LISTS_FULL}</p>}
+            {inBoth !== undefined && <p style={help}>{stepInBoth(inBoth)}</p>}
+            <p style={help}>{STEP_ONCE_NOTE} {STEP_RUN_NOTE}</p>
+            <p style={help}>{STEP_LIMITS_NOTE} {PROCEDURE_SEES_NOTE}</p>
+          </>
+        )}
+        {limit && (
+          <>
+            <span style={{ fontSize: 'var(--fs-md)' }}>An agent asks this tool:</span>
+            <ToolPicker values={limit.tool ? [limit.tool] : []} onChange={(v) => setParams({ tool: v.length ? v[v.length - 1] : '' })} fleetTools={fleetTools} onShow={onToolPicker} ariaLabel="Pick the tool to check" />
+            <div style={sentenceRow}>
+              and its field
+              <input className="gov-field" aria-label="Field" placeholder="amount" value={limit.field} maxLength={200} autoCapitalize="off" autoCorrect="off" spellCheck={false}
+                onChange={(e) => setParams({ field: e.target.value })} aria-describedby={fieldWrong ? 'ctl-field-problem' : undefined}
+                style={{ ...field, padding: '0 10px', width: 160, fontFamily: FONT_MONO }} />
+              <FieldSelect label="Check" value={limit.check} onChange={(v) => onDraft(changeCheck(draft, v as ArgLimitParams['check']))}>
+                <option value="max">is over</option>
+                <option value="one_of">isn’t one of</option>
+              </FieldSelect>
+              {limit.check === 'max' && <NumberField label="Highest allowed value" value={draft.number} onChange={(v) => set({ number: v })} />}
+            </div>
+            {fieldWrong && <p id="ctl-field-problem" style={help}>{fieldWrong}</p>}
+            {limit.check === 'one_of' && !readOnly && <>
+              {/* The owner's own list: shown here only, never in a row, an alert or what the agent is told. */}
+              {oneOf.length > 0 ? (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {oneOf.map((v) => <Chip key={v} label={v} onRemove={() => setParams({ value: oneOf.filter((x) => x !== v) })} />)}
+                </div>
+              ) : <p style={help}>No values allowed yet. Add at least one.</p>}
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input className="gov-field" aria-label="Allowed value" placeholder="Type a value" value={allowed}
+                  onChange={(e) => setAllowed(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addAllowed(); } }}
+                  aria-describedby={allowedWrong ? 'ctl-allowed-problem' : undefined}
+                  style={{ ...field, padding: '0 10px', flex: '1 1 140px', minWidth: 0 }} />
+                <Button onClick={addAllowed} disabled={!allowed.trim() || !!allowedWrong || oneOf.length >= ONE_OF_MAX}>Add</Button>
+              </div>
+              {allowedWrong ? <p id="ctl-allowed-problem" style={help}>{allowedWrong}</p>
+                : oneOf.length >= ONE_OF_MAX && <p style={help}>A rule allows up to {ONE_OF_MAX} values. Remove one to add another.</p>}
+              <p style={help}>Matched exactly, capital letters too.</p>
+            </>}
+            <p style={help}>A field is a name like amount, or a path like payment.amount.{limit.check === 'max' ? ` ${ARG_MONEY_NOTE}` : ''}</p>
+            <p style={help}>{ARG_UNREADABLE_NOTE} {PROCEDURE_SEES_NOTE}</p>
           </>
         )}
         {send && (
