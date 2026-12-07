@@ -7,31 +7,36 @@ import css from './agent-page.module.css';
 /**
  * A row one click away: a heading that is a real button (aria-expanded) and
  * says the row's value now, so a closed row still reads. A row that needs
- * attention says its value in amber. The body stays mounted while closed, so
- * its reads and any typing in it are kept; nothing about open or closed is
- * stored between visits.
+ * attention says its value in amber, or in red when its content is red. The
+ * body stays mounted while closed, so its reads and any typing in it are
+ * kept; nothing about open or closed is stored between visits.
  */
-export function Disclosure({ id, title, summary, tone, open, onToggle, flush = false, children }: {
+export function Disclosure({ id, title, summary, tone, open, onToggle, flush = false, actions, children }: {
   id: string;
   title: string;
   /** The current value, beside the title. */
   summary: React.ReactNode;
-  tone?: 'warn';
+  tone?: 'warn' | 'bad';
   open: boolean;
   onToggle: () => void;
   /** The body draws its own padding (rows edge to edge). */
   flush?: boolean;
+  /** Controls that show while the row is closed. They sit beside the heading's button, never inside it. */
+  actions?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const heading = (
+    <h2 className={css.dzH}>
+      <button type="button" id={`${id}-button`} className={css.dzb} aria-expanded={open} aria-controls={`${id}-panel`} onClick={onToggle}>
+        <span className={css.chev} aria-hidden="true">›</span>
+        <span className={css.dzt}>{title}</span>
+        <span className={css.sum}>{summary}</span>
+      </button>
+    </h2>
+  );
   return (
     <section className={`wr-panel ${css.dz}`} data-tone={tone}>
-      <h2 className={css.dzH}>
-        <button type="button" id={`${id}-button`} className={css.dzb} aria-expanded={open} aria-controls={`${id}-panel`} onClick={onToggle}>
-          <span className={css.chev} aria-hidden="true">›</span>
-          <span className={css.dzt}>{title}</span>
-          <span className={css.sum}>{summary}</span>
-        </button>
-      </h2>
+      {actions ? <div className={css.dzHead}>{heading}<div className={css.dzActions}>{actions}</div></div> : heading}
       <div id={`${id}-panel`} className={flush ? css.dzFlush : css.dzBody} hidden={!open}>{children}</div>
     </section>
   );

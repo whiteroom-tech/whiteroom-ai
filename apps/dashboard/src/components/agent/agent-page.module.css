@@ -107,6 +107,12 @@
 .dzt { font-size: var(--fs-card); line-height: 1.45; font-weight: 600; white-space: nowrap; }
 .sum { flex: 1 1 300px; min-width: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); overflow-wrap: anywhere; }
 .w, .dz[data-tone="warn"] .sum { color: var(--warn); font-weight: 600; }
+.dz[data-tone="bad"] .sum { color: var(--bad); font-weight: 600; }
+/* A row with controls that show while closed: they sit beside the heading and wrap under it when there is no room. */
+.dzHead { display: flex; flex-wrap: wrap; align-items: center; }
+.dzHead > .dzH { flex: 1 1 320px; min-width: 0; }
+.dzActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 18px; }
+.dzActions:empty { display: none; }
 .dz { overflow: hidden; scroll-margin-top: calc(var(--wr-menu-h, 0px) + 12px); }
 .dzBody { border-top: 1px solid var(--line); padding: 16px 18px; }
 .dzFlush { border-top: 1px solid var(--line); }
