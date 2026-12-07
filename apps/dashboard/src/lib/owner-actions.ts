@@ -60,6 +60,8 @@ export const DASHBOARD_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'compliance_events',
   // Hold for approval: reading the call a rule's Pause kept, and approving it, are the owner's only. Not reviewer actions.
   'held_reply_get', 'held_reply_approve',
+  // Job roles (job roles spec 3.2): making, renaming and deleting one, and moving an agent between them, change which rules cover it.
+  'role_create', 'role_update', 'role_delete', 'role_assign',
 ]);
 
 /**

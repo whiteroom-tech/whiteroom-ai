@@ -128,7 +128,7 @@ export function HealthStrip({ fleetId, agentId, authKey, preview, line, marks = 
       {marks.length > 0 && <CheckMarks marks={marks} />}
       {line && <span className={css.say} title={when ? `Checked ${when}` : undefined}>{say}</span>}
       {hasMarks
-        ? <Strip cells={cells} selected={selected} said={said} onPick={(d) => setPicked((was) => (was === d && !warn ? null : d))} />
+        ? <><span className={css.cap}>Health history, last {DAYS} days</span><Strip cells={cells} selected={selected} said={said} onPick={(d) => setPicked((was) => (was === d && !warn ? null : d))} /></>
         // Nothing in 30 days: said once a check has looked at the agent and found nothing open.
         : events && line?.tone === 'ok' && !stillOpen && <span className={css.cap}>No problems in the last {DAYS} days</span>}
       <span className={css.hsEnd}>{!warn && link}{(marks.length > 0 || list.length > 0) && toggle}</span>

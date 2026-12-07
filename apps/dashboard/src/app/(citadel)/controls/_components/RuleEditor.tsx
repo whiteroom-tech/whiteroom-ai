@@ -9,7 +9,7 @@ import { RuleCategory } from './RuleCategory';
 import type { Undo } from '@/lib/rule-history';
 import { MODE_LABEL, modeTagText } from '@/lib/vocab';
 import { useEffect, useState } from 'react';
-import type { GovernanceMode, GovernanceResponse, LadderEntry } from '@/lib/whiteroom/types';
+import type { GovernanceMode, GovernanceResponse, JobRole, LadderEntry } from '@/lib/whiteroom/types';
 import Link from 'next/link';
 import { Banner, Button, FONT_MONO, Hint, SegmentedControl } from '@whiteroom/ui';
 import type {
@@ -93,7 +93,7 @@ export function toolEstimateBlocker(p: ToolListParams & { targets?: unknown }): 
   return p.blockedTools.length === 0 ? 'Add a tool first.' : null;
 }
 
-export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, fleetTools, onToolPicker, govV1, heldReplies = false, routeEnforce = false, onResume, onTryAgain, alertChannel, history, ruleHistory, actors, undoOf, onUndo, fleetDailySpend = null, agentSpend = [], status, startOpen = false, dirty, error, saving, onSave, onDiscard, onClose, onRemove, seen, onSeenRetry, onStaged }: {
+export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, roles, fleetTools, onToolPicker, govV1, heldReplies = false, routeEnforce = false, onResume, onTryAgain, alertChannel, history, ruleHistory, actors, undoOf, onUndo, fleetDailySpend = null, agentSpend = [], status, startOpen = false, dirty, error, saving, onSave, onDiscard, onClose, onRemove, seen, onSeenRetry, onStaged }: {
   /** The fleet, for the Estimate under the rule's settings; without it there is none. */
   fleetId?: string;
   authKey?: string;
@@ -144,6 +144,8 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, fle
   onSave: () => void;
   onDiscard: () => void;
   onClose: () => void;
+  /** The fleet's job roles where they're on: Who offers "A job role". */
+  roles?: readonly JobRole[];
   onRemove: () => void;
 }) {
   const set = (patch: Partial<RuleDraft>) => onDraft({ ...draft, ...patch });
@@ -553,7 +555,8 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, fle
         {/* Narrowing a rule for all agents: Save asks whether to keep it for everyone and add a copy, or move it. */}
         <p className="gov-eyebrow ctl-q">Who{rule.appliesTo === 'all' && draft.appliesTo !== 'all' && draft.appliesTo.length > 0
           && <Hint text="When you save, you’ll choose: keep this rule for everyone and add a copy, or move it." size={12} />}</p>
-        <ScopeField scope={draft.appliesTo} agents={agents} onChange={(appliesTo) => set({ appliesTo })} namedOnly={!!route} />
+        <ScopeField scope={draft.appliesTo} agents={agents} onChange={(appliesTo) => set({ appliesTo })} namedOnly={!!route}
+          roles={roles} roleId={draft.roleId ?? null} onRole={(roleId, appliesTo) => set({ roleId, appliesTo })} />
       </section>
 
       <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

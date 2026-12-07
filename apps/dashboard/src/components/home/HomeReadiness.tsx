@@ -52,7 +52,7 @@ function PopoverBody({ agentId, parts }: { agentId: string; parts: ReadinessPart
   const s = statusOf(parts.status.status);
   return (
     <>
-      <span className={cx(css.popHead, css[s.tone])}><Shape tone={s.tone} />{s.word}</span>
+      <span className={cx(css.popHead, css[s.tone])}><Shape tone={s.tone} /><span className={css.popWord}>{s.word}</span></span>
       {parts.why && <span>{parts.why}</span>}
       {parts.risk && <span><span className={css.label}>Your risk: </span>{parts.risk}</span>}
       <span className={css.popLinks}>

@@ -18,7 +18,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Banner, Button, DataTable, FONT_MONO, pageOf, Pager, Panel, ProgressRing, SegmentedControl, SegmentStrip, SplitBar, StatusPill, StatusWord, Toggle, type ChartToken, type Column, type PillTone, type StripSegment } from '@whiteroom/ui';
+import { Banner, Button, DataTable, FONT_MONO, MeterBar, pageOf, Pager, Panel, SegmentedControl, SegmentStrip, SplitBar, StatusPill, StatusWord, Toggle, type ChartToken, type Column, type PillTone, type StripSegment } from '@whiteroom/ui';
 import { useFleetAuth } from '@/hooks/useFleetAuth';
 import { AGENTS_PER_PAGE } from '@/lib/agent-paging';
 import { usePacks } from '@/hooks/usePacks';
@@ -27,15 +27,16 @@ import { PageHeader } from '@/components/citadel/PageChrome';
 import { ToolTags } from '@/components/audit/ToolTags';
 import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
 import { changeFailureText, packSet } from '@/lib/whiteroom/client';
-import type { PackAgentItem, PacksGetResult } from '@/lib/whiteroom/types';
+import type { PackAgentItem, PackCheckResult, PackSource, PacksGetResult } from '@/lib/whiteroom/types';
 import {
-  agentRulesLine, groupByQuestion, linesWrittenText, noAreaNote, notLiveYet, PASSED_ROW_NOTE, pickPack, questionGap, questionShort, questionTileId, focusLinkTarget, refsShort, reviewHref, scoreGap, scoreLine,
-  MAX_SENT_CONTACTS, reviewFleetOf, reviewerIndustryHref, type PacksLoad,
+  agentRulesLine, gapLink, groupByQuestion, linesWrittenText, noAreaNote, notLiveYet, PASSED_ROW_NOTE, pickPack, protectionGaps, QUESTION_FROM_TEST, questionTileId, focusLinkTarget, refsShort, reviewHref, rowFix, scoreGap, scoreLine,
+  MAX_SENT_CONTACTS, reviewFleetOf, reviewerIndustryHref, type PacksLoad, type ProtectionGap, type QuestionGroup,
 } from '@/lib/packs';
-import { countLine, fleetStandings, SIGNOFFS_UNREAD, STANDING_LABEL, STANDING_TONE, standingFilter, type AgentStanding, type Standing } from '@/lib/agent-standing';
+import { counted } from '@/lib/format';
+import { countLine, fleetStandings, shownReason, SIGNOFFS_UNREAD, STANDING_LABEL, STANDING_TONE, standingFilter, type AgentStanding, type Standing } from '@/lib/agent-standing';
 import css from './industry-checks.module.css';
 import { INDUSTRY_CATALOG } from '@/lib/sandbox/industry/recommend';
-import { ReviewsList, ReviewView } from '@/components/audit/Reviews';
+import { ReviewView, useReviewsSection } from '@/components/audit/Reviews';
 import { CHANGE_LIMITS } from '@/lib/reviews';
 import { PlanLine } from '@/components/audit/PlanLine';
 import { ChangeCell } from '@/components/audit/ChangeWatch';
@@ -172,7 +173,7 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
               <Banner key={f.id} variant="error" actions={<Button size={28} onClick={() => void retryOne(f.id)}>Try again</Button>}>Couldn’t load the {f.name} checks.</Banner>
             ))}
             {pending.length > 0 && <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>}
-            {shown?.view?.ok ? <><IndustryStatus key={shown.id} view={shown.view} chooser={chooser || null} reviewFleet={fleetId} /><ReviewsList fleetId={fleetId} reviewFleet={fleetId} reviewer /></>
+            {shown?.view?.ok ? <ReviewerChecks fleetId={fleetId} packId={shown.id} view={shown.view} chooser={chooser || null} />
               : askedLine ? <Panel title="Compliance checks" actions={chooser || undefined}><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{askedLine}</p></Panel>
               : on.length === 0 && failed.length === 0 && pending.length === 0
                 ? <Panel title="Compliance checks"><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{refusal?.error ?? 'Compliance checks aren’t available for this fleet.'}</p></Panel>
@@ -182,6 +183,15 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
       </div>
     </div>
   );
+}
+
+/** A reviewer's loaded pack with the fleet's reviews: one reviews read, kept across a pack switch. */
+function ReviewerChecks({ fleetId, packId, view, chooser }: { fleetId: string; packId: string; view: Extract<PackStatusView, { ok: true }>; chooser: React.ReactNode }) {
+  const reviews = useReviewsSection(fleetId, { reviewFleet: fleetId, reviewer: true });
+  return <>
+    <IndustryStatus key={packId} view={view} chooser={chooser} reviewFleet={fleetId} reviewsLine={reviews.line} />
+    {reviews.row}
+  </>;
 }
 
 /** What the packs read came to: loading, hidden, couldn't load, or the view. */
@@ -196,11 +206,7 @@ export function IndustryChecksBody({ fleetId, load, askedPack = null, onRetry, o
   }
   // A list read for another fleet never reaches this one's view.
   if (load.data.fleetId !== fleetId) return <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>;
-  return <>
-    <IndustryPacks fleetId={fleetId} data={load.data} asked={askedPack} onPacks={onPacks} read={read} />
-    {/* Reviews (Phase 2): made from industry tests in the Sandbox, whether or not a pack is on here. */}
-    <ReviewsList fleetId={fleetId} />
-  </>;
+  return <IndustryPacks fleetId={fleetId} data={load.data} asked={askedPack} onPacks={onPacks} read={read} />;
 }
 
 function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
@@ -214,6 +220,8 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
   const pack = data.available.find((p) => p.id === packId)!;
   const on = data.on.some((o) => o.packId === packId);
   const status = usePackStatus(fleetId, packId, on, read);
+  // Reviews (Phase 2): made from industry tests in the Sandbox, whether or not a pack is on here.
+  const reviews = useReviewsSection(fleetId);
   const [switching, setSwitching] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
@@ -240,13 +248,16 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
 
   if (!on) {
     return (
-      <Panel title="Compliance checks" actions={chooser || undefined}>
-        <div style={{ display: 'grid', gap: 10 }}>
-          <p style={{ margin: 0, fontSize: 'var(--fs-md)' }}>Shows which controls are configured for {pack.name.toLowerCase()} agents, each beside the rule it relates to. Turning it on adds and enforces no rule.</p>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-sm)', fontWeight: 600 }}>{toggle}Turn on {pack.name} checks</label>
-          {failed}
-        </div>
-      </Panel>
+      <>
+        <Panel title="Compliance checks" actions={chooser || undefined}>
+          <div style={{ display: 'grid', gap: 10 }}>
+            <p style={{ margin: 0, fontSize: 'var(--fs-md)' }}>Shows which controls are configured for {pack.name.toLowerCase()} agents, each beside the rule it relates to. Turning it on adds and enforces no rule.</p>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-sm)', fontWeight: 600 }}>{toggle}Turn on {pack.name} checks</label>
+            {failed}
+          </div>
+        </Panel>
+        {reviews.row}
+      </>
     );
   }
 
@@ -261,7 +272,7 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
         ) : (
           <>
             {/* Keyed by pack: another industry starts with no filter, on its first page. A reload keeps both. */}
-            <IndustryStatus key={packId} view={view} chooser={chooser || null} toggle={toggle} fleetId={fleetId} onLinesSaved={() => void status.reload()}
+            <IndustryStatus key={packId} view={view} chooser={chooser || null} toggle={toggle} reviewsLine={reviews.line} fleetId={fleetId} onLinesSaved={() => void status.reload()}
               tools={<ToolTags fleetId={fleetId} agents={view.status.agents.items.map((a) => a.agentId)} onSaved={() => void status.reload()} />} />
             {/* The exam export (Phase 4): the owner's only (P4-2). A loaded view has passed the plan gate (P4-1). */}
             {showExamExport(view) && <ExamExportPanel key={`${fleetId}/${packId}`} fleetId={fleetId} packId={packId}
@@ -269,6 +280,7 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
           </>
         )}
       {failed}
+      {reviews.row}
     </>
   );
 }
@@ -298,15 +310,103 @@ function settingsStrip(a: PackAgentItem): StripSegment[] {
 
 type AgentRow = { agent: PackAgentItem; standing: AgentStanding };
 
+/** One question: how many evaluated agents pass every setting under it, and the rules its rows cite, one click away. */
+function QuestionTile({ group: g, sources }: { group: QuestionGroup; sources: Record<string, PackSource> }) {
+  const [cited, setCited] = useState(false);
+  const q = g.question.agents;
+  const id = questionTileId(g.question.id);
+  const refs = refsShort(sources, g.checks.flatMap((c) => c.refs));
+  return (
+    <div id={id} tabIndex={-1} className={`wr-panel ${css.tile}`}>
+      <div style={{ fontWeight: 600 }}>{g.question.label}</div>
+      {q ? (
+        <>
+          <div className={css.tileFigure}><strong>{q.allPassed.toLocaleString('en-US')}</strong> of {q.evaluated.toLocaleString('en-US')} evaluated pass</div>
+          <MeterBar value={q.allPassed} max={q.evaluated} token={q.evaluated > 0 && q.allPassed === q.evaluated ? 'ok' : 'warn'} label={`${g.question.label} Agents passing every setting`} interactive={false} />
+        </>
+      ) : (
+        <>
+          <div className={css.tileFigure}>Not checked yet</div>
+          <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{QUESTION_FROM_TEST}</div>
+        </>
+      )}
+      {refs && (
+        <>
+          <button type="button" className={css.cite} aria-expanded={cited} aria-controls={`${id}-rules`} onClick={() => setCited((c) => !c)}>
+            <span className={css.chev} aria-hidden="true">›</span>Rules cited
+          </button>
+          <div id={`${id}-rules`} hidden={!cited} style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)', overflowWrap: 'anywhere' }}>{refs}</div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** How many gaps show before "N more gaps". */
+const GAPS_SHOWN = 3;
+
+/**
+ * Protection gaps: every row that didn't pass, once, from the reply's checks.
+ * `linkOf`: a gap's link to where it is fixed, or null (a reviewer gets none).
+ */
+function ProtectionGaps({ checks, linkOf }: { checks: PackCheckResult[]; linkOf: (c: PackCheckResult) => ReturnType<typeof gapLink> }) {
+  const [all, setAll] = useState(false);
+  const { fleet, agent } = useMemo(() => protectionGaps(checks), [checks]);
+  const total = fleet.length + agent.length;
+  if (total === 0) return null;
+  const room = all ? total : GAPS_SHOWN;
+  const groups = [
+    { title: 'Fleet settings', gaps: fleet.slice(0, room) },
+    { title: 'Agent gaps', gaps: agent.slice(0, Math.max(0, room - fleet.length)) },
+  ].filter((g) => g.gaps.length > 0);
+  const row = ({ check: c, state, tone }: ProtectionGap) => {
+    const fix = rowFix(c);
+    const link = linkOf(c);
+    return (
+      <li key={c.id} className={css.gap} data-gap={c.id}>
+        <span className={css.gapWhat}>
+          <strong>{c.label}</strong>
+          {c.reason && <span> {c.reason}</span>}
+          {fix && <span> {fix}</span>}
+        </span>
+        <span className={css.gapState} data-tone={tone}>{state}</span>
+        {link && (link.href.startsWith('#')
+          ? <a href={link.href} className="wr-link" onClick={focusLinkTarget}>{link.label}</a>
+          : <Link href={link.href} className="wr-link">{link.label}</Link>)}
+      </li>
+    );
+  };
+  return (
+    <section aria-labelledby="protection-gaps-h" className={`wr-panel ${css.gaps}`} data-protection-gaps>
+      <h2 id="protection-gaps-h" className={css.gapsTitle}>Protection gaps</h2>
+      <div id="protection-gaps-list">
+      {groups.map((g) => (
+        <div key={g.title}>
+          <h3 className={css.bucket}>{g.title}</h3>
+          <ul className={css.gapList}>{g.gaps.map(row)}</ul>
+        </div>
+      ))}
+      </div>
+      {total > GAPS_SHOWN && (
+        <button type="button" className={css.cite} aria-expanded={all} aria-controls="protection-gaps-list" onClick={() => setAll((a) => !a)}>
+          <span className={css.chev} aria-hidden="true">›</span>{all ? 'Show fewer' : counted(total - GAPS_SHOWN, 'more gap')}
+        </button>
+      )}
+    </section>
+  );
+}
+
 /**
  * The view for a loaded reply. Pure, so /dev and the tests render it with sample data.
  * `now`: the clock an exception's end date is read against.
  */
-export function IndustryStatus({ view, chooser = null, toggle = null, tools = null, reviewFleet, now, fleetId, onLinesSaved, linesSave }: {
+export function IndustryStatus({ view, chooser = null, toggle = null, tools = null, reviewsLine = null, reviewFleet, now, fleetId, onLinesSaved, linesSave }: {
   view: Extract<PackStatusView, { ok: true }>;
   chooser?: React.ReactNode;
   toggle?: React.ReactNode;
   tools?: React.ReactNode;
+  /** The line under the status bar when a review needs action (useReviewsSection). */
+  reviewsLine?: React.ReactNode;
   /** The owner's: with both, Lines written has a Change button. A reviewer passes neither. */
   fleetId?: string;
   onLinesSaved?: () => void;
@@ -342,6 +442,11 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
   const areas = view.areas && !view.areasUnread && agentTypes?.length ? view.areas : null;
   // The owner's count of agents with no area; a reviewer gets no prompt.
   const noArea = areas && !view.reviewer ? items.filter((a) => !Object.hasOwn(areas, a.agentId)).length : 0;
+  // A gap's link: none for a reviewer, and none to the tools row where the page has no such row.
+  const gapLinkOf = (c: PackCheckResult) => {
+    const link = view.reviewer ? null : gapLink(c);
+    return link?.href.startsWith('#') && !tools ? null : link;
+  };
 
   const columns: Column<AgentRow>[] = [
     {
@@ -360,23 +465,22 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
     },
     {
       // Wide enough for the longest word ("Passing with exceptions") at any text size; the word may also wrap, and is never cut.
-      key: 'status', header: 'Status', width: 'minmax(13.5rem, 1.2fr)', render: ({ standing }) => (
+      key: 'status', header: 'Status', width: 'minmax(13.5rem, 1.2fr)', render: (row) => (
         <span className={css.status}>
-          <StatusWord status={standing.status} reason={standing.reason && standing.reason !== STANDING_LABEL[standing.status] ? standing.reason : undefined} />
+          <StatusWord status={row.standing.status} reason={shownReason(row) ?? undefined} />
         </span>
       ),
     },
     { key: 'contact', header: 'Contact', width: 'minmax(140px, 1fr)', render: ({ agent: a }) => contactText(contacts[a.agentId], view) },
     {
-      key: 'review', header: 'Review', width: 'minmax(220px, 1.4fr)', render: ({ agent: a }) => (
+      // One line where there is room: the strip, the count, the gap, and the link at the row's end. It wraps in a narrow column.
+      key: 'review', header: 'Review', width: 'minmax(220px, 3fr)', render: ({ agent: a }) => (
         <span className={css.review}>
           <SegmentStrip label="Settings" segments={settingsStrip(a)} />
-          <span className={css.reviewText}>
-            <span style={{ fontFamily: FONT_MONO, fontWeight: 600 }}>{scoreLine(a)}</span>
-            {scoreGap(a) && <span style={{ fontSize: 'var(--fs-sm)', color: a.rows.notPassed ? 'var(--bad)' : 'var(--warn-tx)' }}>{scoreGap(a)}</span>}
-            {/* The count alone doesn't say which settings: the review lists each one. */}
-            <Link href={reviewHref(a.agentId, status.pack.id, reviewFleet)} className="wr-link" style={{ fontSize: 'var(--fs-sm)' }} aria-label={`See each setting for ${a.name ?? a.agentId}`} data-review-details>See each setting</Link>
-          </span>
+          <span style={{ fontFamily: FONT_MONO, fontWeight: 600 }}>{scoreLine(a)}</span>
+          {scoreGap(a) && <span style={{ fontSize: 'var(--fs-sm)', color: a.rows.notPassed ? 'var(--bad)' : 'var(--warn-tx)' }}>{scoreGap(a)}</span>}
+          {/* The count alone doesn't say which settings: the review lists each one. */}
+          <Link href={reviewHref(a.agentId, status.pack.id, reviewFleet)} className={`wr-link ${css.reviewLink}`} aria-label={`See each setting for ${a.name ?? a.agentId}`} data-review-details>See each setting</Link>
         </span>
       ),
     },
@@ -419,19 +523,13 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
         </p>
       </section>
 
-      <nav aria-label="By question, in short" data-question-strip className={css.questions}>
-        {groups.map(({ question: q }) => {
-          const n = q.agents;
-          return (
-            <span key={q.id}>
-              <a href={`#${questionTileId(q.id)}`} onClick={focusLinkTarget}>
-                {questionShort(q)}{' '}
-                {n ? <><strong>{n.allPassed}/{n.evaluated}</strong>{(n.allPassed < n.evaluated || n.evaluated === 0) && <span className={css.amber} role="img" aria-label="not every agent"> ⚠</span>}</> : 'Not checked yet'}
-              </a>
-            </span>
-          );
-        })}
-      </nav>
+      {reviewsLine}
+
+      <section aria-label="By question" className={css.tiles}>
+        {groups.map((g) => <QuestionTile key={g.question.id} group={g} sources={sources} />)}
+      </section>
+
+      <ProtectionGaps checks={status.checks} linkOf={gapLinkOf} />
 
       {noArea > 0 && <p data-no-area-note style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{noAreaNote(noArea)}</p>}
 
@@ -440,25 +538,6 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
         footer={shown.pages > 1 ? <Pager label="Agents" one="agent" per={AGENTS_PER_PAGE} page={shown.page} total={listed.length} onPage={setPage} /> : undefined} />
 
       <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>An agent’s name opens its review, with every row and the rule it relates to.{changes ? ` ${CHANGE_LIMITS}` : ''}</p>
-
-      <section aria-label="By question" className={css.tiles}>
-        {groups.map((g) => {
-          const q = g.question.agents;
-          const all = q !== null && q.evaluated > 0 && q.allPassed === q.evaluated;
-          return (
-            <div key={g.question.id} id={questionTileId(g.question.id)} tabIndex={-1} className={`wr-panel ${css.tile}`}>
-              <div style={{ fontWeight: 600 }}>{g.question.label}</div>
-              {q && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', marginTop: -4 }}>passing every setting</div>}
-              <div className={css.tileFigure}>
-                <ProgressRing value={q ? q.allPassed : null} total={q ? q.evaluated : 0} label={`${g.question.label} Agents passing every setting`} token={all ? 'ok' : 'warn'} size={48} />
-                <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{q ? ` of ${q.evaluated} ${q.evaluated === 1 ? 'agent' : 'agents'}` : 'Not checked yet'}</span>
-              </div>
-              <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{questionGap(g)}</div>
-              <div style={{ marginTop: 'auto', paddingTop: 6, fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{refsShort(sources, g.checks.flatMap((c) => c.refs))}</div>
-            </div>
-          );
-        })}
-      </section>
 
       <PackRegulations sources={sources} checks={status.checks} questions={groups.map((g) => g.question.id)} byAgent={areas !== null && Object.keys(areas).length > 0}
         listedFor={status.pack.linesWritten ? linesWrittenText(status.pack.lines ?? [], status.pack.linesWritten) : null} />

@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from 'react';
 import { FONT_MONO, Icon } from '@whiteroom/ui';
-import type { GovernanceScope, LadderEntry } from '@/lib/whiteroom/types';
+import type { GovernanceScope, JobRole, LadderEntry } from '@/lib/whiteroom/types';
 import { useCopy } from '@/components/citadel/CopyChip';
 import { TOOL_NAME_MAX } from '@/lib/whiteroom/client';
 import { markerShort } from '@/lib/controls-view';
@@ -171,22 +171,51 @@ export function ToolPicker({ values, onChange, fleetTools, onShow, first, ariaLa
 }
 
 /** All agents, or chosen ones; an empty choice applies to none, and Save says so. */
-export function ScopeField({ scope, agents, onChange, namedOnly = false }: {
+export function ScopeField({ scope, agents, onChange, namedOnly = false, roles, roleId = null, onRole }: {
   scope: GovernanceScope; agents: string[]; onChange: (s: GovernanceScope) => void;
   /** The rule can't cover all agents (Model routing): only the agents to pick, with no All agents choice. */
   namedOnly?: boolean;
+  /** The fleet's job roles, where they're on: "A job role" is offered. Never for Model routing. */
+  roles?: readonly JobRole[];
+  /** The job role the rule follows, or null. */
+  roleId?: string | null;
+  /** Puts the rule on a job role with its agents, or takes it off one (null) keeping the agents given. */
+  onRole?: (roleId: string | null, scope: GovernanceScope) => void;
 }) {
   const chosen = scope === 'all' ? [] : scope;
+  const offerRoles = !namedOnly && !!onRole && !!roles && (roles.length > 0 || !!roleId);
+  const role = roleId ? roles?.find((r) => r.id === roleId) ?? null : null;
+  const pick = roleId ? 'role' : scope === 'all' ? 'all' : 'some';
+  const choose = (v: string) => {
+    if (v === 'role') { const first = roles?.[0]; if (first && onRole) onRole(first.id, first.agents.map((a) => a.id)); return; }
+    // Off a role: Specific agents keeps who it covers now, so nothing changes until they're edited.
+    if (roleId && onRole) { onRole(null, v === 'all' ? 'all' : chosen); return; }
+    onChange(v === 'all' ? 'all' : []);
+  };
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {!namedOnly && (
-        <FieldSelect label="Which agents this rule applies to" value={scope === 'all' ? 'all' : 'some'} onChange={(v) => onChange(v === 'all' ? 'all' : [])} style={{ alignSelf: 'flex-start' }}>
+        <FieldSelect label="Which agents this rule applies to" value={pick} onChange={choose} style={{ alignSelf: 'flex-start' }}>
           <option value="all">All agents</option>
           <option value="some">Specific agents</option>
+          {offerRoles && <option value="role">A job role</option>}
         </FieldSelect>
       )}
+      {roleId && onRole && (
+        <>
+          <FieldSelect label="Job role" value={roleId} onChange={(id) => { const r = roles?.find((x) => x.id === id); if (r) onRole(r.id, r.agents.map((a) => a.id)); }} style={{ alignSelf: 'flex-start' }}>
+            {!role && <option value={roleId}>A job role that isn’t here</option>}
+            {roles?.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </FieldSelect>
+          <p style={{ margin: 0, fontSize: 'var(--fs-sm)', lineHeight: 1.5, color: 'var(--tx2)' }}>
+            {!role ? 'Covers the agents it had.'
+              : role.agents.length === 0 ? 'No agents in this job role yet, so the rule won’t run until one is added.'
+              : `${role.agents.length} ${role.agents.length === 1 ? 'agent' : 'agents'} now. Follows who’s in the job role.`}
+          </p>
+        </>
+      )}
       {/* A named-only rule that somehow covers all agents still gets the picker, so there is a way to fix it. */}
-      {(scope !== 'all' || namedOnly) && (
+      {!roleId && (scope !== 'all' || namedOnly) && (
         <>
           {/* Agents the fleet has seen, or any name typed in: a rule can cover an agent before its first call. */}
           <GroupPicker values={chosen} onChange={onChange} groups={agents.length ? [{ label: 'Agents', options: agents.map((a) => ({ id: a, label: a })) }] : []}

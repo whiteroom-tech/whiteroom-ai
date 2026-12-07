@@ -40,6 +40,7 @@ import type {
   GovernanceMode,
   GovernanceParams,
   GovernanceRule,
+  JobRole,
   GovernanceRuleType,
   GovernanceScope,
   SendSeenListResult,
@@ -1193,6 +1194,8 @@ export function governanceCreateRule(
     ruleType: GovernanceRuleType; mode?: GovernanceMode; response?: GovernanceResponse; alsoNotify?: boolean; params?: GovernanceParams; appliesTo?: GovernanceScope; description?: string;
     /** The Diagnosis recommendation it comes from; the engine makes at most one rule per suggestion. */
     sourceRecommendationId?: string;
+    /** The job role it follows. Send its agents in appliesTo too: an engine without job roles ignores roleId (spec 3.2). */
+    roleId?: string;
   },
   key?: string,
 ): Promise<{ rule: GovernanceRule; existing?: boolean }> {
@@ -1207,6 +1210,7 @@ export function governanceCreateRule(
     applies_to: rule.appliesTo,
     description: rule.description,
     source_recommendation_id: rule.sourceRecommendationId,
+    role_id: rule.roleId,
   }, key);
 }
 
@@ -1225,7 +1229,11 @@ export function diagnoseFleet(fleetId: string, opts: { force?: boolean } = {}, k
 export function governanceUpdateRule(
   fleetId: string,
   ruleId: string,
-  updates: { mode?: GovernanceMode; response?: GovernanceResponse; alsoNotify?: boolean; params?: GovernanceParams; appliesTo?: GovernanceScope; description?: string; ifVersion?: number },
+  updates: {
+    mode?: GovernanceMode; response?: GovernanceResponse; alsoNotify?: boolean; params?: GovernanceParams; appliesTo?: GovernanceScope; description?: string; ifVersion?: number;
+    /** Attach to or move to a job role (send its agents in appliesTo too); null takes it off its role, with the agents it keeps in appliesTo. */
+    roleId?: string | null;
+  },
   key?: string,
 ): Promise<{ rule: GovernanceRule }> {
   return apiCall<{ rule: GovernanceRule }>({
@@ -1240,11 +1248,41 @@ export function governanceUpdateRule(
     params: updates.params,
     applies_to: updates.appliesTo,
     description: updates.description,
+    role_id: updates.roleId,
   }, key);
 }
 
 export function governanceDeleteRule(fleetId: string, ruleId: string, key?: string): Promise<{ success?: boolean }> {
   return apiCall<{ success?: boolean }>({ action: 'governance_delete_rule', fleet_id: fleetId, rule_id: ruleId }, key);
+}
+
+// -- Job roles (job roles spec 3.2): the owner's, through the BFF --
+
+export function roleCreate(fleetId: string, role: { name: string; note?: string }, key?: string): Promise<{ role: JobRole }> {
+  return apiCall<{ role: JobRole }>({ action: 'role_create', fleet_id: fleetId, name: role.name, note: role.note }, key);
+}
+
+export function roleUpdate(fleetId: string, roleId: string, changes: { name?: string; note?: string }, key?: string): Promise<{ role: Omit<JobRole, 'agents'>; changed: boolean }> {
+  return apiCall<{ role: Omit<JobRole, 'agents'>; changed: boolean }>({ action: 'role_update', fleet_id: fleetId, role_id: roleId, name: changes.name, note: changes.note }, key);
+}
+
+/** Refused (409, code has_rules) while rules follow it. Its agents are left with no job role. */
+export function roleDelete(fleetId: string, roleId: string, key?: string): Promise<{ members_removed: number }> {
+  return apiCall<{ members_removed: number }>({ action: 'role_delete', fleet_id: fleetId, role_id: roleId }, key);
+}
+
+/**
+ * Puts an agent in a job role, moves it, or takes it out (roleId null).
+ * `fromRole` is the role the confirmation showed it in and `seenRules` the id
+ * and version of each rule it showed: if either changed, the engine answers
+ * 409 (code stale) and changes nothing.
+ */
+export function roleAssign(
+  fleetId: string,
+  change: { agentId: string; roleId: string | null; fromRole: string | null; seenRules: Array<{ id: string; version: number }> },
+  key?: string,
+): Promise<{ changed: boolean; role_id: string | null; rules: Array<{ id: string; appliesTo: string[] }> }> {
+  return apiCall({ action: 'role_assign', fleet_id: fleetId, agent_id: change.agentId, role_id: change.roleId, from_role: change.fromRole, seen_rules: change.seenRules }, key);
 }
 
 // -- Runs (P1R) --

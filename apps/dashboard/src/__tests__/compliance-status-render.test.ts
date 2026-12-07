@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Agent status on Compliance checks, rendered (sidebar and Readiness build
 // spec Rev 8 step 5; Dashboard UX spec D1): the status column, the count line
-// and its filters, the one-line strip of question counts, the settings strip,
+// and its filters, the compact question tiles, the settings strip,
 // and the page's one read, which asks for the sign-off summary. An older
 // engine reads Unknown for every agent and loses nothing else. All agents,
 // people and ids are made up.
@@ -59,9 +59,10 @@ describe('the status column', () => {
     expect([...table().querySelectorAll('[role="columnheader"]')].map((c) => c.textContent)).toEqual(['Agent', 'Status', 'Contact', 'Review']);
     const got = Object.fromEntries(rows().map((r) => [r.querySelector('a')!.getAttribute('href')!.split('/')[2].split('?')[0], cells(r)[1]]));
     expect(got).toEqual({
-      'claims-intake': 'Failing1 setting didn’t pass',
+      // The settings count is in the Review column beside it, once.
+      'claims-intake': 'Failing',
       renewals: 'FailingException expired Dec 3',
-      'quote-assist': 'Needs setup1 setting not set up',
+      'quote-assist': 'Needs setup',
       'policy-service': 'Needs reviewRules, tool tags, One key per agent or data settings changed since the sign-off',
       'fraud-triage': 'UnknownSign-off couldn’t be read',
       'new-agent': 'Not checkedNo calls in the last 30 days',
@@ -179,38 +180,43 @@ describe('an older engine, and a summary that isn’t there yet', () => {
   });
 });
 
-describe('the question counts above the table', () => {
-  const strip = () => el.querySelector('[data-question-strip]')!;
+describe('the question tiles', () => {
+  const tile = (id: string) => el.querySelector(`section[aria-label="By question"] > #${id}`)!;
 
-  it('one line of short labels, each count its tile’s, each linking to its tile', async () => {
+  it('compact: "N of M evaluated pass" over a bar, the citations behind Rules cited, the ids kept, and no strip above the table', async () => {
     await mount(status(sampleView()));
-    expect(strip().textContent).toBe('Owner 5/6 ⚠Touches 0/6 ⚠Can’t act alone 4/6 ⚠Can be stopped Not checked yet');
-    const links = [...strip().querySelectorAll('a')].map((a) => a.getAttribute('href'));
-    expect(links).toEqual(['#q-owner', '#q-touches', '#q-alone', '#q-stopped']);
-    for (const href of links) expect(el.querySelector(`section[aria-label="By question"] > [id="${href!.slice(1)}"]`)).toBeTruthy();
-    // The tiles keep their words and their counts.
-    const tile = el.querySelector('#q-owner')!;
-    expect(tile.textContent).toContain('Who owns this agent?');
-    expect(tile.textContent).toContain('passing every setting');
-    expect(tile.textContent).toContain('5 of 6 agents');
-    expect(tile.querySelector('.wr-ring')!.getAttribute('aria-label')).toContain('5 of 6');
-    expect(el.querySelector('#q-stopped')!.textContent).toContain('Not checked yet');
-    expect(el.querySelector('#q-stopped')!.textContent).toContain('Its rows come from the Sandbox industry test');
-    // The strip sits between the count line and the table; the tiles after the table.
-    const order = [...el.children].map((c) => c.getAttribute('aria-label'));
-    expect(order.slice(0, 4)).toEqual(['Industry', 'Agents by status', 'By question, in short', 'By agent']);
-    expect(order.indexOf('By question')).toBeGreaterThan(order.indexOf('By agent'));
+    expect(el.querySelector('[data-question-strip]')).toBeNull();
+    expect(['q-owner', 'q-touches', 'q-alone', 'q-stopped'].every((id) => tile(id))).toBe(true);
+    expect(tile('q-owner').textContent).toContain('Who owns this agent?');
+    expect(tile('q-owner').textContent).toContain('5 of 6 evaluated pass');
+    const meter = tile('q-owner').querySelector('[role="meter"]')!;
+    expect([meter.getAttribute('aria-valuenow'), meter.getAttribute('aria-valuemax')]).toEqual(['5', '6']);
+    // The citations are the same words as before, one click away.
+    const cited = tile('q-owner').querySelector('button')!;
+    expect(cited.textContent).toBe('›Rules cited');
+    const rules = el.querySelector(`#${cited.getAttribute('aria-controls')}`) as HTMLElement;
+    expect(rules.hidden).toBe(true);
+    expect(rules.textContent).toBe('23 NYCRR Part 500: 500.7(a), 500.13(a) · NAIC Model Bulletin: §3 3.5, 3.3(a), 2.3');
+    await click(cited);
+    expect(rules.hidden).toBe(false);
+    expect(cited.getAttribute('aria-expanded')).toBe('true');
+    // The page's order: header, status bar, tiles, gaps, table, then the closed rows.
+    const order = [...el.children].map((c) => c.getAttribute('aria-label') ?? c.getAttribute('aria-labelledby'));
+    expect(order.slice(0, 5)).toEqual(['Industry', 'Agents by status', 'By question', 'protection-gaps-h', 'By agent']);
   });
 
-  it('no mark when every agent passes; a mark when none was evaluated; a question with no short label shows its own', async () => {
+  it('says 0 of 0 when none was evaluated, and never a count for a question with no answer yet', async () => {
     const st = sampleStatus();
     const questions = [
       { ...st.questions[0], agents: { evaluated: 6, allPassed: 6, someNotPassed: 0, incomplete: 0 } },
       { ...st.questions[1], agents: { evaluated: 0, allPassed: 0, someNotPassed: 0, incomplete: 0 } },
-      { id: 'records', label: 'Are its records kept?', rowsAvailable: 1, rowsLater: 0, agents: { evaluated: 6, allPassed: 2, someNotPassed: 4, incomplete: 0 } },
+      st.questions[3],
     ];
     await mount(status(sampleView({ questions })));
-    expect(strip().textContent).toBe('Owner 6/6Touches 0/0 ⚠Are its records kept? 2/6 ⚠');
+    expect(tile('q-owner').textContent).toContain('6 of 6 evaluated pass');
+    expect(tile('q-touches').textContent).toContain('0 of 0 evaluated pass');
+    expect(tile('q-stopped').textContent).toContain('Not checked yet');
+    expect(tile('q-stopped').textContent).not.toMatch(/evaluated pass/);
   });
 });
 

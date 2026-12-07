@@ -164,6 +164,8 @@ describe('Agent detail › Health strip', () => {
     api.history.mockResolvedValue({ events: [ev(0, { event: 'resolved' }), ev(3 * 1440, { detector: 'review_tool_errors' })], cursor: null });
     const m = await mount(h(HealthStrip, { fleetId: 'f', agentId: 'a', line: OK }));
     const strip = m.el.querySelector('[aria-label^="Health history"]') as HTMLElement;
+    // The strip says what it is, in words beside it.
+    expect(m.text()).toContain('Health history, last 30 days');
     const marks = [...strip.querySelectorAll('span[data-tone]')] as HTMLElement[];
     // Lay the two marks out at x 10 and x 100 (happy-dom has no layout).
     marks.forEach((x, i) => { x.getBoundingClientRect = () => ({ left: i ? 98 : 8, width: 4, top: 0, height: 22, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect; });

@@ -67,6 +67,8 @@ const PAIRS: [string, string][] = [
   ['bad', 'bad-bg'],
   ['ho', 'ho-bg'],
   ['info', 'info-bg'],
+  // Supporting text on a tinted fill (a note inside a banner) and on a track.
+  ...['tx2', 'tx3'].flatMap((t) => ['warn-bg', 'bad-bg', 'ok-bg', 'info-bg', 'ho-bg', 'track'].map((f): [string, string] => [t, f])),
 ];
 
 describe.each([
@@ -100,6 +102,12 @@ describe.each([
   it('chart grid and track reuse the line and track tokens', () => {
     expect(theme['chart-grid']).toBe('var(--line)');
     expect(theme['chart-track']).toBe('var(--track)');
+  });
+
+  // Supporting text sits on a selected row too.
+  it.each(['tx2', 'tx3'].flatMap((t) => SURFACES.map((s) => [t, s])))('--%s on --brand-dim over --%s passes AA', (text, surface) => {
+    const selected = over(parse(theme['brand-dim']), parse(theme[surface]));
+    expect(contrast(parse(theme[text]), selected)).toBeGreaterThanOrEqual(4.5);
   });
 
   // brand-dim marks the active nav item, a selected row or segment, and a

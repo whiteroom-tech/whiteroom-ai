@@ -78,7 +78,13 @@ describe('PackRegulations', () => {
     await mount(h(PackRegulations, { sources: SOURCES, checks: [row('1', 'owner', ['a_law', 'mystery_key']), row('2', null, ['a_law']), row('3', 'gone', ['no_where'])], questions: ['owner'] }));
     const items = [...el.querySelectorAll('[data-regulation]')];
     expect(items.map((i) => i.getAttribute('data-regulation'))).toEqual(['a_law', 'mystery_key', 'no_where', 'b_law', 'uncited']);
-    expect(el.querySelector('h2')!.textContent).toBe('Regulations in this pack');
+    // A closed row: its heading is the button, and it says how many are listed and cited.
+    const head = el.querySelector('h2 > button')!;
+    expect(head.textContent).toBe('›Regulations in this pack5 listed · 3 cited by a row');
+    expect(head.getAttribute('aria-expanded')).toBe('false');
+    expect((el.querySelector(`#${head.getAttribute('aria-controls')}`) as HTMLElement).hidden).toBe(true);
+    await act(async () => { (head as HTMLElement).click(); });
+    expect((el.querySelector(`#${head.getAttribute('aria-controls')}`) as HTMLElement).hidden).toBe(false);
     expect(items[0].querySelector('strong')!.textContent).toBe('A Law: the long title');
     expect(items[0].textContent).toContain('New York only');
     expect(items[1].textContent).toContain(WHERE_NOT_STATED);
@@ -118,13 +124,13 @@ describe('PackRegulations', () => {
     expect(el.innerHTML).toBe('');
   });
 
-  it('sits after the question tiles, for the owner and a reviewer alike', async () => {
+  it('sits after the agents table and its note, before the tools row, for the owner and a reviewer alike', async () => {
     for (const reviewer of [false, true]) {
       const v = withSourceEdges(sampleView());
       await mount(h(IndustryStatus, { view: reviewer ? { ...v, reviewer: true } : v, now: SAMPLE_NOW, tools: h('div', { 'data-tools': true }) }));
-      const tiles = el.querySelector('[aria-label="By question"]')!;
-      const regs = el.querySelector('[data-pack-regulations]')!;
-      expect(tiles.nextElementSibling).toBe(regs);
+      const regs = el.querySelector('[data-pack-regulations]')!.closest('section')!;
+      expect(regs.previousElementSibling!.textContent).toContain('An agent’s name opens its review');
+      expect(regs.previousElementSibling!.previousElementSibling!.getAttribute('aria-label')).toBe('By agent');
       expect(regs.nextElementSibling?.hasAttribute('data-tools')).toBe(true);
       expect([...regs.querySelectorAll('[data-regulation]')].map((i) => i.getAttribute('data-regulation')))
         .toEqual(['naic_bulletin', 'nydfs_500', 'co_sb26_189', 'sample_guidance', 'sample_unlisted', 'sample_uncited']);

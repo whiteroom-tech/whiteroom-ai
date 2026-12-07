@@ -136,18 +136,8 @@ export function groupByQuestion(status: Pick<PackStatusResult, 'questions' | 'ch
   return status.questions.map((question) => ({ question, checks: status.checks.filter((c) => c.question === question.id) }));
 }
 
-/** A question tile's gap in words: the first row under it that didn't pass, with how many agents it leaves out. */
-export function questionGap(group: QuestionGroup): string {
-  const open = group.checks.filter((c) => c.evidence === 'configuration' && c.status !== 'passed');
-  if (group.question.agents === null) return 'Its rows come from the Sandbox industry test, in each agent’s review.';
-  if (open.length === 0) return 'Every setting under it passed.';
-  const first = open[0];
-  const missing = first.agents ? first.agents.notPassed.length + first.agents.more : 0;
-  const why = first.reason ?? `${first.label}: ${STATUS_LABEL[first.status].toLowerCase()}.`;
-  const agents = missing > 0 ? ` ${missing === 1 ? '1 agent' : `${missing} agents`} left out.` : '';
-  const more = open.length > 1 ? ` ${open.length - 1} more ${open.length === 2 ? 'row' : 'rows'}.` : '';
-  return `${why}${agents}${more}`;
-}
+/** Said on the tile of a question no row can answer yet: its rows come from the practice test. */
+export const QUESTION_FROM_TEST = 'Its rows come from the Sandbox industry test, in each agent’s review.';
 
 /** "6 of 8 settings": the engine's count of passed rows over the rows this phase answers. A count, never an approval. */
 export function scoreLine(a: PackAgentItem): string {
@@ -163,22 +153,7 @@ export function scoreGap(a: PackAgentItem): string {
   return parts.join(' · ');
 }
 
-/**
- * A short name per question, for the one-line strip of question counts above
- * the agent table. A question with none (another industry's) shows its full label.
- */
-export const QUESTION_SHORT: Record<string, string> = {
-  owner: 'Owner',
-  touches: 'Touches',
-  alone: 'Can’t act alone',
-  stopped: 'Can be stopped',
-};
-
-export function questionShort(q: Pick<PackQuestionResult, 'id' | 'label'>): string {
-  return Object.hasOwn(QUESTION_SHORT, q.id) ? QUESTION_SHORT[q.id] : q.label;
-}
-
-/** A question's tile on Compliance checks: the strip's counts link to it. */
+/** A question's tile on Compliance checks: a regulation's citing rows link to it. */
 export const questionTileId = (questionId: string) => `q-${questionId}`;
 
 /**
@@ -189,7 +164,75 @@ export const questionTileId = (questionId: string) => `q-${questionId}`;
 export function focusLinkTarget(e: { currentTarget: HTMLAnchorElement }): void {
   const id = e.currentTarget.hash.slice(1);
   if (!id || typeof document === 'undefined') return;
-  requestAnimationFrame(() => document.getElementById(decodeURIComponent(id))?.focus({ preventScroll: true }));
+  requestAnimationFrame(() => {
+    const target = document.getElementById(decodeURIComponent(id));
+    // A closed row's heading: the link opens it, so the viewer lands on what they asked for.
+    if (target?.getAttribute('aria-expanded') === 'false') target.click();
+    target?.focus({ preventScroll: true });
+  });
+}
+
+// -- Protection gaps (dashboard polish spec §5.3.1) --
+
+/** The header button of the Tools that need a person row: a gap's link lands on it. */
+export const TOOLS_ROW_ID = 'tools-person';
+
+export interface ProtectionGap {
+  check: PackCheckResult;
+  /** "2 of 6 evaluated agents" only when the engine sent the agents; otherwise the row's status in words. */
+  state: string;
+  tone: (typeof STATUS_TONE)[PackCheckStatus];
+  /** Agents the engine counted as not passing; null when it sent no count that can be shown. */
+  agents: number | null;
+}
+
+/**
+ * Every row that did not pass, once: fleet settings first, then agent rows,
+ * the counted ones first by how many agents. A fleet row, a row that isn't set
+ * up or wasn't checked, and a practice or statement row never show a count:
+ * the engine sends none that means "agents affected" for them.
+ */
+export function protectionGaps(checks: readonly PackCheckResult[]): { fleet: ProtectionGap[]; agent: ProtectionGap[] } {
+  const gaps = checks.filter((c) => c.status !== 'passed').map((check): ProtectionGap => {
+    const n = check.scope === 'agent' && check.evidence === 'configuration' && check.status === 'not_passed' && check.agents
+      ? check.agents.notPassed.length + check.agents.more : 0;
+    // A practice or statement row keeps its own status word and is never coloured as a failure: its answer is in each agent's review.
+    const soft = check.evidence === 'practice' || check.evidence === 'owner_statement';
+    return {
+      check,
+      state: n > 0 ? `${n.toLocaleString('en-US')} of ${check.agents!.total.toLocaleString('en-US')} evaluated ${check.agents!.total === 1 ? 'agent' : 'agents'}`
+        // Never "Didn't pass" for the fleet: each agent has its own answer.
+        : soft && check.status === 'not_passed' ? 'See each agent’s review' : STATUS_LABEL[check.status],
+      tone: soft ? 'muted' : STATUS_TONE[check.status],
+      agents: n > 0 ? n : null,
+    };
+  });
+  return {
+    fleet: gaps.filter((g) => g.check.scope === 'fleet'),
+    // The sort is stable: rows with no count keep the pack's order, after the counted ones.
+    agent: gaps.filter((g) => g.check.scope === 'agent').sort((a, b) => (b.agents ?? 0) - (a.agents ?? 0)),
+  };
+}
+
+/** Where each known setting is changed, when no rule is named. A row not listed here gets no link. */
+const GAP_PAGE: Record<string, 'controls' | 'tools' | 'agent'> = {
+  own_key_enforced: 'controls', model_allowlist_enforced: 'controls', send_limit_enforced: 'controls', data_deletion_enforced: 'controls', tagged_tools_blocked: 'controls',
+  tools_tagged: 'tools', agent_named: 'agent', agent_contact: 'agent',
+};
+
+/**
+ * A gap's link, only when it leads to where the gap is fixed: the rule the
+ * engine named, else the page that holds the setting. A setting kept on each
+ * agent links only when one agent is named. Opening it changes nothing.
+ */
+export function gapLink(check: Pick<PackCheckResult, 'check' | 'rules' | 'agents' | 'status'>): { href: string; label: string } | null {
+  if (check.rules.length) return { href: `${ROUTES.controls}?rule=${encodeURIComponent(check.rules[0].id)}`, label: 'Open the rule' };
+  const page = Object.hasOwn(GAP_PAGE, check.check) ? GAP_PAGE[check.check] : null;
+  if (page === 'controls') return { href: ROUTES.controls, label: 'Open Controls' };
+  if (page === 'tools') return { href: `#${TOOLS_ROW_ID}-button`, label: 'See the tools' };
+  // Only a row that didn't pass lists the agents it means.
+  const named = check.status === 'not_passed' && check.agents && check.agents.more === 0 && check.agents.notPassed.length === 1 ? check.agents.notPassed[0] : null;
+  return page === 'agent' && named ? { href: `/agents/${encodeURIComponent(named)}`, label: `Open ${named}` } : null;
 }
 
 /** "Not live yet": registered, no production call seen, and only while WhiteRoom found no gap in what it saw. */

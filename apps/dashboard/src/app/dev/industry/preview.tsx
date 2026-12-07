@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Toggle } from '@whiteroom/ui';
@@ -7,7 +8,7 @@ import { AppShell } from '@/components/AppShell';
 import { PageHeader } from '@/components/citadel/PageChrome';
 import { IndustryStatus } from '@/components/audit/IndustryChecks';
 import { ToolTags } from '@/components/audit/ToolTags';
-import { ReviewBodyView, ReviewsList } from '@/components/audit/Reviews';
+import { ReviewBodyView, useReviewsSection } from '@/components/audit/Reviews';
 import { AgentReview } from '@/components/agent/AgentReview';
 import { WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { complianceHref } from '@/lib/packs';
@@ -59,6 +60,13 @@ const FORMS = {
  */
 export function IndustryPreview() {
   const q = useSearchParams();
+  const reviewer = q.get('role') === 'reviewer';
+  const reviews = useReviewsSection(SAMPLE_FLEET, {
+    reviewFleet: reviewer ? SAMPLE_FLEET : undefined, reviewer,
+    preview: q.get('reviews') === 'none' ? { kind: 'ok', reviews: [] } : q.get('reviews') === 'error' ? { kind: 'error' } : q.get('reviews') === 'loading' ? { kind: 'loading' } : { kind: 'ok', reviews: SAMPLE_REVIEWS },
+  });
+  // The export row opens with a state that holds a result, as it does after a download.
+  const [exportOpen, setExportOpen] = useState(() => !['idle', 'busy'].includes(q.get('export') ?? 'idle'));
   const review = q.get('review');
   const page = q.get('reviewPage') as ReviewSampleState | null;
   const footprint = sampleFootprint(q.get('footprint'));
@@ -68,7 +76,6 @@ export function IndustryPreview() {
   const shown = (v: ReturnType<typeof sampleView>) => { const w = changes ? withChanges(v) : v; return edges ? withSourceEdges(w) : w; };
   if (page && Object.hasOwn(REVIEW_STATES, page)) {
     const detail = REVIEW_STATES[page];
-    const reviewer = q.get('role') === 'reviewer';
     const form = q.get('form') as keyof typeof FORMS | null;
     const refuse = q.get('refuse') === '1';
     return (
@@ -104,7 +111,6 @@ export function IndustryPreview() {
       </AppShell>
     );
   }
-  const reviewer = q.get('role') === 'reviewer';
   const asked = q.get('agents');
   const count = asked === null ? null : Math.min(2000, Math.max(0, Math.floor(Number(asked)) || 0));
   const state = q.get('status');
@@ -116,18 +122,17 @@ export function IndustryPreview() {
       <div className="wr-runs-page">
         <PageHeader title="Compliance checks" fleetId={SAMPLE_FLEET} badge={reviewer ? <span className="wr-agent-cap">Reviewer</span> : undefined} />
         <div className="wr-page-body wr-page-body--pad" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
-          {reviewer ? <IndustryStatus view={{ ...view, reviewer: true }} reviewFleet={SAMPLE_FLEET} now={SAMPLE_NOW} /> : (
-            <IndustryStatus view={view} toggle={<Toggle checked label="Insurance checks" onChange={() => {}} />} now={SAMPLE_NOW}
+          {reviewer ? <IndustryStatus view={{ ...view, reviewer: true }} reviewFleet={SAMPLE_FLEET} now={SAMPLE_NOW} reviewsLine={reviews.line} /> : (
+            <IndustryStatus view={view} reviewsLine={reviews.line} toggle={<Toggle checked label="Insurance checks" onChange={() => {}} />} now={SAMPLE_NOW}
               fleetId={SAMPLE_FLEET} onLinesSaved={() => {}} linesSave={async () => { if (q.get('linesSave') === 'fail') throw new Error('preview'); }}
               tools={<ToolTags fleetId={SAMPLE_FLEET} agents={SAMPLE_AGENTS.map((a) => a.agentId)} preview={{ tools: ['deny_claim', 'cancel_policy'], version: 3, seen: ['deny_claim', 'read_claim', 'save_note'] }} />} />
           )}
           {!reviewer && <ExamExportView state={(Object.hasOwn(EXPORT_STATES, exportState) ? EXPORT_STATES[exportState] : EXPORT_STATES.idle)()} packId="insurance"
-            onDownload={() => {}} onReadable={(done) => saveReadableCopy(done.signed, undefined, done.leftOut ?? null)} />}
+            open={exportOpen} onToggle={() => setExportOpen((o) => !o)} onDownload={() => {}} onReadable={(done) => saveReadableCopy(done.signed, undefined, done.leftOut ?? null)} />}
           {exportState === 'html' && (
             <iframe title="Exam export, readable copy" srcDoc={examExportHtml(sampleSignedExport(q.get('draft') !== '0'))} sandbox="" style={{ width: '100%', height: 900, border: '1px solid var(--line)', borderRadius: 14 }} />
           )}
-          <ReviewsList fleetId={SAMPLE_FLEET} reviewFleet={reviewer ? SAMPLE_FLEET : undefined} reviewer={reviewer}
-            preview={q.get('reviews') === 'none' ? { kind: 'ok', reviews: [] } : q.get('reviews') === 'error' ? { kind: 'error' } : { kind: 'ok', reviews: SAMPLE_REVIEWS }} />
+          {reviews.row}
         </div>
       </div>
     </AppShell>
