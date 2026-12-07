@@ -30,9 +30,11 @@ const { ToolsAskedFor } = await import('@/components/data-risk/ToolsAskedFor');
 const { DATA_RISK_READS } = await import('@/components/data-risk/useDataRisk');
 const actions = await import('@/lib/agent-register-actions');
 const view = await import('@/lib/data-risk-view');
-const { RISK_ROWS_PER_PAGE } = await import('@/lib/agent-register');
+const { RISK_INPUTS_MAX } = await import('@/lib/agent-register');
+const { AGENTS_PER_PAGE } = await import('@/lib/agent-paging');
+const { pageOf } = await import('@whiteroom/ui/paging');
 const { FOOTPRINTS_AT_ONCE, SUGGESTED_LABEL } = await import('@/lib/suggested-risk');
-const { SAMPLE_FLEET, SAMPLE_USER, SAMPLES, samplePacks, sampleReads } = await import('@/app/dev/data-risk/sample');
+const { SAMPLE_FLEET, SAMPLE_USER, SAMPLES, sampleAgents, samplePacks, sampleReads } = await import('@/app/dev/data-risk/sample');
 type SampleState = import('@/app/dev/data-risk/sample').SampleState;
 type Opts = Parameters<typeof sampleReads>[0] & { agent?: string | null; registerDeps?: Parameters<typeof DataRiskPage>[0]['registerDeps'] };
 
@@ -337,13 +339,13 @@ describe('bounded loading', () => {
     const calls = newCalls();
     await mount({ agents: 1000, calls, delay: 1 });
     await settle(); await settle();
-    expect(all('[data-suggested]')).toHaveLength(RISK_ROWS_PER_PAGE);
-    expect(text()).toContain('1–25 of 1,000');
+    expect(all('[data-suggested]')).toHaveLength(AGENTS_PER_PAGE);
+    expect(text()).toContain('1–12 of 1,000');
     expect(calls.maxInFlight).toBeLessThanOrEqual(FOOTPRINTS_AT_ONCE);
-    expect(calls.footprint.length).toBeLessThanOrEqual(RISK_ROWS_PER_PAGE + 1);
+    expect(calls.footprint.length).toBeLessThanOrEqual(RISK_INPUTS_MAX + 1);
     expect(new Set(calls.footprint).size).toBe(calls.footprint.length);
     expect(calls.inputs).toHaveLength(1);
-    expect(calls.inputs[0].length).toBeLessThanOrEqual(RISK_ROWS_PER_PAGE);
+    expect(calls.inputs[0].length).toBeLessThanOrEqual(RISK_INPUTS_MAX);
     expect(calls.summary).toBe(1);
   });
 
@@ -359,12 +361,67 @@ describe('bounded loading', () => {
     const calls = newCalls();
     await mount({ agents: 60, calls });
     const before = calls.footprint.length;
-    await act(async () => { all('button').find((b) => b.textContent === 'Next')!.click(); });
+    await act(async () => { all('button').find((b) => b.textContent === 'Next ›')!.click(); });
     await settle();
-    expect(text()).toContain('26–50 of 60');
-    expect(calls.footprint.length - before).toBeLessThanOrEqual(RISK_ROWS_PER_PAGE);
+    expect(text()).toContain('13–24 of 60');
+    expect(calls.footprint.length - before).toBeLessThanOrEqual(RISK_INPUTS_MAX);
     expect(calls.inputs).toHaveLength(2);
     expect(calls.summary).toBe(1);
+  });
+});
+
+describe('a fleet within one read: read once, ordered across its pages', () => {
+  const gaps = () => all('[data-gap]').map((e) => e.getAttribute('data-gap'));
+  const isGap = (k: string | null) => k === 'rating_lower' || k === 'unguarded';
+  const next = () => act(async () => { all('button').find((b) => b.textContent === 'Next ›')!.click(); });
+
+  it('20 agents: one register read and one footprint each when the page opens, none on Next; every gap is on page 1', async () => {
+    const calls = newCalls();
+    await mount({ agents: 20, calls });
+    await settle();
+    expect(calls.inputs).toHaveLength(1);
+    expect(calls.inputs[0]).toHaveLength(20);
+    expect(calls.footprint).toHaveLength(20);
+    expect(calls.summary).toBe(1);
+    expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
+    expect(text()).toContain(view.ORDER_NOTE_ALL);
+    const first = gaps();
+    const ids20 = sampleAgents(20).map((x) => x.agent.agentId);
+    const idOf = (r: HTMLElement) => ids20.find((id) => r.textContent!.includes(id))!;
+    const gapIds = new Set(all('[role="row"]').filter((r) => isGap(r.querySelector('[data-gap]')?.getAttribute('data-gap') ?? null)).map(idOf));
+    await next();
+    await settle();
+    expect(text()).toContain('13–20 of 20');
+    // Page 2 asked for nothing more.
+    expect([calls.inputs.length, calls.footprint.length, calls.summary]).toEqual([1, 20, 1]);
+    const second = gaps();
+    const order = [...first, ...second];
+    // Gap first across both pages: no gap after the first row without one.
+    const lastGap = order.map(isGap).lastIndexOf(true);
+    expect(order.slice(0, lastGap + 1).every(isGap)).toBe(true);
+    expect(second.some(isGap)).toBe(false);
+    // In name order, page 2 holds gaps: the order moved them to page 1.
+    const byNamePage2 = view.byName(sampleAgents(20).map((x) => x.agent)).slice(AGENTS_PER_PAGE).map((a) => a.agentId);
+    expect(byNamePage2.some((id) => gapIds.has(id))).toBe(true);
+  });
+
+  it('a link to an agent opens the page that holds it, in the settled order', async () => {
+    const target = 'agent-0011';
+    await mount({ agents: 20, agent: target });
+    await settle();
+    expect(rowOf(target).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('30 agents: a page at a time, ordered within the page, and the footnote says so', async () => {
+    const calls = newCalls();
+    await mount({ agents: 30, calls });
+    expect(calls.inputs).toHaveLength(1);
+    expect(calls.inputs[0]).toHaveLength(12);
+    expect(text()).toContain(view.ORDER_NOTE);
+    await next();
+    await settle();
+    expect(calls.inputs).toHaveLength(2);
+    expect(calls.inputs[1]).toHaveLength(12);
   });
 });
 
@@ -413,12 +470,122 @@ describe('rows don’t move under the pointer', () => {
     expect(ids()).toEqual(settledOrder);
   });
 
+  describe('a fleet within one read', () => {
+    const isGap = (k: string | null) => k === 'rating_lower' || k === 'unguarded';
+    const ids20 = () => sampleAgents(20).map((x) => x.agent.agentId);
+    const ids21 = () => sampleAgents(21).map((x) => x.agent.agentId);
+    const shownIds21 = () => all('[role="row"]').filter((r) => r.querySelector('[data-suggested]')).map((r) => ids21().find((id) => r.textContent!.includes(id))!);
+    const shownIds = () => all('[role="row"]').filter((r) => r.querySelector('[data-suggested]')).map((r) => ids20().find((id) => r.textContent!.includes(id))!);
+    const byName20 = () => view.byName(sampleAgents(20).map((x) => x.agent)).map((a) => a.agentId);
+    const press = (label: string) => act(async () => { all('button').find((b) => b.textContent === label)!.click(); });
+
+    it('paged on before the order lands: page 2 keeps its rows; the order is used on coming back to page 1', async () => {
+      const pending: Pending[] = [];
+      await mount({ agents: 20 }, held(pending));
+      await press('Next ›'); await settle();
+      expect(shownIds()).toEqual(byName20().slice(12));
+      await landAll(pending);
+      // Everything has settled, but page 2 is what the viewer is looking at: nothing is swapped under them.
+      expect(shownIds()).toEqual(byName20().slice(12));
+      expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('by-name');
+      await press('‹ Previous'); await settle();
+      expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
+      const kinds = all('[data-gap]').map((e) => e.getAttribute('data-gap'));
+      expect(isGap(kinds[0])).toBe(true);
+      // A row is selected on the page shown.
+      expect(all('[role="row"][aria-selected="true"]')).toHaveLength(1);
+    });
+
+    it('a link to an agent on page 2: that page stays put when the order lands', async () => {
+      const pending: Pending[] = [];
+      const target = byName20()[15];
+      await mount({ agents: 20, agent: target }, held(pending));
+      const before = shownIds();
+      expect(before).toContain(target);
+      await landAll(pending);
+      expect(shownIds()).toEqual(before);
+      expect(rowOf(target).getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('the footnote says what is on screen: by name until the order is in use', async () => {
+      const pending: Pending[] = [];
+      await mount({ agents: 20 }, held(pending));
+      await press('Next ›'); await settle();
+      await landAll(pending);
+      expect(text()).toContain(view.ORDER_NOTE_WAITING);
+      expect(text()).not.toContain(view.ORDER_NOTE_ALL);
+      await press('‹ Previous'); await settle();
+      expect(text()).toContain(view.ORDER_NOTE_ALL);
+    });
+
+    it('25 agents, a link to one the order would push off page 1: it stays in view, highlighted, and the rows wait', async () => {
+      const ids25 = sampleAgents(25).map((x) => x.agent.agentId);
+      const idOf = (r: HTMLElement) => ids25.find((id) => r.textContent!.includes(id))!;
+      const rowIds = () => all('[role="row"]').filter((r) => r.querySelector('[data-suggested]')).map(idOf);
+      // Without a link: which agents on page 1 by name leave it once the order is in use.
+      await mount({ agents: 25 });
+      const ordered = rowIds();
+      const byNamePage1 = view.byName(sampleAgents(25).map((x) => x.agent)).slice(0, 12).map((a) => a.agentId);
+      const pushed = byNamePage1.filter((id) => !ordered.includes(id));
+      expect(pushed.length).toBeGreaterThan(0);
+      act(() => root?.unmount()); root = null; el.remove();
+      const pending: Pending[] = [];
+      await mount({ agents: 25, agent: pushed[0] }, held(pending));
+      await landAll(pending);
+      expect(rowIds()).toEqual(byNamePage1);
+      expect(rowOf(pushed[0]).getAttribute('aria-selected')).toBe('true');
+      expect(text()).toContain(view.ORDER_NOTE_WAITING);
+    });
+
+    it('the fleet changes while page 2 is shown: its other rows stay, a removed agent drops out, a new one goes last', async () => {
+      await mount({ agents: 20 });
+      expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
+      const page1 = shownIds21();
+      await press('Next ›'); await settle();
+      const page2 = shownIds21();
+      expect(page2).toHaveLength(8);
+      // One agent on page 2 leaves, agent-0020 joins: the list is read again.
+      const gone = page2[3];
+      const next = sampleReads({ agents: 21 });
+      const read = next.reads.loadPackStatus;
+      next.reads.loadPackStatus = async (f, pk) => {
+        const r = await read(f, pk);
+        return r.ok ? { ...r, status: { ...r.status, agents: { ...r.status.agents, items: r.status.agents.items.filter((x) => x.agentId !== gone) } } } : r;
+      };
+      await act(async () => {
+        root!.render(h(DataRiskPage, {
+          fleetId: SAMPLE_FLEET, userId: SAMPLE_USER, packs: samplePacks('owner'), onRetryPacks: () => {}, selectedParam: null, onSelect: () => {}, reads: next.reads, readRegister: next.readRegister,
+        }));
+      });
+      await settle();
+      expect(text()).toContain('13–20 of 20');
+      expect(shownIds21()).toEqual([...page2.filter((id) => id !== gone), 'agent-0020']);
+      expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
+      // Every agent reachable exactly once.
+      await press('‹ Previous'); await settle();
+      const p1 = shownIds21();
+      await press('Next ›'); await settle();
+      const all20 = [...p1, ...shownIds21()];
+      expect(all20).toHaveLength(20);
+      expect(new Set(all20)).toEqual(new Set([...page1, ...page2.filter((id) => id !== gone), 'agent-0020']));
+    });
+
+    it('the default selection is a row on page 1 once the order lands', async () => {
+      const pending: Pending[] = [];
+      await mount({ agents: 20 }, held(pending));
+      await landAll(pending);
+      expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
+      const sel = all('[role="row"][aria-selected="true"]');
+      expect(sel).toHaveLength(1);
+    });
+  });
+
   it('a new page starts in name order again', async () => {
     const pending: Pending[] = [];
     await mount({ agents: 30 }, held(pending));
     await landAll(pending);
     expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
-    await act(async () => { all('button').find((b) => b.textContent === 'Next')!.click(); });
+    await act(async () => { all('button').find((b) => b.textContent === 'Next ›')!.click(); });
     await settle();
     expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('by-name');
   });
@@ -449,12 +616,12 @@ describe('late replies are dropped', () => {
     await start(60);
     const old = pending.splice(0);
     expect(old).toHaveLength(FOOTPRINTS_AT_ONCE);
-    await act(async () => { all('button').find((b) => b.textContent === 'Next')!.click(); });
+    await act(async () => { all('button').find((b) => b.textContent === 'Next ›')!.click(); });
     await settle();
     const before = calls.started;
     for (const p of old) await act(async () => { await p.land(); });
     await settle();
-    expect(text()).toContain('26–50 of 60');
+    expect(text()).toContain('13–24 of 60');
     // Every row on the new page still waits for its own read; none shows the old page's answer.
     expect(all('[data-suggested]').every((e) => e.getAttribute('data-suggested') === 'checking')).toBe(true);
     expect(pending.every((p) => !old.some((o) => o.agentId === p.agentId))).toBe(true);
@@ -695,10 +862,10 @@ describe('the session', () => {
 
 describe('small rules', () => {
   it('pages, the page of an agent, and the address', () => {
-    expect(view.riskPage(Array.from({ length: 60 }, (_, i) => i), 9)).toMatchObject({ page: 2, pages: 3, from: 51, to: 60 });
-    expect(view.riskPage([], 3)).toMatchObject({ page: 0, pages: 1, from: 0, to: 0, rows: [] });
+    expect(pageOf(Array.from({ length: 60 }, (_, i) => i), 9, AGENTS_PER_PAGE)).toMatchObject({ page: 4, pages: 5, from: 49, to: 60 });
+    expect(pageOf([], 3, AGENTS_PER_PAGE)).toMatchObject({ page: 0, pages: 1, from: 0, to: 0, rows: [] });
     const agents = Array.from({ length: 60 }, (_, i) => ({ agentId: `a${i}`, name: null }));
-    expect(view.pageOfAgent(agents, 'a30')).toBe(1);
+    expect(view.pageOfAgent(agents, 'a30')).toBe(2);
     expect(view.pageOfAgent(agents, 'gone')).toBe(0);
     expect(view.dataRiskHref('/data-risk', new URLSearchParams('agent=a&x=1'), 'b c')).toBe('/data-risk?agent=b+c&x=1');
   });

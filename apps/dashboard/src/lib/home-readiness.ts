@@ -120,5 +120,15 @@ export function readinessMissingIds(agentIds: readonly string[], r: Readiness): 
   return [...new Set(agentIds.filter((id) => !standings.has(id)))].sort();
 }
 
+const NO_AGENTS: ReadonlySet<string> = new Set();
+
+/** The agents whose compliance mark reads Failing. None while the reads are out, off, or failed. */
+export function failingAgents(r: Readiness): ReadonlySet<string> {
+  if (r.kind !== 'ok' || r.checks === 'failed') return NO_AGENTS;
+  const ids = new Set<string>();
+  for (const [id, s] of r.checks.standings) if (s.status === 'failing') ids.add(id);
+  return ids.size ? ids : NO_AGENTS;
+}
+
 /** The agent on Data and Risk, where the owner's risk rating is kept. */
 export const dataRiskHref = (agentId: string): string => `${ROUTES.dataRisk}?agent=${encodeURIComponent(agentId)}`;

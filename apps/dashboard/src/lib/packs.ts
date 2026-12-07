@@ -52,9 +52,6 @@ export const UNAVAILABLE = 'This industry isn’t available.';
 /** The one line under the agent table. */
 export const PASSED_ROW_NOTE = 'A passed row does not mean a rule is met.';
 
-/** How many agents the table shows a page. */
-export const AGENTS_PER_PAGE = 25;
-
 /**
  * What a load of the packs list came to, kept apart:
  * - `hidden`: an engine without packs, packs off for this fleet, or a viewer who isn't the owner. The view hides.
@@ -186,13 +183,6 @@ export const questionTileId = (questionId: string) => `q-${questionId}`;
 /** "Not live yet": registered, no production call seen, and only while WhiteRoom found no gap in what it saw. */
 export function notLiveYet(a: PackAgentItem): boolean {
   return a.state === 'registered' && a.stateCertain;
-}
-
-/** One page of the agent list, in the engine's order. `page` is clamped to the pages there are. */
-export function agentPage<T = PackAgentItem>(items: T[], page: number, per = AGENTS_PER_PAGE): { rows: T[]; page: number; pages: number } {
-  const pages = Math.max(1, Math.ceil(items.length / per));
-  const p = Math.min(Math.max(0, page), pages - 1);
-  return { rows: items.slice(p * per, p * per + per), page: p, pages };
 }
 
 /** `&fleet=…` for a reviewer's addresses: the fleet they review, which isn't their fleet session's. */

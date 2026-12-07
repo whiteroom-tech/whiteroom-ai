@@ -13,3 +13,5 @@ export * from './Toast';
 export * from './ScoreRing';
 export * from './Skeleton';
 export * from './FoldedText';
+export * from './paging';
+export * from './Pager';

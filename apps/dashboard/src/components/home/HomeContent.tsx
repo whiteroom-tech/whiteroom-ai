@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Hint, SegmentedControl, SelectChip, SkeletonCard, StatCard, StatusPill } from '@whiteroom/ui';
+import { Hint, pageOf, pageOfIndex, pageSpan, Pager, SegmentedControl, SelectChip, SkeletonCard, StatCard, StatusPill } from '@whiteroom/ui';
+import { AGENTS_PER_PAGE, inKeptOrder } from '@/lib/agent-paging';
 import { fleetOwnersView } from '@/lib/agent-contact-actions';
 import { ownerText, type FleetOwners } from '@/lib/home-owners';
 import { checkWatch, fleetReport, isAuthError, listRuns, performanceFleetHourly, ruleActions, runDays } from '@/lib/whiteroom/client';
@@ -12,7 +13,7 @@ import { usePoll } from '@/hooks/usePoll';
 import { safeGet, safeSet } from '@/lib/safe-storage';
 import { HELP } from '@/lib/metric-definitions';
 import { ROUTED_WORDS, tallyFromRuleActions, tallyTotal, type GovernanceTally } from '@/lib/governance';
-import { AGENT_SORTS, FIND_FROM, homeWeek, keepLastGood, loadWeekReads, weekFailures, shownAgents, TABLE_FROM, WEEK_POLL_MS, type AgentSort, type AgentWeek, type HomeWeek } from '@/lib/home-agents';
+import { AGENT_SORTS, attentionAfter, attentionAfterText, FIND_FROM, homeWeek, keepLastGood, loadWeekReads, weekFailures, shownAgents, TABLE_FROM, WEEK_POLL_MS, type AgentSort, type AgentWeek, type HomeWeek } from '@/lib/home-agents';
 import { CHANGE_TYPES, lastActiveDay, latestChanges, ruleOutcomes, type ChangeRow } from '@/lib/home-changes';
 import { auditLogByType } from '@/lib/batched-reads';
 import { fetchControlActors, oldestTime, type ControlActor } from '@/lib/control-actors';
@@ -33,7 +34,7 @@ import { LoadingLine, RefreshFailed } from '@/components/citadel/States';
 import { EmptyHome } from './EmptyHome';
 import { flaggedByDay, ruleBarTotal, weekChartDays } from '@/lib/home-week-chart';
 import { useHomeReadiness } from '@/hooks/useHomeReadiness';
-import { READINESS_OFF, type Readiness } from '@/lib/home-readiness';
+import { failingAgents, READINESS_OFF, type Readiness } from '@/lib/home-readiness';
 import { ChecksKey, ReadinessCell, ReadinessHead, ReadinessMark, readinessTableClass } from './HomeReadiness';
 import { hasTileTrend, homeChartCss, InputMeter, RuleBar, RuleBarLegend, SavedMeter, ThisWeekCard, TileTrend, type AgentBarMax } from './HomeCharts';
 
@@ -301,6 +302,7 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
       onViewChange={changeView}
       week={week}
       readiness={readiness}
+      refreshSignal={refreshSignal}
       todayRules={todayRules?.day === day ? todayRules.tally : null}
       liveFeed={<LiveFeedPanel fleetId={fleetId} authKey={authKey} refreshSignal={refreshSignal} />}
       fleet={{ fleetId, authKey }}
@@ -315,7 +317,7 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
  * Home's layout from plain data, so it can be previewed with sample data
  * (/dev/home) without a fleet.
  */
-export function HomeView({ report, agents, changes, changesFailing = false, flaggedToday = null, lastActive = null, flaggedDays = null, flaggedBefore, today, todayFailing = false, failing, view: viewPref, onViewChange, week = null, readiness = READINESS_OFF, todayRules = null, liveFeed, fleet, onActed, onAuthError, owners = null }: {
+export function HomeView({ report, agents, changes, changesFailing = false, flaggedToday = null, lastActive = null, flaggedDays = null, flaggedBefore, today, todayFailing = false, failing, view: viewPref, onViewChange, week = null, readiness = READINESS_OFF, refreshSignal = 0, todayRules = null, liveFeed, fleet, onActed, onAuthError, owners = null }: {
   report: FleetReport;
   agents: AgentInfo[];
   /** Latest rule and agent changes; null while the first load is pending. */
@@ -339,6 +341,8 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   week?: HomeWeek | null;
   /** The compliance mark (status, with owner and your risk in its popover), from its own reads; off by default. */
   readiness?: Readiness;
+  /** Bumped by the header's Refresh: the agent list is put in order again. */
+  refreshSignal?: number;
   /** Today's rule activity; null when unknown. */
   todayRules?: GovernanceTally | null;
   liveFeed: React.ReactNode;
@@ -360,7 +364,38 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   const weeks = week?.agents ?? {};
   // Search and sort only while their controls are shown (above FIND_FROM agents): a fleet that shrinks can't stay filtered.
   const finding = agents.length > FIND_FROM;
-  const sorted = shownAgents(agents, weeks, finding ? search : '', finding ? sort : 'attention');
+  const failingChecks = useMemo(() => failingAgents(readiness), [readiness]);
+  const fresh = shownAgents(agents, weeks, finding ? search : '', finding ? sort : 'attention', failingChecks);
+  // The list a page at a time: the whole fleet is searched and sorted first, then cut, so agents needing attention are on page 1.
+  // A new search, sort, view or fleet starts at page 1; a refresh keeps the page (held inside the pages there are).
+  const [page, setPage] = useState(0);
+  const listKey = `${report.fleetId}\n${view}\n${finding ? sort : ''}\n${finding ? search.trim() : ''}`;
+  const [pagedFor, setPagedFor] = useState(listKey);
+  if (pagedFor !== listKey) { setPagedFor(listKey); setPage(0); }
+  // The order is kept between the 30-second refreshes, so no row moves to another page under the pointer: a row whose
+  // status or figures change is updated where it is (a paused agent stays on its page, saying Paused), a new agent goes
+  // last. It is worked out again on load, on Refresh, on a new search, sort, view or fleet, on going back to page 1,
+  // and once each when the week's figures and the compliance marks arrive (rule activity and Most input / Most saved need
+  // the week; an agent failing its checks sorts into the attention group). Those two arrivals are taken up only while
+  // page 1 is shown (or on Refresh): a viewer on a later page keeps their rows until they go back to page 1.
+  // The week counts as arrived on the first read that holds figures for the agents; a failed or empty one doesn't.
+  const [resorts, setResorts] = useState(0);
+  const arrived = { week: !!week && Object.keys(week.agents ?? {}).length > 0, marks: readiness.kind === 'ok' };
+  const [taken, setTaken] = useState({ week: arrived.week, marks: arrived.marks, refresh: refreshSignal });
+  const onFirstPage = pageSpan(fresh.length, pagedFor === listKey ? page : 0, AGENTS_PER_PAGE).page === 0;
+  if ((onFirstPage || taken.refresh !== refreshSignal) && (taken.week !== arrived.week || taken.marks !== arrived.marks || taken.refresh !== refreshSignal)) {
+    setTaken({ ...arrived, refresh: refreshSignal });
+  }
+  const orderKey = `${listKey}\n${taken.refresh}\n${resorts}\n${taken.week ? 'week' : ''}\n${taken.marks ? 'marks' : ''}`;
+  const [kept, setKept] = useState<{ key: string; ids: string[] } | null>(null);
+  const keptIds = kept?.key === orderKey ? kept.ids : null;
+  if (!keptIds) setKept({ key: orderKey, ids: fresh.map((a) => a.agentId) });
+  const sorted = inKeptOrder(fresh, keptIds, (a) => a.agentId);
+  const paged = pageOf(sorted, pagedFor === listKey ? page : 0, AGENTS_PER_PAGE);
+  const toPage = (p: number) => { if (p === 0 && paged.page !== 0) setResorts((r) => r + 1); setPage(p); };
+  // Agents after this page that need someone (on hold, silent, or failing their checks): one line by the pager, to the first one's page.
+  const later = paged.pages > 1 ? attentionAfter(sorted, paged.to, failingChecks) : null;
+  const jump = later ? { text: attentionAfterText(later.count), page: pageOfIndex(later.index, AGENTS_PER_PAGE) } : null;
   const weekOf = (id: string) => weeks[id.toLowerCase()];
   const quiet = !!today && today.calls === 0 && !todayFailing;
   const nameNote = inferredNameNote(agents);
@@ -397,7 +432,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
             </p>
           )}
           <div className={`wr-home-strip ${homeChartCss.strip ?? ''}`}>
-            <StatCard variant="card" label="Agents working" hint={HELP.agentsWorking} value={working} suffix={`/ ${report.agentCount}`} sub={stateSummary(agents) || ' '} />
+            <StatCard variant="card" label="Agents working" hint={HELP.agentsWorking} value={working} suffix={`/ ${fmtCount(report.agentCount)}`} sub={stateSummary(agents) || ' '} />
             <StatCard variant="card" label="Model calls" hint={HELP.modelCallsToday} value={today ? fmtCount(today.calls) : '—'} sub={today && today.calls === 0 && !todayFailing ? 'no calls yet today' : todaySub} trend={hasTileTrend(tileDays, 'calls') ? <TileTrend days={tileDays} field="calls" /> : undefined} />
             <StatCard
               variant="card"
@@ -419,7 +454,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
         <section aria-labelledby="home-agents" className="wr-home-section">
           <SectionHeader
             id="home-agents"
-            title={<>Agents <span className="wr-home-count">{agents.length}</span><Hint text={HELP.agents} /></>}
+            title={<>Agents <span className="wr-home-count">{fmtCount(agents.length)}</span><Hint text={HELP.agents} /></>}
             sub="Status now · tokens, savings, rule activity and score for the last 7 days."
             meta={<SegmentedControl<AgentsView> label="Agents view" value={view} onChange={onViewChange} options={[{ value: 'cards', label: 'Cards' }, { value: 'table', label: 'Table' }]} />}
           />
@@ -440,7 +475,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
             <p className="wr-home-card wr-home-empty">No agent matches &ldquo;{search}&rdquo;.</p>
           ) : view === 'cards' ? (
             <div className="wr-home-agents">
-              {sorted.map((a) => {
+              {paged.rows.map((a) => {
                 const w = weekOf(a.agentId);
                 const line = runLine(a);
                 return (
@@ -478,7 +513,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
                   </tr>
                 </thead>
                 <tbody>
-                  {sorted.map((a) => {
+                  {paged.rows.map((a) => {
                     const w = weekOf(a.agentId);
                     const line = runLine(a);
                     const outcomes = w?.rules ? ruleOutcomes(w.rules) : '';
@@ -504,6 +539,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
           )}
           {view === 'table' && sorted.length > 0 && <ChecksKey readiness={readiness} />}
           {barMax.rules > 0 && sorted.length > 0 && <RuleBarLegend />}
+          {sorted.length > 0 && <div className={homeChartCss.pager}><Pager label="Agents" one="agent" per={AGENTS_PER_PAGE} page={paged.page} total={sorted.length} onPage={toPage} anchorId="home-agents" jump={jump} /></div>}
           <p className="wr-home-note" style={{ marginTop: 8 }}>
             {sort === 'attention' || !finding ? 'Agents needing attention first. ' : ''}Score out of 10: clean calls, speed and cost (once a task type is set), averaged.
           </p>

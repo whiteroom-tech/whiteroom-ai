@@ -10,8 +10,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Banner, Button, DataTable, Panel, Skeleton, SkeletonCard, StatusPill, type Column, type PillTone } from '@whiteroom/ui';
+import { Banner, Button, DataTable, Pager, Panel, Skeleton, SkeletonCard, StatusPill, type Column, type PillTone } from '@whiteroom/ui';
 import { useFleetAuth, type FleetAuthState } from '@/hooks/useFleetAuth';
+import { AGENTS_PER_PAGE, inKeptOrder } from '@/lib/agent-paging';
 import { usePacks } from '@/hooks/usePacks';
 import { FleetLogin } from '@/components/citadel/FleetLogin';
 import { PageHeader } from '@/components/citadel/PageChrome';
@@ -23,7 +24,7 @@ import { checkDataRiskAccess, type RegisterView } from '@/lib/agent-register-act
 import { RISK_LABEL, riskInputsOf, toolLabelsOf, TOLD, type RiskRating } from '@/lib/agent-register';
 import type { RiskAgent } from '@/lib/data-risk';
 import {
-  DATA_RISK_LEAD, DATA_RISK_PLAN_LINE, DATA_RISK_TITLE, dataRiskHref, DIFFERENT_THINGS, FOOTPRINT_NEEDS_NEWER, inKeptOrder, needsNewerServerLine, NO_AGENTS, NOT_RATED, ORDER_NOTE, orderRows, OWN_FLEET_LINE, OWNER_ONLY_LINE, pageSettled,
+  DATA_RISK_LEAD, DATA_RISK_PLAN_LINE, DATA_RISK_TITLE, dataRiskHref, DIFFERENT_THINGS, FOOTPRINT_NEEDS_NEWER, needsNewerServerLine, NO_AGENTS, NOT_RATED, ORDER_NOTE, ORDER_NOTE_ALL, ORDER_NOTE_WAITING, orderRows, OWN_FLEET_LINE, OWNER_ONLY_LINE, pageSettled,
   packChoice, RATINGS_UNREAD, ratingDiffers, REGISTER_UNREAD, REGISTERED_ONLY_NOT_OFFERED, REGISTERED_ONLY_OFF, REVIEWER_LINE, SCROLL_NOTE, SEEN_USING_NOTE, seenUsingText, type PackChoice,
 } from '@/lib/data-risk-view';
 import { SAW, type FootprintLoad } from '@/lib/footprint';
@@ -69,7 +70,9 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
   reads?: DataRiskReads; readRegister?: Parameters<typeof useAgentRegister>[3]; registerDeps?: Deps;
 }) {
   const pack: PackChoice = packChoice(packs, fleetId);
-  const d = useDataRisk({ fleetId, userId, pack, selectedParam, reads });
+  // The order the rows settled on, by the rows it covers: one page's, or the whole fleet's when it is read whole.
+  const [kept, setKept] = useState<{ key: string; ids: string[] } | null>(null);
+  const d = useDataRisk({ fleetId, userId, pack, selectedParam, order: kept, reads });
   const register = useAgentRegister(fleetId, d.selected, !d.registerOffered, readRegister);
   const { registerRead, footprintOf, yourRisk, selected } = d;
   // The register's form, open for one agent at a time. Held here so the footprint's "Use as label" can open it.
@@ -100,14 +103,16 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
     return { agent, footprint, suggested, level: suggested.level, reason, your, gap };
   };
 
-  // The page keeps name order while anything on it is loading. Rev 8's order
-  // (gap first) is applied once, when the page has settled, and then kept:
+  // The rows keep name order while any of them is loading. Rev 8's order
+  // (gap first) is applied once, when they have settled, and then kept:
   // no row moves again until the page, the pack or the fleet changes.
+  // A fleet read whole settles and is ordered as one list, across its pages.
   const pageRows = d.page.rows.map(rowOf);
-  const pageKey = `${pack.kind === 'on' ? pack.packId : pack.kind}\u0000${d.page.rows.map((a) => a.agentId).join('\u0000')}`;
-  const settled = !!d.list && pageRows.length > 0 && pageSettled(pageRows);
-  const settledIds = settled ? orderRows(pageRows).map((r) => r.agent.agentId).join('\u0000') : null;
-  const [kept, setKept] = useState<{ key: string; ids: string[] } | null>(null);
+  // Both by name: the page's rows as the hook cut them, or the whole fleet's.
+  const orderedRows = d.wholeFleet ? d.agents.map(rowOf) : pageRows;
+  const pageKey = d.wholeFleet ? d.orderKey : `${fleetId}\u0000${pack.kind === 'on' ? pack.packId : pack.kind}\u0000${orderedRows.map((r) => r.agent.agentId).join('\u0000')}`;
+  const settled = !!d.list && orderedRows.length > 0 && pageSettled(orderedRows);
+  const settledIds = settled ? orderRows(orderedRows).map((r) => r.agent.agentId).join('\u0000') : null;
   useEffect(() => {
     if (settledIds === null) return;
     setKept((k) => (k?.key === pageKey ? k : { key: pageKey, ids: settledIds.split('\u0000') }));
@@ -126,7 +131,8 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
   }
 
   const list = d.list;
-  const rows = inKeptOrder(pageRows, kept?.key === pageKey ? kept.ids : null);
+  // A fleet read whole is already in its kept order (the hook cuts the page from it).
+  const rows = d.wholeFleet || d.orderApplied ? pageRows : inKeptOrder(pageRows, kept?.key === pageKey ? kept.ids : null, (r) => r.agent.agentId);
   const selectedAgent = d.agents.find((a) => a.agentId === selected) ?? null;
   const sel = selectedAgent ? rows.find((r) => r.agent.agentId === selected) ?? rowOf(selectedAgent) : null;
   const contacts = list.source === 'checks' ? list : null;
@@ -173,18 +179,14 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
       {d.inputsFailed ? <p className={styles.note} data-state="register-unread">{REGISTER_UNREAD}</p>
         : d.summaryFailed && <p className={styles.note} data-state="ratings-unread">{RATINGS_UNREAD}</p>}
 
-      <div className={d.registerOffered ? styles.tableRated : styles.tableUnrated} data-ordered={kept?.key === pageKey ? 'settled' : 'by-name'}>
+      <div className={d.registerOffered ? styles.tableRated : styles.tableUnrated} data-ordered={(d.wholeFleet || d.orderApplied ? d.orderApplied : kept?.key === pageKey) ? 'settled' : 'by-name'}>
       <DataTable caption="Agents" columns={columns} rows={rows} rowKey={(r) => r.agent.agentId} rowHeight={64}
         onOpen={(r) => onSelect(r.agent.agentId)} selectedKey={selected ?? undefined} empty={NO_AGENTS}
         footer={d.agents.length > 0 ? (
-          <span className={styles.foot}>
-            {d.page.pages > 1 && <>
-              <span>{d.page.from.toLocaleString('en-US')}–{d.page.to.toLocaleString('en-US')} of {d.agents.length.toLocaleString('en-US')}</span>
-              <Button size={28} disabled={d.page.page === 0} onClick={() => d.setPage(d.page.page - 1)}>Previous</Button>
-              <Button size={28} disabled={d.page.page >= d.page.pages - 1} onClick={() => d.setPage(d.page.page + 1)}>Next</Button>
-            </>}
-            <span>{ORDER_NOTE}</span>
-          </span>
+          <div className={styles.foot}>
+            <Pager label="Agents" one="agent" per={AGENTS_PER_PAGE} page={d.page.page} total={d.agents.length} onPage={d.setPage} />
+            <span>{(d.wholeFleet || d.orderApplied) && d.page.pages > 1 ? (d.orderApplied ? ORDER_NOTE_ALL : ORDER_NOTE_WAITING) : ORDER_NOTE}</span>
+          </div>
         ) : undefined} />
       </div>
       {d.agents.length > 0 && <p className={`${styles.note} ${styles.phoneOnly}`}>{d.registerOffered ? SCROLL_NOTE : SCROLL_NOTE.replace(', Your risk', '')}</p>}

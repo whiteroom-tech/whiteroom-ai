@@ -41,7 +41,10 @@ const { forgetPacks } = await import('@/hooks/usePacks');
 const { forgetReadiness } = await import('@/hooks/useHomeReadiness');
 const { sampleReadiness } = await import('@/app/dev/home/readiness-sample');
 const { SAMPLE_PACKS, sampleView } = await import('@/app/dev/industry/sample');
-const { READINESS_REREAD_MS, READINESS_SHARED_MS, READINESS_WAIT_MS } = await import('@/lib/home-readiness');
+const { READINESS_REREAD_MS, READINESS_SHARED_MS, READINESS_WAIT_MS, failingAgents } = await import('@/lib/home-readiness');
+const { shownAgents } = await import('@/lib/home-agents');
+const { AGENTS_PER_PAGE } = await import('@/lib/agent-paging');
+const { pageOf } = await import('@whiteroom/ui/paging');
 type Readiness = import('@/lib/home-readiness').Readiness;
 type FleetReport = import('@/lib/whiteroom/types').FleetReport;
 type AgentInfo = import('@/lib/whiteroom/types').AgentInfo;
@@ -67,6 +70,8 @@ const headOf = (html: string) => [...dom(html).querySelectorAll('thead th')].map
 const rowsOf = (html: string) => [...dom(html).querySelectorAll('tbody tr')].map((r) => [...r.querySelectorAll('td')].map((c) => c.textContent ?? ''));
 /** The page with every mark taken out: what it was before the mark. */
 const withoutMarks = (html: string, sel: string) => { const el = dom(html); el.querySelectorAll('[data-readiness]').forEach((m) => (m.closest('td') ?? m.parentElement!).remove()); el.querySelectorAll('thead th').forEach((th) => { if (th.textContent === 'Checks') th.remove(); }); return [...el.querySelectorAll(sel)].map((c) => c.textContent ?? ''); };
+/** The card or row (its words) for one agent: an agent failing its checks sorts ahead, so places aren't fixed. */
+const forAgent = <T extends string | string[]>(list: T[], id: string): T => list.find((x) => (typeof x === 'string' ? x : x[0]).startsWith(id))!;
 const BANNED = /Compliant|Certified|Assessed|Industry checks|industry checks|Suggested/;
 
 describe('the mark on a card', () => {
@@ -75,14 +80,17 @@ describe('the mark on a card', () => {
     const heads = [...el.querySelectorAll('.wr-agent-card__who')].map((w) => [...w.children].map((c) => (c.textContent ?? '').trim()));
     // Name, run status, then the mark: nothing else in the card changes.
     expect(heads[0]).toEqual(['agent-01', 'Waiting', 'Failing']);
-    expect(heads.map((x) => x[2])).toEqual(['Failing', 'Needs setup', 'Needs review', 'Unknown', 'Not checked', 'Not signed off', 'Passing with exceptions', 'Passing', 'Failing', 'Needs setup']);
+    const word = new Map(heads.map((x) => [x[0], x[2]]));
+    expect(IDS.map((id) => word.get(id))).toEqual(['Failing', 'Needs setup', 'Needs review', 'Unknown', 'Not checked', 'Not signed off', 'Passing with exceptions', 'Passing', 'Failing', 'Needs setup']);
+    // Needs attention first: the two agents failing their checks lead, the rest keep their order.
+    expect(heads.map((x) => x[0])).toEqual(['agent-01', 'agent-09', ...IDS.filter((id) => id !== 'agent-01' && id !== 'agent-09')]);
     const cards = cardsOf(view(sampleReadiness(IDS, 'ok')));
-    expect(cards[0]).toContain('| Compliance checks: Failing. 1 setting didn’t pass. Your risk: High.');
-    expect(cards[1]).toContain('Your risk: Medium.');
-    expect(cards[4]).toContain('Compliance checks: Not checked.');
-    expect(cards[4]).toContain('Your risk: Not rated.');
-    expect(cards[6]).toContain('Compliance checks: Passing with exceptions.');
-    expect(cards[6]).toContain('Your risk: Medium.');
+    expect(forAgent(cards, 'agent-01')).toContain('| Compliance checks: Failing. 1 setting didn’t pass. Your risk: High.');
+    expect(forAgent(cards, 'agent-02')).toContain('Your risk: Medium.');
+    expect(forAgent(cards, 'agent-05')).toContain('Compliance checks: Not checked.');
+    expect(forAgent(cards, 'agent-05')).toContain('Your risk: Not rated.');
+    expect(forAgent(cards, 'agent-07')).toContain('Compliance checks: Passing with exceptions.');
+    expect(forAgent(cards, 'agent-07')).toContain('Your risk: Medium.');
   });
 
   it('each group of statuses has its own shape, so they differ without colour or the word', () => {
@@ -118,7 +126,8 @@ describe('the mark on a card', () => {
     const before = withoutMarks(view(undefined), '.wr-agent-card');
     for (const state of ['ok', 'loading', 'failed', 'checks-failed', 'risk-failed', 'old', 'cut', 'new-agent', 'off', 'free', 'reviewer'] as const) {
       const html = view(sampleReadiness(IDS, state));
-      expect(withoutMarks(html, '.wr-agent-card')).toEqual(before);
+      // Every card says what it said; with the marks in, agents failing their checks come first.
+      expect(withoutMarks(html, '.wr-agent-card').sort()).toEqual([...before].sort());
       expect(cardsOf(html)[0]).toContain('Waiting');
       expect(cardsOf(html)[0]).toContain('Last run #4 · 6 tasks');
     }
@@ -185,18 +194,19 @@ describe('the table', () => {
     expect(headOf(html)).toEqual([...EIGHT.slice(0, 7), 'Checks', 'Actions']);
     const rows = rowsOf(html);
     expect(rows[0].slice(7)).toEqual(['Failing', '']);
-    expect(rows[4].slice(7)).toEqual(['Not checked', '']);
+    expect(forAgent(rows, 'agent-05').slice(7)).toEqual(['Not checked', '']);
     const marks = [...dom(html).querySelectorAll('tbody [data-readiness]')];
     expect(marks).toHaveLength(IDS.length);
     expect(marks[0].getAttribute('href')).toBe('/agents/agent-01?view=review&pack=insurance');
-    expect(marks[6].getAttribute('aria-label')).toBe('Compliance checks: Passing with exceptions. 1 exception, until Jan 15, 2099. Your risk: Medium.');
+    expect(marks.find((m) => m.closest('tr')!.textContent!.startsWith('agent-07'))!.getAttribute('aria-label')).toBe('Compliance checks: Passing with exceptions. 1 exception, until Jan 15, 2099. Your risk: Medium.');
   });
 
   it('keeps the eight columns and their cells as they were', () => {
     const before = rowsOf(view(undefined, 'table'));
     for (const state of ['ok', 'loading', 'failed', 'risk-failed', 'old'] as const) {
       const rows = rowsOf(view(sampleReadiness(IDS, state), 'table'));
-      rows.forEach((r, i) => { expect(r).toHaveLength(9); expect(r.slice(0, 7)).toEqual(before[i].slice(0, 7)); expect(r.at(-1)).toBe(before[i].at(-1)); });
+      expect(rows).toHaveLength(before.length);
+      before.forEach((b) => { const r = forAgent(rows, b[0]); expect(r).toHaveLength(9); expect(r.slice(0, 7)).toEqual(b.slice(0, 7)); expect(r.at(-1)).toBe(b.at(-1)); });
     }
     for (const state of ['off', 'free', 'reviewer'] as const) expect(view(sampleReadiness(IDS, state), 'table')).toBe(view(undefined, 'table'));
   });
@@ -384,8 +394,9 @@ describe('the reads, apart from the 30-second refresh', () => {
     api.ids = ['claims-intake', 'policy-service', 'brand-new'];
     await m.advance(HOME_POLL_MS);
     expect(m.cards()).toHaveLength(3);
-    expect(m.cards()[0]).toContain('brand-new');
-    expect(m.cards()[0]).toContain('Compliance checks: Unknown');
+    // A new agent joins the end of the list until it is next put in order, so no row moves under the pointer.
+    expect(m.cards()[2]).toContain('brand-new');
+    expect(m.cards()[2]).toContain('Compliance checks: Unknown');
     expect(api.status).toHaveBeenCalledTimes(1);
     await m.advance(READINESS_REREAD_MS - 2 * HOME_POLL_MS);
     expect(api.status).toHaveBeenCalledTimes(1);
@@ -591,9 +602,10 @@ describe('the popover', () => {
     const root = createRoot(shell);
     await act(async () => { root.render(h(HomeView, { report: reportOf(ids), agents: agentsOf(ids), changes: [], today: { calls: 0, costUsd: 0 }, failing: false, view: v, onViewChange: () => {}, liveFeed: null, readiness: sampleReadiness(ids, state) })); });
     const marks = [...shell.querySelectorAll<HTMLElement>('[data-readiness]')];
+    const markOf = (id: string) => marks.find((mk) => mk.closest('.wr-agent-card, tr')!.querySelector('.wr-agent-card__name, .wr-home-table__name')!.textContent === id)!;
     const pop = () => shell.querySelector<HTMLElement>('[data-readiness-popover]');
     const lines = () => [...pop()!.children].map((c) => c.textContent);
-    return { shell, root, marks, pop, lines };
+    return { shell, root, marks, markOf, pop, lines };
   }
   const over = (el: Element) => act(async () => { el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); });
   const out = (el: Element) => act(async () => { el.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); });
@@ -645,18 +657,19 @@ describe('the popover', () => {
 
   it('keyboard focus opens it; the pointer leaving does not close it while the mark has focus; Esc and blur do', async () => {
     const m = await shown('cards');
-    await act(async () => { m.marks[1].focus(); });
+    const mark = m.markOf('agent-02');
+    await act(async () => { mark.focus(); });
     expect(m.pop()!.textContent).toContain('Your risk: Medium');
-    await over(m.marks[1]);
-    await out(m.marks[1]);
+    await over(mark);
+    await out(mark);
     await settle();
     expect(m.pop()).not.toBeNull();
     await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
     expect(m.pop()).toBeNull();
-    await act(async () => { m.marks[1].blur(); });
-    await act(async () => { m.marks[1].focus(); });
+    await act(async () => { mark.blur(); });
+    await act(async () => { mark.focus(); });
     expect(m.pop()).not.toBeNull();
-    await act(async () => { m.marks[1].blur(); });
+    await act(async () => { mark.blur(); });
     await settle();
     expect(m.pop()).toBeNull();
     m.root.unmount();
@@ -746,17 +759,32 @@ describe('the popover', () => {
     m.root.unmount();
   });
 
-  it('one popover at a time, and none at rest, among 1,000 marks', async () => {
+  it('one popover at a time, and none at rest, in a fleet of 1,000: on the page shown and after paging to the last', async () => {
     const ids = Array.from({ length: 1000 }, (_, i) => `agent-${String(i).padStart(4, '0')}`);
     const m = await shown('table', 'ok', ids);
-    expect(m.marks).toHaveLength(1000);
+    // A page of marks, not the fleet's.
+    expect(m.marks).toHaveLength(12);
     expect(m.shell.querySelectorAll('[data-readiness-popover]')).toHaveLength(0);
     await over(m.marks[0]);
     await out(m.marks[0]);
-    await over(m.marks[999]);
+    await over(m.marks[11]);
     await settle();
     expect(m.shell.querySelectorAll('[data-readiness-popover]')).toHaveLength(1);
-    expect(m.pop()!.querySelector('a')!.getAttribute('href')).toContain('/agents/agent-0999');
+    const nameOf = (mk: Element) => mk.closest('tr')!.querySelector('.wr-home-table__name')!.textContent;
+    expect(m.pop()!.querySelector('a')!.getAttribute('href')).toContain(`/agents/${nameOf(m.marks[11])}?`);
+    await out(m.marks[11]);
+    await settle();
+    // The last page: its four marks, still one popover at a time.
+    await act(async () => { m.shell.querySelector<HTMLElement>('[data-pager-button="last"]')!.click(); });
+    const last = [...m.shell.querySelectorAll<HTMLElement>('tbody [data-readiness]')];
+    expect(last).toHaveLength(4);
+    expect(m.shell.querySelectorAll('[data-readiness-popover]')).toHaveLength(0);
+    await over(last[0]);
+    await out(last[0]);
+    await over(last[3]);
+    await settle();
+    expect(m.shell.querySelectorAll('[data-readiness-popover]')).toHaveLength(1);
+    expect(m.pop()!.querySelector('a')!.getAttribute('href')).toContain(`/agents/${nameOf(last[3])}?`);
     m.root.unmount();
   });
 });
@@ -775,11 +803,42 @@ describe('the key under the table', () => {
 });
 
 describe('1,000 agents', () => {
-  it('renders every card and row from the two reads', () => {
+  it('12 cards or rows a page, each with its mark: page 1, a page reached by the attention line, and the last', async () => {
     const ids = Array.from({ length: 1000 }, (_, i) => `agent-${String(i).padStart(4, '0')}`);
     const r = sampleReadiness(ids, 'ok');
-    expect(cardsOf(view(r, 'cards', ids)).filter((c) => c.includes('Compliance checks:'))).toHaveLength(1000);
-    expect(rowsOf(view(r, 'table', ids)).every((row) => row.length === 9)).toBe(true);
-    expect(dom(view(r, 'table', ids)).querySelectorAll('tbody [data-readiness="ok"]')).toHaveLength(1000);
+    for (const v of ['cards', 'table'] as const) {
+      const shell = document.createElement('div');
+      document.body.appendChild(shell);
+      const root = createRoot(shell);
+      await act(async () => { root.render(h(HomeView, { report: reportOf(ids), agents: agentsOf(ids), changes: [], today: { calls: 0, costUsd: 0 }, failing: false, view: v, onViewChange: () => {}, liveFeed: null, readiness: r })); });
+      const check = (n: number) => {
+        const items = [...shell.querySelectorAll(v === 'cards' ? '.wr-agent-card' : 'tbody tr')];
+        expect(items).toHaveLength(n);
+        for (const it of items) {
+          expect(it.querySelectorAll('[data-readiness="ok"]')).toHaveLength(1);
+          expect(it.querySelector('[data-readiness]')!.getAttribute('aria-label')).toMatch(/^Compliance checks: /);
+          if (v === 'table') expect(it.querySelectorAll('td')).toHaveLength(9);
+        }
+      };
+      const range = () => shell.querySelector('[data-pager-range]')!.textContent;
+      check(12);
+      expect(range()).toBe('1–12 of 1,000');
+      await act(async () => { shell.querySelector<HTMLElement>('[data-pager-jump]')!.click(); });
+      expect(range()).toBe('13–24 of 1,000');
+      check(12);
+      await act(async () => { shell.querySelector<HTMLElement>('[data-pager-button="last"]')!.click(); });
+      expect(range()).toBe('997–1,000 of 1,000');
+      check(4);
+      act(() => root.unmount());
+      shell.remove();
+    }
+  });
+
+  it('the pages of the sorted fleet hold every agent exactly once', () => {
+    const ids = Array.from({ length: 1000 }, (_, i) => `agent-${String(i).padStart(4, '0')}`);
+    const sorted = shownAgents(agentsOf(ids), {}, '', 'attention', failingAgents(sampleReadiness(ids, 'ok')));
+    const seen = Array.from({ length: 84 }, (_, p) => pageOf(sorted, p, AGENTS_PER_PAGE).rows.map((a) => a.agentId)).flat();
+    expect(seen).toHaveLength(1000);
+    expect(new Set(seen)).toEqual(new Set(ids));
   });
 });

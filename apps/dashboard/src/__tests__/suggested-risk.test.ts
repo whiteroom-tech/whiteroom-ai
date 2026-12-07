@@ -9,7 +9,7 @@ import {
   elsewhereLine, FOOTPRINTS_AT_ONCE, footprintLoadPlan, gapOf, gapText, hasGap, keepsFootprintReply, NEEDS_NEWER_SERVER, nextFootprintLoads,
   ratingIsLower, SUGGESTED_LABEL, suggestedRisk, unguardedTools, type RegisterRead, type SuggestedLevel,
 } from '@/lib/suggested-risk';
-import { RISK_ROWS_PER_PAGE, type RiskInputs, type RiskRating } from '@/lib/agent-register';
+import { RISK_INPUTS_MAX, type RiskInputs, type RiskRating } from '@/lib/agent-register';
 import type { FootprintLoad } from '@/lib/footprint';
 import type { AgentFootprint } from '@/lib/whiteroom/types';
 
@@ -297,8 +297,8 @@ describe('bounded footprint loading', () => {
 
   it('never plans more than one page of rows plus the selected agent, whatever it is handed: no fleet scan', () => {
     const plan = footprintLoadPlan({ selected: 'agent-999', visible: ids(1000) });
-    expect(RISK_ROWS_PER_PAGE).toBe(25);
-    expect(plan.order).toHaveLength(RISK_ROWS_PER_PAGE + 1);
+    expect(RISK_INPUTS_MAX).toBe(25);
+    expect(plan.order).toHaveLength(RISK_INPUTS_MAX + 1);
     expect(plan.order.slice(0, 3)).toEqual(['agent-999', 'agent-0', 'agent-1']);
     expect(plan.order).not.toContain('agent-25');
     expect([2, 3]).toContain(plan.atOnce);

@@ -2,7 +2,9 @@
 // Rev 8, sections 8.1 and 8.4 to 8.6; UX spec D2 and D4). The suggestion and
 // the Gap themselves are in lib/suggested-risk.ts. No server-only imports.
 
-import { RISK_ROWS_PER_PAGE, type RiskRating } from '@/lib/agent-register';
+import { pageOfIndex } from '@whiteroom/ui/paging';
+import { AGENTS_PER_PAGE } from '@/lib/agent-paging';
+import type { RiskRating } from '@/lib/agent-register';
 import type { RiskAgent } from '@/lib/data-risk';
 import { count, type FootprintLoad } from '@/lib/footprint';
 import { PLANS } from '@/lib/plans';
@@ -13,6 +15,10 @@ export const DATA_RISK_TITLE = 'Data and Risk';
 export const DATA_RISK_LEAD = 'What each agent touches, and how risky it is. From calls that went through WhiteRoom.';
 export const SEEN_USING_NOTE = '“Seen using” is what WhiteRoom saw, not a full list of the agent’s data.';
 export const ORDER_NOTE = 'Once this page has loaded, checked agents with a gap come first. The order covers this page only.';
+/** A fleet read whole: the order runs across its pages. */
+export const ORDER_NOTE_ALL = 'Checked agents with a gap come first, on every page.';
+/** A fleet read whole, before that order is in use (still loading, or the viewer hasn't been back to page 1). */
+export const ORDER_NOTE_WAITING = 'By name for now. Once page 1 has loaded, checked agents with a gap come first, on every page.';
 export const NO_AGENTS = 'No agents connected yet. They appear here on their first call through WhiteRoom.';
 /** Rev 8, section 8.4, word for word. */
 export const REVIEWER_LINE = 'Data and Risk is for the fleet’s owner. You can see an agent’s footprint in its review.';
@@ -53,17 +59,9 @@ export function packChoice(load: PacksLoad, fleetId: string): PackChoice {
   return on ? { kind: 'on', packId: on.packId } : load.data.available.length ? { kind: 'off' } : { kind: 'not_offered' };
 }
 
-/** One page of the list, in its base order. `page` is clamped to the pages there are. */
-export function riskPage<T>(items: readonly T[], page: number, per = RISK_ROWS_PER_PAGE): { rows: T[]; page: number; pages: number; from: number; to: number } {
-  const pages = Math.max(1, Math.ceil(items.length / per));
-  const p = Math.min(Math.max(0, Math.trunc(page) || 0), pages - 1);
-  return { rows: items.slice(p * per, p * per + per), page: p, pages, from: items.length ? p * per + 1 : 0, to: Math.min(items.length, p * per + per) };
-}
-
 /** The page an agent is on, or 0 when it isn't in the list. */
-export function pageOfAgent(agents: readonly RiskAgent[], agentId: string | null, per = RISK_ROWS_PER_PAGE): number {
-  const i = agentId ? agents.findIndex((a) => a.agentId === agentId) : -1;
-  return i < 0 ? 0 : Math.floor(i / per);
+export function pageOfAgent(agents: readonly RiskAgent[], agentId: string | null, per = AGENTS_PER_PAGE): number {
+  return pageOfIndex(agentId ? agents.findIndex((a) => a.agentId === agentId) : -1, per);
 }
 
 const nameOf = (a: RiskAgent) => a.name ?? a.agentId;
@@ -87,17 +85,6 @@ export function orderRows<T extends { agent: RiskAgent; level: SuggestedLevel; g
 /** Nothing on the page is still loading: every row has its suggestion and its Gap. */
 export function pageSettled(rows: readonly { level: SuggestedLevel; gap: Gap }[]): boolean {
   return rows.every((r) => r.level !== 'checking' && r.gap.kind !== 'checking');
-}
-
-/**
- * The rows in a kept order (agent ids, set once when the page settled). With
- * none kept yet they stay as they came, by name, so no row moves while
- * footprints land. An id the kept order doesn't hold goes last.
- */
-export function inKeptOrder<T extends { agent: RiskAgent }>(rows: readonly T[], kept: readonly string[] | null): T[] {
-  if (!kept) return [...rows];
-  const at = new Map(kept.map((id, i) => [id, i]));
-  return [...rows].sort((a, b) => (at.get(a.agent.agentId) ?? kept.length) - (at.get(b.agent.agentId) ?? kept.length));
 }
 
 const n = (k: number, one: string, many: string) => `${count(k)} ${k === 1 ? one : many}`;
