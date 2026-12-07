@@ -35,11 +35,8 @@ export function jobsPct(c: JobCounts): number {
   return total > 0 ? Math.round((100 * c.success) / total) : 0;
 }
 
-/** The Jobs line in words (the bar's name and its Table view), or null when nothing was reported. Warn tone once a fifth of jobs failed. */
-export function jobsLine(c: JobCounts | null): { text: string; tone: 'ok' | 'warn' } | null {
-  if (!c) return null;
-  const total = c.success + c.failure;
-  if (total === 0) return null;
-  const pct = jobsPct(c);
-  return { text: `${c.success} of ${total} succeeded (${pct}%) · last 7 days · reported by your system`, tone: c.failure / total >= 0.2 ? 'warn' : 'ok' };
+/** The Jobs bar's tone: warn once a fifth of jobs failed; null when nothing was reported (no bar). */
+export function jobsTone(c: JobCounts | null): 'ok' | 'warn' | null {
+  const total = c ? c.success + c.failure : 0;
+  return c && total > 0 ? (c.failure / total >= 0.2 ? 'warn' : 'ok') : null;
 }

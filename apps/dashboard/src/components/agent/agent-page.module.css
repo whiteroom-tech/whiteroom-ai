@@ -6,15 +6,20 @@
 .weekRow { display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: center; padding: 6px 20px 8px; }
 .weekHead { display: flex; align-items: center; gap: 10px; padding: 10px 20px 0; }
 .weekHead > :last-child { margin-left: auto; }
-.inputs { flex: 1 1 500px; min-width: 0; display: grid; grid-template-columns: max-content minmax(80px, 1fr) max-content; gap: 2px 14px; align-items: center; line-height: 1.3; }
+.inputs { flex: 1 1 500px; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 24px; align-items: start; line-height: 1.3; }
+.inBlock { display: grid; gap: 0; min-width: 0; }
+.inRow, .jobsRow { display: flex; align-items: center; gap: 4px 12px; min-width: 0; }
+.inRow > .bar, .jobsRow > .bar { flex: 1 1 80px; }
+.jobsRow { grid-column: 1 / -1; flex-wrap: wrap; }
+.discEnd { margin-left: auto; }
+.parts3 + .discEnd { margin-left: 0; }
 .label { font-size: var(--fs-sm); font-weight: 600; color: var(--tx2); }
-.label[data-tone="warn"], .jobs[data-tone="warn"] { color: var(--warn); }
 .labelRest { font-weight: 500; color: var(--tx2); }
 .bar { min-width: 80px; }
 .bar :global(.wr-split) { padding-block: 0; }
 .val { white-space: nowrap; }
 .fig { font-size: var(--fs-md); font-weight: 600; font-variant-numeric: tabular-nums; }
-.fig[data-tone="warn"] { color: var(--warn); }
+.fig[data-tone="warn"], .jobs[data-tone="warn"] { color: var(--warn); }
 .cap { font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
 .less { font-size: var(--fs-sm); font-weight: 500; color: var(--ok); }
 /* Top-aligned and tight, so the Audit link sits no lower than it did before the bar was added. */
@@ -69,10 +74,12 @@
 .day[data-focus] { outline: 2px solid var(--brand); outline-offset: 2px; }
 .day[data-selected][data-focus] { outline-offset: 5px; }
 .say { margin: 8px 0 0; display: grid; gap: 2px; font-size: var(--fs-sm); }
-.say .cap { display: inline-block; min-width: 128px; }
-.hist { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
-.hist li { display: flex; gap: 10px; flex-wrap: wrap; font-size: var(--fs-sm); }
-.hist li .cap { min-width: 128px; }
+.hist { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: var(--fs-sm); }
+/* An entry: when it happened, then what. The time keeps its own width and a gap at any text size, and the words wrap under it when there is no room. */
+.entry { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.entry > .cap { flex: none; min-width: 8.2em; }
+.open { margin: 8px 0 0; font-size: var(--fs-sm); color: var(--warn); }
+.open strong { font-weight: 600; }
 .end { margin-left: auto; }
 
 /* Now: two large figures, the run beside them, all-time totals as a caption. */
@@ -85,20 +92,28 @@ a.rule:hover { background: var(--brand-dim); }
 a.rule:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .ruleName { color: var(--tx2); }
 
-/* Recent runs: the chart card, with the picked day's runs flush under the bars. */
-.runs :global(.wr-chart-card__title) { white-space: normal; }
+/* Recent runs: a short chart of runs per day in the card's head, then the run rows edge to edge. */
 .runs :global(.wr-chart__ymax), .runs :global(.wr-chart__zero) { display: none; }
-.runs :global(.wr-bars__col.is-link.is-selected) { cursor: default; }
-.flush { margin: 10px -18px -16px; }
-.dayBar { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; padding: 10px 20px; border-top: 1px solid var(--line); font-size: var(--fs-sm); font-weight: 600; }
-.dayBar :global(.wr-link) { margin-left: auto; font-weight: 500; }
+.runsHead { flex-wrap: wrap; row-gap: 4px; padding-bottom: 12px; }
+.runsHead :global(.wr-legend) { padding: 0 0 0 6px; }
+.chart { padding: 0 18px 8px; }
+.chart :global(.wr-chart__x) { margin-top: 4px; }
+/* The picked day's label, bold under its bar. */
+.runs[data-picked="0"] :global(.wr-chart__x) > span:nth-child(1), .runs[data-picked="1"] :global(.wr-chart__x) > span:nth-child(2),
+.runs[data-picked="2"] :global(.wr-chart__x) > span:nth-child(3), .runs[data-picked="3"] :global(.wr-chart__x) > span:nth-child(4),
+.runs[data-picked="4"] :global(.wr-chart__x) > span:nth-child(5), .runs[data-picked="5"] :global(.wr-chart__x) > span:nth-child(6),
+.runs[data-picked="6"] :global(.wr-chart__x) > span:nth-child(7) { font-weight: 700; color: var(--tx); }
+.chartWait { margin: 0 18px 8px; border-radius: 8px; background: var(--sunk); }
+.daysTable { padding-bottom: 4px; }
+.list { border-top: 1px solid var(--line); }
+.dayBar { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; padding: 10px 20px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); font-weight: 600; }
+.dayLinks { margin-left: auto; display: inline-flex; gap: 6px 16px; flex-wrap: wrap; font-weight: 500; }
+.linkBtn { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; }
 .flag { color: var(--warn); font-weight: 600; }
 .runs :global(.wr-agent-run__what) { white-space: normal; }
-.dayList > :global(.wr-agent-run):first-child { border-top: 1px solid var(--line); }
-.note { margin: 0; padding: 14px 20px; border-top: 1px solid var(--line); font-size: var(--fs-sm); color: var(--tx2); }
-/* The fallback list (runs per day failed or not offered) sits in the card like today's panel. */
-.fallback { margin: 0 -18px -16px; }
-.fallbackNote { margin: 0 0 12px; font-size: var(--fs-md); color: var(--tx); }
+.note { margin: 0; padding: 14px 20px; font-size: var(--fs-sm); color: var(--tx2); }
+.note + .note, :global(.wr-agent-run) + .note { border-top: 1px solid var(--line); }
+.fallbackNote { margin: 0; padding: 0 18px 12px; font-size: var(--fs-md); color: var(--tx); }
 
 /* One click away: Setup, How it connects, Recent activity. Each row is a button that says its value now. */
 .dzH { margin: 0; font: inherit; }
@@ -112,6 +127,9 @@ a.rule:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .dz[data-tone="warn"] { border-color: var(--warn); }
 .dz[data-tone="warn"] .dzt { color: var(--warn); }
 .dzBody { border-top: 1px solid var(--line); padding: 16px 18px; }
+/* The Setup panels keep the width they had on the page: the body's padding is given back. */
+.setupGrid { margin-inline: -18px; padding-inline: 0; }
+.setupGrid :global(.wr-panel) { border-radius: 0; border-inline: 0; }
 .dzFlush { border-top: 1px solid var(--line); }
 .dzBody :global(.wr-panel) { box-shadow: none; }
 
@@ -125,8 +143,8 @@ a.rule:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 
 @media (max-width: 720px) {
   .weekRow { padding: 14px 20px; gap: 12px 24px; }
-  .inputs { flex-basis: 100%; grid-template-columns: minmax(0, 1fr) max-content; }
-  .inputs > .label { grid-column: 1 / -1; margin-top: 4px; }
+  .inputs { flex-basis: 100%; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .jobsRow > .label { flex-basis: 100%; }
   .bar :global(.wr-meter), .bar :global(.wr-split), .rules :global(.wr-split) { padding-block: 6px; }
   .parts3 { margin-left: 20px; padding-bottom: 12px; }
   .discHead { padding-right: 12px; }
@@ -136,6 +154,6 @@ a.rule:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
   .day[data-tone] { height: 28px; }
   .cell { width: 18px; height: 18px; }
   .sum { flex-basis: 100%; }
-  .hist li .cap, .say .cap { flex-basis: 100%; display: block; }
+  .entry > .cap { flex-basis: 100%; }
   .hist { gap: 10px; }
 }

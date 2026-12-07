@@ -103,7 +103,8 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
   // Runs per day, the chart over Recent runs: its own read, so it never holds the page or the list back.
   const [days, setDays] = useState<RunDaysState>(preview ? preview.runDays ?? { kind: 'unsupported' } : { kind: 'loading' });
   // One click away: closed on every visit, except Setup for an agent that has made no calls yet.
-  const [setupOpen, setSetupOpen] = useState<boolean | null>(null);
+  // Closed to start with, for every agent; nothing about it is kept between visits.
+  const [setupOpen, setSetupOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   // What the Setup row says while closed, from the panels inside it.
   const [week, setWeek] = useState<AgentWeek | undefined>(preview?.week);
@@ -450,9 +451,6 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
   // The Now card says the header's words, pending ones included, so the two never disagree.
   const card = agent && words ? nowCard(agent, runs.kind === 'ok' ? runs.runs : null, shortDate, words.text) : null;
   const marks = useMemo(() => healthMarks(diagnosis, agentId), [diagnosis, agentId]);
-  // Setup opens by itself only for an agent with no run yet, decided once when the agent first loads.
-  const isNew = card ? card.run === null : null;
-  useEffect(() => { if (isNew !== null) setSetupOpen((o) => o ?? isNew); }, [isNew]);
   const goToTaskType = () => {
     setSetupOpen(true);
     // After the Setup body shows: a hidden field can't take focus.
@@ -470,7 +468,9 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     costNotScored,
     register: register?.ok ? { entry: register.entry, updatedAt: register.updatedAt } : register?.kind === 'error' ? 'error' : undefined,
   }, shortDate);
-  const setupWarn = !!agent && !agent.taskType && costNotScored;
+  // Amber while the agent has no task type: the row says so, and leads there.
+  const setupWarn = !!agent && !agent.taskType;
+  const openChecks = useMemo(() => (diagnosis?.reports.find((r) => r.agentId === agentId)?.findings ?? []).filter((f) => f.status === 'open').map((f) => f.detector), [diagnosis, agentId]);
 
   if (notFound) {
     return (
@@ -554,7 +554,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
             <>
             <AgentWeekCard fleetId={fleetId} authKey={authKey} agentId={agentId} preview={preview?.week} hasTaskType={!!agent.taskType} onSetTaskType={goToTaskType} jobs={jobs} onWeek={setWeek} />
             {health && <HealthCheckLine line={health} marks={marks} />}
-            <HealthHistory fleetId={fleetId} agentId={agentId} authKey={authKey} preview={preview?.healthHistory} checked={!!health && health.tone !== 'muted'} />
+            <HealthHistory fleetId={fleetId} agentId={agentId} authKey={authKey} preview={preview?.healthHistory} checked={!!health && health.tone !== 'muted'} open={openChecks} />
             <div className="wr-agent-grid">
               <div className="wr-agent-col">
                 <Panel title="Now" actions={<span className="wr-agent-cap">{card.status}</span>}>
@@ -581,10 +581,10 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
             </div>
 
             <Disclosure
-              id="agent-setup" title="Setup" tone={setupWarn ? 'warn' : undefined} open={!!setupOpen} onToggle={() => setSetupOpen((o) => !o)}
+              id="agent-setup" title="Setup" tone={setupWarn ? 'warn' : undefined} open={setupOpen} onToggle={() => setSetupOpen((o) => !o)}
               summary={setup.map((p, i) => <span key={p.label}>{i > 0 && ' · '}{p.label} {p.warn ? <span className={css.w}>{p.value}</span> : <b>{p.value}</b>}</span>)}
             >
-              <div className="wr-agent-grid">
+              <div className={`wr-agent-grid ${css.setupGrid}`}>
                 <div className="wr-agent-col">
                   {namesOn && <AgentNamePanel fleetId={fleetId} agentId={agentId} authKey={authKey} name={name} onSaved={setName} rename={preview?.rename} />}
 

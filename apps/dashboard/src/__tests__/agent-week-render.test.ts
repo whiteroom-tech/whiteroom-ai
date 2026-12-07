@@ -9,7 +9,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), useSe
 const { AgentWeekCard } = await import('@/components/agent/AgentWeekCard');
 const { RulesOnAgent, restLine } = await import('@/components/agent/RulesOnAgent');
 const { weekTokens } = await import('@/lib/agent-detail');
-const { outOfTen, scoreParts, scoreSummary, scoreWorking } = await import('@/lib/agent-scores');
+const { outOfTen, scoreParts, scoreWorking } = await import('@/lib/agent-scores');
 
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
@@ -90,7 +90,6 @@ describe('Last 7 days on the agent page', () => {
     const parts = scoreParts({ completeRate: 1, costDiligence: 2, speedScore: 3 });
     expect(parts.map((p) => [p.label, p.value])).toEqual([['Clean calls', 1], ['Speed', 3], ['Cost', 2]]);
     expect([outOfTen(100), outOfTen(57), outOfTen(0), outOfTen(84.6)]).toEqual(['10', '5.7', '0', '8.46']);
-    expect(scoreSummary([{ label: 'Clean calls', value: 100 }, { label: 'Cost', value: null }])).toBe('Clean calls 10 · Cost not scored yet');
   });
 
   it('works the score out as the rounded average of the scored parts', () => {

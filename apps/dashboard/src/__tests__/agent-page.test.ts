@@ -135,13 +135,19 @@ describe('Last 7 days, as charts', () => {
     expect(how.getAttribute('aria-expanded')).toBe('true');
     expect(document.getElementById(how.getAttribute('aria-controls')!)?.hidden).toBe(false);
     await act(async () => { button(/^Table view$/).click(); });
-    expect([...el.querySelectorAll('tr')].map((r) => [...r.children].map((c) => c.textContent))).toEqual([
+    expect([...el.querySelectorAll('table')[0].querySelectorAll('tr')].map((r) => [...r.children].map((c) => c.textContent))).toEqual([
       ['Input without WhiteRoom, est.', '638K'], ['Input with WhiteRoom', '412K · 226K less (35%)'],
       ['Jobs succeeded, reported by your system', '42 of 50 (84%)'], ['Jobs failed', '8'],
       ['Rule activity: blocked', '2'], ['Rule activity: would have acted', '58'],
       ['Score, out of 10', '8'], ['Clean calls', '10 of 10'], ['Speed', '5.7 of 10'], ['Cost', 'not scored'],
     ]);
     expect(button(/^Chart view$/).getAttribute('aria-pressed')).toBe('true');
+    // The keyboard stays on the button, which moved with the view.
+    expect(document.activeElement).toBe(button(/^Chart view$/));
+    // Table view keeps the Audit link on the rule figures and the score's row, still open.
+    expect([...el.querySelectorAll('a[href="/runs?agent=a&show=rules"]')].map((a) => a.textContent)).toEqual(['2', '58']);
+    expect(button(/How is the score/).getAttribute('aria-expanded')).toBe('true');
+    expect(el.textContent).toContain('= 7.85 → 8');
     root.unmount();
   });
 });
@@ -163,6 +169,16 @@ describe('one click away', () => {
     expect(row.getAttribute('aria-expanded')).toBe('true');
     expect(el.querySelector('.wr-split')?.getAttribute('aria-label')).toBe('How its calls were identified, last 7 days: Own key 96 calls (96%), Shared key, name sent by the agent 4 calls (4%)');
     expect(el.textContent).toContain('Own key 96%');
+    // One share everywhere: 16 of 412 calls prints 3% (rounded down, as the list has always said), and the bar says the same.
+    const odd = [{ words: 'Own key', calls: 396, percent: 96 }, { words: 'Shared key', calls: 16, percent: 3 }];
+    await act(async () => { root.render(h(AgentIdentityView, { state: { kind: 'ok', lines: odd } })); });
+    expect(el.querySelector('.wr-split')?.getAttribute('aria-label')).toContain('Shared key 16 calls (3%)');
+    expect(el.textContent).toContain('Shared key 3%');
+    // Table view and back: the keyboard stays on the button.
+    const tv = () => [...el.querySelectorAll('button')].find((b) => /^(Table|Chart) view$/.test(b.textContent ?? '')) as HTMLButtonElement;
+    await act(async () => { tv().click(); });
+    expect(tv().textContent).toBe('Chart view');
+    expect(document.activeElement).toBe(tv());
     root.unmount();
   });
 
@@ -181,7 +197,7 @@ describe('one click away', () => {
     expect(contactNow({ ok: false, error: 'x' })).toBeUndefined();
   });
 
-  it('the page keeps Setup closed for an agent with runs and opens it for a new one; Recent activity is closed', async () => {
+  it('the page keeps Setup closed for every agent, a new one included, amber while Task type is missing; Recent activity is closed', async () => {
     const mount = async (agent: Record<string, unknown>) => {
       const el = document.createElement('div');
       document.body.appendChild(el);
@@ -201,8 +217,59 @@ describe('one click away', () => {
     expect(seen.row('Setup').getAttribute('aria-expanded')).toBe('true');
     seen.root.unmount();
     const fresh = await mount({ status: 'idle', govV1: true, currentShift: null });
-    expect(fresh.row('Setup').getAttribute('aria-expanded')).toBe('true');
+    expect(fresh.row('Setup').getAttribute('aria-expanded')).toBe('false');
+    expect(fresh.row('Setup').textContent).toContain('Task type not set');
+    expect(fresh.row('Setup').closest('section')?.getAttribute('data-tone')).toBe('warn');
     expect(fresh.el.textContent).toContain('No runs yet.');
+    expect(fresh.el.textContent).not.toMatch(/\bNew\b/);
     fresh.root.unmount();
+  });
+});
+
+describe('Recent runs, a picked day', () => {
+  it('reads the day once, and again when that day’s count changes', async () => {
+    const { RecentRuns } = await import('@/components/agent/RecentRuns');
+    const days = lastDays(7);
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const root = createRoot(el);
+    const loadDay = vi.fn(async (d: string) => [run(3, new Date(`${d}T12:00:00`).getTime()), run(2, new Date(`${d}T11:00:00`).getTime()), run(1, new Date(`${d}T10:00:00`).getTime())]);
+    const draw = (n: number) => act(async () => {
+      root.render(h(RecentRuns, { agentId: 'a', state: { kind: 'ok', runs: [] }, days: { kind: 'ok', flaggedKnown: true, days: days.map((day, i) => ({ day, runs: i === 3 ? n : 1, flagged: 0 })) }, loadDay }));
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+    });
+    await draw(2);
+    expect(loadDay).not.toHaveBeenCalled();
+    await act(async () => { (el.querySelectorAll('.wr-bars__col')[3] as HTMLElement).click(); for (let i = 0; i < 6; i++) await Promise.resolve(); });
+    expect(loadDay).toHaveBeenCalledTimes(1);
+    expect(loadDay).toHaveBeenCalledWith(days[3]);
+    // The same counts again: no new read.
+    await draw(2);
+    expect(loadDay).toHaveBeenCalledTimes(1);
+    // A run was added to that day: read again, the rows staying on screen meanwhile.
+    await draw(3);
+    expect(loadDay).toHaveBeenCalledTimes(2);
+    expect(el.querySelectorAll('a.wr-agent-run')).toHaveLength(3);
+    // The picked day's label is marked for the bold style, and a day with no runs says so.
+    expect(el.querySelector('section')?.getAttribute('data-picked')).toBe('3');
+    root.unmount();
+  });
+
+  it('a day with no runs says so, and a failed day read says where to find them', async () => {
+    const { RecentRuns } = await import('@/components/agent/RecentRuns');
+    const days = lastDays(7);
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const root = createRoot(el);
+    await act(async () => {
+      root.render(h(RecentRuns, { agentId: 'a', state: { kind: 'ok', runs: [] }, days: { kind: 'ok', flaggedKnown: true, days: days.map((day, i) => ({ day, runs: i === 0 ? 0 : 2, flagged: 0 })) }, loadDay: async () => { throw new Error('down'); } }));
+    });
+    const pick = (i: number) => act(async () => { (el.querySelectorAll('.wr-bars__col')[i] as HTMLElement).click(); for (let k = 0; k < 6; k++) await Promise.resolve(); });
+    await pick(0);
+    expect(el.textContent).toContain('No runs on this day.');
+    await pick(2);
+    expect(el.textContent).toContain('Couldn’t load this day’s runs. This day in Audit has them.');
+    expect(el.textContent).toContain('⚠ Flagged');
+    root.unmount();
   });
 });

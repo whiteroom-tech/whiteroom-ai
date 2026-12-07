@@ -5,7 +5,7 @@ import { MarkKey, SplitBar, type ChartToken } from '@whiteroom/ui';
 import { identityMix, isAuthError } from '@/lib/whiteroom/client';
 import { identityLines, percentText, type IdentityLine, type IdentityMixRow } from '@/lib/agent-identity';
 import { fmtCount, plural } from '@/lib/format';
-import { Disclosure, TableToggle } from '@/components/agent/Disclosure';
+import { Disclosure, useTableView } from '@/components/agent/Disclosure';
 import css from '@/components/agent/agent-page.module.css';
 
 export type MixState = { kind: 'loading' } | { kind: 'ok'; lines: IdentityLine[] } | { kind: 'failed' };
@@ -66,11 +66,10 @@ export function identitySummary(state: MixState): string {
  * the same lines as a list. Hidden when the read failed (an engine without
  * identity_mix).
  */
-export function AgentIdentityView({ state, defaultOpen = false }: { state: MixState; defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(defaultOpen);
-  const [table, setTable] = useState(false);
+export function AgentIdentityView({ state }: { state: MixState }) {
+  const [open, setOpen] = useState(false);
+  const [table, toggle] = useTableView();
   if (state.kind === 'failed') return null;
-  const toggle = <TableToggle on={table} onToggle={() => setTable((v) => !v)} />;
   return (
     <Disclosure id="agent-connects" title="How it connects" summary={identitySummary(state)} open={open} onToggle={() => setOpen((o) => !o)}>
       {state.kind === 'loading' ? (
@@ -96,7 +95,7 @@ export function AgentIdentityView({ state, defaultOpen = false }: { state: MixSt
               label="How its calls were identified, last 7 days"
               height={14}
               format={(v) => `${fmtCount(v)} ${plural(v, 'call')}`}
-              parts={state.lines.map((l, i) => ({ label: l.words, value: l.calls, token: CONNECT_TOKENS[i % CONNECT_TOKENS.length], pattern: i >= CONNECT_TOKENS.length ? 'hatch' as const : undefined }))}
+              parts={state.lines.map((l, i) => ({ label: l.words, value: l.calls, token: CONNECT_TOKENS[i % CONNECT_TOKENS.length], shareText: percentText(l), pattern: i >= CONNECT_TOKENS.length ? 'hatch' as const : undefined }))}
             />
             {toggle}
           </div>

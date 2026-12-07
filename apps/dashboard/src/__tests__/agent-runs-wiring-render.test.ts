@@ -113,11 +113,19 @@ describe('Agent detail runs per day', () => {
     const [fleet, q, key] = api.days.mock.calls[0];
     expect([fleet, q.agentId, q.toDay, key]).toEqual(['f1', 'scout', today(), 'k']);
     expect(m.el.querySelectorAll('.wr-bars__col')).toHaveLength(7);
+    // The newest runs show under the bars, as before the chart; no day is picked to start with.
+    expect(m.el.querySelector('.wr-bars__col.is-selected')).toBeNull();
+    expect(m.el.querySelector('a[href="/runs/scout~4"].wr-agent-run')).not.toBeNull();
+    // Picking today: its one run is already on the page, so it is listed with no second read of the runs.
+    await act(async () => { (m.el.querySelectorAll('.wr-bars__col')[6] as HTMLElement).click(); });
+    await flush();
     expect(m.el.querySelector('.wr-bars__col.is-selected')).toBe(m.el.querySelectorAll('.wr-bars__col')[6]);
-    // The day's one run is already on the page: listed with no second read of the runs.
     expect(api.runs).toHaveBeenCalledTimes(1);
     expect(m.el.querySelector('a[href="/runs/scout~4"].wr-agent-run')).not.toBeNull();
     expect(m.el.querySelector(`a[href="/runs?agent=scout&day=${today()}"]`)?.textContent).toBe('This day in Audit →');
+    // "Newest runs" goes back.
+    await act(async () => { ([...m.el.querySelectorAll('button')].find((b) => b.textContent === 'Newest runs') as HTMLElement).click(); });
+    expect(m.el.querySelector('.wr-bars__col.is-selected')).toBeNull();
     m.root.unmount();
   });
 
@@ -137,8 +145,10 @@ describe('Agent detail runs per day', () => {
     api.runs.mockResolvedValue({ runs: [run(4)] });
     api.days.mockReturnValue(new Promise(() => {}));
     const m = await mount();
-    expect(m.el.textContent).toContain('Last run #4');
-    expect(m.el.querySelector('a[href="/runs/scout~4"]')?.textContent).toBe('#4');
+    // The run row itself, in Recent runs: not held back by the day counts, and no failure line while they are out.
+    expect(m.el.querySelector('a.wr-agent-run[href="/runs/scout~4"]')).not.toBeNull();
+    expect(m.el.textContent).not.toContain('Couldn’t load runs per day.');
+    expect(m.el.querySelector('.wr-bars__col')).toBeNull();
     m.root.unmount();
   });
 
@@ -165,6 +175,16 @@ describe('Agent detail runs per day', () => {
     expect(api.runs.mock.calls[1][1]).toMatchObject({ fromDay: day, toDay: day, agentId: 'scout' });
     expect(m.el.querySelector('a[href="/runs/scout~2"].wr-agent-run')).not.toBeNull();
     expect(m.el.querySelector('a[href="/runs/scout~4"].wr-agent-run')).toBeNull();
+    m.root.unmount();
+  });
+
+  it('when the runs and the day counts both fail, says the runs failed once, not both lines', async () => {
+    api.watch.mockResolvedValue(idle(4));
+    api.runs.mockRejectedValue(new Error('down'));
+    api.days.mockRejectedValue(new Error('down'));
+    const m = await mount();
+    expect(m.el.textContent).toContain('Couldn’t load recent runs.');
+    expect(m.el.textContent).not.toContain('Couldn’t load runs per day.');
     m.root.unmount();
   });
 });

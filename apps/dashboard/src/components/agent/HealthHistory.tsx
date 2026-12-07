@@ -8,7 +8,7 @@ import { formatDayKey, formatInZone } from '@/lib/zone-time';
 import { fmtTime, plural } from '@/lib/format';
 import { checkName, EVENT_LABEL, historyDays, whoActed } from '@/lib/health-history';
 import { HISTORY_PAINT, HISTORY_TONE_WORD, historyStrip, latestHistoryDay, type HistoryCell } from '@/lib/agent-page';
-import { TableToggle } from '@/components/agent/Disclosure';
+import { useTableView } from '@/components/agent/Disclosure';
 import css from './agent-page.module.css';
 
 /** Days the strip covers, and the entries Table view lists. */
@@ -25,14 +25,20 @@ const shortDay = (day: string) => formatDayKey(day, { month: 'short', day: 'nume
  * the list, newest first. Hidden while loading, on engines without it and
  * when the read fails (it's extra, not the page). With nothing in 30 days it
  * says so once a health check has looked at the agent (`checked`), and is
- * hidden before that.
+ * hidden before that. A problem that is open now (`open`) with no entry in
+ * these 30 days (found earlier, or before history was kept) is named as still
+ * open: the card never says "No problems" over an open one.
  */
-export function HealthHistory({ fleetId, agentId, authKey, preview, checked = false }: { fleetId: string; agentId: string; authKey?: string; preview?: HealthHistoryEvent[]; checked?: boolean }) {
+export function HealthHistory({ fleetId, agentId, authKey, preview, checked = false, open = [] }: {
+  fleetId: string; agentId: string; authKey?: string; preview?: HealthHistoryEvent[]; checked?: boolean;
+  /** The checks with a problem open now, by detector. */
+  open?: string[];
+}) {
   const [events, setEvents] = useState<HealthHistoryEvent[] | null>(preview ?? null);
   // More than one page in the window: the list says there's more without a count.
   const [more, setMore] = useState(false);
   const [actions, setActions] = useState<ControlActor[]>([]);
-  const [table, setTable] = useState(false);
+  const [table, toggle] = useTableView();
   const [picked, setPicked] = useState<string | null>(null);
 
   useEffect(() => {
@@ -56,7 +62,15 @@ export function HealthHistory({ fleetId, agentId, authKey, preview, checked = fa
   const cells = useMemo(() => historyStrip(events ?? [], DAYS), [events]);
   if (!events) return null;
   const title = <h2 className="wr-panel__title">Health history</h2>;
+  // Open now, with nothing about it in these 30 days.
+  const older = open.filter((d) => !events.some((e) => e.detector === d));
+  const stillOpen = older.length > 0 && (
+    <p className={css.open} data-open="older">
+      <strong>Open now</strong>: {older.map(checkName).join(', ')}. Found more than {DAYS} days ago.
+    </p>
+  );
   if (events.length === 0) {
+    if (stillOpen) return <section className={`wr-panel ${css.hh}`}><div className={css.hhRow}>{title}</div>{stillOpen}</section>;
     if (!checked) return null;
     return <section className={`wr-panel ${css.hh}`}><div className={css.hhRow}>{title}<span className={css.cap}>No problems in the last {DAYS} days</span></div></section>;
   }
@@ -67,14 +81,14 @@ export function HealthHistory({ fleetId, agentId, authKey, preview, checked = fa
   </>);
   const latest = latestHistoryDay(cells);
   const selected = picked && cells.some((c) => c.day === picked && c.events.length) ? picked : latest;
-  const toggle = <TableToggle on={table} onToggle={() => setTable((v) => !v)} />;
   // An entry outside the strip's days (the engine's days are UTC) still shows: the list has everything.
   if (table || !selected) {
     return (
       <section className={`wr-panel ${css.hh}`}>
         <div className={css.hhRow}>{title}<span className={`${css.cap} ${css.end}`}>Last {DAYS} days</span>{selected && toggle}</div>
+        {stillOpen}
         <ul className={css.hist}>
-          {events.slice(0, SHOWN).map((e, i) => <li key={`${e.at}-${i}`}>{entry(e)}</li>)}
+          {events.slice(0, SHOWN).map((e, i) => <li key={`${e.at}-${i}`} className={css.entry}>{entry(e)}</li>)}
         </ul>
         {(events.length > SHOWN || more) && (
           <p className={css.cap} style={{ margin: '8px 0 0' }}>
@@ -93,8 +107,9 @@ export function HealthHistory({ fleetId, agentId, authKey, preview, checked = fa
         <span className={css.cap}>Today</span>
         {toggle}
       </div>
+      {stillOpen}
       <div className={css.say} aria-live="polite">
-        {cells.find((c) => c.day === selected)!.events.map((e, i) => <div key={`${e.at}-${i}`}>{entry(e)}</div>)}
+        {cells.find((c) => c.day === selected)!.events.map((e, i) => <div key={`${e.at}-${i}`} className={css.entry}>{entry(e)}</div>)}
       </div>
     </section>
   );

@@ -95,6 +95,34 @@ describe('Agent detail › Health history', () => {
     }
   });
 
+  it('never says "No problems" over a problem that is open now: one found before these 30 days is named as open', async () => {
+    api.history.mockResolvedValue({ events: [], cursor: null });
+    const m = await mount(h(HealthHistory, { fleetId: 'f', agentId: 'a', checked: true, open: ['review_tool_loops'] }));
+    expect(m.text()).not.toContain('No problems');
+    expect(m.text()).toBe('Health historyOpen now: Repeating the same call. Found more than 30 days ago.');
+    m.root.unmount();
+    // Entries about another check only: the open one is still named, above them.
+    api.history.mockResolvedValue({ events: [ev(0, { detector: 'review_tool_errors', event: 'resolved' })], cursor: null });
+    const mixed = await mount(h(HealthHistory, { fleetId: 'f', agentId: 'a', checked: true, open: ['review_tool_loops'] }));
+    expect(mixed.text()).toContain('Open now: Repeating the same call.');
+    expect(mixed.text()).toContain('A tool keeps failing: Stopped happening');
+    mixed.root.unmount();
+    // One with an entry in the window is not repeated.
+    api.history.mockResolvedValue({ events: [ev(0)], cursor: null });
+    const recent = await mount(h(HealthHistory, { fleetId: 'f', agentId: 'a', checked: true, open: ['review_tool_loops'] }));
+    expect(recent.text()).not.toContain('Open now');
+    recent.root.unmount();
+  });
+
+  it('Table view and back keeps the keyboard on the button', async () => {
+    api.history.mockResolvedValue({ events: [ev(0)], cursor: null });
+    const m = await mount(h(HealthHistory, { fleetId: 'f', agentId: 'a' }));
+    await act(async () => { tableView(m.el).click(); });
+    const chart = [...m.el.querySelectorAll('button')].find((b) => b.textContent === 'Chart view');
+    expect(document.activeElement).toBe(chart);
+    m.root.unmount();
+  });
+
   it('picking a mark shows that day’s entries; the latest marked day shows first', async () => {
     api.history.mockResolvedValue({ events: [ev(0, { event: 'resolved' }), ev(3 * 1440, { detector: 'review_tool_errors' })], cursor: null });
     const m = await mount(h(HealthHistory, { fleetId: 'f', agentId: 'a' }));

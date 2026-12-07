@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@whiteroom/ui';
 import css from './agent-page.module.css';
 
@@ -36,6 +37,23 @@ export function Disclosure({ id, title, summary, tone, open, onToggle, flush = f
 }
 
 /** "Table view" / "Chart view" for a chart drawn outside a ChartCard: the same words and button as the card's own. */
-export function TableToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  return <Button size={28} variant="ghost" className={css.tv} aria-pressed={on} onClick={onToggle}>{on ? 'Chart view' : 'Table view'}</Button>;
+export function TableToggle({ on, onToggle, ref }: { on: boolean; onToggle: () => void; ref?: React.Ref<HTMLButtonElement> }) {
+  return <Button ref={ref} size={28} variant="ghost" className={css.tv} aria-pressed={on} onClick={onToggle}>{on ? 'Chart view' : 'Table view'}</Button>;
+}
+
+/**
+ * Table view for one chart: whether it is on, and its button. The button can
+ * sit in a different place in each view, so after a press the keyboard is put
+ * back on it: focus never falls to the page.
+ */
+export function useTableView(): [boolean, React.ReactNode] {
+  const [on, setOn] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (!pressed.current) return;
+    pressed.current = false;
+    button.current?.focus();
+  }, [on]);
+  return [on, <TableToggle key="table-view" ref={button} on={on} onToggle={() => { pressed.current = true; setOn((v) => !v); }} />];
 }

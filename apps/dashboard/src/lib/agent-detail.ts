@@ -82,7 +82,7 @@ export interface NowCard {
   /** Header right: the page header's own words ("Working", "Waiting for work", "Pausing…"), passed in so the two never disagree. */
   status: string;
   /** "Run #8 · 62 tasks · 9.4 min so far" or "Last run #4 · 6 tasks"; null with no run known. */
-  run: { label: string; number: number; tail: string } | null;
+  run: { label: string; number: number } | null;
   /** The run's figures, drawn large: 62 "tasks this run" and 9.4 "min so far", or 6 "tasks in the last run". */
   figures: { value: string; label: string }[];
   /** When the last run started, from Recent runs, when it's there. */
@@ -98,10 +98,10 @@ export function nowCard(a: AgentInfo, runs: RunSummary[] | null, fmtDate: (iso: 
   let figures: NowCard['figures'] = [];
   if (shift) {
     const minutes = `${Math.round(shift.minutesWorked * 10) / 10}`;
-    run = { label: 'Run', number: shift.watchNumber || 1, tail: [taskWord(shift.tasksCompleted), `${minutes} min so far`].join(' · ') };
+    run = { label: 'Run', number: shift.watchNumber || 1 };
     figures = [{ value: fmtCount(shift.tasksCompleted), label: `${plural(shift.tasksCompleted, 'task')} this run` }, { value: minutes, label: 'min so far' }];
   } else if (a.lastShift) {
-    run = { label: 'Last run', number: a.lastShift.watchNumber, tail: taskWord(a.lastShift.tasksCompleted) };
+    run = { label: 'Last run', number: a.lastShift.watchNumber };
     figures = [{ value: fmtCount(a.lastShift.tasksCompleted), label: `${plural(a.lastShift.tasksCompleted, 'task')} in the last run` }];
   }
   const match = run ? (runs ?? []).find((r) => r.shift === run.number) : undefined;
@@ -136,10 +136,13 @@ export function agentHealthLine(d: FleetDiagnosis | null, agentId: string, now: 
     const more = open.length > 1 ? ` and ${open.length - 1} more` : '';
     return { tone: 'warn', text: `${open.length} ${plural(open.length, 'problem')}: ${first}${more} · ${checked}` };
   }
+  // The words Performance uses for the same report. "N of M" only when every check it ran passed: the marks beside the line show the rest.
   const passed = report.clear.length;
-  // Of every check it ran for this agent, the ones the marks beside the line show.
-  const ran = passed + report.notMeasured.length + report.findings.length;
-  return { tone: 'ok', text: `${passed > 0 ? `${passed} of ${ran} passed` : 'No problems found'} · ${checked}` };
+  const needs = report.notMeasured.length;
+  const said = passed && needs ? `${passed} passed · ${needs} need${needs === 1 ? 's' : ''} more data`
+    : passed ? (report.findings.length === 0 ? `${passed} of ${passed} passed` : `${passed} passed`)
+      : needs ? 'Needs more data' : 'No problems found';
+  return { tone: 'ok', text: `${said} · ${checked}` };
 }
 
 /** The model the agent last called, from its newest audit entry that names one. */

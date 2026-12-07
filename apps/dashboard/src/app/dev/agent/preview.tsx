@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { AgentDetail } from '@/components/agent/AgentDetail';
@@ -39,7 +40,8 @@ const RULES: GovernanceRule[] = [
 ];
 
 // The week's runs, by day: the mockup's counts, newest run #41. Times are hours into each of the viewer's days.
-const PER_DAY = [3, 2, 5, 4, 6, 1, 2];
+// Saturday has none: a day with no runs can be picked.
+const PER_DAY = [3, 2, 5, 4, 6, 0, 2];
 const HOURS = [8, 9.5, 11.6, 14, 15.3, 17.8];
 const LENGTHS = [9, 31, 27, 2, 18, 12, 22];
 function weekRuns(problem: boolean): { byDay: Record<string, RunSummary[]>; all: RunSummary[] } {
@@ -82,6 +84,7 @@ const AGENTS: Record<string, AgentInfo | null> = {
   // An older fleet: a short pause that ends on its own, with no hold.
   resting: { agentId: ID, status: 'resting', taskType: 'lead intake', watchNumber: 41, tasksCompleted: 12, minutesWorked: 9.4, restPercent: '40', alarmAt: new Date(Date.now() + 3 * 60_000).toISOString() },
   problem: { ...WORKING, taskType: undefined },
+  oldproblem: WORKING,
   new: { agentId: ID, status: 'idle', govV1: true, watchNumber: 0, tasksCompleted: 0, currentShift: null },
   loading: null,
 };
@@ -98,7 +101,6 @@ const PROBLEM = report([{
   estWastedTokens: null, estWastedCostMicros: null, evidenceCallIds: [], coverage: 'full', limitations: null,
   suggestedAction: { kind: 'rule', rule: 'loop_breaker', mode: 'watch', appliesTo: [ID], params: { threshold: 20 } },
 }], [{ detector: 'review_long_context', code: 'too_few', reason: 'Needs more long tasks.' }]);
-const WAITING: FleetDiagnosis = { ...HEALTHY, reports: [], waiting: [{ agentId: ID, calls7d: 3 }] };
 
 const ev = (hoursAgo: number, detector: string, event: HealthHistoryEvent['event'], actor: string | null = null): HealthHistoryEvent => ({ agentId: ID, detector, event, actor, at: new Date(Date.now() - hoursAgo * HOUR).toISOString() });
 const DAY = 24;
@@ -125,7 +127,8 @@ const IDENTITY: IdentityMixRow[] = [{ credential: 'bound_key', nameSource: 'expl
 
 const STATES: [string, string][] = [
   ['normal', 'Normal'], ['paused', 'Paused'], ['stopped', 'Stopped'], ['resting', 'Resting'], ['problem', 'Has a problem'], ['new', 'New, no calls'],
-  ['failed', 'Read failed'], ['loading', 'Loading'], ['notfound', 'Not found'], ['runsfailed', 'Runs per day failed'], ['oldengine', 'Older engine'], ['reviewer', 'Reviewer'],
+  ['failed', 'Read failed'], ['loading', 'Loading'], ['notfound', 'Not found'], ['runsfailed', 'Runs per day failed'], ['runsloading', 'Runs per day still loading'],
+  ['dayfailed', 'A day’s runs fail to load'], ['oldengine', 'Older engine'], ['reviewer', 'Reviewer'], ['oldproblem', 'Problem found over 30 days ago'],
 ];
 
 /** /dev/agent?state=…: the state is in the address, so each one can be opened and photographed on its own. */
@@ -135,7 +138,10 @@ export function AgentPreview() {
   const asked = search.get('state') ?? 'normal';
   const which = STATES.some(([k]) => k === asked) ? asked : 'normal';
   const isNew = which === 'new';
-  const problem = which === 'problem';
+  const problem = which === 'problem' || which === 'oldproblem';
+  // Nothing is drawn on the server: the sample's times are made in the browser, so the two can't disagree.
+  const [ready, setReady] = useState(false);
+  useEffect(() => { setReady(true); }, []);
   const { byDay, all } = weekRuns(problem);
   const agent = which in AGENTS ? AGENTS[which] : WORKING;
   const failed = which === 'failed';
@@ -150,7 +156,7 @@ export function AgentPreview() {
           </select>
         </span>
       </div>
-      <AgentDetail
+      {ready && <AgentDetail
         key={which}
         fleetId={FLEET}
         agentId={ID}
@@ -164,11 +170,12 @@ export function AgentPreview() {
           rules: RULES,
           runs: isNew ? [] : all.slice(0, 5),
           runsState: failed ? { kind: 'failed' } : undefined,
-          runDays: failed || which === 'runsfailed' ? { kind: 'failed' } : which === 'oldengine' ? { kind: 'unsupported' } : isNew ? runDaysState({ fleetId: FLEET, days: [] }) : runDaysFor(byDay),
+          runDays: failed || which === 'runsfailed' ? { kind: 'failed' } : which === 'runsloading' ? { kind: 'loading' } : which === 'oldengine' ? { kind: 'unsupported' } : isNew ? runDaysState({ fleetId: FLEET, days: [] }) : runDaysFor(byDay),
           // A short wait, as a real read has, so the day's "Loading…" can be seen.
-          loadDay: (day) => new Promise((done) => setTimeout(() => done(byDay[day] ?? []), 250)),
-          diagnosis: isNew ? WAITING : problem ? PROBLEM : HEALTHY,
-          healthHistory: isNew ? [] : problem ? HISTORY_PROBLEM : HISTORY,
+          loadDay: (day) => new Promise((done, fail) => setTimeout(() => (which === 'dayfailed' ? fail(new Error('sample')) : done(byDay[day] ?? [])), 250)),
+          // A new agent: no health check has looked at it, as main's sample has it.
+          diagnosis: isNew ? undefined : problem ? PROBLEM : HEALTHY,
+          healthHistory: isNew || which === 'oldproblem' ? [] : problem ? HISTORY_PROBLEM : HISTORY,
           jobs: isNew ? null : problem ? { success: 36, failure: 14 } : { success: 42, failure: 8 },
           name: isNew ? null : 'Lead intake',
           contact: which === 'reviewer' ? undefined : CONTACT,
@@ -177,7 +184,7 @@ export function AgentPreview() {
           rename: async (_f, _a, name) => name,
           registerDeps: { save: async (_f, _a, entry) => ({ ok: true, entry: entry as RegisterEntry, updatedAt: new Date().toISOString() }), note: async () => {} },
         }}
-      />
+      />}
     </AppShell>
   );
 }

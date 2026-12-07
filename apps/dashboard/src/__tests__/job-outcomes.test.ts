@@ -9,9 +9,9 @@ import { createRoot } from 'react-dom/client';
 
 const api = vi.hoisted(() => ({ outcomes: vi.fn() }));
 vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), jobOutcomes: api.outcomes }));
-const { useJobOutcomes, jobsLine, jobsPct } = await import('@/components/agent/JobOutcomes');
+const { useJobOutcomes, jobsTone, jobsPct } = await import('@/components/agent/JobOutcomes');
 // The counts the Last 7 days card is handed, said in the Jobs words.
-function JobOutcomes(p: { fleetId: string; agentId: string }) { return jobsLine(useJobOutcomes(p.fleetId, p.agentId))?.text ?? null; }
+function JobOutcomes(p: { fleetId: string; agentId: string }) { const c = useJobOutcomes(p.fleetId, p.agentId); return c ? `${c.success} of ${c.success + c.failure} succeeded (${jobsPct(c)}%)` : null; }
 const { runSummary } = await import('@/lib/runs');
 
 const flush = () => act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
@@ -27,10 +27,10 @@ beforeEach(() => { api.outcomes.mockReset(); document.body.innerHTML = ''; });
 
 describe('Jobs line', () => {
   it('says how many succeeded, over what, and whose word it is', () => {
-    expect(jobsLine({ success: 42, failure: 8 })).toEqual({ text: '42 of 50 succeeded (84%) · last 7 days · reported by your system', tone: 'ok' });
-    expect(jobsLine({ success: 8, failure: 2 })?.tone).toBe('warn');
-    expect(jobsLine({ success: 0, failure: 0 })).toBeNull();
-    expect(jobsLine(null)).toBeNull();
+    expect(jobsTone({ success: 42, failure: 8 })).toBe('ok');
+    expect(jobsTone({ success: 8, failure: 2 })).toBe('warn');
+    expect(jobsTone({ success: 0, failure: 0 })).toBeNull();
+    expect(jobsTone(null)).toBeNull();
     expect(jobsPct({ success: 42, failure: 8 })).toBe(84);
   });
 
@@ -38,7 +38,7 @@ describe('Jobs line', () => {
     api.outcomes.mockResolvedValue({ a: { success: 3, failure: 1 } });
     let m = await mount();
     expect(api.outcomes).toHaveBeenCalledWith('f', 'a', undefined);
-    expect(m.text()).toBe('3 of 4 succeeded (75%) · last 7 days · reported by your system');
+    expect(m.text()).toBe('3 of 4 succeeded (75%)');
     m.root.unmount();
     for (const got of [() => Promise.resolve({}), () => Promise.resolve(null), () => Promise.reject(new Error('down'))]) {
       api.outcomes.mockImplementationOnce(got);

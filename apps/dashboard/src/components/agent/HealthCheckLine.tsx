@@ -1,11 +1,10 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
 import { partPaint, useChartPoints } from '@whiteroom/ui';
 import { ROUTES } from '@/lib/routes';
 import { CHECK_PAINT, type CheckMark } from '@/lib/agent-page';
-import { TableToggle } from '@/components/agent/Disclosure';
+import { useTableView } from '@/components/agent/Disclosure';
 import css from './agent-page.module.css';
 
 /**
@@ -18,14 +17,14 @@ export function HealthCheckLine({ line, marks }: {
   line: { tone: 'warn' | 'ok' | 'muted'; text: string };
   marks: CheckMark[];
 }) {
-  const [table, setTable] = useState(false);
+  const [table, toggle] = useTableView();
   return (
     <div className={`wr-agent-health ${css.health}`} data-tone={line.tone}>
       <span className="wr-agent-health__label">Health check</span>
       {marks.length > 0 && !table && <CheckMarks marks={marks} />}
       <span>{line.text}</span>
       <Link href={`${ROUTES.performance}#agent-health-heading`} className="wr-link">Details on Performance and Cost &rarr;</Link>
-      {marks.length > 0 && <TableToggle on={table} onToggle={() => setTable((v) => !v)} />}
+      {marks.length > 0 && toggle}
       {marks.length > 0 && table && (
         <div className={css.kvBox}>
           <table className={css.kv}>

@@ -12,8 +12,8 @@ import { weekRuleWords, weekTokens } from '@/lib/agent-detail';
 import { tallyTotal } from '@/lib/governance';
 import { RULE_BAR_WORDS } from '@/lib/home-week-chart';
 import { ROUTES } from '@/lib/routes';
-import { jobsLine, jobsPct, type JobCounts } from '@/components/agent/JobOutcomes';
-import { TableToggle } from '@/components/agent/Disclosure';
+import { jobsPct, jobsTone as jobsTone_, type JobCounts } from '@/components/agent/JobOutcomes';
+import { useTableView } from '@/components/agent/Disclosure';
 import css from './agent-page.module.css';
 
 const WITHOUT = 'Input without WhiteRoom, est.';
@@ -44,7 +44,7 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
 }) {
   const [week, setWeek] = useState<AgentWeek | undefined>(preview);
   const [loaded, setLoaded] = useState(!!preview);
-  const [table, setTable] = useState(false);
+  const [table, toggle] = useTableView();
   const [how, setHow] = useState(false);
   const howId = useId();
   const load = useCallback(async (stale: () => boolean) => {
@@ -68,69 +68,77 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
   const shown = working?.score ?? (score?.score != null ? Math.round(score.score) : null);
   const ruleWords = rules ? weekRuleWords(rules) : null;
   const ruleTotal = rules ? tallyTotal(rules) : 0;
-  const jobsWords = jobsLine(jobs);
+  const jobsTone = jobsTone_(jobs);
   // Input unknown (an older engine, or its read failed): what was saved, without a % from a guessed base.
   const savedOnly = !tokens && (week?.saved ?? 0) > 0 ? `${fmtTokens(week!.saved!)} saved` : null;
   const less = tokens && tokens.saved > 0 ? `${fmtTokens(tokens.saved)} less (${tokens.pct}%)` : null;
-  const toggle = <TableToggle on={table} onToggle={() => setTable((v) => !v)} />;
+  const ruleFigures = ruleWords?.map((w, i) => <span key={w.word}>{i > 0 && <span className={css.cap}> · </span>}<strong className={css.fig}>{w.count}</strong> <span className={css.cap}>{w.word}</span></span>);
+  // Some activity: the figures open this agent's runs with rule activity. None or unknown: no link.
+  const ruleLink = (inner: React.ReactNode) => (ruleTotal > 0
+    ? <Link prefetch={false} href={`${ROUTES.runs}?agent=${encodeURIComponent(agentId)}&show=rules`} className="wr-link">{inner}</Link>
+    : inner);
 
+  let top: React.ReactNode;
   if (table) {
-    const rows: [string, string][] = [
+    const rows: [string, React.ReactNode][] = [
       [WITHOUT, tokens ? fmtTokens(tokens.without) : dash],
       ['Input with WhiteRoom', [tokens ? fmtTokens(tokens.used) : dash, less ?? savedOnly].filter(Boolean).join(' · ')],
     ];
-    if (jobs && jobsWords) rows.push(['Jobs succeeded, reported by your system', `${fmtCount(jobs.success)} of ${fmtCount(jobs.success + jobs.failure)} (${jobsPct(jobs)}%)`], ['Jobs failed', fmtCount(jobs.failure)]);
-    if (ruleWords) for (const w of ruleWords) rows.push([`${RULE_ACTIVITY}: ${w.word}`, fmtCount(w.count)]);
+    if (jobs && jobsTone) rows.push(['Jobs succeeded, reported by your system', `${fmtCount(jobs.success)} of ${fmtCount(jobs.success + jobs.failure)} (${jobsPct(jobs)}%)`], ['Jobs failed', fmtCount(jobs.failure)]);
+    if (ruleWords) for (const w of ruleWords) rows.push([`${RULE_ACTIVITY}: ${w.word}`, ruleLink(fmtCount(w.count))]);
     else rows.push([RULE_ACTIVITY, dash]);
     rows.push(['Score, out of 10', shown != null ? String(shown) : dash]);
     for (const p of parts) rows.push([p.label, p.value == null ? 'not scored' : `${outOfTen(p.value)} of 10`]);
-    return (
-      <section className="wr-panel wr-agent-week" aria-labelledby="agent-week">
-        <div className={css.weekHead}>
-          <h2 id="agent-week" className="wr-panel__title" style={{ margin: 0 }}>Last 7 days</h2>
-          {toggle}
-        </div>
-        <table className={css.kv}>
-          <caption className="wr-sr-only">Last 7 days</caption>
-          <tbody>{rows.map(([k, v]) => <tr key={k}><th scope="row">{k}</th><td>{v}</td></tr>)}</tbody>
-        </table>
-      </section>
-    );
-  }
-
-  const ruleFigures = ruleWords?.map((w, i) => <span key={w.word}>{i > 0 && <span className={css.cap}> · </span>}<strong className={css.fig}>{w.count}</strong> <span className={css.cap}>{w.word}</span></span>);
-  return (
-    <section className="wr-panel wr-agent-week" aria-labelledby="agent-week">
+    top = (<>
+      <div className={css.weekHead}>
+        <h2 id="agent-week" className="wr-panel__title" style={{ margin: 0 }}>Last 7 days</h2>
+        {!score && toggle}
+      </div>
+      <table className={css.kv}>
+        <caption className="wr-sr-only">Last 7 days</caption>
+        <tbody>{rows.map(([k, v]) => <tr key={k}><th scope="row">{k}</th><td>{v}</td></tr>)}</tbody>
+      </table>
+    </>);
+  } else {
+    top = (
       <div className={css.weekRow}>
         <h2 id="agent-week" className="wr-panel__title" style={{ margin: 0 }}>Last 7 days</h2>
         <div className={css.inputs}>
-          <span className={css.label}>{WITHOUT}</span>
-          {/* Both bars are on the "without" scale, so the second is shorter by what WhiteRoom saved. */}
-          <div className={css.bar}><MeterBar value={tokens?.without ?? null} max={tokens?.without ?? 0} token="chart-neutral" label={WITHOUT} format={fmtTokens} /></div>
-          <span className={css.val}><strong className={css.fig}>{tokens ? fmtTokens(tokens.without) : dash}</strong></span>
-
-          <span className={css.label}>With WhiteRoom</span>
-          <div className={css.bar}><MeterBar value={tokens?.used ?? null} max={tokens?.without ?? 0} token="chart-1" label="Input with WhiteRoom" format={fmtTokens} /></div>
-          <span className={css.val}>
-            <strong className={css.fig}>{tokens ? fmtTokens(tokens.used) : dash}</strong>
-            {less && <span className={css.less}> {less}</span>}
-            {savedOnly && <span className={css.less}> {savedOnly}</span>}
-          </span>
-
-          {jobs && jobsWords && (<>
-            <span className={css.label}><span className={css.jobs} data-tone={jobsWords.tone} data-c5="jobs-label">Jobs</span><span className={css.labelRest}> · reported by your system</span></span>
-            <div className={css.bar}>
-              <SplitBar
-                label={`Jobs, last 7 days, reported by your system`}
-                format={fmtCount}
-                parts={[
-                  { label: 'Succeeded', value: jobs.success, token: 'chart-1' },
-                  { label: 'Failed', value: jobs.failure, token: 'chart-neutral', pattern: 'hatch' },
-                ]}
-              />
+          {/* Side by side, as the two figures were before the bars, and on one scale (the "without" one), so the second bar is shorter by what WhiteRoom saved. */}
+          <div className={css.inBlock}>
+            <span className={css.label}>{WITHOUT}</span>
+            <div className={css.inRow}>
+              <div className={css.bar}><MeterBar value={tokens?.without ?? null} max={tokens?.without ?? 0} token="chart-neutral" label={WITHOUT} format={fmtTokens} /></div>
+              <span className={css.val}><strong className={css.fig}>{tokens ? fmtTokens(tokens.without) : dash}</strong></span>
             </div>
-            <span className={css.val}><strong className={css.fig} data-tone={jobsWords.tone}>{jobsPct(jobs)}%</strong> <span className={css.cap}>succeeded</span></span>
-          </>)}
+          </div>
+          <div className={css.inBlock}>
+            <span className={css.label}>With WhiteRoom</span>
+            <div className={css.inRow}>
+              <div className={css.bar}><MeterBar value={tokens?.used ?? null} max={tokens?.without ?? 0} token="chart-1" label="Input with WhiteRoom" format={fmtTokens} /></div>
+              <span className={css.val}>
+                <strong className={css.fig}>{tokens ? fmtTokens(tokens.used) : dash}</strong>
+                {less && <span className={css.less}> {less}</span>}
+                {savedOnly && <span className={css.less}> {savedOnly}</span>}
+              </span>
+            </div>
+          </div>
+          {jobs && jobsTone && (
+            <div className={css.jobsRow}>
+              <span className={css.label}><span className={css.jobs} data-tone={jobsTone}>Jobs</span><span className={css.labelRest}> · reported by your system</span></span>
+              <div className={css.bar}>
+                <SplitBar
+                  label="Jobs, last 7 days, reported by your system"
+                  format={fmtCount}
+                  parts={[
+                    { label: 'Succeeded', value: jobs.success, token: 'chart-1' },
+                    { label: 'Failed', value: jobs.failure, token: 'chart-neutral', pattern: 'hatch' },
+                  ]}
+                />
+              </div>
+              <span className={css.val}><strong className={css.fig} data-tone={jobsTone}>{jobsPct(jobs)}%</strong> <span className={css.cap}>succeeded</span></span>
+            </div>
+          )}
         </div>
 
         <div className={css.rules}>
@@ -145,14 +153,7 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
               ]}
             />
           )}
-          <span>
-            {ruleFigures
-              // Some activity: the figure opens this agent's runs with rule activity. None or unknown: no link.
-              ? (ruleTotal > 0
-                ? <Link prefetch={false} href={`${ROUTES.runs}?agent=${encodeURIComponent(agentId)}&show=rules`} className="wr-link">{ruleFigures}</Link>
-                : ruleFigures)
-              : <strong className={css.fig}>{dash}</strong>}
-          </span>
+          <span>{ruleFigures ? ruleLink(ruleFigures) : <strong className={css.fig}>{dash}</strong>}</span>
         </div>
 
         <span className={css.ring}>
@@ -162,14 +163,20 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
         </span>
         {!score && toggle}
       </div>
+    );
+  }
+  return (
+    <section className="wr-panel wr-agent-week" aria-labelledby="agent-week">
+      {top}
+      {/* The score's row stays in Table view too: the question, its table and the worked sum. */}
       {score && (<>
         <div className={css.discHead}>
           <button type="button" className={css.dhb} aria-expanded={how} aria-controls={howId} onClick={() => setHow((v) => !v)}>
             <span className={css.chev} aria-hidden="true">›</span>
             <span>How is the score worked out?</span>
           </button>
-          <ScoreParts parts={parts} />
-          {toggle}
+          {!table && <ScoreParts parts={parts} />}
+          <span className={css.discEnd}>{toggle}</span>
         </div>
         <div id={howId} className={css.howBody} hidden={!how}>
           <div className="wr-agent-week__scroll">
