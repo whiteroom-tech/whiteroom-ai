@@ -33,12 +33,13 @@ trap 'rm -rf "$tmp"' EXIT
 # packs). They are data and import types only.
 mkdir -p "$tmp/packs"
 # Subfolders too (packs/sources/: shared rule sources). Node's type stripping
-# doesn't map the engine's "./x.js" imports to x.ts, so the copy does.
+# doesn't map the engine's "./x.js" specifiers to x.ts, so the copy does (any
+# relative "./x.js" or '../x.js' string: static, side-effect, dynamic, re-export).
 for f in $(git -C "$ENGINE_DIR" ls-tree -r --name-only "$full" apps/engine/src/packs/); do
   rel="${f#apps/engine/src/packs/}"
   [ "$rel" = index.ts ] && continue
   case "$rel" in *.ts) mkdir -p "$tmp/packs/$(dirname "$rel")"
-    git -C "$ENGINE_DIR" show "$full:$f" | sed -E 's#(from "\.\.?/[^"]+)\.js"#\1.ts"#' > "$tmp/packs/$rel" ;; esac
+    git -C "$ENGINE_DIR" show "$full:$f" | sed -E "s#([\"'])(\.\.?/[^\"']+)\.js([\"'])#\1\2.ts\3#g" > "$tmp/packs/$rel" ;; esac
 done
 
 INCLUDE_REFS="$INCLUDE_REFS" node --no-warnings --experimental-strip-types --input-type=module - "$tmp" "$out/catalog.json" <<'JS'
