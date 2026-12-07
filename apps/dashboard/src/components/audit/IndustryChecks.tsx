@@ -285,9 +285,9 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
   );
 }
 
-/** Whether the exam export is offered: a loaded view (so the plan allows it), read as the fleet's owner, never as a reviewer. */
+/** Whether the exam export is offered: a loaded view (so the plan allows it), read as the fleet's owner, never as a reviewer, for a pack that offers it. */
 export function showExamExport(view: PackStatusView | null): boolean {
-  return !!view && view.ok && !view.reviewer;
+  return !!view && view.ok && !view.reviewer && view.status.pack.examExport !== false;
 }
 
 /** A status's colour in a chart: the word's tone, and neutral for the plain ones. */

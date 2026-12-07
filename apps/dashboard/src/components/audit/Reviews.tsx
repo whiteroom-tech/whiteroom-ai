@@ -11,7 +11,7 @@
 // Everything shown is the engine's reply as it came; the form's checks
 // mirror the engine's, and its refusal is still shown with the rows it names.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Banner, Button, DataTable, FONT_MONO, Panel, SegmentedControl, StatusPill, Tag, TextInput, type Column } from '@whiteroom/ui';
 import { PageHeader } from '@/components/citadel/PageChrome';
@@ -23,7 +23,7 @@ import { complianceHref, EVIDENCE_LABEL, focusLinkTarget, rowFix, PASSED_ROW_NOT
 import { counted } from '@/lib/format';
 import { Disclosure } from '@/components/agent/Disclosure';
 import {
-  allRows, checkSignoff, EXCEPTION_ERROR, EXCEPTION_LIMITS, exceptionWindow, failingRows, FORM_ERROR, groupReviewRows, OUTCOME_LABEL, OWNER_STATEMENT, requiredReasonText,
+  allRows, checkSignoff, EXCEPTION_ERROR, EXCEPTION_LIMITS, exceptionWindow, failingRows, FORM_ERROR, groupReviewRows, OUTCOME_LABEL, ownerConfirmedText, ownerStatementText, requiredReasonText,
   reviewDay as day, REVIEW_ID_RE, reviewPageHref, reviewRefusal, reviewTitle, rowCounts, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE, type ExceptionDraft, type SignoffCheck, type SignoffDraft,
 } from '@/lib/reviews';
 import { ROUTES } from '@/lib/routes';
@@ -419,7 +419,7 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = compli
                   <li key={s.id} data-signoff={s.id}>
                     <div><span style={{ fontWeight: 600 }}>{OUTCOME_LABEL[s.outcome]}</span> · {signerText(s.signer, s.role, names)}{s.role === 'reviewer' ? ' (reviewer)' : ''} · {day(s.signedAt)}</div>
                     {s.agentId && <div style={{ color: 'var(--tx2)' }}>For {s.agentId}</div>}
-                    {s.ownerStatement === true && <div style={{ color: 'var(--tx2)' }}>The owner confirmed calls cannot go around WhiteRoom.</div>}
+                    {s.ownerStatement === true && <div style={{ color: 'var(--tx2)' }}>{ownerConfirmedText(detail, s)}</div>}
                     {s.exceptions.length > 0 && (
                       <ul style={{ margin: '4px 0 0', paddingLeft: 18, color: 'var(--tx2)', display: 'grid', gap: 2 }}>
                         {s.exceptions.map((e) => (
@@ -503,7 +503,8 @@ const BLANK: ExceptionDraft = { reason: '', owner: '', endsOn: '' };
 /**
  * The sign-off form, for the owner and for a reviewer: an outcome; with
  * exceptions, one per row that didn't pass or isn't set up (reason, owner, end date); and
- * for the owner only, their statement that calls can't go around WhiteRoom.
+ * for the owner only, one tick for the pack's statements (that calls can't go
+ * around WhiteRoom, for a pack with one).
  * Checked here as the engine checks it, and the engine's refusal is shown too.
  */
 export function SignoffForm({ detail, role, onSignoff, now = new Date(), initial }: {
@@ -515,6 +516,8 @@ export function SignoffForm({ detail, role, onSignoff, now = new Date(), initial
   initial?: Partial<SignoffDraft> & { check?: boolean };
 }) {
   const failing = failingRows(detail);
+  const statement = ownerStatementText(detail);
+  const statementsId = useId();
   // The owner's statement starts unticked every time: it's confirmed afresh at each sign-off.
   const [draft, setDraft] = useState<SignoffDraft>({ outcome: initial?.outcome ?? null, exceptions: initial?.exceptions ?? {}, ownerStatement: initial?.ownerStatement ?? false });
   const [checked, setChecked] = useState<SignoffCheck | null>(() => (initial?.check ? checkSignoff({ outcome: initial.outcome ?? null, exceptions: initial.exceptions ?? {}, ownerStatement: initial.ownerStatement ?? false }, failing, role, now) : null));
@@ -578,12 +581,23 @@ export function SignoffForm({ detail, role, onSignoff, now = new Date(), initial
         </div>
       )}
 
-      {role === 'owner' && (
+      {role === 'owner' && (statement.list.length === 0 ? (
         <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 'var(--fs-md)' }}>
           <input type="checkbox" checked={draft.ownerStatement} disabled={busy} onChange={(e) => setDraft((d) => ({ ...d, ownerStatement: e.target.checked }))} style={{ width: 18, height: 18, margin: '2px 0 0', flex: 'none' }} />
-          <span>{OWNER_STATEMENT}</span>
+          <span>{statement.text}</span>
         </label>
-      )}
+      ) : (
+        // Several statements: still one tick, with the statements it confirms listed under it.
+        <div style={{ display: 'grid', gap: 6 }}>
+          <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 'var(--fs-md)' }}>
+            <input type="checkbox" checked={draft.ownerStatement} disabled={busy} aria-describedby={statementsId} onChange={(e) => setDraft((d) => ({ ...d, ownerStatement: e.target.checked }))} style={{ width: 18, height: 18, margin: '2px 0 0', flex: 'none' }} />
+            <span>{statement.text}</span>
+          </label>
+          <ul id={statementsId} data-statements style={{ margin: 0, paddingLeft: 46, fontSize: 'var(--fs-sm)', color: 'var(--tx2)', display: 'grid', gap: 4 }}>
+            {statement.list.map((l, i) => <li key={i}>{l}</li>)}
+          </ul>
+        </div>
+      ))}
 
       {errors?.form && <p role="alert" style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>{FORM_ERROR[errors.form]}</p>}
       {errors && !errors.form && <p role="alert" style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>Fill in each exception.</p>}

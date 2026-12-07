@@ -20,6 +20,16 @@ const wire = (agentTypes?: unknown) => {
   return JSON.parse(JSON.stringify({ ...st, pack }));
 };
 
+describe('readPackStatus › pack.examExport', () => {
+  const withExport = (v: unknown) => { const w = wire(); w.pack.examExport = v; return w; };
+  it('false hides the export; true, missing or any other type (an older engine) shows it', () => {
+    expect(readPackStatus(withExport(false))!.pack.examExport).toBe(false);
+    expect(readPackStatus(withExport(true))!.pack.examExport).toBe(true);
+    expect(readPackStatus(wire())!.pack.examExport).toBe(true);
+    for (const v of ['false', 0, null, {}]) expect(readPackStatus(withExport(v))!.pack.examExport, JSON.stringify(v)).toBe(true);
+  });
+});
+
 describe('readPackStatus › pack.agentTypes', () => {
   it('a good list is read as it came, and pack is rebuilt (a new object)', () => {
     const raw = wire(SAMPLE_AGENT_TYPES);

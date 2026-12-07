@@ -1773,7 +1773,8 @@ export function readPackStatus(r: unknown): PackStatusResult | null {
     signoff: signoffOf(a.signoff), changed: readChangeWatch(a.changed),
   }));
   return {
-    ...read, pack: { ...read.pack, agentTypes: readAgentTypes(pack.agentTypes), ...packLinesOf(pack) }, agents: { ...read.agents, items }, flags,
+    // examExport: only a false hides the export; missing or another type (an older engine) shows it, as before.
+    ...read, pack: { ...read.pack, agentTypes: readAgentTypes(pack.agentTypes), ...packLinesOf(pack), examExport: pack.examExport !== false }, agents: { ...read.agents, items }, flags,
     signoffAsOf: flags.signoff && isoish(r.signoffAsOf) ? r.signoffAsOf : null,
     signoffComplete: flags.signoff && r.signoffComplete === true && items.every((a) => a.signoff?.kind !== 'unknown'),
   };

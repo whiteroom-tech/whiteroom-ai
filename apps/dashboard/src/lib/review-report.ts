@@ -9,7 +9,7 @@
 
 import { esc, REPORT_CSP, REPORT_STYLE } from '@/lib/sandbox/practice/report';
 import { EVIDENCE_LABEL, PASSED_ROW_NOTE, STATUS_LABEL } from '@/lib/packs';
-import { allRows, groupReviewRows, OUTCOME_LABEL, requiredReasonText, reviewTitle, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE } from '@/lib/reviews';
+import { allRows, groupReviewRows, OUTCOME_LABEL, ownerConfirmedText, requiredReasonText, reviewTitle, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE } from '@/lib/reviews';
 import type { AgentFootprint, ReviewDetail } from '@/lib/whiteroom/types';
 import { count, cutNote, RULES_OFF, seenDay, FOOTPRINT_QUESTION, FOOTPRINT_TITLE, FOOTPRINT_UNAVAILABLE, footprintLimits, guardText, incompleteText, tagText, modelText, NOT_LABELED, SAW, scopeText } from '@/lib/footprint';
 import { formatInZone } from '@/lib/zone-time';
@@ -77,7 +77,7 @@ ${g.rows.map((r) => `<tr><td><strong>${esc(r.label)}</strong>${r.status !== 'pas
 ${placed ? '' : fp}
 <h2>Sign-off history</h2>
 <div class="card">${d.signoffs.length ? d.signoffs.map((s) => `<p><strong>${esc(OUTCOME_LABEL[s.outcome])}</strong> · ${esc(signerText(s.signer, s.role, names))}${s.role === 'reviewer' ? ' (reviewer)' : ' (owner)'} · ${esc(when(s.signedAt))}${s.agentId ? ` · for ${esc(s.agentId)}` : ''} · industry version ${esc(s.packVersion)}
-${s.ownerStatement === true ? '<br><span class="muted">The owner confirmed calls cannot go around WhiteRoom.</span>' : ''}
+${s.ownerStatement === true ? `<br><span class="muted">${esc(ownerConfirmedText(d, s))}</span>` : ''}
 ${s.exceptions.map((e) => `<br><span class="muted">Exception: ${esc(label(e.rowId))}: ${esc(e.reason)} · owner ${esc(e.owner)} · ends ${esc(day(e.endsOn))}</span>`).join('')}</p>`).join('\n') : '<p class="muted">Not signed off yet.</p>'}</div>
 <p class="muted">${esc(SIGNOFF_NOTE)} ${esc(PASSED_ROW_NOTE)}</p>
 <p class="muted">Downloaded ${esc(when(now.toISOString()))}.</p>

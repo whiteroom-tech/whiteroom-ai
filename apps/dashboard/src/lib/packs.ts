@@ -91,15 +91,20 @@ export function refText(sources: Record<string, PackSource>, ref: PackRef): stri
   return `${sourceShort(sources, ref.source)} ${ref.cite}`;
 }
 
-/** A cite's sections: "§3 3.1 and 3.4 testing" reads { lead: "§3", sections: ["3.1", "3.4"] }; words after them are left out. */
-function citeSections(cite: string): { lead: string | null; sections: string[] } {
+/**
+ * A cite's sections: "§3 3.1 and 3.4 testing" reads { lead: "§3", sections: ["3.1", "3.4"] }; words after them are left out.
+ * A cite with a number that doesn't start with one ("Art. 1(2)", "paras 1.10 and 1.20") doesn't parse: it is kept whole.
+ * A cite with no number ("review on request") has no sections.
+ */
+function citeSections(cite: string): { lead: string | null; sections: string[]; whole: string | null } {
   const out: string[] = [];
   for (const w of cite.split(/\s+/)) {
     if (w === 'and' && out.length) continue;
     if (/[\d§]/.test(w)) out.push(w); else break;
   }
+  if (!out.length) return { lead: null, sections: [], whole: /\d/.test(cite) ? cite.trim() : null };
   const lead = out[0]?.startsWith('§') ? out.shift()! : null;
-  return { lead, sections: out };
+  return { lead, sections: out, whole: null };
 }
 
 /**
@@ -109,10 +114,12 @@ function citeSections(cite: string): { lead: string | null; sections: string[] }
  * earlier one adds only its own sections.
  */
 export function refsShort(sources: Record<string, PackSource>, refs: PackRef[]): string {
-  const by = new Map<string, { lead: string | null; sections: string[] }>();
+  const by = new Map<string, { lead: string | null; sections: string[]; whole: string[] }>();
   for (const r of refs) {
-    const got = by.get(r.source) ?? { lead: null, sections: [] };
+    const got = by.get(r.source) ?? { lead: null, sections: [], whole: [] };
     const c = citeSections(r.cite);
+    // A cite that doesn't parse is shown whole, after the parsed sections, never under their lead.
+    if (c.whole) { if (!got.whole.includes(c.whole)) got.whole.push(c.whole); by.set(r.source, got); continue; }
     got.lead ??= c.lead;
     // A different leading section keeps its own prefix.
     const own = c.lead && c.lead !== got.lead ? c.sections.map((x) => `${c.lead} ${x}`) : c.sections;
@@ -121,8 +128,9 @@ export function refsShort(sources: Record<string, PackSource>, refs: PackRef[]):
   }
   return [...by].map(([src, g]) => {
     const name = sourceShort(sources, src);
-    if (!g.sections.length) return name;
-    return `${name}: ${g.lead ? `${g.lead} ` : ''}${g.sections.join(', ')}`;
+    const parsed = g.sections.length ? `${g.lead ? `${g.lead} ` : ''}${g.sections.join(', ')}` : null;
+    const all = [parsed, ...g.whole].filter(Boolean);
+    return all.length ? `${name}: ${all.join(', ')}` : name;
   }).join(' · ');
 }
 

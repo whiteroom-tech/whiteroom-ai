@@ -5,7 +5,7 @@
 // shown, with the rows it names. A plain module: no server-only imports.
 
 import { WhiteRoomApiError } from '@/lib/whiteroom/client';
-import type { ChangeGapReason, ChangeReason, ReviewDetail, ReviewOutcome, ReviewRequiredReason, ReviewRowResult, ReviewSignoffInput, ReviewState } from '@/lib/whiteroom/types';
+import type { ChangeGapReason, ChangeReason, ReviewDetail, ReviewOutcome, ReviewRequiredReason, ReviewRowResult, ReviewSignoff, ReviewSignoffInput, ReviewState } from '@/lib/whiteroom/types';
 import { complianceHref } from '@/lib/packs';
 import { findPack, type CatalogQuestion } from '@/lib/sandbox/industry/recommend';
 import { formatInZone } from '@/lib/zone-time';
@@ -76,8 +76,35 @@ export const requiredReasonText = (r: string) => (Object.hasOwn(REQUIRED_REASON,
 /** The one line on every sign-off form (spec: Words on screen). */
 export const SIGNOFF_NOTE = 'Sign-off records your name, the date and these results. It does not certify the agent.';
 
-/** The owner's statement at sign-off: the box's words. */
+/** The owner's statement at sign-off: the box's words when the pack has one statement. */
 export const OWNER_STATEMENT = 'I confirm calls cannot go around WhiteRoom.';
+/** The box's words when the pack has several: the statements are listed under it. Still one tick. */
+export const OWNER_STATEMENTS = 'I confirm each statement below, or that it doesn’t apply to this agent.';
+
+/** The sign-off history's line for a ticked box, by how many statements the pack has. */
+export const OWNER_CONFIRMED = 'The owner confirmed calls cannot go around WhiteRoom.';
+export const OWNER_CONFIRMED_ALL = 'The owner confirmed the statements.';
+
+/** The rows the owner's one tick confirms: the review's statement rows, in its order. */
+export function statementRows(d: Pick<ReviewDetail, 'rows'>): ReviewRowResult[] {
+  return d.rows.statements.filter((r) => r.evidence === 'owner_statement');
+}
+
+/** The box's words for this review, and the statements to list under it (none when the pack has one or none). */
+export function ownerStatementText(d: Pick<ReviewDetail, 'rows'>): { text: string; list: string[] } {
+  const rows = statementRows(d);
+  return rows.length > 1 ? { text: OWNER_STATEMENTS, list: rows.map((r) => r.label) } : { text: OWNER_STATEMENT, list: [] };
+}
+
+/**
+ * The history's line for a sign-off whose box was ticked. Today's sentence
+ * only when the review has exactly one statement and the sign-off was made
+ * at the review's current pack version; otherwise (several, none because the
+ * pack isn't shown, or an older version) the neutral line.
+ */
+export function ownerConfirmedText(d: Pick<ReviewDetail, 'rows' | 'review'>, s: Pick<ReviewSignoff, 'packVersion'>): string {
+  return statementRows(d).length === 1 && s.packVersion === d.review.packVersion ? OWNER_CONFIRMED : OWNER_CONFIRMED_ALL;
+}
 
 /** The engine's limits on an exception (concepts/reviews.ts EXCEPTION_LIMITS). */
 export const EXCEPTION_LIMITS = { count: 50, reason: 500, owner: 128, years: 1 } as const;
