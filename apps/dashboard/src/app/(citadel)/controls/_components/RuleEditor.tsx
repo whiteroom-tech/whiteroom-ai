@@ -25,7 +25,7 @@ import { UNNAMED_CALLS_ENFORCE } from '@/lib/setup';
 import {
   canAddSeen, COMMAND_TOOLS_MAX, DELETION_DOCS_URL, domainEntry, domainProblem, domainsHidden, domainTotal, FLOW_TOOLS_MAX, FLOW_WHEN, looksLikeCommandRunner, looksLikeReader, looksLikeSender, SEEN_RESERVED_TEXT, seenFullLine, seenNotOnList, SEND_DOMAINS_MAX, SEND_TOOLS_MAX, toolsFull, toolsWithNoDomain, trims,
   CAREFUL_TOOL_MAX_CHARS, carefulOf, takesCareful,
-  ARG_MONEY_NOTE, ARG_UNREADABLE_NOTE, changeCheck, fieldProblem, ONE_OF_MAX, ONE_OF_MAX_CHARS, oneOfProblem, oneOfTotal, PROCEDURE_SEES_NOTE, STEP_LIMITS_NOTE, STEP_ONCE_NOTE, STEP_RUN_NOTE, STEP_TOOLS_MAX, valuesHidden,
+  ARG_MONEY_NOTE, ARG_UNREADABLE_NOTE, changeCheck, fieldProblem, ONE_OF_MAX, oneOfProblem, oneOfTotal, PROCEDURE_SEES_NOTE, STEP_LIMITS_NOTE, STEP_ONCE_NOTE, STEP_RUN_NOTE, STEP_TOOLS_MAX, valuesHidden,
 } from '@/lib/controls-view';
 import { AGENT_NOTE, heldNotes, offAllowlistNote, isMarker, KEYWORD_MAX, KEYWORD_MAX_CHARS, KEYWORD_WHERE, keywordFits, looksLikeDeleteOrChange, newMarker, agentGets, loopActs, canResumeApprove, changeUnit, chooseAction, chooseMode, draftParams, setResumeApproves, emptyPick, ladderIds, ladderOf, modeChoices, suspended, SUSPENDED_TAG, responseChoices, routes, sendsAlert, whatHappensLine, whenSentence, type RuleDraft } from '@/lib/controls-view';
 import { Chip, DeploymentModels, field, FieldSelect, GroupPicker, InlineSelect, MarkerChip, MODEL_GROUPS, NumberField, ScopeField, ToolPicker } from './pickers';
@@ -452,13 +452,14 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, rol
                 </div>
               ) : <p style={help}>No values allowed yet. Add at least one.</p>}
               <div style={{ display: 'flex', gap: 6 }}>
-                <input className="gov-field" aria-label="Allowed value" placeholder="Type a value" value={allowed} maxLength={ONE_OF_MAX_CHARS}
+                <input className="gov-field" aria-label="Allowed value" placeholder="Type a value" value={allowed}
                   onChange={(e) => setAllowed(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addAllowed(); } }}
                   aria-describedby={allowedWrong ? 'ctl-allowed-problem' : undefined}
                   style={{ ...field, padding: '0 10px', flex: '1 1 140px', minWidth: 0 }} />
                 <Button onClick={addAllowed} disabled={!allowed.trim() || !!allowedWrong || oneOf.length >= ONE_OF_MAX}>Add</Button>
               </div>
-              {allowedWrong && <p id="ctl-allowed-problem" style={help}>{allowedWrong}</p>}
+              {allowedWrong ? <p id="ctl-allowed-problem" style={help}>{allowedWrong}</p>
+                : oneOf.length >= ONE_OF_MAX && <p style={help}>A rule allows up to {ONE_OF_MAX} values. Remove one to add another.</p>}
               <p style={help}>Matched exactly, capital letters too.</p>
             </>}
             <p style={help}>A field is a name like amount, or a path like payment.amount.{limit.check === 'max' ? ` ${ARG_MONEY_NOTE}` : ''}</p>

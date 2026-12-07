@@ -870,7 +870,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       setNotice(null);
       if (picked.length || readPicked.length || sendPicked.length) showToast(`${RULE_LABELS[ruleType]} rule added in Watch. Check its tools.`);
       // With no tools it reads nothing: say so, since the rule looks added.
-      else if (deletion || ruleType === "step_order" || ruleType === "arg_limit") showToast(`${RULE_LABELS[ruleType]} rule added in Watch. Pick its tools.`);
+      else if (deletion || ruleType === "step_order") showToast(`${RULE_LABELS[ruleType]} rule added in Watch. Pick its tools.`);
+      else if (ruleType === "arg_limit") showToast(`${RULE_LABELS[ruleType]} rule added in Watch. Pick its tool and field.`);
       void fetchData();
     } catch (e) { setAdding("closed"); handleError(e, "add the rule"); void fetchData(); }
   };

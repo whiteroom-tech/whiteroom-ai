@@ -3656,6 +3656,14 @@ describe('Controls: Procedure rules', () => {
     expect(m.el.querySelector('[aria-label="Add a tool that needs a step first"]')).toBeTruthy();
     expect(m.el.querySelector('[aria-label="Add a step that must come first"]')).toBeTruthy();
     m.root.unmount();
+    document.body.innerHTML = '';
+    api.create.mockImplementation(async () => { const rule = limit({ tool: '', field: '', value: 0 }); api.created.push(rule); return { rule }; });
+    const m2 = await mount();
+    await m2.click(m2.button('Add rule'));
+    await m2.click([...m2.el.querySelectorAll('button.gov-template')].find((b) => b.textContent?.includes('Limit a tool’s values')));
+    expect(api.create).toHaveBeenLastCalledWith('f1', { ruleType: 'arg_limit', mode: 'watch' }, 'k');
+    expect(m2.text()).toContain('Limit a tool’s values rule added in Watch. Pick its tool and field.');
+    m2.root.unmount();
   });
 
   it('a max shows its field, number and the money note; a list shows its values only in the editor', async () => {
@@ -3698,12 +3706,24 @@ describe('Controls: Procedure rules', () => {
     await type(input(), '500');
     expect(m.text()).toContain('That value is already on the list.');
     expect(m.button('Add')!.disabled).toBe(true);
+    // A pasted value too long is said, not cut short.
+    await type(input(), 'x'.repeat(129));
+    expect(m.text()).toContain('A value holds up to 128 characters.');
     await m.click(m.el.querySelector('button[aria-label="Remove 500"]')!);
     expect(values()).toEqual(['750']);
     // Back to a limit: the number field returns, holding the saved limit.
     await choose(check(), 'max');
     expect((m.el.querySelector('input[aria-label="Highest allowed value"]') as HTMLInputElement).value).toBe('5000');
     expect(m.el.querySelector('input[aria-label="Allowed value"]')).toBeNull();
+    m.root.unmount();
+  });
+
+  it('says why Add is off once the list is full', async () => {
+    api.created.push(limit({ check: 'one_of', value: Array.from({ length: 50 }, (_, i) => `v${i}`) }));
+    const m = await mount();
+    await m.open('one of 50 allowed values');
+    expect(m.button('Add')!.disabled).toBe(true);
+    expect(m.text()).toContain('A rule allows up to 50 values. Remove one to add another.');
     m.root.unmount();
   });
 
