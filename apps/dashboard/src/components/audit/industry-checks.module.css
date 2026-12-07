@@ -52,3 +52,12 @@
 .gapState { font-weight: 600; color: var(--tx2); }
 .gapState[data-tone="bad"] { color: var(--bad); }
 .gapState[data-tone="warn"] { color: var(--warn-tx); }
+
+/* An agent's count of settings that didn't pass: a button that lists them under the row. */
+.gapToggle { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; margin-left: -6px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: var(--fs-sm); color: var(--warn-tx); cursor: pointer; }
+.gapToggle[data-tone="bad"] { color: var(--bad); }
+.gapToggle:hover { background: var(--sunk); }
+.gapToggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.gapToggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.agentGaps { padding: 6px 20px 10px; background: var(--sunk); white-space: normal; }
+@media (pointer: coarse) { .gapToggle { min-height: 44px; } }

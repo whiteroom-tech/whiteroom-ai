@@ -30,7 +30,7 @@ import { sharedPackStatus } from '@/lib/pack-status-shared';
 import { changeFailureText, packSet } from '@/lib/whiteroom/client';
 import type { PackAgentItem, PackCheckResult, PackSource, PacksGetResult } from '@/lib/whiteroom/types';
 import {
-  agentRulesLine, gapLink, groupByQuestion, linesWrittenWords, noAreaNote, notLiveYet, PASSED_ROW_NOTE, pickPack, protectionGaps, QUESTION_FROM_TEST, questionTileId, focusLinkTarget, refsShort, reviewHref, rowFix, scoreGap, scoreLine,
+  agentGapLink, agentGaps, agentRulesLine, gapLink, groupByQuestion, linesWrittenWords, noAreaNote, notLiveYet, PASSED_ROW_NOTE, pickPack, protectionGaps, QUESTION_FROM_TEST, questionTileId, focusLinkTarget, refsShort, reviewHref, rowFix, scoreGap, scoreLine, STATUS_LABEL, STATUS_TONE,
   MAX_SENT_CONTACTS, reviewFleetOf, reviewerIndustryHref, type PacksLoad, type ProtectionGap, type QuestionGroup,
 } from '@/lib/packs';
 import { counted } from '@/lib/format';
@@ -403,6 +403,31 @@ function ProtectionGaps({ checks, linkOf }: { checks: PackCheckResult[]; linkOf:
   );
 }
 
+/** One agent's settings that didn't pass or aren't set up, each with its fix and where to make it. `linkOf` null: a reviewer gets no links. */
+function AgentGaps({ agent, checks, linkOf }: { agent: PackAgentItem; checks: PackCheckResult[]; linkOf: ((c: PackCheckResult) => ReturnType<typeof gapLink>) | null }) {
+  return (
+    <ul className={`${css.gapList} ${css.agentGaps}`} data-agent-gaps={agent.agentId} aria-label={`Settings to fix for ${agent.name ?? agent.agentId}`}>
+      {agentGaps(agent, checks).map(({ check: c, status }) => {
+        const fix = rowFix(c);
+        const link = linkOf?.(c) ?? null;
+        return (
+          <li key={c.id} className={css.gap}>
+            <span className={css.gapWhat}>
+              <strong>{c.label}</strong>
+              {fix && <span> {fix}</span>}
+              {c.scope === 'fleet' && <span> Applies to every agent.</span>}
+            </span>
+            <span className={css.gapState} data-tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</span>
+            {link && (link.href.startsWith('#')
+              ? <a href={link.href} className="wr-link" onClick={focusLinkTarget}>{link.label}</a>
+              : <Link href={link.href} className="wr-link">{link.label}</Link>)}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /**
  * The view for a loaded reply. Pure, so /dev and the tests render it with sample data.
  * `now`: the clock an exception's end date is read against.
@@ -426,6 +451,8 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
   const { status, contacts, contactsPartial } = view;
   const [page, setPage] = useState(0);
   const [picked, setPicked] = useState<Standing | null>(null);
+  // The agent whose settings that didn't pass are listed under its row.
+  const [open, setOpen] = useState<string | null>(null);
   // Read again with each reply, so an exception that ended while the page was open stops counting.
   const clock = useMemo(() => now ?? new Date(), [status, now]);
   const items = status.agents.items;
@@ -485,7 +512,13 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
         <span className={css.review}>
           <SegmentStrip label="Settings" segments={settingsStrip(a)} />
           <span style={{ fontFamily: FONT_MONO, fontWeight: 600 }}>{scoreLine(a)}</span>
-          {scoreGap(a) && <span style={{ fontSize: 'var(--fs-sm)', color: a.rows.notPassed ? 'var(--bad)' : 'var(--warn-tx)' }}>{scoreGap(a)}</span>}
+          {scoreGap(a) && (agentGaps(a, status.checks).length > 0
+            // The count opens the settings behind it, under the row.
+            ? <button type="button" className={css.gapToggle} data-tone={a.rows.notPassed ? 'bad' : 'warn'} aria-expanded={open === a.agentId} data-agent-gaps-toggle={a.agentId}
+                aria-label={`${scoreGap(a)} for ${a.name ?? a.agentId}`} onClick={() => setOpen((o) => (o === a.agentId ? null : a.agentId))}>
+                <span className={css.chev} aria-hidden="true">›</span>{scoreGap(a)}
+              </button>
+            : <span style={{ fontSize: 'var(--fs-sm)', color: a.rows.notPassed ? 'var(--bad)' : 'var(--warn-tx)' }}>{scoreGap(a)}</span>)}
           {/* The count alone doesn't say which settings: the review lists each one. */}
           <Link href={reviewHref(a.agentId, status.pack.id, reviewFleet)} className={`wr-link ${css.reviewLink}`} aria-label={`See each setting for ${a.name ?? a.agentId}`} data-review-details>See each setting</Link>
         </span>
@@ -541,6 +574,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
       {noArea > 0 && <p data-no-area-note style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{noAreaNote(noArea)}</p>}
 
       <DataTable caption="By agent" columns={columns} rows={shown.rows} rowKey={(r) => r.agent.agentId} rowHeight={64}
+        expandedKey={open ?? undefined} renderExpanded={({ agent: a }) => <AgentGaps agent={a} checks={status.checks} linkOf={view.reviewer ? null : (c) => { const l = agentGapLink(c, a.agentId); return l?.href.startsWith('#') && !tools ? null : l; }} />}
         empty="No agents yet. Agents show here once they’re registered or make a production call."
         footer={shown.pages > 1 ? <Pager label="Agents" one="agent" per={AGENTS_PER_PAGE} page={shown.page} total={listed.length} onPage={setPage} /> : undefined} />
 

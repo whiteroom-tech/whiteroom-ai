@@ -243,6 +243,25 @@ export function gapLink(check: Pick<PackCheckResult, 'check' | 'rules' | 'agents
   return page === 'agent' && named ? { href: `/agents/${encodeURIComponent(named)}`, label: `Open ${named}` } : null;
 }
 
+/**
+ * One agent's settings that didn't pass or aren't set up, in the reply's order, for the row's drill-down.
+ * An id the reply's checks don't carry is left out: the agent's review still lists every row.
+ */
+export function agentGaps(a: Pick<PackAgentItem, 'notPassed' | 'notSetUp'>, checks: readonly PackCheckResult[]): Array<{ check: PackCheckResult; status: 'not_passed' | 'not_set_up' }> {
+  const failed = new Set(a.notPassed);
+  const unset = new Set(a.notSetUp);
+  return checks.flatMap((check) => {
+    const status = failed.has(check.id) ? 'not_passed' as const : unset.has(check.id) ? 'not_set_up' as const : null;
+    return status ? [{ check, status }] : [];
+  });
+}
+
+/** Where one agent's gap is fixed: the gap's own link, or this agent's page for a row fixed there. */
+export function agentGapLink(check: Pick<PackCheckResult, 'check' | 'rules' | 'agents' | 'status'>, agentId: string): { href: string; label: string } | null {
+  if (!check.rules.length && Object.hasOwn(GAP_PAGE, check.check) && GAP_PAGE[check.check] === 'agent') return { href: `/agents/${encodeURIComponent(agentId)}`, label: 'Open the agent' };
+  return gapLink(check);
+}
+
 /** "Not live yet": registered, no production call seen, and only while WhiteRoom found no gap in what it saw. */
 export function notLiveYet(a: PackAgentItem): boolean {
   return a.state === 'registered' && a.stateCertain;
