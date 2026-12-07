@@ -186,7 +186,7 @@ it('several auth errors at once send one check', async () => {
 it('the private feed leaves the screen the moment an auth error starts, and a late response for it stays gone', async () => {
   let lateFeed!: (v: unknown) => void;
   await mount();
-  await act(async () => [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Show live feed')!.click()); await flush();
+  await act(async () => el.querySelector<HTMLButtonElement>('#home-live-feed-button')!.click()); await flush();
   expect(el.textContent).toContain('fleet-a-agent');
   feed.fn.mockReturnValue(new Promise((resolve) => { lateFeed = resolve; }));
   server.verdict = () => new Promise(() => {}); // the verdict never arrives

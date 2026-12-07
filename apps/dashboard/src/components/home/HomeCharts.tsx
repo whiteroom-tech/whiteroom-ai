@@ -20,6 +20,9 @@ export function weekDayLine(d: WeekChartDay): string {
   return bits.join(' · ');
 }
 
+/** The This week bars' height: two thirds of the 120px they had below the agents, so the first agent row stays on the first screen. */
+export const WEEK_PLOT_PX = 80;
+
 /**
  * This week: model calls per day for the last 7 days, today highlighted, with
  * a dot on a day that has flagged runs. `loaded` is false until the week's
@@ -54,9 +57,9 @@ export function ThisWeekCard({ days, loaded, failed, todayFailed = false }: { da
       state={state}
       emptyText="No calls this week"
       errorText="Couldn’t load this week. Retrying…"
-      height={170}
+      height={WEEK_PLOT_PX + 34}
     >
-      <p className={css.weekLine}>{weekDayLine(shown)}</p>
+      <p className={`${css.weekLine} wr-home-week__line`}>{weekDayLine(shown)}</p>
       <BarSeries
         bars={days.map((d) => ({ key: d.day, label: d.label, value: d.calls, marks: d.flagged ? ['chart-3' as const] : undefined }))}
         format={fmtCount}
@@ -67,7 +70,7 @@ export function ThisWeekCard({ days, loaded, failed, todayFailed = false }: { da
         selectedKey={picked ?? undefined}
         onSelect={(key) => setPicked((cur) => (cur === key ? null : key))}
         onActive={setHovered}
-        height={120}
+        height={WEEK_PLOT_PX}
       />
     </ChartCard>
   );
