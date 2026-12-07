@@ -50,7 +50,7 @@ describe('Hint', () => {
     expect([...tips()[0].children].map((c) => c.textContent)).toEqual(['A', 'B']);
   });
 
-  it('tracks hover and focus apart: leaving keeps a focused bubble, blur keeps a hovered one', async () => {
+  it('tracks hover and keyboard focus apart: leaving keeps a focused bubble, blur keeps a hovered one', async () => {
     await mount(h(Hint, { text: 'Help' }, 'x'));
     const a = anchors()[0];
     await act(async () => { a.focus(); });
@@ -62,6 +62,26 @@ describe('Hint', () => {
     expect(tips()).toHaveLength(1);
     await leave(a);
     expect(tips()).toHaveLength(0);
+    // Keyboard focus again after the blur still counts.
+    await act(async () => { a.focus(); });
+    expect(tips()).toHaveLength(1);
+  });
+
+  it('a click’s focus is not keyboard focus: leaving closes the bubble, as before', async () => {
+    await mount(h(Hint, { text: 'Help' }));
+    const a = anchors()[0];
+    await enter(a);
+    await fire(a, new PointerEvent('pointerdown', { bubbles: true }));
+    await fire(a, new MouseEvent('mousedown', { bubbles: true }));
+    await act(async () => { a.focus(); });
+    expect(document.activeElement).toBe(a);
+    expect(tips()).toHaveLength(1);
+    await leave(a);
+    expect(tips()).toHaveLength(0);
+    // Tabbing back after the blur opens it again.
+    await act(async () => { a.blur(); });
+    await act(async () => { a.focus(); });
+    expect(tips()).toHaveLength(1);
   });
 
   it('shows one bubble at a time', async () => {

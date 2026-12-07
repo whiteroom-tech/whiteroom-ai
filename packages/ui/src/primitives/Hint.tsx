@@ -15,7 +15,8 @@ let closeOpen: (() => void) | null = null;
 
 /**
  * The ⓘ next to a label (README › Labels and hover help). Opens on hover or
- * keyboard focus, closes on leave, blur or Esc. The bubble renders in a portal
+ * keyboard focus, closes on leave, blur or Esc. Focus a click brings counts
+ * as hover only, so leaving closes it. The bubble renders in a portal
  * on document.body with position: fixed, so no panel's overflow can clip it;
  * it opens below, flips above when there's no room, and shifts away from the
  * viewport edges. A scroll or resize closes it, except the scroll keyboard
@@ -41,6 +42,8 @@ export function Hint({ text, size = 13, children, label, className, lines }: {
   const icon = useRef<HTMLSpanElement>(null);
   const bubble = useRef<HTMLSpanElement>(null);
   const focusAt = useRef(-Infinity);
+  /** A press on the anchor: the focus it brings is the pointer's, not the keyboard's, so leaving still closes the bubble. */
+  const pressed = useRef(false);
   const id = useId();
   const anchored = children !== undefined;
 
@@ -92,8 +95,16 @@ export function Hint({ text, size = 13, children, label, className, lines }: {
         className={className ?? 'wr-hint'}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        onFocus={() => { focusAt.current = performance.now(); setFocused(true); }}
-        onBlur={() => setFocused(false)}
+        onPointerDown={() => { pressed.current = true; }}
+        onMouseDown={() => { pressed.current = true; }}
+        onFocus={() => {
+          const byPointer = pressed.current;
+          pressed.current = false;
+          if (byPointer) return;
+          focusAt.current = performance.now();
+          setFocused(true);
+        }}
+        onBlur={() => { pressed.current = false; setFocused(false); }}
       >
         {anchored ? children : <Icon name="info" size={size} />}
       </span>
