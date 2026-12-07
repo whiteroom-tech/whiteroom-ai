@@ -17,6 +17,7 @@ import { isRegisterAgentId, RISK_INPUTS_MAX, type RiskInputs, type RiskRating } 
 import { loadRiskAgents, type RiskAgent, type RiskAgentReads, type RiskAgentsLoad } from '@/lib/data-risk';
 import { byName, pageOfAgent, type PackChoice } from '@/lib/data-risk-view';
 import { loadPackStatus } from '@/lib/pack-actions';
+import { sharedPackStatus } from '@/lib/pack-status-shared';
 import type { FootprintLoad } from '@/lib/footprint';
 import { footprintLoadPlan, keepsFootprintReply, nextFootprintLoads, type RegisterRead } from '@/lib/suggested-risk';
 import { agentFootprint, agentNamesGet, fleetReport, isUnknownAction } from '@/lib/whiteroom/client';
@@ -77,7 +78,9 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, order = null
   useEffect(() => {
     if (!ready) return;
     const asked = scope;
-    void loadRiskAgents(fleetId, pack.kind === 'on' ? pack.packId : null, reads).catch((): RiskAgentsLoad => ({ kind: 'error' })).then((value) => {
+    // The status read is the one Overview and Compliance checks share (lib/pack-status-shared.ts). After Try again it asks the server.
+    const sharing: DataRiskReads = { ...reads, loadPackStatus: (f, p) => sharedPackStatus(f, p, 'owner', 0, () => reads.loadPackStatus(f, p), attempt > 0) };
+    void loadRiskAgents(fleetId, pack.kind === 'on' ? pack.packId : null, sharing).catch((): RiskAgentsLoad => ({ kind: 'error' })).then((value) => {
       if (alive.current && scopeNow.current === asked) setAgents({ key: asked, value });
     });
     // `pack` is covered by `scope`.

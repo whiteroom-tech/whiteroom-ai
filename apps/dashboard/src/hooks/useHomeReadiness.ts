@@ -59,7 +59,7 @@ function entry(key: string): Shared {
   return e;
 }
 
-async function run(e: Shared, fleetId: string, packId: string, reads: ReadinessReads): Promise<void> {
+async function run(e: Shared, fleetId: string, packId: string, reads: ReadinessReads, fresh: boolean): Promise<void> {
   const tell = () => { for (const l of e.listeners) l(); };
   e.busy = true;
   try {
@@ -77,18 +77,19 @@ async function run(e: Shared, fleetId: string, packId: string, reads: ReadinessR
     }
     if (e.stage !== 'ok') { e.stage = 'loading'; tell(); }
     // Two fleet-level reads, side by side. Each fails on its own.
-    const [summary, status] = await Promise.all([settled(() => reads.summary(fleetId), READINESS_WAIT_MS), settled(() => reads.status(fleetId, packId), READINESS_WAIT_MS)]);
+    const [summary, status] = await Promise.all([settled(() => reads.summary(fleetId), READINESS_WAIT_MS), settled(() => (fresh ? reads.status(fleetId, packId, true) : reads.status(fleetId, packId)), READINESS_WAIT_MS)]);
     if (e.gone) return;
     const next = readinessOf(fleetId, packId, status, summary, new Date());
     if (next.kind !== 'ok') { e.stage = 'off'; e.value = null; e.at = Date.now(); tell(); return; }
     e.value = keepLastGood(e.value, next);
     e.stage = 'ok';
     e.readAt = Date.now();
-    e.at = next.checks === 'failed' || next.register === 'failed' ? 0 : e.readAt;
+    // A status taken from the shared read is as old as that read: it is kept no longer than its own minute.
+    e.at = next.checks === 'failed' || next.register === 'failed' ? 0 : Math.min(e.readAt, reads.statusAt?.(fleetId, packId) || e.readAt);
     tell();
   } finally {
     e.busy = false;
-    if (e.again && !e.gone) { e.again = false; void run(e, fleetId, packId, reads); }
+    if (e.again && !e.gone) { e.again = false; void run(e, fleetId, packId, reads, true); }
   }
 }
 
@@ -100,7 +101,7 @@ function ensure(fleetId: string, packId: string, reads: ReadinessReads, fresh: b
   const e = entry(`${fleetId}/${packId}`);
   if (e.busy) { if (fresh) e.again = true; return; }
   if (!fresh && e.at && Date.now() - e.at < READINESS_SHARED_MS) return;
-  void run(e, fleetId, packId, reads);
+  void run(e, fleetId, packId, reads, fresh);
 }
 
 /**

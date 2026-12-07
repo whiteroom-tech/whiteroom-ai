@@ -98,6 +98,7 @@ import { ownerActionOf } from '@/lib/owner-actions';
 import { noteHeldSupport } from '@/lib/held-support';
 import { knownRulesOnly } from '@/lib/governance';
 import { isEngineAgentId } from '@/lib/engine-agent-id';
+import { clearPackStatus } from '@/lib/pack-status-shared';
 import type { ReplayResult, ReplayRun } from '@/lib/replay';
 import { cleanToolName } from '@/lib/held-reply';
 import type { FootprintData, FootprintSeen } from '@/lib/whiteroom/types';
@@ -247,6 +248,9 @@ const READ_ACTIONS: ReadonlySet<string> = new Set([
   'packs_get', 'tool_tags_get', 'pack_status', 'reviews_list', 'review_get', 'compliance_events',
 ]);
 
+/** Reads that aren't asked twice (so not in READ_ACTIONS) and change nothing: the shared compliance status stays. */
+const KEEPS_PACK_STATUS: ReadonlySet<string> = new Set(['agent_footprint', 'held_reply_get', 'gateway_keys_get']);
+
 async function postRaw(
   body: Record<string, unknown>,
   key?: string,
@@ -257,7 +261,11 @@ async function postRaw(
   // instead of racing it with our own abort.
   const timeoutMs = opts?.timeoutMs ?? (viaBff(key, opts) ? 20_000 : 15_000);
   const time: CallTime = { signal: AbortSignal.timeout(timeoutMs), deadline: Date.now() + timeoutMs };
-  if (typeof body.action !== 'string' || !READ_ACTIONS.has(body.action)) return postHandoff(body, key, opts, time);
+  if (typeof body.action !== 'string' || !READ_ACTIONS.has(body.action)) {
+    const sent = postHandoff(body, key, opts, time);
+    // Anything that may have changed something: the shared compliance status is read again, whether or not the change went through.
+    return typeof body.action === 'string' && KEEPS_PACK_STATUS.has(body.action) ? sent : sent.finally(clearPackStatus);
+  }
   // One retry round in all: a read already sent again below isn't asked a second round.
   let retried = false;
   const send = () => postHandoff(body, key, opts, time, () => { retried = true; });
