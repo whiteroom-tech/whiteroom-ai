@@ -50,7 +50,7 @@ type Pending = 'pausing' | 'stopping' | 'resuming' | 'removing' | null;
  * Whether the Recent runs heading and its first runs are already in sight: inside the scrolling page body (or
  * the window), below any sticky bar and above a phone's bottom tabs.
  */
-function runsInView(button: HTMLElement, row: HTMLElement): boolean {
+export function runsInView(button: HTMLElement, row: HTMLElement): boolean {
   let top = 0;
   let bottom = window.innerHeight;
   for (let el = row.parentElement; el; el = el.parentElement) {
@@ -71,6 +71,20 @@ function runsInView(button: HTMLElement, row: HTMLElement): boolean {
   const head = button.getBoundingClientRect();
   const end = firstRun?.getBoundingClientRect().bottom ?? head.bottom;
   return head.top >= top && end <= bottom;
+}
+
+/**
+ * After a day is picked: the Recent runs row (whose button is given) scrolls to the top of the view only when
+ * its heading or first runs are out of sight, at once when motion is reduced; the keyboard moves to its button.
+ */
+export function revealRuns(button: HTMLElement | null): void {
+  const row = button?.closest('section');
+  if (!button || !row) return;
+  if (!runsInView(button, row)) {
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    row.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+  }
+  button.focus({ preventScroll: true });
 }
 
 /** "Oct 24" in the viewer's time zone. */
@@ -142,16 +156,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
   const pickDay = useCallback((day: string) => {
     setPickedDay(day);
     setRunsOpen(true);
-    requestAnimationFrame(() => {
-      const button = document.getElementById('agent-runs-button');
-      const row = button?.closest('section');
-      if (!button || !row) return;
-      if (!runsInView(button, row)) {
-        const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-        row.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
-      }
-      button.focus({ preventScroll: true });
-    });
+    requestAnimationFrame(() => revealRuns(document.getElementById('agent-runs-button')));
   }, []);
   // Closing Recent runs lets go of the picked day, so the tile shows no bar selected.
   const toggleRuns = () => {

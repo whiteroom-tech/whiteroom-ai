@@ -8,7 +8,7 @@
 .week { display: grid; gap: 8px; }
 .period { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.tile { display: flex; flex-direction: column; gap: 12px; padding: 18px 22px 22px; min-height: 214px; min-width: 0; }
+.tile { display: flex; flex-direction: column; gap: 12px; padding: 18px 22px 22px; min-height: 214px; min-width: 0; container-type: inline-size; }
 .tile[data-empty] { min-height: 0; }
 .tl { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
 .tl h2 { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--tx2); }
@@ -43,6 +43,15 @@
 .how:hover { text-decoration: underline; }
 .how:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
 .howBody { padding: 6px 20px 18px; }
+/* A narrow Score tile (four tiles on a 1100–1300px screen) keeps the parts beside a smaller ring instead of
+   dropping them under it, which made the whole row ~85px taller. */
+@container (max-width: 250px) {
+  .sc { gap: 4px 10px; }
+  .sc :global(.wr-score-ring) { width: 56px; height: 56px; }
+  /* Still too narrow for the labels and a bar (e.g. A++), the parts drop under the ring rather than overflow. */
+  .p3c { flex: 1 1 6em; padding-inline: 0; }
+  .p3r { gap: 6px; grid-template-columns: auto minmax(16px, 1fr); }
+}
 
 /* Runs: one small bar per day, flagged runs at the foot. No axis: the days are in the hover and the Table view. */
 .mbars :global(.wr-chart__x), .mbars :global(.wr-chart__ymax), .mbars :global(.wr-chart__zero),

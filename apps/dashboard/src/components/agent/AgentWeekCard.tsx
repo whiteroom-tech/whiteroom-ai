@@ -153,6 +153,8 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
         label="Score"
         empty={none ?? (shown == null ? dash : undefined)}
         rows={[['Score, out of 10', shown != null ? String(shown) : dash], ...parts.map((p): [string, React.ReactNode] => [p.label, p.value == null ? 'not scored' : `${outOfTen(p.value)} of 10`])]}
+        // As on main: offered whenever the engine sent a score, even one with no part scored yet (the tile says "—"),
+        // so the table's "not scored" reasons and its "Set a task type" button stay one click away.
         foot={score && (
           <button type="button" className={css.how} aria-expanded={how} aria-controls={howId} onClick={() => setHow((v) => !v)}>How is the score worked out?</button>
         )}
