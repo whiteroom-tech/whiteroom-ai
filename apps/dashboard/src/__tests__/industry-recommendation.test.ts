@@ -14,7 +14,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { PracticeSetup } from '@/components/sandbox/practice/PracticeSetup';
 import { type CatalogAgentType, hintForms, INDUSTRY_CATALOG, isPracticeCheck, nameSegments, NOT_TESTED_FOR_TYPE, RECOMMENDATION_DISCLAIMER, recommendedByQuestion, suggestTools, SUGGESTION_SOURCE } from '@/lib/sandbox/industry/recommend';
 import { PRACTICE_STATES } from '@/app/dev/practice/states';
-import type { PracticeStart } from '@/lib/sandbox/practice/types';
+import type { PracticeCapabilities, PracticeStart } from '@/lib/sandbox/practice/types';
 import { WhiteRoomApiError } from '@/lib/whiteroom/client';
 
 const toolsSeen = vi.fn<(fleet: string) => Promise<string[]>>();
@@ -37,8 +37,10 @@ const HINTED = `${TYPE.toolHints[0]}_example_record`;
 /** A made-up type, so the matching tests don't depend on the catalog's hint words. */
 const made = (toolHints: string[]): CatalogAgentType => ({ id: 'example', label: 'Example', decision: 'an example decision', toolHints, recommendedChecks: [], tested: false });
 const SETUP = PRACTICE_STATES['setup'];
+/** An engine that offers these packs, with no agent type tested (so Start never sends an industry). */
+const offering = (...ids: string[]): PracticeCapabilities => ({ profiles: ['quick', 'deep'], industry: { profile: 'deep', testVersion: 1, packs: ids.map((id) => ({ id, version: 1, task: 'E', agentTypes: [] })) } });
 const props = (extra: Record<string, unknown> = {}) => ({
-  fleet: SETUP.fleet, data: SETUP.setup!, busy: false, previewCapabilities: null,
+  fleet: SETUP.fleet, data: SETUP.setup!, busy: false, previewCapabilities: offering(PACK.id),
   preview: { model: 'claude-haiku-4-5', provider: 'direct-anthropic' as const, directKey: true, blocked: null, providerKeys: [], controls: null },
   onStart: () => {}, ...extra,
 });
@@ -156,7 +158,8 @@ describe('the industry line on the practice setup', () => {
     expect(el.querySelector('#practice-agent-type')).toBeNull();
     expect(el.querySelector('[data-testid="industry-recommendation"]')).toBeNull();
     await act(async () => { [...el.querySelectorAll('button')].find((b) => b.textContent === 'Start test')!.click(); });
-    expect(started).toEqual([{ fleet: SETUP.fleet, sample: true, runs: 1, agent: 'support-bot' }]);
+    // The engine offers profiles here, so Start names the quick one; nothing about an industry.
+    expect(started).toEqual([{ fleet: SETUP.fleet, sample: true, runs: 1, agent: 'support-bot', profile: 'quick' }]);
     act(() => root.unmount());
   });
 
@@ -214,7 +217,7 @@ describe('the industry line on the practice setup', () => {
     expect(practice.length).toBeGreaterThan(0);
     for (const c of practice) expect(rowsOf()).toContain(`${c.label} · ${NOT_TESTED_FOR_TYPE}`);
     expect(rowsOf().filter((r) => r.includes(NOT_TESTED_FOR_TYPE))).toHaveLength(practice.length);
-    // Without the engine's capabilities the industry test isn't offered, so Start sends no industry.
+    // No agent type is tested in this reply and the test is quick, so Start sends no industry.
     await act(async () => { [...el.querySelectorAll('button')].find((b) => b.textContent === 'Start test')!.click(); });
     const body = JSON.stringify(started);
     for (const w of [PACK.id, TYPE.id, 'industry', 'agentType']) expect(body).not.toContain(w);
@@ -307,6 +310,20 @@ describe('the industry line on the practice setup', () => {
     const rec = el.querySelector('[data-testid="industry-recommendation"]')!;
     expect(rec.textContent).toContain('Only the fleet’s owner sees tool suggestions.');
     expect(rec.textContent).not.toContain('Couldn’t read');
+    act(() => root.unmount());
+  });
+
+  it('lists only the packs the engine offers: none without a reply, none it doesn’t name', async () => {
+    const listed = (el: HTMLElement) => [...el.querySelectorAll<HTMLOptionElement>('#practice-industry option')].map((o) => o.value);
+    for (const caps of [null, { profiles: ['quick', 'deep'] }, offering('example_other_pack')] as const) {
+      const { el, root } = await mount({ previewCapabilities: caps, previewTools: [] });
+      expect(listed(el), JSON.stringify(caps)).toEqual(['']);
+      act(() => root.unmount());
+      document.body.innerHTML = '';
+    }
+    // A reply naming the catalog's pack (and one the catalog doesn't know) lists only the catalog's.
+    const { el, root } = await mount({ previewCapabilities: offering('example_other_pack', PACK.id), previewTools: [] });
+    expect(listed(el)).toEqual(['', PACK.id]);
     act(() => root.unmount());
   });
 

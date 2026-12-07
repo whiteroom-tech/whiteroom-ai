@@ -21,7 +21,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Banner, Button, DataTable, FONT_MONO, MeterBar, pageOf, Pager, Panel, SegmentedControl, SegmentStrip, SplitBar, StatusPill, StatusWord, Toggle, type ChartToken, type Column, type PillTone, type StripSegment } from '@whiteroom/ui';
 import { useFleetAuth } from '@/hooks/useFleetAuth';
 import { AGENTS_PER_PAGE } from '@/lib/agent-paging';
-import { usePacks } from '@/hooks/usePacks';
+import { peekPacks, usePacks } from '@/hooks/usePacks';
 import { FleetLogin } from '@/components/citadel/FleetLogin';
 import { PageHeader } from '@/components/citadel/PageChrome';
 import { ToolTags } from '@/components/audit/ToolTags';
@@ -102,8 +102,10 @@ export function IndustryChecksView() {
   const packs = usePacks(auth.status === 'authenticated' && !reviewFleet && !reviewId ? auth.fleetId : null);
   // A fleet the viewer reviews: no fleet session of theirs is needed, only their account (the server checks the grant).
   if (reviewFleet && auth.needs !== 'sign_in') {
+    // What this deployment offers, from the viewer's own fleet's packs read when one is at hand (the sidebar's): only those are asked.
+    const own = auth.fleetId ? peekPacks(auth.fleetId) : undefined;
     return reviewId ? <div className="wr-runs-page"><ReviewView key={`${reviewFleet}/${reviewId}`} fleetId={reviewFleet} reviewId={reviewId} reviewer /></div>
-      : <ReviewerIndustryView fleetId={reviewFleet} asked={search.get('pack')} />;
+      : <ReviewerIndustryView fleetId={reviewFleet} asked={search.get('pack')} offered={own?.kind === 'ok' ? own.data.available.map((p) => p.id) : undefined} />;
   }
   if (auth.status !== 'authenticated') return <FleetLogin auth={auth} />;
   if (reviewId) return <div className="wr-runs-page"><ReviewView key={`${auth.fleetId}/${reviewId}`} fleetId={auth.fleetId!} reviewId={reviewId} /></div>;
@@ -121,11 +123,13 @@ export function IndustryChecksView() {
  * Compliance checks for a fleet the viewer reviews (Rev 10, N7), read-only.
  * A reviewer can't read the owner's packs list (packs_get), so each pack the
  * dashboard's catalog knows is asked with pack_status, and only the ones the
- * fleet has on are offered. The pack shown follows the address's `pack`. The
+ * fleet has on are offered. `offered`, when known, narrows the asking to the
+ * packs this deployment offers; a pack the engine answers pack_not_offered
+ * for is left out as if the catalog didn't have it. The pack shown follows the address's `pack`. The
  * server decides whether the viewer reviews this fleet: anyone else gets its
  * refusal's words, not a view.
  */
-export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: { fleetId: string; asked: string | null; read?: typeof loadPackStatus }) {
+export function ReviewerIndustryView({ fleetId, asked, offered, read = loadPackStatus }: { fleetId: string; asked: string | null; offered?: readonly string[]; read?: typeof loadPackStatus }) {
   const router = useRouter();
   type Probe = { id: string; name: string; view: PackStatusView | null };
   const [probe, setProbe] = useState<{ fleetId: string; views: Probe[] } | null>(null);
@@ -134,12 +138,17 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
   const readOne = useCallback((asking: string, id: string) =>
     // With the sign-off summary and each agent's area, so the pack shown needs no second read. A pack that is off is refused before any of that work.
     sharedPackStatus(asking, id, 'reviewer', 2, () => read(asking, id, undefined, true, true), true).catch((): PackStatusView => ({ ok: false, kind: 'error', error: 'Couldn’t load the compliance checks. Try again.' })), [read]);
+  // As a string, so a new array with the same packs doesn't ask again.
+  const offeredKey = offered?.join(',');
   const load = useCallback(async () => {
     const asking = fleetId;
     setProbe(null);
-    const views = await Promise.all(INDUSTRY_CATALOG.packs.map(async (p) => ({ id: p.id, name: p.name, view: await readOne(asking, p.id) })));
+    const ids = offeredKey === undefined ? null : offeredKey.split(',');
+    const packs = INDUSTRY_CATALOG.packs.filter((p) => !ids || ids.includes(p.id));
+    const read = await Promise.all(packs.map(async (p) => ({ id: p.id, name: p.name, view: await readOne(asking, p.id) })));
+    const views = read.filter((v) => !(v.view && !v.view.ok && v.view.notOffered));
     if (current.current === asking) setProbe({ fleetId: asking, views });
-  }, [fleetId, readOne]);
+  }, [fleetId, readOne, offeredKey]);
   useEffect(() => { void load(); }, [load]);
   // Try again for one pack: only that pack is read again.
   const retryOne = useCallback(async (id: string) => {
@@ -147,7 +156,10 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
     const set = (view: PackStatusView | null) => setProbe((p) => (p && p.fleetId === asking ? { ...p, views: p.views.map((v) => (v.id === id ? { ...v, view } : v)) } : p));
     set(null);
     const view = await readOne(asking, id);
-    if (current.current === asking) set(view);
+    if (current.current !== asking) return;
+    // Not offered after all: dropped, like on the first read.
+    if (!view.ok && view.notOffered) setProbe((p) => (p && p.fleetId === asking ? { ...p, views: p.views.filter((v) => v.id !== id) } : p));
+    else set(view);
   }, [fleetId, readOne]);
 
   const views = probe?.fleetId === fleetId ? probe.views : null;

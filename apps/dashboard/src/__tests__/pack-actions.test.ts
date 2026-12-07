@@ -169,6 +169,11 @@ describe('loadPackStatus', () => {
     expect(m.status).toHaveBeenCalledTimes(1);
   });
 
+  it('a pack this deployment doesn’t offer (pack_not_offered) is "not available", marked not offered', async () => {
+    m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 400', 400, 'Not offered here.', 'pack_not_offered'));
+    expect(await loadPackStatus('f1', 'other')).toEqual({ ok: false, kind: 'unavailable', error: 'This industry isn’t available.', notOffered: true });
+  });
+
   it('sends one agent for a review, and never shows a reply for another fleet', async () => {
     await loadPackStatus('f1', 'insurance', 'claims-intake');
     expect(m.status.mock.calls[0][2]).toMatchObject({ agentId: 'claims-intake' });
