@@ -55,11 +55,14 @@
    WCAG AA (4.5:1) on --card, --bg and --sunk in both themes, which
    src/__tests__/theme-tokens.test.ts enforces.
 
-   Spec tokens: bg card sunk raised line line2 track tx tx2 brand brand-dim
+   Text has three strengths: tx (what you read first), tx2 (supporting),
+   tx3 (captions and labels). Each is 4.5:1 on every surface and tinted fill.
+
+   Spec tokens: bg card sunk raised line line2 track tx tx2 tx3 brand brand-dim
    on-brand ok warn warn-bg warn-line bad bad-dim ho overlay, and the chart
    tokens chart-1 chart-2 chart-3 chart-neutral chart-fill chart-grid
    chart-track (3:1 as marks, the test checks; never used for text).
-   Legacy tokens still in use, retired by the P0.2 retokenize: tx3 (use tx2),
+   Legacy tokens still in use, retired by the P0.2 retokenize:
    brand2, ok-bg, bad-bg, bad-line, warn-tx (use warn), ho-bg, info, info-bg
    (the "resting" hue), cr-cyan, shadow (the design has no shadows; P1
    removes them).
@@ -71,7 +74,7 @@
   color-scheme: dark;
   --bg: #080d16; --card: #101a28; --raised: #131d2c; --sunk: #0a1220;
   --line: #1e2a3c; --line2: #5a6c86; --track: #1a2434;
-  --tx: #eef3f9; --tx2: #d3dde9; --tx3: #b6c3d4;
+  --tx: #eef3f9; --tx2: #b3c0d1; --tx3: #94a3b8;
   --brand: #4AD8F5; --brand2: #0D7797; --brand-dim: rgba(74, 216, 245, .12); --on-brand: #080d16;
   --ok: #34d399; --ok-bg: #0a2e22;
   --bad: #f87171; --bad-bg: #2e1216; --bad-line: #4a2029; --bad-dim: rgba(248, 113, 113, .12);
@@ -81,7 +84,7 @@
   --overlay: rgba(8, 13, 22, .72); --shadow: rgba(0, 0, 0, .25); --card-shadow: none;
   --cr-cyan: #39bef8;
   /* Chart colours (B2). Series 1-3 and the neutral are 3:1 on card, sunk, bg and a
-     brand-dim selected row; they are marks only, never text (labels use tx/tx2).
+     brand-dim selected row; they are marks only, never text (labels use tx, tx2 or tx3).
      The neutral is a warm grey, away from series 1's hue, so the pair passes the
      dataviz palette validator (normal vision ΔE >= 15, colour-blind ΔE >= 8);
      it is still always drawn dashed or as an outline. */
@@ -99,7 +102,7 @@
     color-scheme: light;
     --bg: #e9eef5; --card: #ffffff; --raised: #ffffff; --sunk: #f4f6fa;
     --line: #d3dae4; --line2: #8794a6; --track: #e2e7ee;
-    --tx: #0a0f1a; --tx2: #1f2a3a; --tx3: #3a4657;
+    --tx: #0a0f1a; --tx2: #364354; --tx3: #525f71;
     --brand: #0c6d87; --brand2: #06b6d4; --brand-dim: rgba(12, 109, 135, .08); --on-brand: #ffffff;
     --ok: #047857; --ok-bg: #ecfdf5;
     --bad: #b91c1c; --bad-bg: #fef2f2; --bad-line: #fecaca; --bad-dim: rgba(185, 28, 28, .1);
@@ -120,7 +123,7 @@
   color-scheme: light;
   --bg: #e9eef5; --card: #ffffff; --raised: #ffffff; --sunk: #f4f6fa;
   --line: #d3dae4; --line2: #8794a6; --track: #e2e7ee;
-  --tx: #0a0f1a; --tx2: #1f2a3a; --tx3: #3a4657;
+  --tx: #0a0f1a; --tx2: #364354; --tx3: #525f71;
   --brand: #0c6d87; --brand2: #06b6d4; --brand-dim: rgba(12, 109, 135, .08); --on-brand: #ffffff;
   --ok: #047857; --ok-bg: #ecfdf5;
   --bad: #b91c1c; --bad-bg: #fef2f2; --bad-line: #fecaca; --bad-dim: rgba(185, 28, 28, .1);
@@ -421,6 +424,13 @@
 .wr-pill--bad { color: var(--bad); font-weight: 600; }
 .wr-pill__dot { width: 8px; height: 8px; flex: none; border-radius: 99px; border: 1.5px solid currentColor; box-sizing: border-box; }
 .wr-pill__dot--fill { background: currentColor; }
+/* Quiet: in a table of statuses the dot carries the colour and the word reads as text. */
+.wr-pill--quiet { color: var(--tx); font-weight: 500; }
+/* A plain status (Not checked, Unknown) stays a step quieter than one that needs something. */
+.wr-pill--quiet.wr-pill--muted { color: var(--tx2); }
+.wr-pill--quiet.wr-pill--ok .wr-pill__dot { color: var(--ok); }
+.wr-pill--quiet.wr-pill--warn .wr-pill__dot { color: var(--warn); }
+.wr-pill--quiet.wr-pill--bad .wr-pill__dot { color: var(--bad); }
 
 .wr-tag { display: inline-flex; align-items: center; min-height: 1.5rem; line-height: 1.2; padding: 0 8px; border-radius: 6px; border: 1px solid currentColor; font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; flex: none; }
 .wr-tag--ho { color: var(--ho); }
@@ -903,7 +913,9 @@ a.wr-ctrl__row:hover .wr-ctrl__name { color: var(--brand); text-decoration: unde
 .wr-hba__agent { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .wr-hba__problems { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
 .wr-hba__tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.wr-hba__tag { min-height: 1.875rem; padding: 2px 10px; border: 1px solid var(--warn-line); border-radius: 99px; background: var(--warn-bg); color: var(--warn-tx); font: 500 var(--fs-sm)/1.5 var(--font-sans); text-align: left; cursor: pointer; }
+.wr-hba__tag { display: inline-flex; align-items: center; gap: 6px; min-height: 1.875rem; padding: 2px 10px; border: 1px solid var(--line2); border-radius: 99px; background: none; color: var(--tx); font: 500 var(--fs-sm)/1.5 var(--font-sans); text-align: left; cursor: pointer; }
+/* An open problem: the amber is the dot, the words read as text. */
+.wr-hba__tag::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 99px; background: var(--warn); }
 .wr-hba__tag:hover { text-decoration: underline; }
 .wr-hba__tag:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 /* Flagged runs per day: a compact BarSeries, bars only (the Runs column has the count). */
@@ -1058,41 +1070,6 @@ button.ctl-row.is-on, button.ctl-row.is-on:hover { background: var(--brand-dim);
 .wr-runs-chip:hover { border-color: var(--tx2); }
 .wr-runs-chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
-/* Runs per day / by hour: a card with a title, a legend, the busiest count and true bar heights. */
-.wr-runchart { padding: 16px 20px 12px; }
-.wr-runchart__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 10px; }
-.wr-runchart .wr-panel__title { white-space: normal; }
-.wr-runchart__legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
-.wr-runchart__legend > span { display: inline-flex; align-items: center; gap: 6px; }
-.wr-runchart__legend.is-foot { margin-top: 10px; }
-.wr-runchart__key { width: 10px; height: 10px; border-radius: 2px; background: color-mix(in srgb, var(--tx3) 60%, var(--card)); flex: none; }
-.wr-runchart__key.is-in { background: var(--brand); }
-.wr-runchart__key.is-flag { background: var(--warn); }
-.wr-runchart__key.is-rule { height: 4px; background: var(--warn); }
-.wr-runchart__paging { display: inline-flex; gap: 2px; }
-.wr-runchart__paging [aria-disabled="true"] { opacity: .6; cursor: default; }
-.wr-runchart .wr-panel__title:focus { outline: none; }
-.wr-runchart .wr-panel__title:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 3px; }
-.wr-runchart__actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.wr-runchart__note { font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
-.wr-runchart__plot { position: relative; }
-.wr-runchart__max { position: absolute; left: 0; top: -2px; font-size: var(--fs-sm); color: var(--tx3); font-variant-numeric: tabular-nums; pointer-events: none; }
-.wr-runchart__bars { display: grid; gap: 2px; align-items: end; height: 72px; border-bottom: 1px solid var(--line2); }
-.wr-runchart__bars.is-hours { grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; height: 84px; }
-.wr-runchart__day { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; padding: 0; border: 0; border-radius: 3px 3px 0 0; background: transparent; cursor: pointer; min-width: 0; }
-.wr-runchart__day:disabled { cursor: default; }
-.wr-runchart__day:not(:disabled):hover { background: var(--brand-dim); }
-.wr-runchart__day:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
-.wr-runchart__day.is-selected { outline: 2px solid var(--tx); outline-offset: 1px; }
-.wr-runchart__bar { position: relative; display: block; width: 100%; border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--tx3) 60%, var(--card)); overflow: hidden; }
-.wr-runchart__day.is-in .wr-runchart__bar { background: var(--brand); }
-.wr-runchart__day.is-selected .wr-runchart__bar { background: var(--tx); }
-.wr-runchart__day:disabled .wr-runchart__bar { background: var(--line2); }
-.wr-runchart__bar.has-rule { box-shadow: inset 0 3px 0 var(--warn); }
-.wr-runchart__flag { position: absolute; left: 0; right: 0; bottom: 0; background: var(--warn); }
-.wr-runchart__count { font-size: var(--fs-sm); line-height: 1.3; color: var(--tx2); font-variant-numeric: tabular-nums; }
-.wr-runchart__ticks { display: grid; margin-top: 6px; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); white-space: nowrap; }
-.wr-runchart__hticks { display: grid; grid-template-columns: repeat(8, 1fr); margin-top: 6px; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
 
 /* Runs table: one link per run, "What stood out" with its icon, rows dimmed while a new filter loads. */
 .wr-runs-body { transition: opacity .15s; }

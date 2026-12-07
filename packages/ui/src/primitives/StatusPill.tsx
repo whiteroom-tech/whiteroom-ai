@@ -26,11 +26,14 @@ const STATES: Record<AgentState, { word: string; tone: 'ok' | 'muted' | 'warn'; 
 /** A tone for a pill that isn't an agent's state (a review's, say): the word given, with a filled dot. */
 export type PillTone = 'ok' | 'muted' | 'warn' | 'bad';
 
-/** An agent's state (`state`), or any other status with its own word and tone (`label`, `tone`). */
-export function StatusPill(props: { state: AgentState } | { label: string; tone: PillTone; title?: string }) {
+/**
+ * An agent's state (`state`), or any other status with its own word and tone (`label`, `tone`).
+ * `quiet`: for a column of statuses, where a coloured word on every row is noise. The dot keeps the colour.
+ */
+export function StatusPill(props: { state: AgentState } | { label: string; tone: PillTone; title?: string; quiet?: boolean }) {
   const s = 'state' in props ? STATES[props.state] : { word: props.label, tone: props.tone, dot: props.tone === 'muted' ? 'ring' as const : 'fill' as const, title: props.title };
   return (
-    <span className={`wr-pill wr-pill--${s.tone}`} title={s.title}>
+    <span className={`wr-pill wr-pill--${s.tone}${'quiet' in props && props.quiet ? ' wr-pill--quiet' : ''}`} title={s.title}>
       <span className={`wr-pill__dot wr-pill__dot--${s.dot}`} aria-hidden="true" />
       {s.word}
     </span>

@@ -77,6 +77,13 @@ describe('StatusPill', () => {
     expect(html(h(StatusPill, { state: 'idle' }))).toContain('wr-pill__dot--ring');
     for (const s of ['resting', 'handover', 'idle'] as const) expect(html(h(StatusPill, { state: s }))).not.toMatch(/\b(break|rest|resting|handover|hand over|saving progress|notes)\b/i);
   });
+
+  it('quiet keeps the tone on the pill (for the dot) and marks the word as plain text; without it nothing changes', () => {
+    for (const tone of ['ok', 'warn', 'bad', 'muted'] as const) {
+      expect(html(h(StatusPill, { label: 'Word', tone, quiet: true }))).toContain(`class="wr-pill wr-pill--${tone} wr-pill--quiet"`);
+      expect(html(h(StatusPill, { label: 'Word', tone }))).toContain(`class="wr-pill wr-pill--${tone}"`);
+    }
+  });
 });
 
 describe('Banner', () => {
