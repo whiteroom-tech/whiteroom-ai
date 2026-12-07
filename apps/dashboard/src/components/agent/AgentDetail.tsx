@@ -46,6 +46,33 @@ import {
 
 type Pending = 'pausing' | 'stopping' | 'resuming' | 'removing' | null;
 
+/**
+ * Whether the Recent runs heading and its first runs are already in sight: inside the scrolling page body (or
+ * the window), below any sticky bar and above a phone's bottom tabs.
+ */
+function runsInView(button: HTMLElement, row: HTMLElement): boolean {
+  let top = 0;
+  let bottom = window.innerHeight;
+  for (let el = row.parentElement; el; el = el.parentElement) {
+    const oy = getComputedStyle(el).overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight) {
+      const r = el.getBoundingClientRect();
+      top = Math.max(top, r.top);
+      bottom = Math.min(bottom, r.bottom);
+      break;
+    }
+  }
+  const menu = document.querySelector('.citadel-mobile-menu');
+  if (menu && getComputedStyle(menu).position === 'sticky') top = Math.max(top, menu.getBoundingClientRect().bottom);
+  const tabs = document.querySelector('.wr-tabbar');
+  if (tabs && getComputedStyle(tabs).display !== 'none') bottom = Math.min(bottom, tabs.getBoundingClientRect().top);
+  // The first run, or the line standing in for it while a day's runs load.
+  const firstRun = row.querySelector('.wr-agent-run') ?? row.querySelector('[aria-live] > *');
+  const head = button.getBoundingClientRect();
+  const end = firstRun?.getBoundingClientRect().bottom ?? head.bottom;
+  return head.top >= top && end <= bottom;
+}
+
 /** "Oct 24" in the viewer's time zone. */
 const shortDate = (iso: string) => formatInZone(iso, { month: 'short', day: 'numeric' });
 
@@ -109,17 +136,21 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
   const [rulesSum, setRulesSum] = useState('Loading…');
   // The day whose runs Recent runs lists; null lists the five newest.
   const [pickedDay, setPickedDay] = useState<string | null>(null);
-  // A day's bar on the Runs tile: the Recent runs row opens on that day, its heading at the top of the view
-  // (below any sticky bar, via the row's scroll-margin) so the first runs show above a phone's bottom tabs,
-  // and the keyboard moves to the row's button.
+  // A day's bar on the Runs tile: the Recent runs row opens on that day and the keyboard moves to the row's
+  // button. When its heading or first runs are out of sight, the row scrolls to the top of the view (below any
+  // sticky bar, via the row's scroll-margin) so the first runs show above a phone's bottom tabs.
   const pickDay = useCallback((day: string) => {
     setPickedDay(day);
     setRunsOpen(true);
     requestAnimationFrame(() => {
       const button = document.getElementById('agent-runs-button');
-      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      button?.closest('section')?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
-      button?.focus({ preventScroll: true });
+      const row = button?.closest('section');
+      if (!button || !row) return;
+      if (!runsInView(button, row)) {
+        const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        row.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+      }
+      button.focus({ preventScroll: true });
     });
   }, []);
   // Closing Recent runs lets go of the picked day, so the tile shows no bar selected.

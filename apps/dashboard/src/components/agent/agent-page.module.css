@@ -18,6 +18,8 @@
 .capFig { font-weight: 600; color: var(--tx); }
 .capFig[data-tone="warn"] { color: var(--warn); }
 .capLink { font-size: inherit; font-weight: inherit; color: inherit; }
+/* One link, but it wraps: the global .wr-link doesn't, and the counts can be long in a narrow tile. */
+.tcap .capLink { white-space: normal; }
 /* Table view as an icon, so a tile carries no extra words. */
 .tvi { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--tx3); cursor: pointer; }
 .tvi:hover { background: var(--sunk); color: var(--tx); }
