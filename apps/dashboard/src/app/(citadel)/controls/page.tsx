@@ -116,6 +116,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const [heldReplies, setHeldReplies] = useState(false);
   /** Whether a Model routing rule can be set to Enforce here (governance_list routeEnforce); false from an older engine. */
   const [routeEnforce, setRouteEnforce] = useState(false);
+  /** Whether Require a step first and Limit a tool's values can be set to Enforce here (governance_list procedureEnforce); false from an older engine. */
+  const [procedureEnforce, setProcedureEnforce] = useState(false);
   /** The rule types the engine takes (governance_list ruleTypes); undefined from an older engine. */
   const [ruleTypes, setRuleTypes] = useState<string[] | undefined>(undefined);
   /** What Model routing can do for the fleet's agents (governance_list routePlan); undefined where the engine doesn't say. */
@@ -274,6 +276,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       setGovV1(!!d.govV1);
       setHeldReplies(d.heldReplies === "supported");
       setRouteEnforce(d.routeEnforce === true);
+      setProcedureEnforce(d.procedureEnforce === true);
       setRuleTypes(Array.isArray(d.ruleTypes) ? d.ruleTypes : undefined);
       setRoles(Array.isArray(d.roles) ? d.roles : undefined);
       // Taken only when it has the shape the switch reads: anything else leaves the switch with the rules alone.
@@ -502,7 +505,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   /** Saves the draft, or asks first. */
   const save = (weakenChecked = false) => {
     if (!selected || !draft || !dirty) return;
-    const problem = draftProblem(draft, { routeEnforce });
+    // A rule already enforcing keeps Enforce where it isn't offered: the engine takes it.
+    const problem = draftProblem(draft, { routeEnforce, procedureEnforce: procedureEnforce || selected.mode === "enforce" });
     if (problem) { setError(problem); return; }
     const parsed = draftParams(draft);
     const next: GovernanceRule = { ...selected, mode: draft.mode, response: draft.response, alsoNotify: draft.alsoNotify, appliesTo: draft.appliesTo, params: "params" in parsed ? parsed.params : selected.params };
@@ -1314,6 +1318,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                   govV1={govV1}
                   heldReplies={heldReplies}
                   routeEnforce={routeEnforce}
+                  procedureEnforce={procedureEnforce}
                   onResume={() => void resume(edited)}
                   onTryAgain={(agentId) => void tryAgain(edited, agentId)}
                   alertChannel={alertChannel}

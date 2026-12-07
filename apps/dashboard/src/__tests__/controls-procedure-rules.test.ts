@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   agentGets, changeCheck, draftChanges, isDirty, draftFrom, draftParams, draftProblem, emptyPick, fieldProblem, hiddenList, notSetUp, offeredTemplates,
-  oneOfProblem, responseChoices, ruleConditionText, ruleSentenceText, valuesHidden, weakenings, whenSentence, type RuleDraft,
+  modeChoices, oneOfProblem, responseChoices, ruleConditionText, ruleSentenceText, valuesHidden, weakenings, whenSentence, type RuleDraft,
 } from '@/lib/controls-view';
 import { canAct } from '@/lib/controls-guard';
 import { undoFor } from '@/lib/rule-history';
@@ -46,6 +46,22 @@ describe('names, category and Add a rule', () => {
     expect(responseChoices(true, 'step_order')).toEqual(['block', 'notify']);
     expect(responseChoices(true, 'arg_limit')).toEqual(['block', 'notify']);
     expect(draftProblem({ ...draftFrom(steps()), mode: 'enforce', response: 'pause' })).toBe('This rule can only alert you or block the call.');
+  });
+});
+
+describe('Watch first (spec 14.3)', () => {
+  it('offers Enforce only where the engine takes it, or where the rule already enforces', () => {
+    for (const type of ['step_order', 'arg_limit'] as const) {
+      expect(modeChoices(type, false, false)).toEqual(['off', 'watch']);
+      expect(modeChoices(type, false, true)).toContain('enforce');
+    }
+    // Other types are untouched.
+    expect(modeChoices('tool_list', false, false)).toContain('enforce');
+    const on = { ...draftFrom(steps()), mode: 'enforce' as const };
+    expect(draftProblem(on, { procedureEnforce: false })).toBe('This rule runs in Watch for now.');
+    expect(draftProblem({ ...draftFrom(limit()), mode: 'enforce' }, { procedureEnforce: false })).toBe('This rule runs in Watch for now.');
+    expect(draftProblem(on, { procedureEnforce: true })).toBeNull();
+    expect(draftProblem(draftFrom(steps()), { procedureEnforce: false })).toBeNull();
   });
 });
 
