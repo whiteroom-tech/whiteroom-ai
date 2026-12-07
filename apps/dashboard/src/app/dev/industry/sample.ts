@@ -264,3 +264,16 @@ export function withAgentRules(v: Extract<PackStatusView, { ok: true }>, mode: s
   const typed = mode === 'old' ? v : withSampleTypes(v);
   return { ...typed, areas, ...(mode === 'failed' && { areasUnread: true }) };
 }
+
+// ── Regulations in this pack ─────────────────────────────────────────────
+
+/**
+ * The same reply with the sources list's edge cases, as ?sources=edge shows
+ * them: a source with no `where`, one no row cites, and a row citing a key
+ * the list doesn't have. Made-up names.
+ */
+export function withSourceEdges(v: Extract<PackStatusView, { ok: true }>): Extract<PackStatusView, { ok: true }> {
+  const sources = { ...v.status.pack.sources, sample_guidance: { name: 'Sample state guidance on automated decisions' }, sample_uncited: { name: 'Sample uncited circular', where: 'Sample state only' } };
+  const checks = v.status.checks.map((c) => (c.id === 'ins.models' ? { ...c, refs: [...c.refs, { source: 'sample_guidance', cite: '§2' }, { source: 'sample_unlisted', cite: '§4' }] } : c));
+  return { ...v, status: { ...v.status, pack: { ...v.status.pack, sources }, checks } };
+}

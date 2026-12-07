@@ -42,10 +42,12 @@ async function render(node: React.ReactElement): Promise<string> {
   document.body.appendChild(el);
   root = createRoot(el);
   await act(async () => { root!.render(node); });
-  return el.innerHTML;
+  // React's generated ids depend on how many hooks ran before, not on what shows: compare without them.
+  return el.innerHTML.replace(/_r_[0-9a-z]+_/g, '_r_id_');
 }
 afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); });
 
+// The typed pack adds a made-up source, which the regulations list shows: those pages have their own snapshot.
 const snap = (name: string) => `./__snapshots__/agent-rules-baseline/${name}.html`;
 
 describe('looks exactly as before the feature', () => {
@@ -59,11 +61,11 @@ describe('looks exactly as before the feature', () => {
   });
   it('Compliance page: the areas read failed (owner)', async () => {
     const v = { ...withTypes(sampleView()), areas: {}, areasUnread: true } as OkView;
-    await expect(await render(h(IndustryStatus, { view: v, now: SAMPLE_NOW }))).toMatchFileSnapshot(snap('page-owner-plain'));
+    await expect(await render(h(IndustryStatus, { view: v, now: SAMPLE_NOW }))).toMatchFileSnapshot(snap('page-owner-typed'));
   });
   it('Compliance page: a reviewer, no agent has an area', async () => {
     const v = { ...withTypes(sampleView()), areas: {}, reviewer: true } as OkView;
-    await expect(await render(h(IndustryStatus, { view: v, reviewFleet: 'f1', now: SAMPLE_NOW }))).toMatchFileSnapshot(snap('page-reviewer-plain'));
+    await expect(await render(h(IndustryStatus, { view: v, reviewFleet: 'f1', now: SAMPLE_NOW }))).toMatchFileSnapshot(snap('page-reviewer-typed'));
   });
   it('Review: an older engine, with an area set', async () => {
     await expect(await render(h(ReviewBody, { agentId: 'claims-intake', view: sampleReview('claims-intake'), area: 'catastrophe' } as never))).toMatchFileSnapshot(snap('review-owner-plain'));

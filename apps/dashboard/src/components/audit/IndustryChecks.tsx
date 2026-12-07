@@ -40,6 +40,7 @@ import { CHANGE_LIMITS } from '@/lib/reviews';
 import { PlanLine } from '@/components/audit/PlanLine';
 import { ChangeCell } from '@/components/audit/ChangeWatch';
 import { ExamExportPanel } from '@/components/audit/ExamExport';
+import { PackRegulations } from '@/components/audit/PackRegulations';
 
 // The status badge lives in its own file so the Sandbox can use it without this view's server actions.
 export { StatusBadge } from '@/components/audit/StatusBadge';
@@ -449,6 +450,8 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
           );
         })}
       </section>
+
+      <PackRegulations sources={sources} checks={status.checks} questions={groups.map((g) => g.question.id)} byAgent={areas !== null && Object.keys(areas).length > 0} />
 
       {tools}
     </>
