@@ -50,13 +50,14 @@ export function takeAccountRequest(key: string, limit: number, now = Date.now())
   return take(accountEntries, key, limit, now);
 }
 
-function take(entries: Map<string, Entry>, ip: string, limit: number, now: number): Taken {
+/** Counts one request under `key` in `table`. Refused (and not counted) once the key is at `limit` a minute. */
+function take(table: Map<string, Entry>, key: string, limit: number, now: number): Taken {
   const window = Math.floor(now / WINDOW_MS);
-  let entry = entries.get(ip);
+  let entry = table.get(key);
   if (entry) {
-    entries.delete(ip);
+    table.delete(key);
   } else {
-    if (entries.size >= MAX_TRACKED) entries.delete(entries.keys().next().value as string);
+    if (table.size >= MAX_TRACKED) table.delete(table.keys().next().value as string);
     entry = { window, current: 0, previous: 0 };
   }
   if (entry.window !== window) {
@@ -64,7 +65,7 @@ function take(entries: Map<string, Entry>, ip: string, limit: number, now: numbe
     entry.current = 0;
     entry.window = window;
   }
-  entries.set(ip, entry);
+  table.set(key, entry);
 
   const elapsed = (now % WINDOW_MS) / WINDOW_MS;
   const inWindow = entry.previous * (1 - elapsed) + entry.current;
