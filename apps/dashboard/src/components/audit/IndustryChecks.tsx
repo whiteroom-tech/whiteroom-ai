@@ -479,10 +479,8 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
   // The owner's count of agents with no area; a reviewer gets no prompt.
   const noArea = areas && !view.reviewer ? items.filter((a) => !Object.hasOwn(areas, a.agentId)).length : 0;
   // A gap's link: none for a reviewer, and none to the tools row where the page has no such row.
-  const gapLinkOf = (c: PackCheckResult) => {
-    const link = view.reviewer ? null : gapLink(c);
-    return link?.href.startsWith('#') && !tools ? null : link;
-  };
+  const shownLink = (link: ReturnType<typeof gapLink>) => (link?.href.startsWith('#') && !tools ? null : link);
+  const gapLinkOf = (c: PackCheckResult) => shownLink(view.reviewer ? null : gapLink(c));
 
   const columns: Column<AgentRow>[] = [
     {
@@ -576,7 +574,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
       {noArea > 0 && <p data-no-area-note style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{noAreaNote(noArea)}</p>}
 
       <DataTable caption="By agent" columns={columns} rows={shown.rows} rowKey={(r) => r.agent.agentId} rowHeight={64}
-        expandedKey={open ?? undefined} renderExpanded={({ agent: a }) => <AgentGaps id={gapsId} agent={a} gaps={gapsOf.get(a.agentId) ?? []} linkOf={view.reviewer ? null : (c) => { const l = agentGapLink(c, a.agentId); return l?.href.startsWith('#') && !tools ? null : l; }} />}
+        expandedKey={open ?? undefined} renderExpanded={({ agent: a }) => <AgentGaps id={gapsId} agent={a} gaps={gapsOf.get(a.agentId) ?? []} linkOf={view.reviewer ? null : (c) => shownLink(agentGapLink(c, a.agentId))} />}
         empty="No agents yet. Agents show here once they’re registered or make a production call."
         footer={shown.pages > 1 ? <Pager label="Agents" one="agent" per={AGENTS_PER_PAGE} page={shown.page} total={listed.length} onPage={setPage} /> : undefined} />
 
