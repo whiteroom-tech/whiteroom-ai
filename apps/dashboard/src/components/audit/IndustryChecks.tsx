@@ -356,6 +356,8 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
           <span className={css.reviewText}>
             <span style={{ fontFamily: FONT_MONO, fontWeight: 600 }}>{scoreLine(a)}</span>
             {scoreGap(a) && <span style={{ fontSize: 'var(--fs-sm)', color: a.rows.notPassed ? 'var(--bad)' : 'var(--warn-tx)' }}>{scoreGap(a)}</span>}
+            {/* The count alone doesn't say which settings: the review lists each one. */}
+            <Link href={reviewHref(a.agentId, status.pack.id, reviewFleet)} className="wr-link" style={{ fontSize: 'var(--fs-sm)' }} aria-label={`See each setting for ${a.name ?? a.agentId}`} data-review-details>See each setting</Link>
           </span>
         </span>
       ),
