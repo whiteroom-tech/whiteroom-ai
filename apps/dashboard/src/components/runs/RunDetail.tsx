@@ -262,7 +262,7 @@ export function RunDetail({ fleetId, authKey, runId, eventId, onAuthError, previ
         <Button onClick={() => void exportSigned()} busy={signing} busyLabel="Preparing…" disabled={!data}>Signed record</Button>
         <Link href={`/agents/${encodeURIComponent(agentId)}?from=runs`} className="wr-btn wr-btn--secondary wr-btn--h32">Open agent</Link>
       </PageHeader>
-      <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24, display: 'grid', gap: 16, alignContent: 'start' }}>
+      <div className="wr-page-body wr-page-body--pad" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gap: 16, alignContent: 'start' }}>
         {s && (
           <div className="wr-run-head">
             <p className="wr-run-summary">

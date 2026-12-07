@@ -130,7 +130,7 @@ export function ReviewsList({ fleetId, reviewFleet, agentId, reviewer = false, r
   const columns: Column<ReviewListItem>[] = [
     {
       key: 'review', header: 'Review', width: 'minmax(220px, 1.6fr)', render: (r) => (
-        <span style={{ display: 'grid', minWidth: 0, padding: '6px 0' }}>
+        <span style={{ display: 'grid', minWidth: 0, padding: '6px 0', whiteSpace: 'normal' }}>
           <Link href={href(r)} className="wr-link" style={{ fontWeight: 600, whiteSpace: 'normal' }}>{reviewTitle(r.packId, r.agentType)}</Link>
           <span style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: r.agentId ? 'var(--tx2)' : 'var(--warn-tx)', overflowWrap: 'anywhere' }}>{agentLine(r)}</span>
         </span>

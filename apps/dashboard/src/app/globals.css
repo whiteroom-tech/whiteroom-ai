@@ -139,6 +139,12 @@
 /* A page body laid out as a grid (Runs, a run) scrolls: its rows keep their content's height. Without this
    the scroll box squeezes cards that clip their overflow (.wr-panel) to fit, and their rows can't be reached. */
 .wr-page-body { grid-auto-rows: max-content; }
+/* The page body holds what is absolutely placed inside it (screen-reader-only text above all): positioned
+   against the window instead, it sat outside the scroll box and made the document taller than the window,
+   so the whole app could scroll up behind its header. */
+.wr-page-body { position: relative; }
+/* A page body padded 24px, as most are: --wr-body-pad lets a sticky table header (.wr-table__head) sit flush with its top. */
+.wr-page-body--pad { padding: 24px; --wr-body-pad: 24px; }
 .wr-shell ::placeholder { color: var(--tx3); opacity: 1; }
 .wr-stat-card { box-shadow: var(--card-shadow, none); }
 
@@ -201,7 +207,10 @@
 .wr-sidebar__link--bad { color: var(--bad); }
 .wr-sidebar__link--bad:hover { color: var(--bad); }
 .wr-sidebar__count { font-size: var(--fs-sm); color: var(--brand); }
-.wr-sidebar__item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; font-size: var(--fs-md); font-weight: 500; color: var(--tx2); text-decoration: none; white-space: nowrap; transition: color .12s, background-color .12s; }
+.wr-sidebar__item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; font-size: var(--fs-md); font-weight: 500; color: var(--tx2); text-decoration: none; transition: color .12s, background-color .12s; }
+/* A label too long for the sidebar at a larger text size wraps to a second line; it is never cut off. */
+.wr-sidebar__item > span { min-width: 0; overflow-wrap: anywhere; }
+.wr-sidebar__item > svg { flex: none; }
 .wr-sidebar__item:hover { color: var(--tx); }
 .wr-sidebar__item.is-active { color: var(--brand); background: var(--brand-dim); }
 .wr-sidebar__item:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
@@ -216,7 +225,7 @@
 .wr-skip { position: absolute; left: 8px; top: -64px; z-index: 2000; padding: 8px 12px; border-radius: 7px; background: var(--card); border: 1px solid var(--line2); color: var(--tx); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; }
 .wr-skip:focus { top: 8px; outline: 2px solid var(--brand); outline-offset: 2px; }
 /* Read by screen readers, not shown. */
-.wr-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.wr-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 
 /* Keep the shared navigation usable on narrow screens without squeezing content. */
 .citadel-mobile-menu, .wr-tabbar, .wr-menu-scrim { display: none; }
@@ -396,8 +405,10 @@
 .wr-dot--brand { background: var(--brand); }
 .wr-dot--bad { background: var(--bad); }
 
-.wr-select { position: relative; display: inline-flex; align-items: center; flex: none; color: var(--tx2); }
-.wr-select select { appearance: none; height: 100%; padding: 0 26px 0 10px; border-radius: 7px; background: var(--sunk); border: 1px solid var(--line2); color: var(--tx); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.wr-select { position: relative; display: inline-flex; align-items: center; flex: none; max-width: 100%; min-width: 0; color: var(--tx2); }
+/* The select fills its box (a form field stretches the box to the field's width), so the ▾ sits at the select's own
+   edge; it never runs past the box, a long option is cut with "…" instead. */
+.wr-select select { appearance: none; flex: 1 1 auto; min-width: 0; max-width: 100%; text-overflow: ellipsis; height: 100%; padding: 0 26px 0 10px; border-radius: 7px; background: var(--sunk); border: 1px solid var(--line2); color: var(--tx); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .wr-select svg { position: absolute; right: 9px; pointer-events: none; }
 
 /* StatusPill: a dot and a word, no box (mockup). Waiting is a grey ring; Paused and Stopped amber. */
@@ -448,7 +459,9 @@
 .wr-hint__bubble { position: fixed; z-index: 1000; padding: 9px 11px; border-radius: 8px; background: var(--tx); color: var(--bg); font-family: var(--font-sans); font-size: var(--fs-sm); font-weight: 400; line-height: 1.45; letter-spacing: 0; text-transform: none; white-space: normal; pointer-events: none; }
 
 .wr-table { font-size: var(--fs-sm); }
-.wr-table__head { position: sticky; top: 0; z-index: 1; background: var(--card); }
+/* Chrome pins a sticky header inside its scroll box's padding: a page body padded 24px sets --wr-body-pad so the
+   header sits flush with the body's top edge, with no gap for rows to show through. */
+.wr-table__head { position: sticky; top: calc(-1 * var(--wr-body-pad, 0px)); z-index: 1; background: var(--card); }
 .wr-table__row { display: grid; gap: 14px; align-items: center; padding: 0 18px; border-bottom: 1px solid var(--line); min-width: 0; }
 .wr-table__row > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wr-table__row--head { min-height: 2.5rem; font-size: var(--fs-sm); font-weight: 600; color: var(--tx2); }
@@ -1295,13 +1308,14 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-agent-actions__dismiss { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-left: auto; border: 0; border-radius: 4px; background: none; color: inherit; cursor: pointer; }
 .wr-agent-actions__dismiss:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 .wr-home-tablebox { overflow-x: auto; position: relative; } /* relative: its screen-reader-only labels are clipped by the box, not stretching the page */
-/* Wide enough for the whole table (about 1110px with the score and ⋯ columns): no scroll box, so a row’s ⋯ menu is never clipped. */
+/* The table scrolls sideways in its own box at every width: with the Checks column it can be wider than the
+   widest page body, and a box that let it overflow made the whole page scroll sideways and cut off ⋯.
+   The last rows' menus open upward, inside the box. */
 .wr-home-section { container-type: inline-size; }
-@container (min-width: 1160px) { .wr-home-tablebox { overflow: visible; } }
-/* Narrower, the table scrolls: the last rows' menus open upward, inside the box. */
 .wr-home-table tbody tr:nth-last-child(-n+2):not(:nth-child(-n+2)) :is(.wr-agent-actions__menu, .wr-agent-actions__error) { top: auto; bottom: calc(100% + 4px); }
-/* With one or two rows there's no room above either: the scrolling box keeps room below for a menu or a note. */
-@container (max-width: 1159px) { .wr-home-tablebox:has(tbody > tr:last-child:nth-child(-n+2)) { padding-bottom: 132px; } }
+/* With one to three rows a menu or a note can be taller than the rows around it: while one is open, the scrolling
+   box makes room below it. Closed, there's no empty band under a short table. */
+.wr-home-tablebox:has(tbody > tr:last-child:nth-child(-n+3)):has(.wr-agent-actions__menu, .wr-agent-actions__error) { padding-bottom: 132px; }
 .wr-home-table { width: 100%; min-width: 880px; border-collapse: collapse; font-size: var(--fs-md); }
 .wr-home-table th { padding: 10px 16px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; font-size: var(--fs-sm); font-weight: 600; color: var(--tx2); }
 .wr-home-table td { padding: 16px; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }

@@ -61,6 +61,71 @@ describe('date and hour labels', () => {
   });
 });
 
+describe('day labels where they would overlap (a phone, a larger text size)', () => {
+  // Bars `px` wide, labels `w` wide centred under their bar: happy-dom draws nothing, so the label boxes are given.
+  function lay(px: number, w: number) {
+    return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const col = parseInt(this.style.gridColumn, 10);
+      if (!this.parentElement?.classList.contains('wr-chart__x') || !col) return new DOMRect(0, 0, 0, 0);
+      const mid = (col - 0.5) * px;
+      return new DOMRect(mid - w / 2, 0, w, 16);
+    });
+  }
+  const props = { days: days(false), selected: null, inRange: () => true, onPick: () => {}, title: 't', legend: 'l', flaggedKnown: false };
+
+  it('keeps a label a week when they fit', async () => {
+    const spy = lay(40, 90);
+    const d = await mount(h(DayStrip, props));
+    expect(xLabels(d.el).map(([c]) => c)).toEqual([1, 8, 15, 22, 30]);
+    await d.done();
+    spy.mockRestore();
+  });
+
+  it('labels every two weeks, then only the first and last day, then only the last, as the room shrinks', async () => {
+    let spy = lay(12, 90);
+    let d = await mount(h(DayStrip, props));
+    expect(xLabels(d.el).map(([c]) => c)).toEqual([1, 15, 30]);
+    await d.done(); spy.mockRestore();
+    spy = lay(5, 90);
+    d = await mount(h(DayStrip, props));
+    expect(xLabels(d.el).map(([c]) => c)).toEqual([1, 30]);
+    await d.done(); spy.mockRestore();
+    spy = lay(2, 90);
+    d = await mount(h(DayStrip, props));
+    expect(xLabels(d.el).map(([c]) => c)).toEqual([30]);
+    await d.done(); spy.mockRestore();
+  });
+});
+
+describe('day labels after a resize', () => {
+  it('a wider chart (or a smaller text size) goes back to a label a week', async () => {
+    // Bars 12px wide first: labels every two weeks. Then the chart is resized to 40px bars.
+    let px = 12;
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const col = parseInt(this.style.gridColumn, 10);
+      if (!this.parentElement?.classList.contains('wr-chart__x') || !col) return new DOMRect(0, 0, 0, 0);
+      return new DOMRect((col - 0.5) * px - 45, 0, 90, 16);
+    });
+    const observers: Array<(entries: Array<{ contentRect: { width: number; height: number } }>) => void> = [];
+    const RO = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class { constructor(cb: never) { observers.push(cb); } observe() {} unobserve() {} disconnect() {} } as never;
+    const size = (width: number) => act(async () => { for (const cb of observers) cb([{ contentRect: { width, height: 120 } }]); });
+    const d = await mount(h(DayStrip, { days: days(false), selected: null, inRange: () => true, onPick: () => {}, title: 't', legend: 'l', flaggedKnown: false }));
+    expect(xLabels(d.el).map(([c]) => c)).toEqual([1, 15, 30]);
+    await size(360);
+    px = 40;
+    await size(1200);
+    expect(xLabels(d.el).map(([c]) => c)).toEqual([1, 8, 15, 22, 30]);
+    // Narrower again: thinned again.
+    px = 12;
+    await size(360);
+    expect(xLabels(d.el).map(([c]) => c)).toEqual([1, 15, 30]);
+    await d.done();
+    globalThis.ResizeObserver = RO;
+    spy.mockRestore();
+  });
+});
+
 describe('a quiet day next to a busy one', () => {
   it('still shows the day’s bar, and its one flagged run', async () => {
     const skewed = days(false).map((d, i) => ({ ...d, runs: i === 10 ? 60 : i === 29 ? 1 : i === 28 ? 2 : 0, flagged: i === 29 ? 1 : i === 10 ? 3 : 0 }));

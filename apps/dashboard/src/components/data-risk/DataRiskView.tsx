@@ -235,7 +235,7 @@ export function DataRiskShell({ fleetId, children }: { fleetId: string | null | 
   return (
     <div className="wr-runs-page">
       <PageHeader title={DATA_RISK_TITLE} fleetId={fleetId} />
-      <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>{children}</div>
+      <div className="wr-page-body wr-page-body--pad" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>{children}</div>
     </div>
   );
 }

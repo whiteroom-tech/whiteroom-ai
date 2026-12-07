@@ -34,7 +34,7 @@ export function AuditTrailView() {
   return (
     <div className="wr-runs-page">
       <PageHeader title="Audit" fleetId={auth.fleetId} />
-      <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
+      <div className="wr-page-body wr-page-body--pad" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
         <div className="wr-runs-filters"><AuditViewSwitch view="trail" /></div>
         <AuditIntegritySection checkReport unsupportedLine="This engine can’t check the audit trail yet." onAuthError={signOut} />
         {auth.fleetId && <ComplianceEvents key={auth.fleetId} fleetId={auth.fleetId} onAuthError={signOut} />}

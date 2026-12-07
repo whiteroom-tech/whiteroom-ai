@@ -61,7 +61,7 @@ export function ContactPanelView({ view, saving, note, onChange }: { view: Conta
       <p className="wr-agent-cap" style={{ margin: '0 0 6px' }}>
         {note ? <span role="status" style={{ color: note.ok ? 'var(--ok)' : 'var(--bad)' }}>{note.text}</span> : 'The person to contact about this agent. It gives no extra access.'}
       </p>
-      <span className="wr-select" style={{ display: 'block' }}>
+      <span className="wr-select" style={{ display: 'flex' }}>
         <select aria-label="Contact" disabled={saving} value={view.contact?.userId ?? owner.userId} onChange={(e) => onChange(e.target.value)}>
           <option value={owner.userId}>You, the owner</option>
           {members.map((m) => <option key={m.userId} value={m.userId}>{label(m)}</option>)}

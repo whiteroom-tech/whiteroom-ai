@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BarSeries, Button, ChartCard, barFoot, type BarPoint, type ChartTable, type LegendItem } from '@whiteroom/ui';
 import type { RunDayCount } from '@/lib/whiteroom/types';
 import { counted, fmtCount } from '@/lib/format';
@@ -121,7 +121,26 @@ function DayBars({ bars, selected, pending, label, onPick }: {
     // Only when the window or the pick changes, never on a poll's re-render, so scrolling back isn't undone.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [first, selected, bars.length]);
-  const ticks = useMemo(() => tickIndexes(bars.length), [bars.length]);
+  // Day labels a week apart, fewer where they would overlap (a phone, a larger text size): every two weeks, then
+  // only the first and last day, then only the last. Checked against the labels as drawn, again on any resize.
+  const [spread, setSpread] = useState(0);
+  const [resized, setResized] = useState(0);
+  const ticks = useMemo(() => spreadTicks(bars.length, spread), [bars.length, spread]);
+  useLayoutEffect(() => {
+    if (spread < SPREADS.length - 1 && labelsOverlap(wrap.current)) setSpread(spread + 1);
+  }, [spread, ticks, resized]);
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let size = '';
+    const ro = new ResizeObserver(([e]) => {
+      const next = `${Math.round(e.contentRect.width)}x${Math.round(e.contentRect.height)}`;
+      if (size && next !== size) { setSpread(0); setResized((x) => x + 1); }
+      size = next;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   return (
     <div ref={wrap}>
       <BarSeries
@@ -141,6 +160,23 @@ function DayBars({ bars, selected, pending, label, onPick }: {
       />
     </div>
   );
+}
+
+/** Days between labels, widest last: 0 means only the first and last day, -1 only the last. */
+const SPREADS = [7, 14, 0, -1];
+
+function spreadTicks(n: number, spread: number): number[] {
+  const every = SPREADS[spread] ?? 7;
+  if (n <= 0) return [];
+  if (every === -1) return [n - 1];
+  return every === 0 ? [...new Set([0, n - 1])] : tickIndexes(n, every);
+}
+
+/** Two of the day labels under the bars touch or overlap (8px apart at least). Labels not laid out (hidden) don't. */
+function labelsOverlap(root: HTMLElement | null): boolean {
+  const spans = [...(root?.querySelectorAll<HTMLElement>('.wr-chart__x > span') ?? [])].map((x) => x.getBoundingClientRect());
+  if (spans.some((r) => r.width === 0)) return false;
+  return spans.some((r, i) => i > 0 && r.left < spans[i - 1].right + 8);
 }
 
 // A non-breaking space, so the count's line keeps its height where it has one (touch).

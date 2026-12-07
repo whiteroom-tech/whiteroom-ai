@@ -106,7 +106,7 @@ export function IndustryChecksView() {
   return (
     <div className="wr-runs-page">
       <PageHeader title="Compliance checks" fleetId={auth.fleetId} />
-      <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
+      <div className="wr-page-body wr-page-body--pad" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
         <IndustryChecksBody key={auth.fleetId} fleetId={auth.fleetId!} load={packs.load} askedPack={search.get('pack')} onRetry={packs.retry} onPacks={(data, forFleet) => packs.set(forFleet, { kind: 'ok', data })} />
       </div>
     </div>
@@ -164,7 +164,7 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
   return (
     <div className="wr-runs-page">
       <PageHeader title="Compliance checks" fleetId={fleetId} badge={<span className="wr-agent-cap">Reviewer</span>} />
-      <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 24, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
+      <div className="wr-page-body wr-page-body--pad" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
         {!views ? <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p> : (
           <>
             {failed.map((f) => (
@@ -339,7 +339,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
   const columns: Column<AgentRow>[] = [
     {
       key: 'agent', header: 'Agent', width: 'minmax(200px, 1.5fr)', render: ({ agent: a }) => (
-        <span style={{ display: 'grid', minWidth: 0, padding: '6px 0' }}>
+        <span style={{ display: 'grid', minWidth: 0, padding: '6px 0', whiteSpace: 'normal' }}>
           <Link href={reviewHref(a.agentId, status.pack.id, reviewFleet)} className="wr-link" style={{ fontWeight: 600, color: a.name ? undefined : 'var(--warn-tx)', whiteSpace: 'normal' }}>{a.name ?? 'No name'}</Link>
           <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 8px' }}>
             <span style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)', overflowWrap: 'anywhere' }}>{a.agentId}</span>
