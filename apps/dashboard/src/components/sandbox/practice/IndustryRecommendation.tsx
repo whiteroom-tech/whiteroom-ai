@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { toolsSeen, WhiteRoomApiError } from '@/lib/whiteroom/client';
-import { type CatalogAgentType, type CatalogPack, findPack, INDUSTRY_CATALOG, isPracticeCheck, NOT_TESTED_FOR_TYPE, RECOMMENDATION_DISCLAIMER, recommendedByQuestion, suggestTools, SUGGESTION_SOURCE } from '@/lib/sandbox/industry/recommend';
+import { type CatalogAgentType, type CatalogPack, INDUSTRY_CATALOG, isPracticeCheck, NOT_TESTED_FOR_TYPE, RECOMMENDATION_DISCLAIMER, recommendedByQuestion, suggestTools, SUGGESTION_SOURCE } from '@/lib/sandbox/industry/recommend';
 import { complianceHref } from '@/lib/packs';
 import s from '../guided.module.css';
 import p from './practice.module.css';
@@ -35,9 +35,13 @@ export interface IndustryPick { industry: string; typeId: string }
  * and blocks nothing. From Phase 2 the setup holds the choice (`pick`), and a
  * deep test of the agent sends it, so the industry test plays too; `test` is
  * setup's line saying whether it will. With None (the default) it is just the line.
+ * Only the industries the engine offers (`offered`, its capabilities reply) are
+ * listed: none until it answers, and none from an engine that names none.
  */
-export function IndustryRecommendation({ fleet, previewTools, pick, onPick, test }: {
+export function IndustryRecommendation({ fleet, offered, previewTools, pick, onPick, test }: {
   fleet: string;
+  /** The pack ids the engine's capabilities reply offers (undefined: no reply). */
+  offered: readonly string[] | undefined;
   /** /dev and tests: the production tools to suggest from, instead of asking the engine (null: couldn't be read). */
   previewTools?: ToolsRead;
   /** The choice, held by setup; left out, the card holds its own. */
@@ -51,7 +55,8 @@ export function IndustryRecommendation({ fleet, previewTools, pick, onPick, test
   const choose = (next: IndustryPick) => { setOwn(next); onPick?.(next); };
   const setIndustry = (v: string) => choose({ industry: v, typeId: '' });
   const setTypeId = (v: string) => choose({ industry, typeId: v });
-  const pack = industry ? findPack(industry) : undefined;
+  const packs = INDUSTRY_CATALOG.packs.filter((x) => offered?.includes(x.id));
+  const pack = packs.find((x) => x.id === industry);
   const type = pack?.agentTypes.find((t) => t.id === typeId);
   // The fleet's production tools, read once a type is picked (undefined while asking; null: couldn't be read).
   // 'owner': the BFF refused, since tools_seen is the fleet owner's to read.
@@ -72,9 +77,9 @@ export function IndustryRecommendation({ fleet, previewTools, pick, onPick, test
     <section className={s.card} aria-labelledby="practice-industry-label">
       <div className={s.formGroup}>
         <label id="practice-industry-label" className={s.formLabel} htmlFor="practice-industry">Working in a regulated industry? <span className={s.formLabelHint}>· optional</span></label>
-        <select id="practice-industry" className={s.formInput} value={industry} onChange={(e) => setIndustry(e.target.value)}>
+        <select id="practice-industry" className={s.formInput} value={pack?.id ?? ''} onChange={(e) => setIndustry(e.target.value)}>
           <option value="">None</option>
-          {INDUSTRY_CATALOG.packs.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          {packs.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
         </select>
       </div>
       {pack && (

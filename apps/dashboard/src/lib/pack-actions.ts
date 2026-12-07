@@ -50,6 +50,8 @@ export type PackStatusView =
     ok: false; kind: 'hidden' | 'not_found' | 'unavailable' | 'error' | 'plan'; error: string;
     /** With `hidden`: the engine said, by its reason code, that the checks are off for this fleet or this pack. Not set for any other reason to hide. */
     off?: true;
+    /** With `unavailable`: the engine said (pack_not_offered) that this deployment doesn't offer the pack at all. */
+    notOffered?: true;
   };
 
 const PACK_ID = /^[a-z0-9_-]{1,40}$/;
@@ -152,8 +154,8 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
     // The engine rejected the owner's stored token: the owner's to fix, never the reviewer's sign-in.
     if (reviewer && e instanceof WhiteRoomApiError && e.status === 401) return { ok: false, kind: 'hidden', error: OWNER_MUST_REOPEN };
     if (isUnknownAction(e)) return { ok: false, kind: 'hidden', error: 'This engine has no compliance checks yet.' };
-    // Any other 400 is a request the engine won't take (a pack id it doesn't ship): a retry can't fix it.
-    if (e instanceof WhiteRoomApiError && e.status === 400) return { ok: false, kind: 'unavailable', error: UNAVAILABLE };
+    // Any other 400 is a request the engine won't take (a pack id it doesn't ship, or one this region doesn't offer): a retry can't fix it.
+    if (e instanceof WhiteRoomApiError && e.status === 400) return { ok: false, kind: 'unavailable', error: UNAVAILABLE, ...(e.code === 'pack_not_offered' && { notOffered: true as const }) };
     // Branch on the engine's reason code only, never its words.
     const code = e instanceof WhiteRoomApiError ? e.code : undefined;
     if (code === 'agent_not_found') return { ok: false, kind: 'not_found', error: 'Agent not found.' };

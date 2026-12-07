@@ -121,7 +121,8 @@ export function IndustryChecksView() {
  * Compliance checks for a fleet the viewer reviews (Rev 10, N7), read-only.
  * A reviewer can't read the owner's packs list (packs_get), so each pack the
  * dashboard's catalog knows is asked with pack_status, and only the ones the
- * fleet has on are offered. The pack shown follows the address's `pack`. The
+ * fleet has on are offered. A pack the engine answers pack_not_offered for
+ * (another region's) is left out as if the catalog didn't have it. The pack shown follows the address's `pack`. The
  * server decides whether the viewer reviews this fleet: anyone else gets its
  * refusal's words, not a view.
  */
@@ -137,7 +138,8 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
   const load = useCallback(async () => {
     const asking = fleetId;
     setProbe(null);
-    const views = await Promise.all(INDUSTRY_CATALOG.packs.map(async (p) => ({ id: p.id, name: p.name, view: await readOne(asking, p.id) })));
+    const read = await Promise.all(INDUSTRY_CATALOG.packs.map(async (p) => ({ id: p.id, name: p.name, view: await readOne(asking, p.id) })));
+    const views = read.filter((v) => !(v.view && !v.view.ok && v.view.notOffered));
     if (current.current === asking) setProbe({ fleetId: asking, views });
   }, [fleetId, readOne]);
   useEffect(() => { void load(); }, [load]);
@@ -147,7 +149,10 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
     const set = (view: PackStatusView | null) => setProbe((p) => (p && p.fleetId === asking ? { ...p, views: p.views.map((v) => (v.id === id ? { ...v, view } : v)) } : p));
     set(null);
     const view = await readOne(asking, id);
-    if (current.current === asking) set(view);
+    if (current.current !== asking) return;
+    // Not offered after all: dropped, like on the first read.
+    if (!view.ok && view.notOffered) setProbe((p) => (p && p.fleetId === asking ? { ...p, views: p.views.filter((v) => v.id !== id) } : p));
+    else set(view);
   }, [fleetId, readOne]);
 
   const views = probe?.fleetId === fleetId ? probe.views : null;

@@ -82,6 +82,27 @@ describe('a reviewer’s Industry checks', () => {
     expect([...el.querySelectorAll('button, [role="radio"]')].some((b) => b.textContent === 'RIA')).toBe(false);
   });
 
+  it('a pack the engine doesn’t offer (pack_not_offered) is left out: no banner, no picker, no refusal words', async () => {
+    const read = vi.fn(async (fleetId: string, packId: string): Promise<View> => (packId === 'insurance'
+      ? { ...sampleView({ fleetId }), reviewer: true }
+      : { ok: false, kind: 'unavailable', error: 'This industry isn’t available.', notOffered: true }));
+    await mount(h(ReviewerIndustryView, { fleetId: 'f9', asked: null, read }));
+    await flush();
+    expect(text()).toContain('evaluated');
+    expect(text()).not.toContain('Couldn’t load');
+    expect([...el.querySelectorAll('button, [role="radio"]')].some((b) => b.textContent === 'RIA')).toBe(false);
+    // Nothing on but an unoffered pack: the server's own words for the other, never "isn't available".
+    act(() => root?.unmount()); el.remove();
+    const words = 'Compliance checks aren’t on for this fleet.';
+    const none = vi.fn(async (_f: string, packId: string): Promise<View> => (packId === 'insurance'
+      ? { ok: false, kind: 'unavailable', error: 'This industry isn’t available.', notOffered: true }
+      : { ok: false, kind: 'hidden', error: words }));
+    await mount(h(ReviewerIndustryView, { fleetId: 'f8', asked: null, read: none }));
+    await flush();
+    expect(text()).toContain(words);
+    expect(text()).not.toContain('This industry isn’t available.');
+  });
+
   it('says the address’s pack isn’t turned on, instead of showing another', async () => {
     await mount(h(ReviewerIndustryView, { fleetId: 'f9', asked: 'ria', read: vi.fn(onlyInsurance) }));
     await flush();
