@@ -32,6 +32,9 @@ import { ScoreRing } from '@/components/home/ScoreRing';
 import { LoadingLine, RefreshFailed } from '@/components/citadel/States';
 import { EmptyHome } from './EmptyHome';
 import { flaggedByDay, ruleBarTotal, weekChartDays } from '@/lib/home-week-chart';
+import { useHomeReadiness } from '@/hooks/useHomeReadiness';
+import { READINESS_OFF, type Readiness } from '@/lib/home-readiness';
+import { ChecksKey, ReadinessCell, ReadinessHead, ReadinessMark, readinessTableClass } from './HomeReadiness';
 import { hasTileTrend, homeChartCss, InputMeter, RuleBar, RuleBarLegend, SavedMeter, ThisWeekCard, TileTrend, type AgentBarMax } from './HomeCharts';
 
 export type AgentsView = 'cards' | 'table';
@@ -163,6 +166,9 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
   const agentIdsRef = useRef(agentIds);
   agentIdsRef.current = agentIds;
   const agentsKey = idsKey(agentIds);
+  // The compliance mark's reads (owner, your risk, compliance status) are their own: sent when the page opens and on
+  // Refresh, never by the 30-second poll below, and a failure there changes nothing else on the page.
+  const readiness = useHomeReadiness(fleetId, agentIds, refreshSignal);
   // The agents the last week read asked about; null before the first.
   const weekAgents = useRef<string | null>(null);
   const { refresh: refreshWeek } = usePoll(async (stale) => {
@@ -294,6 +300,7 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
       view={view}
       onViewChange={changeView}
       week={week}
+      readiness={readiness}
       todayRules={todayRules?.day === day ? todayRules.tally : null}
       liveFeed={<LiveFeedPanel fleetId={fleetId} authKey={authKey} refreshSignal={refreshSignal} />}
       fleet={{ fleetId, authKey }}
@@ -308,7 +315,7 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
  * Home's layout from plain data, so it can be previewed with sample data
  * (/dev/home) without a fleet.
  */
-export function HomeView({ report, agents, changes, changesFailing = false, flaggedToday = null, lastActive = null, flaggedDays = null, flaggedBefore, today, todayFailing = false, failing, view: viewPref, onViewChange, week = null, todayRules = null, liveFeed, fleet, onActed, onAuthError, owners = null }: {
+export function HomeView({ report, agents, changes, changesFailing = false, flaggedToday = null, lastActive = null, flaggedDays = null, flaggedBefore, today, todayFailing = false, failing, view: viewPref, onViewChange, week = null, readiness = READINESS_OFF, todayRules = null, liveFeed, fleet, onActed, onAuthError, owners = null }: {
   report: FleetReport;
   agents: AgentInfo[];
   /** Latest rule and agent changes; null while the first load is pending. */
@@ -330,6 +337,8 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   onViewChange: (v: AgentsView) => void;
   /** The last 7 days; null until it loads (or if it can't). */
   week?: HomeWeek | null;
+  /** The compliance mark (status, with owner and your risk in its popover), from its own reads; off by default. */
+  readiness?: Readiness;
   /** Today's rule activity; null when unknown. */
   todayRules?: GovernanceTally | null;
   liveFeed: React.ReactNode;
@@ -441,6 +450,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
                       <span className="wr-agent-card__who">
                         <Link prefetch={false} href={agentHref(a.agentId)} className="wr-agent-card__name">{a.agentId}</Link>
                         <StatusPill state={agentState(a)} />
+                        <ReadinessMark agentId={a.agentId} readiness={readiness} />
                         {owners && <span className="wr-home-table__cap" style={{ flexBasis: '100%' }} data-owner>{ownerText(owners, a.agentId)}</span>}
                       </span>
                       <span className="wr-agent-card__end">
@@ -458,13 +468,13 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
             </div>
           ) : (
             <div className="wr-home-card wr-home-tablebox">
-              <table className="wr-home-table">
+              <table className={`wr-home-table${readinessTableClass(readiness)}`}>
                 <caption className="wr-sr-only">Agents</caption>
                 <thead>
                   <tr>
                     <th scope="col">Agent</th><th scope="col">Status</th><th scope="col">Last run</th>
                     <th scope="col" className="is-num">Input sent</th><th scope="col" className="is-num">Input saved, est.</th>
-                    <th scope="col">{RULE_ACTIVITY}</th><th scope="col">Score</th><th scope="col"><span className="wr-sr-only">Actions</span></th>
+                    <th scope="col">{RULE_ACTIVITY}</th><th scope="col">Score</th><ReadinessHead readiness={readiness} /><th scope="col"><span className="wr-sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -483,6 +493,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
                         <td className="is-num" style={{ color: w?.saved ? 'var(--ok)' : undefined }} title={w ? savedTitle(w) : undefined}>{w?.saved ? <Bit inCell end bar={<SavedMeter agentId={a.agentId} value={w.saved} max={barMax.saved} />}>{fmtTokens(w.saved)}</Bit> : '—'}</td>
                         <td className="wr-home-table__cap" style={{ color: outcomes ? 'var(--tx)' : undefined }}>{outcomes && w?.rules ? <Bit inCell bar={<RuleBar agentId={a.agentId} rules={w.rules} max={barMax.rules} />}>{outcomes}</Bit> : '—'}</td>
                         <td>{w?.score?.score != null ? <span className="wr-home-table__score"><ScoreRing score={w.score.score} />{speed != null && <span className="wr-home-table__cap">Speed {(speed / 10).toFixed(1).replace(/\.0$/, '')}</span>}</span> : <span className="wr-home-muted">—</span>}</td>
+                        <ReadinessCell agentId={a.agentId} readiness={readiness} />
                         <td className="is-num">{actions(a)}</td>
                       </tr>
                     );
@@ -491,6 +502,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
               </table>
             </div>
           )}
+          {view === 'table' && sorted.length > 0 && <ChecksKey readiness={readiness} />}
           {barMax.rules > 0 && sorted.length > 0 && <RuleBarLegend />}
           <p className="wr-home-note" style={{ marginTop: 8 }}>
             {sort === 'attention' || !finding ? 'Agents needing attention first. ' : ''}Score out of 10: clean calls, speed and cost (once a task type is set), averaged.
