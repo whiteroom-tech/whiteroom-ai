@@ -16,7 +16,7 @@ export const COLOR_TOKENS = [
   'bg', 'card', 'sunk', 'raised', 'line', 'line2', 'track',
   'tx', 'tx2', 'tx3', 'brand', 'brand-dim', 'on-brand',
   'ok', 'warn', 'warn-bg', 'warn-line', 'bad', 'bad-dim', 'ho', 'overlay',
-  // Chart marks only (lines, bars, dots, fills), never text: labels use tx/tx2.
+  // Chart marks only (lines, bars, dots, fills), never text: labels use tx, tx2 or tx3.
   'chart-1', 'chart-2', 'chart-3', 'chart-neutral', 'chart-fill', 'chart-grid', 'chart-track',
 ] as const;
 

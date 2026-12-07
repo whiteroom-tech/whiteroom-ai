@@ -84,7 +84,7 @@
   --overlay: rgba(8, 13, 22, .72); --shadow: rgba(0, 0, 0, .25); --card-shadow: none;
   --cr-cyan: #39bef8;
   /* Chart colours (B2). Series 1-3 and the neutral are 3:1 on card, sunk, bg and a
-     brand-dim selected row; they are marks only, never text (labels use tx/tx2).
+     brand-dim selected row; they are marks only, never text (labels use tx, tx2 or tx3).
      The neutral is a warm grey, away from series 1's hue, so the pair passes the
      dataviz palette validator (normal vision ΔE >= 15, colour-blind ΔE >= 8);
      it is still always drawn dashed or as an outline. */
