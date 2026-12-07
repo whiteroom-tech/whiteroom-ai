@@ -33,6 +33,8 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({
   performanceFleetHourly: async () => ({ hourly: [] }),
   ruleActions: async () => ({ totals: { blocked: 0, paused: 0, stopped: 0, toldYou: 0, wouldAct: 0 }, byAgent: {} }),
   performanceAgent: async () => ({ hourly: [], totals: { calls: 0, costMicros: 0, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 } }),
+  // An engine without the one read for every agent: each agent's input is read on its own.
+  performanceAgentsTotals: async () => null,
 }));
 
 const { HOME_POLL_MS, HomeContent, HomeView } = await import('@/components/home/HomeContent');

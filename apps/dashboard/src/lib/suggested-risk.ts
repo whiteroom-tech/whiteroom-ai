@@ -268,6 +268,26 @@ export function nextFootprintLoads(plan: FootprintPlan, state: { inFlight: Itera
   return plan.order.filter((id) => !inFlight.has(id) && !settled.has(id)).slice(0, free);
 }
 
+/**
+ * The calls to start now on an engine that reads many agents' footprints in one call, each a list of agents. The
+ * selected agent is asked for on its own first, so its panels never wait on the rest (also when it is selected
+ * while a call that holds it is still out); the others go in one call, `max` agents at most. Every call in flight
+ * takes one of the plan's places, as a read for one agent does.
+ */
+export function nextFootprintCalls(plan: FootprintPlan, state: { selected: string | null; inFlight: ReadonlyArray<readonly string[]> }, max: number): string[][] {
+  const { selected, inFlight } = state;
+  const out: string[][] = [];
+  let free = Math.max(0, plan.atOnce - inFlight.length);
+  if (free > 0 && selected && plan.order.includes(selected) && !inFlight.some((c) => c.length === 1 && c[0] === selected)) {
+    out.push([selected]);
+    free--;
+  }
+  const asked = new Set(inFlight.flat());
+  const rest = plan.order.filter((id) => id !== selected && !asked.has(id)).slice(0, max);
+  if (free > 0 && rest.length) out.push(rest);
+  return out;
+}
+
 /** Whose view a read was asked for: the signed-in user, the fleet and the agent. */
 export interface FootprintAsk { userId: string; fleetId: string; agentId: string }
 

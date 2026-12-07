@@ -38,6 +38,8 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({
   performanceFleetHourly: api.hourly,
   ruleActions: api.rules,
   performanceAgent: api.agent,
+  // An engine without the one read for every agent: each agent's input is read on its own.
+  performanceAgentsTotals: async () => null,
 }));
 const { FIRST_AGENTS_WAIT_MS, HomeContent } = await import('@/components/home/HomeContent');
 const { resetBatchSupport } = await import('@/lib/batched-reads');

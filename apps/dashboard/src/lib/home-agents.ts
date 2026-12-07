@@ -10,7 +10,7 @@ import { addDays, dayStart, localDay } from '@/lib/runs';
 import { inputTokensOf } from '@/lib/performance-overview';
 import { weekDayTotals, type WeekDayTotals } from '@/lib/home-week-chart';
 import { isEngineAgentId } from '@/lib/engine-agent-id';
-import { auditSummary, performanceAgent, performanceAgentScores, performanceFleetHourly, ruleActions } from '@/lib/whiteroom/client';
+import { AGENTS_TOTALS_MAX, auditSummary, performanceAgent, performanceAgentScores, performanceAgentsTotals, performanceFleetHourly, ruleActions } from '@/lib/whiteroom/client';
 import type { AgentInfo, AgentPerformanceResult, AgentScore, FleetHourlyResult } from '@/lib/whiteroom/types';
 
 export interface AgentWeek {
@@ -131,17 +131,37 @@ export async function loadWeekReads(fleetId: string, authKey: string | undefined
   return { start, audit, scores, rules, hourly, agentCalls, inputs };
 }
 
-/** Per-agent input reads in flight at once on Home, so a big fleet doesn't send them all together. */
+/** Per-agent input reads in flight at once on Home (an engine without the one read for them all), so a big fleet doesn't send them all together. */
 const INPUT_READS_AT_ONCE = 6;
 
+/** One agent's totals as read: performance_agent's reply, or its entry in performance_agents_totals. Null: the read failed. */
+type TotalsRead = { error?: string; totals?: AgentPerformanceResult['totals'] } | null;
+
 /** Its calls' input (cached included), from performance_agent totals; undefined from an engine without them. */
-function callsInput(r: AgentPerformanceResult | null): number | undefined {
+function callsInput(r: TotalsRead): number | undefined {
   const t = r && !r.error ? r.totals : null;
   return t && typeof t.inputTokens === 'number' ? inputTokensOf({ ...t, inputTokens: t.inputTokens }) : undefined;
 }
 
 /**
- * Each agent's input over the week's hours, by lower-case id, read at most
+ * Every agent's totals from one read (AGENTS_TOTALS_MAX agents a call), by the id asked. A call that fails, or
+ * an agent it leaves out, is that agent's failed read (null). Null: an engine without the read.
+ */
+async function totalsInOneRead(fleetId: string, ids: string[], hours: number, authKey?: string): Promise<Map<string, TotalsRead> | null> {
+  const out = new Map<string, TotalsRead>();
+  for (let i = 0; i < ids.length; i += AGENTS_TOTALS_MAX) {
+    const chunk = ids.slice(i, i + AGENTS_TOTALS_MAX);
+    const r = await performanceAgentsTotals(fleetId, chunk, hours, authKey).catch(() => undefined);
+    if (r === null) return null;
+    const byId = new Map((Array.isArray(r?.agents) ? r.agents.filter(Boolean) : []).map((a) => [a.agentId, a]));
+    for (const id of chunk) out.set(id, byId.get(id) ?? null);
+  }
+  return out;
+}
+
+/**
+ * Each agent's input over the week's hours, by lower-case id, from one read for them all; from an engine
+ * without it, one read per agent, at most
  * INPUT_READS_AT_ONCE at a time (a new read starts as each one ends). The engine matches
  * agent_id exactly, so ids that differ only in case are separate calls: their input adds up,
  * as their savings do. `failed`: the agents whose read failed, so Home keeps their last
@@ -152,16 +172,18 @@ export async function agentInputs(fleetId: string, ids: string[], hours: number,
   const queue = [...new Set(ids)].filter(isEngineAgentId);
   const byAgent: Record<string, number> = {};
   const failed = new Set<string>();
-  const worker = async () => {
-    for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
-      const r = await performanceAgent(fleetId, id, hours, authKey).catch(() => null);
-      const key = id.toLowerCase();
-      if (!r || r.error) { failed.add(key); continue; }
-      const n = callsInput(r);
-      if (n !== undefined) byAgent[key] = (byAgent[key] ?? 0) + n;
-    }
+  const take = (id: string, r: TotalsRead) => {
+    const key = id.toLowerCase();
+    if (!r || r.error) { failed.add(key); return; }
+    const n = callsInput(r);
+    if (n !== undefined) byAgent[key] = (byAgent[key] ?? 0) + n;
   };
-  await Promise.all(Array.from({ length: Math.min(INPUT_READS_AT_ONCE, queue.length) }, worker));
+  const read = await totalsInOneRead(fleetId, queue, hours, authKey);
+  if (read) for (const [id, r] of read) take(id, r);
+  const worker = async () => {
+    for (let id = queue.shift(); id !== undefined; id = queue.shift()) take(id, await performanceAgent(fleetId, id, hours, authKey).catch(() => null));
+  };
+  if (!read) await Promise.all(Array.from({ length: Math.min(INPUT_READS_AT_ONCE, queue.length) }, worker));
   // An id that differs only in case and failed leaves that agent's sum short: none of it is new.
   for (const id of failed) delete byAgent[id];
   return { byAgent, failed: [...failed] };

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 // reads it: the engine's own tests cover how it fills `guards` and
 // `destinationsElsewhere`; these cover what the dashboard makes of them.
 import {
-  elsewhereLine, FOOTPRINTS_AT_ONCE, footprintLoadPlan, gapOf, gapText, hasGap, keepsFootprintReply, NEEDS_NEWER_SERVER, nextFootprintLoads,
+  elsewhereLine, FOOTPRINTS_AT_ONCE, footprintLoadPlan, gapOf, gapText, hasGap, keepsFootprintReply, NEEDS_NEWER_SERVER, nextFootprintCalls, nextFootprintLoads,
   ratingIsLower, SUGGESTED_LABEL, suggestedRisk, unguardedTools, type RegisterRead, type SuggestedLevel,
 } from '@/lib/suggested-risk';
 import { RISK_INPUTS_MAX, type RiskInputs, type RiskRating } from '@/lib/agent-register';
@@ -337,6 +337,41 @@ describe('bounded footprint loading', () => {
     expect(nextFootprintLoads(page2, { inFlight: ['agent-1'], settled: ['agent-0'] })).toEqual(['agent-25']);
     // Nothing from page 1's queue is in page 2's plan.
     expect(page2.order).toEqual(['agent-25', 'agent-26', 'agent-27']);
+  });
+
+  it('with the call for many agents: the selected agent on its own first, the rest in one call, two calls at a time', () => {
+    const plan = footprintLoadPlan({ selected: 'agent-2', visible: ids(5) });
+    expect(nextFootprintCalls(plan, { selected: 'agent-2', inFlight: [] }, 25)).toEqual([['agent-2'], ['agent-0', 'agent-1', 'agent-3', 'agent-4']]);
+    expect(nextFootprintCalls(plan, { selected: 'agent-2', inFlight: [['agent-2'], ['agent-0', 'agent-1', 'agent-3', 'agent-4']] }, 25)).toEqual([]);
+    // The selected agent's read landed: nothing more to ask while the others' call is out.
+    const after = footprintLoadPlan({ selected: 'agent-2', visible: ids(5), settled: ['agent-2'] });
+    expect(nextFootprintCalls(after, { selected: 'agent-2', inFlight: [['agent-0', 'agent-1', 'agent-3', 'agent-4']] }, 25)).toEqual([]);
+    // No agent selected: one call. One agent left (a Try again): a call of one.
+    expect(nextFootprintCalls(footprintLoadPlan({ selected: null, visible: ids(3) }), { selected: null, inFlight: [] }, 25)).toEqual([ids(3)]);
+    expect(nextFootprintCalls(footprintLoadPlan({ selected: 'agent-0', visible: ids(3), settled: ['agent-0', 'agent-2'] }), { selected: 'agent-0', inFlight: [] }, 25)).toEqual([['agent-1']]);
+  });
+
+  it('with the call for many agents: never more than the engine takes in one call', () => {
+    // A whole page's cap plus a selected agent off the page: the selected agent alone, the 25 rows in one call.
+    const plan = footprintLoadPlan({ selected: 'agent-99', visible: ids(40) });
+    const first = nextFootprintCalls(plan, { selected: 'agent-99', inFlight: [] }, 25);
+    expect(first).toEqual([['agent-99'], ids(RISK_INPUTS_MAX)]);
+    // More waiting than one call takes: 25 now, the rest when a place is free.
+    const long = { order: ids(30), atOnce: FOOTPRINTS_AT_ONCE };
+    expect(nextFootprintCalls(long, { selected: null, inFlight: [] }, 25)).toEqual([ids(25)]);
+    expect(nextFootprintCalls(long, { selected: null, inFlight: [ids(25)] }, 25)).toEqual([ids(5, 25)]);
+    expect(nextFootprintCalls(long, { selected: null, inFlight: [ids(25), ids(5, 25)] }, 25)).toEqual([]);
+  });
+
+  it('with the call for many agents: an agent selected while its call is out is asked for on its own, once', () => {
+    const plan = footprintLoadPlan({ selected: 'agent-3', visible: ids(5) });
+    expect(nextFootprintCalls(plan, { selected: 'agent-3', inFlight: [ids(5)] }, 25)).toEqual([['agent-3']]);
+    expect(nextFootprintCalls(plan, { selected: 'agent-3', inFlight: [ids(5), ['agent-3']] }, 25)).toEqual([]);
+    // Calls still out from the page left take their places: nothing starts until one ends.
+    const page2 = footprintLoadPlan({ selected: 'agent-25', visible: ids(3, 25) });
+    expect(nextFootprintCalls(page2, { selected: 'agent-25', inFlight: [['agent-0'], ids(4, 1)] }, 25)).toEqual([]);
+    expect(nextFootprintCalls(page2, { selected: 'agent-25', inFlight: [ids(4, 1)] }, 25)).toEqual([['agent-25']]);
+    expect(nextFootprintCalls(page2, { selected: 'agent-25', inFlight: [['agent-25']] }, 25)).toEqual([['agent-26', 'agent-27']]);
   });
 
   it('ignores a reply for an old fleet, agent or session', () => {

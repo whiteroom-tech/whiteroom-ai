@@ -12,6 +12,7 @@ import type {
   HeldCall,
   HeldReply,
   AgentFootprint,
+  AgentFootprintsResult,
   AuditExportPage,
   CallExportPage,
   CallExportScope,
@@ -58,6 +59,7 @@ import type {
   RecommendationExportMarkdownResult,
   FleetHourlyResult,
   AgentScoresResult,
+  AgentsTotalsResult,
   PerformanceCostForecastResult,
   AgentBudgetsResult,
   RegisterResult,
@@ -240,7 +242,7 @@ export interface PostOptions {
 const READ_ACTIONS: ReadonlySet<string> = new Set([
   'token_login', 'list_fleets', 'fleet_report', 'check_watch', 'audit_log', 'list_keys', 'bedrock_role_status',
   'performance_index', 'performance_agent', 'performance_evidence', 'performance_fleet_hourly',
-  'performance_agent_scores', 'performance_recommendations_list', 'performance_recommendations_get',
+  'performance_agent_scores', 'performance_agents_totals', 'performance_recommendations_list', 'performance_recommendations_get',
   'performance_live_feed', 'performance_recommendations_export', 'performance_cost_forecast',
   'agent_budgets_get', 'agent_names_get', 'identity_mix', 'agent_key_rule_get', 'agent_key_readiness', 'replay_get', 'governance_list', 'get_diagnosis', 'audit_integrity', 'verify_audit', 'audit_summary',
   'rule_would_act', 'list_runs', 'rule_actions', 'run_days', 'get_run_events', 'alerts_get', 'health_history', 'job_outcomes',
@@ -249,7 +251,7 @@ const READ_ACTIONS: ReadonlySet<string> = new Set([
 ]);
 
 /** Reads that aren't asked twice (so not in READ_ACTIONS) and change nothing: the shared compliance status stays. */
-const KEEPS_PACK_STATUS: ReadonlySet<string> = new Set(['agent_footprint', 'held_reply_get', 'gateway_keys_get']);
+const KEEPS_PACK_STATUS: ReadonlySet<string> = new Set(['agent_footprint', 'agent_footprints', 'held_reply_get', 'gateway_keys_get']);
 
 async function postRaw(
   body: Record<string, unknown>,
@@ -837,6 +839,38 @@ function windowBody(window: ReadWindow | undefined, hoursBack: number | undefine
 
 export function performanceAgent(fleetId: string, agentId: string, hoursBack?: number, key?: string): Promise<AgentPerformanceResult> {
   return apiCall<AgentPerformanceResult>({ action: 'performance_agent', fleet_id: fleetId, agent_id: agentId, hours_back: hoursBack ?? 24 }, key);
+}
+
+/**
+ * Batched reads an older engine answered "Unknown action" to (isUnknownAction). Kept for the tab's life, so each
+ * is tried once and the per-agent reads are used from then on. Not kept on the server, which outlives an engine upgrade.
+ */
+const missingBatchReads = new Set<string>();
+
+/** A batched read; null from an engine without the action (the caller reads per agent instead). */
+async function batchRead<T>(body: Record<string, unknown> & { action: string }, key?: string): Promise<T | null> {
+  if (missingBatchReads.has(body.action)) return null;
+  try {
+    return await apiCall<T>(body, key);
+  } catch (e) {
+    if (!isUnknownAction(e)) throw e;
+    if (typeof window !== 'undefined') missingBatchReads.add(body.action);
+    return null;
+  }
+}
+
+/** Tests: forget which batched reads the engine lacks. */
+export function _forgetMissingBatchReads(): void { missingBatchReads.clear(); }
+
+/** Most agents one performance_agents_totals call takes (the engine's cap). */
+export const AGENTS_TOTALS_MAX = 500;
+
+/**
+ * performance_agent's totals for up to AGENTS_TOTALS_MAX agents in one read: one entry per id asked, in that order.
+ * Null from an engine without the action.
+ */
+export function performanceAgentsTotals(fleetId: string, agentIds: string[], hoursBack?: number, key?: string): Promise<AgentsTotalsResult | null> {
+  return batchRead<AgentsTotalsResult>({ action: 'performance_agents_totals', fleet_id: fleetId, agent_ids: agentIds, hours_back: hoursBack ?? 24 }, key);
 }
 
 export function performanceEvidence(fleetId: string, findingId: string, key?: string): Promise<PerformanceEvidenceResult> {
@@ -1979,6 +2013,28 @@ export async function agentFootprint(fleetId: string, agentId: string, reviewId?
   const forReviewer = { ...read, tools: read.tools.map((t) => { if (!Object.hasOwn(t, 'seen') && !Object.hasOwn(t, 'data')) return t; const { seen: _owners, data: _ownersData, ...rest } = t; return rest; }) };
   delete forReviewer.destinationsElsewhere;
   return forReviewer;
+}
+
+/** Most agents one agent_footprints call takes (the engine's cap). */
+export const FOOTPRINTS_MAX = 25;
+
+/**
+ * The owner's footprint for up to FOOTPRINTS_MAX agents in one call: one entry per id asked, in that order. An
+ * entry the engine marked failed, one this build can't show, or one that names another fleet or agent is an error
+ * marker for the agent asked. Null from an engine without the action. Not a reviewer's: theirs is agentFootprint.
+ */
+export async function agentFootprints(fleetId: string, agentIds: string[]): Promise<AgentFootprintsResult | null> {
+  const r = await batchRead<unknown>({ action: 'agent_footprints', fleet_id: fleetId, agent_ids: agentIds });
+  if (r === null) return null;
+  if (!obj(r) || r.fleetId !== fleetId || !Array.isArray(r.footprints)) throw unreadable('agent_footprints');
+  const entries = r.footprints as unknown[];
+  return {
+    fleetId,
+    footprints: agentIds.map((agentId, i) => {
+      const read = readFootprint(entries[i]);
+      return read && read.fleetId === fleetId && read.agentId === agentId ? read : { agentId, error: 'The footprint couldn’t be read. Try again.' };
+    }),
+  };
 }
 
 /**
