@@ -8,6 +8,8 @@ import { chartColor, type ChartToken } from './tokens';
 export type BarPoint = {
   key: string;
   label: string;
+  /** A shorter label under the bar ("Sun"), where `label` ("Sun, Dec 6") is too long for a column; hover and screen readers keep `label`. */
+  tick?: string;
   /** The bar's whole height; null is a missing day, drawn as a gap. */
   value: Maybe;
   /** The part of `value` drawn at the bar's foot in the second colour. */
@@ -139,7 +141,7 @@ export function BarSeries({ bars, format, highlight, selectedKey, onSelect, labe
             })}
             {zero && <p className="wr-chart__zero">None in this range</p>}
           </div>
-          <XLabels labels={bars.map((b) => b.label)} every={12} ticks={ticks} />
+          <XLabels labels={bars.map((b) => b.tick ?? b.label)} every={12} ticks={ticks} />
         </div>
       </div>
       <SrOnly live>{pts.live}</SrOnly>

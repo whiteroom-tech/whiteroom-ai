@@ -1,6 +1,6 @@
-// The agent page put together, as in the mockup: Last 7 days above the grid,
-// Now, Rules on this agent and Task type on the left, Recent runs and
-// activity on the right, and none of the cut panels.
+// The agent page put together, as in the mockup (C5, version B): Last 7 days
+// above the grid, Now and Rules on this agent on the left, Recent runs on the
+// right, then Setup (with Task type), and none of the cut panels.
 import { describe, expect, it, vi } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -17,7 +17,7 @@ const { weekWindow } = await import('@/lib/home-agents');
 const RULE: GovernanceRule = { id: 'r9', fleetId: 'f', changedBy: 'x', changedAt: '2026-10-01T00:00:00Z', version: 1, response: 'block', ruleType: 'call_rate', mode: 'enforce', appliesTo: 'all', params: { maxCalls: 60 } };
 
 describe('agent page layout', () => {
-  it('shows the week first, then Now, the rules and Task type, then Recent runs', () => {
+  it('shows the week first, then Now, the rules and Recent runs, then Setup with Task type', () => {
     const html = renderToStaticMarkup(h(AgentDetail, {
       fleetId: 'f', agentId: 'lead-agent', from: 'home',
       preview: {
@@ -31,8 +31,10 @@ describe('agent page layout', () => {
     expect(at('Last 7 days')).toBeGreaterThan(-1);
     expect(at('Last 7 days')).toBeLessThan(at('>Now<'));
     expect(at('>Now<')).toBeLessThan(at('Rules on this agent'));
-    expect(at('Rules on this agent')).toBeLessThan(at('>Task type<'));
-    expect(at('>Task type<')).toBeLessThan(at('Recent runs'));
+    expect(at('Rules on this agent')).toBeLessThan(at('Recent runs'));
+    expect(at('Recent runs')).toBeLessThan(at('>Setup<'));
+    expect(at('>Setup<')).toBeLessThan(at('>Task type<'));
+    expect(at('>Task type<')).toBeLessThan(at('>Recent activity<'));
     expect(html).toContain('>blocked<');
     expect(html).toContain('Last run');
     expect(html).toContain('href="/controls?rule=r9"');
@@ -75,7 +77,9 @@ describe('agent page, health line', () => {
       },
     }));
     expect(html).toContain('Health check');
-    expect(html).toContain('1 check passed');
+    expect(html).toContain('1 of 1 passed');
+    // One mark for the one check, named for a screen reader.
+    expect(html).toContain('Health checks, one mark per check: A tool keeps failing Passed');
   });
 });
 

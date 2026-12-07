@@ -28,7 +28,10 @@ describe('Last 7 days on the agent page', () => {
     expect(html).not.toMatch(/wr-score-ring"[^>]*aria-hidden/);
     expect(t).toContain('Score out of 10');
     expect(t).not.toContain('8 out of 10');
-    expect(t).toContain('How is the score worked out? Clean calls 10 · Speed 5.7 · Cost not scored yet');
+    // The three parts sit beside the question as bars, each with its number printed.
+    expect(t).toContain('How is the score worked out? Clean calls 10 Speed 5.7 Cost not scored');
+    expect(html).toContain('aria-label="Score parts, each out of 10: Clean calls 10 of 10, Speed 5.7 of 10, Cost not scored"');
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*>.*How is the score worked out\?/);
     expect(t).toContain('Clean calls 10 of 10');
     expect(t).toContain('Speed 5.7 of 10');
     expect(t).toContain('Cost not scored');

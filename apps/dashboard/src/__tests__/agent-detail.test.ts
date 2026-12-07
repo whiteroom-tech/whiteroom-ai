@@ -55,11 +55,11 @@ describe('the Now card', () => {
   const run = (shift: number): RunSummary => ({ runId: `a~${shift}`, agentId: 'a', shift, startedAt: '2026-10-24T20:45:00Z', endedAt: '2026-10-24T20:45:24Z', lengthSeconds: 24, calls: 6, failedCalls: 0, blockedCalls: 0, wouldActCalls: 0, spendMicros: 0, unpricedAttempts: 0, coverage: { calls: 6, checked: 6 }, flags: [] });
   it('shows the last run, linked when Recent runs has it, and the all-time totals', () => {
     const idle: AgentInfo = { agentId: 'a', status: 'idle', currentShift: null, lastShift: { watchNumber: 4, tokensUsed: 900, tasksCompleted: 6, minutesWorked: 0.4 }, lifetime: { tokensUsed: 53_400, tasksCompleted: 60, minutesWorked: 40 } };
-    expect(nowCard(idle, [run(4)], date, 'Waiting for work')).toEqual({ status: 'Waiting for work', run: { label: 'Last run', number: 4, tail: '6 tasks' }, runId: 'a~4', runDate: '10-24', allTime: 'All time: 60 tasks · 53.4K tokens' });
+    expect(nowCard(idle, [run(4)], date, 'Waiting for work')).toEqual({ status: 'Waiting for work', run: { label: 'Last run', number: 4, tail: '6 tasks' }, figures: [{ value: '6', label: 'tasks in the last run' }], runId: 'a~4', runDate: '10-24', allTime: 'All time: 60 tasks · 53.4K tokens' });
     expect(nowCard(idle, null, date, 'Waiting for work').runId).toBeNull();
   });
   it('shows the run in progress, and never lifetime totals as a run (M14)', () => {
-    expect(nowCard(working, [], date, 'Working')).toMatchObject({ status: 'Working', run: { label: 'Run', number: 8, tail: '62 tasks · 9.4 min so far' }, allTime: null });
+    expect(nowCard(working, [], date, 'Working')).toMatchObject({ status: 'Working', run: { label: 'Run', number: 8, tail: '62 tasks · 9.4 min so far' }, figures: [{ value: '62', label: 'tasks this run' }, { value: '9.4', label: 'min so far' }], allTime: null });
     // Older engine: an idle agent's flat fields are lifetime totals, so no run is claimed.
     expect(nowCard({ agentId: 'a', status: 'idle', watchNumber: 41, tasksCompleted: 332 }, [], date, 'Waiting for work').run).toBeNull();
   });
@@ -85,7 +85,7 @@ describe('health line', () => {
   const finding = { recommendationId: 'r', findingId: 'f', findingVersion: 1, detector: 'review_tool_loops' as const, detectorVersion: 1, status: 'open', measures: {}, estWastedTokens: null, estWastedCostMicros: null, evidenceCallIds: [], coverage: 'full', limitations: null, suggestedAction: { kind: 'rule' as const, rule: 'loop_breaker' as const, mode: 'watch' as const, appliesTo: ['a'], params: {} } };
   it('names an open problem, or what passed, with when it was checked', () => {
     expect(agentHealthLine({ ...base, reports: [report([finding])] }, 'a', now)).toEqual({ tone: 'warn', text: '1 problem: Repeating the same call · checked 2 hours ago' });
-    expect(agentHealthLine({ ...base, reports: [report([])] }, 'a', now)).toEqual({ tone: 'ok', text: '1 check passed · checked 2 hours ago' });
+    expect(agentHealthLine({ ...base, reports: [report([])] }, 'a', now)).toEqual({ tone: 'ok', text: '1 of 1 passed · checked 2 hours ago' });
   });
   it('is quiet when the check is off or hasn\'t looked at the agent', () => {
     expect(agentHealthLine(null, 'a', now)).toBeNull();

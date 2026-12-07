@@ -29,7 +29,7 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({
 vi.mock('@/lib/control-actors', async (orig) => ({ ...(await orig<typeof import('@/lib/control-actors')>()), fetchControlActors: async () => [] }));
 vi.mock('@/components/agent/RecentRuns', () => ({ RecentRuns: () => null }));
 vi.mock('@/components/agent/AgentWeekCard', () => ({ AgentWeekCard: () => null }));
-vi.mock('@/components/agent/JobOutcomes', () => ({ JobOutcomes: () => null }));
+vi.mock('@/components/agent/JobOutcomes', () => ({ useJobOutcomes: () => null }));
 vi.mock('@/components/agent/HealthHistory', () => ({ HealthHistory: () => null }));
 vi.mock('@/components/identity/IdentityMix', () => ({ AgentIdentityPanel: () => null }));
 // The Rules panel, stood in for: it hands the page the fleet's rules, as the real one does on each read.

@@ -41,6 +41,8 @@ export function useAgentRegister(fleetId: string, agentId: string | null, skip =
 }
 
 type Deps = { save: typeof saveAgentRegister; note: typeof agentRegisterNoted };
+/** The save and the audit-trail note, so a preview or a test can stand in for them. */
+export type RegisterDeps = Deps;
 const DEPS: Deps = { save: saveAgentRegister, note: agentRegisterNoted };
 
 /** Asks the engine to record the saved entry's hash. An older engine (Unknown action) leaves it saved and not recorded. */
@@ -303,8 +305,13 @@ function RegisterEditor({ view, agentId, fleetId, toolNames, onSaved, deps }: {
  * read only once the register shows the owner can edit (so the plan and the
  * owner check have passed).
  */
-export function AgentRegisterPanel({ fleetId, agentId }: { fleetId: string; agentId: string }) {
+export function AgentRegisterPanel({ fleetId, agentId, onView }: {
+  fleetId: string; agentId: string;
+  /** The view each time it loads or a save changes it, for a page that sums it up elsewhere too. */
+  onView?: (view: RegisterView | null) => void;
+}) {
   const r = useAgentRegister(fleetId, agentId);
+  useEffect(() => { onView?.(r.view); }, [r.view, onView]);
   const owner = !!r.view?.ok && r.view.role === 'owner';
   const footprint = useFootprint(fleetId, agentId, undefined, undefined, !owner);
   const toolNames = footprint.load.kind === 'ok' ? footprint.load.footprint.tools.map((t) => t.name) : undefined;

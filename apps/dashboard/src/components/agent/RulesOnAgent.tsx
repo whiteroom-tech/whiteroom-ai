@@ -13,10 +13,11 @@ import { MODE_LABEL } from '@/lib/vocab';
 import { notSetUp, ruleCondition, rulesFor } from '@/lib/controls-view';
 import { RuleDoesTag } from '@/components/RuleDoesTag';
 import { plural } from '@/lib/format';
+import css from './agent-page.module.css';
 
 /**
  * The rules from Controls that cover this agent: the ones
- * that are on and set up, tagged the way Controls tags them, each linking to its rule.
+ * that are on and set up, one line each (name, the tag Controls gives it, its condition), each linking to its rule.
  * Off rules and ones with nothing picked yet are counted, not listed, as Controls
  * puts them under "Off and not set up".
  */
@@ -76,20 +77,18 @@ export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules }: {
               const s = ruleCondition(r);
               return (
                 <li key={r.id} style={{ borderTop: '1px solid var(--line)' }}>
-                  <Link href={`${ROUTES.controls}?rule=${encodeURIComponent(r.id)}`} className="wr-agent-rule">
-                    <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
-                      {RULE_LABELS[r.ruleType]}
-                      <RuleDoesTag rule={r} />
-                    </span>
-                    <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx)' }}>{s.pre}<span style={{ fontFamily: FONT_MONO }}>{s.val}</span>{s.post}</span>
+                  <Link href={`${ROUTES.controls}?rule=${encodeURIComponent(r.id)}`} className={css.rule}>
+                    <span className={css.ruleName}>{RULE_LABELS[r.ruleType]}</span>
+                    <RuleDoesTag rule={r} />
+                    <span>{s.pre}<span style={{ fontFamily: FONT_MONO }}>{s.val}</span>{s.post}</span>
                   </Link>
                 </li>
               );
             })}
             {unknownOn.map((r) => (
               <li key={r.id} style={{ borderTop: '1px solid var(--line)' }}>
-                <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '12px 18px', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
-                  {UNKNOWN_RULE}
+                <span className={css.rule}>
+                  <span className={css.ruleName}>{UNKNOWN_RULE}</span>
                   <span className="ctl-mtag">{MODE_LABEL[r.mode]}</span>
                 </span>
               </li>

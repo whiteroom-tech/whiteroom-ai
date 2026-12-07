@@ -1,9 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Panel } from '@whiteroom/ui';
+import { MarkKey, SplitBar, type ChartToken } from '@whiteroom/ui';
 import { identityMix, isAuthError } from '@/lib/whiteroom/client';
 import { identityLines, percentText, type IdentityLine, type IdentityMixRow } from '@/lib/agent-identity';
+import { fmtCount, plural } from '@/lib/format';
+import { Disclosure, TableToggle } from '@/components/agent/Disclosure';
+import css from '@/components/agent/agent-page.module.css';
 
 export type MixState = { kind: 'loading' } | { kind: 'ok'; lines: IdentityLine[] } | { kind: 'failed' };
 
@@ -41,31 +44,70 @@ function useIdentityMix(fleetId: string, target: { agentId: string } | { runId: 
   return state;
 }
 
-/** Agent page: "How it connects" over the last 7 days, each way with its share of calls. */
+/** Agent page: "How it connects" over the last 7 days, one click away; the closed row says the main way and its share. */
 export function AgentIdentityPanel({ fleetId, agentId, authKey, preview, onAuthError }: { fleetId: string; agentId: string; authKey?: string; preview?: IdentityMixRow[]; onAuthError?: (msg: string) => void }) {
   return <AgentIdentityView state={useIdentityMix(fleetId, { agentId }, authKey, preview, onAuthError)} />;
 }
 
-/** The panel for a read: hidden when it failed (an engine without identity_mix). */
-export function AgentIdentityView({ state }: { state: MixState }) {
+const CONNECT_TOKENS: ChartToken[] = ['chart-1', 'chart-3', 'chart-neutral', 'chart-2'];
+const NO_CALLS = 'No calls in the last 7 days.';
+
+/** What the closed row says: "Own key 96% · 1 more · last 7 days". */
+export function identitySummary(state: MixState): string {
+  if (state.kind !== 'ok') return 'Loading…';
+  const [first, ...more] = state.lines;
+  if (!first) return NO_CALLS;
+  return `${first.words} ${percentText(first)}${more.length ? ` · ${more.length} more` : ''} · last 7 days`;
+}
+
+/**
+ * The row for a read, closed to start with: one bar split by how the calls
+ * were identified, each way's share printed under it, and a Table view with
+ * the same lines as a list. Hidden when the read failed (an engine without
+ * identity_mix).
+ */
+export function AgentIdentityView({ state, defaultOpen = false }: { state: MixState; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const [table, setTable] = useState(false);
   if (state.kind === 'failed') return null;
+  const toggle = <TableToggle on={table} onToggle={() => setTable((v) => !v)} />;
   return (
-    <Panel title="How it connects" actions={<span className="wr-agent-cap">Last 7 days</span>}>
+    <Disclosure id="agent-connects" title="How it connects" summary={identitySummary(state)} open={open} onToggle={() => setOpen((o) => !o)}>
       {state.kind === 'loading' ? (
         <div className="wr-agent-cap" aria-busy="true">Loading…</div>
       ) : state.lines.length === 0 ? (
-        <div className="wr-agent-cap">No calls in the last 7 days.</div>
+        <div className="wr-agent-cap">{NO_CALLS}</div>
+      ) : table ? (
+        <>
+          <div className={css.right}>{toggle}</div>
+          <ul className="wr-identity-list">
+            {state.lines.map((l) => (
+              <li key={l.words} className="wr-identity-list__row">
+                <span>{l.words}</span>
+                <span className="wr-agent-cap">{percentText(l)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
       ) : (
-        <ul className="wr-identity-list">
-          {state.lines.map((l) => (
-            <li key={l.words} className="wr-identity-list__row">
-              <span>{l.words}</span>
-              <span className="wr-agent-cap">{percentText(l)}</span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <div className={css.connectsRow}>
+            <SplitBar
+              label="How its calls were identified, last 7 days"
+              height={14}
+              format={(v) => `${fmtCount(v)} ${plural(v, 'call')}`}
+              parts={state.lines.map((l, i) => ({ label: l.words, value: l.calls, token: CONNECT_TOKENS[i % CONNECT_TOKENS.length], pattern: i >= CONNECT_TOKENS.length ? 'hatch' as const : undefined }))}
+            />
+            {toggle}
+          </div>
+          <ul className={css.legend2}>
+            {state.lines.map((l, i) => (
+              <li key={l.words}><MarkKey token={CONNECT_TOKENS[i % CONNECT_TOKENS.length]} kind="block" />{l.words} <b>{percentText(l)}</b></li>
+            ))}
+          </ul>
+        </>
       )}
-    </Panel>
+    </Disclosure>
   );
 }
 

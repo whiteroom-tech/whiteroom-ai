@@ -9,7 +9,7 @@ import type { AgentInfo, AuditEntry, FleetDiagnosis, RunSummary } from '@/lib/wh
 import type { AgentState } from '@whiteroom/ui';
 import { tallyParts, type GovernanceTally } from '@/lib/governance';
 import { TITLES, isDiagnosisDetector } from '@/lib/diagnosis/copy';
-import { fmtTokens, plural, timeAgo } from '@/lib/format';
+import { fmtCount, fmtTokens, plural, timeAgo } from '@/lib/format';
 import { agentState, currentShift, taskWord } from '@/lib/home';
 
 /** When the current break ends (epoch ms), or null when it can't be told. */
@@ -83,6 +83,8 @@ export interface NowCard {
   status: string;
   /** "Run #8 · 62 tasks · 9.4 min so far" or "Last run #4 · 6 tasks"; null with no run known. */
   run: { label: string; number: number; tail: string } | null;
+  /** The run's figures, drawn large: 62 "tasks this run" and 9.4 "min so far", or 6 "tasks in the last run". */
+  figures: { value: string; label: string }[];
   /** When the last run started, from Recent runs, when it's there. */
   runId: string | null;
   runDate: string | null;
@@ -93,16 +95,20 @@ export interface NowCard {
 export function nowCard(a: AgentInfo, runs: RunSummary[] | null, fmtDate: (iso: string) => string, status: string): NowCard {
   const shift = currentShift(a);
   let run: NowCard['run'] = null;
+  let figures: NowCard['figures'] = [];
   if (shift) {
-    run = { label: 'Run', number: shift.watchNumber || 1, tail: [taskWord(shift.tasksCompleted), `${Math.round(shift.minutesWorked * 10) / 10} min so far`].join(' · ') };
+    const minutes = `${Math.round(shift.minutesWorked * 10) / 10}`;
+    run = { label: 'Run', number: shift.watchNumber || 1, tail: [taskWord(shift.tasksCompleted), `${minutes} min so far`].join(' · ') };
+    figures = [{ value: fmtCount(shift.tasksCompleted), label: `${plural(shift.tasksCompleted, 'task')} this run` }, { value: minutes, label: 'min so far' }];
   } else if (a.lastShift) {
     run = { label: 'Last run', number: a.lastShift.watchNumber, tail: taskWord(a.lastShift.tasksCompleted) };
+    figures = [{ value: fmtCount(a.lastShift.tasksCompleted), label: `${plural(a.lastShift.tasksCompleted, 'task')} in the last run` }];
   }
   const match = run ? (runs ?? []).find((r) => r.shift === run.number) : undefined;
   const allTime = a.lifetime
     ? `All time: ${[taskWord(a.lifetime.tasksCompleted), a.lifetime.tokensUsed ? `${fmtTokens(a.lifetime.tokensUsed)} tokens` : ''].filter(Boolean).join(' · ')}`
     : null;
-  return { status, run, runId: match?.runId ?? null, runDate: match ? fmtDate(match.startedAt) : null, allTime };
+  return { status, run, figures, runId: match?.runId ?? null, runDate: match ? fmtDate(match.startedAt) : null, allTime };
 }
 
 /** Rule activity on the Last 7 days card: Home's words ("2 blocked · 58 would have acted"), or "0 caught". */
@@ -114,7 +120,7 @@ export function weekRuleWords(t: GovernanceTally): { count: number; word: string
 /**
  * One line from the fleet health check for this agent, or null when the
  * check is off or hasn't looked at it: "1 problem: Repeating the same call ·
- * checked 2 hours ago", "4 checks passed · checked 1 day ago", or "Waiting for
+ * checked 2 hours ago", "4 of 5 passed · checked 1 day ago", or "Waiting for
  * more calls".
  */
 export function agentHealthLine(d: FleetDiagnosis | null, agentId: string, now: number = Date.now()): { tone: 'warn' | 'ok' | 'muted'; text: string } | null {
@@ -131,7 +137,9 @@ export function agentHealthLine(d: FleetDiagnosis | null, agentId: string, now: 
     return { tone: 'warn', text: `${open.length} ${plural(open.length, 'problem')}: ${first}${more} · ${checked}` };
   }
   const passed = report.clear.length;
-  return { tone: 'ok', text: `${passed > 0 ? `${passed} ${plural(passed, 'check')} passed` : 'No problems found'} · ${checked}` };
+  // Of every check it ran for this agent, the ones the marks beside the line show.
+  const ran = passed + report.notMeasured.length + report.findings.length;
+  return { tone: 'ok', text: `${passed > 0 ? `${passed} of ${ran} passed` : 'No problems found'} · ${checked}` };
 }
 
 /** The model the agent last called, from its newest audit entry that names one. */

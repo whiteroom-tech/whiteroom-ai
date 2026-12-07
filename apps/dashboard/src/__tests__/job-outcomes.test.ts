@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// Job outcomes (Agent Health item 3): Agent detail's Jobs line and the run
-// summary's outcome, both said as the customer's system's word.
+// Job outcomes (Agent Health item 3): Agent detail's Jobs bar (its counts and
+// its words) and the run summary's outcome, both said as the customer's system's word.
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { act, createElement as h } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -9,7 +9,9 @@ import { createRoot } from 'react-dom/client';
 
 const api = vi.hoisted(() => ({ outcomes: vi.fn() }));
 vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), jobOutcomes: api.outcomes }));
-const { JobOutcomes, jobsLine } = await import('@/components/agent/JobOutcomes');
+const { useJobOutcomes, jobsLine, jobsPct } = await import('@/components/agent/JobOutcomes');
+// The counts the Last 7 days card is handed, said in the Jobs words.
+function JobOutcomes(p: { fleetId: string; agentId: string }) { return jobsLine(useJobOutcomes(p.fleetId, p.agentId))?.text ?? null; }
 const { runSummary } = await import('@/lib/runs');
 
 const flush = () => act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
@@ -29,13 +31,14 @@ describe('Jobs line', () => {
     expect(jobsLine({ success: 8, failure: 2 })?.tone).toBe('warn');
     expect(jobsLine({ success: 0, failure: 0 })).toBeNull();
     expect(jobsLine(null)).toBeNull();
+    expect(jobsPct({ success: 42, failure: 8 })).toBe(84);
   });
 
   it('shows this agent’s outcomes, and nothing when none were reported or the engine has none', async () => {
     api.outcomes.mockResolvedValue({ a: { success: 3, failure: 1 } });
     let m = await mount();
     expect(api.outcomes).toHaveBeenCalledWith('f', 'a', undefined);
-    expect(m.text()).toBe('Jobs3 of 4 succeeded (75%) · last 7 days · reported by your system');
+    expect(m.text()).toBe('3 of 4 succeeded (75%) · last 7 days · reported by your system');
     m.root.unmount();
     for (const got of [() => Promise.resolve({}), () => Promise.resolve(null), () => Promise.reject(new Error('down'))]) {
       api.outcomes.mockImplementationOnce(got);

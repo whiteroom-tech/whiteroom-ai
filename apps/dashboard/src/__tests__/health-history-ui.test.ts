@@ -24,7 +24,10 @@ const { ControlDeniedError } = await import('@/lib/whiteroom/client');
 const { localDay } = await import('@/lib/runs');
 const { AgentHealthHeader } = await import('@/components/performance/AgentHealth');
 
-const ev = (i: number, p: Partial<HealthHistoryEvent> = {}): HealthHistoryEvent => ({ agentId: 'a', detector: 'review_tool_loops', event: 'opened', actor: null, at: new Date(Date.UTC(2026, 10, 10, 12) - i * 60_000).toISOString(), ...p });
+// Two days ago at noon UTC and the minutes before it: inside the strip's 30 days whenever this runs.
+const NOON = Math.floor(Date.now() / 86_400_000) * 86_400_000 - 36 * 3_600_000;
+const ev = (i: number, p: Partial<HealthHistoryEvent> = {}): HealthHistoryEvent => ({ agentId: 'a', detector: 'review_tool_loops', event: 'opened', actor: null, at: new Date(NOON - i * 60_000).toISOString(), ...p });
+const tableView = (el: Element) => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Table view') as HTMLButtonElement;
 const flush = () => act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
 async function mount(node: ReturnType<typeof h>) {
   const el = document.createElement('div');
@@ -37,10 +40,15 @@ async function mount(node: ReturnType<typeof h>) {
 beforeEach(() => { api.history.mockReset(); api.download.mockReset(); api.build.mockClear(); api.actors.mockClear(); document.body.innerHTML = ''; });
 
 describe('Agent detail › Health history', () => {
-  it('lists the newest ten, says how many more, and names who acted', async () => {
+  it('Table view lists the newest ten, says how many more, and names who acted', async () => {
     api.history.mockResolvedValue({ events: [ev(0, { event: 'snoozed', actor: 'user:u9' }), ...Array.from({ length: 11 }, (_, i) => ev(i + 1))], cursor: null });
     const m = await mount(h(HealthHistory, { fleetId: 'f', agentId: 'a' }));
     expect(api.history).toHaveBeenCalledWith('f', expect.objectContaining({ agentId: 'a' }), undefined);
+    // The strip: 30 days, one mark for the day with entries, and that day's sentences under it.
+    expect(m.el.querySelectorAll('[role="group"] > span[data-tone]')).toHaveLength(1);
+    expect(m.el.querySelector('[role="group"]')?.getAttribute('tabindex')).toBe('0');
+    expect(m.text()).toContain('Repeating the same call: Snoozed by a teammate');
+    await act(async () => { tableView(m.el).click(); });
     expect(m.el.querySelectorAll('li')).toHaveLength(10);
     // Times read like every other list: "Nov 10, 3:16 pm", not 24-hour.
     expect(m.el.querySelector('li span')?.textContent).toMatch(/^[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} (am|pm)$/);
@@ -52,6 +60,7 @@ describe('Agent detail › Health history', () => {
   it('with more pages than one, says there is more without a count', async () => {
     api.history.mockResolvedValue({ events: Array.from({ length: 12 }, (_, i) => ev(i)), cursor: 'next' });
     const m = await mount(h(HealthHistory, { fleetId: 'f', agentId: 'a' }));
+    await act(async () => { tableView(m.el).click(); });
     expect(m.text()).toContain('More in the health report');
     expect(m.text()).not.toMatch(/\d+ more in/);
     m.root.unmount();
@@ -69,6 +78,35 @@ describe('Agent detail › Health history', () => {
     api.history.mockResolvedValue({ events: [ev(0), ev(1, { event: 'resolved' })], cursor: null });
     m = await mount(h(HealthHistory, { fleetId: 'f', agentId: 'a' }));
     expect(api.actors).not.toHaveBeenCalled();
+    m.root.unmount();
+  });
+
+  it('says there were no problems once a check has looked at the agent, and nothing before', async () => {
+    api.history.mockResolvedValue({ events: [], cursor: null });
+    const m = await mount(h(HealthHistory, { fleetId: 'f', agentId: 'a', checked: true }));
+    expect(m.text()).toBe('Health historyNo problems in the last 30 days');
+    m.root.unmount();
+    // An engine without history, or a failed read, stays hidden even then.
+    for (const got of [() => Promise.resolve(null), () => Promise.reject(new Error('down'))]) {
+      api.history.mockImplementationOnce(got);
+      const hidden = await mount(h(HealthHistory, { fleetId: 'f', agentId: 'a', checked: true }));
+      expect(hidden.text()).toBe('');
+      hidden.root.unmount();
+    }
+  });
+
+  it('picking a mark shows that day’s entries; the latest marked day shows first', async () => {
+    api.history.mockResolvedValue({ events: [ev(0, { event: 'resolved' }), ev(3 * 1440, { detector: 'review_tool_errors' })], cursor: null });
+    const m = await mount(h(HealthHistory, { fleetId: 'f', agentId: 'a' }));
+    const marks = () => [...m.el.querySelectorAll('[role="group"] > span[data-tone]')] as HTMLElement[];
+    expect(marks().map((x) => x.dataset.tone)).toEqual(['warn', 'ok']);
+    expect(marks()[1].hasAttribute('data-selected')).toBe(true);
+    expect(m.text()).toContain('Repeating the same call: Stopped happening');
+    expect(m.text()).not.toContain('A tool keeps failing');
+    await act(async () => { marks()[0].click(); });
+    expect(marks()[0].hasAttribute('data-selected')).toBe(true);
+    expect(m.text()).toContain('A tool keeps failing: Found a problem');
+    expect(m.text()).not.toContain('Stopped happening');
     m.root.unmount();
   });
 

@@ -1,28 +1,33 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import Link from 'next/link';
-import { Button, ScoreRing } from '@whiteroom/ui';
+import { Button, MeterBar, ScoreRing, SplitBar, partPaint, useChartPoints } from '@whiteroom/ui';
 import { usePoll } from '@/hooks/usePoll';
 import { agentWeekFrom, loadWeekReads, WEEK_POLL_MS, type AgentWeek } from '@/lib/home-agents';
-import { fmtTokens } from '@/lib/format';
+import { fmtCount, fmtTokens } from '@/lib/format';
 import { RULE_ACTIVITY } from '@/lib/vocab';
-import { outOfTen, scoreParts, scoreSummary, scoreWorking } from '@/lib/agent-scores';
+import { outOfTen, scoreParts, scoreWorking, type ScorePart } from '@/lib/agent-scores';
 import { weekRuleWords, weekTokens } from '@/lib/agent-detail';
 import { tallyTotal } from '@/lib/governance';
+import { RULE_BAR_WORDS } from '@/lib/home-week-chart';
 import { ROUTES } from '@/lib/routes';
+import { jobsLine, jobsPct, type JobCounts } from '@/components/agent/JobOutcomes';
+import { TableToggle } from '@/components/agent/Disclosure';
+import css from './agent-page.module.css';
 
-const label = { fontSize: 'var(--fs-sm)', fontWeight: 600, color: 'var(--tx2)' } as const;
-const cap = { fontSize: 'var(--fs-sm)', fontWeight: 500, color: 'var(--tx2)' } as const;
-const figure = { fontSize: 'var(--fs-md)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' } as const;
+const WITHOUT = 'Input without WhiteRoom, est.';
 
 /**
- * One agent's last 7 days: input with and without
- * WhiteRoom, rule activity and score, with how the score is worked out. The
- * same reads as Home's agent list. A part that has never loaded shows "—",
- * never 0; a refresh that fails keeps the last figures.
+ * One agent's last 7 days, as bars with each figure printed beside its bar:
+ * input without and with WhiteRoom on one scale, jobs as the customer's
+ * system reported them, rule activity, and the score with its three parts.
+ * "How is the score worked out?" opens the parts table and the worked sum.
+ * Table view lists every figure. The same reads as Home's agent list. A part
+ * that has never loaded shows "—", never 0; a refresh that fails keeps the
+ * last figures.
  */
-export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType = false, onSetTaskType }: {
+export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType = false, onSetTaskType, jobs = null, onWeek }: {
   fleetId: string;
   authKey?: string;
   agentId: string;
@@ -30,11 +35,18 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
   preview?: AgentWeek;
   /** Whether the agent has a task type; without one the Cost row offers to set it. */
   hasTaskType?: boolean;
-  /** Takes the visitor to the Task type card. */
+  /** Takes the visitor to the Task type field. */
   onSetTaskType?: () => void;
+  /** Jobs the customer's system reported, last 7 days; null leaves the Jobs bar out. */
+  jobs?: JobCounts | null;
+  /** The week as it loads, for a page that needs it too (Setup says when Cost isn't scored). */
+  onWeek?: (week: AgentWeek | undefined) => void;
 }) {
   const [week, setWeek] = useState<AgentWeek | undefined>(preview);
   const [loaded, setLoaded] = useState(!!preview);
+  const [table, setTable] = useState(false);
+  const [how, setHow] = useState(false);
+  const howId = useId();
   const load = useCallback(async (stale: () => boolean) => {
     const { audit, scores, rules, agentCalls } = await loadWeekReads(fleetId, authKey, { agentId });
     if (stale()) return;
@@ -43,6 +55,7 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
     setLoaded(true);
   }, [fleetId, authKey, agentId]);
   usePoll(load, { intervalMs: WEEK_POLL_MS, enabled: !!fleetId && !preview });
+  useEffect(() => { onWeek?.(week); }, [week, onWeek]);
 
   const tokens = weekTokens(week);
   const score = week?.score;
@@ -54,67 +67,163 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
   // parts shown, else the engine's when no part has data.
   const shown = working?.score ?? (score?.score != null ? Math.round(score.score) : null);
   const ruleWords = rules ? weekRuleWords(rules) : null;
+  const ruleTotal = rules ? tallyTotal(rules) : 0;
+  const jobsWords = jobsLine(jobs);
+  // Input unknown (an older engine, or its read failed): what was saved, without a % from a guessed base.
+  const savedOnly = !tokens && (week?.saved ?? 0) > 0 ? `${fmtTokens(week!.saved!)} saved` : null;
+  const less = tokens && tokens.saved > 0 ? `${fmtTokens(tokens.saved)} less (${tokens.pct}%)` : null;
+  const toggle = <TableToggle on={table} onToggle={() => setTable((v) => !v)} />;
+
+  if (table) {
+    const rows: [string, string][] = [
+      [WITHOUT, tokens ? fmtTokens(tokens.without) : dash],
+      ['Input with WhiteRoom', [tokens ? fmtTokens(tokens.used) : dash, less ?? savedOnly].filter(Boolean).join(' · ')],
+    ];
+    if (jobs && jobsWords) rows.push(['Jobs succeeded, reported by your system', `${fmtCount(jobs.success)} of ${fmtCount(jobs.success + jobs.failure)} (${jobsPct(jobs)}%)`], ['Jobs failed', fmtCount(jobs.failure)]);
+    if (ruleWords) for (const w of ruleWords) rows.push([`${RULE_ACTIVITY}: ${w.word}`, fmtCount(w.count)]);
+    else rows.push([RULE_ACTIVITY, dash]);
+    rows.push(['Score, out of 10', shown != null ? String(shown) : dash]);
+    for (const p of parts) rows.push([p.label, p.value == null ? 'not scored' : `${outOfTen(p.value)} of 10`]);
+    return (
+      <section className="wr-panel wr-agent-week" aria-labelledby="agent-week">
+        <div className={css.weekHead}>
+          <h2 id="agent-week" className="wr-panel__title" style={{ margin: 0 }}>Last 7 days</h2>
+          {toggle}
+        </div>
+        <table className={css.kv}>
+          <caption className="wr-sr-only">Last 7 days</caption>
+          <tbody>{rows.map(([k, v]) => <tr key={k}><th scope="row">{k}</th><td>{v}</td></tr>)}</tbody>
+        </table>
+      </section>
+    );
+  }
+
+  const ruleFigures = ruleWords?.map((w, i) => <span key={w.word}>{i > 0 && <span className={css.cap}> · </span>}<strong className={css.fig}>{w.count}</strong> <span className={css.cap}>{w.word}</span></span>);
   return (
     <section className="wr-panel wr-agent-week" aria-labelledby="agent-week">
-      <div className="wr-agent-week__row">
+      <div className={css.weekRow}>
         <h2 id="agent-week" className="wr-panel__title" style={{ margin: 0 }}>Last 7 days</h2>
-        <span><span style={label}>Input without WhiteRoom, est.</span><br /><strong style={figure}>{tokens ? fmtTokens(tokens.without) : dash}</strong></span>
-        <span>
-          <span style={label}>With WhiteRoom</span><br />
-          <strong style={figure}>{tokens ? fmtTokens(tokens.used) : dash}</strong>
-          {tokens && tokens.saved > 0 && <span style={{ ...cap, color: 'var(--ok)' }}> {fmtTokens(tokens.saved)} less ({tokens.pct}%)</span>}
-          {/* Input unknown (an older engine, or its read failed): what was saved, without a % from a guessed base. */}
-          {!tokens && (week?.saved ?? 0) > 0 && <span style={{ ...cap, color: 'var(--ok)' }}> {fmtTokens(week!.saved!)} saved</span>}
-        </span>
-        <span>
-          <span style={label}>{RULE_ACTIVITY}</span><br />
-          {ruleWords
-            ? (() => {
-              const words = ruleWords.map((w, i) => <span key={w.word}>{i > 0 && <span style={cap}> · </span>}<strong style={figure}>{w.count}</strong> <span style={cap}>{w.word}</span></span>);
+        <div className={css.inputs}>
+          <span className={css.label}>{WITHOUT}</span>
+          {/* Both bars are on the "without" scale, so the second is shorter by what WhiteRoom saved. */}
+          <div className={css.bar}><MeterBar value={tokens?.without ?? null} max={tokens?.without ?? 0} token="chart-neutral" label={WITHOUT} format={fmtTokens} /></div>
+          <span className={css.val}><strong className={css.fig}>{tokens ? fmtTokens(tokens.without) : dash}</strong></span>
+
+          <span className={css.label}>With WhiteRoom</span>
+          <div className={css.bar}><MeterBar value={tokens?.used ?? null} max={tokens?.without ?? 0} token="chart-1" label="Input with WhiteRoom" format={fmtTokens} /></div>
+          <span className={css.val}>
+            <strong className={css.fig}>{tokens ? fmtTokens(tokens.used) : dash}</strong>
+            {less && <span className={css.less}> {less}</span>}
+            {savedOnly && <span className={css.less}> {savedOnly}</span>}
+          </span>
+
+          {jobs && jobsWords && (<>
+            <span className={css.label}><span className={css.jobs} data-tone={jobsWords.tone} data-c5="jobs-label">Jobs</span><span className={css.labelRest}> · reported by your system</span></span>
+            <div className={css.bar}>
+              <SplitBar
+                label={`Jobs, last 7 days, reported by your system`}
+                format={fmtCount}
+                parts={[
+                  { label: 'Succeeded', value: jobs.success, token: 'chart-1' },
+                  { label: 'Failed', value: jobs.failure, token: 'chart-neutral', pattern: 'hatch' },
+                ]}
+              />
+            </div>
+            <span className={css.val}><strong className={css.fig} data-tone={jobsWords.tone}>{jobsPct(jobs)}%</strong> <span className={css.cap}>succeeded</span></span>
+          </>)}
+        </div>
+
+        <div className={css.rules}>
+          <span className={css.label}>{RULE_ACTIVITY}</span>
+          {rules && ruleTotal > 0 && (
+            <SplitBar
+              label={`${RULE_ACTIVITY}, last 7 days`}
+              format={fmtCount}
+              parts={[
+                { label: RULE_BAR_WORDS.acted, value: ruleTotal - rules.wouldBlocks, token: 'chart-2' },
+                { label: `${RULE_BAR_WORDS.wouldAct} (Watch)`, value: rules.wouldBlocks, token: 'chart-neutral', pattern: 'hatch' },
+              ]}
+            />
+          )}
+          <span>
+            {ruleFigures
               // Some activity: the figure opens this agent's runs with rule activity. None or unknown: no link.
-              return rules && tallyTotal(rules) > 0
-                ? <Link prefetch={false} href={`${ROUTES.runs}?agent=${encodeURIComponent(agentId)}&show=rules`} className="wr-link">{words}</Link>
-                : words;
-            })()
-            : <strong style={figure}>{dash}</strong>}
-        </span>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              ? (ruleTotal > 0
+                ? <Link prefetch={false} href={`${ROUTES.runs}?agent=${encodeURIComponent(agentId)}&show=rules`} className="wr-link">{ruleFigures}</Link>
+                : ruleFigures)
+              : <strong className={css.fig}>{dash}</strong>}
+          </span>
+        </div>
+
+        <span className={css.ring}>
           {/* The ring shows the number (and names it to screen readers); the words beside it don't repeat it. */}
           {shown != null && <ScoreRing score={shown} size={52} />}
-          <span><span style={label}>Score</span><br />{shown != null ? <span style={cap}>out of 10</span> : <strong style={figure}>{dash}</strong>}</span>
+          <span><span className={css.label}>Score</span><br />{shown != null ? <span className={css.cap}>out of 10</span> : <strong className={css.fig}>{dash}</strong>}</span>
         </span>
+        {!score && toggle}
       </div>
-      {score && (
-        <details className="wr-agent-disc">
-          <summary>
-            <span className="wr-agent-disc__chev" aria-hidden="true">›</span>
+      {score && (<>
+        <div className={css.discHead}>
+          <button type="button" className={css.dhb} aria-expanded={how} aria-controls={howId} onClick={() => setHow((v) => !v)}>
+            <span className={css.chev} aria-hidden="true">›</span>
             <span>How is the score worked out?</span>
-            <span className="wr-agent-disc__meta">{scoreSummary(parts)}</span>
-          </summary>
-          <div style={{ padding: '0 20px 18px' }}>
-            <div className="wr-agent-week__scroll">
-              <table className="wr-score-table">
-                <thead><tr><th>Part</th><th className="is-num">Score</th><th>What it measures</th></tr></thead>
-                <tbody>
-                  {parts.map((p) => (
-                    <tr key={p.label}>
-                      <td>{p.label}</td>
-                      <td className="is-num">{p.value == null ? <span style={cap}>not scored</span> : <><strong>{outOfTen(p.value)}</strong> <span style={cap}>of 10</span></>}</td>
-                      <td>
-                        {p.measures}
-                        {p.value == null && (p.label === 'Cost' && !hasTaskType && onSetTaskType
-                          ? <> <Button onClick={onSetTaskType}>Set a task type</Button> to include it.</>
-                          : p.missing ? ` ${p.missing}` : '')}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {working && <p style={{ ...cap, margin: '10px 0 0' }}>The score is the average of the parts that have data, rounded: {working.sum}. Last 7 days.</p>}
+          </button>
+          <ScoreParts parts={parts} />
+          {toggle}
+        </div>
+        <div id={howId} className={css.howBody} hidden={!how}>
+          <div className="wr-agent-week__scroll">
+            <table className="wr-score-table">
+              <thead><tr><th>Part</th><th className="is-num">Score</th><th>What it measures</th></tr></thead>
+              <tbody>
+                {parts.map((p) => (
+                  <tr key={p.label}>
+                    <td>{p.label}</td>
+                    <td className="is-num">{p.value == null ? <span className={css.cap}>not scored</span> : <><strong>{outOfTen(p.value)}</strong> <span className={css.cap}>of 10</span></>}</td>
+                    <td>
+                      {p.measures}
+                      {p.value == null && (p.label === 'Cost' && !hasTaskType && onSetTaskType
+                        ? <> <Button onClick={onSetTaskType}>Set a task type</Button> to include it.</>
+                        : p.missing ? ` ${p.missing}` : '')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </details>
-      )}
+          {working && <p className={css.cap} style={{ margin: '10px 0 0' }}>The score is the average of the parts that have data, rounded: {working.sum}. Last 7 days.</p>}
+        </div>
+      </>)}
     </section>
+  );
+}
+
+/**
+ * The score's three parts as small bars, each with its number printed; a part
+ * with no score is an empty outlined bar with the words. One tab stop: arrow
+ * keys move between the parts.
+ */
+function ScoreParts({ parts }: { parts: ScorePart[] }) {
+  const said = (p: ScorePart) => (p.value == null ? 'not scored' : `${outOfTen(p.value)} of 10`);
+  const pts = useChartPoints({
+    n: parts.length,
+    tip: (i) => ({ label: parts[i].label, rows: [parts[i].value == null ? { name: 'not scored', value: '' } : { name: 'of 10', value: outOfTen(parts[i].value!), token: 'chart-1', kind: 'block' }] }),
+  });
+  return (
+    <div className={`wr-chart ${css.parts3}`} role="group" aria-label={`Score parts, each out of 10: ${parts.map((p) => `${p.label} ${said(p)}`).join(', ')}`} {...pts.frameProps}>
+      {parts.map((p, i) => (
+        <span key={p.label} {...pts.pointProps(i)} className={css.p3} data-focus={pts.focused === i || undefined}>
+          {p.label}
+          <span className={css.p3bar} aria-hidden="true">
+            {p.value == null
+              ? <span className={css.p3none} style={partPaint('chart-neutral', 'outline')} />
+              : <MeterBar value={p.value} max={100} token="chart-1" label={p.label} interactive={false} />}
+          </span>
+          {p.value == null ? <span>not scored</span> : <b>{outOfTen(p.value)}</b>}
+        </span>
+      ))}
+      <span className="wr-sr-only" aria-live="polite">{pts.live}</span>
+      {pts.tipNode}
+    </div>
   );
 }
