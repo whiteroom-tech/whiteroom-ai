@@ -990,10 +990,14 @@ export const alertOnly = (r: Pick<GovernanceRule, 'mode' | 'response'> & { ruleT
 /** The mode a rule acts in, for the counts: a rule that suspended itself changes no call, so it counts as Watch. */
 const actsAs = (r: GovernanceRule): GovernanceMode => (suspended(r) ? 'watch' : r.mode);
 
-/** A group's sub-line, worded like the lead line: "1 Enforce · 6 Watch" (and "· 1 Alert only" when there is one). */
-export function modeCount(rules: readonly GovernanceRule[]): string {
+/**
+ * A group's sub-line, worded like the lead line: "1 Enforce · 6 Watch" (and "· 1 Alert only" when there is one).
+ * `others`: rules of a type this build can't read, counted under their mode.
+ */
+export function modeCount(rules: readonly GovernanceRule[], others: readonly { mode: GovernanceMode }[] = []): string {
   const a = rules.filter(alertOnly).length;
-  const e = rules.filter((r) => actsAs(r) === 'enforce').length - a, w = rules.filter((r) => actsAs(r) === 'watch').length;
+  const of = (mode: GovernanceMode) => rules.filter((r) => actsAs(r) === mode).length + others.filter((r) => r.mode === mode).length;
+  const e = of('enforce') - a, w = of('watch');
   return `${e} ${MODE_LABEL.enforce}${a ? ` · ${a} ${NOTIFY.tag}` : ''} · ${w} ${MODE_LABEL.watch}`;
 }
 
