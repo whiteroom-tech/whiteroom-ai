@@ -233,7 +233,7 @@ describe('“Use as label” for data', () => {
     const onUseAsLabel = vi.fn();
     await mount(h(FootprintSection, { load: dataLoad, onUseAsLabel }));
     // lookup_policy (card), get_account_summary (card), send_email (VIN), export_report (VIN). deny_claim has only email addresses.
-    expect(dataButtons().map((b) => b.closest('[role="row"]')!.children[0].textContent!.split('Offered')[0])).toEqual(['lookup_policy', 'get_account_summary', 'send_email', 'export_report']);
+    expect(dataButtons().map((b) => b.closest('[role="row"]')!.children[0].textContent!.split('Available')[0])).toEqual(['lookup_policy', 'get_account_summary', 'send_email', 'export_report']);
     expect(dataCell('deny_claim').querySelector('button')).toBeNull();
     await act(async () => { (dataCell('lookup_policy').querySelector('button') as HTMLButtonElement).click(); });
     expect(onUseAsLabel).toHaveBeenLastCalledWith('lookup_policy', { dataTypes: ['d19'] });
@@ -392,7 +392,7 @@ describe('Data and Risk', () => {
 });
 
 describe('without `data`', () => {
-  // The footprint's markup from origin/main before this feature (8ccf9ce8 + #569), stored once. A read without `data` must give it byte for byte.
+  // The footprint’s markup without `data`, stored once (regenerated Dec 7 for the System cell and tool-line wording). A read without `data` must give it byte for byte.
   const before = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'footprint-before-data.json'), 'utf8')) as Record<'plain' | 'plainNoLabels' | 'seen', string>;
   const cases = {
     plain: { load: { kind: 'ok' as const, footprint: SAMPLE_FOOTPRINT }, labels: toolLabelsOf(SAMPLE_REGISTER), onUseAsLabel: () => {} },

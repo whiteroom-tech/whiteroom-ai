@@ -25,7 +25,7 @@ const { ReviewBodyView } = await import('@/components/audit/Reviews');
 const { AgentReview } = await import('@/components/agent/AgentReview');
 const { RegisterPanelView, withPrefill } = await import('@/components/identity/AgentRegisterPanel');
 const { DataRiskPage } = await import('@/components/data-risk/DataRiskView');
-const { NOT_LABELED, SAW, SEEN_CUT, SEEN_CUT_NONE, SEEN_LIMIT, USE_AS_LABEL } = await import('@/lib/footprint');
+const { NOT_LABELED, SAW, SEEN_CUT, SEEN_CUT_NONE, SEEN_HEADING, SEEN_LIMIT, USE_AS_LABEL } = await import('@/lib/footprint');
 const { emptyEntry, toolLabelsOf, TOLD } = await import('@/lib/agent-register');
 const { REVIEW_STATES, SAMPLE_FOOTPRINT, SAMPLE_FOOTPRINT_SEEN, SAMPLE_REGISTER, sampleRegister } = await import('@/app/dev/industry/review-samples');
 const { sampleReview } = await import('@/app/dev/industry/sample');
@@ -147,7 +147,7 @@ describe('the System cell', () => {
     await mount(h(FootprintSection, { load: seenLoad }));
     const cell = systemCell('get_account_summary');
     expect(cell.querySelector('[data-seen-system="one"]')).not.toBeNull();
-    expect(cell.textContent).toBe(`core-banking.example${SAW}`);
+    expect(cell.textContent).toBe(`${SEEN_HEADING}core-banking.example${SAW}`);
     expect(cell.querySelector('details')).toBeNull();
     expect(cell.textContent).not.toContain(TOLD);
   });
@@ -193,29 +193,27 @@ describe('the System cell', () => {
   });
 });
 
-describe('“Use as label”', () => {
-  it('no button without onUseAsLabel', async () => {
-    await mount(h(FootprintSection, { load: seenLoad }));
-    expect(el.querySelectorAll('[data-seen-system]').length).toBeGreaterThan(0);
-    expect(buttons(USE_AS_LABEL)).toHaveLength(0);
+describe('the tool line', () => {
+  it('says calls, and one call in the singular', async () => {
+    const f: Footprint = { ...SAMPLE_FOOTPRINT, tools: [{ ...SAMPLE_FOOTPRINT.tools[0], offered: 1, requested: 0 }, { ...SAMPLE_FOOTPRINT.tools[0], name: 'other_tool', offered: 1240, requested: 3 }] };
+    await mount(h(FootprintSection, { load: { kind: 'ok', footprint: f } }));
+    expect(text()).toContain('Available in 1 call · used in 0');
+    expect(text()).toContain('Available in 1,240 calls · used in 3');
   });
+});
 
-  it('with it: one per unlabeled tool with a place, and it names the tool and the most recent place', async () => {
+describe('no “Use as label” on the System cell', () => {
+  // An address in a tool's input is often data the tool records (a lead's website), not a system it reaches, so it is never offered as the tool's system.
+  it('none, with or without onUseAsLabel, labeled or not', async () => {
     const onUseAsLabel = vi.fn();
-    await mount(h(FootprintSection, { load: seenLoad, onUseAsLabel, labels: toolLabelsOf({ ...SAMPLE_REGISTER, tools: [{ tool: 'send_email', system: 'Email gateway', dataTypes: [] }] }) }));
-    // lookup_policy, get_account_summary, export_report.
-    expect(buttons(USE_AS_LABEL)).toHaveLength(3);
-    await act(async () => { systemCell('lookup_policy').querySelector('button')!.click(); });
-    expect(onUseAsLabel).toHaveBeenCalledExactlyOnceWith('lookup_policy', { system: 'policy-admin.example' });
+    await mount(h(FootprintSection, { load: seenLoad, onUseAsLabel, labels: toolLabelsOf({ ...SAMPLE_REGISTER, tools: [{ tool: 'get_account_summary', system: '', dataTypes: ['d19'] }] }) }));
+    expect(el.querySelectorAll('[data-seen-system]').length).toBeGreaterThan(0);
+    for (const cell of el.querySelectorAll('[data-seen-system]')) expect(cell.querySelector('button')).toBeNull();
+    expect(buttons(USE_AS_LABEL)).toHaveLength(0);
+    expect(onUseAsLabel).not.toHaveBeenCalled();
   });
 
-  it('a label with only data types still has no system, so the place and the button show', async () => {
-    await mount(h(FootprintSection, { load: seenLoad, onUseAsLabel: () => {}, labels: toolLabelsOf({ ...SAMPLE_REGISTER, tools: [{ tool: 'get_account_summary', system: '', dataTypes: ['d19'] }] }) }));
-    expect(systemCell('get_account_summary').querySelector('button')!.textContent).toBe(USE_AS_LABEL);
-    expect((systemCell('get_account_summary').nextElementSibling as HTMLElement).querySelector('[data-told]')).not.toBeNull();
-  });
-
-  it('a review’s page, the owner’s or a reviewer’s, stays as it was: no places, no button, the report’s footprint', async () => {
+  it('a review’s page, the owner’s or a reviewer’s, stays as it was: no places, the report’s footprint', async () => {
     const labels = toolLabelsOf(SAMPLE_REGISTER);
     for (const role of ['owner', 'reviewer'] as const) {
       const onDownload = vi.fn();
@@ -226,7 +224,6 @@ describe('“Use as label”', () => {
       expect(el.querySelector('[data-seen-system]')).toBeNull();
       expect(el.querySelector('[data-seen-limit]')).toBeNull();
       expect(text()).not.toContain('policy-admin.example');
-      expect(buttons(USE_AS_LABEL)).toHaveLength(0);
       // The downloaded report is given the same footprint the page shows.
       await act(async () => { buttons('Download report')[0].click(); });
       expect(onDownload.mock.calls[0][2]).toEqual({ kind: 'ok', footprint: SAMPLE_FOOTPRINT });
@@ -234,35 +231,15 @@ describe('“Use as label”', () => {
     }
   });
 
-  it('an agent’s review: the owner gets it, a reviewer doesn’t, and neither does a page with no register form', async () => {
-    const review = (register: ReturnType<typeof sampleRegister>, reviewer = false) => h(AgentReview, {
-      fleetId: 'f1', agentId: 'quote-assist', packId: 'insurance', reviewer, preview: sampleReview('quote-assist'),
-      previewFootprint: { kind: 'ok', footprint: SAMPLE_FOOTPRINT_SEEN }, previewRegister: register,
-    });
-    await mount(review(sampleRegister('empty')));
-    expect(buttons(USE_AS_LABEL).length).toBeGreaterThan(0);
-    await render(review(sampleRegister('reviewer')));
-    expect(el.querySelectorAll('[data-seen-system]').length).toBeGreaterThan(0);
-    expect(buttons(USE_AS_LABEL)).toHaveLength(0);
-    await render(review(sampleRegister('empty'), true));
-    expect(buttons(USE_AS_LABEL)).toHaveLength(0);
-    await render(review(undefined));
-    expect(buttons(USE_AS_LABEL)).toHaveLength(0);
-  });
-
-  it('on an agent’s review it fills that tool’s system in the form, focused, and saves nothing', async () => {
+  it('an agent’s review: the owner sees the places, under their heading, with no button', async () => {
     await mount(h(AgentReview, {
       fleetId: 'f1', agentId: 'quote-assist', packId: 'insurance', preview: sampleReview('quote-assist'),
       previewFootprint: { kind: 'ok', footprint: SAMPLE_FOOTPRINT_SEEN }, previewRegister: sampleRegister('empty'),
     }));
+    expect(systemCell('cancel_policy').textContent).toContain(SEEN_HEADING);
+    expect(systemCell('cancel_policy').textContent).toContain('policy-admin.example');
+    expect(systemCell('cancel_policy').querySelector('button')).toBeNull();
     expect(input('System for cancel_policy')!.value).toBe('');
-    await act(async () => { systemCell('cancel_policy').querySelector('button')!.click(); });
-    expect(input('System for cancel_policy')!.value).toBe('policy-admin.example');
-    expect(document.activeElement).toBe(input('System for cancel_policy'));
-    expect(save).not.toHaveBeenCalled();
-    // Not the owner's until saved: the footprint still marks it "WhiteRoom saw".
-    expect(systemCell('cancel_policy').textContent).toContain(SAW);
-    expect(systemCell('cancel_policy').querySelector('[data-told]')).toBeNull();
   });
 });
 
@@ -361,45 +338,13 @@ describe('Data and Risk', () => {
     return registerSave;
   }
 
-  it('“Use as label” opens the register’s form with that tool’s system filled, and saves nothing until Save', async () => {
+  it('shows the places with no button, and leaves the register as it is', async () => {
     const registerSave = await page({ seen: true });
-    expect(el.querySelector('[data-register-editing]')).toBeNull();
-    // send_email has the owner's label: no button there.
     expect(systemCell('send_email').textContent).toBe(`Email gateway${TOLD}`);
-    expect(buttons(USE_AS_LABEL)).toHaveLength(3);
-    await act(async () => { systemCell('lookup_policy').querySelector('button')!.click(); });
-    await settle();
-    expect(el.querySelector('[data-register-editing]')).not.toBeNull();
-    expect(input('System for lookup_policy')!.value).toBe('policy-admin.example');
-    expect(input('System for send_email')!.value).toBe('Email gateway');
-    expect(input('System for get_account_summary')!.value).toBe('');
-    expect(registerSave).not.toHaveBeenCalled();
-    expect(systemCell('lookup_policy').textContent).toContain(SAW);
-
-    // A second one goes into the same open form, beside the first.
-    await act(async () => { systemCell('get_account_summary').querySelector('button')!.click(); });
-    await settle();
-    expect(input('System for lookup_policy')!.value).toBe('policy-admin.example');
-    expect(input('System for get_account_summary')!.value).toBe('core-banking.example');
-    expect(registerSave).not.toHaveBeenCalled();
-
-    // Saved by the owner, it is theirs: "You told us", and the button goes.
-    await act(async () => { buttons('Save')[0].click(); });
-    await settle();
-    expect(registerSave).toHaveBeenCalledTimes(1);
-    expect(systemCell('lookup_policy').textContent).toBe(`policy-admin.example${TOLD}`);
+    expect(systemCell('lookup_policy').textContent).toContain(SEEN_HEADING);
     expect(systemCell('lookup_policy').querySelector('button')).toBeNull();
-    expect(buttons(USE_AS_LABEL)).toHaveLength(1);
-  });
-
-  it('Done, then Edit, opens the form without the place put in again', async () => {
-    await page({ seen: true });
-    await act(async () => { systemCell('lookup_policy').querySelector('button')!.click(); });
-    await settle();
-    await act(async () => { buttons('Done')[0].click(); });
     expect(el.querySelector('[data-register-editing]')).toBeNull();
-    await act(async () => { buttons('Edit')[0].click(); });
-    expect(input('System for lookup_policy')!.value).toBe('');
+    expect(registerSave).not.toHaveBeenCalled();
   });
 
   it('Edit still opens the form, and Done closes it', async () => {

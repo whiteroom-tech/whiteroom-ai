@@ -73,14 +73,20 @@ export function cutNote(f: AgentFootprint, list: 'models' | 'tools' | 'destinati
   return f.destinationsCut ? 'Some places may be missing: the list of places is full.' : null;
 }
 
-/** Where the owner has no label and WhiteRoom saw places: the button that puts the most recent one in the register's form. */
+/** Where the owner has no data types and a kind of data seen always means one: the button that puts those data types in the register's form. */
 export const USE_AS_LABEL = 'Use as label';
+/** Under a tool's name, on the page and in the report: "Available in 1,240 calls · used in 3". */
+export function toolLine(t: Pick<AgentFootprint['tools'][number], 'offered' | 'requested' | 'providerRun'>): string {
+  return `Available in ${count(t.offered)} ${t.offered === 1 ? 'call' : 'calls'} · used in ${count(t.requested)}${t.providerRun ? ' · run by the provider' : ''}`;
+}
+/** Above the places seen for a tool, in its System cell. */
+export const SEEN_HEADING = 'Web addresses in its input';
 /** Beside the places seen for a tool when a cap was reached. */
 export const SEEN_CUT = 'There may be more.';
 /** The same, for a tool with no place shown. */
 export const SEEN_CUT_NONE = 'Places may be missing.';
 /** Added to "What the footprint doesn't show" when the read carries places seen. */
-export const SEEN_LIMIT = 'Places seen are web addresses the model asked a tool to use, for named agents only. A tool can reach a system that never shows here.';
+export const SEEN_LIMIT = 'Web addresses are those found in what the model asked a tool to do, for named agents only. They may be data the tool records rather than a system it reaches, and a tool can reach a system that never shows here.';
 /** Whether the read carries places seen for any tool (absent: off for the fleet, an older engine, or a reviewer's read). */
 export const hasSeen = (f: Pick<AgentFootprint, 'tools'>): boolean => f.tools.some((t) => t.seen !== undefined);
 
