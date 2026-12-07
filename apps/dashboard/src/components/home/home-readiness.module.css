@@ -28,7 +28,7 @@ a.mark:hover .word { text-decoration: underline; }
 .warn { color: var(--warn); }
 .bad { color: var(--bad); }
 /* The shape carries the colour; the word reads as text, on the mark and in its popover. */
-.ok .word, .warn .word, .bad .word, .popWord { color: var(--tx); }
+.ok .word, .warn .word, .bad .word, .ok .popWord, .warn .popWord, .bad .popWord { color: var(--tx); }
 .muted { color: var(--tx2); }
 
 /* On a card, what shows depends on the slot's width (its font size is --fs-sm, so em follows Text size).
