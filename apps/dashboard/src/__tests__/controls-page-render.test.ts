@@ -3718,6 +3718,20 @@ describe('Controls: Procedure rules', () => {
     m.root.unmount();
   });
 
+  it('keeps one tool: picking another replaces it, and removing it leaves none', async () => {
+    api.tools = ['approve_payment', 'issue_refund'];
+    api.created.push(limit({}));
+    const m = await mount();
+    await m.open('approve_payment’s amount up to 5,000');
+    const tools = () => [...m.el.querySelectorAll('.gov-chip')].map((c) => c.firstChild?.textContent);
+    expect(tools()).toEqual(['approve_payment']);
+    await choose(m.el.querySelector('select[aria-label="Pick the tool to check"]') as HTMLSelectElement, 'issue_refund');
+    expect(tools()).toEqual(['issue_refund']);
+    await m.click(m.el.querySelector('button[aria-label="Remove issue_refund"]')!);
+    expect(tools()).toEqual([]);
+    m.root.unmount();
+  });
+
   it('says a tool in both lists in the same words as Save', async () => {
     api.created.push({ ...steps, params: { tools: ['approve_payment'], after: ['approve_payment'] } });
     const m = await mount();

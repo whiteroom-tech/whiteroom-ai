@@ -282,11 +282,11 @@ export function oneOfProblem(typed: string, list: readonly string[]): string | n
   return null;
 }
 
-/** The draft switched between a max and a list: the other kind's value starts empty. */
+/** The draft switched between a max and a list: the other kind's value starts empty, so a limit is always typed, never assumed. */
 export function changeCheck(d: RuleDraft, check: ArgLimitParams['check']): RuleDraft {
   const p = d.params as ArgLimitParams;
   if (p.check === check) return d;
-  return { ...d, number: check === 'max' ? d.number || '0' : d.number, params: { tool: p.tool, field: p.field, check, value: check === 'max' ? 0 : [] } };
+  return { ...d, params: { tool: p.tool, field: p.field, check, value: check === 'max' ? 0 : [] } };
 }
 
 function argLimitDraft(d: RuleDraft): { params: GovernanceParams } | { error: string } {

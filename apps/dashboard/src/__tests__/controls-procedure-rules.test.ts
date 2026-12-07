@@ -194,6 +194,10 @@ describe('Limit a tool’s values: a list', () => {
     const back = changeCheck(d, 'max');
     expect(back.params).toMatchObject({ check: 'max' });
     expect(draftParams(back)).toEqual({ params: { tool: 'approve_payment', field: 'amount', check: 'max', value: 5000 } });
+    // A list switched to a limit starts with no number: it has to be typed before Save.
+    const fromList = changeCheck(draftFrom(list()), 'max');
+    expect(fromList.number).toBe('');
+    expect(draftProblem(fromList)).toBe('Enter a number from 0 to 1,000,000,000,000.');
   });
 
   it('asks first when a value is added, counting them, never naming them', () => {
