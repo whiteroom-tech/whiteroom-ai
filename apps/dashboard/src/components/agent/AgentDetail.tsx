@@ -33,7 +33,7 @@ import { AgentIdentityPanel } from '@/components/identity/IdentityMix';
 import { fetchControlActors, holdWho, type ControlActor } from '@/lib/control-actors';
 import { RefreshFailed } from '@/components/citadel/States';
 import { agentState, clock, latestActivity } from '@/lib/home';
-import { runHref, runsDays } from '@/lib/runs';
+import { localDay, runHref, runsDays } from '@/lib/runs';
 import type { ContactView } from '@/lib/agent-contact-actions';
 import type { RegisterView } from '@/lib/agent-register-actions';
 import type { IdentityMixRow } from '@/lib/agent-identity';
@@ -299,6 +299,9 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     );
     return () => { live = false; };
   }, [fleetId, authKey, agentId, preview, runNumber, onAuthError, sideRead, readAgain.runs]);
+  // The chart's 7 days end on today. An idle agent's run number doesn't change at midnight, so the day itself
+  // (from the 15-second tick above, no timer of its own) reads the counts once more for the new 7 days.
+  const today = localDay(now);
   useEffect(() => {
     if (preview || runNumber === undefined) return;
     let live = true;
@@ -314,7 +317,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
       },
     );
     return () => { live = false; };
-  }, [fleetId, authKey, agentId, preview, runNumber, onAuthError, sideRead, readAgain.days]);
+  }, [fleetId, authKey, agentId, preview, runNumber, onAuthError, sideRead, readAgain.days, today]);
 
   const jobs = useJobOutcomes(fleetId, agentId, authKey, preview ? preview.jobs ?? null : undefined);
 
