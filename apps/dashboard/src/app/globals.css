@@ -1313,8 +1313,9 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
    The last rows' menus open upward, inside the box. */
 .wr-home-section { container-type: inline-size; }
 .wr-home-table tbody tr:nth-last-child(-n+2):not(:nth-child(-n+2)) :is(.wr-agent-actions__menu, .wr-agent-actions__error) { top: auto; bottom: calc(100% + 4px); }
-/* With one or two rows there's no room above either: the scrolling box keeps room below for a menu or a note. */
-.wr-home-tablebox:has(tbody > tr:last-child:nth-child(-n+2)) { padding-bottom: 132px; }
+/* With one to three rows a menu or a note can be taller than the rows around it: while one is open, the scrolling
+   box makes room below it. Closed, there's no empty band under a short table. */
+.wr-home-tablebox:has(tbody > tr:last-child:nth-child(-n+3)):has(.wr-agent-actions__menu, .wr-agent-actions__error) { padding-bottom: 132px; }
 .wr-home-table { width: 100%; min-width: 880px; border-collapse: collapse; font-size: var(--fs-md); }
 .wr-home-table th { padding: 10px 16px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; font-size: var(--fs-sm); font-weight: 600; color: var(--tx2); }
 .wr-home-table td { padding: 16px; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }

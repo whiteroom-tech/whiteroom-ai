@@ -103,6 +103,10 @@ const shortDate = (iso: string) => formatInZone(iso, { month: 'short', day: 'num
  * "Pausing…" / "Resuming…" until the engine reports it, and a failure stays
  * on screen.
  */
+/** The reads beside the agent page's status poll that are tried again once it works. */
+type SideRead = 'runs' | 'days' | 'week';
+const SIDE_READS: readonly SideRead[] = ['runs', 'days', 'week'];
+
 export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, preview }: {
   fleetId: string;
   authKey?: string;
@@ -218,15 +222,21 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     return () => clearInterval(id);
   }, []);
 
-  // Reads beside the status poll that failed (recent runs, runs per day, the last 7 days' tiles). The first poll
-  // that works after one failed reads them once more; if that fails too they say so until a reload. A poll that
-  // fails (the engine away) allows another try once it's back.
-  const failedReads = useRef({ runs: false, days: false, week: false });
-  const triedAgain = useRef(false);
-  const [readAgain, setReadAgain] = useState(0);
-  const onWeekRead = useCallback((ok: boolean) => { failedReads.current.week = !ok; }, []);
+  // Reads beside the status poll (recent runs, runs per day, the last 7 days' tiles). The first status read that
+  // works after one of them failed reads that one, and only that one, once more; if it fails again it says so until
+  // a reload. A failed status read (the engine away) allows another try once it's back, and so does a read that
+  // worked in between. The activity read has no say: a flapping one never re-reads the others.
+  const failedReads = useRef<Record<SideRead, boolean>>({ runs: false, days: false, week: false });
+  const triedAgain = useRef<Record<SideRead, boolean>>({ runs: false, days: false, week: false });
+  const [readAgain, setReadAgain] = useState<Record<SideRead, number>>({ runs: 0, days: 0, week: 0 });
+  const sideRead = useCallback((read: SideRead, ok: boolean) => {
+    failedReads.current[read] = !ok;
+    if (ok) triedAgain.current[read] = false;
+  }, []);
+  const onWeekRead = useCallback((ok: boolean) => sideRead('week', ok), [sideRead]);
 
   const load = useCallback(async (stale: () => boolean) => {
+    let statusOk = false;
     try {
       // The activity request starts alongside the status one, not after it.
       const logP = auditLog({ fleetId, agentId, limit: 50 }, authKey).catch((e: unknown) => e as Error);
@@ -237,6 +247,12 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
       if (err) throw new Error(err);
       setNotFound(false);
       setAgent({ ...res, agentId });
+      statusOk = true;
+      const again = SIDE_READS.filter((k) => failedReads.current[k] && !triedAgain.current[k]);
+      if (again.length > 0) {
+        for (const k of again) triedAgain.current[k] = true;
+        setReadAgain((n) => ({ ...n, ...Object.fromEntries(again.map((k) => [k, n[k] + 1])) }));
+      }
       const log = await logP;
       if (stale()) return;
       if (log instanceof Error) throw log;
@@ -245,13 +261,10 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
       setEntries(log.entries);
       setFailing(false);
       setUpdatedAt(Date.now());
-      const f = failedReads.current;
-      if (!(f.runs || f.days || f.week)) triedAgain.current = false;
-      else if (!triedAgain.current) { triedAgain.current = true; setReadAgain((n) => n + 1); }
     } catch (e) {
       if (stale()) return;
       if (isAuthError(e)) { onAuthError?.('Session expired. Please sign in again.'); return; }
-      triedAgain.current = false;
+      if (!statusOk) triedAgain.current = { runs: false, days: false, week: false };
       setFailing(true);
     }
   }, [agentId, fleetId, authKey, onAuthError]);
@@ -269,27 +282,32 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     if (runsFor.current !== `${fleetId}/${agentId}`) { runsFor.current = `${fleetId}/${agentId}`; setRuns({ kind: 'loading' }); }
     let live = true;
     listRuns(fleetId, { ...runsDays('7d'), agentId, pageSize: 5 }, authKey).then(
-      (res) => { if (!live) return; failedReads.current.runs = false; setRuns('unsupported' in res ? { kind: 'unsupported' } : { kind: 'ok', runs: res.runs }); },
+      (res) => { if (!live) return; sideRead('runs', true); setRuns('unsupported' in res ? { kind: 'unsupported' } : { kind: 'ok', runs: res.runs }); },
       (e: unknown) => {
         if (!live) return;
         if (isAuthError(e)) { onAuthError?.('Session expired. Please sign in again.'); return; }
-        failedReads.current.runs = true;
+        sideRead('runs', false);
         setRuns((r) => (r.kind === 'ok' ? r : { kind: 'failed' }));
       },
     );
+    return () => { live = false; };
+  }, [fleetId, authKey, agentId, preview, runNumber, onAuthError, sideRead, readAgain.runs]);
+  useEffect(() => {
+    if (preview || runNumber === undefined) return;
+    let live = true;
     // The day counts go out beside the list, never before or after it: a slow or failed one leaves the list as it is.
     runDays(fleetId, { ...runsDays('7d'), agentId }, authKey).then(
-      (res) => { if (!live) return; failedReads.current.days = false; setDays(runDaysState(res)); },
+      (res) => { if (!live) return; sideRead('days', true); setDays(runDaysState(res)); },
       (e: unknown) => {
         if (!live) return;
         if (isAuthError(e)) { onAuthError?.('Session expired. Please sign in again.'); return; }
-        failedReads.current.days = true;
+        sideRead('days', false);
         // A refresh that fails keeps the bars it had.
         setDays((d) => (d.kind === 'ok' ? d : { kind: 'failed' }));
       },
     );
     return () => { live = false; };
-  }, [fleetId, authKey, agentId, preview, runNumber, onAuthError, readAgain]);
+  }, [fleetId, authKey, agentId, preview, runNumber, onAuthError, sideRead, readAgain.days]);
 
   const jobs = useJobOutcomes(fleetId, agentId, authKey, preview ? preview.jobs ?? null : undefined);
 
@@ -630,7 +648,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
             <>
             <AgentWeekCard
               fleetId={fleetId} authKey={authKey} agentId={agentId} preview={preview?.week} hasTaskType={!!agent.taskType} onSetTaskType={goToTaskType} jobs={jobs} onWeek={setWeek}
-              readAgain={readAgain} onRead={onWeekRead}
+              readAgain={readAgain.week} onRead={onWeekRead}
               runs={runs} days={days} pickedDay={pickedDay} onPickDay={pickDay} neverCalled={neverCalled(agent)}
             />
             <HealthStrip fleetId={fleetId} agentId={agentId} authKey={authKey} preview={preview?.healthHistory} line={health} marks={marks} open={openChecks} />

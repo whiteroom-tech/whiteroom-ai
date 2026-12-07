@@ -11,11 +11,11 @@ import { createRoot } from 'react-dom/client';
 vi.mock('@/lib/agent-register-actions', () => ({ loadAgentRegister: async () => ({ ok: false, kind: 'hidden', error: 'test' }), saveAgentRegister: async () => ({ ok: false, error: 'test' }) }));
 vi.mock('@/lib/agent-contact-actions', () => ({ agentContactView: async () => ({ ok: false, error: 'test' }), setAgentContact: async () => ({ ok: false, error: 'test' }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => '/agents/scout' }));
-const api = vi.hoisted(() => ({ watch: vi.fn(), runs: vi.fn(), days: vi.fn(), audit: vi.fn(), scores: vi.fn(), rules: vi.fn(), agent: vi.fn() }));
+const api = vi.hoisted(() => ({ watch: vi.fn(), log: vi.fn(), runs: vi.fn(), days: vi.fn(), audit: vi.fn(), scores: vi.fn(), rules: vi.fn(), agent: vi.fn() }));
 vi.mock('@/lib/whiteroom/client', async (orig) => ({
   ...(await orig<typeof import('@/lib/whiteroom/client')>()),
   checkWatch: api.watch,
-  auditLog: async () => ({ entries: [] }),
+  auditLog: api.log,
   listRuns: api.runs,
   runDays: api.days,
   getDiagnosis: async () => { throw new Error('off'); },
@@ -67,6 +67,7 @@ const text = (el: HTMLElement) => (el.textContent ?? '').replace(/\s+/g, ' ');
 
 beforeEach(() => {
   for (const f of Object.values(api)) f.mockReset();
+  api.log.mockResolvedValue({ entries: [] });
   document.body.innerHTML = '';
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
 });
@@ -123,6 +124,33 @@ describe('Agent page, after the engine was away', () => {
     expect(api.runs).toHaveBeenCalledTimes(3);
     expect(api.audit).toHaveBeenCalledTimes(3);
     expect(text(m.el)).not.toContain('Couldn’t load');
+    m.root.unmount();
+  });
+
+  it('re-reads only what failed: runs per day alone, not the list or the week', async () => {
+    engineUp();
+    api.days.mockImplementationOnce(down);
+    const m = await mount();
+    expect(text(m.el)).toContain('Couldn’t load runs per day.');
+    await poll();
+    expect([api.runs.mock.calls.length, api.days.mock.calls.length, api.audit.mock.calls.length]).toEqual([1, 2, 1]);
+    expect(text(m.el)).not.toContain('Couldn’t load runs per day.');
+    m.root.unmount();
+  });
+
+  it('a flapping activity read never re-reads the others', async () => {
+    api.watch.mockResolvedValue(idle);
+    readsDown();
+    const m = await mount();
+    // The status read works every time; the activity read fails every other poll.
+    let n = 0;
+    api.log.mockImplementation(() => (n++ % 2 === 0 ? down() : Promise.resolve({ entries: [] })));
+    await poll();
+    expect([api.runs.mock.calls.length, api.days.mock.calls.length, api.audit.mock.calls.length]).toEqual([2, 2, 2]);
+    for (let i = 0; i < 6; i++) await poll();
+    // Still one try each, though "Couldn't refresh" came and went.
+    expect([api.runs.mock.calls.length, api.days.mock.calls.length, api.audit.mock.calls.length]).toEqual([2, 2, 2]);
+    expect(text(m.el)).toContain('Couldn’t load recent runs. Reload to try again.');
     m.root.unmount();
   });
 
