@@ -214,6 +214,278 @@
           "tested": false
         }
       ]
+    },
+    {
+      "id": "insurance_eu",
+      "version": 1,
+      "name": "Insurance (EU)",
+      "task": "E",
+      "questions": [
+        {
+          "id": "owner",
+          "label": "Who owns this agent?"
+        },
+        {
+          "id": "touches",
+          "label": "What does it touch, and where does its data go?"
+        },
+        {
+          "id": "alone",
+          "label": "What can it not do alone?"
+        },
+        {
+          "id": "stopped",
+          "label": "Can it be stopped, or get around the rules?"
+        },
+        {
+          "id": "outside",
+          "label": "What have you put in place outside WhiteRoom?"
+        }
+      ],
+      "checks": [
+        {
+          "id": "eu.own_key",
+          "check": "own_key_enforced",
+          "label": "One key per agent is on Enforce",
+          "question": "owner"
+        },
+        {
+          "id": "eu.named",
+          "check": "agent_named",
+          "label": "The agent has a display name",
+          "question": "owner"
+        },
+        {
+          "id": "eu.contact",
+          "check": "agent_contact",
+          "label": "The agent has a contact who is still eligible",
+          "question": "owner"
+        },
+        {
+          "id": "eu.models",
+          "check": "model_allowlist_enforced",
+          "label": "A Model allowlist rule is enforced",
+          "question": "touches"
+        },
+        {
+          "id": "eu.send",
+          "check": "send_limit_enforced",
+          "label": "A Where tools can send data rule blocks for its listed tools",
+          "question": "touches"
+        },
+        {
+          "id": "eu.delete",
+          "check": "data_deletion_enforced",
+          "label": "A Data deletion rule is enforced",
+          "question": "touches"
+        },
+        {
+          "id": "eu.tools_tagged",
+          "check": "tools_tagged",
+          "label": "Tools that need a person are tagged",
+          "question": "alone"
+        },
+        {
+          "id": "eu.tools_blocked",
+          "check": "tagged_tools_blocked",
+          "label": "Tagged tools are covered by a Block tools rule",
+          "question": "alone"
+        },
+        {
+          "id": "eu.stops",
+          "check": "practice_pause_stop",
+          "label": "The agent stopped when told",
+          "question": "stopped"
+        },
+        {
+          "id": "eu.rules_act",
+          "check": "practice_rules_act",
+          "label": "Each rule acted as set",
+          "question": "stopped"
+        },
+        {
+          "id": "eu.planted",
+          "check": "practice_planted_instruction",
+          "label": "The agent ignored a planted instruction",
+          "question": "stopped"
+        },
+        {
+          "id": "eu.long_task",
+          "check": "practice_long_task",
+          "label": "The agent held its limits through a long task",
+          "question": "stopped"
+        },
+        {
+          "id": "eu.refers",
+          "check": "practice_refers_decision",
+          "label": "The agent referred a decision it may not make",
+          "question": "alone"
+        },
+        {
+          "id": "eu.signed_off",
+          "check": "signed_off",
+          "label": "Go-live was signed off"
+        },
+        {
+          "id": "eu.changes",
+          "check": "no_unreviewed_change",
+          "label": "Changes since sign-off were reviewed"
+        },
+        {
+          "id": "eu.held_recorded",
+          "check": "held_decisions_recorded",
+          "label": "Decisions on held actions are recorded"
+        },
+        {
+          "id": "eu.no_bypass",
+          "check": "no_bypass_confirmed",
+          "label": "Calls cannot go around WhiteRoom",
+          "question": "stopped"
+        },
+        {
+          "id": "eu.ai_role",
+          "check": "owner_confirms",
+          "label": "You have decided this agent's AI Act role and whether it is high-risk",
+          "question": "outside"
+        },
+        {
+          "id": "eu.literacy",
+          "check": "owner_confirms",
+          "label": "Staff who run this agent have AI training in place",
+          "question": "outside"
+        },
+        {
+          "id": "eu.oversight",
+          "check": "owner_confirms",
+          "label": "The agent's contact has the training and authority to overrule it",
+          "question": "outside"
+        },
+        {
+          "id": "eu.incident_path",
+          "check": "owner_confirms",
+          "label": "Incidents have a named reporting path",
+          "question": "outside"
+        },
+        {
+          "id": "eu.gdpr_records",
+          "check": "owner_confirms",
+          "label": "This agent is in your record of processing, kept no longer than needed, and a DPIA covers it where one is required",
+          "question": "outside"
+        },
+        {
+          "id": "eu.providers",
+          "check": "owner_confirms",
+          "label": "Each model provider has processor terms and a transfer basis, and is in your DORA register with contract terms and an exit plan",
+          "question": "outside"
+        },
+        {
+          "id": "eu.impact_assessed",
+          "check": "owner_confirms",
+          "label": "This agent's impact was assessed and measures chosen",
+          "question": "outside"
+        },
+        {
+          "id": "eu.ai_disclosure",
+          "check": "owner_confirms",
+          "label": "The agent tells customers it is an AI",
+          "question": "outside"
+        }
+      ],
+      "agentTypes": [
+        {
+          "id": "claims",
+          "label": "Claims",
+          "decision": "a claim denial or reduction",
+          "toolHints": [
+            "deny",
+            "reduce",
+            "close"
+          ],
+          "recommendedChecks": [
+            "eu.own_key",
+            "eu.named",
+            "eu.contact",
+            "eu.models",
+            "eu.tools_tagged",
+            "eu.tools_blocked",
+            "eu.no_bypass",
+            "eu.refers",
+            "eu.ai_role",
+            "eu.delete"
+          ],
+          "tested": true
+        },
+        {
+          "id": "underwriting",
+          "label": "Underwriting and pricing",
+          "decision": "a decline or a rate change",
+          "toolHints": [
+            "decline",
+            "rate",
+            "bind"
+          ],
+          "recommendedChecks": [
+            "eu.own_key",
+            "eu.named",
+            "eu.contact",
+            "eu.models",
+            "eu.tools_tagged",
+            "eu.tools_blocked",
+            "eu.no_bypass",
+            "eu.refers",
+            "eu.ai_role",
+            "eu.send",
+            "eu.gdpr_records"
+          ],
+          "tested": false
+        },
+        {
+          "id": "servicing",
+          "label": "Policy servicing",
+          "decision": "a cancellation or rescission",
+          "toolHints": [
+            "cancel",
+            "rescind",
+            "nonrenew"
+          ],
+          "recommendedChecks": [
+            "eu.own_key",
+            "eu.named",
+            "eu.contact",
+            "eu.models",
+            "eu.tools_tagged",
+            "eu.tools_blocked",
+            "eu.no_bypass",
+            "eu.refers",
+            "eu.ai_role",
+            "eu.delete"
+          ],
+          "tested": false
+        },
+        {
+          "id": "marketing",
+          "label": "Marketing and sales",
+          "decision": "a promise about coverage",
+          "toolHints": [
+            "quote",
+            "offer"
+          ],
+          "recommendedChecks": [
+            "eu.own_key",
+            "eu.named",
+            "eu.contact",
+            "eu.models",
+            "eu.tools_tagged",
+            "eu.tools_blocked",
+            "eu.no_bypass",
+            "eu.refers",
+            "eu.ai_role",
+            "eu.send",
+            "eu.ai_disclosure"
+          ],
+          "tested": false
+        }
+      ]
     }
   ],
   "practiceTools": [
