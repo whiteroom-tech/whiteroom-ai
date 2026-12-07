@@ -30,7 +30,7 @@ import { sharedPackStatus } from '@/lib/pack-status-shared';
 import { changeFailureText, packSet } from '@/lib/whiteroom/client';
 import type { PackAgentItem, PackCheckResult, PackSource, PacksGetResult } from '@/lib/whiteroom/types';
 import {
-  agentGapLink, agentGaps, agentRulesLine, gapLink, groupByQuestion, linesWrittenWords, noAreaNote, notLiveYet, PASSED_ROW_NOTE, pickPack, protectionGaps, QUESTION_FROM_TEST, questionTileId, focusLinkTarget, refsShort, reviewHref, rowFix, scoreGap, scoreLine, STATUS_LABEL, STATUS_TONE,
+  agentGapLink, agentGaps, agentRulesLine, gapLink, groupByQuestion, linesWrittenWords, noAreaNote, notLiveYet, PASSED_ROW_NOTE, pickPack, protectionGaps, packNameInText, questionPendingNote, questionTileId, focusLinkTarget, refsShort, reviewHref, rowFix, scoreGap, scoreLine, STATUS_LABEL, STATUS_TONE,
   MAX_SENT_CONTACTS, reviewFleetOf, reviewerIndustryHref, type PacksLoad, type ProtectionGap, type QuestionGroup,
 } from '@/lib/packs';
 import { counted } from '@/lib/format';
@@ -258,7 +258,7 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
       <>
         <Panel title="Compliance checks" actions={chooser || undefined}>
           <div style={{ display: 'grid', gap: 10 }}>
-            <p style={{ margin: 0, fontSize: 'var(--fs-md)' }}>Shows which controls are configured for {pack.name.toLowerCase()} agents, each beside the rule it relates to. Turning it on adds and enforces no rule.</p>
+            <p style={{ margin: 0, fontSize: 'var(--fs-md)' }}>Shows which controls are configured for {packNameInText(pack.name)} agents, each beside the rule it relates to. Turning it on adds and enforces no rule.</p>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-sm)', fontWeight: 600 }}>{toggle}Turn on {pack.name} checks</label>
             {failed}
           </div>
@@ -334,7 +334,7 @@ function QuestionTile({ group: g, sources }: { group: QuestionGroup; sources: Re
       ) : (
         <>
           <div className={css.tileFigure}>Not checked yet</div>
-          <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{QUESTION_FROM_TEST}</div>
+          <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{questionPendingNote(g.checks)}</div>
         </>
       )}
       {refs && (
