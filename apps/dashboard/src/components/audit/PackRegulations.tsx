@@ -1,13 +1,14 @@
 'use client';
 
-// "Regulations in this pack" on Compliance checks: each source the pack
-// cites, in full, where it applies, and the rows that cite it (one click
-// away). And RelatesTo: a review row's citations, whose sources' full names
+// "Regulations in this pack" on Compliance checks, a closed row: each source
+// the pack cites, in full, where it applies, and the rows that cite it (one
+// click away). And RelatesTo: a review row's citations, whose sources' full names
 // and places show on hover or keyboard focus. Only the engine's
 // pack_status reply: no claim about which agents a regulation applies to.
 
 import { useId, useState } from 'react';
 import { Hint } from '@whiteroom/ui';
+import { Disclosure } from '@/components/agent/Disclosure';
 import { focusLinkTarget, questionTileId, refText } from '@/lib/packs';
 import { citedBy, NOT_CITED, packRegulations, sourceDetail, WHERE_NOT_STATED } from '@/lib/pack-regulations';
 import type { PackCheckResult, PackRef, PackSource } from '@/lib/whiteroom/types';
@@ -27,14 +28,15 @@ export function PackRegulations({ sources, checks, questions, byAgent = false }:
   questions: string[];
 }) {
   const list = packRegulations(sources, checks);
+  const [rowOpen, setRowOpen] = useState(false);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const base = useId();
   if (list.length === 0) return null;
   const toggle = (key: string) => setOpen((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+  const cited = list.filter((r) => r.checks.length > 0).length;
   return (
-    <section aria-labelledby={`${base}-h`} className={`wr-panel ${css.panel}`} data-pack-regulations>
-      <h2 id={`${base}-h`} className={css.title}>Regulations in this pack</h2>
-      <ul className={css.list}>
+    <Disclosure id="pack-regulations" title="Regulations in this pack" summary={`${list.length} listed · ${cited} cited by a row`} open={rowOpen} onToggle={() => setRowOpen((o) => !o)}>
+      <ul className={css.list} data-pack-regulations>
         {list.map((r, i) => {
           const id = `${base}-${i}`;
           const shown = open.has(r.key);
@@ -64,7 +66,7 @@ export function PackRegulations({ sources, checks, questions, byAgent = false }:
         })}
       </ul>
       <p className={css.note}>{byAgent ? REGULATIONS_NOTE_BY_AGENT : REGULATIONS_NOTE}</p>
-    </section>
+    </Disclosure>
   );
 }
 

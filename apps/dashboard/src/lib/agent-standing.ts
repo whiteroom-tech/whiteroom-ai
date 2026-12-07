@@ -107,6 +107,10 @@ function uncovered(ids: readonly string[], count: number, covered: ReadonlySet<s
   return { ids: open, count: Math.max(open.length, count - (all.length - open.length)) };
 }
 
+/** The settings counts as rules 2 and 3 say them. */
+const didntPass = (n: number) => `${counted(n, 'setting')} didn’t pass`;
+const notSetUp = (n: number) => `${counted(n, 'setting')} not set up`;
+
 /** Why a signed agent needs a fresh look (rule 4), or null. */
 function reviewReason(agent: Agent, s: AgentSignoffSigned, current: boolean, ctx: StandingContext): string | null {
   if (ctx.recordingOn === false) return STANDING_REASON.recordingOff;
@@ -146,12 +150,12 @@ export function agentStanding(agent: Agent, ctx: StandingContext): AgentStanding
   const failed = uncovered(agent.notPassed, agent.rows.notPassed, covered);
   if (failed.count > 0) {
     const lapsed = exceptions.filter((e) => e.endsOn < ctx.today && failed.ids.includes(e.rowId)).map((e) => e.endsOn).sort().at(-1);
-    return { status: 'failing', reason: lapsed ? `Exception expired ${dayText(lapsed, ctx.today)}` : `${counted(failed.count, 'setting')} didn’t pass`, rule: 2 };
+    return { status: 'failing', reason: lapsed ? `Exception expired ${dayText(lapsed, ctx.today)}` : didntPass(failed.count), rule: 2 };
   }
 
   // 3. A setting isn't set up that no exception covers.
   const unset = uncovered(agent.notSetUp, agent.rows.notSetUp, covered);
-  if (unset.count > 0) return { status: 'needs_setup', reason: `${counted(unset.count, 'setting')} not set up`, rule: 3 };
+  if (unset.count > 0) return { status: 'needs_setup', reason: notSetUp(unset.count), rule: 3 };
 
   // 4. Signed, and something asks for a fresh look.
   if (s.kind === 'signed') {
@@ -183,6 +187,20 @@ export function agentStanding(agent: Agent, ctx: StandingContext): AgentStanding
 
   // 8. Approved, and everything checked out.
   return { status: 'passing', reason: null, rule: 8 };
+}
+
+/**
+ * The reason to show under the status word, or null. Left out when it would
+ * only repeat the word, or when it is the settings count and the Review column
+ * beside it says the same number. A count that differs (a live exception
+ * covers some rows) stays, and so does every other reason.
+ */
+export function shownReason({ agent, standing }: StandingRow<Agent>): string | null {
+  const { reason, rule, status } = standing;
+  if (!reason || reason === STANDING_LABEL[status]) return null;
+  if (rule === 2 && reason === didntPass(agent.rows.notPassed)) return null;
+  if (rule === 3 && reason === notSetUp(agent.rows.notSetUp)) return null;
+  return reason;
 }
 
 export interface StandingRow<A extends Agent = PackAgentItem> { agent: A; standing: AgentStanding }

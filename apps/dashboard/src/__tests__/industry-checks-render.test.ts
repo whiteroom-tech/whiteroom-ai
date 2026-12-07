@@ -177,9 +177,11 @@ describe('the view and its switch', () => {
 
 describe('the question tiles', () => {
   it('a question answered by the practice test points to the Sandbox industry test, not a later phase', async () => {
-    const { questionGap } = await import('@/lib/packs');
-    const q = { id: 'q4', label: 'Can it be stopped?', agents: null } as unknown as import('@/lib/packs').QuestionGroup['question'];
-    expect(questionGap({ question: q, checks: [] })).toBe('Its rows come from the Sandbox industry test, in each agent’s review.');
+    await mount(h(IndustryStatus, { view: sampleView() }));
+    const tile = el.querySelector('#q-stopped')!;
+    expect(tile.textContent).toContain('Not checked yet');
+    expect(tile.textContent).toContain('Its rows come from the Sandbox industry test, in each agent’s review.');
+    expect(tile.querySelector('[role="meter"]')).toBeNull();
   });
 });
 

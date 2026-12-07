@@ -123,7 +123,7 @@ describe('downloading', () => {
   });
 
   it('no Draft line once counsel has reviewed the mapping', async () => {
-    await mount(h(ExamExportView, { state: EXPORT_STATES.reviewed(), packId: 'insurance', onDownload: vi.fn(), onReadable: vi.fn() }));
+    await mount(h(ExamExportView, { state: EXPORT_STATES.reviewed(), packId: 'insurance', open: true, onToggle: vi.fn(), onDownload: vi.fn(), onReadable: vi.fn() }));
     expect(text()).not.toContain('Draft:');
     expect(el.querySelector('[data-draft]')).toBeNull();
   });
@@ -171,7 +171,7 @@ describe('downloading', () => {
       unreadable: 'The register for policy-helper can’t be read. Open it and save it again.',
     };
     for (const [state, words] of Object.entries(want)) {
-      await mount(h(ExamExportView, { state: EXPORT_STATES[state](), packId: 'insurance', onDownload: vi.fn(), onReadable: vi.fn() }));
+      await mount(h(ExamExportView, { state: EXPORT_STATES[state](), packId: 'insurance', open: true, onToggle: vi.fn(), onDownload: vi.fn(), onReadable: vi.fn() }));
       expect(text()).toContain(words);
       if (state === 'changed' || state === 'unreadable') {
         const links = [...el.querySelectorAll('a')].map((a) => a.getAttribute('href'));
