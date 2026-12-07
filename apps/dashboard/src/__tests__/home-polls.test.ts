@@ -57,13 +57,26 @@ const dayReads = () => api.rules.mock.calls.filter(([, q]) => isToday(q)).length
 const dayRangeReads = (back: number) => api.days.mock.calls.filter(([, q]) => q.fromDay === addDays(q.toDay, -back)).length;
 const dotReads = () => dayRangeReads(6);
 const lastActiveReads = () => dayRangeReads(29);
-const hourNow = () => new Date().toISOString().slice(0, 13) + ':00:00Z';
+// The clock is pinned: local noon on Tue, Oct 27 2026 unless a test sets its own time, so no result
+// depends on the hour or the time zone the suite runs in. Days are the viewer's local days, as on Home.
+const NOON = '2026-10-27T12:00:00';
+const fakeClock = (now = NOON, also: ('setTimeout' | 'clearTimeout')[] = []) => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date', ...also], now: new Date(now) });
+/** The engine's (UTC) hour bucket holding a local time; now when none is given. */
+const hourAt = (local?: string) => (local ? new Date(local) : new Date()).toISOString().slice(0, 13) + ':00:00Z';
+const hourNow = () => hourAt();
 const weekRuleReads = () => api.rules.mock.calls.filter(([, q]) => !isToday(q)).length;
 
-afterEach(() => { vi.useRealTimers(); for (const f of Object.values(api)) if (typeof f === 'function') f.mockReset(); api.ids = ['lead-agent']; api.gate = null; resetBatchSupport(); });
+// A test that fails before its own unmount would leave its Home in the page for the next test to count.
+const mounted: { root: ReturnType<typeof createRoot>; el: HTMLElement }[] = [];
+afterEach(async () => {
+  for (const { root, el } of mounted.splice(0)) { await act(async () => { root.unmount(); }); el.remove(); }
+  vi.useRealTimers();
+  for (const f of Object.values(api)) if (typeof f === 'function') f.mockReset();
+  api.ids = ['lead-agent']; api.gate = null; resetBatchSupport();
+});
 
 async function mount() {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  fakeClock();
   api.hourly.mockResolvedValue({ hourly: [] });
   return mountWith();
 }
@@ -85,6 +98,7 @@ async function mountWith() {
   const el = document.createElement('div');
   document.body.appendChild(el);
   const root = createRoot(el);
+  mounted.push({ root, el });
   const render = (refreshSignal: number) => act(async () => { root.render(h(HomeContent, { fleetId: 'f1', authKey: 'k', refreshSignal })); });
   await render(0);
   await flush();
@@ -177,7 +191,7 @@ describe('Home polls', () => {
 describe('Home request count', () => {
   it('reads the week with the first report, today’s numbers from the week’s hourly read, and the report every 30 s', async () => {
     // The clock moves with the timers, so the shared read ages.
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: new Date('2026-10-27T12:00:00') });
+    fakeClock();
     api.hourly.mockResolvedValue({ hourly: [] });
     const m = await mountWith();
     // One hourly read on load (the week's, 168-ish hours), not a second one for today.
@@ -211,7 +225,7 @@ describe('Home request count', () => {
   });
 
   it('a first report that never answers doesn’t hold the week read back: it finishes after FIRST_AGENTS_WAIT_MS, and per-agent input follows the report', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    fakeClock(NOON, ['setTimeout', 'clearTimeout']);
     api.hourly.mockResolvedValue({ hourly: [] });
     let open!: () => void;
     api.gate = new Promise<void>((r) => { open = r; });
@@ -231,8 +245,8 @@ describe('Home request count', () => {
   });
 
   it('a failed week hourly read still reads today’s numbers on their own', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    api.hourly.mockImplementation(async (_f: string, hours: number) => (hours > 25 ? { error: 'down' } : { hourly: [{ hour: new Date().toISOString().slice(0, 13) + ':00:00Z', calls: 7, costMicros: 0 }] }));
+    fakeClock();
+    api.hourly.mockImplementation(async (_f: string, hours: number) => (hours > 25 ? { error: 'down' } : { hourly: [{ hour: hourNow(), calls: 7, costMicros: 0 }] }));
     const m = await mountWith();
     expect(api.hourly).toHaveBeenCalledTimes(2);
     expect(m.text()).toContain('Model calls7');
@@ -329,8 +343,8 @@ describe('Home latest changes in one read (engine PR 345)', () => {
 
 describe('Home conditional polls', () => {
   it('reads the last active day only on a quiet day', async () => {
-    api.hourly.mockResolvedValue({ hourly: [{ hour: new Date().toISOString().slice(0, 13) + ':00:00Z', calls: 7, costMicros: 0 }] });
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    fakeClock();
+    api.hourly.mockResolvedValue({ hourly: [{ hour: hourNow(), calls: 7, costMicros: 0 }] });
     const busy = await mountWith();
     // run_days is read on a busy day, but only the 7-day range for the This week dots.
     expect(lastActiveReads()).toBe(0);
@@ -369,10 +383,9 @@ describe('Home last active day', () => {
   });
 
   it('a failed run_days read hides only the earlier days’ dots: the quiet-day box keeps its day and agent status still shows', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    fakeClock();
     // A quiet today, calls yesterday, and flagged runs yesterday.
-    const yesterday = addDays(new Date().toISOString().slice(0, 10), -1);
-    api.hourly.mockResolvedValue({ hourly: [{ hour: `${yesterday}T12:00:00Z`, calls: 40, costMicros: 0 }] });
+    api.hourly.mockResolvedValue({ hourly: [{ hour: hourAt('2026-10-26T12:00:00'), calls: 40, costMicros: 0 }] });
     api.days.mockImplementation(async (_f: string, q: { fromDay: string; toDay: string }) => ({ fleetId: 'f1', days: [{ day: q.fromDay === addDays(q.toDay, -6) ? addDays(q.toDay, -1) : '2026-10-24', runs: 47, flagged: 2 }] }));
     const m = await mountWith();
     const dots = () => document.querySelectorAll('.wr-bars__mark').length;
@@ -412,7 +425,7 @@ describe('Home This week (UX spec C1)', () => {
     api.days.mockClear();
     api.audit.mockClear();
     // Busy day: the same one read per week poll.
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    fakeClock();
     api.hourly.mockResolvedValue({ hourly: [{ hour: hourNow(), calls: 7, costMicros: 0 }] });
     const busy = await mountWith();
     expect([dotReads(), lastActiveReads(), weekReads()]).toEqual([1, 0, 1]);
@@ -422,7 +435,7 @@ describe('Home This week (UX spec C1)', () => {
   });
 
   it('today’s bar and flagged count are the tiles’ and the fact line’s own values, and move with the 30-second refresh', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: new Date('2026-10-27T12:00:00') });
+    fakeClock();
     api.hourly.mockResolvedValue({ hourly: [{ hour: hourNow(), calls: 7, costMicros: 2_370_000 }] });
     const m = await mountWith();
     expect(m.text()).toContain('Model calls7');
@@ -440,8 +453,8 @@ describe('Home This week (UX spec C1)', () => {
   });
 
   it('the day line follows the bar under the pointer and the arrow keys, and goes back to today', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: new Date('2026-10-27T12:00:00') });
-    api.hourly.mockResolvedValue({ hourly: [{ hour: '2026-10-25T12:00:00Z', calls: 40, costMicros: 0 }, { hour: hourNow(), calls: 7, costMicros: 0 }] });
+    fakeClock();
+    api.hourly.mockResolvedValue({ hourly: [{ hour: hourAt('2026-10-25T12:00:00'), calls: 40, costMicros: 0 }, { hour: hourNow(), calls: 7, costMicros: 0 }] });
     const m = await mountWith();
     const line = () => (document.querySelector('.wr-chart-card__body p')?.textContent ?? '').replace(/\s+/g, ' ');
     const group = document.querySelector('.wr-bars')!;
@@ -480,7 +493,7 @@ describe('Home This week (UX spec C1)', () => {
 
 describe('Home after midnight', () => {
   it('drops today’s figures read for yesterday until today’s arrive', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: new Date('2026-10-27T23:59:00') });
+    fakeClock('2026-10-27T23:59:00');
     api.hourly.mockResolvedValue({ hourly: [] });
     const m = await mountWith();
     expect(m.text()).toContain('Rule activity2');
