@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 // The footprint (industry checks Rev 10): one agent's models, tools and
 // places as WhiteRoom saw them, on its review under "What does it touch" and
-// in the downloaded report. Every line says "WhiteRoom saw"; nothing passes or
-// fails; System and Data read "Not labeled yet"; "may be incomplete" shows
+// in the downloaded report. The card says "WhiteRoom saw" once, in its header
+// (the report still marks every line); nothing passes or fails; an unlabeled
+// System or Data cell is a dash that reads "Not labeled yet"; "may be incomplete" shows
 // only when the engine says so; an older engine hides the block; a failed
 // read says so with Try again; a reviewer's read names the review.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,7 +24,7 @@ const { WhiteRoomApiError, readFootprint } = real;
 const { FootprintSection, footprintLoadOf } = await import('@/components/audit/Footprint');
 const { ReviewBodyView, ReviewView } = await import('@/components/audit/Reviews');
 const { reviewReportHtml } = await import('@/lib/review-report');
-const { reportFootprint, guardText, tagText, incompleteText, modelText, NOT_LABELED, SAW } = await import('@/lib/footprint');
+const { reportFootprint, guardText, tagText, incompleteText, modelText, NOT_LABELED, SAW, toolLine } = await import('@/lib/footprint');
 const { REVIEW_STATES, SAMPLE_FOOTPRINT, sampleFootprint } = await import('@/app/dev/industry/review-samples');
 const { INDUSTRY_PLAN_LINE, PLAN_REQUIRED } = await import('@/lib/industry-plan-words');
 type Footprint = import('@/lib/whiteroom/types').AgentFootprint;
@@ -44,13 +45,30 @@ afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); vi.clea
 const ok = (f: Partial<Footprint> = {}) => ({ kind: 'ok' as const, footprint: { ...SAMPLE_FOOTPRINT, ...f } });
 
 describe('the footprint block', () => {
-  it('marks every line "WhiteRoom saw", says what guards each tool, and leaves System and Data unlabeled', async () => {
+  it('says "WhiteRoom saw" once, in the header, says what guards each tool, and leaves System and Data unlabeled', async () => {
     await mount(h(FootprintSection, { load: ok() }));
     const rows = [...el.querySelectorAll('[role="row"]')].filter((r) => !r.className.includes('row--head'));
     const lines = SAMPLE_FOOTPRINT.models.length + SAMPLE_FOOTPRINT.tools.length + SAMPLE_FOOTPRINT.destinations.length;
     expect(rows).toHaveLength(lines);
-    for (const r of rows) expect(r.textContent).toContain(SAW);
-    expect(text().match(new RegExp(NOT_LABELED, 'g'))).toHaveLength(SAMPLE_FOOTPRINT.tools.length * 2);
+    // Once, beside the title: no row repeats it, and with nothing else to say no table has a Source column.
+    expect(text().match(new RegExp(SAW, 'g'))).toHaveLength(1);
+    expect(el.querySelector('h4')!.parentElement!.textContent).toBe(`Footprint${SAW}`);
+    for (const r of rows) expect(r.textContent).not.toContain(SAW);
+    const heads = (caption: string) => [...el.querySelectorAll(`[aria-label="${caption}"] [role="columnheader"]`)].map((c) => c.textContent);
+    expect(heads('Models')).toEqual(['Provider and model', 'Calls', 'Last seen']);
+    expect(heads('Tools')).toEqual(['Tool', 'Guarded by', 'System', 'Data']);
+    expect(heads('Places its tools sent to')).toEqual(['Place', 'Tool', 'Last seen']);
+    // An empty cell is a quiet dash; the words stay for a screen reader and on hover.
+    const dashes = [...el.querySelectorAll(`[aria-label="${NOT_LABELED}"]`)] as HTMLElement[];
+    expect(dashes).toHaveLength(SAMPLE_FOOTPRINT.tools.length * 2);
+    for (const d of dashes) {
+      expect([d.textContent, d.getAttribute('role'), d.title, d.style.color]).toEqual(['—', 'img', NOT_LABELED, 'var(--tx3)']);
+    }
+    expect(text()).not.toContain(NOT_LABELED);
+    // The count is one phrase, and a provider-run tool's note is the part a narrow column moves down.
+    expect([...el.querySelectorAll('[data-tool-line]')].map((l) => l.textContent)).toEqual(SAMPLE_FOOTPRINT.tools.map((t) => toolLine(t)));
+    expect(el.querySelector('[data-tool-line]')!.textContent).toMatch(/^Used in [\d,]+ of [\d,]+ calls?/);
+    for (const part of el.querySelectorAll('[data-tool-line] > span')) expect((part as HTMLElement).style.display).toBe('inline-block');
     // A tag is shown as a tag, never as a guard: nothing at runtime asks a person.
     expect(text()).not.toContain('Needs a person');
     expect(text().match(/Tagged: needs a person/g)).toHaveLength(2);
@@ -183,8 +201,10 @@ describe('the report', () => {
     // Counts and dates as the page shows them.
     expect(section).toContain('Dec 5, 2026</td>');
     expect(section).toContain('1,180');
-    expect(section).toContain('Available in 1,240 calls');
+    for (const t of SAMPLE_FOOTPRINT.tools) expect(section).toContain(toolLine(t));
+    expect(section).toMatch(/Used in [\d,]+ of 1,240 calls/);
     expect(section).not.toContain('Offered in');
+    expect(section).not.toContain('Available in');
     expect(section).not.toMatch(/passed|failed|certified|compliant/i);
     expect(reviewReportHtml(REVIEW_STATES.linked, {}, new Date())).not.toContain('<h3>Footprint');
   });

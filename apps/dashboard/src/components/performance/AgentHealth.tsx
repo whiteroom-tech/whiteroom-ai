@@ -18,10 +18,37 @@ import { DayBars, flaggedRunCount, weekday, type FlaggedRuns } from './UnusualBe
 // The two sources' own definitions, plus the one WhiteRoom word their detail uses.
 const HINT = `${HELP.unusualBehaviour} Not tracked yet: ${untrackedSignals().join(', ').toLowerCase()}. ${HELP.agentHealthCheck} ${WATCH_DEFINITION}`;
 
+/** What the old line under the heading said, now in the heading's ⓘ. */
+export const HEALTH_AS_OF = 'As of the last check. Flagged runs cover the last 7 days.';
+
 /**
- * Agent health's heading, always on the page (the agent page links to it):
- * the title, the check's status line and its action when the check is on, and
- * the report download when there's anything to report on.
+ * Agent health's two top lines, from the two reads the section already has: the
+ * health check's headline (or that its read failed, or where a first check stands)
+ * and the flagged-runs line. Shared by the card's header and the line under the tiles.
+ */
+export function healthTop({ flagged, diagnosis, state, line }: {
+  flagged: FlaggedRuns;
+  diagnosis: FleetDiagnosis | null;
+  state: DiagnosisState;
+  line: Pick<StatusLine, 'busy' | 'error'> | null;
+}) {
+  const count = flaggedRunCount(flagged);
+  const summary = state === 'ready' ? diagnosisSummary(diagnosis) : null;
+  const headline = summary ? healthHeadline(summary) : null;
+  const failed = state === 'failed';
+  // Before the first stored check, the check's own pending line; off, it says nothing.
+  const pending = !summary && !failed ? pendingHealthRow(line) : null;
+  const title = failed ? HEALTH_READ_FAILED : headline?.title ?? pending?.text ?? null;
+  const flags = unusualRow({ count, atLeast: flagged.truncated, failed: flagged.failed });
+  const problems = (summary?.openFindings ?? 0) > 0;
+  const warn = problems || (count ?? 0) > 0;
+  return { summary, headline, failed, title, flags, problems, warn };
+}
+
+/**
+ * The card's first row, always on the page (the agent page links to its
+ * heading): the title with its ⓘ, the check's status line and its action when
+ * the check is on, and the report download when there's anything to report on.
  */
 export function AgentHealthHeader({ line, onCheck, onReport }: {
   /** The health check's status line (checked when, checking, failed); null when it's off. */
@@ -33,11 +60,8 @@ export function AgentHealthHeader({ line, onCheck, onReport }: {
   const [report, setReport] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   return (
     <>
-      <div className="wr-section-head">
-        <div style={{ minWidth: 0 }}>
-          <h2 id="agent-health-heading" tabIndex={-1} className="wr-section-head__title" style={{ display: 'inline-flex', alignItems: 'center' }}>Agent health<Hint text={HINT} /></h2>
-          <p className="wr-section-head__sub">As of the last check. Flagged runs cover the last 7 days.</p>
-        </div>
+      <div className="wr-hba__hd">
+        <h2 id="agent-health-heading" tabIndex={-1} className="wr-section-head__title" style={{ display: 'inline-flex', alignItems: 'center' }}>Agent health<Hint text={`${HEALTH_AS_OF} ${HINT}`} /></h2>
         <div className="wr-health__status wr-cap">
           {line && (
             <span aria-live="polite" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', color: line.error ? 'var(--bad)' : undefined }}>
@@ -54,15 +78,26 @@ export function AgentHealthHeader({ line, onCheck, onReport }: {
           )}
         </div>
       </div>
-      {report.error && <p role="alert" className="wr-cap" style={{ margin: '0 0 8px', color: 'var(--bad)' }}>{report.error}</p>}
+      {report.error && <p role="alert" className="wr-cap" style={{ margin: 0, padding: '0 20px 12px', color: 'var(--bad)' }}>{report.error}</p>}
     </>
   );
 }
 
+/** Agent health's one card: the header row, then what the section's reads found (or that they are still out). */
+export function AgentHealthCard({ header, children }: { header: React.ReactNode; children: React.ReactNode }) {
+  return <div className="wr-pcard wr-hba">{header}{children}</div>;
+}
+
+/** The card's body while its two reads are out. */
+export function HealthLoading() {
+  return <p className="wr-cap wr-hba__loading">Loading agent health…</p>;
+}
+
 /**
- * Agent health › problems by agent: what the checks and the run flags found,
- * as one top line each, then a row per agent with an open problem or a flagged
- * run. Each problem opens its own recommendation, where the fix is.
+ * Agent health › problems by agent, under the card's header row: the health
+ * headline and the flagged-runs line (the header's second row), then a row per
+ * agent with an open problem or a flagged run. Each problem opens its own
+ * recommendation, where the fix is.
  */
 export function HealthByAgent({ flagged, diagnosis, state, line, onOpenRec, onSelectAgent }: {
   flagged: FlaggedRuns;
@@ -75,16 +110,7 @@ export function HealthByAgent({ flagged, diagnosis, state, line, onOpenRec, onSe
 }) {
   const [all, setAll] = useState(false);
   const table = useMemo(() => healthByAgent(diagnosis, state, flagged), [diagnosis, state, flagged]);
-  const count = flaggedRunCount(flagged);
-  const summary = state === 'ready' ? diagnosisSummary(diagnosis) : null;
-  const headline = summary ? healthHeadline(summary) : null;
-  const failed = state === 'failed';
-  // Before the first stored check, the check's own pending line; off, it says nothing.
-  const pending = !summary && !failed ? pendingHealthRow(line) : null;
-  const title = failed ? HEALTH_READ_FAILED : headline?.title ?? pending?.text ?? null;
-  const flags = unusualRow({ count, atLeast: flagged.truncated, failed: flagged.failed });
-  const problems = (summary?.openFindings ?? 0) > 0;
-  const warn = problems || (count ?? 0) > 0;
+  const { headline, failed, title, flags, problems, warn } = healthTop({ flagged, diagnosis, state, line });
   if (!title && !flags) return null;
   // The flagged-runs line: beside the health line, or the banner's own text when there is no health line.
   const flagsLine = flags ? <span className="wr-cap" style={{ color: flags.tone === 'warn' ? 'var(--warn-tx)' : undefined, fontWeight: flags.tone === 'warn' ? 600 : undefined }}>{flags.text}</span> : undefined;
@@ -93,8 +119,8 @@ export function HealthByAgent({ flagged, diagnosis, state, line, onOpenRec, onSe
   const cols = `wr-hba__row${table.showProblems ? ' wr-hba__row--checks' : ' wr-hba__row--noproblems'}${table.showFlags ? '' : ' wr-hba__row--noflags'}`;
 
   return (
-    <section aria-label="Problems by agent" className="wr-pcard wr-hba">
-      {/* The top line as a banner, flush with the card: amber when there is something to look at. */}
+    <section aria-label="Problems by agent" className="wr-hba__in">
+      {/* The header's second row: the health headline in its tone, the flagged-runs line beside it. */}
       <div className={`wr-hba__top${warn ? ' wr-hba__top--warn' : headline ? ' wr-hba__top--ok' : ''}`}>
         <Banner
           variant={warn ? 'warn' : 'info'} icon={!failed && headline && !problems ? 'check' : undefined}
@@ -104,7 +130,6 @@ export function HealthByAgent({ flagged, diagnosis, state, line, onOpenRec, onSe
             <span className="wr-hba__headline">
               <span>
                 <strong style={{ fontWeight: 600, color: problems ? 'var(--warn-tx)' : failed || !headline ? 'var(--tx2)' : 'var(--tx)' }}>{title}</strong>
-                {headline?.sub && <span className="wr-cap" style={{ display: 'block' }}>{headline.sub}</span>}
               </span>
             </span>
           ) : flagsLine}

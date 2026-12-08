@@ -236,11 +236,11 @@ describe('Overview charts beside their figures', () => {
     expect(text(el.querySelector('.wr-home-table tbody tr')!)).toContain('———');
   });
 
-  it('This week sits below the agents and above Latest changes, and today’s line is the tile’s and the fact line’s values', () => {
+  it('This week sits above the agents, with Latest changes under them on a narrow pane, and today’s line is the tile’s and the fact line’s values', () => {
     const el = dom();
     const t = text(el);
-    expect(t.indexOf('Agents needing attention first')).toBeLessThan(t.indexOf('This week'));
-    expect(t.indexOf('This week')).toBeLessThan(t.indexOf('Latest changes'));
+    expect(t.indexOf('This week')).toBeLessThan(t.indexOf('Agents needing attention first'));
+    expect(t.indexOf('Agents needing attention first')).toBeLessThan(t.indexOf('Latest changes'));
     expect(t).toContain('Model calls173');
     expect(t).toContain('· 173 calls · 2 flagged');
     expect(t).toContain('2 flagged runs today');

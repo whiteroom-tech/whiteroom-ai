@@ -63,6 +63,8 @@ const dataLoad = { kind: 'ok' as const, footprint: DATA };
 const row = (tool: string) => [...el.querySelectorAll('[role="row"]')].find((r) => r.children[0]?.textContent?.startsWith(tool)) as HTMLElement;
 const dataCell = (tool: string) => row(tool).children[3] as HTMLElement;
 const systemCell = (tool: string) => row(tool).children[2] as HTMLElement;
+/** Whether a cell is the quiet dash that reads "Not labeled yet" and nothing else. */
+const isDash = (cell: Element) => cell.textContent === '—' && cell.querySelector(`[role="img"][aria-label="${NOT_LABELED}"][title="${NOT_LABELED}"]`) !== null;
 /** The data types in a tool's register row, as the summary shows them. */
 const dataSummary = (tool: string) => el.querySelector(`[data-tool-label="${tool}"] summary`)!.textContent;
 
@@ -161,13 +163,13 @@ describe('the Data cell', () => {
     expect(dataCell('get_account_summary').querySelector('button')).not.toBeNull();
   });
 
-  it('one kind: the way and the kind in plain words, marked “WhiteRoom saw”, never “You told us”', async () => {
+  it('one kind: the way and the kind in plain words, with no source tag of its own, never “You told us”', async () => {
     await mount(h(FootprintSection, { load: dataLoad }));
     const cell = dataCell('get_account_summary');
     expect(cell.querySelector('[data-seen-data="one"]')).not.toBeNull();
-    expect(cell.textContent).toBe(`Returned: card numbers${SAW}`);
+    expect(cell.textContent).toBe('Returned: card numbers');
     expect(cell.textContent).not.toContain(TOLD);
-    expect(dataCell('deny_claim').textContent).toBe(`Sent: email addresses${SAW}`);
+    expect(dataCell('deny_claim').textContent).toBe('Sent: email addresses');
   });
 
   it('several kinds both ways: one line per way, sent first, kinds most recent first', async () => {
@@ -177,32 +179,35 @@ describe('the Data cell', () => {
     expect([...cell.querySelectorAll('[data-data-way]')].map((l) => [l.getAttribute('data-data-way'), l.textContent])).toEqual([
       ['sent', 'Sent: email addresses, access keys'], ['back', 'Returned: card numbers'],
     ]);
-    expect(cell.textContent).toContain(SAW);
+    // “WhiteRoom saw” is said once, in the card’s header.
+    expect(cell.textContent).not.toContain(SAW);
+    expect(el.querySelector('[data-footprint] h4')!.parentElement!.textContent).toContain(SAW);
   });
 
   it('a cut list says there may be more; calls not read add nothing to the cell', async () => {
     await mount(h(FootprintSection, { load: dataLoad }));
     expect(dataCell('export_report').querySelector('[data-data-cut]')!.textContent).toBe(DATA_CUT);
-    expect(dataCell('export_report').textContent).toBe(`Sent: vehicle IDsReturned: access keys${DATA_CUT}${SAW}`);
+    expect(dataCell('export_report').textContent).toBe(`Sent: vehicle IDsReturned: access keys${DATA_CUT}`);
     expect(dataCell('lookup_policy').querySelector('[data-data-cut]')).toBeNull();
     // archive_note has results not read and nothing seen: as any tool with nothing seen.
-    expect(dataCell('archive_note').textContent).toBe(NOT_LABELED);
+    expect(isDash(dataCell('archive_note'))).toBe(true);
   });
 
-  it('nothing seen reads “Not labeled yet”, with no mark and no button', async () => {
+  it('nothing seen is a dash that reads “Not labeled yet”, with no mark and no button', async () => {
     await mount(h(FootprintSection, { load: dataLoad, onUseAsLabel: () => {} }));
     expect(dataCell('archive_note').querySelector('[data-seen-data="none"]')).not.toBeNull();
     expect(dataCell('archive_note').querySelector('button')).toBeNull();
-    expect(dataCell('fetch_page').textContent).toBe(`${NOT_LABELED}${DATA_CUT_NONE}`);
+    expect(dataCell('fetch_page').textContent).toBe(`—${DATA_CUT_NONE}`);
+    expect(dataCell('fetch_page').querySelector(`[aria-label="${NOT_LABELED}"]`)).not.toBeNull();
     expect(dataCell('fetch_page').querySelector('button')).toBeNull();
     // A tool with no `data` at all.
-    expect(dataCell('legacy_lookup').textContent).toBe(NOT_LABELED);
+    expect(isDash(dataCell('legacy_lookup'))).toBe(true);
     expect(dataCell('legacy_lookup').querySelector('[data-seen-data]')).toBeNull();
   });
 
   it('the System column is untouched, and the one line is added to what the footprint doesn’t show', async () => {
     await mount(h(FootprintSection, { load: dataLoad }));
-    for (const t of DATA.tools) expect(systemCell(t.name).textContent).toBe(NOT_LABELED);
+    for (const t of DATA.tools) expect(isDash(systemCell(t.name))).toBe(true);
     expect(el.querySelector('[data-data-limit]')!.textContent).toBe(DATA_LIMIT);
     expect(el.querySelector('[data-seen-limit]')).toBeNull();
     // With places too, both lines.
@@ -211,12 +216,14 @@ describe('the Data cell', () => {
     expect(el.querySelector('[data-data-limit]')!.textContent).toBe(DATA_LIMIT);
   });
 
-  it('a value WhiteRoom saw and a label the owner gave are never in one cell', async () => {
+  it('a value WhiteRoom saw and a label the owner gave are never in one cell, and only the owner’s is tagged', async () => {
     await mount(h(FootprintSection, { load: { kind: 'ok', footprint: SAMPLE_FOOTPRINT_SEEN_DATA }, labels: toolLabelsOf(SAMPLE_REGISTER), onUseAsLabel: () => {} }));
     for (const r of el.querySelectorAll('[role="row"]')) {
       for (const cell of [r.children[2], r.children[3]]) {
         if (!cell) continue;
-        expect(cell.textContent?.includes(SAW) && cell.textContent.includes(TOLD), cell.textContent ?? '').toBe(false);
+        expect(cell.querySelector('[data-told]') !== null && cell.querySelector('[data-seen-system], [data-seen-data]') !== null, cell.textContent ?? '').toBe(false);
+        expect(cell.textContent).not.toContain(SAW);
+        expect(cell.textContent?.includes(TOLD) ?? false, cell.textContent ?? '').toBe(cell.querySelector('[data-told]') !== null);
       }
     }
   });
@@ -233,13 +240,19 @@ describe('“Use as label” for data', () => {
     const onUseAsLabel = vi.fn();
     await mount(h(FootprintSection, { load: dataLoad, onUseAsLabel }));
     // lookup_policy (card), get_account_summary (card), send_email (VIN), export_report (VIN). deny_claim has only email addresses.
-    expect(dataButtons().map((b) => b.closest('[role="row"]')!.children[0].textContent!.split('Available')[0])).toEqual(['lookup_policy', 'get_account_summary', 'send_email', 'export_report']);
+    expect(dataButtons().map((b) => b.closest('[role="row"]')!.children[0].textContent!.split('Used in')[0])).toEqual(['lookup_policy', 'get_account_summary', 'send_email', 'export_report']);
     expect(dataCell('deny_claim').querySelector('button')).toBeNull();
     await act(async () => { (dataCell('lookup_policy').querySelector('button') as HTMLButtonElement).click(); });
     expect(onUseAsLabel).toHaveBeenLastCalledWith('lookup_policy', { dataTypes: ['d19'] });
     await act(async () => { (dataCell('export_report').querySelector('button') as HTMLButtonElement).click(); });
     expect(onUseAsLabel).toHaveBeenLastCalledWith('export_report', { dataTypes: ['d22'] });
     expect(dataCell('export_report').querySelector('button')!.getAttribute('aria-label')).toBe(`${USE_AS_LABEL}: Vehicle data, including VIN for export_report`);
+    // A text button on the value’s last line, not a full button under it (.wr-link keeps the 44px tap area on touch screens).
+    for (const b of dataButtons()) {
+      expect([b.className, b.getAttribute('type'), b.textContent]).toEqual(['wr-link', 'button', USE_AS_LABEL]);
+      expect(b.previousElementSibling!.getAttribute('data-data-way')).toBe([...b.closest('[data-seen-data]')!.querySelectorAll('[data-data-way]')].at(-1)!.getAttribute('data-data-way'));
+      expect((b.parentElement as HTMLElement).style.display).toBe('flex');
+    }
   });
 
   it('a review’s page, the owner’s or a reviewer’s, stays as it was: no kinds, no button', async () => {
@@ -289,7 +302,7 @@ describe('“Use as label” for data', () => {
     expect(input('System for cancel_policy')!.value).toBe('');
     expect(save).not.toHaveBeenCalled();
     // Not the owner's until saved.
-    expect(dataCell('cancel_policy').textContent).toContain(SAW);
+    expect(dataCell('cancel_policy').querySelector('[data-seen-data]')).not.toBeNull();
     expect(dataCell('cancel_policy').querySelector('[data-told]')).toBeNull();
   });
 });
@@ -392,7 +405,7 @@ describe('Data and Risk', () => {
 });
 
 describe('without `data`', () => {
-  // The footprint’s markup without `data`, stored once (regenerated Dec 7 for the System cell and tool-line wording). A read without `data` must give it byte for byte.
+  // The footprint’s markup without `data`, stored once (regenerated Dec 7 for the System cell and tool-line wording, and again for the tidier Tools table). A read without `data` must give it byte for byte.
   const before = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'footprint-before-data.json'), 'utf8')) as Record<'plain' | 'plainNoLabels' | 'seen', string>;
   const cases = {
     plain: { load: { kind: 'ok' as const, footprint: SAMPLE_FOOTPRINT }, labels: toolLabelsOf(SAMPLE_REGISTER), onUseAsLabel: () => {} },

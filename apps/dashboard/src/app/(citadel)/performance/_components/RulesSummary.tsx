@@ -3,8 +3,10 @@
 /**
  * Performance › Rules: what the rules caught, read only. One line (blocked,
  * would have acted), and the five rules that caught the most under it, each with a bar on one scale. Each rule and its settings are in Controls; each agent's rule
- * activity is on Home's agents table.
+ * activity is on Home's agents table. Model routing's rows follow, then its mode now, then its
+ * detail (list prices, compared, measured) as closed rows that each say their line.
  */
+import { useId, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import type { GovernanceRule, RouteAgreement, RouteNet, RouteNetArm, RuleActionCounts, UnknownGovernanceRule } from '@/lib/whiteroom/types';
 import { RULE_LABELS, type GovernanceCounts } from '@/lib/governance';
@@ -15,7 +17,7 @@ import { ROUTES } from '@/lib/routes';
 import { switchMode } from '@/lib/route-switch';
 import { MODE_LABEL } from '@/lib/vocab';
 import { Legend, MeterBar, type ChartToken, type LegendItem } from '@whiteroom/ui';
-import { ModeTag } from './primitives';
+import { Disclosure, ModeTag } from './primitives';
 
 /** How many rules the card lists. */
 export const TOP_RULES = 5;
@@ -49,12 +51,25 @@ export function routingNow(rules: GovernanceRule[] | null): string {
   return mode ? MODE_LABEL[mode] : 'Mixed';
 }
 
+/** A closed row under the bars: closed until asked for, its body drawn only while open. */
+function Fold({ label, note, children, startOpen = false }: { label: string; note: ReactNode; children: ReactNode; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen);
+  const bodyId = useId();
+  return <div className="wr-rules-fold"><Disclosure label={label} note={note} open={open} onToggle={() => setOpen((v) => !v)} controls={bodyId}>{children}</Disclosure></div>;
+}
+
+/** A routing row's dollars: the same usage at each model's list price. Null when no call in the row has a price. */
+export function listPriceLine(totals: RouteTotals, mode: 'watch' | 'enforce'): string | null {
+  if (totals.calls <= totals.unpricedCalls) return null;
+  return `${fmtCost(totals.baselineMicros)} ${mode === 'enforce' ? 'on the model asked for' : 'as sent'}, ${fmtCost(totals.costMicros)} on the cheaper model`;
+}
+
 /** A row's bar, on the card's one scale. Not a tab stop: the row beside it reads the count out. */
 function RowMeter({ value, max, token, label }: { value: number; max: number; token: ChartToken; label: string }) {
   return <span className="wr-rules-meter"><MeterBar value={value} max={max} token={token} label={label} format={fmtCount} interactive={false} /></span>;
 }
 
-export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailable, routeWatch = null }: {
+export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailable, routeWatch = null, foldsOpen = false }: {
   /** Null while unknown. */
   counts: GovernanceCounts | null;
   /** Per rule id, from the same rows as the totals (newer engines). */
@@ -67,6 +82,8 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
   unavailable: boolean;
   /** Model routing in the range: the calls that could use a cheaper model, and the ones that went to one; null when the engine sends none. */
   routeWatch?: RouteWatch | null;
+  /** Routing's closed rows start open (tests and the preview). On the page they start closed. */
+  foldsOpen?: boolean;
 }) {
   const top = topCaught(counts, byRuleId, rules, unknownRules, TOP_RULES);
   const stopped = counts ? stoppedTotal(counts) : 0;
@@ -79,6 +96,8 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
   const watchCalls = couldRoute?.calls ?? 0;
   // One scale for every bar on the card: the largest count on it.
   const max = Math.max(1, stopped, alerts, watchCalls, routedCalls, ...top.map((r) => r.blocked + r.wouldBlock));
+  // The measured row is showing: the Enforce row's note points at that figure, not at an estimate.
+  const measured = typeof routeWatch?.net?.savedMicros === 'number';
   const anyBar = top.length > 0 || stopped + alerts > 0 || watchCalls > 0 || routedCalls > 0;
   const extra = counts ? [
     counts.paused ? `${fmtCount(counts.paused)} paused` : '',
@@ -110,7 +129,7 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
                   {r.blocked > 0 && <>blocked <strong className="wr-strong">{fmtCount(r.blocked)}</strong>{r.wouldBlock > 0 && ' · '}</>}
                   {r.wouldBlock > 0 && <>would have acted <strong className="wr-strong">{fmtCount(r.wouldBlock)}</strong></>}
                 </span>
-                {r.mode && <ModeTag mode={r.mode} />}
+                {r.mode && <span className="wr-cap wr-rules-mode">now <ModeTag mode={r.mode} /></span>}
                 <RowMeter value={r.blocked + r.wouldBlock} max={max} token={caughtToken(r)} label={`${r.label}, caught`} />
               </>
             );
@@ -135,19 +154,26 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
         </div>
       )}
       {couldRoute && <RouteRow totals={couldRoute} mode="watch" rules={rules} max={max} />}
-      {didRoute && <RouteRow totals={didRoute} mode="enforce" rules={rules} max={max} measured={typeof routeWatch?.net?.savedMicros === 'number'} />}
+      {didRoute && <RouteRow totals={didRoute} mode="enforce" rules={rules} max={max} />}
       {/* The rows above are what happened in the range. The mode now is said apart: it can have changed since. */}
-      {(couldRoute || didRoute) && <p className="wr-cap" style={{ margin: 0, padding: '0 20px 10px' }}>{RULE_LABELS.model_route} is now: <strong className="wr-strong">{routingNow(rules)}</strong>.</p>}
-      {agreementSaid(routeWatch?.agreement) && (
-        <div className="wr-rules-route">
-          <div className="wr-ctrl__row">
-            <span className="wr-ctrl__name">{RULE_LABELS.model_route} · compared</span>
-            <span className="wr-cap">{agreementSaid(routeWatch?.agreement)}</span>
-          </div>
-          <p className="wr-cap" style={{ margin: 0, padding: '0 0 10px' }}>The same request sent to two models on your list. Two models can agree and both be wrong.</p>
-        </div>
+      {(couldRoute || didRoute) && <p className="wr-cap wr-rules-now">{RULE_LABELS.model_route} is now: <strong className="wr-strong">{routingNow(rules)}</strong>.</p>}
+      {/* The dollars under each routing row: a closed row each, named with the mode its calls were made in. */}
+      {couldRoute && listPriceLine(couldRoute, 'watch') && (
+        <Fold startOpen={foldsOpen} label={`${RULE_LABELS.model_route}, at list prices · ${MODE_LABEL.watch}`} note={listPriceLine(couldRoute, 'watch')}>
+          <p className="wr-cap">The same usage at list prices. Nothing was changed, so this isn’t a saving.</p>
+        </Fold>
       )}
-      {routeWatch?.net && routeWatch.net.routed.periods + routeWatch.net.control.periods + routeWatch.net.unpricedPeriods > 0 && <RouteNetRow net={routeWatch.net} />}
+      {didRoute && listPriceLine(didRoute, 'enforce') && (
+        <Fold startOpen={foldsOpen} label={`${RULE_LABELS.model_route}, at list prices · ${MODE_LABEL.enforce}`} note={listPriceLine(didRoute, 'enforce')}>
+          <p className="wr-cap">The same usage at list prices.{measured ? '' : ' Until enough runs are measured, the difference is the estimate in Saved in total, under Cost.'}</p>
+        </Fold>
+      )}
+      {agreementSaid(routeWatch?.agreement) && (
+        <Fold startOpen={foldsOpen} label={`${RULE_LABELS.model_route} · compared`} note={agreementSaid(routeWatch?.agreement)}>
+          <p className="wr-cap">The same request sent to two models on your list. Two models can agree and both be wrong.</p>
+        </Fold>
+      )}
+      {routeWatch?.net && routeWatch.net.routed.periods + routeWatch.net.control.periods + routeWatch.net.unpricedPeriods > 0 && <RouteNetRow net={routeWatch.net} startOpen={foldsOpen} />}
     </div>
   );
 }
@@ -202,7 +228,7 @@ export function jobSize(arm: RouteNetArm): string | null {
  * left on the model asked for. Signed: a loss is said as a loss. Until there
  * are enough runs of each kind there is no figure, only the counts.
  */
-function RouteNetRow({ net }: { net: RouteNet }) {
+function RouteNetRow({ net, startOpen }: { net: RouteNet; startOpen: boolean }) {
   const { routed, control, savedMicros, unpricedPeriods, groups, savedRange } = net;
   // The figure can cover part of the fleet: the rest still needs more runs.
   const waiting = savedMicros !== null ? groups?.waiting ?? 0 : 0;
@@ -224,52 +250,49 @@ function RouteNetRow({ net }: { net: RouteNet }) {
   const failedCalls = (routed.armFailedCalls ?? 0) + (control.armFailedCalls ?? 0);
   const overQuota = (routed.armThrottledCalls ?? 0) + (control.armThrottledCalls ?? 0);
   const runs = <>{fmtCount(routed.periods)} routed {plural(routed.periods, 'run')}, {fmtCount(control.periods)} left on the model asked for</>;
+  const status = (
+    <>
+      {savedMicros === null
+        ? onlyLeftOut ? <>Not measured: jobs aren’t each sent as one run · {runs}</> : onlyUnsaid ? <>Too many calls with missing usage to measure yet · {runs}</> : <>Not enough runs to measure yet · {runs} · more of each needed</>
+        : <><strong className="wr-strong">{fmtCost(Math.abs(savedMicros))}</strong> {savedMicros >= 0 ? 'saved' : 'more spent'}{span && <> (could be {span})</>} · {runs}</>}
+      {waiting > 0 && <> · covers part of your fleet so far</>}
+      {unsaid > 0 && savedMicros !== null && <> · some of it has too many calls with missing usage to measure</>}
+      {unpricedPeriods > 0 && <> · {fmtCount(unpricedPeriods)} not priced</>}
+    </>
+  );
   return (
-    <div className="wr-rules-route">
-      <div className="wr-ctrl__row">
-        <span className="wr-ctrl__name">{RULE_LABELS.model_route} · measured</span>
-        <span className="wr-cap">
-          {savedMicros === null
-            ? onlyLeftOut ? <>Not measured: jobs aren’t each sent as one run · {runs}</> : onlyUnsaid ? <>Too many calls with missing usage to measure yet · {runs}</> : <>Not enough runs to measure yet · {runs} · more of each needed</>
-            : <><strong className="wr-strong">{fmtCost(Math.abs(savedMicros))}</strong> {savedMicros >= 0 ? 'saved' : 'more spent'}{span && <> (could be {span})</>} · {runs}</>}
-          {waiting > 0 && <> · covers part of your fleet so far</>}
-          {unsaid > 0 && savedMicros !== null && <> · some of it has too many calls with missing usage to measure</>}
-          {unpricedPeriods > 0 && <> · {fmtCount(unpricedPeriods)} not priced</>}
-        </span>
-      </div>
+    <Fold startOpen={startOpen} label={`${RULE_LABELS.model_route} · measured`} note={status}>
       {/* Beside the cost: whether the work got done, and whether calls failed, on each side. Shown once there is something to say. */}
-      {worked.length > 0 && <p className="wr-cap" style={{ margin: 0, padding: '0 0 4px' }}>Reported jobs: {worked.join(' · ')}.</p>}
-      {size.length > 0 && <p className="wr-cap" style={{ margin: 0, padding: '0 0 4px' }}>A job that worked took: {size.join(' · ')}.</p>}
+      {worked.length > 0 && <p className="wr-cap">Reported jobs: {worked.join(' · ')}.</p>}
+      {size.length > 0 && <p className="wr-cap">A job that worked took: {size.join(' · ')}.</p>}
       {failedCalls + overQuota > 0 && (
-        <p className="wr-cap" style={{ margin: 0, padding: '0 0 4px' }}>
+        <p className="wr-cap">
           {failedCalls > 0 && `Failed calls: ${fmtCount(routed.armFailedCalls ?? 0)} of ${fmtCount(routed.calls)} in routed runs, ${fmtCount(control.armFailedCalls ?? 0)} of ${fmtCount(control.calls)} in runs left on the model asked for.`}
           {overQuota > 0 && `${failedCalls > 0 ? ' ' : ''}${fmtCount(overQuota)} ${plural(overQuota, 'call')} over quota.`}
         </p>
       )}
-      {leftOut > 0 && <p className="wr-cap" style={{ margin: 0, padding: '0 0 4px' }}>{savedMicros !== null ? 'Left out: agents whose jobs aren’t each sent as one run. ' : ''}Give every job its own x-whiteroom-run value to compare it.</p>}
-      <p className="wr-cap" style={{ margin: 0, padding: '0 0 10px' }}>What routed runs cost against runs left on the model asked for.{savedMicros !== null && ' It is in Saved in total, under Cost, and not in Saved by WhiteRoom.'}</p>
-    </div>
+      {leftOut > 0 && <p className="wr-cap">{savedMicros !== null ? 'Left out: agents whose jobs aren’t each sent as one run. ' : ''}Give every job its own x-whiteroom-run value to compare it.</p>}
+      <p className="wr-cap">What routed runs cost against runs left on the model asked for.{savedMicros !== null && ' It is in Saved in total, under Cost, and not in Saved by WhiteRoom.'}</p>
+    </Fold>
   );
 }
 
 /**
  * Model routing: in Watch, the calls that could use a cheaper model; in
- * Enforce, the ones that went to one; and what they cost at each model. Its
- * own rows, apart from what rules caught: nothing was wrong with these calls.
- * The dollars are the same usage at list prices, so neither row is a saving
- * and neither is added to one.
+ * Enforce, the ones that went to one. Its own rows, apart from what rules
+ * caught: nothing was wrong with these calls. Neither row carries a mode tag:
+ * the mode now is said once, under them. What the calls cost at each model's
+ * list price is the closed row under that (listPriceLine): neither row is a
+ * saving and neither is added to one.
  */
-function RouteRow({ totals, mode, rules, max, measured = false }: { totals: RouteTotals; mode: 'watch' | 'enforce'; rules: GovernanceRule[] | null; /** The card's scale. */ max: number; /** The measured row is showing: the total uses that figure, not this row's difference. */ measured?: boolean }) {
+function RouteRow({ totals, mode, rules, max }: { totals: RouteTotals; mode: 'watch' | 'enforce'; rules: GovernanceRule[] | null; /** The card's scale. */ max: number }) {
   const routed = mode === 'enforce';
-  // At least one call with a price: the dollars and the note about them show together or not at all.
-  const hasDollars = totals.calls > totals.unpricedCalls;
   const own = (rules ?? []).filter((r) => r.ruleType === 'model_route');
   const inner = (
     <>
       <span className="wr-ctrl__name">{RULE_LABELS.model_route}</span>
       <span className="wr-cap">
         <strong className="wr-strong">{fmtCount(totals.calls)}</strong> {plural(totals.calls, 'call')} {routed ? 'went to a cheaper model' : 'could use a cheaper model'}
-        {hasDollars && <> · <strong className="wr-strong">{fmtCost(totals.baselineMicros)}</strong> {routed ? 'on the model asked for' : 'as sent'}, <strong className="wr-strong">{fmtCost(totals.costMicros)}</strong> on the cheaper model</>}
         {totals.unpricedCalls > 0 && <> · {fmtCount(totals.unpricedCalls)} not priced</>}
         {/* Beside the calls that went through: ones the cheaper model didn't answer, and ones it refused, which went as the agent wrote them. */}
         {!!totals.failedCalls && <> · {fmtCount(totals.failedCalls)} got no answer</>}
@@ -284,8 +307,6 @@ function RouteRow({ totals, mode, rules, max, measured = false }: { totals: Rout
       {own.length === 1
         ? <Link href={`${ROUTES.controls}?rule=${encodeURIComponent(own[0].id)}`} className="wr-ctrl__row">{inner}</Link>
         : <div className="wr-ctrl__row">{inner}</div>}
-      {/* A note on the dollars: only where the row has some. */}
-      {hasDollars && <p className="wr-cap" style={{ margin: 0, padding: '0 0 10px' }}>{routed ? `The same usage at list prices.${measured ? '' : ' Until enough runs are measured, the difference is the estimate in Saved in total, under Cost.'}` : 'The same usage at list prices. Nothing was changed, so this isn’t a saving.'}</p>}
     </div>
   );
 }

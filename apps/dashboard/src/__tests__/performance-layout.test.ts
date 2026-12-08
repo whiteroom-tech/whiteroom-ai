@@ -81,6 +81,8 @@ describe('Performance overview layout', () => {
     // Calls in calls, spend in percent.
     expect(withPrev).toMatch(/Model calls .*99 \+66 vs prior 24 h/);
     expect(withPrev).toMatch(/Spend .*\$0\.912 ↑ 100% vs prior 24 h/);
+    // Spend per call against the same prior range, beside it: $0.912 over 99 calls against $0.456 over 33.
+    expect(withPrev).toMatch(/Spend .*\$0\.912 ↑ 100% vs prior 24 h · per call ↓ 33%/);
     expect(withPrev).toMatch(/Typical response .*1\.9s ↓ 50% faster vs prior 24 h/);
     // Every Cost figure follows the range: Saved says what its dollars are, Less input sent has the range's tokens.
     // Saved says how much less input that was, input against input: output tokens (999,999 an hour here) aren't counted.
