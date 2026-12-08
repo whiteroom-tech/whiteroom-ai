@@ -8,6 +8,7 @@
 
 import { SAW } from '@/lib/footprint';
 import { TOLD } from '@/lib/agent-register';
+import { readCodes } from '@/lib/where';
 
 export type ExportSource = 'whiteroom_saw' | 'you_told_us' | 'not_covered';
 
@@ -62,7 +63,11 @@ export interface IndustryExport {
   draft: boolean;
   draftNote: string | null;
   supplement: { name: string; version: string; textRead: string };
-  pack: { id: string; version: number; name: string; mappingReviewedOn?: string; mappingOwner?: string; counselReviewedOn: string | null };
+  pack: {
+    id: string; version: number; name: string; mappingReviewedOn?: string; mappingOwner?: string; counselReviewedOn: string | null;
+    /** The pack's regulations by id, from mapping version 2 (regulations by agent spec 4.3). Read with exportSourceName. */
+    sources?: unknown;
+  };
   mappingVersion: number;
   sources: Partial<Record<ExportSource, string>>;
   reading?: string;
@@ -70,6 +75,7 @@ export interface IndustryExport {
   items: Record<string, string>;
   coverage: { agents: number; limits?: string[]; lowerBound?: string; [k: string]: unknown };
   notCovered: string[];
+  /** From mapping version 2 each entry may carry `where` and `regulations` (read with exportWhereOf: a value this build can't read is left out). */
   agents: Array<{ agentId: string; name: string | null; [k: string]: unknown }>;
   exhibitA: { note?: string; rows: ExhibitARow[]; inventory: ExhibitAInventory[] };
   exhibitB: { partial: true; note?: string; humanOversight: ExportField; evidence: ExportField; materialChange: ExportField; unsanctionedUse: ExportField; sensitiveData: ExportField };
@@ -99,6 +105,7 @@ export const SOURCE_LABEL: Record<ExportSource, string> = {
   you_told_us: TOLD,
   not_covered: 'Not covered',
 };
+export const WHERE_CHANGED_TEXT = 'Where an agent operates changed while the export ran. Export again.';
 export const SIGNED_RECORD_LINE = 'The JSON file is the signed record. This page is a readable copy of it.';
 export const DOWNLOADED_LINE = 'Downloaded. The JSON file is the signed record; the readable copy is for reading or printing.';
 /**
@@ -149,6 +156,42 @@ function isExport(e: unknown): boolean {
 export function readSignedExport(v: unknown): SignedExport | null {
   if (!obj(v) || !isSignature(v.signature) || !isExport(v.export)) return null;
   return v as unknown as SignedExport;
+}
+
+// ── Where each agent operates (mapping version 2) ─────────────────────────
+
+/** One agent's place and regulations in the export, as the readable copy shows them. */
+export interface ExportWhere {
+  /** null: not set. */
+  codes: string[] | null;
+  /** The engine's words for an agent with nothing set. */
+  note: string | null;
+  /** Regulation ids, as the engine listed them; null when the entry has no readable `regulations`. */
+  regulations: { applies: string[]; notHere: string[]; notYet: Array<{ source: string; from: string }> } | null;
+}
+
+/**
+ * An export agent's `where` and `regulations`, read on their own: null when the
+ * entry has no `where` (mapping version 1, an older engine) or one this build
+ * can't read. Never fails the export: the JSON file is the signed record.
+ */
+export function exportWhereOf(agent: unknown): ExportWhere | null {
+  if (!obj(agent) || !obj(agent.where)) return null;
+  const w = agent.where;
+  const codes = w.codes === null ? null : readCodes(w.codes);
+  if (w.source !== 'you_told_us' || (w.codes !== null && !codes)) return null;
+  const r = agent.regulations;
+  const ok = obj(r) && strs(r.applies) && strs(r.notHere) && Array.isArray(r.notYet) && r.notYet.every((x) => obj(x) && str(x.source) && str(x.from));
+  return {
+    codes, note: str(w.note) && w.note.length <= 300 ? w.note : null,
+    regulations: ok ? { applies: [...(r.applies as string[])], notHere: [...(r.notHere as string[])], notYet: (r.notYet as Array<{ source: string; from: string }>).map((x) => ({ source: x.source, from: x.from })) } : null,
+  };
+}
+
+/** A regulation's name from the export's `pack.sources`, else its id. */
+export function exportSourceName(sources: unknown, id: string): string {
+  const s = obj(sources) && Object.hasOwn(sources, id) ? sources[id] : null;
+  return obj(s) && str(s.name) && s.name.trim() ? s.name.trim() : id;
 }
 
 /** The header that tells the page which registers weren't in the export: never in the signed body. */
@@ -207,7 +250,7 @@ function agentList(ids: string[], total = ids.length): string {
 /**
  * What the owner reads for a refused export, from the status and the body
  * the engine (or the BFF) answered. `detail` is a list of agent ids for
- * register_changed, ["agents"] or ["bytes"] for export_too_large, and the
+ * register_changed and where_changed, ["agents"] or ["bytes"] for export_too_large, and the
  * agent id the BFF added to a bad_entry refusal (namedBadEntry).
  */
 export function exportRefusal(status: number, body: unknown): ExportRefusal {
@@ -225,6 +268,8 @@ export function exportRefusal(status: number, body: unknown): ExportRefusal {
         : 'The register changed since it was saved. Open each agent, save its register again, then download.',
     };
   }
+  // A save to where an agent operates landed while the export ran: nothing to fix, only to ask again.
+  if (reason === 'where_changed') return { reason, text: WHERE_CHANGED_TEXT };
   if (reason === 'export_too_large') {
     if (detail.includes('agents')) return { reason, text: `The export is too big: it covers at most ${EXPORT_LIMITS.agents} agents.` };
     if (detail.includes('bytes')) return { reason, text: `The export is too big to sign: at most ${MB}.` };

@@ -28,6 +28,8 @@ import { RulesOnAgent } from '@/components/agent/RulesOnAgent';
 import { AgentNamePanel } from '@/components/identity/AgentNamePanel';
 import { AgentContactPanel, ContactPanelView, contactNow } from '@/components/identity/AgentContactPanel';
 import { AgentRegisterPanel, RegisterPanelView, type RegisterDeps } from '@/components/identity/AgentRegisterPanel';
+import { AgentWherePanel, WherePanelView, type WhereLoad, type WhereNote } from '@/components/identity/AgentWherePanel';
+import { WHERE_PANEL_ID } from '@/lib/where';
 import { AgentTitle } from '@/components/agent/AgentTitle';
 import { AgentIdentityPanel } from '@/components/identity/IdentityMix';
 import { fetchControlActors, holdWho, type ControlActor } from '@/lib/control-actors';
@@ -124,6 +126,8 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     runDays?: RunDaysState; loadDay?: LoadDayRuns;
     /** Setup and How it connects, which read on their own on the real page. */
     name?: string | null; contact?: ContactView; register?: RegisterView; identity?: IdentityMixRow[];
+    /** Where it operates: what the read came to, and a save that stands in for the engine's. Left out: no panel. */
+    where?: WhereLoad; whereSave?: (codes: string[] | null, current: Extract<WhereLoad, { kind: 'ok' }>) => { load: WhereLoad; note: WhereNote | null };
     /** In place of the saves, so the sample changes on screen and nothing is sent. */
     rename?: typeof agentRename; registerDeps?: RegisterDeps;
   };
@@ -172,6 +176,10 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
   const [week, setWeek] = useState<AgentWeek | undefined>(preview?.week);
   const [contact, setContact] = useState<ContactView | null>(preview?.contact ?? null);
   const [register, setRegister] = useState<RegisterView | null>(preview?.register ?? null);
+  const [where, setWhere] = useState<WhereLoad | null>(preview?.where ?? null);
+  const [whereNote, setWhereNote] = useState<WhereNote | null>(null);
+  // A review's Change link (#where-it-operates) opens Setup; the panel scrolls itself into view once it is drawn.
+  useEffect(() => { if (window.location.hash === `#${WHERE_PANEL_ID}`) setSetupOpen(true); }, []);
   const [diagnosis, setDiagnosis] = useState<FleetDiagnosis | null>(preview?.diagnosis ?? null);
   // Its display name (A2), shown with the id; null until read, or when it has none.
   const [name, setName] = useState<string | null>(preview?.name ?? null);
@@ -568,6 +576,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     taskType: agent?.taskType,
     costNotScored,
     register: register?.ok ? { entry: register.entry, updatedAt: register.updatedAt } : register?.kind === 'error' ? 'error' : undefined,
+    where: where?.kind === 'ok' ? where.codes : where?.kind === 'error' ? 'error' : undefined,
   });
   const runsSum = runsRowSummary(runs);
   // Amber when Cost has no score for want of a task type; otherwise only a missing value is amber.
@@ -701,6 +710,11 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
                     {preview
                       ? <ContactPanelView view={contact} saving={false} note={null} onChange={(userId) => setContact((v) => (v?.ok ? { ...v, contact: v.candidates.find((c) => c.userId === userId) ?? null } : v))} />
                       : <AgentContactPanel key={`${fleetId}/${agentId}`} fleetId={fleetId} agentId={agentId} onView={setContact} />}
+
+                    {preview
+                      ? where && <WherePanelView load={where} note={whereNote} onRetry={() => setWhere(preview.where ?? null)}
+                          onSave={(codes) => { if (where.kind !== 'ok' || !preview.whereSave) return; const got = preview.whereSave(codes, where); setWhere(got.load); setWhereNote(got.note); }} />
+                      : <AgentWherePanel key={`${fleetId}/${agentId}/where`} fleetId={fleetId} agentId={agentId} onLoad={setWhere} />}
 
                     <Panel title="Task type">
                       <p className="wr-agent-cap" style={{ margin: '0 0 6px' }}>

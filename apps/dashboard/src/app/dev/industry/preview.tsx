@@ -17,7 +17,7 @@ import { toolLabelsOf } from '@/lib/agent-register';
 import { ExamExportView, saveReadableCopy } from '@/components/audit/ExamExport';
 import { examExportHtml } from '@/lib/exam-export-report';
 import { EXPORT_STATES, sampleSignedExport } from './export-samples';
-import { SAMPLE_AGENTS, SAMPLE_FLEET, olderEngine, SAMPLE_NOW, sampleReview, sampleStatusView, summaryFailed, sampleView, withAgentRules, withChanges, withSampleLines, withSampleTypes, withSourceEdges } from './sample';
+import { SAMPLE_AGENTS, SAMPLE_FLEET, olderEngine, SAMPLE_NOW, sampleReview, sampleStatusView, summaryFailed, sampleView, withAgentRules, withChanges, withSampleLines, withSampleTypes, withSourceEdges, withWhere } from './sample';
 import { REVIEW_STATES, SAMPLE_LINK_AGENTS, SAMPLE_NAMES, SAMPLE_REVIEWS, sampleFootprint, sampleRegister, SAMPLE_REGISTER, SAMPLE_REGISTER_DEPS, type ReviewSampleState } from './review-samples';
 
 /** The forms a review page can open with (?form=): a refused sign-off, or exceptions filled in wrong. */
@@ -54,9 +54,15 @@ const FORMS = {
  * &register=full|empty|reviewer and &area=catastrophe|reserves|fraud|none),
  * the area comes from its register; with &register=empty the owner can pick
  * an area in the register and Save, and the rules show without a reload.
+ * &where=on|notset|partial: where agents operate, on the page and on an agent's review (on: some states, every US
+ * state and not set; notset: no agent has a place; partial: some agents' values couldn't be read). Without it the
+ * reply is an older engine's, a fleet with it off, or one whose read failed: nothing about places shows. With
+ * &role=reviewer (or &register=reviewer on a review) the same lines show and nothing can be changed. The Setup
+ * panel's own states are on /dev/agent?where=….
  * Otherwise the Compliance checks page with its reviews list, and the owner's
- * exam export panel: &export=idle|busy|done|reviewed|left-out|changed|too-many|too-big|running|timed-out|unreadable
- * for its states, or &export=html for the readable copy (&draft=0: counsel reviewed). Nothing is fetched.
+ * exam export panel: &export=idle|busy|done|reviewed|left-out|changed|where-changed|too-many|too-big|running|timed-out|unreadable
+ * for its states, or &export=html for the readable copy (&draft=0: counsel reviewed; &where=on: with where each
+ * agent operates). Nothing is fetched.
  */
 export function IndustryPreview() {
   const q = useSearchParams();
@@ -73,7 +79,7 @@ export function IndustryPreview() {
   const changes = q.get('changes') === '1';
   const exportState = q.get('export') ?? 'idle';
   const edges = q.get('sources') === 'edge';
-  const shown = (v: ReturnType<typeof sampleView>) => { const w = changes ? withChanges(v) : v; return edges ? withSourceEdges(w) : w; };
+  const shown = (v: ReturnType<typeof sampleView>) => { const w = changes ? withChanges(v) : v; return withWhere(edges ? withSourceEdges(w) : w, q.get('where')); };
   if (page && Object.hasOwn(REVIEW_STATES, page)) {
     const detail = REVIEW_STATES[page];
     const form = q.get('form') as keyof typeof FORMS | null;
@@ -130,7 +136,7 @@ export function IndustryPreview() {
           {!reviewer && <ExamExportView state={(Object.hasOwn(EXPORT_STATES, exportState) ? EXPORT_STATES[exportState] : EXPORT_STATES.idle)()} packId="insurance"
             open={exportOpen} onToggle={() => setExportOpen((o) => !o)} onDownload={() => {}} onReadable={(done) => saveReadableCopy(done.signed, undefined, done.leftOut ?? null)} />}
           {exportState === 'html' && (
-            <iframe title="Exam export, readable copy" srcDoc={examExportHtml(sampleSignedExport(q.get('draft') !== '0'))} sandbox="" style={{ width: '100%', height: 900, border: '1px solid var(--line)', borderRadius: 14 }} />
+            <iframe title="Exam export, readable copy" srcDoc={examExportHtml(sampleSignedExport(q.get('draft') !== '0', q.get('where') === 'on'))} sandbox="" style={{ width: '100%', height: 900, border: '1px solid var(--line)', borderRadius: 14 }} />
           )}
           {reviews.row}
         </div>

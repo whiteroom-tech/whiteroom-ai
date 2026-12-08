@@ -25,7 +25,7 @@ const { AuditViewSwitch } = await import('@/components/audit/AuditTrailView');
 const { IndustryChecksBody, IndustryStatus, ReviewerIndustryView } = await import('@/components/audit/IndustryChecks');
 const { ToolTags, BlockToolsDraft, addBlockToolsRule } = await import('@/components/audit/ToolTags');
 const { ReviewBody } = await import('@/components/agent/AgentReview');
-const { SAMPLE_PACKS, sampleReview, sampleStatus, sampleView } = await import('@/app/dev/industry/sample');
+const { SAMPLE_PACKS, sampleReview, sampleStatus, sampleView, withWhere } = await import('@/app/dev/industry/sample');
 type View = import('@/lib/pack-actions').PackStatusView;
 
 let root: Root | null = null;
@@ -541,5 +541,91 @@ describe('a reviewer’s Industry checks (Rev 10, N7)', () => {
     await mount(h(ReviewerIndustryView, { fleetId: 'f9', asked: 'insurance', read }));
     await flush();
     expect(text()).toContain('Only this fleet’s owner');
+  });
+});
+
+// Regulations by agent spec Rev 1.4, Phase 1b: where each agent operates, on the list and on the review.
+describe('where it operates', () => {
+  const headers = () => [...el.querySelectorAll('th, [role=columnheader]')].map((x) => x.textContent);
+  const lines = () => [...el.querySelectorAll('[data-agent-where]')].map((x) => `${x.getAttribute('data-agent-where')}: ${x.textContent}`);
+
+  it('an older engine: no line, no filter, no counts, and the page is as it was', async () => {
+    await mount(h(IndustryStatus, { view: sampleView() }));
+    expect(el.querySelector('[data-agent-where], [data-where-filter], [data-source-reach], [data-where-note]')).toBeNull();
+    expect(text()).not.toMatch(/Where it operates|Where: /);
+    expect(text()).toContain('6 agents evaluated · 1 not live yet');
+  });
+
+  it('adds a line under each agent, in the same columns (none added)', async () => {
+    await mount(h(IndustryStatus, { view: sampleView() }));
+    const before = headers();
+    act(() => root?.unmount()); el.remove();
+    await mount(h(IndustryStatus, { view: withWhere(sampleView(), 'on') }));
+    expect(headers()).toEqual(before);
+    expect(lines()).toEqual([
+      'agent-7f3: Where: not set', 'claims-intake: Where: CO, NY', 'policy-service: Where: every US state',
+      'quote-assist: Where: TX', 'renewals: Where: NY', 'underwriting-notes: Where: not set',
+    ]);
+    expect(text()).not.toMatch(/jurisdiction/i);
+  });
+
+  it('filters the agents by place in the browser; every-state agents are listed under each place, and the counts stay the engine’s', async () => {
+    await mount(h(IndustryStatus, { view: withWhere(sampleView(), 'on') }));
+    const select = el.querySelector('[data-where-filter] select') as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent)).toEqual(['All agents', 'Colorado (2)', 'New York (3)', 'Texas (2)', 'Not set (2)']);
+    await choose(select, 'US-NY');
+    expect(lines().map((l) => l.split(':')[0])).toEqual(['claims-intake', 'policy-service', 'renewals']);
+    expect(text()).toContain('6 agents evaluated · 1 not live yet');
+    await choose(select, 'not_set');
+    expect(lines().map((l) => l.split(':')[0])).toEqual(['agent-7f3', 'underwriting-notes']);
+    await choose(select, '');
+    expect(lines()).toHaveLength(6);
+  });
+
+  it('a reply where only some agents carry a readable answer: those show, the rest are as before', async () => {
+    await mount(h(IndustryStatus, { view: withWhere(sampleView(), 'partial') }));
+    expect(lines().length).toBeGreaterThan(0);
+    expect(lines().length).toBeLessThan(6);
+    expect(text()).toContain('6 agents evaluated · 1 not live yet');
+    expect(text()).not.toContain('Couldn’t load');
+  });
+
+  it('says how many agents each regulation applies to, or when it starts', async () => {
+    await mount(h(IndustryStatus, { view: withWhere(sampleView(), 'on') }));
+    await click(el.querySelector('#pack-regulations-button') ?? undefined);
+    expect([...el.querySelectorAll('[data-source-reach]')].map((x) => `${x.getAttribute('data-source-reach')}: ${x.textContent}`)).toEqual([
+      'naic_bulletin: Applies to 6 of 6 agents', 'nydfs_500: Applies to 5 of 6 agents', 'co_sb26_189: From Jan 1, 2027',
+    ]);
+    expect(el.querySelector('[data-where-note]')?.textContent).toContain('WhiteRoom doesn’t decide which laws apply.');
+  });
+
+  it('the review: the owner’s line with a Change link, and citations that don’t apply stay, dimmed, with the reason in words', async () => {
+    await mount(h(ReviewBody, { agentId: 'quote-assist', view: withWhere(sampleReview('quote-assist'), 'on') }));
+    expect(el.querySelector('[data-review-where]')?.textContent).toBe('Where it operates: Texas Change');
+    expect(el.querySelector('[data-where-change]')?.getAttribute('href')).toBe('/agents/quote-assist#where-it-operates');
+    const off = [...el.querySelectorAll('[data-cite-off]')].map((x) => x.textContent);
+    expect(off).toContain('23 NYCRR Part 500 500.7(a) access privileges (not where this agent operates)');
+    expect(off.some((t) => /^Colorado SB 26-189 .*\(from Jan 1, 2027\)$/.test(t ?? ''))).toBe(true);
+    // The citations that apply are not marked, and every citation of the plain review is still there.
+    expect(off.some((t) => t?.includes('NAIC'))).toBe(false);
+    const withText = text();
+    act(() => root?.unmount()); el.remove();
+    await mount(h(ReviewBody, { agentId: 'quote-assist', view: sampleReview('quote-assist') }));
+    expect(el.querySelector('[data-review-where], [data-cite-off]')).toBeNull();
+    for (const cite of ['23 NYCRR Part 500 500.7(a) access privileges', 'NAIC Model Bulletin §3 3.5']) { expect(text()).toContain(cite); expect(withText).toContain(cite); }
+  });
+
+  it('the review, not set: says every regulation is listed and offers to set it', async () => {
+    await mount(h(ReviewBody, { agentId: 'agent-7f3', view: withWhere(sampleReview('agent-7f3'), 'on') }));
+    expect(el.querySelector('[data-review-where]')?.textContent).toBe('Where it operates: not set. Every regulation is listed. Set it');
+    expect([...el.querySelectorAll('[data-cite-off]')].every((x) => /\(from /.test(x.textContent ?? ''))).toBe(true);
+  });
+
+  it('a reviewer sees the line and the dimmed citations, with no link to change it', async () => {
+    const v = withWhere(sampleReview('quote-assist'), 'on');
+    await mount(h(ReviewBody, { agentId: 'quote-assist', view: { ...v, reviewer: true } }));
+    expect(el.querySelector('[data-review-where]')?.textContent).toBe('Where it operates: Texas');
+    expect(el.querySelector('[data-where-change]')).toBeNull();
+    expect(el.querySelectorAll('[data-cite-off]').length).toBeGreaterThan(0);
   });
 });

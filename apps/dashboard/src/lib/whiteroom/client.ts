@@ -6,6 +6,7 @@
 //   - no key -> unauthenticated (e.g. token_login)
 
 import { complianceWords } from '@/lib/packs';
+import { readCodes } from '@/lib/where';
 import { exportRefusal, LEFT_OUT_HEADER, leftOutOf, readSignedExport, type ExportRefusal, type LeftOut, type SignedExport } from '@/lib/industry-export';
 import { AGENT_KEY_MODES, IDENTITY_CREDENTIALS, IDENTITY_NAME_SOURCES, UNBOUND_CREDENTIALS, type AgentKeyMode, type AgentKeyReadiness, type AgentKeyRuleResult, type IdentityMixRow, type ReadinessBlocker, type UnboundCredential } from '@/lib/agent-identity';
 import type {
@@ -74,6 +75,10 @@ import type {
   PacksGetResult,
   PackStatusResult,
   PackStatusFlags,
+  AgentWhere,
+  WhereSummary,
+  AgentPlaces,
+  AgentPlacesSetResult,
   PackEvidence,
   AgentSignoff,
   AgentSignoffSigned,
@@ -247,7 +252,7 @@ const READ_ACTIONS: ReadonlySet<string> = new Set([
   'agent_budgets_get', 'agent_names_get', 'identity_mix', 'agent_key_rule_get', 'agent_key_readiness', 'replay_get', 'governance_list', 'get_diagnosis', 'audit_integrity', 'verify_audit', 'audit_summary',
   'rule_would_act', 'list_runs', 'rule_actions', 'run_days', 'get_run_events', 'alerts_get', 'health_history', 'job_outcomes',
   'fleet_data_settings_get', 'compression_preview', 'tools_seen', 'send_seen_list',
-  'packs_get', 'tool_tags_get', 'pack_status', 'reviews_list', 'review_get', 'compliance_events',
+  'packs_get', 'tool_tags_get', 'pack_status', 'reviews_list', 'review_get', 'compliance_events', 'agent_jurisdictions_get',
 ]);
 
 /** Reads that aren't asked twice (so not in READ_ACTIONS) and change nothing: the shared compliance status stays. */
@@ -1753,11 +1758,32 @@ export function readAgentTypes(v: unknown): PackAgentType[] {
 }
 
 /** The pack's lines and the fleet's, read together so a written id is always one of the lines. */
-function packLinesOf(pack: Record<string, unknown>): { lines: PackLine[]; linesWritten: string[] | null; sources: Record<string, PackSource> } {
+function packLinesOf(pack: Record<string, unknown>, whereOn: boolean): { lines: PackLine[]; linesWritten: string[] | null; sources: Record<string, PackSource> } {
   const lines = readPackLines(pack.lines);
   // Each source's own lines, kept only as a list of text; the page doesn't read them, but nothing odd passes through.
-  const sources = Object.fromEntries(Object.entries(pack.sources as Record<string, PackSource & { lines?: unknown }>).map(([k, { lines: l, ...s }]) => [k, strs(l) ? { ...s, lines: [...l] } : s]));
+  // Its `in` and `from` (where and from when it applies) are kept only with `whereAsOf` in the reply, and only in a shape this build reads.
+  const sources = Object.fromEntries(Object.entries(pack.sources as Record<string, Omit<PackSource, 'lines' | 'in' | 'from'> & { lines?: unknown; in?: unknown; from?: unknown }>).map(([k, { lines: l, in: places, from, ...s }]) => [k, {
+    ...s, ...(strs(l) && { lines: [...l] }), ...(whereOn && strs(places) && places.length > 0 && { in: [...places] }), ...(whereOn && utcDay(from) && { from }),
+  }]));
   return { lines, linesWritten: readLinesWritten(pack.linesWritten, lines), sources };
+}
+
+/**
+ * One agent's `where` in a pack_status reply (regulations by agent spec 4.1), read on its own: null for anything this
+ * build can't show (a place it doesn't list, a wrong shape), and nothing about where that agent operates shows.
+ */
+export function readAgentWhere(v: unknown): AgentWhere | null {
+  if (!obj(v)) return null;
+  const codes = v.codes === null ? null : readCodes(v.codes);
+  if (v.codes !== null && !codes) return null;
+  if (!strs(v.notHere) || !Array.isArray(v.notYet) || !v.notYet.every((n) => obj(n) && str(n.source) && utcDay(n.from))) return null;
+  return { codes, notHere: [...v.notHere], notYet: (v.notYet as Array<{ source: string; from: string }>).map((n) => ({ source: n.source, from: n.from })) };
+}
+
+/** pack_status `whereSummary`, read on its own: null when missing or not whole counts. */
+export function readWhereSummary(v: unknown): WhereSummary | null {
+  if (!obj(v) || !whole(v.set) || !whole(v.notSet) || !obj(v.bySource) || !Object.values(v.bySource).every(whole)) return null;
+  return { set: v.set, notSet: v.notSet, bySource: { ...(v.bySource as Record<string, number>) } };
 }
 
 /** pack_status `pack.lines`: [] when missing (an older engine) or malformed. */
@@ -1810,13 +1836,17 @@ export function readPackStatus(r: unknown): PackStatusResult | null {
   const statements = rowIds('owner_statement').length;
   // An engine before the summary (or one not asked) sends none: null for every agent. With it, an answer that can't be read is that agent's alone.
   const signoffOf = (v: unknown): AgentSignoff | null => (flags.signoff ? readAgentSignoff(v, practice, statements) ?? { kind: 'unknown', reason: 'unreadable' } : null);
+  // Where agents operate (regulations by agent spec 4.1): shown only when the reply names the day it judged dates against.
+  // Without it (an older engine, the feature off) nothing about places or dates is kept, whatever else the reply carries.
+  const whereAsOf = utcDay(r.whereAsOf) ? r.whereAsOf : null;
   const items = read.agents.items.map((a) => ({
     ...a, notPassed: strs(a.notPassed) ? a.notPassed : [], notSetUp: strs(a.notSetUp) ? a.notSetUp : [],
-    signoff: signoffOf(a.signoff), changed: readChangeWatch(a.changed),
+    signoff: signoffOf(a.signoff), changed: readChangeWatch(a.changed), where: whereAsOf ? readAgentWhere(a.where) : null,
   }));
   return {
     // examExport: only a false hides the export; missing or another type (an older engine) shows it, as before.
-    ...read, pack: { ...read.pack, agentTypes: readAgentTypes(pack.agentTypes), ...packLinesOf(pack), examExport: pack.examExport !== false }, agents: { ...read.agents, items }, flags,
+    ...read, pack: { ...read.pack, agentTypes: readAgentTypes(pack.agentTypes), ...packLinesOf(pack, whereAsOf !== null), examExport: pack.examExport !== false }, agents: { ...read.agents, items }, flags,
+    whereAsOf, whereSummary: whereAsOf ? readWhereSummary(r.whereSummary) : null,
     signoffAsOf: flags.signoff && isoish(r.signoffAsOf) ? r.signoffAsOf : null,
     signoffComplete: flags.signoff && r.signoffComplete === true && items.every((a) => a.signoff?.kind !== 'unknown'),
   };
@@ -1840,6 +1870,45 @@ export async function packStatus(
   const read = readPackStatus(res);
   if (!read) throw unreadable('pack_status');
   return read;
+}
+
+
+// -- Where an agent operates (regulations by agent spec Rev 1.4, section 4) --
+//
+// Owner only, through the BFF, on the plan. An engine without the actions
+// answers "Unknown action" (isUnknownAction); one with them off for the
+// fleet, 404 not_available. The panel hides for both.
+
+const placesOrNull = (v: unknown): v is string[] | null => v === null || readCodes(v) !== null;
+
+/** Where one agent operates, as stored: no entry reads as not set (`codes` null, `version` 0). */
+export async function agentJurisdictionsGet(fleetId: string, agentId: string): Promise<AgentPlaces> {
+  const r = await apiCall<unknown>({ action: 'agent_jurisdictions_get', fleet_id: fleetId, agent_id: agentId });
+  if (!obj(r) || (r.fleetId !== undefined && r.fleetId !== fleetId) || !Array.isArray(r.agents)) throw unreadable('agent_jurisdictions_get');
+  const mine = r.agents.find((a) => obj(a) && a.agentId === agentId) as Record<string, unknown> | undefined;
+  if (!mine) return { agentId, codes: null, version: 0 };
+  const codes = readCodes(mine.codes);
+  if (!codes || !whole(mine.version)) throw unreadable('agent_jurisdictions_get');
+  return { agentId, codes, version: mine.version };
+}
+
+/**
+ * Sets where one agent operates: "US" alone or a list of places; null clears it. `baseVersion` is the version it
+ * was read at (0 when nothing is set). A list someone else changed since comes back `stale` with theirs when the
+ * engine sends it; nothing is overwritten. The same list sent again succeeds and changes nothing.
+ */
+export async function agentJurisdictionsSet(fleetId: string, agentId: string, codes: string[] | null, baseVersion: number): Promise<AgentPlacesSetResult> {
+  const res = await postRaw({ action: 'agent_jurisdictions_set', fleet_id: fleetId, agent_id: agentId, codes, base_version: baseVersion });
+  if (res.status === 409) {
+    const body = await res.clone().json().catch(() => null) as { reason?: unknown; codes?: unknown; version?: unknown } | null;
+    if (body?.reason === 'stale') return { kind: 'stale', stored: placesOrNull(body.codes) && whole(body.version) ? { codes: body.codes === null ? null : readCodes(body.codes), version: body.version } : null };
+  }
+  if (!res.ok) throw await failureOf(res);
+  const body = await res.json().catch(() => null) as { success?: unknown; codes?: unknown; version?: unknown } | null;
+  // A cleared entry has no row, so the engine may send no version for it: 0, as for one never set.
+  const version = body?.codes === null && body.version === undefined ? 0 : body?.version;
+  if (body?.success !== true || !placesOrNull(body.codes) || !whole(version)) throw unreadable('agent_jurisdictions_set');
+  return { kind: 'saved', codes: body.codes === null ? null : readCodes(body.codes), version };
 }
 
 
@@ -2098,6 +2167,8 @@ const COMPLIANCE_FIELDS: Record<ComplianceEvent['type'], Record<string, (v: unkn
   agent_signed_off: { agentId: str, reviewId: str, outcome: str, packId: str, packVersion: (v) => Number.isSafeInteger(v), by: str, role: str },
   review_change_found: { agentId: str, reviewId: str, signoffId: str, reasons: strs },
   agent_register_changed: { agentId: str, registerHash: str, by: str },
+  // Where an agent operates changed (regulations by agent spec 3.3): the places added and removed, as lists of text.
+  agent_jurisdictions_changed: { agentId: str, added: strs, removed: strs, by: str },
 };
 /** A time the engine sent: kept as the string it came as (microseconds and all), only checked to be one. */
 const isTime = (v: unknown): v is string => str(v) && v.length <= 40 && !Number.isNaN(Date.parse(v));

@@ -64,6 +64,8 @@ export const DASHBOARD_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'held_reply_get', 'held_reply_approve',
   // Job roles (job roles spec 3.2): making, renaming and deleting one, and moving an agent between them, change which rules cover it.
   'role_create', 'role_update', 'role_delete', 'role_assign',
+  // Where an agent operates (regulations by agent spec, section 4): the owner's to read and set. Not reviewer actions.
+  'agent_jurisdictions_get', 'agent_jurisdictions_set',
 ]);
 
 /**
