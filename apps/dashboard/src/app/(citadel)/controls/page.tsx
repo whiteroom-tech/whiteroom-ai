@@ -1265,7 +1265,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                 {rules.length > 0 && canStop.length <= 1 && shown.some((r) => r.mode !== "off" && !canStop.includes(r)) && (
                   <p className="ctl-amber">
                     {canStop.length === 0
-                      ? <><strong>No rule blocks yet.</strong> {modesWithoutBlock(lead)}</>
+                      // The modes count only rules that are set up: with none, the line ends at its first sentence.
+                      ? <><strong>No rule blocks yet.</strong>{modesWithoutBlock(lead) && ` ${modesWithoutBlock(lead)}`}</>
                       : <><strong>Only 1 rule blocks</strong>, and {blocksWhen(canStop[0])}.</>}
                   </p>
                 )}

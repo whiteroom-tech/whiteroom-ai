@@ -151,6 +151,17 @@ describe('Controls, top to bottom', () => {
     m.root.unmount();
   });
 
+  it('"No rule blocks yet." ends there when the only rules that are on aren’t set up, and names the modes otherwise', async () => {
+    fleet.rules = [rule('n1', 'tool_list', { params: { blockedTools: [] } }), rule('n2', 'call_rate', { mode: 'off', params: { maxCalls: 60 } })];
+    const m = await mount();
+    expect(m.el.querySelector('.ctl-amber')!.textContent).toBe('No rule blocks yet.');
+    m.root.unmount();
+    fleet.rules = [rule('n3', 'spend_cap', { params: { dailyCap: 40, scope: 'day', unit: 'dollars' } })];
+    const w = await mount();
+    expect(w.el.querySelector('.ctl-amber')!.textContent).toBe('No rule blocks yet. 1 Watch');
+    w.root.unmount();
+  });
+
   it('no Fleet settings card where neither setting applies', async () => {
     fleet.ruleTypes = ['spend_cap']; fleet.key = { applies: false, mode: 'off', since: null, summary: null };
     const m = await mount();
