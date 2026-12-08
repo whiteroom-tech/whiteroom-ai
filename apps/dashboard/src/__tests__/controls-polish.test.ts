@@ -131,6 +131,10 @@ describe('Controls, top to bottom', () => {
     const m = await mount();
     expect(m.el.querySelector('.ctl-card__title')!.textContent).toBe('Only for night-batch');
     expect(m.summary('Also covered by 3 rules for all agents')).toBe('1 Enforce · 2 Watch');
+    // With an agent picked, its rules lead: Fleet settings comes after them and the folded rules for all agents, not above.
+    const titles = [...m.el.querySelectorAll('.ctl-main .ctl-card__title')].map((x) => x.textContent);
+    expect(titles.indexOf('Fleet settings')).toBeGreaterThan(titles.indexOf('Only for night-batch'));
+    expect(m.disc('Also covered by 3 rules for all agents')!.compareDocumentPosition(m.settings()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(m.disc('Rules for specific agents')).toBeUndefined();
     // Model routing sets every agent, so it and its row are absent; One key per agent stays.
     expect(m.settings()!.querySelector('[aria-label="Model routing"]')).toBeNull();
