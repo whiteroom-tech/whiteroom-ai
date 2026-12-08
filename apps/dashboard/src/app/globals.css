@@ -1295,11 +1295,12 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-home-mid[data-wide] > .wr-home-mid__agents { grid-column: 1 / -1; }
 .wr-home-mid > .wr-chart-card { min-width: 0; }
 /* Wide: the legend shares the day line's row (the day's words left, the legend right), so the agents start higher. */
-.wr-home-mid[data-wide] > .wr-chart-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; }
+.wr-home-mid[data-wide] > .wr-chart-card { --week-legend: 15rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; }
 .wr-home-mid[data-wide] > .wr-chart-card > * { grid-column: 1 / -1; }
 .wr-home-mid[data-wide] > .wr-chart-card > .wr-chart-card__body { grid-row: 2; }
-.wr-home-mid[data-wide] > .wr-chart-card > .wr-legend { grid-row: 2; grid-column: 2; align-self: start; z-index: 1; padding: 12px 18px 0; }
-.wr-home-mid[data-wide] > .wr-chart-card .wr-home-week__line { max-width: calc(100% - 15rem); }
+/* The legend never grows past the room the day line leaves it (--week-legend): a longer one wraps inside it. */
+.wr-home-mid[data-wide] > .wr-chart-card > .wr-legend { grid-row: 2; grid-column: 2; align-self: start; z-index: 1; box-sizing: border-box; max-width: var(--week-legend); padding: 12px 18px 0; justify-content: flex-end; }
+.wr-home-mid[data-wide] > .wr-chart-card .wr-home-week__line { max-width: calc(100% - var(--week-legend)); }
 /* The page's blocks sit 32px apart; Today and the row under it a little closer. */
 .wr-home > .wr-home-today { margin-bottom: 24px; }
 .wr-home-mid .wr-section-head { margin-bottom: 12px; }

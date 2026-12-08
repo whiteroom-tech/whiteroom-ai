@@ -142,6 +142,27 @@ describe('This week, Latest changes and the agents', () => {
     expect(order(el)).toEqual(['This week', 'Agents', 'Latest changes']);
   });
 
+  it('follows the pane as it is resized, both ways, and stops watching when the page goes', async () => {
+    const watchers: { cb: () => void; observe: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }[] = [];
+    vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); disconnect = vi.fn(); constructor(cb: () => void) { watchers.push({ cb, observe: this.observe, disconnect: this.disconnect }); } });
+    const width = paneIs(WIDE_PANE_PX - 1);
+    const { el } = await mount(view());
+    expect(order(el)).toEqual(['This week', 'Agents', 'Latest changes']);
+    const pane = watchers.find((w) => w.observe.mock.calls.length === 1)!;
+    width.mockReturnValue(WIDE_PANE_PX + 200);
+    await act(async () => pane.cb());
+    expect(order(el)).toEqual(['This week', 'Latest changes', 'Agents']);
+    width.mockReturnValue(WIDE_PANE_PX - 300);
+    await act(async () => pane.cb());
+    expect(order(el)).toEqual(['This week', 'Agents', 'Latest changes']);
+    expect(pane.disconnect).not.toHaveBeenCalled();
+    const m = mounted.pop()!;
+    await act(async () => { m.root.unmount(); });
+    m.el.remove();
+    expect(pane.disconnect).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
   it('Latest changes keeps its heading id, its caption and its links in both places', async () => {
     paneIs(WIDE_PANE_PX);
     const { el } = await mount(view());
