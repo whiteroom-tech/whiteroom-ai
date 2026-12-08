@@ -102,14 +102,14 @@ export function LiveFeedPanel({ fleetId, authKey, refreshSignal, preview, previe
   function pickFilter(f: LiveFilter) { setFilter(f); setPage(0); safeSet('wr_live_feed_filter', f); }
 
   const kept = `What agents said and did. Kept ${ttlHours} hours, not part of the audit record.`;
-  // The row says what it holds; a failed read says so there too, in red, as inside. Loading is said once, inside.
-  const summary = open && error ? 'Live feed unavailable. Try Refresh.' : kept;
+  // The row says what it holds. Loading and a failed read are each said once, inside (a read only fails while the row is open); a failed read also turns the row red.
+
 
   return (
     <Disclosure
       id="home-live-feed"
       title="Live feed"
-      summary={summary}
+      summary={kept}
       tone={open && error ? 'bad' : undefined}
       open={open}
       onToggle={() => (open ? hide() : reveal())}

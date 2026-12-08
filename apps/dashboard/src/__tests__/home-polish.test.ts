@@ -93,11 +93,12 @@ describe('Live feed, a closed row', () => {
     expect(text(el)).toContain('Nothing in the last 72 hours.');
   });
 
-  it('a failed read says so on the row, in red, and inside as an alert; a Refresh while open reads again', async () => {
+  it('a failed read turns the row red and says so once, inside, as an alert; a Refresh while open reads again', async () => {
     feed.fn.mockResolvedValue({ error: 'nope' });
     const { el, render } = await mount(panel());
     await act(async () => toggle(el).click()); await flush();
-    expect(text(toggle(el))).toContain('Live feed unavailable. Try Refresh.');
+    expect(text(toggle(el))).not.toContain('unavailable');
+    expect(text(el).match(/Live feed unavailable/g)).toHaveLength(1);
     expect(el.querySelector('section')!.getAttribute('data-tone')).toBe('bad');
     expect(text(el.querySelector('[role=alert]'))).toBe('Live feed unavailable. Try Refresh.');
     feed.fn.mockResolvedValue({ entries: rows(1), total: 1 });
