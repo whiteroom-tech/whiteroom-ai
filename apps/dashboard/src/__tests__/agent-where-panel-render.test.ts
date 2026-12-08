@@ -162,6 +162,50 @@ describe('replies that land late', () => {
     expect(panel()?.querySelector('[role=status]')?.textContent).toBe('Cleared.');
   });
 
+  it('a save that lands after the page went to another agent and came back is dropped: what was read again stays', async () => {
+    const save = held<{ kind: 'saved'; codes: string[] | null; version: number }>();
+    let a1 = stored('a1', ['US-NY'], 3);
+    api.agentJurisdictionsGet.mockImplementation(async (_f: string, agentId: string) => (agentId === 'a1' ? a1 : stored('a2', ['US-TX'], 1)));
+    api.agentJurisdictionsSet.mockImplementationOnce(() => save.promise);
+    await mount(h(AgentWherePanel, { fleetId: 'f1', agentId: 'a1' }));
+    await flush();
+    await click(button('Clear'));
+    await rerender(h(AgentWherePanel, { fleetId: 'f1', agentId: 'a2' }));
+    await flush();
+    // Someone else set it meanwhile; coming back reads that.
+    a1 = stored('a1', ['US-NJ'], 7);
+    await rerender(h(AgentWherePanel, { fleetId: 'f1', agentId: 'a1' }));
+    await flush();
+    expect(now()).toBe('New Jersey');
+    await act(async () => { save.resolve({ kind: 'saved', codes: null, version: 0 }); });
+    await flush();
+    expect(now()).toBe('New Jersey');
+    expect(panel()?.querySelector('[role=status]')).toBeNull();
+    api.agentJurisdictionsSet.mockResolvedValueOnce({ kind: 'saved', codes: null, version: 0 });
+    await click(button('Clear'));
+    await flush();
+    expect(api.agentJurisdictionsSet).toHaveBeenLastCalledWith('f1', 'a1', null, 7);
+  });
+
+  it('a save that lands after the packs list turned off and on is dropped the same way', async () => {
+    const save = held<{ kind: 'saved'; codes: string[] | null; version: number }>();
+    api.agentJurisdictionsGet.mockResolvedValueOnce(stored('a1', ['US-NY'], 3)).mockResolvedValueOnce(stored('a1', ['US-NJ'], 7));
+    api.agentJurisdictionsSet.mockImplementationOnce(() => save.promise);
+    await mount(h(AgentWherePanel, { fleetId: 'f1', agentId: 'a1' }));
+    await flush();
+    await click(button('Clear'));
+    packs.load = off();
+    await rerender(h(AgentWherePanel, { fleetId: 'f1', agentId: 'a1' }));
+    packs.load = on();
+    await rerender(h(AgentWherePanel, { fleetId: 'f1', agentId: 'a1' }));
+    await flush();
+    expect(now()).toBe('New Jersey');
+    await act(async () => { save.resolve({ kind: 'saved', codes: null, version: 0 }); });
+    await flush();
+    expect(now()).toBe('New Jersey');
+    expect(button('Clear')?.disabled).toBe(false);
+  });
+
   it('a second press while a save is out sends nothing more', async () => {
     const save = held<{ kind: 'saved'; codes: string[] | null; version: number }>();
     api.agentJurisdictionsGet.mockResolvedValue(stored('a1', ['US-NY'], 3));

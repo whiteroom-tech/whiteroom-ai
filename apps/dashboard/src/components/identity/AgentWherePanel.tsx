@@ -163,11 +163,13 @@ export function AgentWherePanel({ fleetId, agentId, onLoad }: {
   const [tries, setTries] = useState(0);
   useEffect(() => { onLoad?.(load); }, [load, onLoad]);
 
-  const current = useRef(`${fleetId}/${agentId}`);
-  current.current = `${fleetId}/${agentId}`;
+  // Counts the reads started. A save's reply is kept only if no read started since: the page moved to another
+  // agent (even there and back), or the packs list turned off and on, and what is shown was read again.
+  const reads = useRef(0);
 
   useEffect(() => {
     let live = true;
+    reads.current += 1;
     setLoad({ kind: 'loading' });
     setNote(null);
     setSaving(false);
@@ -193,11 +195,11 @@ export function AgentWherePanel({ fleetId, agentId, onLoad }: {
 
   async function save(codes: string[] | null) {
     if (load.kind !== 'ok' || saving) return;
-    const asked = `${fleetId}/${agentId}`;
+    const asked = reads.current;
     setSaving(true);
     setNote(null);
     const got = await saveWhere(fleetId, agentId, codes, load);
-    if (current.current !== asked) return;
+    if (reads.current !== asked) return;
     setLoad(got.load);
     setNote(got.note);
     setSaving(false);

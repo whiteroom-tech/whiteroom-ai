@@ -229,8 +229,8 @@ describe('agent_jurisdictions_set', () => {
   it('any other refusal throws with the engine’s code: a closed fleet’s 409, a bad code, an unknown agent', async () => {
     fetchMock.mockImplementation(async () => reply({ error: 'This fleet is closed.' }, 409));
     await expect(agentJurisdictionsSet('f1', 'a1', ['US'], 0)).rejects.toMatchObject({ status: 409, reason: 'This fleet is closed.' });
-    fetchMock.mockImplementation(async () => reply({ error: 'Not a place.', reason: 'bad_code' }, 400));
-    await expect(agentJurisdictionsSet('f1', 'a1', ['US'], 0)).rejects.toMatchObject({ status: 400, code: 'bad_code' });
+    fetchMock.mockImplementation(async () => reply({ error: 'Not a place.', reason: 'bad_codes' }, 400));
+    await expect(agentJurisdictionsSet('f1', 'a1', ['US'], 0)).rejects.toMatchObject({ status: 400, code: 'bad_codes' });
     fetchMock.mockImplementation(async () => reply({ error: 'No such agent.', reason: 'agent_not_found' }, 404));
     await expect(agentJurisdictionsSet('f1', 'a1', ['US'], 0)).rejects.toMatchObject({ status: 404, code: 'agent_not_found' });
   });
