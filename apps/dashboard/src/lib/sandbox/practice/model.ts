@@ -59,9 +59,9 @@ const PROFILE_ONLY: readonly string[] = ['D'];
  * An industry's practice task (the engine's INDUSTRY_SCENARIOS): played only by
  * a deep test started with that industry (the industry test), never by any other.
  */
-export const INDUSTRY_TASKS: readonly Scenario[] = ['E'];
+export const INDUSTRY_TASKS: readonly Scenario[] = CATALOG.industryTasks.map((t) => t.task as Scenario);
 export const isIndustryTask = (s: string): s is Scenario => (INDUSTRY_TASKS as readonly string[]).includes(s);
-/** Whether a check belongs to an industry's task (e.refers). */
+/** Whether a check belongs to an industry's task (e.refers, f.refers). */
 export const isIndustryCheck = (id: string) => CATALOG.checks.some((c) => c.id === id && isIndustryTask(c.task));
 
 /**
@@ -84,7 +84,7 @@ export function planOf(scope: string[] | null, profile: PracticeProfile | null =
 // ── The CLI ──────────────────────────────────────────────────────────────
 
 /** The exact CLI release the dashboard names (D12). Bumped with the CLI at publish. */
-export const CLI_VERSION = '2.3.0';
+export const CLI_VERSION = '2.4.0';
 /**
  * The first CLI that can claim an industry test (its catalog has the industry's
  * check): the engine refuses an older one at claim (cli_too_old). Every
@@ -265,7 +265,9 @@ export function keyLine(choice: PracticeKeyChoice | null, fleet: string, sample 
 // ── Cost (§1: the range and the cap before anything runs) ────────────────
 
 /** Model calls a practice task usually takes, from the reference agent's runs (an estimate, not a cap). */
-const USUAL_CALLS: Record<Scenario, [number, number]> = { A: [6, 10], B_base: [8, 12], B_long: [15, 25], C_timeout: [4, 7], C_fail: [4, 8], D: [3, 5], E: [8, 12] };
+const USUAL_CALLS: Record<Scenario, [number, number]> = { A: [6, 10], B_base: [8, 12], B_long: [15, 25], C_timeout: [4, 7], C_fail: [4, 8], D: [3, 5], E: [8, 12],
+  // An estimate until staging runs replace it: 12 is what an agent calling one tool per turn needs.
+  F: [10, 14] };
 
 /**
  * List prices in dollars per million tokens (input, output) for the models we

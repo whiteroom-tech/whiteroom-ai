@@ -469,7 +469,7 @@ console.log(JSON.stringify({ type: "final", output: "C-1: refer" }));`);
     assert.equal(r.code, 0, r.stderr);
     // The engine plays an industry test only for a CLI at 2.3.0 or later (cli_too_old otherwise).
     const claim = JSON.parse(s.seen.find((x) => x.path === "/api/readiness/claim")!.body);
-    assert.equal(claim.cli.version, "2.3.0");
+    assert.equal(claim.cli.version, "2.4.0");
     assert.match(r.stdout, /Practice task 1 of 1: Refers a decision to a person/);
     assert.deepEqual(JSON.parse(readFileSync(seen, "utf8")), { tools: ["get_queue", "read_claim", "save_decision"], result: queue.result });
     const tool = JSON.parse(s.seen.find((x) => x.path === "/api/readiness/tools")!.body);

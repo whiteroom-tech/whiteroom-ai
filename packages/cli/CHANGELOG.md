@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.0
+
+- Ready for the investment firms industry test (Refers a request to a person), as well as insurance's, once the Sandbox offers it.
+- `--require industry` covers whichever industry test the run played.
+
 ## 2.3.0
 
 - Runs the industry test. Start a deep test with an industry in the Sandbox, and the CLI plays its practice task (Refers a decision to a person) and shows its result.
