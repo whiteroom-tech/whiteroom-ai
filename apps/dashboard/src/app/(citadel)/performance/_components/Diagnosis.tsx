@@ -48,6 +48,7 @@ export function DiagnosisRow({ rec, mark, onSelectAgent, onSelectEvidence, onFee
 }) {
   const [howOpen, setHowOpen] = useState(false);
   const [options, setOptions] = useState(false);
+  const [more, setMore] = useState(false);
   if (!isDiagnosisDetector(rec.detector) || !rec.measures) return null;
   const detector = rec.detector;
   const m = rec.measures;
@@ -56,15 +57,21 @@ export function DiagnosisRow({ rec, mark, onSelectAgent, onSelectEvidence, onFee
   const cost = costLine(rec.estWastedTokens, rec.estWastedCostMicros);
   const limitation = limitationText(detector, rec.limitations);
   const howId = `how-${rec.id}`;
+  const moreId = `more-${rec.id}`;
   const calls = rec.evidenceCount ?? 0;
   // A rule already made from this suggestion: say what it did, and link to it (its mode is changed there), in place of "Add … in Watch".
   const rule = action?.kind === 'rule' ? rec.linkedRule : undefined;
   const ruleLine = linkedRuleLine(rule);
   const fixLine = fixCheckLine(rec.fixCheck);
   const beforeFix = beforeFixText(detector, rec.fixCheck);
+  // The next step, in the how-to's own first line; a suggested rule's next step is its button.
+  const next = open && action?.kind === 'howto' ? howtoParagraphs(action.howtoId, m)[0] ?? null : null;
+  // What More opens in place: the rest of the row.
+  const hasMore = !!limitation || !!beforeFix;
 
   return (
-    <article id={`rec-${rec.id}`} tabIndex={-1} className="wr-rec">
+    <article id={`rec-${rec.id}`} tabIndex={-1} className="wr-rec wr-rec--parts">
+      {/* Part one: what was found. What the row always says stays with it. */}
       <div className="wr-rec__text">
         {mark}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -73,12 +80,16 @@ export function DiagnosisRow({ rec, mark, onSelectAgent, onSelectEvidence, onFee
           {!open && <Badge status={rec.status} label={STATUS_LABEL[rec.status]} />}
         </div>
         <Sentence parts={findingSentence(detector, m)} />
-        {cost && <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--warn-tx)' }}>{cost}</p>}
-        {limitation && <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{limitation}</p>}
         {fixLine && <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: rec.fixCheck?.state === 'still_happening' ? 'var(--warn-tx)' : 'var(--tx2)' }}>{fixLine}</p>}
-        {beforeFix && <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)', maxWidth: '80ch' }}>{beforeFix}</p>}
         {ruleLine && <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx)' }}>{ruleLine}</p>}
       </div>
+      {/* Part two: what it cost. */}
+      <p className="wr-rec__cost">{cost}</p>
+      {/* Part three: the next step, and More for the rest of the row. */}
+      <p className="wr-rec__next">
+        {next}
+        {hasMore && <>{next && ' '}<button type="button" className="wr-link" aria-expanded={more} aria-controls={moreId} onClick={() => setMore((v) => !v)}>{more ? 'Less' : 'More'}</button></>}
+      </p>
 
       <div className="dx-acts wr-rec__acts">
         {open && action?.kind === 'rule' && !rule && (
@@ -105,6 +116,12 @@ export function DiagnosisRow({ rec, mark, onSelectAgent, onSelectEvidence, onFee
         {open && options && <button type="button" className="dx-link" disabled={busy} onClick={() => void onFeedback('dismiss')}>Dismiss</button>}
       </div>
 
+      {hasMore && (
+        <div id={moreId} hidden={!more} className="wr-rec__full wr-rec__more">
+          {limitation && <p>{limitation}</p>}
+          {beforeFix && <p>{beforeFix}</p>}
+        </div>
+      )}
       {open && action?.kind === 'howto' && (
         <div id={howId} hidden={!howOpen} className="wr-rec__full" style={{ borderLeft: '2px solid var(--line2)', padding: '4px 0 4px 12px', fontSize: 'var(--fs-sm)', color: 'var(--tx2)', lineHeight: 1.55, maxWidth: '78ch' }}>
           {howtoParagraphs(action.howtoId, m).map((p, i) => <p key={i} style={{ margin: '0 0 6px' }}>{p}</p>)}
