@@ -1136,7 +1136,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const unknownShown = rulesFor(unknownRules, agentFilter);
   const unknownModes = (["enforce", "watch", "off"] as const).map((m) => [unknownShown.filter((r) => r.mode === m).length, MODE_LABEL[m]] as const).filter(([n]) => n > 0).map(([n, word]) => `${n} ${word}`).join(" · ");
   const unknownCard = unknownShown.length > 0 && (
-    <Disclosure id="ctl-rules-other" title="Other rules" summary={`${unknownShown.length} · ${unknownModes}`} open={otherOpen} onToggle={() => setOtherOpen((v) => !v)} flush>
+    <Disclosure id="ctl-rules-other" title="Other rules" summary={[String(unknownShown.length), ...(unknownModes ? [unknownModes] : [])].join(" · ")} open={otherOpen} onToggle={() => setOtherOpen((v) => !v)} flush>
       {otherOpen && <div className={set.rows}>{unknownShown.map((r) => (
         <div key={r.id} className="ctl-row ctl-row--static">
           <span className="ctl-row__main"><span>{UNKNOWN_RULE}</span></span>

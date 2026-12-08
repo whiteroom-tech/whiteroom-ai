@@ -236,6 +236,8 @@ export function oneKeySummary(data: AgentKeyRuleResult, readiness: AgentKeyReadi
   const first = !s ? 'Counts aren’t available right now'
     : !s.recorded ? 'Calls aren’t recorded with their key yet'
     : s.unboundCalls === 0 && !s.truncated ? 'Every call came in on the agent’s own key'
+    // Calls counted with no agent listed for them: say that, never "0 agents".
+    : unbound === 0 ? 'Calls came in without the agent’s own key'
     : `${unbound}${s.truncated ? ' or more' : ''} ${plural(unbound, 'agent', 'agents', s.truncated)} without ${unbound === 1 && !s.truncated ? 'its' : 'their'} own key`;
   // The readiness lists show only while not in Enforce.
   const r = data.mode === 'enforce' ? null : readiness;
@@ -270,7 +272,7 @@ export function OneKeyByAgent({ data, names, readiness = null, busy = false, onR
       ) : !s.recorded ? (
         <p className="ctl-cap">Calls aren’t recorded with their key yet. Counts start after the next update.</p>
       ) : unbound.length === 0 ? (
-        <p className="ctl-cap">{s.truncated ? 'More agents not shown.' : 'No agent had a call without its own key.'}</p>
+        <p className="ctl-cap">{s.truncated ? 'More agents not shown.' : s.unboundCalls > 0 ? 'The agents behind these calls aren’t listed.' : 'No agent had a call without its own key.'}</p>
       ) : (
         <>
           <p className="ctl-cap">Calls that came in without the agent’s own key, by agent.</p>

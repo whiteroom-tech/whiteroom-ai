@@ -112,9 +112,9 @@ export const SWITCH_SAYS: Record<GovernanceMode, string> = {
 };
 /** Under Off, when the fleet has routing rules: turning it off removed nothing. */
 export const SWITCH_KEPT = 'Your Model routing rules are kept, turned off.';
-/** When the fleet's routing rules are in different modes. */
 /** The closed row under Fleet settings that holds what routing can do, agent by agent. */
 export const ROUTE_BY_AGENT = 'Model routing, by agent';
+/** When the fleet's routing rules are in different modes. */
 export const SWITCH_MIXED = `Your Model routing rules are in different modes. Choosing one here sets them all, and adds the agents in “${ROUTE_BY_AGENT}” that have none.`;
 
 /** What routing can do for the fleet's agents, in plain words; none when the engine sent no plan. */

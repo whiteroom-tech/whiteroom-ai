@@ -624,6 +624,13 @@ describe('Controls page', () => {
     nav.params = new URLSearchParams();
     one.root.unmount();
   });
+
+  it('Other rules’ one line is just the count when the rule’s mode is one this build doesn’t know', async () => {
+    api.unknown = [{ ...base, id: 'rx', ruleType: 'made_up_type', mode: 'made_up_mode' as never, response: 'block', appliesTo: 'all', params: {} }];
+    const m = await mount();
+    expect(m.summary('Other rules')).toBe('1');
+    m.root.unmount();
+  });
 });
 
 describe('Controls page, editing', () => {
