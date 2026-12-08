@@ -17,7 +17,7 @@ const api = vi.hoisted(() => ({ keys: [] as unknown[], remove: vi.fn(), setByok:
 
 vi.mock('@/auth', () => ({ auth: async () => null, signIn: vi.fn(), signOut: vi.fn(), handlers: {} }));
 vi.mock('@/lib/owner-credentials', () => ({ rotateApiKey: vi.fn(), replaceProxyUrls: vi.fn() }));
-vi.mock('@/lib/users', () => ({ setByok: api.setByok }));
+vi.mock('@/lib/byok', () => ({ setByok: api.setByok }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }), useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/whiteroom/client', async (orig) => ({
   ...(await orig<typeof import('@/lib/whiteroom/client')>()),
@@ -32,7 +32,7 @@ async function mount() {
   const el = document.createElement('div');
   document.body.appendChild(el);
   const root = createRoot(el);
-  await act(async () => { root.render(h(Onboarding, { name: 'Test', email: 'test@example.invalid', apiKey: 'sk-wr-placeholder', fleetId: 'f', fleetToken: null, isNew: false })); });
+  await act(async () => { root.render(h(Onboarding, { name: 'Test', email: 'test@example.invalid', keyMask: 'sk-wr-…lder', fleetId: 'f', isNew: false })); });
   const button = (label: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === label);
   const click = async (label: string) => { await act(async () => { button(label)!.click(); }); };
   return { el, root, button, click, row: () => el.querySelector('.wr-key-list li')?.textContent ?? null };

@@ -14,7 +14,7 @@ vi.mock('@/lib/entitlements', () => ({ enqueueEntitlementSync: vi.fn(async () =>
 
 import { openCred, sealCred } from '@/lib/cred-seal';
 import { tokenFromUserFleets } from '@/lib/fleet-session';
-import { getUserFleets } from '@/lib/user-fleets';
+import { getUserFleets } from '@/lib/linked-fleets';
 import { getUserProvisioning, upsertUserProvisioning } from '@/lib/users';
 
 beforeEach(() => {

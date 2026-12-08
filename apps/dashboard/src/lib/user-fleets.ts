@@ -10,32 +10,6 @@ import { effectivePlan, hasLiveSubscription, isTrialActive, limitsFor, PLANS, tr
 import { plural } from '@/lib/format';
 import { getClosing } from '@/lib/account-closing';
 
-export interface UserFleet {
-  id: string;
-  fleet_token: string;
-  fleet_id: string | null;
-  label: string;
-  created_at: string;
-}
-
-
-export async function getUserFleets(): Promise<UserFleet[]> {
-  const session = await auth();
-  const userId = session?.user?.id;
-  if (!userId) return [];
-
-  const { rows } = await db().query(
-    `SELECT id, fleet_token, fleet_token_enc, fleet_id, label, created_at::text
-     FROM user_fleets WHERE user_id = $1 ORDER BY created_at ASC`,
-    [userId],
-  );
-  // A row with no readable token is left out rather than returned without one.
-  return rows.flatMap(({ fleet_token_enc, ...row }) => {
-    const fleet_token = readCred('user_fleets.fleet_token', userId, row.fleet_token, fleet_token_enc);
-    return fleet_token ? [{ ...row, fleet_token }] : [];
-  });
-}
-
 /**
  * Links a fleet to the signed-in account. Needs the fleet's current key as
  * well as its token: every agent holds the token, and a link can make the

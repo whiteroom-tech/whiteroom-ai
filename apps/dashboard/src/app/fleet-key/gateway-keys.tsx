@@ -28,12 +28,12 @@ export function gatewayKeyLine(k: GatewayKey, now = Date.now()): string {
   return `Added ${fmtDay(k.addedAt, now)} · ${k.lastUsedAt ? `Last used ${timeAgo(k.lastUsedAt, now)}` : 'Never used'}`;
 }
 
-export function GatewayKeysCard({ apiKey, fleetId, fleetToken, preview }: {
-  apiKey: string; fleetId: string; fleetToken: string | null;
+export function GatewayKeysCard({ fleetId, preview }: {
+  fleetId: string;
   /** /dev/fleet-key: sample keys, and nothing is fetched or changed. */
   preview?: GatewayKey[];
 }) {
-  const auth = useMemo<FleetAuth>(() => ({ apiKey, fleetId, fleetToken }), [apiKey, fleetId, fleetToken]);
+  const auth = useMemo<FleetAuth>(() => ({ fleetId }), [fleetId]);
   const [keys, setKeys] = useState<GatewayKey[] | null>(preview ?? null);
   const [max, setMax] = useState(2);
   const [loadError, setLoadError] = useState(false);

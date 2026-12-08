@@ -7,7 +7,7 @@ import { GatewayKeysCard, gatewayKeyLine, pastedKeyProblem } from '@/app/fleet-k
 
 const NOW = Date.parse('2026-11-25T12:00:00Z');
 const key = (kid: string, lastUsedAt: string | null) => ({ kid, addedAt: '2026-11-25T09:00:00Z', lastUsedAt });
-const card = (keys: Parameters<typeof GatewayKeysCard>[0]['preview']) => renderToStaticMarkup(h(GatewayKeysCard, { apiKey: 'k', fleetId: 'f1', fleetToken: null, preview: keys }));
+const card = (keys: Parameters<typeof GatewayKeysCard>[0]['preview']) => renderToStaticMarkup(h(GatewayKeysCard, { fleetId: 'f1', preview: keys }));
 
 describe('gateway signing keys card', () => {
   it('explains itself, lands on #gateway-keys, and says how to make a first key', () => {

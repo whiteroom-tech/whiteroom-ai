@@ -47,7 +47,7 @@ const mockDbQuery = vi.fn();
 vi.mock('@/lib/db', () => ({ db: () => ({ query: mockDbQuery }) }));
 
 const mockGetUserFleets = vi.fn();
-vi.mock('@/lib/user-fleets', () => ({
+vi.mock('@/lib/linked-fleets', () => ({
   getUserFleets: () => mockGetUserFleets(),
 }));
 

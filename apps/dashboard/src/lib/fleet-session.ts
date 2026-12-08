@@ -4,13 +4,14 @@ import type { Session } from 'next-auth';
 import { auth } from '@/auth';
 import { readCred } from '@/lib/cred-seal';
 import { db } from '@/lib/db';
-import { getUserFleets, type UserFleet } from '@/lib/user-fleets';
+import { getUserFleets, type UserFleet } from '@/lib/linked-fleets';
 import { isSandboxFleetId } from '@/lib/fleet-helpers';
 
 // Server-side custody of the fleet token. The token used to live in
 // localStorage (`wr_fleet_token`), where any XSS could exfiltrate a
 // long-lived credential; it now rides in an httpOnly cookie that page
-// script can never read. Only the /api/fleet/* route handlers touch it.
+// script can never read. Only server code sets or reads it: the /api/fleet/*
+// routes, Fleet key's open, the home fleet and key rotation.
 
 export const FLEET_AUTH_COOKIE = 'wr_fleet_auth';
 

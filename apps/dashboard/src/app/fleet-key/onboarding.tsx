@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { setByok } from '@/lib/users';
+import { setByok } from '@/lib/byok';
+import { revealFleetKey } from './actions';
 import { EMPTY_KEY_FORM, PROVIDER_LABELS, agentNamingFor, canSubmitKey, issuedEnvHint, keyFormReducer, keyFormRequest, keyPrefix, maskProxyUrl, providerTab, proxyUrlNote, proxyUrlState, savedPrefixFor, withProxyUrl } from '@/lib/provider-key-form';
 import { dropProxyKey, rememberProxyKey, revealProxyKey, revealableProxyKeys } from '@/lib/proxy-keys';
 import { KeyScopeNote } from '@/components/citadel/StopNotes';
@@ -51,10 +52,12 @@ type BedrockMode = 'api-key' | 'role';
 interface Props {
   name: string;
   email: string;
-  apiKey: string;
+  /** "sk-wr-…7f3a". The key itself stays on the server until Reveal asks for it. */
+  keyMask: string;
   fleetId: string;
-  fleetToken: string | null;
   isNew: boolean;
+  /** Reveal's read of the key (the preview and tests pass their own). */
+  revealKey?: () => Promise<string | null>;
   /** A one-time line above the page (after going live), from the page. */
   notice?: React.ReactNode;
   /** Under the connect card, while its line can't work yet (Free, or Suspended once refused). */
@@ -69,8 +72,8 @@ interface Props {
 // customer's control except as a per-request forward to the provider.
 // Each key's proxy URL is saved encrypted by the dashboard (lib/proxy-keys.ts),
 // so it stays with the key here, behind Reveal.
-function ByokCard({ apiKey, fleetId, fleetToken, tab, issued, setIssued, onKeys, saved, setSaved, previewKeys }: {
-  apiKey: string; fleetId: string; fleetToken: string | null; tab: ProviderTab;
+function ByokCard({ fleetId, tab, issued, setIssued, onKeys, saved, setSaved, previewKeys }: {
+  fleetId: string; tab: ProviderTab;
   /** The URL just issued, held by the page: the connect card above fills its lines with it. */
   issued: IssuedUrl | null;
   setIssued: (issued: IssuedUrl | null) => void;
@@ -82,7 +85,8 @@ function ByokCard({ apiKey, fleetId, fleetToken, tab, issued, setIssued, onKeys,
   /** /dev/fleet-key: sample keys, and nothing is fetched or changed. */
   previewKeys?: ProviderKey[];
 }) {
-  const auth = useMemo<FleetAuth>(() => ({ apiKey, fleetId, fleetToken }), [apiKey, fleetId, fleetToken]);
+  // No credential: these calls ride on the fleet session the server set (the BFF adds the token).
+  const auth = useMemo<FleetAuth>(() => ({ fleetId }), [fleetId]);
   const [keys, setKeys] = useState<ProviderKey[] | null>(previewKeys ?? null);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<ProviderKey | null>(null);
@@ -363,8 +367,9 @@ const BEDROCK_MODE_TABS: { value: BedrockMode; label: string }[] = [
  * upsert on the engine), fetched and shown like ByokCard's list, but for a
  * single config instead of several keys.
  */
-function BedrockRoleCard({ apiKey, fleetId, fleetToken }: { apiKey: string; fleetId: string; fleetToken: string | null }) {
-  const auth = useMemo<FleetAuth>(() => ({ apiKey, fleetId, fleetToken }), [apiKey, fleetId, fleetToken]);
+function BedrockRoleCard({ fleetId }: { fleetId: string }) {
+  // No credential: these calls ride on the fleet session the server set (the BFF adds the token).
+  const auth = useMemo<FleetAuth>(() => ({ fleetId }), [fleetId]);
   const [role, setRole] = useState<BedrockRoleStatus | null>(null);
   // Separate from `role`: a failed status fetch must never look like "no role
   // configured yet" — that would invite connecting a fresh role over a
@@ -542,13 +547,11 @@ const PROVIDER_TABS: { value: ProviderTab; label: string; disabled?: boolean }[]
   { value: 'aws', label: 'AWS Bedrock' },
 ];
 
-/** "sk-wr-…7f3a": enough to recognise the key without showing it. */
-function maskKey(key: string): string {
-  return key.length > 12 ? `${key.slice(0, 6)}…${key.slice(-4)}` : '••••';
-}
-
-export function Onboarding({ name, email, apiKey, fleetId, fleetToken, isNew, notice, caveat, previewKeys }: Props & { previewKeys?: ProviderKey[] }) {
-  const [showKey, setShowKey] = useState(isNew);
+export function Onboarding({ name, email, keyMask, fleetId, isNew, revealKey = revealFleetKey, notice, caveat, previewKeys }: Props & { previewKeys?: ProviderKey[] }) {
+  // The fleet key, once Reveal has read it from the server; null while hidden.
+  const [shownKey, setShownKey] = useState<string | null>(null);
+  const [keyBusy, setKeyBusy] = useState(false);
+  const [keyError, setKeyError] = useState('');
   const [rotating, setRotating] = useState(false);
   // A rotated API key: shown once, then the page reloads onto the new key and token.
   const [rotated, setRotated] = useState<Extract<CredentialChange, { ok: true }> | null>(null);
@@ -564,21 +567,19 @@ export function Onboarding({ name, email, apiKey, fleetId, fleetToken, isNew, no
   const roleMode = tab === 'aws' && bedrockMode === 'role';
   const urlState: ProxyUrlState = rotated ? { kind: 'none' } : proxyUrlState(tab, issued, keys, saved);
 
-  useEffect(() => {
-    // Hand the fresh fleet token to server-side custody: POST it to the
-    // session route, which validates it and sets the httpOnly wr_fleet_auth
-    // cookie. Nothing is written to localStorage any more — the token never
-    // stays reachable from page script. Fire-and-forget, like the local
-    // write it replaces; the Citadel pages re-check the session on load.
-    if (!fleetToken) return;
-    fetch('/api/fleet/session', {
-      method: 'POST',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: fleetToken }),
-    }).catch(() => {});
-  }, [fleetToken]);
+  async function toggleKey() {
+    if (shownKey) { setShownKey(null); return; }
+    setKeyBusy(true); setKeyError('');
+    try {
+      const key = await revealKey();
+      if (key) setShownKey(key);
+      else setKeyError('Couldn’t load your fleet key. Try again in a minute.');
+    } catch {
+      setKeyError('Couldn’t load your fleet key. Try again in a minute.');
+    } finally {
+      setKeyBusy(false);
+    }
+  }
 
   return (
     <>
@@ -620,7 +621,7 @@ export function Onboarding({ name, email, apiKey, fleetId, fleetToken, isNew, no
                   mode the section is hidden, not unmounted: it may hold new URLs that are shown only once. */}
               {!rotated && (
                 <div hidden={roleMode}>
-                  <ByokCard apiKey={apiKey} fleetId={fleetId} fleetToken={fleetToken} tab={tab} issued={issued} setIssued={setIssued} onKeys={setKeys} saved={saved} setSaved={setSaved} previewKeys={previewKeys} />
+                  <ByokCard fleetId={fleetId} tab={tab} issued={issued} setIssued={setIssued} onKeys={setKeys} saved={saved} setSaved={setSaved} previewKeys={previewKeys} />
                 </div>
               )}
 
@@ -659,25 +660,26 @@ export function Onboarding({ name, email, apiKey, fleetId, fleetToken, isNew, no
             </div>
           </SettingsCard>
 
-          {!rotated && roleMode && <BedrockRoleCard apiKey={apiKey} fleetId={fleetId} fleetToken={fleetToken} />}
+          {!rotated && roleMode && <BedrockRoleCard fleetId={fleetId} />}
 
-          {!rotated && !roleMode && <GatewayKeysCard apiKey={apiKey} fleetId={fleetId} fleetToken={fleetToken} preview={previewKeys ? PREVIEW_GATEWAY_KEYS : undefined} />}
+          {!rotated && !roleMode && <GatewayKeysCard fleetId={fleetId} preview={previewKeys ? PREVIEW_GATEWAY_KEYS : undefined} />}
 
           <SettingsCard id="fleet-key" title="Your WhiteRoom fleet key" sub="Only for CLI commands and API requests. Your agents use a proxy URL, not this key." right={!rotated ? <Button variant="danger" className="wr-btn--outline-bad" onClick={() => setRotating(true)}>Rotate&hellip;</Button> : undefined}>
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10 }}>
               {rotated && <RotationResult result={rotated} onDismiss={() => window.location.reload()} />}
               {/* After a rotation the old key is dead: only the new one, in the banner, is offered. */}
               {!rotated && <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                <code className="wr-key-field">{showKey ? apiKey : maskKey(apiKey)}</code>
-                <Button onClick={() => setShowKey((v) => !v)} aria-pressed={showKey}>{showKey ? 'Hide' : 'Reveal'}</Button>
+                <code className="wr-key-field">{shownKey ?? keyMask}</code>
+                <Button onClick={() => void toggleKey()} aria-pressed={!!shownKey} busy={keyBusy} busyLabel="Loading…">{shownKey ? 'Hide' : 'Reveal'}</Button>
                 {/* Reveal first: copying a secret you can't see is easy to do by accident. */}
-                <CopyValueButton text={apiKey} what="your fleet key" disabled={!showKey} title={showKey ? undefined : 'Reveal the key to copy it'} />
+                <CopyValueButton text={shownKey ?? ''} what="your fleet key" disabled={!shownKey} title={shownKey ? undefined : 'Reveal the key to copy it'} />
               </div>}
+              {keyError && <p role="alert" style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>{keyError}</p>}
               <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
                 Keep it private. Anyone with it can act on this fleet. If it leaks, rotate it.
               </p>
             </div>
-            <RotateDialog kind="api-key" preview={!!previewKeys} open={rotating} onClose={() => setRotating(false)} onDone={(result) => { setRotating(false); setShowKey(false); setRotated(result); }} />
+            <RotateDialog kind="api-key" preview={!!previewKeys} open={rotating} onClose={() => setRotating(false)} onDone={(result) => { setRotating(false); setShownKey(null); setRotated(result); }} />
           </SettingsCard>
 
           <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)', display: 'flex', gap: 16, flexWrap: 'wrap' }}>

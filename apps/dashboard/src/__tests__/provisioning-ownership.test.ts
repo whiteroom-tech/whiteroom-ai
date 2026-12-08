@@ -252,7 +252,7 @@ describe('createFallbackFleet', () => {
 describe('resyncFleetToken (fleet-key page re-sync)', () => {
   it('returns the new token only once it is saved', async () => {
     const save = vi.fn().mockResolvedValue({ ok: true });
-    expect(await resyncFleetToken(input, save)).toEqual({ kind: 'ready', fleetId: 'f1', fleetToken: input.fleetToken });
+    expect(await resyncFleetToken(input, save)).toEqual({ kind: 'ready', fleetId: 'f1', fleetToken: input.fleetToken, fromEngine: true });
   });
 
   it('turns a refusal into the error to show, with no token', async () => {
@@ -268,7 +268,7 @@ describe('finishSignIn (fleet-key page sign-in)', () => {
   it('saves a new account\'s fleet and shows it', async () => {
     const a = actions();
     a.upsertUserProvisioning.mockResolvedValue({ ok: true });
-    expect(await finishSignIn(base, a)).toEqual({ kind: 'ready', fleetId: 'f1', fleetToken: 'wr_new' });
+    expect(await finishSignIn(base, a)).toEqual({ kind: 'ready', fleetId: 'f1', fleetToken: 'wr_new', fromEngine: true });
     expect(a.upsertUserProvisioning).toHaveBeenCalledWith({ apiKey: input.apiKey, fleetId: 'f1', fleetToken: 'wr_new' });
   });
 
@@ -276,7 +276,7 @@ describe('finishSignIn (fleet-key page sign-in)', () => {
     const a = actions();
     a.upsertUserProvisioning.mockResolvedValueOnce(TAKEN).mockResolvedValueOnce({ ok: true });
     a.createFleet.mockResolvedValue({ fleetToken: 'wr_fallback' });
-    expect(await finishSignIn(base, a)).toEqual({ kind: 'ready', fleetId: expect.stringMatching(/^f1-/), fleetToken: 'wr_fallback' });
+    expect(await finishSignIn(base, a)).toEqual({ kind: 'ready', fleetId: expect.stringMatching(/^f1-/), fleetToken: 'wr_fallback', fromEngine: true });
   });
 
   it('adopts a fallback fleet when the engine refused the new account\'s id', async () => {
@@ -284,7 +284,7 @@ describe('finishSignIn (fleet-key page sign-in)', () => {
     a.createFleet.mockResolvedValue({ fleetToken: 'wr_fallback' });
     a.upsertUserProvisioning.mockResolvedValue({ ok: true });
     const out = await finishSignIn({ ...base, fleetToken: null, registered: false, regError: 'HTTP 401' }, a);
-    expect(out).toEqual({ kind: 'ready', fleetId: expect.stringMatching(/^f1-/), fleetToken: 'wr_fallback' });
+    expect(out).toEqual({ kind: 'ready', fleetId: expect.stringMatching(/^f1-/), fleetToken: 'wr_fallback', fromEngine: true });
   });
 
   it('errors, showing no token, when there is no working fleet', async () => {
@@ -306,7 +306,8 @@ describe('finishSignIn (fleet-key page sign-in)', () => {
   it('keeps an existing account on its stored token when the engine is unreachable, saving nothing', async () => {
     const a = actions();
     const out = await finishSignIn({ ...base, fleetToken: 'wr_old', registered: false, isNew: false, stored: { fleetId: 'f1', fleetToken: 'wr_old' } }, a);
-    expect(out).toEqual({ kind: 'ready', fleetId: 'f1', fleetToken: 'wr_old' });
+    // Not from the engine: the stored token still has to be checked before it is relied on.
+    expect(out).toEqual({ kind: 'ready', fleetId: 'f1', fleetToken: 'wr_old', fromEngine: false });
     expect(a.upsertUserProvisioning).not.toHaveBeenCalled();
     expect(a.createFleet).not.toHaveBeenCalled();
   });
@@ -314,7 +315,7 @@ describe('finishSignIn (fleet-key page sign-in)', () => {
   it('saves nothing when the token is unchanged', async () => {
     const a = actions();
     const out = await finishSignIn({ ...base, fleetToken: 'wr_old', isNew: false, stored: { fleetId: 'f1', fleetToken: 'wr_old' } }, a);
-    expect(out).toEqual({ kind: 'ready', fleetId: 'f1', fleetToken: 'wr_old' });
+    expect(out).toEqual({ kind: 'ready', fleetId: 'f1', fleetToken: 'wr_old', fromEngine: true });
     expect(a.upsertUserProvisioning).not.toHaveBeenCalled();
   });
 });

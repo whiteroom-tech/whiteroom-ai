@@ -3,30 +3,22 @@
 import { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { getUserProvisioning } from '@/lib/users';
 import { Onboarding } from './onboarding';
 import { ThemedShell } from '@/components/ThemedShell';
 import { AppShell } from '@/components/AppShell';
 import { analytics, initAnalytics } from '@/lib/analytics';
-import { createFleet, tokenLogin, fleetProvisioned, registerAgent, claimFleet } from '@/lib/whiteroom/client';
-import { finishSignIn, resyncFleetToken } from './provision';
-import { ensureHomeFleet } from '@/lib/home-fleet';
+import { openFleetKey } from './actions';
 import { clearedFleet, forgetCleared, rememberCleared, SandboxClearedLine, SandboxOpensLaterLine } from '@/components/sandbox/HomeFleetLines';
-import { generateApiKey } from '@/lib/fleet-helpers';
 import { useArrivedLive, usePlanState, YoureLive } from '@/components/AccountPlanBanner';
-
-function emailToFleetId(email: string) {
-  return email.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase();
-}
 
 export default function DashboardPage() {
   const router = useRouter();
   const { data: session, status } = useSession();
   const [loading, setLoading] = useState(true);
   const [provisionError, setProvisionError] = useState<string | null>(null);
+  // No key or token: those stay on the server (open.ts). The key comes only on Reveal.
   const [props, setProps] = useState<{
-    name: string; email: string; apiKey: string; fleetId: string;
-    fleetToken: string | null; isNew: boolean;
+    name: string; email: string; keyMask: string; fleetId: string; isNew: boolean;
   } | null>(null);
   const started = useRef(false);
   // A Free account's home fleet (free tier §4): its Sandbox opens later (over the sign-up cap), or it replaced a retired one.
@@ -48,124 +40,32 @@ export default function DashboardPage() {
     async function handleUser(user: NonNullable<typeof session>['user']) {
       const email = user.email || '';
       const name = user.name || email.split('@')[0];
-      let provisioning = await getUserProvisioning();
-      // A key that's stored but can't be decrypted right now must never be
-      // replaced: minting a new one would cut off every agent using the old one.
-      if (provisioning.apiKeyUnreadable) {
-        setProvisionError('We couldn’t load your fleet key right now. Your agents are not affected. Try again in a few minutes.');
+      // The fleet is set up (or checked) on the server, which also points this
+      // browser's fleet session at it.
+      const opened = await openFleetKey();
+      if (opened.kind === 'error') {
+        if (opened.clearedFleet) rememberCleared(opened.clearedFleet);
+        setProvisionError(opened.error);
         setLoading(false);
         return;
       }
-      // A Free account's fleet is its home fleet, never the email-derived one:
-      // with the home fleet not made, or the plan unknown and no fleet yet, nothing is made here.
-      const home = await ensureHomeFleet();
-      if (home.kind === 'failed' || (home.kind === 'unknown' && !provisioning.fleetId)) throw new Error('home fleet');
-      if (home.kind === 'over_cap') {
-        setOpensAt(home.opensAt);
+      if (opened.kind === 'over_cap') {
+        setOpensAt(opened.opensAt);
         setLoading(false);
         return;
       }
-      if (home.kind === 'ready') {
-        if (home.cleared) rememberCleared(home.fleetId);
-        if (home.fleetId !== provisioning.fleetId) provisioning = await getUserProvisioning();
-      }
-      // The fleet is fixed once provisioned. Deriving it from the email on
-      // every load meant an email change silently provisioned a new, empty
-      // fleet and revoked the old one's entitlement (audit F11).
-      let fleetId = provisioning.fleetId ?? emailToFleetId(email);
-      const isNew = !provisioning.apiKey || (home.kind === 'ready' && home.firstFleet);
-      const apiKey = provisioning.apiKey ?? generateApiKey();
-      let fleetToken = provisioning.fleetToken;
-
-      // Assert the fleet on EVERY load, not just the first sign-in.
-      //
-      // create_fleet is idempotent, and fleetProvisioned() explains why the
-      // response has to be read by its token rather than its error field.
-      //
-      // Deliberately NOT register_agent: that would invent a placeholder agent
-      // ("setup-agent") just to bootstrap the fleet, which then sits idle in
-      // the operator's grid forever. Real agents register themselves on their
-      // first proxied call.
-      //
-      // Calling it unconditionally is what makes this self-healing: if the
-      // fleet disappears from under us — data loss, a database migration, or
-      // an engine outage during someone's first sign-in — it gets recreated
-      // instead of leaving the account permanently stuck on "Fleet not found
-      // or not initialized", with no code path that ever retries.
-      let registered = false;
-      let regError = '';
-      try {
-        const res = await createFleet(fleetId, apiKey);
-        if (fleetProvisioned(res)) {
-          fleetToken = res.fleetToken;
-          registered = true;
-        } else {
-          regError = res.error ?? 'unknown error';
-        }
-      } catch (err) {
-        regError = err instanceof Error ? err.message : 'network error';
-      }
-
-      // Fallback fleet, the save and its refusals: provision.ts.
-      const outcome = await finishSignIn({
-        apiKey, fleetId, fleetToken, registered, regError, isNew,
-        stored: { fleetId: provisioning.fleetId, fleetToken: provisioning.fleetToken },
-      });
-      if (outcome.kind === 'error') {
-        setProvisionError(outcome.error);
-        setLoading(false);
-        return;
-      }
-      ({ fleetId, fleetToken } = outcome);
+      const { fleetId, isNew, keyMask } = opened;
       // The cleared line, once, over the fleet that replaced a retired one (also after a reload).
+      if (opened.homeCleared) rememberCleared(fleetId);
       setCleared(clearedFleet() === fleetId);
       forgetCleared();
 
-      setProps({ name, email, apiKey, fleetId, fleetToken, isNew });
+      setProps({ name, email, keyMask, fleetId, isNew });
       setLoading(false);
 
       initAnalytics();
       analytics.identify(user.id, { email });
       analytics.capture(isNew ? 'sign_up' : 'signed_in', { fleet_id: fleetId });
-
-      if (!isNew) {
-        let needsReRegister = !fleetToken;
-
-        if (fleetToken) {
-          try {
-            // Only a health check now: a token the engine no longer knows
-            // means the fleet needs re-registering.
-            const r = await tokenLogin(fleetToken);
-            if (!(r.success && r.report)) needsReRegister = true;
-          } catch {
-            needsReRegister = true;
-          }
-        }
-
-        if (needsReRegister) {
-          try {
-            const res = await registerAgent(fleetId, apiKey);
-            if (res.fleetToken) {
-              fleetToken = res.fleetToken;
-            }
-          } catch {}
-
-          if (!fleetToken) {
-            try {
-              const claim = await claimFleet(fleetId, apiKey);
-              if (claim.fleetToken) {
-                fleetToken = claim.fleetToken;
-              }
-            } catch {}
-          }
-
-          if (fleetToken) {
-            const resynced = await resyncFleetToken({ apiKey, fleetId, fleetToken });
-            if (resynced.kind === 'error') setProvisionError(resynced.error);
-            else setProps((prev) => prev ? { ...prev, fleetToken: resynced.fleetToken } : prev);
-          }
-        }
-      }
     }
 
     void handleUser(session.user).catch(() => {

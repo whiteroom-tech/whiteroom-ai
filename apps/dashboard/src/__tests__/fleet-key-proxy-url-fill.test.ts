@@ -20,7 +20,7 @@ const api = vi.hoisted(() => ({ keys: [] as unknown[], store: vi.fn(), rotate: v
 
 vi.mock('@/auth', () => ({ auth: async () => null, signIn: vi.fn(), signOut: vi.fn(), handlers: {} }));
 vi.mock('@/lib/owner-credentials', () => ({ rotateApiKey: api.rotate, replaceProxyUrls: api.replace }));
-vi.mock('@/lib/users', () => ({ setByok: vi.fn(async () => {}) }));
+vi.mock('@/lib/byok', () => ({ setByok: vi.fn(async () => {}) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }), useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/whiteroom/client', async (orig) => ({
   ...(await orig<typeof import('@/lib/whiteroom/client')>()),
@@ -35,7 +35,7 @@ async function mount() {
   const el = document.createElement('div');
   document.body.appendChild(el);
   const root = createRoot(el);
-  await act(async () => { root.render(h(Onboarding, { name: 'Test', email: 'test@example.invalid', apiKey: 'sk-wr-placeholder', fleetId: 'f', fleetToken: null, isNew: false })); });
+  await act(async () => { root.render(h(Onboarding, { name: 'Test', email: 'test@example.invalid', keyMask: 'sk-wr-…lder', fleetId: 'f', isNew: false })); });
   const type = async (selector: string, text: string) => {
     const input = el.querySelector(selector) as HTMLInputElement;
     await act(async () => {
