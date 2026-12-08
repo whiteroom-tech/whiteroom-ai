@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { SegmentedControl, FONT_MONO } from '@whiteroom/ui';
 import { agentKeyReadiness, agentKeyRuleGet, agentKeyRuleSet, agentNamesGet, agentRetire, changeFailureText, isAuthError } from '@/lib/whiteroom/client';
+import { MODE_LABEL } from '@/lib/vocab';
 import { agentDisplay, credentialWords, looksLikeGateway, signatureIssueLine, type AgentKeyMode, type AgentKeyReadiness, type AgentKeyRuleResult, type ReadinessBlocker } from '@/lib/agent-identity';
 import { fmtDay, plural } from '@/lib/format';
 import { ROUTES } from '@/lib/routes';
@@ -138,7 +139,6 @@ export async function retireAgent(
   return (await reload()) ? null : { ok: true, text: 'Saved. Reload the page to see it.' };
 }
 
-const MODE_WORD: Record<AgentKeyMode, string> = { off: 'Off', watch: 'Watch', enforce: 'Enforce' };
 const notSeenOf = (r: AgentKeyReadiness | null) => r?.blockers.find((b): b is Extract<ReadinessBlocker, { kind: 'agents_not_seen' }> => b.kind === 'agents_not_seen')?.agentIds ?? [];
 
 /**
@@ -166,7 +166,7 @@ export function OneKeySetting({ data, note, readiness = null, busy = false, onCh
   return (
     <div className={css.row} role="group" aria-labelledby="one-key-heading">
       <div className={css.what}>
-        <h3 id="one-key-heading" className={css.name}>One key per agent <span className={css.now}>· now {MODE_WORD[data.mode]}</span></h3>
+        <h3 id="one-key-heading" className={css.name}>One key per agent <span className={css.now}>· now {MODE_LABEL[data.mode]}</span></h3>
         <p className="ctl-cap" style={{ margin: 0 }}>
           {enforcing
             ? 'Each agent needs its own WhiteRoom key. Calls without one are refused.'

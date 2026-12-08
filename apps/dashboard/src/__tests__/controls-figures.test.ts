@@ -160,6 +160,12 @@ describe('A rule row’s condition, shortened by type when long', () => {
     expect(short({ ruleType: 'model_route', response: 'notify', params: { ladder: ['model-large-2026', 'model-medium-2026', 'model-small-2026'] } })).toBe('Calls that could use a cheaper model, from 3 models');
   });
 
+  it('a rule with nothing to count stays whole: hidden keywords, or a step rule with no tools or no steps', () => {
+    expect(short({ ruleType: 'keyword', params: { keywords: [], keywordCount: 250, where: 'incoming', wholeWord: true } })).toBeNull();
+    expect(short({ ruleType: 'step_order', params: { tools: [], after: names(4, 'a_check_with_a_long_name') } })).toBeNull();
+    expect(short({ ruleType: 'step_order', params: { tools: names(4, 'a_tool_with_a_long_name'), after: [] } })).toBeNull();
+  });
+
   it('a long condition that isn’t a list stays whole', () => {
     expect(short({ ruleType: 'trim_results', response: 'notify', params: { keepRecent: 5, minTokens: 50_000 } })).toBeNull();
     expect(short({ ruleType: 'outside_then_send', response: 'notify', params: { readTools: ['web_fetch'], sendTools: ['send_email'] } })).toBeNull();
