@@ -881,6 +881,13 @@ a.wr-agent-name:hover { color: var(--brand); text-decoration: underline; }
 /* Model routing's row, apart from what rules caught: a line above it, none between the row and its note. */
 .wr-rules-route { margin: 0 20px; padding: 0 0 6px; border-top: 1px solid var(--line); }
 .wr-rules-route > .wr-ctrl__row { border-bottom: 0; }
+/* Routing's detail, each a closed row under the bars: its summary is the line it had on show. */
+.wr-rules-fold .wr-disc__body { padding: 12px 20px 14px; }
+.wr-rules-fold .wr-disc__body > p { margin: 0 0 4px; }
+.wr-rules-fold .wr-disc__body > p:last-child { margin-bottom: 0; }
+.wr-rules-fold .wr-disc > :nth-child(2) { white-space: normal; }
+.wr-rules-now { margin: 0; padding: 0 20px 12px; }
+.wr-rules-mode { display: inline-flex; align-items: center; gap: 6px; }
 /* Each row's bar, full width under its words, on the card's one scale (C2). */
 .wr-rules-meter { flex: 1 0 100%; min-width: 0; }
 .wr-rules-meter .wr-meter { padding-block: 0; }
@@ -907,9 +914,18 @@ a.wr-ctrl__row:hover .wr-ctrl__name { color: var(--brand); text-decoration: unde
 .wr-health__status { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px 16px; flex-wrap: wrap; }
 /* Problems by agent: a top line per source, then a row per agent. */
 .wr-hba { overflow: hidden; container-type: inline-size; }
-.wr-hba__top .wr-banner { border: 0; border-radius: 0; padding: 16px 20px; background: transparent; }
+/* The card's header: the title and the check's line with its actions, then the headline and the flagged-runs line. */
+.wr-hba__hd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 16px 20px 0; }
+.wr-hba__hd + .wr-hba__loading, .wr-hba__hd + [role="alert"] + .wr-hba__loading { margin: 0; padding: 12px 20px 16px; }
+.wr-hba__hd:last-child { padding-bottom: 16px; }
+.wr-hba__top .wr-banner { border: 0; border-radius: 0; padding: 8px 20px 16px; background: transparent; }
 .wr-hba__top--ok .wr-banner__icon { color: var(--ok); }
-.wr-hba__top--warn { background: var(--warn-bg); }
+/* The line under the tiles that says Agent health's state and links down to it. */
+.wr-perf-healthline { margin: 12px 0 0; }
+.wr-perf-healthline .wr-link { margin-left: 6px; font-size: inherit; }
+/* Cost: Input sent, with Saved in total beside it when it draws and the page is wide. */
+.wr-cost-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 16px; align-items: start; }
+@media (min-width: 1280px) { .wr-cost-two[data-two] { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); } }
 .wr-hba__headline { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
 .wr-hba__row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 2.4fr) 230px 96px; gap: 8px 20px; align-items: center; padding: 14px 20px; border-top: 1px solid var(--line); }
 .wr-hba__row--noflags { grid-template-columns: minmax(0, 1.1fr) minmax(0, 2.4fr); }
@@ -963,6 +979,24 @@ a.wr-ctrl__row:hover .wr-ctrl__name { color: var(--brand); text-decoration: unde
   .wr-rec { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   .wr-rec__acts { justify-content: flex-end; max-width: 440px; }
   .wr-rec__full { grid-column: 1 / -1; }
+}
+/* A health-check row in three parts: what was found, what it cost, the next step. Side by side when the card is wide. */
+.wr-rec__cost, .wr-rec__next { margin: 0; min-width: 0; font-size: var(--fs-sm); line-height: 1.5; }
+.wr-rec__cost { color: var(--warn-tx); }
+.wr-rec__next { color: var(--tx2); }
+.wr-rec__cost:empty, .wr-rec__next:empty { display: none; }
+.wr-rec__next .wr-link { font-size: inherit; }
+.wr-rec__more { display: grid; gap: 6px; max-width: 80ch; font-size: var(--fs-sm); color: var(--tx2); }
+.wr-rec__more[hidden] { display: none; }
+.wr-rec__more p { margin: 0; }
+.wr-rec.wr-rec--parts { grid-template-columns: minmax(0, 1fr); align-items: start; }
+.wr-rec.wr-rec--parts > .wr-rec__acts { justify-content: flex-start; max-width: none; }
+.wr-rec--parts > [role="alert"], .wr-rec--parts > .wr-rec__full { grid-column: 1 / -1; }
+@container (min-width: 1000px) {
+  .wr-rec.wr-rec--parts { grid-template-columns: minmax(0, 1.5fr) minmax(0, .7fr) minmax(0, 1fr) auto; align-items: start; }
+  /* A part with nothing to say keeps its column, so the parts line up down the list. */
+  .wr-rec--parts > .wr-rec__cost:empty, .wr-rec--parts > .wr-rec__next:empty { display: block; }
+  .wr-rec.wr-rec--parts > .wr-rec__acts { justify-content: flex-end; max-width: 300px; }
 }
 .wr-recs { overflow: hidden; display: flex; flex-direction: column; }
 .wr-recs__head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 16px 20px; border-bottom: 1px solid var(--line); }

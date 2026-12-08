@@ -12,13 +12,14 @@ import { SavedInTotal, TokensCompare } from '@/components/performance/SavingsPan
 import { fmtCost, fmtCount } from '@/lib/format';
 import type { GovernanceCounts } from '@/lib/governance';
 import { routeSaved, type DaySavings, type RouteWatch } from '@/lib/analytics-metrics';
-import { countTrend, latencyTrend, pctChange, priorLabel, pricesFrom, rangeContextCard, trendText } from '@/lib/performance-overview';
+import { countTrend, latencyTrend, pctChange, perCallShort, priorLabel, pricesFrom, rangeContextCard, trendText } from '@/lib/performance-overview';
 import { RangeDates, RangeMenu } from '@/components/citadel/RangePicker';
 import { addDays, clampSpan, localDay, runsDays, runsWindow, spanLabel, viewInstants, type RunsView } from '@/lib/runs';
 import { PERF_MAX_DAYS, perfOldest } from '@/lib/performance-range';
 import { fmtLatency, SpendByModel } from '@/app/(citadel)/performance/_components/perf-utils';
 import { useFlaggedRuns } from '@/components/performance/UnusualBehaviour';
-import { AgentHealthHeader, HealthByAgent, HealthChecks } from '@/components/performance/AgentHealth';
+import { AgentHealthCard, AgentHealthHeader, HealthByAgent, HealthChecks, HealthLoading, healthTop } from '@/components/performance/AgentHealth';
+import { HealthLine } from '@/app/(citadel)/performance/_components/IndexView';
 import type { DiagnosisState } from '@/lib/diagnosis/model';
 import { statusLine } from '@/lib/diagnosis/model';
 import type { AgentBudgetForecast, DiagnosisFinding, FleetDiagnosis, GovernanceRule, PerformanceModelSummary, RecommendationDetail, RunSummary } from '@/lib/whiteroom/types';
@@ -137,12 +138,24 @@ const RECS_PROBLEM = [
  * Agent health as on Performance, from sample flags, health-check results and
  * recommendations. A problem opens its recommendation; the other buttons do nothing here.
  */
-function HealthSection({ runs, health, recs, as }: { runs: RunSummary[]; health: FleetDiagnosis; recs: RecommendationDetail[]; as: HealthSample }) {
+/** The sample's two health reads, as the page holds them: for the card and for the line under the tiles. */
+function useHealthSample(runs: RunSummary[], health: FleetDiagnosis, as: HealthSample) {
   const base = useFlaggedRuns('acme-claims-prod', undefined, runs);
   const flagged = { ...base, truncated: as === 'truncated' };
   const state: DiagnosisState = as === 'off' ? 'unavailable' : as === 'failed' ? 'failed' : 'ready';
   const data = state !== 'ready' ? null : as === 'no-result' ? NO_RESULT : as === 'many' ? MANY : health;
   const line = data ? statusLine(data, 'idle', Date.now(), false) : null;
+  return { flagged, state, data, line };
+}
+
+/** The line under the tiles, from the same sample as the card. */
+function HealthLineSample({ runs, health, as }: { runs: RunSummary[]; health: FleetDiagnosis; as: HealthSample }) {
+  const { flagged, state, data, line } = useHealthSample(runs, health, as);
+  return <HealthLine settled={as !== 'loading'} top={healthTop({ flagged, diagnosis: data, state, line })} />;
+}
+
+function HealthSection({ runs, health, recs, as }: { runs: RunSummary[]; health: FleetDiagnosis; recs: RecommendationDetail[]; as: HealthSample }) {
+  const { flagged, state, data, line } = useHealthSample(runs, health, as);
   const [status, setStatus] = useState('open');
   const [showStatuses, setShowStatuses] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -150,10 +163,11 @@ function HealthSection({ runs, health, recs, as }: { runs: RunSummary[]; health:
   const shown = status === 'all' ? recs : recs.filter((r) => r.status === status);
   return (
     <section aria-labelledby="agent-health-heading" className="wr-perf-health">
-      <AgentHealthHeader line={line} onCheck={() => {}} onReport={async () => 'Preview: no report is made.'} />
-      {as === 'loading'
-        ? <div className="wr-pcard wr-hba"><p className="wr-cap" style={{ margin: 0, padding: '16px 20px' }}>Loading agent health…</p></div>
-        : <HealthByAgent flagged={flagged} diagnosis={data} state={state} line={line} onOpenRec={(id) => setPinned(recs.find((r) => r.id === id) ?? null)} onSelectAgent={() => {}} />}
+      <AgentHealthCard header={<AgentHealthHeader line={line} onCheck={() => {}} onReport={async () => 'Preview: no report is made.'} />}>
+        {as === 'loading'
+          ? <HealthLoading />
+          : <HealthByAgent flagged={flagged} diagnosis={data} state={state} line={line} onOpenRec={(id) => setPinned(recs.find((r) => r.id === id) ?? null)} onSelectAgent={() => {}} />}
+      </AgentHealthCard>
       <RecommendationsCard
         recs={shown} total={shown.length} status={status} onStatus={(v) => { setStatus(v); setPinned(null); }}
         showStatuses={showStatuses} onShowStatuses={() => { setShowStatuses(true); setStatus('all'); }}
@@ -283,7 +297,7 @@ export function PerformancePreview() {
             <p className="wr-cap" style={{ margin: '0 0 8px', textAlign: 'right' }}>{label}</p>
             <div className="wr-perf-stripbox">
               <div className="wr-perf-strip wr-perf-strip--5">
-                <StatCard variant="card" label="Spend" hint={HELP.spend} value={fmtCost(CARDS.spendMicros)} sub={trendText(pctChange(CARDS.spendMicros, CARDS.prevSpendMicros), prior)} trend={line('Spend', 'spend', fmtCost)} />
+                <StatCard variant="card" label="Spend" hint={HELP.spend} value={fmtCost(CARDS.spendMicros)} sub={<>{trendText(pctChange(CARDS.spendMicros, CARDS.prevSpendMicros), prior)} · {perCallShort({ calls: CARDS.calls, cost: CARDS.spendMicros }, { totalCalls: CARDS.prevCalls, totalCost: CARDS.prevSpendMicros })}</>} trend={line('Spend', 'spend', fmtCost)} />
                 <StatCard variant="card" label="Saved by WhiteRoom" hint={`${HELP.savings} ${HELP.lessInputSent}`} value={<span style={{ color: 'var(--ok)' }}>{fmtCost(CARDS.savedMicros)}</span>} sub={`${rangeContextCard(CARDS.savedTokens, CARDS.usedTokens).value} less input sent · estimated`}
                   trend={saved ? <TrendLine points={saved.points.map((p, i) => ({ ...p, value: saved.values[i] }))} format={fmtCost} height={40} label={`Saved by WhiteRoom, ${label}`} seriesName={rangeName} /> : undefined} />
                 <StatCard variant="card" label="Model calls" hint={HELP.modelCalls} value={String(CARDS.calls)} sub={countTrend(CARDS.calls, CARDS.prevCalls, prior)} trend={line('Model calls', 'calls', fmtCount)} />
@@ -291,16 +305,21 @@ export function PerformancePreview() {
                 <StatCard variant="card" label="Typical response" hint={HELP.typicalResponse} value={fmtLatency(CARDS.latencyMs)} sub={(() => { const t = latencyTrend(CARDS.latencyMs, CARDS.prevLatencyMs, prior)!; return <span style={{ color: 'var(--ok)' }}>{t.text}</span>; })()} />
               </div>
             </div>
+            {sample === 'quiet'
+              ? <HealthLineSample key={`quiet-${health}`} runs={health === 'truncated' ? FLAGGED : []} health={QUIET} as={health} />
+              : <HealthLineSample key={`problem-${health}`} runs={FLAGGED} health={PROBLEM} as={health} />}
           </section>
         )}
         {!empty && <hr className="wr-perf-rule" />}
         <section aria-labelledby="pv-cost">
           <SectionHeader id="pv-cost" title="Cost" sub="What your agents spent, and what WhiteRoom saved." meta={label} />
-          <TokensCompare key={`tokens-${sample}`} days={empty ? week([[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]) : sampleWeek()} usdByDay={usdByDay(sampleWeek())} defaultOpen={sample === 'problem'} />
-          {!empty && <SavedInTotal whiteRoomMicros={CARDS.savedMicros} partial={false} route={routeSaved(ROUTE)} />}
+          <div className="wr-cost-two" data-two={empty ? undefined : ''}>
+            <TokensCompare key={`tokens-${sample}`} days={empty ? week([[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]) : sampleWeek()} usdByDay={usdByDay(sampleWeek())} defaultOpen={sample === 'problem'} />
+            {!empty && <SavedInTotal whiteRoomMicros={CARDS.savedMicros} partial={false} route={routeSaved(ROUTE)} />}
+          </div>
+          {sample === 'problem' && <p className="wr-cap" style={{ margin: '0 0 16px', color: 'var(--warn-tx)' }}>12 calls {label} came from agents without a name: in these totals, but no agent’s.</p>}
           {!empty && <SpendByModel models={MODELS} pricesNote={pricesFrom('2026-10-19')} trend={`spend per call ↓21% vs ${prior}`} stale={sample === 'problem' ? 'They are 9 days old.' : null} />}
           {!empty && <CostPredictionSection key={`pred-${sample}`} fleetId="acme-claims-prod" agentIds={null} fleetHourly={{ usdPerHour: CARDS.perHourMicros / 1_000_000, lookbackHours: 336 }} api={previewPredictionApi(sample === 'problem')} />}
-          {sample === 'problem' && <p className="wr-cap" style={{ margin: '0 0 8px', color: 'var(--warn-tx)' }}>12 calls {label} came from agents without a name: in these totals, but no agent’s.</p>}
         </section>
         {!empty && (
           <>

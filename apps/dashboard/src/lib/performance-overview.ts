@@ -86,6 +86,14 @@ export function perCallTrend(now: { calls: number; cost: number }, before: { tot
   return change === 0 ? `spend per call unchanged vs ${prior}` : `spend per call ${fmtChange(change)} vs ${prior}`;
 }
 
+/** The same change, short, for the Spend tile's caption beside the spend trend (which names the prior range): "per call ↓ 21%". */
+export function perCallShort(now: { calls: number; cost: number }, before: { totalCalls: number; totalCost: number } | undefined): string | null {
+  if (!before || now.calls <= 0 || before.totalCalls <= 0 || before.totalCost <= 0) return null;
+  const change = pctChange(now.cost / now.calls, before.totalCost / before.totalCalls);
+  if (change === null) return null;
+  return change === 0 ? 'per call unchanged' : `per call ${fmtChange(change)}`;
+}
+
 /** "3.18M fewer tokens · about 65% less", or null when nothing was saved. */
 export function fewerTokens(saved: number, used: number): string | null {
   if (!(saved > 0)) return null;

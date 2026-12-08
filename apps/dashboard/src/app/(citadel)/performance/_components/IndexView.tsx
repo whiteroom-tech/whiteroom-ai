@@ -5,7 +5,7 @@ import { performanceRecommendationGet, performanceRecommendationsList } from '@/
 import Link from 'next/link';
 import { ROUTES } from '@/lib/routes';
 import { useFlaggedRuns } from '@/components/performance/UnusualBehaviour';
-import { AgentHealthHeader, HealthByAgent, HealthChecks } from '@/components/performance/AgentHealth';
+import { AgentHealthCard, AgentHealthHeader, HealthByAgent, HealthChecks, HealthLoading, healthTop } from '@/components/performance/AgentHealth';
 import { downloadHealthReport } from '@/components/performance/HealthReport';
 import { DEFAULT_REC_STATUS, showRecAgentFilter } from '@/lib/performance-insights';
 import { cacheFigures, routeSaved, type DaySavings, type GovSavings, type RouteWatch } from '@/lib/analytics-metrics';
@@ -15,7 +15,7 @@ import { spendSummary } from '@/lib/spend-completeness';
 import { HELP } from '@/lib/metric-definitions';
 import type { GovernanceRule, PerformanceIndexResult, RecommendationDetail, FleetHourlyResult, RuleActionCounts, UnknownGovernanceRule } from '@/lib/whiteroom/types';
 import type { GovernanceCounts } from '@/lib/governance';
-import { countTrend, inRange, latencyTrend, pctChange, perCallTrend, priorLabel, pricesFrom, inputByLocalDay, inputTokensOf, rangeContextCard, savedCaption, trendText } from '@/lib/performance-overview';
+import { countTrend, inRange, latencyTrend, pctChange, perCallShort, perCallTrend, priorLabel, pricesFrom, inputByLocalDay, inputTokensOf, rangeContextCard, savedCaption, trendText } from '@/lib/performance-overview';
 import { SectionHeader } from '@/components/citadel/PageChrome';
 import { StatCard, TrendLine } from '@whiteroom/ui';
 import { hasLine, readDays, savedLine, tileLineLabel, tileLines, type DaySpan } from '@/lib/performance-charts';
@@ -252,6 +252,8 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
   // Calls in calls, not percent: a small base makes a percent loud.
   const callsTrend = countTrend(s.totalCalls, prev?.totalCalls, prior);
   const spendTrend = trendText(pctChange(s.totalCost, prev?.totalCost), prior);
+  // Spend per call against the same prior range: the figure Spend by model's row gives, short, beside the trend that names the range.
+  const perCall = spendTrend ? perCallShort({ calls: s.totalCalls, cost: s.totalCost }, prev) : null;
   const speed = latencyTrend(s.avgLatencyMs, prev?.avgLatencyMs, prior);
   const spendNotes = [gapLine, data.priceInfo.stale ? `prices ${data.priceInfo.ageDays} days old` : ''].filter(Boolean);
   const unnamed = s.unnamedCalls ?? 0;
@@ -270,6 +272,10 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
   // Agent health waits for both of its reads, so the table doesn't fill in and reorder in two steps.
   const healthSettled = diagnosis.state !== 'pending' && !flagged.loading;
   const healthKnown = diagnosis.state === 'ready' || diagnosis.state === 'failed' || flagged.runs !== null || flagged.failed;
+  // The card's two top lines, said under the tiles too: one working-out for both places.
+  const top = healthTop({ flagged, diagnosis: diagnosis.data, state: diagnosis.state, line: diagnosisLine });
+  // Saved in total draws only where Model routing has a figure and the audit read worked; Input sent then shares its row.
+  const route = auditFailed ? null : routeSaved(routeWatch);
   // The list's own copy when it holds the pinned row: a reload may have changed it since it was opened.
   const pinnedRow = pinned ? recs.find((r) => r.id === pinned.id) ?? pinned : null;
   const expanded = recsExpanded || recStatus !== 'open' || !!recAgentQuery.trim();
@@ -306,6 +312,7 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
               value={`${fmtCost(s.totalCost)}${partialMark(spendPartial)}`}
               sub={<>
                 {spendTrend ?? (!prev ? rangeLabel : s.totalCost > 0 ? `nothing spent in the ${prior}` : `none in the ${prior} either`)}
+                {perCall && <> · {perCall}</>}
                 {/* What the figure is missing, with the figure it is about. */}
                 {spendNotes.length > 0 && <span style={{ display: 'block', marginTop: 8, color: 'var(--warn-tx)' }}>{spendNotes.join(' · ')}</span>}
               </>}
@@ -327,6 +334,7 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
               sub={speed ? <span style={{ color: speed.tone === 'ok' ? 'var(--ok)' : speed.tone === 'warn' ? 'var(--warn-tx)' : undefined }}>{speed.text}</span> : 'median time per call'} />
           </div>
         </div>
+        <HealthLine settled={healthSettled} top={top} />
       </section>
 
       <hr className="wr-perf-rule" />
@@ -334,9 +342,16 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
       <section aria-labelledby="perf-cost">
         <SectionHeader id="perf-cost" title="Cost" sub="What your agents spent, and what WhiteRoom saved." meta={rangeLabel} />
         {/* The proof behind Saved, always on show; then Spend by model and Cost prediction, each folded, its closed row a summary. */}
-        <TokensCompare days={inputDays} usdByDay={usdByDay} range={rangeTokens} unavailable={auditFailed || !rangeTokens} />
-        {/* Saved by WhiteRoom with what Model routing saved, where routing has a figure. */}
-        {!auditFailed && <SavedInTotal whiteRoomMicros={savings.totalMicros} partial={savings.partial} route={routeSaved(routeWatch)} />}
+        <div className="wr-cost-two" data-two={route ? '' : undefined}>
+          <TokensCompare days={inputDays} usdByDay={usdByDay} range={rangeTokens} unavailable={auditFailed || !rangeTokens} />
+          {/* Saved by WhiteRoom with what Model routing saved, where routing has a figure: beside Input sent when the page is wide. */}
+          {route && <SavedInTotal whiteRoomMicros={savings.totalMicros} partial={savings.partial} route={route} />}
+        </div>
+        {unnamed > 0 && (
+          <p className="wr-cap" style={{ margin: '0 0 16px', color: 'var(--warn-tx)' }}>
+            {fmtCount(unnamed)} {unnamed === 1 ? 'call' : 'calls'} {inRange(rangeLabel)} came from agents without a name: in these totals, but no agent’s.
+          </p>
+        )}
         {s.models.length > 0 && (
           <SpendByModel
             models={s.models}
@@ -347,21 +362,17 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
         )}
         {/* Hourly cost is per agent, so it lives in Cost prediction; the fleet figure is that card's folded note. */}
         <CostPredictionSection key={fleetId} fleetId={fleetId} authKey={authKey} agentIds={agentIds} fleetHourly={workingHour} {...(predictionApi && { api: predictionApi })} />
-        {unnamed > 0 && (
-          <p className="wr-cap" style={{ margin: '0 0 8px', color: 'var(--warn-tx)' }}>
-            {fmtCount(unnamed)} {unnamed === 1 ? 'call' : 'calls'} {inRange(rangeLabel)} came from agents without a name: in these totals, but no agent’s.
-          </p>
-        )}
       </section>
 
       <hr className="wr-perf-rule" />
 
       <section aria-labelledby="agent-health-heading" className="wr-perf-health">
-        {/* The report exports the history even without a current result, so it stays wherever either source is known. */}
-        <AgentHealthHeader line={diagnosisLine} onCheck={() => void runCheck()} onReport={healthKnown ? () => downloadHealthReport(fleetId, diagnosis.data, authKey) : undefined} />
-        {!healthSettled
-          ? <div className="wr-pcard wr-hba"><p className="wr-cap" style={{ margin: 0, padding: '16px 20px' }}>Loading agent health…</p></div>
-          : <HealthByAgent flagged={flagged} diagnosis={diagnosis.data} state={diagnosis.state} line={diagnosisLine} onOpenRec={(id, agent) => void openRec(id, agent)} onSelectAgent={onSelectAgent} />}
+        {/* One card. The report exports the history even without a current result, so it stays wherever either source is known. */}
+        <AgentHealthCard header={<AgentHealthHeader line={diagnosisLine} onCheck={() => void runCheck()} onReport={healthKnown ? () => downloadHealthReport(fleetId, diagnosis.data, authKey) : undefined} />}>
+          {!healthSettled
+            ? <HealthLoading />
+            : <HealthByAgent flagged={flagged} diagnosis={diagnosis.data} state={diagnosis.state} line={diagnosisLine} onOpenRec={(id, agent) => void openRec(id, agent)} onSelectAgent={onSelectAgent} />}
+        </AgentHealthCard>
         <RecommendationsCard
           recs={recs} total={recTotal} status={recStatus} onStatus={setRecStatus}
           showStatuses={showStatuses} onShowStatuses={() => { setShowStatuses(true); setRecStatus('all'); }}
@@ -386,6 +397,28 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
 
       <p className="wr-cap" style={{ margin: '24px 0 0' }}>Per-agent numbers and scores are on <Link href={ROUTES.home} className="wr-link">Overview → Agents</Link>.</p>
     </>
+  );
+}
+
+/**
+ * Under the tiles: Agent health's headline and its flagged-runs line, each in the card's own words and tone, with the
+ * way down to the card. While the section's reads are out it says so; with neither source to report, it isn't drawn.
+ */
+export function HealthLine({ settled, top }: { settled: boolean; top: ReturnType<typeof healthTop> }) {
+  if (settled && !top.title && !top.flags) return null;
+  const flagsWarn = top.flags?.tone === 'warn';
+  return (
+    <p className="wr-cap wr-perf-healthline">
+      <span>Agent health: </span>
+      {!settled ? <span>loading…</span> : (
+        <>
+          {top.title && <span style={{ fontWeight: top.problems ? 600 : undefined, color: top.problems ? 'var(--warn-tx)' : undefined }}>{top.title}</span>}
+          {top.title && top.flags && ' · '}
+          {top.flags && <span style={{ fontWeight: flagsWarn ? 600 : undefined, color: flagsWarn ? 'var(--warn-tx)' : undefined }}>{top.flags.text}</span>}
+        </>
+      )}
+      {' '}<a href="#agent-health-heading" className="wr-link">Go to Agent health</a>
+    </p>
   );
 }
 
