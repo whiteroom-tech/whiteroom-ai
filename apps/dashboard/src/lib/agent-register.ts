@@ -10,14 +10,16 @@
 import type { FootprintDataKind } from '@/lib/whiteroom/types';
 import { isEngineAgentId } from '@/lib/engine-agent-id';
 
-export const AREAS = [
+/** Exhibit A's operational areas, in its order: the list when no pack that is on sends its own. */
+export const BASE_AREAS = [
   'marketing', 'premium_quotes', 'underwriting', 'ratemaking', 'claims',
   'customer_service', 'utilization_management', 'fraud', 'investment',
   'reserves', 'catastrophe', 'reinsurance', 'other',
 ] as const;
+/** Every area a pack can list: Exhibit A's, then the ones other packs add (investment firms pack spec §4.3). */
+export const AREAS = [...BASE_AREAS, 'client_accounts', 'advice', 'trading', 'account_opening', 'money_movement'] as const;
 export type Area = (typeof AREAS)[number];
 
-/** Exhibit A's operational areas, in its order. */
 export const AREA_LABEL: Record<Area, string> = {
   marketing: 'Marketing',
   premium_quotes: 'Premium quotes and discounts',
@@ -32,7 +34,25 @@ export const AREA_LABEL: Record<Area, string> = {
   catastrophe: 'Catastrophe triage',
   reinsurance: 'Reinsurance',
   other: 'Other',
+  client_accounts: 'Client accounts',
+  advice: 'Advice and recommendations',
+  trading: 'Trading and orders',
+  account_opening: 'Account opening',
+  money_movement: 'Money movement',
 };
+
+/**
+ * The areas the register offers: the union over the packs that are on, each
+ * pack's own list or Exhibit A's when it sends none (an older engine, or
+ * insurance), each area once, in AREAS order. No pack on, or no packs read:
+ * Exhibit A's. An id this build doesn't know is left out.
+ */
+export function offeredAreas(packs: { available: ReadonlyArray<{ id: string; registerAreas?: readonly string[] | null }>; on: ReadonlyArray<{ packId: string }> } | null): readonly Area[] {
+  const on = packs ? packs.available.filter((p) => packs.on.some((o) => o.packId === p.id)) : [];
+  if (!on.length) return BASE_AREAS;
+  const want = new Set<string>(on.flatMap((p) => (p.registerAreas ? [...p.registerAreas] : [...BASE_AREAS])));
+  return AREAS.filter((a) => want.has(a));
+}
 
 /** Exhibit D's data types, refs 1–25, in its order. */
 export const DATA_TYPE_LABELS = [

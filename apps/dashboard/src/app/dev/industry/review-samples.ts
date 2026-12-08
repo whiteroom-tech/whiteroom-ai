@@ -50,7 +50,9 @@ export const SAMPLE_REVIEW: Review = {
 const signoff = (x: Partial<ReviewSignoff>): ReviewSignoff => ({
   id: 'so_sample0001', outcome: 'approved', signer: 'user:sample-owner', role: 'owner', signedAt: '2026-12-04T16:00:00.000Z', packVersion: 1,
   evidenceDigest: '0'.repeat(64), agentId: 'quote-assist', ownerStatement: true, exceptions: [], auditEventId: 'ev_sample0001',
-  baseline: { source: 'production', models: ['claude-sonnet-5-5'], toolSets: 1, calls: 40 }, ...x,
+  baseline: { source: 'production', models: ['claude-sonnet-5-5'], toolSets: 1, calls: 40 },
+  // As the sign-off's own saved rows stood (S15), never today's.
+  coverage: { total: 9, passed: 6, incomplete: 1, notChecked: 2 }, ...x,
 });
 
 const EXCEPTION = { rowId: 'ins.tools_blocked', reason: 'cancel_policy is retired next sprint; the agent has no access to it until then.', owner: 'Marcus Lee', endsOn: '2027-01-31' };

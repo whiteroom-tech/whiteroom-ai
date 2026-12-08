@@ -1216,7 +1216,20 @@ export interface VerifyAuditResult {
 // -- Industry checks (engine packs_get, pack_set, tool_tags_get, tool_tags_set, pack_status) --
 
 /** A pack the engine ships: one industry's checks. "Pack" is never shown on screen. */
-export interface PackSummary { id: string; version: number; name: string }
+export interface PackSummary {
+  id: string; version: number; name: string;
+  /** The register areas the pack lists; null when it lists none (insurance) or an older engine sends none: Exhibit A's 13. */
+  registerAreas?: string[] | null;
+}
+/** A pack's own words for its lines: `short` on the bar ("Registered as"), `dialog` as the editor's title. Null: "Lines written". */
+export interface PackLinesTitle { short: string; dialog: string }
+/**
+ * The pack's counsel review: a UTC day, or null when its rule mapping is a draft (the Draft label shows).
+ * Undefined: an older engine sent none, and nothing is said either way.
+ */
+export type CounselReviewedOn = string | null | undefined;
+/** How a sign-off's own saved rows stood when it was signed: never today's rows. */
+export interface SignoffCoverage { total: number; passed: number; incomplete: number; notChecked: number }
 /** A pack a fleet turned on, and the pack's version then. */
 export interface PackOn { packId: string; packVersion: number; turnedOnAt: string; turnedOnBy: string }
 export interface PacksGetResult { fleetId: string; available: PackSummary[]; on: PackOn[]; tags: string[] }
@@ -1402,6 +1415,9 @@ export interface PackStatusResult {
     linesWritten?: string[] | null;
     /** Whether the pack offers the exam export. readPackStatus sets true when an older engine sends none or it isn't a boolean. */
     examExport?: boolean;
+    /** The pack's words for its lines; null for "Lines written" (and from an older engine). */
+    linesTitle?: PackLinesTitle | null;
+    counselReviewedOn?: CounselReviewedOn;
   };
   asOf: string;
   stages: { configuration: boolean; practice: boolean; signoff: boolean; changes: boolean };
@@ -1511,6 +1527,8 @@ export interface ReviewSignoff {
   exceptions: ReviewException[];
   auditEventId: string;
   baseline: { source: 'production' | 'practice'; models: string[]; toolSets: number | null; calls: number };
+  /** Counted from the rows saved with this sign-off; null when the reply has none this build can read. Set by readReviewDetail. */
+  coverage?: SignoffCoverage | null;
 }
 
 export interface ReviewDetail extends ReviewStanding {
@@ -1525,6 +1543,7 @@ export interface ReviewDetail extends ReviewStanding {
   };
   /** Newest first. */
   signoffs: ReviewSignoff[];
+  counselReviewedOn?: CounselReviewedOn;
 }
 
 /** What review_signoff sends. `owner_statement` is the owner's only. */

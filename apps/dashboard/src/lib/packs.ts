@@ -5,9 +5,10 @@
 // second time here. A plain module: no server-only imports.
 
 import { ROUTES } from '@/lib/routes';
+import { safeGet, safeSet } from '@/lib/safe-storage';
 import { AREA_LABEL, type Area } from '@/lib/agent-register';
 import type {
-  PackAgentItem, PackAgentType, PackCheckResult, PackCheckStatus, PackEvidence, PackLine, PackQuestionResult, PackRef, PackSource, PacksGetResult, PackStatusResult,
+  CounselReviewedOn, PackAgentItem, PackAgentType, PackCheckResult, PackCheckStatus, PackEvidence, PackLine, PackLinesTitle, PackQuestionResult, SignoffCoverage, PackRef, PackSource, PacksGetResult, PackStatusResult,
 } from '@/lib/whiteroom/types';
 
 /** Most stored contacts the dashboard sends to the engine; the engine accepts up to 2,500 agent ids. */
@@ -74,10 +75,36 @@ export function packsLoadOf(reply: PacksGetResult | null | 'denied' | 'failed'):
   return { kind: 'ok', data: reply };
 }
 
-/** The pack to show: the asked one if the engine ships it, else the first one on, else the first shipped. */
-export function pickPack(data: PacksGetResult, asked: string | null): string {
-  if (asked && data.available.some((p) => p.id === asked)) return asked;
-  return data.on.find((o) => data.available.some((p) => p.id === o.packId))?.packId ?? data.available[0].id;
+/** Where a person's last pack pick for one fleet is kept in this browser. Never read for another fleet. */
+const packPickKey = (fleetId: string) => `wr_pack_pick:${fleetId}`;
+/** The pack last picked for this fleet in this browser, or null. Only a candidate: each reader checks it against packs_get. */
+export const storedPackPick = (fleetId: string): string | null => safeGet(packPickKey(fleetId));
+/** Keeps a pick on Compliance checks for this fleet, for Home and Data & Risk to follow. */
+export const savePackPick = (fleetId: string, packId: string): void => safeSet(packPickKey(fleetId), packId);
+
+const offered = (data: PacksGetResult, id: string | null): id is string => !!id && data.available.some((p) => p.id === id);
+const isOn = (data: PacksGetResult, id: string | null): id is string => offered(data, id) && data.on.some((o) => o.packId === id);
+
+/**
+ * The pack Compliance checks shows: the asked one, else the stored pick, if
+ * the engine offers it for the fleet, even when it is off (that is how the
+ * owner reaches its switch); else the first one on, else the first offered.
+ */
+export function pickPack(data: PacksGetResult, asked: string | null, stored: string | null = null): string {
+  if (offered(data, asked)) return asked;
+  if (offered(data, stored)) return stored;
+  return data.on.find((o) => offered(data, o.packId))?.packId ?? data.available[0].id;
+}
+
+/**
+ * The pack Home and Data & Risk read from: the asked one, else the stored
+ * pick, if it is on and offered; else the first one on. Null: none is on.
+ * A pick turned off, rolled back or absent from an older engine's reply falls through.
+ */
+export function packOnPick(data: PacksGetResult, asked: string | null, stored: string | null): string | null {
+  if (isOn(data, asked)) return asked;
+  if (isOn(data, stored)) return stored;
+  return data.on.find((o) => offered(data, o.packId))?.packId ?? null;
 }
 
 /**
@@ -343,6 +370,15 @@ export function reviewFleetOf(asked: string | null, sessionFleet: string | null)
 // types, their rules and the area mapping come from the engine's pack_status
 // reply only: this public repo carries none of them.
 
+/** The usual words for a pack's lines, when it sends none of its own (insurance, and an older engine). */
+export const LINES_WORDS: PackLinesTitle = { short: 'Lines written', dialog: 'Lines you write' };
+/** The pack's words for its lines: its own `linesTitle`, else the usual ones. */
+export const linesWords = (title: PackLinesTitle | null | undefined): PackLinesTitle => title ?? LINES_WORDS;
+/** "None for the lines you write", or with the pack's own words: "None for how your firm is registered". */
+export function noneForLines(title: PackLinesTitle | null | undefined): string {
+  return title ? `None for ${title.dialog.charAt(0).toLowerCase()}${title.dialog.slice(1)}` : NONE_FOR_LINES;
+}
+
 /** Said when an area maps to no type in the pack. */
 export const NO_RULES_FOR_AREA = 'No rules for this area in this pack yet';
 /** A type whose rules all belong to lines the fleet doesn't write (lines written spec §6). */
@@ -363,18 +399,18 @@ const sourceFull = (sources: Record<string, PackSource>, key: string) => sources
  * "Pricing · Sample Act (#n) · Sample Law (#n), Sample lines only". Each
  * source and note once.
  */
-export function typeRulesShort(sources: Record<string, PackSource>, type: PackAgentType, linesSet = false): string {
+export function typeRulesShort(sources: Record<string, PackSource>, type: PackAgentType, linesSet = false, title?: PackLinesTitle | null): string {
   // No refs says "none for the lines you write" only when the fleet has set its lines; else it's just the label, as before.
-  if (type.refs.length === 0) return linesSet ? `${type.label} · ${NONE_FOR_LINES}` : type.label;
+  if (type.refs.length === 0) return linesSet ? `${type.label} · ${noneForLines(title)}` : type.label;
   const parts = [...new Set(type.refs.map((r) => `${sourceFull(sources, r.source)}${r.note ? `, ${r.note}` : ''}`))];
   return [type.label, ...parts].join(' · ');
 }
 
 /** The line under an agent's id on the Compliance page, or null for no line (no area, or a reply with no types). */
-export function agentRulesLine(sources: Record<string, PackSource>, agentTypes: readonly PackAgentType[] | undefined, area: Area | null | undefined, linesSet = false): string | null {
+export function agentRulesLine(sources: Record<string, PackSource>, agentTypes: readonly PackAgentType[] | undefined, area: Area | null | undefined, linesSet = false, title?: PackLinesTitle | null): string | null {
   if (!area || !agentTypes?.length) return null;
   const type = typeForArea(agentTypes, area);
-  return type ? typeRulesShort(sources, type, linesSet) : `${AREA_LABEL[area]} · ${NO_RULES_FOR_AREA}`;
+  return type ? typeRulesShort(sources, type, linesSet, title) : `${AREA_LABEL[area]} · ${NO_RULES_FOR_AREA}`;
 }
 
 /** A sentence's end: one full stop, unless it already ends in one. */
@@ -415,3 +451,18 @@ export function noAreaNote(n: number): string {
 
 /** The review's tag beside the evidence label on a row recommended for the agent's type. */
 export const recommendedFor = (type: PackAgentType) => `Recommended for ${type.label}`;
+
+// -- Draft label and sign-off coverage (investment firms pack spec S14, S15) --
+
+/** Shown wherever a pack's rows are, while counsel hasn't reviewed its rule mapping. */
+export const DRAFT_LABEL = 'Draft: the rule mapping hasn’t been reviewed by counsel.';
+/** Only a null from the engine is a draft; an older engine sends nothing, and nothing is said either way. */
+export const isDraft = (counsel: CounselReviewedOn): boolean => counsel === null;
+
+/** "At sign-off: 12 of 17 rows passed · 2 incomplete · 3 not checked": the sign-off's own saved rows, never today's. */
+export function coverageText(c: SignoffCoverage): string {
+  const parts = [`At sign-off: ${c.passed} of ${c.total} ${c.total === 1 ? 'row' : 'rows'} passed`];
+  if (c.incomplete) parts.push(`${c.incomplete} incomplete`);
+  if (c.notChecked) parts.push(`${c.notChecked} not checked`);
+  return parts.join(' · ');
+}

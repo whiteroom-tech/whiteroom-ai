@@ -19,7 +19,7 @@ import { StatusBadge } from '@/components/audit/StatusBadge';
 import { reviewSignerNames } from '@/lib/review-actions';
 import { agentNamesGet, ControlDeniedError, governanceList, isUnknownAction, reviewGet, reviewLink, reviewSignoff, reviewsList, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import type { ReviewDetail, ReviewListItem, ReviewOutcome, ReviewRowResult, ReviewSignoffInput, ReviewState } from '@/lib/whiteroom/types';
-import { complianceHref, EVIDENCE_LABEL, focusLinkTarget, rowFix, PASSED_ROW_NOTE, reviewerIndustryHref } from '@/lib/packs';
+import { complianceHref, coverageText, DRAFT_LABEL, EVIDENCE_LABEL, isDraft, focusLinkTarget, rowFix, PASSED_ROW_NOTE, reviewerIndustryHref } from '@/lib/packs';
 import { counted } from '@/lib/format';
 import { Disclosure } from '@/components/agent/Disclosure';
 import {
@@ -363,6 +363,7 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = compli
         {review.run.note && <div style={cap}>{review.run.note}</div>}
         <ChangeLines watch={detail.changed} lastChecked />
         <div style={cap}>Shows which controls are configured, each beside the rule it relates to. {PASSED_ROW_NOTE}</div>
+        {isDraft(detail.counselReviewedOn) && <div data-draft style={{ ...cap, color: 'var(--warn-tx)' }}>{DRAFT_LABEL}</div>}
       </section>
 
       {detail.state === 'review_required' && (
@@ -404,7 +405,7 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = compli
               <h2 style={{ margin: 0, fontSize: 'var(--fs-card)', fontWeight: 600 }}>Sign-off</h2>
               <ReviewStateBadge state={detail.state} />
             </div>
-            {latest && <p style={cap}>{OUTCOME_LABEL[latest.outcome]} by {signerText(latest.signer, latest.role, names)} on {day(latest.signedAt)}.</p>}
+            {latest && <p style={cap}>{OUTCOME_LABEL[latest.outcome]} by {signerText(latest.signer, latest.role, names)} on {day(latest.signedAt)}.{latest.coverage && <> {coverageText(latest.coverage)}.</>}</p>}
             <SignoffForm detail={detail} role={role} onSignoff={onSignoff} now={now} initial={formInitial} />
             {/* The owner and a reviewer (N7) download the review, built here from the reply. */}
             <Button size={44} onClick={() => (onDownload ?? downloadReview)(detail, names, footprint, labels)}>Download report</Button>
@@ -418,6 +419,7 @@ export function ReviewBodyView({ detail, role, names = {}, industryHref = compli
                 {detail.signoffs.map((s) => (
                   <li key={s.id} data-signoff={s.id}>
                     <div><span style={{ fontWeight: 600 }}>{OUTCOME_LABEL[s.outcome]}</span> · {signerText(s.signer, s.role, names)}{s.role === 'reviewer' ? ' (reviewer)' : ''} · {day(s.signedAt)}</div>
+                    {s.coverage && <div data-coverage style={{ color: 'var(--tx2)' }}>{coverageText(s.coverage)}</div>}
                     {s.agentId && <div style={{ color: 'var(--tx2)' }}>For {s.agentId}</div>}
                     {s.ownerStatement === true && <div style={{ color: 'var(--tx2)' }}>{ownerConfirmedText(detail, s)}</div>}
                     {s.exceptions.length > 0 && (

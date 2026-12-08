@@ -30,7 +30,7 @@ import { sharedPackStatus } from '@/lib/pack-status-shared';
 import { changeFailureText, packSet } from '@/lib/whiteroom/client';
 import type { PackAgentItem, PackCheckResult, PackSource, PacksGetResult } from '@/lib/whiteroom/types';
 import {
-  agentGapLink, agentGaps, agentRulesLine, gapLink, groupByQuestion, linesWrittenWords, noAreaNote, notLiveYet, PASSED_ROW_NOTE, pickPack, protectionGaps, packNameInText, questionPendingNote, questionTileId, focusLinkTarget, refsShort, reviewHref, rowFix, scoreGap, scoreLine, STATUS_LABEL, STATUS_TONE,
+  agentGapLink, agentGaps, agentRulesLine, gapLink, groupByQuestion, linesWrittenWords, noAreaNote, notLiveYet, PASSED_ROW_NOTE, pickPack, protectionGaps, savePackPick, storedPackPick, DRAFT_LABEL, isDraft, packNameInText, questionPendingNote, questionTileId, focusLinkTarget, refsShort, reviewHref, rowFix, scoreGap, scoreLine, STATUS_LABEL, STATUS_TONE,
   MAX_SENT_CONTACTS, reviewFleetOf, reviewerIndustryHref, type PacksLoad, type ProtectionGap, type QuestionGroup,
 } from '@/lib/packs';
 import { counted } from '@/lib/format';
@@ -224,7 +224,7 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
   // A new pack in the address (sidebar or an alert link) while already on the page.
   const [lastFrom, setLastFrom] = useState(fromAddress);
   if (fromAddress !== lastFrom) { setLastFrom(fromAddress); setAsked(fromAddress); }
-  const packId = pickPack(data, asked);
+  const packId = pickPack(data, asked, storedPackPick(fleetId));
   const pack = data.available.find((p) => p.id === packId)!;
   const on = data.on.some((o) => o.packId === packId);
   const status = usePackStatus(fleetId, packId, on, read);
@@ -248,7 +248,7 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
   }
 
   const chooser = data.available.length > 1 && (
-    <SegmentedControl<string> label="Industry" value={packId} size={26} onChange={setAsked}
+    <SegmentedControl<string> label="Industry" value={packId} size={26} onChange={(v) => { savePackPick(fleetId, v); setAsked(v); }}
       options={data.available.map((p) => ({ value: p.id, label: p.name }))} />
   );
   const toggle = <Toggle checked={on} disabled={switching} label={`${pack.name} checks`} onChange={(v) => void turn(v)} />;
@@ -504,7 +504,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
             {notLiveYet(a) && <NotLiveTag />}
           </span>
           {areas && Object.hasOwn(areas, a.agentId) && (
-            <span data-agent-rules={a.agentId} style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{agentRulesLine(sources, agentTypes, areas[a.agentId], !!status.pack.linesWritten)}</span>
+            <span data-agent-rules={a.agentId} style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{agentRulesLine(sources, agentTypes, areas[a.agentId], !!status.pack.linesWritten, status.pack.linesTitle)}</span>
           )}
           {whereOn && a.where && (
             <span data-agent-where={a.agentId} style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>Where: {whereRowText(a.where.codes)}</span>
@@ -550,12 +550,13 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
         <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
           {status.scope.evaluated} {status.scope.evaluated === 1 ? 'agent' : 'agents'} evaluated{notLive > 0 ? ` · ${notLive} not live yet` : ''}
         </span>
-        <PackLines lines={status.pack.lines ?? []} written={status.pack.linesWritten ?? null}
+        <PackLines lines={status.pack.lines ?? []} written={status.pack.linesWritten ?? null} title={status.pack.linesTitle}
           owner={fleetId && onLinesSaved && !view.reviewer ? { fleetId, packId: status.pack.id, onSaved: onLinesSaved } : undefined} onSave={linesSave} />
         <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           {chooser}
           {toggle && <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 'var(--fs-sm)' }}>{toggle}On</label>}
         </span>
+        {isDraft(status.pack.counselReviewedOn) && <span data-draft style={{ flexBasis: '100%', fontSize: 'var(--fs-sm)', color: 'var(--warn-tx)' }}>{DRAFT_LABEL}</span>}
         {status.scope.gapsFound && <span style={{ flexBasis: '100%', fontSize: 'var(--fs-sm)', color: 'var(--warn-tx)' }}>WhiteRoom found gaps in what it could see, so a passed row may not cover every call.</span>}
         {status.scope.contacts !== 'supplied' && <span style={{ flexBasis: '100%', fontSize: 'var(--fs-sm)', color: 'var(--warn-tx)' }}>{contactsPartial || status.scope.contacts === 'too_many'
           ? `More than ${MAX_SENT_CONTACTS.toLocaleString('en-US')} agents have a contact set, so the contact row isn’t checked.`

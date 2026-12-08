@@ -7,6 +7,7 @@ import {
   READINESS_OFF, READINESS_REREAD_MS, READINESS_SHARED_MS, READINESS_WAIT_MS, readinessMissingIds, readinessOf, readinessPack, type Readiness,
 } from '@/lib/home-readiness';
 import type { packsGet } from '@/lib/whiteroom/client';
+import { storedPackPick } from '@/lib/packs';
 
 /** The read's answer, or null when it threw or took longer than `ms`: a slow read is shown as a failed one, never waited on for ever. */
 function settled<T>(start: () => Promise<T>, ms: number): Promise<T | null> {
@@ -121,7 +122,7 @@ function ensure(fleetId: string, packId: string, reads: ReadinessReads, fresh: b
  */
 export function useHomeReadiness(fleetId: string | null, agentIds: readonly string[], refreshSignal: number, reads: ReadinessReads = READINESS_READS, get?: typeof packsGet): Readiness {
   const { load: packs } = usePacks(fleetId, get);
-  const packId = fleetId ? readinessPack(packs) : null;
+  const packId = fleetId ? readinessPack(packs, storedPackPick(fleetId)) : null;
   const key = fleetId && packId ? `${fleetId}/${packId}` : null;
   const [, bump] = useState(0);
 

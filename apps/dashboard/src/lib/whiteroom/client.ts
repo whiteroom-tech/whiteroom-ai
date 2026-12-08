@@ -74,6 +74,9 @@ import type {
   PackCheckResult,
   PackRef,
   PacksGetResult,
+  PackLinesTitle,
+  CounselReviewedOn,
+  SignoffCoverage,
   PackStatusResult,
   PackStatusFlags,
   AgentWhere,
@@ -1622,7 +1625,9 @@ export async function packsGet(fleetId: string, key?: string): Promise<PacksGetR
     && r.available.every((p) => obj(p) && str(p.id) && num(p.version) && str(p.name))
     && r.on.every(isPackOn);
   if (!ok) throw unreadable('packs_get');
-  return { fleetId, available: r.available!, on: r.on!, tags: r.tags! };
+  // registerAreas: a list of ids or null; anything else (an older engine sends none) reads as null.
+  const available = r.available!.map((p) => ({ id: p.id, version: p.version, name: p.name, registerAreas: strs(p.registerAreas) ? p.registerAreas : null }));
+  return { fleetId, available, on: r.on!, tags: r.tags! };
 }
 
 /** Turns a pack on or off for the fleet. The owner's call. Turning one on creates and enforces no rule. */
@@ -1832,6 +1837,27 @@ export function readLinesWritten(v: unknown, lines: PackLine[]): string[] | null
  * agent's sign-off summary, the scope flags) is read on its own: unreadable,
  * it is "unknown" or "not certain" for that agent or flag, and the reply still loads.
  */
+/** A pack's lines wording, or null for the usual words: anything but two short strings reads as unset. */
+export function readLinesTitle(v: unknown): PackLinesTitle | null {
+  return obj(v) && str(v.short) && str(v.dialog) && v.short.trim() && v.dialog.trim() && v.short.length <= 60 && v.dialog.length <= 120
+    ? { short: v.short, dialog: v.dialog } : null;
+}
+
+/** `counselReviewedOn` as sent: a day, null (a draft), or undefined when absent or unreadable (nothing is said). */
+export function readCounselReviewedOn(v: unknown): CounselReviewedOn {
+  return v === null ? null : utcDay(v) ? v : undefined;
+}
+
+/** A sign-off's saved rows, counted; null when they aren't the three lists of rows this build reads. */
+export function readSignoffCoverage(v: unknown): SignoffCoverage | null {
+  if (!obj(v)) return null;
+  const lists = [v.practice, v.settings ?? [], v.statements];
+  if (!lists.every((l) => Array.isArray(l) && l.every((x) => obj(x) && STATUSES.has(x.status as string)))) return null;
+  const all = (lists as Array<Array<{ status: string }>>).flat();
+  const n = (st: string) => all.filter((x) => x.status === st).length;
+  return { total: all.length, passed: n('passed'), incomplete: n('incomplete'), notChecked: n('not_checked') };
+}
+
 export function readPackStatus(r: unknown): PackStatusResult | null {
   if (!obj(r)) return null;
   const { pack, scope, questions, agents, checks, tagged } = r as Record<string, unknown>;
@@ -1871,7 +1897,8 @@ export function readPackStatus(r: unknown): PackStatusResult | null {
   }));
   return {
     // examExport: only a false hides the export; missing or another type (an older engine) shows it, as before.
-    ...read, pack: { ...read.pack, agentTypes: readAgentTypes(pack.agentTypes), ...packLinesOf(pack, whereAsOf !== null), examExport: pack.examExport !== false }, agents: { ...read.agents, items }, flags,
+    ...read, pack: { ...read.pack, agentTypes: readAgentTypes(pack.agentTypes), ...packLinesOf(pack, whereAsOf !== null), examExport: pack.examExport !== false,
+      linesTitle: readLinesTitle(pack.linesTitle), counselReviewedOn: readCounselReviewedOn(pack.counselReviewedOn) }, agents: { ...read.agents, items }, flags,
     whereAsOf, whereSummary: whereAsOf ? readWhereSummary(r.whereSummary) : null,
     signoffAsOf: flags.signoff && isoish(r.signoffAsOf) ? r.signoffAsOf : null,
     signoffComplete: flags.signoff && r.signoffComplete === true && items.every((a) => a.signoff?.kind !== 'unknown'),
@@ -1994,7 +2021,12 @@ export function readReviewDetail(r: unknown): ReviewDetail | null {
     && (rows.settings === null || (Array.isArray(rows.settings) && rows.settings.every(isReviewRow)))
     && Array.isArray(rows.statements) && rows.statements.every(isReviewRow)
     && Array.isArray(r.signoffs) && r.signoffs.every(isSignoff);
-  return ok ? { ...(r as unknown as ReviewDetail), changed: readChangeWatch(r.changed) } : null;
+  if (!ok) return null;
+  const read = r as unknown as ReviewDetail;
+  return {
+    ...read, changed: readChangeWatch(r.changed), counselReviewedOn: readCounselReviewedOn(r.counselReviewedOn),
+    signoffs: read.signoffs.map((s) => ({ ...s, coverage: readSignoffCoverage((s as unknown as Record<string, unknown>).rows) })),
+  };
 }
 
 /** One review in full: its state, rows and sign-off history. The owner's or a reviewer's. */

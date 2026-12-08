@@ -8,8 +8,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@whiteroom/ui';
 import { DialogFrame } from '@/components/citadel/DialogFrame';
 import { changeFailureText, packLinesSet } from '@/lib/whiteroom/client';
-import { linesWrittenText } from '@/lib/packs';
-import type { PackLine } from '@/lib/whiteroom/types';
+import { linesWords, linesWrittenText } from '@/lib/packs';
+import type { PackLine, PackLinesTitle } from '@/lib/whiteroom/types';
 
 export const LINES_DIALOG_NOTE = 'Only the regulations for these lines are listed. The checks stay the same.';
 
@@ -19,9 +19,11 @@ export function linesToSave(lines: readonly PackLine[], ticked: ReadonlySet<stri
   return ids.length === lines.length ? null : ids;
 }
 
-export function PackLines({ lines, written, owner, onSave }: {
+export function PackLines({ lines, written, owner, onSave, title }: {
   lines: PackLine[];
   written: string[] | null;
+  /** The pack's words for its lines; unset or null: "Lines written" / "Lines you write". */
+  title?: PackLinesTitle | null;
   /** With both, the owner gets Change; without, the words only (a reviewer). */
   owner?: { fleetId: string; packId: string; onSaved: () => void };
   /** Tests and /dev: stands in for the engine call. */
@@ -36,6 +38,7 @@ export function PackLines({ lines, written, owner, onSave }: {
   // Saving disables every control, which drops focus; a failed save puts it back on Cancel, inside the dialog.
   useEffect(() => { if (error) cancel.current?.focus(); }, [error]);
   if (lines.length === 0) return null;
+  const words = linesWords(title);
 
   const start = () => { setTicked(new Set(written ?? lines.map((l) => l.id))); setError(null); setOpen(true); };
   const flip = (id: string) => setTicked((t) => { const n = new Set(t); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -58,15 +61,15 @@ export function PackLines({ lines, written, owner, onSave }: {
   return (
     <>
       <span data-lines-written style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
-        <span>Lines written: <span style={{ color: 'var(--tx)' }}>{linesWrittenText(lines, written)}</span></span>
+        <span>{words.short}: <span style={{ color: 'var(--tx)' }}>{linesWrittenText(lines, written)}</span></span>
         {owner && <button type="button" className="wr-link" onClick={start} style={{ background: 'none', border: 0, padding: 0, font: 'inherit', cursor: 'pointer' }}>Change</button>}
       </span>
       {owner && (
         <DialogFrame open={open} busy={busy} onCancel={() => setOpen(false)} labelledBy={titleId}>
           <form method="dialog" onSubmit={(e) => { e.preventDefault(); void save(); }} style={{ padding: 22, display: 'grid', gap: 14 }}>
-            <h2 id={titleId} style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 700, color: 'var(--tx)' }}>Lines you write</h2>
+            <h2 id={titleId} style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 700, color: 'var(--tx)' }}>{words.dialog}</h2>
             <fieldset style={{ border: 0, margin: 0, padding: 0, display: 'grid', gap: 8 }}>
-              <legend className="wr-sr-only">Lines you write</legend>
+              <legend className="wr-sr-only">{words.dialog}</legend>
               {lines.map((l) => (
                 <label key={l.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 'var(--fs-md)', color: 'var(--tx)' }}>
                   <input type="checkbox" checked={ticked.has(l.id)} onChange={() => flip(l.id)} disabled={busy} />
