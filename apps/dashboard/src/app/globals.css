@@ -987,7 +987,6 @@ a.wr-ctrl__row:hover .wr-ctrl__name { color: var(--brand); text-decoration: unde
 .ctl-cover { height: 2.25rem; min-width: 0; }
 .ctl-cover select { font-size: var(--fs-md); width: 10rem; max-width: 100%; text-overflow: ellipsis; }
 .ctl-cap { font-size: var(--fs-sm); line-height: 1.5; font-weight: 500; color: var(--tx2); }
-.ctl-lead { margin: 0 0 12px; font-size: var(--fs-card); line-height: 1.55; color: var(--tx); }
 .ctl-amber { margin: 0; padding: 12px 20px; border: 1px solid var(--warn); border-radius: 14px; color: var(--tx); }
 .ctl-amber strong, .ctl-warnbox strong { color: var(--warn); }
 .ctl-card { overflow: hidden; }
@@ -999,7 +998,7 @@ a.wr-ctrl__row:hover .wr-ctrl__name { color: var(--brand); text-decoration: unde
 button.ctl-row { cursor: pointer; transition: background-color .12s; }
 button.ctl-row:hover { background: var(--sunk); }
 button.ctl-row:disabled { cursor: progress; }
-button.ctl-row:focus-visible, .ctl-disc:focus-visible, .ctl-ed-title:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+button.ctl-row:focus-visible, .ctl-ed-title:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 button.ctl-row.is-on, button.ctl-row.is-on:hover { background: var(--brand-dim); }
 .ctl-row.is-block { box-shadow: inset 3px 0 0 var(--brand); }
 .ctl-row__main { flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
@@ -1023,10 +1022,6 @@ button.ctl-row.is-on, button.ctl-row.is-on:hover { background: var(--brand-dim);
 .ctl-mtag.is-block::before { border-color: var(--on-brand); background: var(--on-brand); }
 .ctl-mtag.is-off { color: var(--tx2); }
 .ctl-mtag.is-off::before { border-style: dashed; }
-/* Looks like the agent page's closed row: title, then what it holds in a quiet line beside it. */
-.ctl-disc { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; width: 100%; min-height: 56px; padding: 14px 20px; border: 0; background: none; color: var(--tx); font: inherit; font-size: var(--fs-card); line-height: 1.45; font-weight: 600; text-align: left; cursor: pointer; }
-.ctl-disc > .ctl-cap { flex: 1 1 300px; min-width: 0; overflow-wrap: anywhere; }
-.ctl-disc:hover { background: var(--sunk); }
 /* A card title that closes the card's body (Rules for all agents, Rules for specific agents). */
 .ctl-fold { display: inline-flex; align-items: baseline; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .ctl-fold:hover { text-decoration: underline; text-decoration-color: var(--line); }
@@ -1036,8 +1031,6 @@ button.ctl-row.is-on, button.ctl-row.is-on:hover { background: var(--brand-dim);
 .ctl-fold[aria-expanded="true"]::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .ctl-fold::before { transition: none; } }
 @media (pointer: coarse) { .ctl-fold { min-height: 44px; } }
-.ctl-disc__chev { display: inline-block; width: 12px; transition: transform .15s; }
-.ctl-disc[aria-expanded="true"] .ctl-disc__chev { transform: rotate(90deg); }
 .ctl-state { padding: 20px; display: flex; flex-direction: column; gap: 10px; }
 /* This page's buttons, inputs, selects and segmented controls: 8px corners (its dialogs too). */
 :is(.ctl-body, .ctl-body ~ dialog) :is(.wr-btn, .wr-input, .wr-seg, .wr-select select) { border-radius: 8px; }
@@ -1069,7 +1062,7 @@ button.ctl-row.is-on, button.ctl-row.is-on:hover { background: var(--brand-dim);
 .ctl-tile__lbl { font-size: var(--fs-sm); font-weight: 600; color: var(--tx2); }
 .ctl-tile__num { margin: 4px 0 2px; font-family: var(--font-display); font-size: var(--fs-card); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--tx); }
 .ctl-warnbox { margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--warn); border-radius: 8px; }
-@media (prefers-reduced-motion: reduce) { .ctl-disc__chev, button.ctl-row { transition: none; } }
+@media (prefers-reduced-motion: reduce) { button.ctl-row { transition: none; } }
 @media (max-width: 720px) {
   .ctl-body { padding: 0 16px 32px; }
   .ctl-layout { gap: 16px; }
@@ -1078,7 +1071,7 @@ button.ctl-row.is-on, button.ctl-row.is-on:hover { background: var(--brand-dim);
   .ctl-main .citadel-page-actions > .ctl-cover { flex: 1 1 10rem; }
   .ctl-cover select { min-width: 0; width: 100%; }
   .ctl-row { padding: 12px 16px; }
-  .ctl-card__head, .ctl-card__body, .ctl-owner, .ctl-disc { padding-left: 16px; padding-right: 16px; }
+  .ctl-card__head, .ctl-card__body, .ctl-owner { padding-left: 16px; padding-right: 16px; }
   .ctl-editor { position: static; max-height: none; margin-top: 0; padding: 16px; }
   /* The pick-a-rule hint sits above the lists on a phone, not under them. */
   .ctl-phone-hint { display: block; }

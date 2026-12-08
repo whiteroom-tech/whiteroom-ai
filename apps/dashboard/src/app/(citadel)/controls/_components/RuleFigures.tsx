@@ -1,17 +1,17 @@
 "use client";
 
-// Controls' two figure cards and the rule rows' count bars (Dashboard UX spec
-// C3). They draw numbers the page already shows: the lead line's rules by
-// mode and "caught this week", and each row's 7-day count. Nothing is read here.
+// Controls' two compact tiles and the rule rows' count bars (Dashboard polish
+// spec 5.1). The tiles are the page's first row: Rules by mode, now, and Rule
+// matches, last 7 days, each a number, one bar and a caption that names every
+// count. They draw what the page already read; nothing is read here.
 
-import { useEffect, useLayoutEffect, useRef } from "react";
-import { ChartCard, MeterBar, SplitBar, partPaint, type ChartToken, type PartPattern } from "@whiteroom/ui";
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
+import { DataTable, MeterBar, Skeleton, SplitBar, type ChartToken, type PartPattern } from "@whiteroom/ui";
+import { useTableView } from "@/components/agent/Disclosure";
 import { fmtCount } from "@/lib/format";
 import type { GovernanceTally } from "@/lib/governance";
-import { caughtParts, modeParts, type leadCounts } from "@/lib/controls-view";
+import { caughtParts, matchParts, modeCaption, modeParts, type leadCounts } from "@/lib/controls-view";
 import styles from "./figures.module.css";
-
-type Key = { label: string; value: number; token: ChartToken; pattern?: PartPattern };
 
 const MODE_PAINT: Record<ReturnType<typeof modeParts>[number]["key"], { token: ChartToken; pattern?: PartPattern }> = {
   enforce: { token: "chart-1" },
@@ -19,20 +19,6 @@ const MODE_PAINT: Record<ReturnType<typeof modeParts>[number]["key"], { token: C
   watch: { token: "chart-neutral" },
   off: { token: "chart-track", pattern: "dashed" },
 };
-
-/** Swatch, count and word per part: the count is on screen, not only in the hover. */
-function Keys({ items }: { items: Key[] }) {
-  return (
-    <ul className={styles.keys} aria-label="Legend">
-      {items.map((k) => (
-        <li key={k.label}>
-          <span aria-hidden="true" className={styles.swatch} style={partPaint(k.token, k.pattern)} />
-          <span><strong>{fmtCount(k.value)}</strong> {k.label}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 type Row = { name: string; count: number };
 const tableOf = (first: string, second: string, rows: Row[]) => ({
@@ -45,44 +31,70 @@ const tableOf = (first: string, second: string, rows: Row[]) => ({
 });
 
 /**
- * Rules by mode, and Caught this week. `lead` and `tally` are the lead line's
- * own values. `tally` null: this week's counts aren't in (`loading`) or
- * couldn't be read, when the lead line leaves them out too.
+ * One compact tile: a small title that says its time ("now", "last 7 days"),
+ * Table view as an icon, then the figure. `table` is the same counts as rows;
+ * without it (loading, or the counts couldn't be read) there is no Table view.
+ */
+function Tile({ title, table, busy = false, children }: {
+  title: string;
+  table?: ReturnType<typeof tableOf>;
+  busy?: boolean;
+  children: React.ReactNode;
+}) {
+  const id = useId();
+  const [asTable, tableButton] = useTableView(title);
+  return (
+    <section className={`wr-panel ${styles.tile}`} aria-labelledby={id} aria-busy={busy || undefined}>
+      <div className={styles.head}>
+        <h2 id={id} className={styles.title}>{title}</h2>
+        {table && tableButton}
+      </div>
+      {asTable && table
+        ? <DataTable<Row> caption={title} columns={table.columns} rows={table.rows} rowKey={table.rowKey} rowHeight={40} />
+        : children}
+    </section>
+  );
+}
+
+/**
+ * Rules by mode, now, and Rule matches, last 7 days. `lead` counts the rules
+ * shown (all, or one agent's); `tally` is the week's rule actions for the
+ * same. `tally` null: the week's counts aren't in yet (`loading`) or couldn't
+ * be read, and the tile says which instead of a 0.
  */
 export function RuleFigures({ lead, tally, loading }: { lead: ReturnType<typeof leadCounts>; tally: GovernanceTally | null; loading: boolean }) {
   const modes = modeParts(lead).map((m) => ({ ...m, ...MODE_PAINT[m.key] }));
-  const caught = tally ? caughtParts(tally) : null;
-  const actedLabel = caught ? `Acted: ${caught.rows.slice(0, 5).map((r) => `${fmtCount(r.count)} ${r.word}`).join(", ")}` : "Acted";
+  const matches = tally ? matchParts(tally) : null;
+  const rows = tally ? caughtParts(tally).rows : null;
   return (
     <div className={styles.figs}>
-      <ChartCard title="Rules by mode" height={64} table={tableOf("Mode", "Rules", modes.map((m) => ({ name: m.label, count: m.value })))}>
-        <div className={styles.fig}>
-          <p className={`wr-num ${styles.num}`}>{fmtCount(lead.total)}</p>
-          <SplitBar label="Rules by mode" height={14} parts={modes.map((m) => ({ label: m.label, value: m.value, token: m.token, pattern: m.pattern }))} />
-          {/* As the lead line: Alert only and Off are named only when there are some. */}
-          <Keys items={modes.filter((m) => m.key === "enforce" || m.key === "watch" || m.value > 0)} />
-        </div>
-      </ChartCard>
-      <ChartCard
-        title="Caught this week"
-        height={64}
-        state={caught ? "ready" : loading ? "loading" : "empty"}
-        emptyText="This week’s counts aren’t available."
-        table={caught ? tableOf("What rules did", "Times", caught.rows.map((r) => ({ name: r.word[0].toUpperCase() + r.word.slice(1), count: r.count }))) : undefined}
+      <Tile title="Rules by mode, now" table={tableOf("Mode", "Rules", modes.map((m) => ({ name: m.label, count: m.value })))}>
+        <p className={`wr-num ${styles.num}`}>{fmtCount(lead.total)} <small>{lead.total === 1 ? "rule" : "rules"}</small></p>
+        <SplitBar label="Rules by mode" height={10} parts={modes.map((m) => ({ label: m.label, value: m.value, token: m.token, pattern: m.pattern }))} />
+        <p className={styles.cap}>{modeCaption(lead)}</p>
+      </Tile>
+      <Tile
+        title="Rule matches, last 7 days"
+        busy={!matches && loading}
+        table={rows ? tableOf("What rules did", "Times", rows.map((r) => ({ name: r.word[0].toUpperCase() + r.word.slice(1), count: r.count }))) : undefined}
       >
-        {caught && (
-          <div className={styles.fig}>
-            <p className={`wr-num ${styles.num}`}>{fmtCount(caught.total)}</p>
-            <SplitBar label="Caught this week" height={14} parts={[
-              { label: actedLabel, value: caught.acted, token: "chart-2" },
-              { label: "Would have acted (Watch)", value: caught.would, token: "chart-neutral" },
+        {matches ? (
+          <>
+            <p className={`wr-num ${styles.num}`}>{fmtCount(matches.total)}</p>
+            <SplitBar label="Rule matches" height={10} parts={[
+              { label: "Alerts", value: matches.alerts, token: "chart-2" },
+              { label: `Acted: ${matches.actedWords}`, value: matches.acted, token: "chart-1" },
+              { label: "Would have acted (Watch)", value: matches.would, token: "chart-neutral" },
             ]} />
-            {caught.total > 0
-              ? <Keys items={[{ label: "acted", value: caught.acted, token: "chart-2" }, { label: "would have acted (Watch)", value: caught.would, token: "chart-neutral" }]} />
-              : <p className={styles.none}>None this week.</p>}
+            <p className={styles.cap}>{matches.words.map((w) => `${fmtCount(w.count)} ${w.word}`).join(" · ")}</p>
+          </>
+        ) : loading ? (
+          <div role="status">
+            <span className="wr-sr-only">Loading rule matches…</span>
+            <Skeleton height={64} radius={8} />
           </div>
-        )}
-      </ChartCard>
+        ) : <p className={styles.cap}>The last 7 days’ counts aren’t available.</p>}
+      </Tile>
     </div>
   );
 }

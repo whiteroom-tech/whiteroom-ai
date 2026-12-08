@@ -113,7 +113,9 @@ export const SWITCH_SAYS: Record<GovernanceMode, string> = {
 /** Under Off, when the fleet has routing rules: turning it off removed nothing. */
 export const SWITCH_KEPT = 'Your Model routing rules are kept, turned off.';
 /** When the fleet's routing rules are in different modes. */
-export const SWITCH_MIXED = 'Your Model routing rules are in different modes. Choosing one here sets them all, and adds the agents below that have none.';
+/** The closed row under Fleet settings that holds what routing can do, agent by agent. */
+export const ROUTE_BY_AGENT = 'Model routing, by agent';
+export const SWITCH_MIXED = `Your Model routing rules are in different modes. Choosing one here sets them all, and adds the agents in “${ROUTE_BY_AGENT}” that have none.`;
 
 /** What routing can do for the fleet's agents, in plain words; none when the engine sent no plan. */
 export function planSaid(plan: RoutePlan | undefined): string[] {
@@ -124,4 +126,17 @@ export function planSaid(plan: RoutePlan | undefined): string[] {
   if (plan.idle.length > 0) lines.push(`${plan.idle.length} ${plan.idle.length === 1 ? 'hasn’t' : 'haven’t'} made a call lately, so there’s nothing to go on.`);
   if (plan.pairs.length === 0 && none === 0 && plan.idle.length === 0) lines.push('No agents yet.');
   return lines;
+}
+
+/** The same plan as counts, for a closed row's summary: agents with a cheaper model, with none, and with no recent calls. */
+export function planCounts(plan: RoutePlan): string {
+  const cheaper = plan.pairs.reduce((n, p) => n + p.agents.length, 0);
+  const none = plan.noCheaper.length + plan.paired.length;
+  const idle = plan.idle.length;
+  if (cheaper === 0 && none === 0 && idle === 0) return 'No agents yet';
+  return [
+    `${cheaper} ${plural(cheaper, 'agent has', 'agents have')} a cheaper model`,
+    ...(none > 0 ? [`${none} ${plural(none, 'has', 'have')} none`] : []),
+    ...(idle > 0 ? [`${idle} ${plural(idle, 'has', 'have')} no recent calls`] : []),
+  ].join(' · ');
 }

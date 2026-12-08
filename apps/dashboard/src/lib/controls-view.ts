@@ -1142,6 +1142,45 @@ export function ruleCondition(rule: Pick<GovernanceRule, 'ruleType' | 'params'>)
 
 export const ruleConditionText = (rule: Pick<GovernanceRule, 'ruleType' | 'params'>) => { const c = ruleCondition(rule); return c.pre + c.val + c.post; };
 
+/** A row's condition is said in full up to this many characters; past it, a list is counted. */
+export const CONDITION_ROW_MAX = 56;
+
+/**
+ * A long condition for a rule row, shortened by its type: a list is counted
+ * ("7 models allowed", "1 tool"), never cut mid-text. Null when the condition
+ * is short enough, or isn't a list. The full text stays in the editor, and the
+ * row keeps it for screen readers.
+ */
+export function ruleConditionShort(rule: Pick<GovernanceRule, 'ruleType' | 'params'>): { pre: string; val: string; post: string } | null {
+  if (ruleConditionText(rule).length <= CONDITION_ROW_MAX) return null;
+  switch (rule.ruleType) {
+    case 'model_allowlist': {
+      const n = (rule.params as ModelAllowlistParams).allowedModels.length;
+      return { pre: '', val: fmtCount(n), post: ` ${plural(n, 'model')} allowed` };
+    }
+    case 'tool_list': {
+      const n = (rule.params as ToolListParams).blockedTools.length;
+      return { pre: '', val: fmtCount(n), post: ` ${plural(n, 'tool')}` };
+    }
+    case 'keyword': {
+      const p = rule.params as KeywordParams;
+      if (!p.keywords.length) return null;
+      const where = KEYWORD_WHERE[p.where];
+      return { pre: `${where[0].toUpperCase()}${where.slice(1)} contains `, val: fmtCount(p.keywords.length), post: ` ${plural(p.keywords.length, 'keyword')}` };
+    }
+    case 'step_order': {
+      const p = rule.params as StepOrderParams;
+      if (!p.tools.length || !p.after.length) return null;
+      return { pre: '', val: fmtCount(p.tools.length), post: ` ${plural(p.tools.length, 'tool needs', 'tools need')} ${p.after.length === 1 ? 'a step' : `one of ${fmtCount(p.after.length)} steps`} first` };
+    }
+    case 'model_route': {
+      const n = ladderOf(rule.params as ModelRouteParams).length;
+      return n ? { pre: 'Calls that could use a cheaper model, from ', val: fmtCount(n), post: ` ${plural(n, 'model')}` } : null;
+    }
+    default: return null;
+  }
+}
+
 /** Who a rule covers, in a sentence: "all agents", "lead-agent", "lead-agent, code-reviewer". */
 export const whoFor = (scope: GovernanceScope) => (scope === 'all' ? 'all agents' : scope.join(', ') || 'no agents');
 
@@ -1207,6 +1246,36 @@ export function modeParts(lead: ReturnType<typeof leadCounts>): { key: 'enforce'
     { key: 'watch', label: MODE_LABEL.watch, value: lead.watch },
     { key: 'off', label: MODE_LABEL.off, value: lead.off },
   ];
+}
+
+/** The Rules by mode tile's caption: every mode's count, Off included; Alert only is named when there is one. */
+export function modeCaption(lead: ReturnType<typeof leadCounts>): string {
+  return `${lead.enforce} ${MODE_LABEL.enforce}${lead.alert ? ` · ${lead.alert} ${NOTIFY.tag}` : ''} · ${lead.watch} ${MODE_LABEL.watch} · ${lead.off} ${MODE_LABEL.off}`;
+}
+
+/**
+ * Beside "No rule blocks yet.": the modes the rules that are on are in, those with a rule only.
+ * A rule can be in Enforce and block no call (it trims, routes, or acts only after another rule blocked): said so, since the line says nothing blocks.
+ */
+export function modesWithoutBlock(lead: ReturnType<typeof leadCounts>): string {
+  return ([[lead.enforce, `${MODE_LABEL.enforce}, not blocking`], [lead.alert, NOTIFY.tag], [lead.watch, MODE_LABEL.watch]] as Array<[number, string]>).filter(([n]) => n > 0).map(([n, word]) => `${n} ${word}`).join(' · ');
+}
+
+/**
+ * The Rule matches tile, from the same tally: its total (tallyTotal) and each
+ * count by name. Alerts are their own count, never added to `acted` (calls a
+ * rule blocked, paused, stopped or trimmed); paused, stopped and trimmed are
+ * named only when there are some.
+ */
+export function matchParts(t: GovernanceTally): { total: number; alerts: number; would: number; acted: number; actedWords: string; words: { count: number; word: string }[] } {
+  const alerts = t.toldYou ?? 0;
+  const acted = [{ count: t.blocks, word: 'blocked' }, ...[{ count: t.paused ?? 0, word: 'paused' }, { count: t.stopped ?? 0, word: 'stopped' }, { count: t.trimmed ?? 0, word: 'trimmed' }].filter((w) => w.count > 0)];
+  return {
+    total: tallyTotal(t), alerts, would: t.wouldBlocks,
+    acted: acted.reduce((n, w) => n + w.count, 0),
+    actedWords: acted.map((w) => `${fmtCount(w.count)} ${w.word}`).join(', '),
+    words: [{ count: alerts, word: plural(alerts, 'alert') }, { count: t.wouldBlocks, word: 'would have acted (Watch)' }, ...acted],
+  };
 }
 
 /**
@@ -1618,4 +1687,20 @@ export function whatHappensLine(d: Pick<RuleDraft, 'mode' | 'response' | 'alsoNo
   if (d.mode === 'watch') return 'Watch: records what it would do; every call goes through.';
   if (d.response === 'block' && d.alsoNotify) return 'Enforce: blocks the call and alerts you. The agent keeps going.';
   return `Enforce: ${ENFORCE_LINE[d.response]}`;
+}
+
+/**
+ * Recent changes, grouped for display: changes next to each other in the list
+ * that are to the same rule (the same rule id, never the same name or actor)
+ * show the newest, with the rest behind "N earlier changes". Order is kept,
+ * and every entry stays its own: its time, who made it and its Undo.
+ */
+export function changeGroups<E extends { ruleId: string }>(entries: readonly E[]): { first: E; earlier: E[] }[] {
+  const out: { first: E; earlier: E[] }[] = [];
+  for (const e of entries) {
+    const last = out[out.length - 1];
+    if (last && last.first.ruleId === e.ruleId) last.earlier.push(e);
+    else out.push({ first: e, earlier: [] });
+  }
+  return out;
 }
