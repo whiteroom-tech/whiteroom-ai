@@ -142,6 +142,8 @@ export async function retireAgent(
   return (await reload()) ? null : { ok: true, text: 'Saved. Reload the page to see it.' };
 }
 
+/** The readiness the closed row lists from (agents not seen yet, retired): none in Enforce. Its one line and its body both read this, so they stay in step. */
+const readinessShown = (data: AgentKeyRuleResult, readiness: AgentKeyReadiness | null) => (data.mode === 'enforce' ? null : readiness);
 const notSeenOf = (r: AgentKeyReadiness | null) => r?.blockers.find((b): b is Extract<ReadinessBlocker, { kind: 'agents_not_seen' }> => b.kind === 'agents_not_seen')?.agentIds ?? [];
 
 /**
@@ -243,7 +245,7 @@ export function oneKeySummary(data: AgentKeyRuleResult, readiness: AgentKeyReadi
     : unbound === 0 ? 'Calls came in without the agent’s own key'
     : `${unbound}${s.truncated ? ' or more' : ''} ${plural(unbound, 'agent', 'agents', s.truncated)} without ${unbound === 1 && !s.truncated ? 'its' : 'their'} own key`;
   // The readiness lists show only while not in Enforce.
-  const r = data.mode === 'enforce' ? null : readiness;
+  const r = readinessShown(data, readiness);
   const notSeen = notSeenOf(r).length, retired = r?.retired.length ?? 0;
   return [first, ...(notSeen ? [`${notSeen} not seen yet · Mark retired`] : []), ...(retired ? [`${retired} retired · Undo`] : [])].join(' · ');
 }
@@ -271,7 +273,7 @@ export function OneKeyByAgent({ data, names, note = null, readiness = null, busy
   const s = data.summary;
   const unbound = s?.agents.filter((a) => a.unboundCalls > 0) ?? [];
   const more = unbound.length - SHOWN;
-  const r = data.mode === 'enforce' ? null : readiness;
+  const r = readinessShown(data, readiness);
   const notSeen = notSeenOf(r);
   return (
     <div className={css.body}>

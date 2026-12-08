@@ -396,6 +396,22 @@ describe('One key per agent card', () => {
     expect(body).not.toContain('<h3');
   });
 
+  it('a Mark retired or Undo result shows in the closed row, beside its button; a mode change’s result shows in the setting’s row', () => {
+    const row = (note: { ok: boolean; text: string; byAgent?: boolean }) => renderToStaticMarkup(h(OneKeySetting, { data: data(), note, onChange: () => {} }));
+    const body = (note: { ok: boolean; text: string; byAgent?: boolean }) => renderToStaticMarkup(h(OneKeyByAgent, { data: data(), names: {}, note }));
+    const failed = { ok: false, text: 'Couldn’t change it. Nothing changed. Try again.' };
+    // From Mark retired or Undo: in the closed row only, as an alert.
+    expect(body({ ...failed, byAgent: true })).toMatch(/role="alert"[^>]*>Couldn’t change it\. Nothing changed\. Try again\./);
+    expect(row({ ...failed, byAgent: true })).not.toContain('Couldn’t change it.');
+    // From the mode switch: in the setting's row only.
+    expect(row(failed)).toMatch(/role="alert"[^>]*>Couldn’t change it\. Nothing changed\. Try again\./);
+    expect(body(failed)).not.toContain('Couldn’t change it.');
+    // A result that isn't a failure is a status, not an alert, in the same place.
+    const saved = { ok: true, text: 'Saved. The counts couldn’t be refreshed; reload the page to see them.', byAgent: true };
+    expect(body(saved)).toMatch(/role="status"[^>]*>Saved\./);
+    expect(row(saved)).not.toContain('Saved.');
+  });
+
   it('the closed row’s one line: agents without their own key, "or more" when cut short, and each action it holds by name', () => {
     expect(oneKeySummary(data(), null)).toBe('2 agents without their own key');
     expect(oneKeySummary(data({ agents: data().summary!.agents.slice(0, 1) }), null)).toBe('1 agent without its own key');
