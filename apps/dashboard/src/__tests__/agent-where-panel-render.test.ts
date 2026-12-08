@@ -62,6 +62,25 @@ beforeEach(() => {
 afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); vi.unstubAllGlobals(); });
 
 describe('the panel’s one read', () => {
+  it('moving through the state list adds nothing; only Add adds the chosen state', async () => {
+    api.agentJurisdictionsGet.mockResolvedValue(stored('a1', ['US-NY'], 1));
+    await mount(h(AgentWherePanel, { fleetId: 'f1', agentId: 'a1' }));
+    await flush();
+    const list = () => panel()!.querySelector('select') as HTMLSelectElement;
+    const chips = () => [...panel()!.querySelectorAll('ul li')].map((li) => li.textContent ?? '');
+    const choose = (code: string) => act(async () => { list().value = code; list().dispatchEvent(new Event('change', { bubbles: true })); });
+    const before = chips().length;
+    expect(button('Add')?.disabled).toBe(true);
+    // A keyboard user passes other states on the way: each is a change, none is added.
+    await choose('US-CA');
+    await choose('US-CO');
+    expect(chips().length).toBe(before);
+    await click(button('Add'));
+    expect(chips().length).toBe(before + 1);
+    expect(chips().some((c) => c.includes('Colorado'))).toBe(true);
+    expect(chips().some((c) => c.includes('California'))).toBe(false);
+    expect(list().value).toBe('');
+  });
   it('makes none while the packs list is loading, off, failed, or another fleet’s, and draws nothing', async () => {
     for (const load of [{ kind: 'loading' }, { kind: 'hidden' }, { kind: 'error' }, off(), on('f2')]) {
       packs.load = load;

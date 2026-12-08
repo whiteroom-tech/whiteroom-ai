@@ -13,7 +13,8 @@
 .chip button { width: 24px; height: 24px; border: 0; background: none; color: var(--tx2); font-size: var(--fs-md); cursor: pointer; }
 .chip button:disabled { cursor: not-allowed; opacity: .6; }
 /* The whole width of the panel, at any screen size: a full-width list on a phone. */
-.add { display: flex; height: 32px; }
+.addRow { display: flex; align-items: center; gap: 8px; }
+.add { display: flex; flex: 1; min-width: 0; height: 32px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .clear { border: 0; padding: 0; background: none; font-family: inherit; cursor: pointer; min-height: 28px; }
 .clear:disabled { cursor: not-allowed; opacity: .6; }
