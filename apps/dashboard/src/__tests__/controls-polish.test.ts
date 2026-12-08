@@ -108,14 +108,14 @@ async function mount() {
 const actions = () => asked.map((b) => String(b.action));
 
 describe('Controls, top to bottom', () => {
-  it('tiles first, then the rules for all agents, Fleet settings, the closed rows in order, and the footer', async () => {
+  it('tiles first, then Fleet settings, the rules for all agents, the closed rows in order, and the footer', async () => {
     const m = await mount();
     const main = m.el.querySelector('.ctl-main')!;
     const order = [...main.querySelectorAll('h2, :scope > p:last-child')].map((x) => x.textContent!.replace(/^›/, ''));
     expect(order).toEqual([
       'Rules by mode, now', 'Rule matches, last 7 days',
-      'Rules for all agents',
       'Fleet settings',
+      'Rules for all agents',
       'Rules for specific agentsOnly night-batch has extra rules', 'Off and not set up1 · 1 off',
       'Model routing, by agent1 agent has a cheaper model · 1 has no recent calls',
       'One key per agent, by agent1 agent without its own key · 1 not seen yet · Mark retired · 1 retired · Undo',
@@ -131,6 +131,10 @@ describe('Controls, top to bottom', () => {
     const m = await mount();
     expect(m.el.querySelector('.ctl-card__title')!.textContent).toBe('Only for night-batch');
     expect(m.summary('Also covered by 3 rules for all agents')).toBe('1 Enforce · 2 Watch');
+    // With an agent picked, its rules lead: Fleet settings comes after them and the folded rules for all agents, not above.
+    const titles = [...m.el.querySelectorAll('.ctl-main .ctl-card__title')].map((x) => x.textContent);
+    expect(titles.indexOf('Fleet settings')).toBeGreaterThan(titles.indexOf('Only for night-batch'));
+    expect(m.disc('Also covered by 3 rules for all agents')!.compareDocumentPosition(m.settings()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(m.disc('Rules for specific agents')).toBeUndefined();
     // Model routing sets every agent, so it and its row are absent; One key per agent stays.
     expect(m.settings()!.querySelector('[aria-label="Model routing"]')).toBeNull();
