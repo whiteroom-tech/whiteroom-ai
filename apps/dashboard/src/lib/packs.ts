@@ -86,23 +86,22 @@ const offered = (data: PacksGetResult, id: string | null): id is string => !!id 
 const isOn = (data: PacksGetResult, id: string | null): id is string => offered(data, id) && data.on.some((o) => o.packId === id);
 
 /**
- * The pack Compliance checks shows: the asked one, else the stored pick, if
- * the engine offers it for the fleet, even when it is off (that is how the
- * owner reaches its switch); else the first one on, else the first offered.
+ * The pack Compliance checks shows: the asked one if the engine offers it for
+ * the fleet, even when it is off (a click in the chooser, or the address: that
+ * is how the owner reaches its switch); else the stored pick while it is on;
+ * else the first one on, else the first offered.
  */
 export function pickPack(data: PacksGetResult, asked: string | null, stored: string | null = null): string {
   if (offered(data, asked)) return asked;
-  if (offered(data, stored)) return stored;
-  return data.on.find((o) => offered(data, o.packId))?.packId ?? data.available[0].id;
+  return packOnPick(data, stored) ?? data.available[0].id;
 }
 
 /**
- * The pack Home and Data & Risk read from: the asked one, else the stored
- * pick, if it is on and offered; else the first one on. Null: none is on.
- * A pick turned off, rolled back or absent from an older engine's reply falls through.
+ * The pack Home and Data & Risk read from: the stored pick if it is on and
+ * offered, else the first one on. Null: none is on. A pick turned off, rolled
+ * back or absent from an older engine's reply falls through.
  */
-export function packOnPick(data: PacksGetResult, asked: string | null, stored: string | null): string | null {
-  if (isOn(data, asked)) return asked;
+export function packOnPick(data: PacksGetResult, stored: string | null): string | null {
   if (isOn(data, stored)) return stored;
   return data.on.find((o) => offered(data, o.packId))?.packId ?? null;
 }

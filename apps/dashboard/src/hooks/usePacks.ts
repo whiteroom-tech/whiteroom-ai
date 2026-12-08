@@ -23,8 +23,8 @@ const SHARED_MS = 60_000;
 const shared = new Map<string, { at: number; load: Promise<PacksLoad>; value?: PacksLoad }>();
 
 /**
- * One packs_get per fleet, shared by the sidebar (useNavCaps) and the
- * Compliance checks page across mounts: the read in flight, then its result for about a
+ * One packs_get per fleet, shared by the sidebar (useNavCaps), the
+ * Compliance checks page and the owner's register form across mounts: the read in flight, then its result for about a
  * minute. A failure, a signed-out read or a refused one is never kept, so the
  * next mount (or Try again) asks again.
  */

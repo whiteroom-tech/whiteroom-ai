@@ -40,22 +40,22 @@ describe('the pack pick, saved per fleet', () => {
     expect(storedPackPick('f2')).toBeNull();
   });
 
-  it('Compliance checks: the address, then the stored pick, if offered, even when off (the owner reaches its switch); else the first on', () => {
+  it('Compliance checks: the address if offered, even when off (the owner reaches its switch); then the stored pick while it is on; else the first on', () => {
     const d = packs(['sample_a']);
     expect(pickPack(d, 'sample_b', 'sample_a')).toBe('sample_b');
-    expect(pickPack(d, null, 'sample_b')).toBe('sample_b');
+    expect(pickPack(d, null, 'sample_b')).toBe('sample_a');
+    expect(pickPack(packs(['sample_a', 'sample_b']), null, 'sample_b')).toBe('sample_b');
     expect(pickPack(d, 'gone', 'gone')).toBe('sample_a');
     expect(pickPack(packs([]), null, null)).toBe('sample_a');
   });
 
   it('Home and Data & Risk: the stored pick only when it is on and offered; a pick turned off, hidden or rolled back falls through', () => {
     const both = packs(['sample_a', 'sample_b']);
-    expect(packOnPick(both, null, 'sample_b')).toBe('sample_b');
-    expect(packOnPick(both, null, null)).toBe('sample_a');
-    expect(packOnPick(packs(['sample_a']), null, 'sample_b')).toBe('sample_a');
-    expect(packOnPick(packs(['sample_a', 'sample_b'], ['sample_a']), null, 'sample_b')).toBe('sample_a');
-    expect(packOnPick(packs([]), null, 'sample_b')).toBeNull();
-    expect(packOnPick(both, 'sample_b', 'sample_a')).toBe('sample_b');
+    expect(packOnPick(both, 'sample_b')).toBe('sample_b');
+    expect(packOnPick(both, null)).toBe('sample_a');
+    expect(packOnPick(packs(['sample_a']), 'sample_b')).toBe('sample_a');
+    expect(packOnPick(packs(['sample_a', 'sample_b'], ['sample_a']), 'sample_b')).toBe('sample_a');
+    expect(packOnPick(packs([]), 'sample_b')).toBeNull();
   });
 
   it('Home and Data & Risk follow it', () => {

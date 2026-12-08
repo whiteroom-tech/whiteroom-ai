@@ -55,7 +55,7 @@ export const READINESS_OFF: Readiness = { kind: 'off' };
  */
 export function readinessPack(load: PacksLoad, stored: string | null = null): string | null {
   if (load.kind !== 'ok') return null;
-  return packOnPick(load.data, null, stored);
+  return packOnPick(load.data, stored);
 }
 
 /**

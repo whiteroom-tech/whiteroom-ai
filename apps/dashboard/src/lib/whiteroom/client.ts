@@ -1830,13 +1830,6 @@ export function readLinesWritten(v: unknown, lines: PackLine[]): string[] | null
   return v.every((id) => ids.has(id)) ? [...v] : null;
 }
 
-/**
- * Whether a pack_status reply is one this build can show: exactly the fields
- * the Audit view and the review read are checked, no more and no fewer.
- * Anything else is "couldn't load". What the agent status rests on (each
- * agent's sign-off summary, the scope flags) is read on its own: unreadable,
- * it is "unknown" or "not certain" for that agent or flag, and the reply still loads.
- */
 /** A pack's lines wording, or null for the usual words: anything but two short strings reads as unset. */
 export function readLinesTitle(v: unknown): PackLinesTitle | null {
   return obj(v) && str(v.short) && str(v.dialog) && v.short.trim() && v.dialog.trim() && v.short.length <= 60 && v.dialog.length <= 120
@@ -1858,6 +1851,13 @@ export function readSignoffCoverage(v: unknown): SignoffCoverage | null {
   return { total: all.length, passed: n('passed'), incomplete: n('incomplete'), notChecked: n('not_checked') };
 }
 
+/**
+ * Whether a pack_status reply is one this build can show: exactly the fields
+ * the Audit view and the review read are checked, no more and no fewer.
+ * Anything else is "couldn't load". What the agent status rests on (each
+ * agent's sign-off summary, the scope flags) is read on its own: unreadable,
+ * it is "unknown" or "not certain" for that agent or flag, and the reply still loads.
+ */
 export function readPackStatus(r: unknown): PackStatusResult | null {
   if (!obj(r)) return null;
   const { pack, scope, questions, agents, checks, tagged } = r as Record<string, unknown>;

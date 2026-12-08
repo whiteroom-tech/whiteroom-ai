@@ -57,7 +57,7 @@ export function packChoice(load: PacksLoad, fleetId: string, stored: string | nu
   // A list read for another fleet is never used.
   if (load.data.fleetId !== fleetId) return { kind: 'wait' };
   // The person's last pick for this fleet, when it is on and offered; else the first one on.
-  const on = packOnPick(load.data, null, stored);
+  const on = packOnPick(load.data, stored);
   return on ? { kind: 'on', packId: on } : load.data.available.length ? { kind: 'off' } : { kind: 'not_offered' };
 }
 
