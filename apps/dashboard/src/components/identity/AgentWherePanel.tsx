@@ -75,6 +75,7 @@ function WhereForm({ load, saving, onSave }: { load: WhereOk; saving: boolean; o
   const stored = load.codes;
   const [mode, setMode] = useState<'all' | 'some' | null>(stored ? (stored.includes(EVERY_STATE) ? 'all' : 'some') : null);
   const [picked, setPicked] = useState<string[]>(stored && !stored.includes(EVERY_STATE) ? stored : []);
+  const [pending, setPending] = useState('');
   // Sent sorted by code, as the engine stores it, so the same list is never a change.
   const draft = mode === 'all' ? [EVERY_STATE] : mode === 'some' && picked.length > 0 ? [...picked].sort() : null;
   const left = PLACES.filter(([code]) => !picked.includes(code));
@@ -98,13 +99,16 @@ function WhereForm({ load, saving, onSave }: { load: WhereOk; saving: boolean; o
             </ul>
           )}
           {left.length > 0 && (
+            <div className={css.addRow}>
             <span className={`wr-select ${css.add}`}>
-              {/* A closed list: only these 56 names, never free text. Picking one adds it and the menu goes back to its first line. */}
-              <select aria-label="Add a state" disabled={saving} value="" onChange={(e) => { const v = e.target.value; if (v) setPicked((p) => (p.includes(v) ? p : [...p, v])); }}>
+              {/* A closed list: only these 56 names, never free text. The Add button adds the chosen one, so moving through the list by keyboard adds nothing. */}
+              <select aria-label="Add a state" disabled={saving} value={left.some(([c]) => c === pending) ? pending : ''} onChange={(e) => setPending(e.target.value)}>
                 <option value="">Add a state…</option>
                 {left.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
               </select>
             </span>
+              <Button disabled={saving || !left.some(([c]) => c === pending)} onClick={() => { setPicked((p) => (p.includes(pending) ? p : [...p, pending])); setPending(''); }}>Add</Button>
+            </div>
           )}
         </div>
       )}
