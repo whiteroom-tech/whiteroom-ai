@@ -2178,9 +2178,9 @@ export async function packExport(fleetId: string, packId: string): Promise<{ ok:
   if (!signed || signed.export.fleetId !== fleetId || signed.export.pack.id !== packId) return { ok: false, ...exportRefusal(0, null) };
   // The signature covers { kind, schema, ...export, signedAt }. An export that names its own kind, schema or signedAt is refused, as the engine refuses to sign one.
   const exp = signed.export as unknown as Record<string, unknown>;
-  const { kind, schema, signedAt } = signed.signature;
+  // The kind and schema are this build's own, never the file's: nothing else WhiteRoom signs can stand in for an exam export.
   const signature: SignatureCheck = 'kind' in exp || 'schema' in exp || 'signedAt' in exp ? 'bad'
-    : await checkSignature({ kind, schema, ...exp, signedAt }, signed.signature, await trustedSigningKeys(fleetId));
+    : await checkSignature({ kind: 'industry_export', schema: 1, ...exp, signedAt: signed.signature.signedAt }, signed.signature, await trustedSigningKeys(fleetId));
   if (signature === 'bad') return { ok: false, reason: 'bad_signature', text: BAD_SIGNATURE_TEXT };
   return { ok: true, file, signed, signature, leftOut: leftOutOf(res.headers.get(LEFT_OUT_HEADER)) };
 }

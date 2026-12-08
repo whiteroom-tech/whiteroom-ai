@@ -165,6 +165,11 @@ describe('where the trusted keys come from', () => {
       expect(await packExport('f1', 'insurance')).toEqual(refused);
       world(NO_PIN, engineKey, examExport((e) => e, newSigner()));
       expect(await packExport('f1', 'insurance')).toEqual(refused);
+      // Another kind of signed object with an export's shape, its kind named in the signature block: the kind checked is this build's.
+      const other = JSON.parse(examExport()) as { export: Record<string, unknown>; signature: Record<string, unknown> };
+      const resigned = signer.sign({ kind: 'something_else', schema: 1, ...other.export });
+      world(NO_PIN, engineKey, JSON.stringify({ export: other.export, signature: { ...resigned, kind: 'something_else', schema: 1 } }));
+      expect(await packExport('f1', 'insurance')).toMatchObject({ ok: false });
       // An export that names its own kind can't stand in for another signed object.
       world(NO_PIN, engineKey, examExport((e) => ({ ...e, kind: 'industry_export' })));
       expect(await packExport('f1', 'insurance')).toEqual(refused);

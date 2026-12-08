@@ -109,6 +109,8 @@ export async function buildAuditExport(
   // The seq the next event must have: events come one after another, none missing.
   let expect = page.firstSeq;
   // The hash the next event must link back to; the first event's own link is checked against the signed manifest.
+  // It can't be worked out here: event 1 links to the fleet's genesis hash, or, for a fleet whose older history
+  // was pruned before tracking started, to the last of that history (the engine's legacy_prev_hash).
   let prev: string | null = null;
   let firstPrev: string | null = null;
   for (;;) {
