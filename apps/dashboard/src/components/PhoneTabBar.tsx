@@ -19,7 +19,7 @@ export const MORE = ITEMS.filter((i) => !TAB_KEYS.includes(i.key));
 
 /**
  * The phone bottom tab bar (shown below 720px by globals.css). More toggles
- * the sidebar, which holds the Readiness and Setup pages and the account menu.
+ * the sidebar, which holds the Risk and Compliance and Setup pages and the account menu.
  */
 export function PhoneTabBar({ menuOpen, onMore }: { menuOpen: boolean; onMore: () => void }) {
   const pathname = usePathname();
