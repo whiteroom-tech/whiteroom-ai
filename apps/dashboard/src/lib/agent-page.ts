@@ -10,7 +10,7 @@ import { addDays, fmtStarted, localDay, runDayLabel, standOut } from '@/lib/runs
 import { dayKey, formatDayKey } from '@/lib/zone-time';
 import { checkName } from '@/lib/health-history';
 import type { RegisterEntry } from '@/lib/agent-register';
-import { whereSummary } from '@/lib/where';
+import { whereRowText } from '@/lib/where';
 
 /** The runs per day read: still out, the counts, failed, or not offered by this engine. */
 export type RunDaysState = { kind: 'loading' } | { kind: 'ok'; days: RunDayCount[]; flaggedKnown: boolean } | { kind: 'failed' } | { kind: 'unsupported' };
@@ -179,6 +179,6 @@ export function setupSummary(s: {
   else if (s.register && !s.register.entry) out.push({ label: 'Register', value: 'not filled in', warn: true });
   // "Where: NY, CO", "Where: every US state", "Where: not set" (amber: the panel only shows with compliance checks on).
   if (s.where === 'error') out.push({ label: 'Where:', value: 'couldn’t load' });
-  else if (s.where !== undefined) out.push({ label: 'Where:', value: whereSummary(s.where), ...(s.where === null && { warn: true }) });
+  else if (s.where !== undefined) out.push({ label: 'Where:', value: whereRowText(s.where), ...(s.where === null && { warn: true }) });
   return out;
 }

@@ -71,7 +71,7 @@ export function whereLong(codes: readonly string[] | null): string {
 }
 
 /** Setup's closed row: "CO, NY", "every US state" or "not set" (after "Where:"). */
-export function whereSummary(codes: readonly string[] | null): string {
+export function whereRowText(codes: readonly string[] | null): string {
   const s = whereShort(codes);
   return codes && !codes.includes(EVERY_STATE) ? s : s.charAt(0).toLowerCase() + s.slice(1);
 }

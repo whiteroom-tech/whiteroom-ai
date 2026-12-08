@@ -35,7 +35,7 @@ import {
 } from '@/lib/packs';
 import { counted } from '@/lib/format';
 import { countLine, fleetStandings, shownReason, SIGNOFFS_UNREAD, STANDING_LABEL, STANDING_TONE, standingFilter, type AgentStanding, type Standing } from '@/lib/agent-standing';
-import { whereFilterOptions, whereMatches, whereSummary, WHERE_TITLE } from '@/lib/where';
+import { whereFilterOptions, whereMatches, whereRowText, WHERE_TITLE } from '@/lib/where';
 import css from './industry-checks.module.css';
 import { INDUSTRY_CATALOG } from '@/lib/sandbox/industry/recommend';
 import { ReviewView, useReviewsSection } from '@/components/audit/Reviews';
@@ -507,7 +507,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
             <span data-agent-rules={a.agentId} style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{agentRulesLine(sources, agentTypes, areas[a.agentId], !!status.pack.linesWritten)}</span>
           )}
           {whereOn && a.where && (
-            <span data-agent-where={a.agentId} style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>Where: {whereSummary(a.where.codes)}</span>
+            <span data-agent-where={a.agentId} style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>Where: {whereRowText(a.where.codes)}</span>
           )}
         </span>
       ),

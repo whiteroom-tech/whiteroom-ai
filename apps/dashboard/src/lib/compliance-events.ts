@@ -12,9 +12,9 @@ export const EVENTS_START = 'You’ve reached the start of the trail.';
 export const EVENTS_LEGACY = 'Some older events were archived and aren’t listed here.';
 export const EVENTS_OLD_ENGINE = 'This list needs a newer WhiteRoom server.';
 export const EVENTS_EMPTY = 'No compliance events yet.';
+export const EVENTS_ERROR = 'Couldn’t load compliance events.';
 /** A change to where an agent operates. */
 export const WHERE_CHANGED = 'Where it operates changed';
-export const EVENTS_ERROR = 'Couldn’t load compliance events.';
 
 /** A row's key: seq is unique in a fleet's trail; the time and type keep it unique if an engine ever repeats one. */
 export const eventKey = (e: ComplianceEvent) => `${e.seq}\u0000${e.time}\u0000${e.type}`;

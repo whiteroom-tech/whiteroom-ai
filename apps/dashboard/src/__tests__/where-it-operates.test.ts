@@ -14,7 +14,7 @@ import {
   agentJurisdictionsGet, agentJurisdictionsSet, ControlDeniedError, readAgentWhere, readComplianceEvents, readPackStatus, readWhereSummary, WhiteRoomApiError,
 } from '@/lib/whiteroom/client';
 import {
-  answerWords, appliesTo, dayWords, EVERY_STATE, FILTER_NOT_SET, PLACES, readCodes, sourceApplies, sourceFrom, whereFilterOptions, whereLong, whereMatches, whereShort, whereSummary,
+  answerWords, appliesTo, dayWords, EVERY_STATE, FILTER_NOT_SET, PLACES, readCodes, sourceApplies, sourceFrom, whereFilterOptions, whereLong, whereMatches, whereRowText, whereShort,
 } from '@/lib/where';
 import { LOAD_FAILED, packOn, readWhere, saveWhere, STALE_NOTE, UNKNOWN_AGENT, WherePanelView, type WhereLoad } from '@/components/identity/AgentWherePanel';
 import { setupSummary } from '@/lib/agent-page';
@@ -51,9 +51,9 @@ describe('the places and their words', () => {
     expect(whereLong(['US-CO', 'US-NY'])).toBe('Colorado, New York');
     expect(whereShort([EVERY_STATE])).toBe('Every US state');
     expect(whereShort(null)).toBe('Not set');
-    expect(whereSummary(['US-CO', 'US-NY'])).toBe('CO, NY');
-    expect(whereSummary([EVERY_STATE])).toBe('every US state');
-    expect(whereSummary(null)).toBe('not set');
+    expect(whereRowText(['US-CO', 'US-NY'])).toBe('CO, NY');
+    expect(whereRowText([EVERY_STATE])).toBe('every US state');
+    expect(whereRowText(null)).toBe('not set');
     expect(whereShort(PLACES.slice(0, 9).map(([c]) => c))).toBe('AL, AK, AS, AZ, AR, CA and 3 more');
     expect(dayWords('2027-01-01')).toBe('Jan 1, 2027');
   });
