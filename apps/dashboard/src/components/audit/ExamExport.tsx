@@ -95,7 +95,7 @@ function AgentLinks({ ids, packId }: { ids: readonly string[]; packId: string })
 
 const READABLE_FAILED = 'Couldn’t save the readable copy. Try again.';
 /** A refusal that clears by waiting is amber; any other is red. */
-const refusalTone = (r: ExportRefusal) => (r.reason === 'export_busy' || r.reason === 'export_timed_out' ? 'warn' : 'bad');
+const refusalTone = (r: ExportRefusal) => (r.reason === 'export_busy' || r.reason === 'export_timed_out' || r.reason === 'where_changed' ? 'warn' : 'bad');
 
 /** The closed row's line: what the export is, or what the last download came to, in the colour its content has. */
 function exportSummary(state: ExamExportState): { text: string; tone?: 'warn' | 'bad' } {

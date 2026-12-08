@@ -1233,7 +1233,26 @@ export type PackEvidence = 'configuration' | 'practice' | 'record' | 'owner_stat
 export type PackCheckStatus = 'passed' | 'not_passed' | 'not_set_up' | 'incomplete' | 'not_checked' | 'you_confirm';
 /** The rule a row relates to. `source` is a key into the pack's sources. */
 export interface PackRef { source: string; cite: string; note?: string }
-export interface PackSource { name: string; where?: string; /** The pack lines it covers. Unset: every line. */ lines?: string[] }
+export interface PackSource {
+  name: string; where?: string; /** The pack lines it covers. Unset: every line. */ lines?: string[];
+  /** Where it applies: "US" or place codes. Kept by readPackStatus only when the reply says where agents operate (`whereAsOf`). */
+  in?: string[];
+  /** A UTC day (YYYY-MM-DD): not in force before it. Kept on the same condition as `in`. */
+  from?: string;
+}
+/**
+ * Where one agent operates, as the owner set it, and the engine's answer for the pack's sources (regulations by agent
+ * spec 4.1). `codes` null: not set. A source in neither list applies.
+ */
+export interface AgentWhere { codes: string[] | null; notHere: string[]; notYet: Array<{ source: string; from: string }> }
+/** pack_status `whereSummary`: how many agents have a place set, and how many each source applies to today. */
+export interface WhereSummary { set: number; notSet: number; bySource: Record<string, number> }
+/** agent_jurisdictions_get, for one agent: `codes` null and `version` 0 when nothing is set. */
+export interface AgentPlaces { agentId: string; codes: string[] | null; version: number }
+/** agent_jurisdictions_set: `saved`, or `stale` (409) with what someone else saved, which nothing overwrote. */
+export type AgentPlacesSetResult =
+  | { kind: 'saved'; codes: string[] | null; version: number }
+  | { kind: 'stale'; stored: { codes: string[] | null; version: number } | null };
 /** A line of business the fleet can say it writes (lines written spec §3). */
 export interface PackLine { id: string; label: string }
 /**
@@ -1281,6 +1300,8 @@ export interface PackAgentItem {
   signoff: AgentSignoff | null;
   /** Change detection for the agent's signed-off reviews under this pack, combined; null when it's off, the engine is older, or none is signed off. */
   changed: ChangeWatch | null;
+  /** Where it operates. Absent or null: an older engine, the feature is off, or a value this build can't read. Nothing shows then. */
+  where?: AgentWhere | null;
 }
 
 /** Why an agent's sign-off has no answer. `unreadable`: the dashboard couldn't read what the engine sent for this agent. */
@@ -1401,6 +1422,10 @@ export interface PackStatusResult {
   signoffComplete: boolean;
   /** Set by readPackStatus, not sent by the engine. */
   flags: PackStatusFlags;
+  /** The UTC day the engine judged each source's date against. Null or absent: the reply says nothing about where agents operate. */
+  whereAsOf?: string | null;
+  /** Null or absent: none sent, or one this build can't read. */
+  whereSummary?: WhereSummary | null;
 }
 
 // -- Reviews and sign-off (engine review_create, review_link, reviews_list, review_get, review_signoff; Rev 10) --
@@ -1580,7 +1605,7 @@ export interface AgentFootprintsResult {
 }
 
 /** The compliance event types the Audit trail lists (Rev 8, section 6). Any other type in a reply is dropped. */
-export type ComplianceEventType = 'agent_signed_off' | 'review_change_found' | 'agent_register_changed';
+export type ComplianceEventType = 'agent_signed_off' | 'review_change_found' | 'agent_register_changed' | 'agent_jurisdictions_changed';
 
 /**
  * Where the next page of compliance events starts: the engine's nextCursor,
@@ -1605,6 +1630,9 @@ export interface ComplianceEvent {
   signoffId?: string;
   reasons?: string[];
   registerHash?: string;
+  /** The places added and removed by a change to where the agent operates. */
+  added?: string[];
+  removed?: string[];
 }
 
 /** One page of the compliance_events read, newest first. `reachedStart`: nothing before this page. `hasLegacyEvents`: some events were moved to the legacy table and aren't listed. */

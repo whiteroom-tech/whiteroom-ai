@@ -2,7 +2,7 @@
 // person, tool and figure is sample data, shaped like the engine's
 // pack_status reply (Rev 9). No real fleet.
 
-import type { AgentSignoff, AgentSignoffSigned, ChangeWatch, PackAgentItem, PackAgentType, PackCheckResult, PackLine, PackRef, PackSource, PackStatusResult, PacksGetResult } from '@/lib/whiteroom/types';
+import type { AgentSignoff, AgentSignoffSigned, AgentWhere, ChangeWatch, PackAgentItem, PackAgentType, PackCheckResult, PackLine, PackRef, PackSource, PackStatusResult, PacksGetResult } from '@/lib/whiteroom/types';
 import type { Area } from '@/lib/agent-register';
 import type { PackStatusView } from '@/lib/pack-actions';
 
@@ -308,4 +308,47 @@ export function withSourceEdges(v: Extract<PackStatusView, { ok: true }>): Extra
   const sources = { ...v.status.pack.sources, sample_guidance: { name: 'Sample state guidance on automated decisions' }, sample_uncited: { name: 'Sample uncited circular', where: 'Sample state only' } };
   const checks = v.status.checks.map((c) => (c.id === 'ins.models' ? { ...c, refs: [...c.refs, { source: 'sample_guidance', cite: '§2' }, { source: 'sample_unlisted', cite: '§4' }] } : c));
   return { ...v, status: { ...v.status, pack: { ...v.status.pack, sources }, checks } };
+}
+
+// ── Where agents operate (regulations by agent spec Rev 1.4, 7.6) ────────
+
+/** The UTC day the sample engine judged each source's date against. */
+export const SAMPLE_WHERE_AS_OF = '2026-12-06';
+
+/** Where each sample source applies: made-up reach for the sample pack, in the engine's shape. */
+const SAMPLE_REACH: Record<string, { in?: string[]; from?: string }> = {
+  naic_bulletin: { in: ['US'] }, nydfs_500: { in: ['US-NY'] }, co_sb26_189: { in: ['US-CO'], from: '2027-01-01' },
+};
+
+/** What each sample agent's owner set; an agent not named here gets one from the cycle. */
+const SAMPLE_PLACES: Record<string, string[] | null> = {
+  'agent-7f3': null, 'claims-intake': ['US-CO', 'US-NY'], 'policy-service': ['US'], 'quote-assist': ['US-TX'], renewals: ['US-NY'], 'underwriting-notes': null,
+};
+const PLACE_CYCLE: Array<string[] | null> = [['US-CO', 'US-NY'], ['US'], ['US-TX'], null, ['US-NY'], ['US-CA', 'US-FL', 'US-GA', 'US-IL', 'US-NJ', 'US-OH', 'US-PA', 'US-WA']];
+
+/** One agent's `where` as the engine would answer it for the sample sources on SAMPLE_WHERE_AS_OF. */
+export function sampleWhere(codes: string[] | null, sources: Record<string, PackSource>): AgentWhere {
+  const notYet = Object.entries(sources).flatMap(([source, s]) => (s.from && s.from > SAMPLE_WHERE_AS_OF ? [{ source, from: s.from }] : []));
+  const later = new Set(notYet.map((n) => n.source));
+  const here = (s: PackSource) => !codes || !s.in || s.in.includes('US') || codes.includes('US') || s.in.some((c) => codes.includes(c));
+  return { codes, notHere: Object.entries(sources).flatMap(([source, s]) => (!later.has(source) && !here(s) ? [source] : [])), notYet };
+}
+
+/**
+ * The reply with where agents operate (?where=), as an engine with the feature on answers:
+ * `on` a mix (some states, every US state, not set); `notset` no agent has a place; `partial` the same mix, with
+ * every other agent's value one this build couldn't read (so nothing shows for those) and no per-source counts.
+ * Any other value: the reply as an older engine, a fleet with the feature off, or a failed read sends it, with
+ * nothing about places or dates.
+ */
+export function withWhere(v: Extract<PackStatusView, { ok: true }>, mode: string | null): Extract<PackStatusView, { ok: true }> {
+  if (mode !== 'on' && mode !== 'notset' && mode !== 'partial') return v;
+  const sources = Object.fromEntries(Object.entries(v.status.pack.sources).map(([k, s]) => [k, { ...s, ...SAMPLE_REACH[k] }]));
+  const items = v.status.agents.items.map((a, i) => {
+    const codes = mode === 'notset' ? null : Object.hasOwn(SAMPLE_PLACES, a.agentId) ? SAMPLE_PLACES[a.agentId] : PLACE_CYCLE[i % PLACE_CYCLE.length];
+    return { ...a, where: mode === 'partial' && i % 2 === 1 ? null : sampleWhere(codes, sources) };
+  });
+  const bySource = Object.fromEntries(Object.keys(sources).map((k) => [k, items.filter((a) => a.where && !a.where.notHere.includes(k) && !a.where.notYet.some((n) => n.source === k)).length]));
+  const whereSummary = mode === 'partial' ? null : { set: items.filter((a) => a.where?.codes).length, notSet: items.filter((a) => a.where && !a.where.codes).length, bySource };
+  return { ...v, status: { ...v.status, pack: { ...v.status.pack, sources }, agents: { ...v.status.agents, items }, whereAsOf: SAMPLE_WHERE_AS_OF, whereSummary } };
 }

@@ -25,3 +25,5 @@
 .cite { text-decoration: underline dotted; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: help; border-radius: 2px; }
 .cite:hover { text-decoration-color: currentColor; }
 .cite:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+/* A citation that doesn't apply where this agent operates, or not yet: dimmed, and it says why in words. */
+.off { color: var(--tx3); }

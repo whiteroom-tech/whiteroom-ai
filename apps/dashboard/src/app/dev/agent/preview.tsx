@@ -12,6 +12,7 @@ import type { ContactView } from '@/lib/agent-contact-actions';
 import type { IdentityMixRow } from '@/lib/agent-identity';
 import type { RegisterEntry } from '@/lib/agent-register';
 import { runDaysState, lastDays, type RunDaysState } from '@/lib/agent-page';
+import { STALE_NOTE, UNKNOWN_AGENT, type WhereLoad, type WhereNote } from '@/components/identity/AgentWherePanel';
 import { dayStart } from '@/lib/runs';
 
 // Every state of the agent page (Dashboard UX spec C5, mockup version C), with made-up data: no real names, ids or keys.
@@ -136,7 +137,34 @@ const STATES: [string, string][] = [
   ['dayfailed', 'A day’s runs fail to load'], ['oldengine', 'Older engine'], ['reviewer', 'Reviewer'], ['oldproblem', 'Problem found over 30 days ago'], ['longrun', 'A run of about a day'],
 ];
 
-/** /dev/agent?state=…: the state is in the address, so each one can be opened and photographed on its own. */
+// Setup › Where it operates (regulations by agent spec 7.6), by &where=: what the read came to, and what a save answers.
+const WHERE: Record<string, WhereLoad> = {
+  set: { kind: 'ok', codes: ['US-CO', 'US-NY'], version: 3 },
+  all: { kind: 'ok', codes: ['US'], version: 2 },
+  notset: { kind: 'ok', codes: null, version: 0 },
+  failed: { kind: 'error' },
+  // A save someone else got in before: theirs is shown, and the panel says so.
+  stale: { kind: 'ok', codes: ['US-NY'], version: 1 },
+  // A save for an agent the engine doesn't know yet.
+  unknown: { kind: 'ok', codes: null, version: 0 },
+  // A save the engine refuses for another reason.
+  refused: { kind: 'ok', codes: ['US-NY'], version: 1 },
+};
+function whereSave(which: string) {
+  return (codes: string[] | null, current: Extract<WhereLoad, { kind: 'ok' }>): { load: WhereLoad; note: WhereNote | null } => {
+    if (which === 'stale') return { load: { kind: 'ok', codes: ['US-NJ', 'US-NY'], version: current.version + 1 }, note: { tone: 'warn', text: STALE_NOTE } };
+    if (which === 'unknown') return { load: current, note: { tone: 'bad', text: UNKNOWN_AGENT } };
+    if (which === 'refused') return { load: current, note: { tone: 'bad', text: 'Couldn’t save. Try again.' } };
+    return { load: { kind: 'ok', codes, version: codes ? current.version + 1 : 0 }, note: { tone: 'ok', text: codes ? 'Saved.' : 'Cleared.' } };
+  };
+}
+
+/**
+ * /dev/agent?state=…: the state is in the address, so each one can be opened and photographed on its own.
+ * &where=set|all|notset|failed|stale|unknown|refused: Setup with the Where it operates panel in that state
+ * (stale, unknown and refused show on Save). Without it there is no panel, as for a fleet with no
+ * compliance checks on, an older engine, or a viewer who isn't the owner.
+ */
 export function AgentPreview() {
   const search = useSearchParams();
   const router = useRouter();
@@ -152,19 +180,21 @@ export function AgentPreview() {
   const { byDay, all } = weekRuns(problem);
   const agent = which in AGENTS ? AGENTS[which] : WORKING;
   const failed = which === 'failed';
+  const whereKey = search.get('where') ?? '';
+  const where = Object.hasOwn(WHERE, whereKey) && which !== 'reviewer' ? WHERE[whereKey] : undefined;
   return (
     <AppShell>
       {/* One row, as tall as the old preview bar, so positions measured here compare with before. */}
       <div style={{ height: 51, boxSizing: 'border-box', padding: '0 24px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-sm)', color: 'var(--tx2)', flex: 'none' }}>
         Preview with sample data
         <span className="wr-select">
-          <select aria-label="Sample state" value={which} onChange={(e) => router.replace(`/dev/agent?state=${e.target.value}`)}>
+          <select aria-label="Sample state" value={which} onChange={(e) => router.replace(`/dev/agent?state=${e.target.value}${whereKey ? `&where=${encodeURIComponent(whereKey)}` : ''}`)}>
             {STATES.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
           </select>
         </span>
       </div>
       {ready && <AgentDetail
-        key={which}
+        key={`${which}/${whereKey}`}
         fleetId={FLEET}
         agentId={ID}
         from="home"
@@ -189,6 +219,7 @@ export function AgentPreview() {
           contact: which === 'reviewer' ? undefined : CONTACT,
           register: failed ? { ok: false, kind: 'error', error: 'Couldn’t load the register. Try again.' } : which === 'reviewer' ? { ...REGISTER, role: 'reviewer' } : isNew ? { ...REGISTER, entry: null, noted: false, updatedAt: null } : REGISTER,
           identity: empty ? [] : IDENTITY,
+          where, whereSave: whereSave(whereKey),
           rename: async (_f, _a, name) => name,
           registerDeps: { save: async (_f, _a, entry) => ({ ok: true, entry: entry as RegisterEntry, updatedAt: new Date().toISOString() }), note: async () => {} },
         }}

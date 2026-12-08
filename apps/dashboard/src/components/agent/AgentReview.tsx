@@ -31,6 +31,7 @@ import { RelatesTo } from '@/components/audit/PackRegulations';
 import { RegisterPanelView, useAgentRegister, type RegisterDeps, type RegisterPrefill } from '@/components/identity/AgentRegisterPanel';
 import { areaOf, toolLabelsOf, type Area, type ToolLabels } from '@/lib/agent-register';
 import type { RegisterView } from '@/lib/agent-register-actions';
+import { REVIEW_NOT_SET, WHERE_PANEL_ID, WHERE_TITLE, whereLong } from '@/lib/where';
 
 /** Reads one agent's review. A reply for another fleet, agent or pack (it landed after a switch) is dropped. */
 export function useAgentReview(fleetId: string, agentId: string, packId: string, read: typeof loadPackStatus = loadPackStatus, skip = false) {
@@ -181,6 +182,8 @@ export function ReviewBody({ agentId, view, industryHref = complianceHref(), rev
     </div>
   ) : null;
   const recommended = new Set(type?.recommendedChecks ?? []);
+  // Where it operates (regulations by agent spec 7.3): only with the engine's day and a readable answer for this agent.
+  const where = status.whereAsOf ? item?.where ?? null : null;
 
   return (
     <div className="wr-agent-page">
@@ -197,6 +200,13 @@ export function ReviewBody({ agentId, view, industryHref = complianceHref(), rev
           </div>
         )}
         <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Contact: {contactText(contacts[agentId], view)}</div>
+        {where && (
+          <div data-review-where style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', overflowWrap: 'anywhere' }}>
+            {where.codes ? `${WHERE_TITLE}: ${whereLong(where.codes)}` : REVIEW_NOT_SET}
+            {/* The owner sets it on the agent's page, under Setup. A reviewer reads it. */}
+            {!view.reviewer && <> <Link href={`/agents/${encodeURIComponent(agentId)}#${WHERE_PANEL_ID}`} className="wr-link" data-where-change>{where.codes ? 'Change' : 'Set it'}</Link></>}
+          </div>
+        )}
         {rulesBlock}
         <ChangeLines watch={item?.changed} lastChecked />
         <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Shows which controls are configured, each beside the rule it relates to. {PASSED_ROW_NOTE}</div>
@@ -223,7 +233,7 @@ export function ReviewBody({ agentId, view, industryHref = complianceHref(), rev
                       {c.status !== 'not_checked' && c.limits.length > 0 && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Doesn’t show: {c.limits.join(' ')}</div>}
                       {c.refs.length > 0 && (
                         <div style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
-                          <RelatesTo sources={sources} refs={c.refs} />
+                          <RelatesTo sources={sources} refs={c.refs} where={where} />
                         </div>
                       )}
                     </div>
