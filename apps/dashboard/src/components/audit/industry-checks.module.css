@@ -24,6 +24,9 @@
 /* The word may wrap in a narrow column; it is never cut. */
 .status :global(.wr-pill) { white-space: normal; flex: 0 1 auto; align-items: baseline; }
 .status :global(.wr-pill__dot) { align-self: center; }
+/* By agent on a phone: Agent and Status fit the screen together, so the status reads whole before the row scrolls sideways. */
+.byAgent { min-width: 0; }
+@media (max-width: 639px) { .byAgent { --ic-agent-min: 118px; --ic-status-min: 9.5rem; } }
 .review { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 6px 0; white-space: normal; min-width: 0; }
 .review :global(.wr-strip) { flex: 0 1 96px; min-width: 56px; padding-block: 2px; }
 .reviewLink { margin-left: auto; font-size: var(--fs-sm); }

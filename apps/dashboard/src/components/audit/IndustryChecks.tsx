@@ -496,7 +496,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
 
   const columns: Column<AgentRow>[] = [
     {
-      key: 'agent', header: 'Agent', width: 'minmax(200px, 1.5fr)', render: ({ agent: a }) => (
+      key: 'agent', header: 'Agent', width: 'minmax(var(--ic-agent-min, 200px), 1.5fr)', render: ({ agent: a }) => (
         <span style={{ display: 'grid', minWidth: 0, padding: '6px 0', whiteSpace: 'normal' }}>
           <Link href={reviewHref(a.agentId, status.pack.id, reviewFleet)} className="wr-link" style={{ fontWeight: 600, color: a.name ? undefined : 'var(--warn-tx)', whiteSpace: 'normal' }}>{a.name ?? 'No name'}</Link>
           <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 8px' }}>
@@ -514,7 +514,8 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
     },
     {
       // Wide enough for the longest word ("Passing with exceptions") at any text size; the word may also wrap, and is never cut.
-      key: 'status', header: 'Status', width: 'minmax(13.5rem, 1.2fr)', render: (row) => (
+      // On a phone both minimums shrink (industry-checks.module.css) so Agent and Status fit side by side before the rest scrolls.
+      key: 'status', header: 'Status', width: 'minmax(var(--ic-status-min, 13.5rem), 1.2fr)', render: (row) => (
         <span className={css.status}>
           <StatusWord status={row.standing.status} reason={shownReason(row) ?? undefined} />
         </span>
@@ -599,10 +600,12 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
 
       {noArea > 0 && <p data-no-area-note style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{noAreaNote(noArea)}</p>}
 
+      <div className={css.byAgent}>
       <DataTable caption="By agent" columns={columns} rows={shown.rows} rowKey={(r) => r.agent.agentId} rowHeight={64}
         expandedKey={open ?? undefined} renderExpanded={({ agent: a }) => <AgentGaps id={gapsId} agent={a} gaps={gapsOf.get(a.agentId) ?? []} linkOf={view.reviewer ? null : (c) => shownLink(agentGapLink(c, a.agentId))} />}
         empty={placeFilter && rows.length > 0 ? 'No agents match.' : 'No agents yet. Agents show here once they’re registered or make a production call.'}
         footer={shown.pages > 1 ? <Pager label="Agents" one="agent" per={AGENTS_PER_PAGE} page={shown.page} total={listed.length} onPage={setPage} /> : undefined} />
+      </div>
 
       <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>An agent’s name opens its review, with every row and the rule it relates to.{changes ? ` ${CHANGE_LIMITS}` : ''}</p>
 
