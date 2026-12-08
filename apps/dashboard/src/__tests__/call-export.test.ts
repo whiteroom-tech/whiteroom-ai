@@ -9,6 +9,7 @@ type Page = import('@/lib/whiteroom/types').CallExportPage;
 type Ask = Parameters<import('@/lib/call-export').FetchCallPage>[1];
 
 import { callSeed, callStep, newSigner } from './support/export-engine';
+import { viewerTimeZone } from '@/lib/runs';
 
 const call = (n: number) => ({ callId: `c${n}`, agentId: 'lead', outcome: 'complete', attempts: [{ inputTokens: n * 1.5, provider: null }] });
 // The fake engine signs with its own key; the dashboard is told that key apart from the export.
@@ -21,7 +22,7 @@ const NONE = { agentId: null, shift: null, fromDay: null, toDay: null, tz: null,
 function resolved(ask: Ask): Record<string, unknown> {
   if ('runId' in ask) { const cut = ask.runId.lastIndexOf('~'); return { ...NONE, agentId: ask.runId.slice(0, cut), shift: Number(ask.runId.slice(cut + 1)) }; }
   if ('state' in ask) return ask.state.scope as Record<string, unknown>;
-  return { ...NONE, agentId: ask.agentId ?? null, fromDay: ask.fromDay, toDay: ask.toDay, tz: 'UTC', from: `${ask.fromDay}T00:00:00.000Z`, to: '2026-11-08T00:00:00.000Z' };
+  return { ...NONE, agentId: ask.agentId ?? null, fromDay: ask.fromDay, toDay: ask.toDay, tz: viewerTimeZone(), from: `${ask.fromDay}T00:00:00.000Z`, to: '2026-11-08T00:00:00.000Z' };
 }
 
 /** A fake engine: `total` calls in pages of `size`, the manifest on the last. */
@@ -150,6 +151,8 @@ describe('signed call log', () => {
     await refused(asOther({ fromDay: '2026-11-02', toDay: '2026-11-07' }));
     await refused(asOther({ ...scope, agentId: 'other' }));
     await refused(asOther({ runId: 'lead~8' }), { runId: 'lead~7' });
+    // The same days in another time zone are other hours.
+    await refused(tampered(1, (p) => { const { signedAt: _a, signature: _s, algorithm: _g, publicKey: _k, ephemeralKey: _e, ...m } = p.manifest!; const moved = { ...m, scope: { ...(m.scope as object), tz: 'Pacific/Kiritimati' } }; return { ...p, manifest: { ...moved, ...signer.sign(moved) } as Page['manifest'] }; }));
   });
 
   it('says so when it has no key to check against; the digest is checked either way', async () => {

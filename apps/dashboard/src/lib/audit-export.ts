@@ -17,6 +17,8 @@ export interface AuditExportFile {
 }
 
 const BAD_SIGNATURE = ['The export doesn’t match its signature.', 'it doesn’t match WhiteRoom’s signature'] as const;
+/** An exported event's fields (the engine's ExportEvent). A version-2 hash covers all of them; a version-1 hash covers the payload. */
+const EVENT_FIELDS = ['seq', 'id', 'type', 'createdAt', 'actor', 'instanceId', 'hashVersion', 'prevHash', 'hash', 'payload'] as const;
 const OTHER_FLEET = ['The export is for another fleet.', 'it isn’t this fleet’s history'] as const;
 
 /**
@@ -87,6 +89,9 @@ export async function buildAuditExport(
     if (e instanceof WhiteRoomApiError && (e.status === 409 || (e.status === 403 && e.reason === DASHBOARD_ONLY_REASON) || (e.status === 400 && e.reason === 'Unknown action.'))) {
       const signed = await exportAuditSigned(fleetId);
       if (signed.fleetId !== fleetId) throw new AuditExportProblem(...OTHER_FLEET);
+      // Only the older export's own shape: nothing else WhiteRoom signs for this fleet (a manifest, a paging state) passes as one.
+      const chainOk = !!signed.chain && typeof signed.chain === 'object';
+      if (!Array.isArray(signed.entries) || typeof signed.exportedAt !== 'string' || !chainOk || 'format' in signed || 'kind' in signed) throw new AuditExportProblem(...BAD_SIGNATURE);
       const signature = await checkSigned(signed, await keys());
       if (signature === 'bad') throw new AuditExportProblem(...BAD_SIGNATURE);
       return { blob: new Blob([JSON.stringify(signed, null, 2)], { type: 'application/json' }), events: null, signature };
@@ -118,7 +123,8 @@ export async function buildAuditExport(
       expect++;
     }
     if (page.events.length > 0) {
-      parts.push(new Blob([(done > 0 ? ',\n' : '') + page.events.map((e) => JSON.stringify(e)).join(',\n')]));
+      // Only the fields the export is known by: nothing unhashed rides along in a checked file.
+      parts.push(new Blob([(done > 0 ? ',\n' : '') + page.events.map((e) => JSON.stringify(Object.fromEntries(EVENT_FIELDS.map((k) => [k, e[k]])))).join(',\n')]));
       done += page.events.length;
     }
     onProgress(Math.min(done, total), total);
@@ -136,7 +142,7 @@ export async function buildAuditExport(
   // head hash is the last event's as worked out here, and each hash covers the one before.
   const headOk = m.headSeq === expect - 1 && (m.headHash ?? null) === prev && (m.firstPrevHash ?? null) === firstPrev;
   if (m.fleetId !== fleetId) throw new AuditExportProblem(...OTHER_FLEET);
-  if (m.format !== 'whiteroom-audit-export' || m.firstSeq !== page.firstSeq || m.headSeq !== pinned || m.count !== done || !headOk) {
+  if (m.format !== 'whiteroom-audit-export' || m.firstSeq !== pinnedFirst || m.headSeq !== pinned || m.count !== done || !headOk) {
     throw new AuditExportProblem(...BAD_SIGNATURE);
   }
   const signature = await checkSigned(m, await keys());

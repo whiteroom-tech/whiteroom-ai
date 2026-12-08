@@ -2,6 +2,7 @@ import { ControlDeniedError, exportCallsPage, trustedSigningKeys, WhiteRoomApiEr
 import { callExportSeed, callExportStep, canonicalJson, checkSigned, type SignatureCheck, type TrustedKeys } from '@/lib/export-verify';
 import type { CallExportPage, CallExportScope } from '@/lib/whiteroom/types';
 import { DASHBOARD_ONLY_REASON } from '@/lib/audit-export';
+import { viewerTimeZone } from '@/lib/runs';
 
 /** How a page fetch is made; the client's by default, swapped in tests. */
 export type FetchCallPage = (fleetId: string, ask: CallExportScope | { state: Record<string, unknown> }) => Promise<CallExportPage>;
@@ -18,6 +19,7 @@ export class CallExportRefused extends Error {
   }
 }
 
+const MISMATCH = 'The signed log doesn’t match its signature.';
 export const CALL_EXPORT_UNAVAILABLE = 'Signed log isn’t available yet.';
 const TOO_MANY = /^That[’']s too many calls/;
 
@@ -120,12 +122,10 @@ export async function buildCallExport(
   return { blob: new Blob(parts, { type: 'application/json' }), calls: done, signature };
 }
 
-const MISMATCH = 'The signed log doesn’t match its signature.';
-
-/** Whether the scope the engine names is the one asked for: the same run, or the same days and agent. A run id is agent~shift. */
+/** Whether the scope the engine names is the one asked for: the same run, or the same days (in the viewer's time zone, as exportCallsPage asks) and agent. A run id is agent~shift. */
 function asked(scope: CallExportScope, named: unknown): boolean {
   if (!named || typeof named !== 'object') return false;
   const n = named as Record<string, unknown>;
   if ('runId' in scope) return typeof n.agentId === 'string' && typeof n.shift === 'number' && `${n.agentId}~${n.shift}` === scope.runId && n.fromDay == null && n.toDay == null;
-  return n.fromDay === scope.fromDay && n.toDay === scope.toDay && (n.agentId ?? null) === (scope.agentId ?? null);
+  return n.fromDay === scope.fromDay && n.toDay === scope.toDay && n.tz === viewerTimeZone() && (n.agentId ?? null) === (scope.agentId || null);
 }

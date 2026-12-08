@@ -13,15 +13,14 @@ const canonical = (v: unknown): string => {
 };
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
-export interface TestSigner { publicKey: string; sign: (payload: Record<string, unknown>) => { signedAt: string; signature: string; algorithm: 'ed25519'; publicKey: string; ephemeralKey: boolean } }
+export interface TestSigner { publicKey: string; sign: (payload: Record<string, unknown>, signedAt?: string) => { signedAt: string; signature: string; algorithm: 'ed25519'; publicKey: string; ephemeralKey: boolean } }
 
 export function newSigner(): TestSigner {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const publicKeyB64 = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
   return {
     publicKey: publicKeyB64,
-    sign(payload) {
-      const signedAt = '2026-12-08T10:00:00.000Z';
+    sign(payload, signedAt = new Date().toISOString()) {
       const signature = sign(null, Buffer.from(canonical({ ...payload, signedAt }), 'utf8'), privateKey).toString('base64');
       return { signedAt, signature, algorithm: 'ed25519', publicKey: publicKeyB64, ephemeralKey: false };
     },

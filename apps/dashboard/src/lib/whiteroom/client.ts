@@ -252,7 +252,7 @@ const READ_ACTIONS: ReadonlySet<string> = new Set([
   'agent_budgets_get', 'agent_names_get', 'identity_mix', 'agent_key_rule_get', 'agent_key_readiness', 'replay_get', 'governance_list', 'get_diagnosis', 'audit_integrity', 'verify_audit', 'audit_summary',
   'rule_would_act', 'list_runs', 'rule_actions', 'run_days', 'get_run_events', 'alerts_get', 'health_history', 'job_outcomes',
   'fleet_data_settings_get', 'compression_preview', 'tools_seen', 'send_seen_list',
-  'packs_get', 'tool_tags_get', 'pack_status', 'reviews_list', 'review_get', 'compliance_events', 'agent_jurisdictions_get',
+  'packs_get', 'tool_tags_get', 'pack_status', 'reviews_list', 'review_get', 'compliance_events', 'agent_jurisdictions_get', 'audit_public_key',
 ]);
 
 /** Reads that aren't asked twice (so not in READ_ACTIONS) and change nothing: the shared compliance status stays. */
@@ -1383,15 +1383,25 @@ export function exportAuditSigned(fleetId: string, key?: string): Promise<Record
 /**
  * The keys to check a signed export against: this deployment's pinned keys
  * when it has them (/api/fleet/signing-key), else the key the engine
- * publishes (audit_public_key), asked for apart from the export itself.
- * Null when neither can be read: the export is then saved unchecked.
+ * publishes (audit_public_key) in a request of its own. The engine's key
+ * catches a changed, mixed-up or re-signed file; only a pin also holds
+ * against an engine that answers wrongly about its own key. Null when no key
+ * can be read: the export is then saved unchecked. The engine is asked only
+ * when the dashboard says plainly that nothing is pinned: a pin that can't be
+ * read is never swapped for the engine's word.
  */
 export async function trustedSigningKeys(fleetId: string, key?: string): Promise<TrustedKeys | null> {
   try {
     const res = await fetch('/api/fleet/signing-key', { cache: 'no-store' });
-    const pinned: unknown = res.ok ? (await res.json() as { keys?: unknown }).keys : null;
-    if (Array.isArray(pinned) && pinned.length > 0 && pinned.every((k) => typeof k === 'string')) return { keys: pinned as string[], ephemeral: false };
-  } catch { /* no pin to read: ask the engine */ }
+    if (!res.ok) return null;
+    const pin = await res.json() as { configured?: unknown; keys?: unknown };
+    if (pin.configured !== false) {
+      return pin.configured === true && Array.isArray(pin.keys) && pin.keys.length > 0 && pin.keys.every((k) => typeof k === 'string')
+        ? { keys: pin.keys as string[], ephemeral: false } : null;
+    }
+  } catch {
+    return null;
+  }
   try {
     const r = await apiCall<{ publicKey?: unknown; ephemeral?: unknown; algorithm?: unknown }>({ action: 'audit_public_key', fleet_id: fleetId }, key);
     if (typeof r?.publicKey !== 'string' || r.algorithm !== 'ed25519') return null;
@@ -2165,7 +2175,7 @@ export async function packExport(fleetId: string, packId: string): Promise<{ ok:
   try { parsed = JSON.parse(file); } catch { /* read as a failure below */ }
   if (!res.ok) return { ok: false, ...exportRefusal(res.status, parsed) };
   const signed = readSignedExport(parsed);
-  if (!signed || signed.export.fleetId !== fleetId) return { ok: false, ...exportRefusal(0, null) };
+  if (!signed || signed.export.fleetId !== fleetId || signed.export.pack.id !== packId) return { ok: false, ...exportRefusal(0, null) };
   // The signature covers { kind, schema, ...export, signedAt }. An export that names its own kind, schema or signedAt is refused, as the engine refuses to sign one.
   const exp = signed.export as unknown as Record<string, unknown>;
   const { kind, schema, signedAt } = signed.signature;

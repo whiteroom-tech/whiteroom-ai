@@ -318,6 +318,14 @@ describe('full audit export', () => {
     expect(await problem(relinked)).toBe('an event doesn’t follow the one before it');
   });
 
+  it('saves only the fields an event is known by', async () => {
+    const extra = tampered((p) => ({ ...p, events: p.events.map((e) => (e.seq === 2 ? { ...e, note: 'not hashed' } : e)) }), 5_000);
+    const file = await build('f1', () => {}, { fetchPage: extra });
+    const saved = JSON.parse(await file!.blob.text()).events;
+    expect(saved[1]).toEqual(event(2));
+    expect(saved[1]).not.toHaveProperty('note');
+  });
+
   it('refuses another fleet’s pages or manifest', async () => {
     expect(await problem(tampered((p) => (p.fromSeq === 501 ? { ...p, fleetId: 'f2' } : p)))).toBe('it isn’t this fleet’s history');
     // A whole, correctly signed export of another fleet's chain.
@@ -347,6 +355,12 @@ describe('full audit export', () => {
     expect(await problem(old)).toBe(bad);
     client.signed.mockResolvedValueOnce({ ...olderExport(), fleetId: 'f2' });
     expect(await problem(old)).toBe('it isn’t this fleet’s history');
+    // Something else WhiteRoom signed for this fleet is not the older export.
+    client.signed.mockResolvedValueOnce(manifestFor(1, HEAD));
+    expect(await problem(old)).toBe(bad);
+    const state = { kind: 'call-export-state', fleetId: 'f1', count: 2 };
+    client.signed.mockResolvedValueOnce({ ...state, ...signer.sign(state) });
+    expect(await problem(old)).toBe(bad);
   });
 
   it('accepts a key the deployment trusts beside an older one, and says so when it has no key to check against', async () => {
@@ -355,6 +369,9 @@ describe('full audit export', () => {
     // No key to be had, or an engine on a temporary key: the file is saved, never called checked.
     expect((await build('f1', () => {}, { fetchPage: engine(5_000).fetchPage, keys: async () => null }))!.signature).toBe('unchecked');
     expect((await build('f1', () => {}, { fetchPage: engine(5_000).fetchPage, keys: async () => ({ keys: [signer.publicKey], ephemeral: true }) }))!.signature).toBe('unchecked');
+    // A genuine file signed at another time (an older one handed back) isn't called checked.
+    const stale = tampered((p) => { if (!p.manifest) return p; const { signedAt: _a, signature: _s, algorithm: _g, publicKey: _k, ephemeralKey: _e, ...m } = p.manifest; return { ...p, manifest: { ...m, ...signer.sign(m, new Date(Date.now() - 3_600_000).toISOString()) } as Page['manifest'] }; }, 5_000);
+    expect((await build('f1', () => {}, { fetchPage: stale }))!.signature).toBe('unchecked');
     // The hashes are still checked when the signature can't be.
     const edited = tampered((p) => ({ ...p, events: p.events.map((e) => (e.seq === 7 ? { ...e, type: 'x' } : e)) }));
     expect(await problem(edited, async () => null)).toBe('an event was changed after it was recorded');

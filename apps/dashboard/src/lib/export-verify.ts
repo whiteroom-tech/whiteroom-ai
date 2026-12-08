@@ -1,11 +1,12 @@
 // Checks a signed export in the browser before it is saved: each event's
 // hash, the call log's running digest, and WhiteRoom's Ed25519 signature
-// against a key the page asked for on its own (never the one in the file).
+// against a key from outside the file (never the one the file names): the
+// keys this deployment pins, else the one the engine publishes.
 // The hashing and the signed bytes follow the engine's exactly
 // (db/audit-writer.ts, performance/call-export.ts and concepts/signing.ts in
 // the engine repo). A plain module on Web Crypto, so the tests run it too.
 
-/** `verified`: the signature checks out. `bad`: it doesn't. `unchecked`: it couldn't be checked here (no key to check against, a temporary key, or a browser without Ed25519). */
+/** `verified`: the signature checks out and was made just now. `bad`: it doesn't. `unchecked`: it couldn't be checked here (no key to check against, a temporary key, a browser without Ed25519, or a signing time that isn't now). */
 export type SignatureCheck = 'verified' | 'bad' | 'unchecked';
 
 /** The keys WhiteRoom signs with (base64 DER SPKI). `ephemeral`: the engine is on a temporary key, so nothing it signs can be tied to it later. */
@@ -108,6 +109,7 @@ export async function checkSignature(
   payload: Record<string, unknown>,
   sig: { signature?: unknown; publicKey?: unknown; algorithm?: unknown },
   trusted: TrustedKeys | null,
+  now = Date.now(),
 ): Promise<SignatureCheck> {
   if (typeof sig.signature !== 'string' || typeof sig.publicKey !== 'string' || typeof payload.signedAt !== 'string') return 'bad';
   if (sig.algorithm !== undefined && sig.algorithm !== 'ed25519') return 'bad';
@@ -130,15 +132,22 @@ export async function checkSignature(
     return 'bad';
   }
   try {
-    return (await crypto.subtle.verify({ name: 'Ed25519' }, key, signature, bytes)) ? 'verified' : 'bad';
+    if (!(await crypto.subtle.verify({ name: 'Ed25519' }, key, signature, bytes))) return 'bad';
   } catch {
     return 'bad';
   }
+  // A download is signed as it is made. A genuine file signed at another time
+  // (an older one handed back, or this computer's clock is off) isn't called checked.
+  const age = Math.abs(now - Date.parse(payload.signedAt));
+  return age <= FRESH_MS ? 'verified' : 'unchecked';
 }
 
+/** How far a signature's time may be from now: room for a slow last page and a clock that is a little off. */
+export const FRESH_MS = 15 * 60_000;
+
 /** A signed manifest (or the older signed export): its own fields are what was signed. */
-export function checkSigned(signed: Record<string, unknown>, trusted: TrustedKeys | null): Promise<SignatureCheck> {
-  return checkSignature(signedPayloadOf(signed), signed, trusted);
+export function checkSigned(signed: Record<string, unknown>, trusted: TrustedKeys | null, now?: number): Promise<SignatureCheck> {
+  return checkSignature(signedPayloadOf(signed), signed, trusted, now);
 }
 
 /** What follows "Downloaded …": the signature checked out, or couldn't be checked here. Never said of a file whose signature is wrong: that one isn't saved. */

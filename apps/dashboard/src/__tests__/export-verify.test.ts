@@ -2,7 +2,7 @@
 // for on its own. These cover the pieces: the signed bytes, which keys are
 // trusted, where the keys come from, and the exam export's own check.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { checkSignature, checkSigned, signedPayloadOf } from '@/lib/export-verify';
+import { checkSignature, checkSigned, FRESH_MS, signedPayloadOf } from '@/lib/export-verify';
 import { pinnedSigningKeys } from '@/lib/signing-keys';
 import { sampleSignedExport } from '@/app/dev/industry/export-samples';
 import { newSigner } from './support/export-engine';
@@ -11,6 +11,7 @@ const { packExport, trustedSigningKeys } = await import('@/lib/whiteroom/client'
 
 const signer = newSigner();
 const trusted = { keys: [signer.publicKey], ephemeral: false };
+const NO_PIN = { configured: false, keys: [] };
 const body = { format: 'whiteroom-audit-export', fleetId: 'f1', count: 2, nested: { z: 1, a: [true, null, 'é'] }, absent: undefined };
 const signed = { ...body, ...signer.sign(body) };
 
@@ -48,6 +49,16 @@ describe('checkSigned', () => {
     expect(await checkSigned(signed, { keys: [forger.publicKey], ephemeral: false })).toBe('bad');
   });
 
+  it('is unchecked when the signature is real but wasn’t made just now', async () => {
+    const at = Date.parse(signed.signedAt);
+    expect(await checkSigned(signed, trusted, at + FRESH_MS)).toBe('verified');
+    expect(await checkSigned(signed, trusted, at + FRESH_MS + 1)).toBe('unchecked');
+    expect(await checkSigned(signed, trusted, at - FRESH_MS - 1)).toBe('unchecked');
+    // A changed file is bad whenever it is read.
+    expect(await checkSigned({ ...signed, count: 3 }, trusted, at + FRESH_MS + 1)).toBe('bad');
+    expect(await checkSigned({ ...body, ...signer.sign(body, 'yesterday') }, trusted)).toBe('unchecked');
+  });
+
   it('is unchecked, never verified, without a key, on a temporary key, or in a browser without Ed25519', async () => {
     expect(await checkSigned(signed, null)).toBe('unchecked');
     expect(await checkSigned(signed, { keys: [], ephemeral: false })).toBe('unchecked');
@@ -63,18 +74,24 @@ describe('checkSigned', () => {
 
 describe('where the trusted keys come from', () => {
   it('reads the pinned keys, dropping anything that isn’t a key', () => {
-    expect(pinnedSigningKeys(undefined)).toBeNull();
-    expect(pinnedSigningKeys('  ')).toBeNull();
-    expect(pinnedSigningKeys(`${signer.publicKey}, nope ,${signer.publicKey}`)).toEqual([signer.publicKey, signer.publicKey]);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(pinnedSigningKeys(undefined)).toEqual({ configured: false, keys: [] });
+    expect(pinnedSigningKeys('  ')).toEqual({ configured: false, keys: [] });
+    expect(warn).not.toHaveBeenCalled();
+    expect(pinnedSigningKeys(`${signer.publicKey}, nope ,${signer.publicKey}`)).toEqual({ configured: true, keys: [signer.publicKey, signer.publicKey] });
+    // A pin that is set but unreadable is still a pin: the page won't fall back to the engine's word.
+    expect(pinnedSigningKeys('-----BEGIN PUBLIC KEY-----')).toEqual({ configured: true, keys: [] });
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
   });
 
   it('the route answers with the pin, or null without one', async () => {
     const { GET } = await import('@/app/api/fleet/signing-key/route');
     vi.stubEnv('WR_AUDIT_SIGNING_PUBLIC_KEYS', '');
-    expect(await (await GET()).json()).toEqual({ keys: null });
+    expect(await (await GET()).json()).toEqual({ configured: false, keys: [] });
     vi.stubEnv('WR_AUDIT_SIGNING_PUBLIC_KEYS', signer.publicKey);
     const res = await GET();
-    expect(await res.json()).toEqual({ keys: [signer.publicKey] });
+    expect(await res.json()).toEqual({ configured: true, keys: [signer.publicKey] });
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
 
@@ -92,25 +109,34 @@ describe('where the trusted keys come from', () => {
   }
 
   it('uses the pin when there is one, and never asks the engine then', async () => {
-    const asked = world({ keys: ['pinned-key'] }, { algorithm: 'ed25519', publicKey: 'engine-key', ephemeral: false });
+    const asked = world({ configured: true, keys: ['pinned-key'] }, { algorithm: 'ed25519', publicKey: 'engine-key', ephemeral: false });
     expect(await trustedSigningKeys('f1')).toEqual({ keys: ['pinned-key'], ephemeral: false });
     expect(asked).toEqual(['pin']);
   });
 
   it('asks the engine for its published key when nothing is pinned, through the dashboard', async () => {
-    const asked = world({ keys: null }, { algorithm: 'ed25519', publicKey: 'engine-key', ephemeral: true });
+    const asked = world(NO_PIN, { algorithm: 'ed25519', publicKey: 'engine-key', ephemeral: true });
     expect(await trustedSigningKeys('f1')).toEqual({ keys: ['engine-key'], ephemeral: true });
     expect(asked).toEqual(['pin', 'audit_public_key']);
-    world(new TypeError('offline'), { algorithm: 'ed25519', publicKey: 'engine-key', ephemeral: false });
-    expect(await trustedSigningKeys('f1')).toEqual({ keys: ['engine-key'], ephemeral: false });
+  });
+
+  it('never swaps a pin it couldn’t read for the engine’s word', async () => {
+    const engine = { algorithm: 'ed25519', publicKey: 'engine-key', ephemeral: false };
+    for (const pin of [new TypeError('offline'), { configured: true, keys: [] }, { configured: true, keys: [1] }, { keys: null }, 'nonsense']) {
+      const asked = world(pin, engine);
+      expect(await trustedSigningKeys('f1')).toBeNull();
+      expect(asked).toEqual(['pin']);
+    }
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('down', { status: 503 })));
+    expect(await trustedSigningKeys('f1')).toBeNull();
   });
 
   it('has no keys when neither answers with one', async () => {
-    world({ keys: null }, new TypeError('offline'));
+    world(NO_PIN, new TypeError('offline'));
     expect(await trustedSigningKeys('f1')).toBeNull();
-    world({ keys: [] }, { error: 'Unknown action.' });
+    world(NO_PIN, { error: 'Unknown action.' });
     expect(await trustedSigningKeys('f1')).toBeNull();
-    world({ keys: [1] }, { algorithm: 'rsa', publicKey: 'k' });
+    world(NO_PIN, { algorithm: 'rsa', publicKey: 'k' });
     expect(await trustedSigningKeys('f1')).toBeNull();
   });
 
@@ -125,27 +151,32 @@ describe('where the trusted keys come from', () => {
 
     it('is saved as verified when its signature holds against WhiteRoom’s key', async () => {
       const file = examExport();
-      world({ keys: null }, engineKey, file);
+      world(NO_PIN, engineKey, file);
       expect(await packExport('f1', 'insurance')).toMatchObject({ ok: true, file, signature: 'verified' });
-      world({ keys: [signer.publicKey] }, new TypeError('not asked'), file);
+      world({ configured: true, keys: [signer.publicKey] }, new TypeError('not asked'), file);
       expect(await packExport('f1', 'insurance')).toMatchObject({ ok: true, signature: 'verified' });
     });
 
     it('is refused, and nothing saved, when it was changed or signed by someone else', async () => {
       const refused = { ok: false, reason: 'bad_signature', text: 'The export doesn’t match WhiteRoom’s signature, so it wasn’t saved. Try again.' };
-      world({ keys: null }, engineKey, examExport((e) => ({ ...e, draft: !e.draft })));
+      world(NO_PIN, engineKey, examExport((e) => ({ ...e, draft: !e.draft })));
       expect(await packExport('f1', 'insurance')).toEqual(refused);
-      world({ keys: null }, engineKey, examExport((e) => ({ ...e, lowerBound: `${e.lowerBound as string} ` })));
+      world(NO_PIN, engineKey, examExport((e) => ({ ...e, lowerBound: `${e.lowerBound as string} ` })));
       expect(await packExport('f1', 'insurance')).toEqual(refused);
-      world({ keys: null }, engineKey, examExport((e) => e, newSigner()));
+      world(NO_PIN, engineKey, examExport((e) => e, newSigner()));
       expect(await packExport('f1', 'insurance')).toEqual(refused);
       // An export that names its own kind can't stand in for another signed object.
-      world({ keys: null }, engineKey, examExport((e) => ({ ...e, kind: 'industry_export' })));
+      world(NO_PIN, engineKey, examExport((e) => ({ ...e, kind: 'industry_export' })));
       expect(await packExport('f1', 'insurance')).toEqual(refused);
     });
 
+    it('is refused when it is for another industry than the one asked for', async () => {
+      world(NO_PIN, engineKey, examExport());
+      expect(await packExport('f1', 'banking')).toMatchObject({ ok: false, reason: 'failed' });
+    });
+
     it('is saved unchecked when there is no key to check against', async () => {
-      world({ keys: null }, new TypeError('offline'), examExport());
+      world(NO_PIN, new TypeError('offline'), examExport());
       expect(await packExport('f1', 'insurance')).toMatchObject({ ok: true, signature: 'unchecked' });
     });
   });
