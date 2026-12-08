@@ -513,8 +513,8 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
       ),
     },
     {
-      // Wide enough for the longest word ("Passing with exceptions") at any text size; the word may also wrap, and is never cut.
-      // On a phone both minimums shrink (globals.css) so Agent and Status fit side by side before the rest scrolls.
+      // On wider screens, wide enough for the longest word ("Passing with exceptions") at any text size.
+      // On a phone both minimums shrink (globals.css) so Agent and Status fit side by side before the rest scrolls; there the word wraps, and is never cut.
       key: 'status', header: 'Status', width: 'minmax(var(--ic-status-min, 13.5rem), 1.2fr)', render: (row) => (
         <span className={css.status}>
           <StatusWord status={row.standing.status} reason={shownReason(row) ?? undefined} />
