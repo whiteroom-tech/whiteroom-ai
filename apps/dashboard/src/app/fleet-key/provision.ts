@@ -1,6 +1,6 @@
 // The fleet-key page's provisioning decisions, as plain functions returning
 // an outcome the page only copies into state, so they can be tested without
-// rendering the page.
+// rendering the page. Run on the server (open.ts): they handle the key and token.
 import { upsertUserProvisioning } from '@/lib/users';
 import { createFleet, fleetProvisioned } from '@/lib/whiteroom/client';
 

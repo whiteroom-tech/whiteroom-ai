@@ -15,7 +15,7 @@ const parse = (html: string) => { const el = new Window().document.createElement
 describe('Fleet key card links', () => {
   it('links "Provider keys below" to the Provider keys card, which has that id', () => {
     const el = parse(renderToStaticMarkup(h(Onboarding, {
-      name: 'Test', email: 'test@example.invalid', apiKey: 'sk-wr-placeholder', fleetId: 'f', fleetToken: null, isNew: false, previewKeys: [],
+      name: 'Test', email: 'test@example.invalid', keyMask: 'sk-wr-…lder', fleetId: 'f', isNew: false, previewKeys: [],
     })));
     const link = [...el.querySelectorAll('a')].find((a) => a.textContent === 'Provider keys below');
     expect(link?.getAttribute('href')).toBe('#provider-keys');

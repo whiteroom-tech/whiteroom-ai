@@ -24,7 +24,7 @@ const PUBLIC = '-----BEGIN PUBLIC KEY-----\nplaceholder\n-----END PUBLIC KEY----
 async function mount() {
   const el = document.createElement('div');
   document.body.appendChild(el);
-  await act(async () => { createRoot(el).render(h(GatewayKeysCard, { apiKey: 'sk-wr-placeholder', fleetId: 'f', fleetToken: null })); });
+  await act(async () => { createRoot(el).render(h(GatewayKeysCard, { fleetId: 'f' })); });
   const paste = async (text: string) => {
     const box = el.querySelector('textarea') as HTMLTextAreaElement;
     await act(async () => {
@@ -50,7 +50,7 @@ describe('gateway signing keys card, driven', () => {
     expect(c.text()).toContain('No gateway keys yet.');
     await c.paste(`  ${PUBLIC}\n`);
     await c.click('Add key');
-    expect(api.add).toHaveBeenCalledWith({ apiKey: 'sk-wr-placeholder', fleetId: 'f', fleetToken: null }, PUBLIC);
+    expect(api.add).toHaveBeenCalledWith({ fleetId: 'f' }, PUBLIC);
     expect(c.text()).toContain('0000000000000a01');
     expect((c.el.querySelector('textarea') as HTMLTextAreaElement).value).toBe('');
   });

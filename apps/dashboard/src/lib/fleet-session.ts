@@ -4,7 +4,7 @@ import type { Session } from 'next-auth';
 import { auth } from '@/auth';
 import { readCred } from '@/lib/cred-seal';
 import { db } from '@/lib/db';
-import { getUserFleets, type UserFleet } from '@/lib/user-fleets';
+import { getUserFleets, type UserFleet } from '@/lib/linked-fleets';
 import { isSandboxFleetId } from '@/lib/fleet-helpers';
 
 // Server-side custody of the fleet token. The token used to live in

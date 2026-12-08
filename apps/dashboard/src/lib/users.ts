@@ -1,4 +1,9 @@
-'use server';
+import 'server-only';
+
+// The account's stored WhiteRoom credentials. Server-only: nothing here is a
+// server action, so the browser can't call for a decrypted key or token. The
+// one thing the Fleet key page may ask for is its own key, on Reveal
+// (app/fleet-key/actions.ts).
 
 import { auth } from '@/auth';
 import { fleetHolders, fleetOwner, fleetOwners, lockFleetHolders } from '@/lib/control-auth';
@@ -222,12 +227,4 @@ export async function upsertUserProvisioning(input: {
     await releaseFleet(oldFleetId);
   }
   return { ok: true };
-}
-
-export async function setByok(value: boolean): Promise<void> {
-  const userId = await requireUserId();
-  await db().query(
-    `UPDATE users SET byok = $2, updated_at = now() WHERE id = $1`,
-    [userId, value],
-  );
 }

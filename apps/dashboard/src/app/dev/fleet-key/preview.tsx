@@ -11,7 +11,7 @@ const KEYS: ProviderKey[] = [
   { wrKey: 'sk-wr-5c6d...', provider: 'anthropic', keyHint: '91aa', createdAt: '2026-10-28T10:00:00Z', agentId: 'claims-triage' },
 ];
 
-/** /dev/fleet-key (?keys=1 for connected provider keys). No fleet token, so no session is set. */
+/** /dev/fleet-key (?keys=1 for connected provider keys). Reveal shows a sample key. */
 export function FleetKeyPreview({ withKeys }: { withKeys: boolean }) {
   const plan = usePlanState();
   return (
@@ -19,9 +19,9 @@ export function FleetKeyPreview({ withKeys }: { withKeys: boolean }) {
       <Onboarding
         name="R. Haque"
         email="preview@example.com"
-        apiKey="sk-wr-0000000000000000000000000000000000000000000000000000000000007f3a"
+        keyMask="sk-wr-…7f3a"
+        revealKey={async () => 'sk-wr-0000000000000000000000000000000000000000000000000000000000007f3a'}
         fleetId="acme-claims-prod"
-        fleetToken={null}
         isNew={!withKeys && !plan}
         previewKeys={withKeys ? KEYS : []}
         notice={plan?.trialEndsAt && !plan.banner ? <YoureLive trialEndsAt={plan.trialEndsAt} /> : null}

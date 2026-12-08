@@ -579,15 +579,17 @@ export function auditLogBatch(
 
 export interface FleetAuth {
   fleetId: string;
-  apiKey: string;
-  fleetToken: string | null;
+  /** Server-side callers only. The browser holds neither: its calls go through the BFF on the fleet session. */
+  apiKey?: string;
+  fleetToken?: string | null;
 }
 
-// Prefer the fleet token: the engine authenticates it against the fleet it was
-// issued for, so these calls keep working even once the fleet is no longer
-// bound to the dashboard's sk-wr- key. Fall back to the api key for users
-// provisioned before fleet tokens were handed back. fleet_id is always sent:
-// the BFF's owner check needs it.
+// In the browser no credential is passed (Fleet key never holds one), so every
+// call here goes through the BFF, which adds the fleet session's token.
+// With a credential (server-side), prefer the fleet token: the engine
+// authenticates it against the fleet it was issued for, so these calls keep
+// working even once the fleet is no longer bound to the dashboard's sk-wr-
+// key. fleet_id is always sent: the BFF's owner check needs it.
 //
 // The owner's actions (owner-actions.ts: a key for one agent or on the
 // engine's cloud identity, removing a key, the Bedrock role, gateway signing
