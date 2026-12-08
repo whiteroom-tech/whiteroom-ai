@@ -1267,33 +1267,20 @@ export function modesWithoutBlock(lead: ReturnType<typeof leadCounts>): string {
  * rule blocked, paused, stopped or trimmed); paused, stopped and trimmed are
  * named only when there are some.
  */
-export function matchParts(t: GovernanceTally): { total: number; alerts: number; would: number; acted: number; actedWords: string; words: { count: number; word: string }[] } {
+export function matchParts(t: GovernanceTally): { total: number; alerts: number; would: number; acted: number; actedWords: string; words: { count: number; word: string }[]; rows: { count: number; word: string }[] } {
   const alerts = t.toldYou ?? 0;
-  const acted = [{ count: t.blocks, word: 'blocked' }, ...[{ count: t.paused ?? 0, word: 'paused' }, { count: t.stopped ?? 0, word: 'stopped' }, { count: t.trimmed ?? 0, word: 'trimmed' }].filter((w) => w.count > 0)];
+  const first = [{ count: alerts, word: plural(alerts, 'alert') }, { count: t.wouldBlocks, word: 'would have acted (Watch)' }, { count: t.blocks, word: 'blocked' }];
+  const rest = [{ count: t.paused ?? 0, word: 'paused' }, { count: t.stopped ?? 0, word: 'stopped' }, { count: t.trimmed ?? 0, word: 'trimmed' }];
+  const acted = [first[2], ...rest.filter((w) => w.count > 0)];
   return {
     total: tallyTotal(t), alerts, would: t.wouldBlocks,
     acted: acted.reduce((n, w) => n + w.count, 0),
     actedWords: acted.map((w) => `${fmtCount(w.count)} ${w.word}`).join(', '),
-    words: [{ count: alerts, word: plural(alerts, 'alert') }, { count: t.wouldBlocks, word: 'would have acted (Watch)' }, ...acted],
+    // The caption: paused, stopped and trimmed only when above 0.
+    words: [...first, ...rest.filter((w) => w.count > 0)],
+    // The Table view: all six counts, in the caption's words. They add up to the total.
+    rows: [...first, ...rest],
   };
-}
-
-/**
- * The Caught this week figure, from the tally the lead line reads: the total
- * (tallyTotal), its two parts (rules that acted, and Watch rules that would
- * have), and the six counts behind them. Calls sent to a cheaper model aren't
- * caught, so they aren't here.
- */
-export function caughtParts(t: GovernanceTally): { total: number; acted: number; would: number; rows: { word: string; count: number }[] } {
-  const rows = [
-    { word: 'blocked', count: t.blocks },
-    { word: 'paused', count: t.paused ?? 0 },
-    { word: 'stopped', count: t.stopped ?? 0 },
-    { word: NOTIFY.done, count: t.toldYou ?? 0 },
-    { word: 'trimmed', count: t.trimmed ?? 0 },
-  ];
-  const acted = rows.reduce((a, r) => a + r.count, 0);
-  return { total: tallyTotal(t), acted, would: t.wouldBlocks, rows: [...rows, { word: 'would have acted', count: t.wouldBlocks }] };
 }
 
 /** When the one rule that blocks acts, for the amber box: "only after 100 repeated calls". */

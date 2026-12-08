@@ -159,11 +159,15 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     const linked = rules.find((r) => r.id === ruleParam);
     if (linked) {
       // A link to a rule in a closed row opens that row, once, so the rule is in view beside its editor.
+      // Whichever row holds it: Off and not set up, the rules for all agents (folded, or "Also covered by…" with one agent picked), or Rules for specific agents.
       if (linked.mode === "off" || notSetUp(linked)) setOffOpen(true);
+      else if (linked.appliesTo === "all") { setAllOpen(true); setAlsoOpen(true); }
+      else setOwnOpen(true);
       openRuleRef.current(ruleParam);
     } else if (unknownRules.some((r) => r.id === ruleParam)) setOtherOpen(true);
+    else if (skippedRules.some((r) => r.id === ruleParam)) setSkippedOpen(true);
     else setNotice("That rule isn’t here any more; it may have been removed. Its changes are in Recent changes.");
-  }, [ruleParam, rules, unknownRules, listed]);
+  }, [ruleParam, rules, unknownRules, skippedRules, listed]);
   const [draft, setDraft] = useState<RuleDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);

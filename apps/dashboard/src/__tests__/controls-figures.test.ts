@@ -2,7 +2,7 @@
 // every number a chart or caption shows is the number the old lead line showed
 // for the same input. Also the row's short condition and Recent changes' groups.
 import { describe, expect, it } from 'vitest';
-import { caughtParts, changeGroups, CONDITION_ROW_MAX, leadCounts, matchParts, modeCaption, modeParts, modesWithoutBlock, rowCount, rowMeter, rowMeters, ruleConditionShort, ruleConditionText, type RowCountCtx } from '@/lib/controls-view';
+import { changeGroups, CONDITION_ROW_MAX, leadCounts, matchParts, modeCaption, modeParts, modesWithoutBlock, rowCount, rowMeter, rowMeters, ruleConditionShort, ruleConditionText, type RowCountCtx } from '@/lib/controls-view';
 import { tallyFromRuleActions, tallyTotal } from '@/lib/governance';
 import type { GovernanceRule, RuleActionCounts } from '@/lib/whiteroom/types';
 
@@ -31,32 +31,6 @@ describe('Rules by mode', () => {
   it('an empty fleet is all zeros', () => {
     const parts = modeParts(leadCounts([]));
     expect(parts.map((p) => p.value)).toEqual([0, 0, 0, 0]);
-  });
-});
-
-describe('Caught this week', () => {
-  it('the figure is tallyTotal, and the two parts of its bar add up to it', () => {
-    const t = tallyFromRuleActions(week({ blocked: 6, paused: 3, stopped: 1, toldYou: 4, wouldAct: 262, trimmed: 38, routed: 376, wouldRoute: 90 } as Partial<RuleActionCounts>));
-    const c = caughtParts(t);
-    expect(c.total).toBe(tallyTotal(t));
-    expect(c.acted).toBe(6 + 3 + 1 + 4 + 38);
-    expect(c.would).toBe(262);
-    expect(c.acted + c.would).toBe(c.total);
-    // The six counts behind it; calls sent to a cheaper model are never caught.
-    expect(c.rows).toEqual([
-      { word: 'blocked', count: 6 }, { word: 'paused', count: 3 }, { word: 'stopped', count: 1 },
-      { word: 'alerted you', count: 4 }, { word: 'trimmed', count: 38 }, { word: 'would have acted', count: 262 },
-    ]);
-    expect(c.rows.reduce((a, r) => a + r.count, 0)).toBe(c.total);
-  });
-
-  it('nothing caught, and an older engine’s shorter counts, are zeros that still add up', () => {
-    for (const t of [tallyFromRuleActions(week({})), { blocks: 0, wouldBlocks: 0 }, { blocks: 2, wouldBlocks: 5 }]) {
-      const c = caughtParts(t);
-      expect(c.total).toBe(tallyTotal(t));
-      expect(c.acted + c.would).toBe(c.total);
-      expect(c.rows).toHaveLength(6);
-    }
   });
 });
 
@@ -146,11 +120,14 @@ describe('The two tiles’ captions (polish spec 5.1)', () => {
     expect(m.actedWords).toBe('6 blocked, 3 paused, 1 stopped, 38 trimmed');
     // The bar's three parts add up to the figure, as the lead line's "caught" did.
     expect(m.alerts + m.acted + m.would).toBe(m.total);
-    // The same counts as the old lead line and figure card for this input.
-    const old = caughtParts(t);
-    expect(m.total).toBe(old.total);
-    expect(m.alerts + m.acted).toBe(old.acted);
-    expect(m.would).toBe(old.would);
+    // The Table view's six rows are the same counts in the same words, zeros kept, and add up to the figure.
+    expect(m.rows).toEqual([
+      { count: 4, word: 'alerts' }, { count: 262, word: 'would have acted (Watch)' }, { count: 6, word: 'blocked' },
+      { count: 3, word: 'paused' }, { count: 1, word: 'stopped' }, { count: 38, word: 'trimmed' },
+    ]);
+    expect(m.rows.reduce((n, r) => n + r.count, 0)).toBe(m.total);
+    // Calls sent to a cheaper model are never a match.
+    expect(m.total).toBe(4 + 262 + 6 + 3 + 1 + 38);
   });
 
   it('paused, stopped and trimmed are named only above 0; one alert is "1 alert"; an older engine’s counts are zeros', () => {
@@ -158,6 +135,7 @@ describe('The two tiles’ captions (polish spec 5.1)', () => {
     const old = matchParts({ blocks: 2, wouldBlocks: 5 });
     expect(old.words).toEqual([{ count: 0, word: 'alerts' }, { count: 5, word: 'would have acted (Watch)' }, { count: 2, word: 'blocked' }]);
     expect(old.total).toBe(7);
+    expect(old.rows.map((r) => r.count)).toEqual([0, 5, 2, 0, 0, 0]);
   });
 });
 

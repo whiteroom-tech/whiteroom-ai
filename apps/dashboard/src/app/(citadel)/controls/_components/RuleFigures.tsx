@@ -10,7 +10,7 @@ import { DataTable, MeterBar, Skeleton, SplitBar, type ChartToken, type PartPatt
 import { useTableView } from "@/components/agent/Disclosure";
 import { fmtCount } from "@/lib/format";
 import type { GovernanceTally } from "@/lib/governance";
-import { caughtParts, matchParts, modeCaption, modeParts, type leadCounts } from "@/lib/controls-view";
+import { matchParts, modeCaption, modeParts, type leadCounts } from "@/lib/controls-view";
 import styles from "./figures.module.css";
 
 const MODE_PAINT: Record<ReturnType<typeof modeParts>[number]["key"], { token: ChartToken; pattern?: PartPattern }> = {
@@ -65,7 +65,6 @@ function Tile({ title, table, busy = false, children }: {
 export function RuleFigures({ lead, tally, loading }: { lead: ReturnType<typeof leadCounts>; tally: GovernanceTally | null; loading: boolean }) {
   const modes = modeParts(lead).map((m) => ({ ...m, ...MODE_PAINT[m.key] }));
   const matches = tally ? matchParts(tally) : null;
-  const rows = tally ? caughtParts(tally).rows : null;
   return (
     <div className={styles.figs}>
       <Tile title="Rules by mode, now" table={tableOf("Mode", "Rules", modes.map((m) => ({ name: m.label, count: m.value })))}>
@@ -76,7 +75,7 @@ export function RuleFigures({ lead, tally, loading }: { lead: ReturnType<typeof 
       <Tile
         title="Rule matches, last 7 days"
         busy={!matches && loading}
-        table={rows ? tableOf("What rules did", "Times", rows.map((r) => ({ name: r.word[0].toUpperCase() + r.word.slice(1), count: r.count }))) : undefined}
+        table={matches ? tableOf("What rules did", "Times", matches.rows.map((r) => ({ name: r.word[0].toUpperCase() + r.word.slice(1), count: r.count }))) : undefined}
       >
         {matches ? (
           <>

@@ -641,6 +641,22 @@ describe('Controls page', () => {
     on.root.unmount();
   });
 
+  it('with one agent picked, a link to a rule for all agents opens "Also covered by…"; a link to a rule that isn’t running opens "Not running"', async () => {
+    nav.params = new URLSearchParams('agent=lead-agent&rule=r3');
+    const m = await mount();
+    expect(m.el.querySelector('aside[aria-label="Edit rule"]')).toBeTruthy();
+    expect(m.el.querySelector('button[aria-controls="ctl-rules-also-panel"]')!.getAttribute('aria-expanded')).toBe('true');
+    expect(m.el.querySelector('#ctl-rules-also-panel button.ctl-row')).toBeTruthy();
+    m.root.unmount();
+    api.skipped = [{ id: 'rs1', ruleType: 'spend_cap', mode: 'enforce' }];
+    nav.params = new URLSearchParams('rule=rs1');
+    const s = await mount();
+    expect(s.disc('Not running')!.getAttribute('aria-expanded')).toBe('true');
+    expect(s.text()).not.toContain('isn’t here any more');
+    nav.params = new URLSearchParams();
+    s.root.unmount();
+  });
+
   it('Other rules’ one line is just the count when the rule’s mode is one this build doesn’t know', async () => {
     api.unknown = [{ ...base, id: 'rx', ruleType: 'made_up_type', mode: 'made_up_mode' as never, response: 'block', appliesTo: 'all', params: {} }];
     const m = await mount();
@@ -3722,7 +3738,7 @@ describe('Controls page, the two tiles and row bars (polish spec 5.1)', () => {
     const tableView = matched.querySelector('button[aria-label="Table view: Rule matches, last 7 days"]') as HTMLButtonElement;
     expect(tableView.getAttribute('aria-pressed')).toBe('false');
     await m.click(tableView);
-    for (const line of ['Blocked2', 'Paused1', 'Stopped0', 'Alerted you3', 'Trimmed4', 'Would have acted5']) expect(matched.textContent).toContain(line);
+    for (const line of ['Alerts3', 'Would have acted (Watch)5', 'Blocked2', 'Paused1', 'Stopped0', 'Trimmed4']) expect(matched.textContent).toContain(line);
     await m.click(modes.querySelector('button[aria-label="Table view: Rules by mode, now"]')!);
     for (const line of ['Enforce2', 'Alert only0', 'Watch3', 'Off0']) expect(modes.textContent).toContain(line);
     // Order in the page: the tiles, then the rules for all agents, then the closed rows. No separate lead line.
