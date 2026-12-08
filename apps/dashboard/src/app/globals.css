@@ -884,7 +884,8 @@ a.wr-agent-name:hover { color: var(--brand); text-decoration: underline; }
 .wr-rules-fold .wr-disc__body { padding: 12px 20px 14px; }
 .wr-rules-fold .wr-disc__body > p { margin: 0 0 4px; }
 .wr-rules-fold .wr-disc__body > p:last-child { margin-bottom: 0; }
-.wr-rules-fold .wr-disc > :nth-child(2) { white-space: normal; }
+/* The title wraps inside the row; it never drops under its chevron (12px mark + 12px gap). */
+.wr-rules-fold .wr-disc > :nth-child(2) { white-space: normal; max-width: calc(100% - 24px); text-align: left; }
 .wr-rules-now { margin: 0; padding: 0 20px 12px; }
 .wr-rules-mode { display: inline-flex; align-items: center; gap: 6px; }
 /* Each row's bar, full width under its words, on the card's one scale (C2). */
