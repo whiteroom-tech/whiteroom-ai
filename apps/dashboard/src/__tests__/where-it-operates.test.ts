@@ -244,17 +244,18 @@ describe('agent_jurisdictions_set', () => {
 
 describe('the Setup panel’s read', () => {
   const failing = (e: unknown) => async () => { throw e; };
-  it('hides for an older engine, the feature off, a non-owner, the plan or a signed-out session', async () => {
+  it('hides for an older engine, the feature off, a non-owner or the plan', async () => {
     const hidden = { kind: 'hidden' };
     expect(await readWhere('f1', 'a1', failing(new WhiteRoomApiError('HTTP 400', 400, 'Unknown action.')))).toEqual(hidden);
     expect(await readWhere('f1', 'a1', failing(new WhiteRoomApiError('HTTP 404', 404, 'Not available.', 'not_available')))).toEqual(hidden);
     expect(await readWhere('f1', 'a1', failing(new ControlDeniedError('Only the fleet’s owner can do this.')))).toEqual(hidden);
     expect(await readWhere('f1', 'a1', failing(new WhiteRoomApiError('HTTP 403', 403, 'Plan needed.', 'plan_required')))).toEqual(hidden);
-    expect(await readWhere('f1', 'a1', failing(new WhiteRoomApiError('HTTP 401', 401)))).toEqual(hidden);
   });
   it('says it couldn’t load for anything else, never "not set"', async () => {
     const error = { kind: 'error' };
     expect(await readWhere('f1', 'a1', failing(new WhiteRoomApiError('HTTP 503', 503)))).toEqual(error);
+    // An expired session is not "no pack on": the panel stays and says so.
+    expect(await readWhere('f1', 'a1', failing(new WhiteRoomApiError('HTTP 401', 401)))).toEqual(error);
     expect(await readWhere('f1', 'a1', failing(new WhiteRoomApiError('Network error')))).toEqual(error);
     expect(await readWhere('f1', 'a1', failing(new WhiteRoomApiError('Unexpected agent_jurisdictions_get reply', 200)))).toEqual(error);
     expect(await readWhere('f1', 'a1', failing(new WhiteRoomApiError('HTTP 404', 404, 'Gone.')))).toEqual(error);

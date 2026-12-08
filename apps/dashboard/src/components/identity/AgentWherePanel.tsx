@@ -34,14 +34,14 @@ export function packOn(load: PacksLoad, fleetId: string): boolean {
   return load.kind === 'ok' && load.data.fleetId === fleetId && load.data.on.length > 0;
 }
 
-/** One read. An engine without the action, the feature off for the fleet, or a refusal (not the owner, the plan) hides the panel; any other failure says so. */
+/** One read. An engine without the action, the feature off for the fleet, or a refusal (not the owner, the plan) hides the panel; any other failure, an expired session included, says so. */
 export async function readWhere(fleetId: string, agentId: string, get: typeof agentJurisdictionsGet = agentJurisdictionsGet): Promise<WhereLoad> {
   try {
     const r = await get(fleetId, agentId);
     return { kind: 'ok', codes: r.codes, version: r.version };
   } catch (e) {
     if (isUnknownAction(e)) return { kind: 'hidden' };
-    if (e instanceof WhiteRoomApiError && (e.status === 401 || e.status === 403 || (e.status === 404 && e.code === 'not_available'))) return { kind: 'hidden' };
+    if (e instanceof WhiteRoomApiError && (e.status === 403 || (e.status === 404 && e.code === 'not_available'))) return { kind: 'hidden' };
     return { kind: 'error' };
   }
 }
