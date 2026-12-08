@@ -1,10 +1,12 @@
 'use client';
 
 /**
- * Controls › Model routing: one switch for the whole fleet, Off · Watch ·
- * Enforce. Turning it on needs no model list: the engine says which cheaper
- * model each agent can use, and the page saves the rules from that. The
- * per-agent rules stay where they are, for anyone who wants to set them by hand.
+ * Controls › Fleet settings › Model routing: one switch for the whole fleet,
+ * Off · Watch · Enforce. Turning it on needs no model list: the engine says
+ * which cheaper model each agent can use, and the page saves the rules from
+ * that. The per-agent rules stay where they are, for anyone who wants to set
+ * them by hand. What routing can do agent by agent is the closed row
+ * "Model routing, by agent" (RouteByAgent), from the same plan.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@whiteroom/ui';
@@ -12,7 +14,8 @@ import type { GovernanceMode, GovernanceRule, RoutePlan } from '@/lib/whiteroom/
 import { RULE_LABELS } from '@/lib/governance';
 import { MODE_LABEL } from '@/lib/vocab';
 import { plural } from '@/lib/format';
-import { agentsAdded, agentsCovered, canTurnOn, planSaid, switchMode, switchSteps, SWITCH_KEPT, SWITCH_MIXED, SWITCH_SAYS } from '@/lib/route-switch';
+import { agentsAdded, agentsCovered, canTurnOn, planSaid, switchMode, switchSteps, SWITCH_KEPT, SWITCH_MIXED, SWITCH_MIXED_NO_PLAN, SWITCH_SAYS } from '@/lib/route-switch';
+import css from './settings.module.css';
 
 export function RouteSwitch({ rules, plan, routeEnforce, busy, onSwitch, onChoose }: {
   rules: GovernanceRule[];
@@ -45,25 +48,14 @@ export function RouteSwitch({ rules, plan, routeEnforce, busy, onSwitch, onChoos
     setConfirming(null);
     onSwitch(m);
   };
-  const lines = planSaid(plan);
   return (
-    <section className="wr-panel ctl-card" aria-label={RULE_LABELS.model_route}>
-      <div className="ctl-card__head">
-        <div>
-          <p style={{ margin: 0, fontWeight: 600 }}>{RULE_LABELS.model_route}</p>
-          <p className="ctl-cap" style={{ margin: '2px 0 0' }}>{mode ? SWITCH_SAYS[mode] : SWITCH_MIXED}{mode === 'off' && hasRules && ` ${SWITCH_KEPT}`}</p>
-        </div>
-        {/* Plain buttons, each one a choice that saves: arrow keys move between them and change nothing. */}
-        <div role="group" aria-label={`${RULE_LABELS.model_route} for every agent`} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {modes.map((m) => (
-            <Button key={m} size={28} variant={m === mode ? 'primary' : 'ghost'} aria-pressed={m === mode} data-route-mode={m}
-              disabled={busy || m === mode || (m !== 'off' && nothing)} onClick={() => choose(m, covered)}>{MODE_LABEL[m]}</Button>
-          ))}
-        </div>
-      </div>
-      <div className="ctl-card__body">
+    <div className={css.row} role="group" aria-label={RULE_LABELS.model_route}>
+      <div className={css.what}>
+        {/* The mode is the setting's own, now: never a count of what happened in a range. */}
+        <h3 className={css.name}>{RULE_LABELS.model_route} <span className={css.now}>· now {mode ? MODE_LABEL[mode] : 'Mixed'}</span></h3>
+        <p className="ctl-cap" style={{ margin: 0 }}>{mode ? SWITCH_SAYS[mode] : plan ? SWITCH_MIXED : SWITCH_MIXED_NO_PLAN}{mode === 'off' && hasRules && ` ${SWITCH_KEPT}`}</p>
         {confirming !== null && (
-          <div className="ctl-warnbox" role="alert">
+          <div className="ctl-warnbox" role="alert" style={{ margin: 0 }}>
             <p style={{ margin: '0 0 8px' }}>Send calls to a cheaper model for {forAll ? 'your agents' : `${confirming} ${plural(confirming, 'agent')}`}? Some of their jobs stay on the model they asked for, so the saving can be measured. A call goes back to that model if the cheaper one can’t take it.</p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Button ref={confirm} variant="primary" size={28} disabled={busy} onClick={() => { setConfirming(null); onSwitch('enforce'); }}>Turn on Enforce</Button>
@@ -71,7 +63,6 @@ export function RouteSwitch({ rules, plan, routeEnforce, busy, onSwitch, onChoos
             </div>
           </div>
         )}
-        {lines.length > 0 && <p className="ctl-cap" style={{ margin: 0 }}>{lines.join(' ')}</p>}
         {more > 0 && mode && confirming === null && (
           <p style={{ margin: 0 }}>
             <span className="ctl-cap">{more} more {plural(more, 'agent')} can be added. </span>
@@ -80,6 +71,18 @@ export function RouteSwitch({ rules, plan, routeEnforce, busy, onSwitch, onChoos
         )}
         <p style={{ margin: 0 }}><Button variant="ghost" size={28} onClick={onChoose}>Choose agents and models</Button></p>
       </div>
-    </section>
+      {/* Plain buttons, each one a choice that saves: arrow keys move between them and change nothing. */}
+      <div className={css.switch} role="group" aria-label={`${RULE_LABELS.model_route} for every agent`}>
+        {modes.map((m) => (
+          <Button key={m} size={28} variant={m === mode ? 'primary' : 'ghost'} aria-pressed={m === mode} data-route-mode={m}
+            disabled={busy || m === mode || (m !== 'off' && nothing)} onClick={() => choose(m, covered)}>{MODE_LABEL[m]}</Button>
+        ))}
+      </div>
+    </div>
   );
+}
+
+/** The body of "Model routing, by agent": what each group of agents asks for and the cheaper model it can use, in the plan's own words. */
+export function RouteByAgent({ plan }: { plan: RoutePlan }) {
+  return <div className={css.body}>{planSaid(plan).map((line) => <p key={line} className="ctl-cap">{line}</p>)}</div>;
 }

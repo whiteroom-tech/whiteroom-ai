@@ -36,7 +36,19 @@ import { newMarker } from '@/lib/controls-view';
 // reports support (the checkbox shows only then).
 // Repeated blocks (block_streak) and Old tool results (trim_results) are always
 // there: one pausing in Watch, one trimming in Enforce for market-researcher.
-const state = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('state') : null;
+// Fleet settings (polish spec 5.1): One key per agent is in Watch and not ready
+// for Enforce; ?key=off | ready | enforce | clean (every call on its own key) |
+// unrecorded | nocounts | signature | many (the list cut short) | old (an engine
+// without readiness) | none (outside the rule: no row) show its other states,
+// and ?key=refuse makes Mark retired fail. Model routing is Off with a plan;
+// ?route=mixed puts two routing rules in different modes, ?route=watch one in
+// Watch with an agent still to add, ?route=noplan sends no plan and ?route=none
+// is an engine without routing. ?state=long adds rules with long lists, and
+// Recent changes always has three changes in a row to one rule.
+const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+const state = query?.get('state') ?? null;
+const keyState = query?.get('key') ?? null;
+const routeState = query?.get('route') ?? null;
 const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
 const base = { fleetId: 'acme-claims-prod', changedBy: 'preview', changedAt: day(2) };
 let version = 1;
@@ -59,8 +71,21 @@ let rules: GovernanceRule[] = state === 'empty' ? [] : [
   ...(state?.startsWith('procedure') && state !== 'procedure-old' ? procedureRules() : []),
   // Hold for approval: a Tool list rule on Enforce · Pause the agent, on a fleet whose engine supports keeping the held call.
   ...(state === 'held' ? [{ ...base, id: 'h1', version: 1, ruleType: 'tool_list', mode: 'enforce', response: 'pause', appliesTo: 'all', params: { blockedTools: ['approve_payment'], resumeApproves: true } } as GovernanceRule] : []),
+  ...(state === 'long' ? longRules() : []),
+  ...(routeState === 'mixed' || routeState === 'watch' ? routeRules() : []),
   ...(state === 'unknown' ? [{ ...base, id: 'r12', version: 1, ruleType: 'made_up_type', mode: 'enforce', response: 'block', appliesTo: 'all', params: {} } as unknown as GovernanceRule] : []),
 ];
+function longRules(): GovernanceRule[] {
+  return [
+    { ...base, id: 'l1', version: 1, ruleType: 'model_allowlist', mode: 'enforce', response: 'block', appliesTo: ['code-reviewer'], params: { allowedModels: ['claude-haiku-4-5', 'claude-sonnet-4-5', 'claude-sonnet-4-6', 'claude-opus-4-5', 'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.4-nano'] } },
+    { ...base, id: 'l2', version: 1, ruleType: 'tool_list', mode: 'watch', response: 'block', appliesTo: 'all', params: { blockedTools: ['delete_attachment', 'delete_claim', 'drop_table', 'purge_archive', 'remove_customer', 'truncate_log', 'wipe_cache', 'erase_backup'] } },
+    { ...base, id: 'l3', version: 1, ruleType: 'tool_list', mode: 'watch', response: 'block', appliesTo: 'all', params: { blockedTools: ['delete_every_record_in_the_archive_store_without_asking_first'] } },
+  ];
+}
+function routeRules(): GovernanceRule[] {
+  const route = (id: string, mode: GovernanceRule['mode'], agents: string[]) => ({ ...base, id, version: 1, ruleType: 'model_route', mode, response: 'notify', appliesTo: agents, params: { ladder: ['claude-sonnet-4-6', 'claude-haiku-4-5'], carefulTools: [] } }) as GovernanceRule;
+  return routeState === 'mixed' ? [route('m1', 'watch', ['lead-agent']), route('m2', 'enforce', ['support-triage'])] : [route('m1', 'watch', ['lead-agent'])];
+}
 function sendRules(): GovernanceRule[] {
   const hidden = state === 'send-hidden';
   return [
@@ -110,7 +135,12 @@ const SEEN: Record<string, { tool: string; domain: string; agentId: string; firs
 };
 const RULE_TYPES = ['spend_cap', 'loop_breaker', 'model_allowlist', 'tool_list', 'call_rate', 'keyword', ...(state === 'send-old' ? [] : ['send_limit']), ...(state === 'flow-old' ? [] : ['outside_then_send']), 'block_streak', 'trim_results', 'model_route', ...(state === 'deletion-old' ? [] : ['data_deletion']), ...(state === 'procedure-old' ? [] : ['step_order', 'arg_limit'])];
 const AGENTS = ['code-reviewer', 'contract-summarizer', 'invoice-reconciler', 'lead-agent', 'market-researcher', 'ops-scheduler', 'support-triage'];
+const capSnap = (dailyCap: number, mode = 'watch') => ({ mode, response: 'block', alsoNotify: false, appliesTo: 'all', params: { dailyCap, scope: 'day', unit: 'dollars' } });
 const history = state === 'empty' ? [] : [
+  // Three changes in a row to one rule: Recent changes shows the newest, then "2 earlier changes to Spend cap".
+  { id: 'h8', ruleId: 'r4', ruleType: 'spend_cap', description: 'Settings updated', by: 'user:u1', time: new Date(Date.now() - 10 * 60_000).toISOString(), before: capSnap(180), after: capSnap(190) },
+  { id: 'h7', ruleId: 'r4', ruleType: 'spend_cap', description: 'Settings updated', by: 'user:u1', time: new Date(Date.now() - 20 * 60_000).toISOString(), before: capSnap(150), after: capSnap(180) },
+  { id: 'h6', ruleId: 'r4', ruleType: 'spend_cap', description: 'Off → Watch', by: 'user:u1', time: new Date(Date.now() - 30 * 60_000).toISOString(), before: capSnap(150, 'off'), after: capSnap(150) },
   { id: 'h5', ruleId: 'r10', ruleType: 'loop_breaker', description: 'Added new Loop breaker rule', by: 'user:u1', time: new Date(Date.now() - 40 * 60_000).toISOString() },
   { id: 'h1', ruleId: 'r1', ruleType: 'loop_breaker', description: 'Off → Enforce', by: 'user:u1', time: day(1),
     before: { mode: 'off', response: 'block', alsoNotify: false, appliesTo: 'all', params: { threshold: 100, scope: 'run', ignoreTools: [] } },
@@ -124,9 +154,51 @@ const history = state === 'empty' ? [] : [
 ];
 const counts = (n: Partial<Record<'blocked' | 'paused' | 'stopped' | 'toldYou' | 'wouldAct' | 'trimmed', number>>) => ({ blocked: 0, paused: 0, stopped: 0, toldYou: 0, wouldAct: 0, ...n });
 
+// What Model routing can do for the sample fleet, as the engine's routePlan.
+const ROUTE_PLAN = {
+  pairs: [{ requested: 'claude-sonnet-4-6', target: 'claude-haiku-4-5', agents: ['lead-agent', 'code-reviewer', 'contract-summarizer'] }, { requested: 'gpt-5.4', target: 'gpt-5.4-mini', agents: ['invoice-reconciler'] }],
+  noCheaper: [{ agentId: 'market-researcher', model: 'claude-haiku-4-5' }, { agentId: 'support-triage', model: 'claude-haiku-4-5' }], paired: [], idle: ['ops-scheduler'],
+};
+// One key per agent: its mode and counts, and what keeps Enforce closed. Changed in memory by the switch and by Mark retired.
+let keyMode: 'off' | 'watch' | 'enforce' = keyState === 'off' ? 'off' : keyState === 'enforce' ? 'enforce' : 'watch';
+let notSeen = ['ops-scheduler', 'contract-summarizer'];
+let retired = [{ agentId: 'old-importer', retiredAt: day(20), retiredBy: 'dashboard' }];
+function keyRule(): unknown {
+  if (keyState === 'none') return { applies: false, mode: 'off', since: null, summary: null };
+  const unbound = (agentId: string, calls: number, credential: string) => ({ agentId, boundCalls: 0, unboundCalls: calls, unboundCredentials: [credential], lastUnboundAt: day(1) });
+  const agents = keyState === 'clean' ? [] : keyState === 'many'
+    ? Array.from({ length: 8 }, (_, i) => unbound(`batch-worker-${i + 1}`, 90 - i * 9, 'fleet_key'))
+    : [unbound('lead-agent', 179, 'fleet_key'), unbound('support-triage', 111, 'fleet_key'), unbound('code-reviewer', 92, 'none')];
+  const calls = agents.reduce((n, a) => n + a.unboundCalls, 0);
+  const summary = keyState === 'nocounts' ? null : {
+    from: day(7), to: day(0), recorded: keyState !== 'unrecorded', unboundCalls: calls,
+    byCredential: { fleet_key: agents.filter((a) => a.unboundCredentials[0] === 'fleet_key').reduce((n, a) => n + a.unboundCalls, 0), none: keyState === 'clean' || keyState === 'many' ? 0 : 92, session: 0, not_recorded: 0, ...(keyState === 'signature' && { signature_invalid: 5 }) },
+    ...(keyState === 'signature' && { signatureIssues: { clock: 3, mismatch: 2 } }),
+    agents, truncated: keyState === 'many',
+  };
+  return { applies: true, mode: keyMode, since: keyMode === 'off' ? null : day(5), summary };
+}
+function keyReadiness(): unknown {
+  if (keyState === 'old') throw new Error('Unknown action');
+  const ready = keyState === 'ready' || keyState === 'clean';
+  return { ready, mode: keyMode, from: day(7), to: day(0), observationDays: 7, agents: [], retired, truncated: false, token: 'preview',
+    blockers: ready ? [] : [...(keyMode === 'off' ? [{ kind: 'not_watching' }] : [{ kind: 'watch_too_short', readyAt: new Date(Date.now() + 2 * 86_400_000).toISOString() }]), { kind: 'unbound_calls', calls: 382 }, { kind: 'agents_not_seen', agentIds: notSeen }] };
+}
+
 function engine(body: Record<string, unknown>): unknown {
   switch (body.action) {
-    case 'governance_list': if (state === 'fail') throw new Error('down'); return { fleetId: base.fleetId, rules, history, agents: AGENTS, govV1: true, ruleTypes: RULE_TYPES, ...(state === 'held' && { heldReplies: 'supported' }) };
+    case 'governance_list': if (state === 'fail') throw new Error('down'); return { fleetId: base.fleetId, rules, history, agents: AGENTS, govV1: true, ruleTypes: routeState === 'none' ? RULE_TYPES.filter((t) => t !== 'model_route') : RULE_TYPES, routeEnforce: true, ...(routeState !== 'noplan' && routeState !== 'none' && { routePlan: ROUTE_PLAN }), ...(state === 'held' && { heldReplies: 'supported' }) };
+    case 'agent_key_rule_get': return keyRule();
+    case 'agent_names_get': return { names: { 'lead-agent': 'Lead agent', 'support-triage': 'Support triage' } };
+    case 'agent_key_readiness': return keyReadiness();
+    case 'agent_key_rule_set': keyMode = body.mode as typeof keyMode; return { success: true };
+    case 'agent_retire': {
+      if (keyState === 'refuse') throw new Error('refused');
+      const id = String(body.agent_id);
+      if (body.retired) { notSeen = notSeen.filter((a) => a !== id); retired = [...retired, { agentId: id, retiredAt: day(0), retiredBy: 'dashboard' }]; }
+      else retired = retired.filter((a) => a.agentId !== id);
+      return { success: true };
+    }
     case 'governance_create_rule': {
       const type = body.rule_type as GovernanceRule['ruleType'];
       const defaults: Record<string, GovernanceRule['params']> = {

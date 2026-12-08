@@ -1,7 +1,7 @@
 // Controls › the Model routing switch (lib/route-switch.ts): the fleet's mode
 // as one value, and the rule saves that put it in another.
 import { describe, it, expect } from 'vitest';
-import { agentsAdded, agentsCovered, canTurnOn, planSaid, switchMode, switchSteps } from '@/lib/route-switch';
+import { agentsAdded, agentsCovered, canTurnOn, planCounts, planSaid, ROUTE_BY_AGENT, SWITCH_MIXED, switchMode, switchSteps } from '@/lib/route-switch';
 import type { GovernanceRule, RoutePlan } from '@/lib/whiteroom/types';
 
 const base = { fleetId: 'f1', version: 3, changedBy: 't', changedAt: '2026-11-29T00:00:00Z', response: 'notify' as const };
@@ -127,5 +127,16 @@ describe('what it says', () => {
     ]);
     expect(planSaid(undefined)).toEqual([]);
     expect(planSaid({ pairs: [], noCheaper: [], paired: [], idle: [] })).toEqual(['No agents yet.']);
+  });
+  it('the same plan as counts, for the closed row’s one line', () => {
+    expect(planCounts(plan)).toBe('3 agents have a cheaper model · 2 have none · 1 has no recent calls');
+    expect(planCounts({ pairs: [{ requested: 'big-model', target: 'small-model', agents: ['a'] }], noCheaper: [], paired: [], idle: [] })).toBe('1 agent has a cheaper model');
+    expect(planCounts({ pairs: [], noCheaper: [{ agentId: 'a', model: 'small-model' }], paired: [], idle: [] })).toBe('0 agents have a cheaper model · 1 has none');
+    expect(planCounts({ pairs: [], noCheaper: [], paired: [], idle: [] })).toBe('No agents yet');
+  });
+
+  it('the mixed-modes line names the row that lists the agents, not "below"', () => {
+    expect(SWITCH_MIXED).toContain(`“${ROUTE_BY_AGENT}”`);
+    expect(SWITCH_MIXED).not.toContain('below');
   });
 });

@@ -4,12 +4,26 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { SegmentedControl, FONT_MONO } from '@whiteroom/ui';
 import { agentKeyReadiness, agentKeyRuleGet, agentKeyRuleSet, agentNamesGet, agentRetire, changeFailureText, isAuthError } from '@/lib/whiteroom/client';
+import { MODE_LABEL } from '@/lib/vocab';
 import { agentDisplay, credentialWords, looksLikeGateway, signatureIssueLine, type AgentKeyMode, type AgentKeyReadiness, type AgentKeyRuleResult, type ReadinessBlocker } from '@/lib/agent-identity';
-import { fmtDay } from '@/lib/format';
+import { fmtDay, plural } from '@/lib/format';
 import { ROUTES } from '@/lib/routes';
+import css from './settings.module.css';
 
-/** Agents listed under the card; the rest are counted. */
+/** Agents listed in the closed row; the rest are counted. */
 const SHOWN = 5;
+
+/** What One key per agent read, and its two actions: one set, for the setting's row and the closed row under it. */
+export type OneKeyState = {
+  data: AgentKeyRuleResult | null;
+  names: Record<string, string>;
+  /** Null: not read (an engine before Enforce), so no Enforce is offered. */
+  readiness: AgentKeyReadiness | null;
+  note: Note | null;
+  busy: boolean;
+  change: (mode: AgentKeyMode) => void;
+  retire: (agentId: string, retired: boolean) => void;
+};
 
 /**
  * Controls › "One key per agent" (gap-closing spec A3/A4). In Watch, calls
@@ -18,11 +32,15 @@ const SHOWN = 5;
  * Watch would count first. Enforce refuses those calls; it opens only once
  * readiness passes, and the engine rechecks it at the switch. Hidden for
  * fleets outside the rule (Sandbox, practice) and on engines without it.
+ *
+ * The page holds this once and gives it to both places that show it (the
+ * Fleet settings row and "One key per agent, by agent"), so its three reads
+ * are made once. `enabled`: the reads start once the page's rules are in, as
+ * the card's did.
  */
-export function OneKeyPerAgent({ fleetId, authKey, onAuthError }: { fleetId: string; authKey?: string; onAuthError?: () => void }) {
+export function useOneKeyPerAgent({ fleetId, authKey, onAuthError, enabled }: { fleetId: string; authKey?: string; onAuthError?: () => void; enabled: boolean }): OneKeyState {
   const [data, setData] = useState<AgentKeyRuleResult | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
-  // Null: not read (an engine before Enforce), so no Enforce is offered.
   const [readiness, setReadiness] = useState<AgentKeyReadiness | null>(null);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
@@ -57,8 +75,8 @@ export function OneKeyPerAgent({ fleetId, authKey, onAuthError }: { fleetId: str
     setReadiness(null);
     setNote(null);
     setSaving(false);
-    void load();
-  }, [load]);
+    if (enabled) void load();
+  }, [load, enabled]);
 
   async function change(mode: AgentKeyMode) {
     if (!data || saving || mode === data.mode) return;
@@ -80,14 +98,17 @@ export function OneKeyPerAgent({ fleetId, authKey, onAuthError }: { fleetId: str
     setNote(null);
     const got = await retireAgent(fleetId, agentId, retired, authKey, load);
     if (current.current.fleetId !== asked.fleetId || current.current.authKey !== asked.authKey) return;
-    setNote(got);
+    // Said in the closed row, beside the button that was pressed.
+    setNote(got && { ...got, byAgent: true });
     setSaving(false);
   }
 
-  return <OneKeyPerAgentView data={data} names={names} note={note} readiness={readiness} busy={saving} onChange={(m) => void change(m)} onRetire={(id, r) => void retire(id, r)} />;
+  return { data, names, readiness, note, busy: saving, change: (m) => void change(m), retire: (id, r) => void retire(id, r) };
 }
 
-type Note = { ok: boolean; text: string };
+/** What an action came to. `byAgent`: from Mark retired or Undo, so it is said in the closed row, not in the setting's row. */
+type Note = { ok: boolean; text: string; byAgent?: boolean };
+const noteLine = (note: Note) => <p className="ctl-cap" role={note.ok ? 'status' : 'alert'} style={{ margin: 0, color: note.ok ? 'var(--tx2)' : 'var(--bad)' }}>{note.text}</p>;
 
 /**
  * Switches the mode, then reads the card again. `keepMode`: saved, but the
@@ -121,11 +142,19 @@ export async function retireAgent(
   return (await reload()) ? null : { ok: true, text: 'Saved. Reload the page to see it.' };
 }
 
-/** The card for what was read: nothing for a fleet outside the rule, or before the first read. */
-export function OneKeyPerAgentView({ data, names, note, readiness = null, busy = false, onChange, onRetire = () => {} }: {
-  data: AgentKeyRuleResult | null; names: Record<string, string>; note: Note | null;
+/** The readiness the closed row lists from (agents not seen yet, retired): none in Enforce. Its one line and its body both read this, so they stay in step. */
+const readinessShown = (data: AgentKeyRuleResult, readiness: AgentKeyReadiness | null) => (data.mode === 'enforce' ? null : readiness);
+const notSeenOf = (r: AgentKeyReadiness | null) => r?.blockers.find((b): b is Extract<ReadinessBlocker, { kind: 'agents_not_seen' }> => b.kind === 'agents_not_seen')?.agentIds ?? [];
+
+/**
+ * The setting's row in Fleet settings: the switch, what it does, the count of
+ * calls without the agent's own key, where to fix it, and why Enforce isn't
+ * open yet. Nothing for a fleet outside the rule, or before the first read.
+ */
+export function OneKeySetting({ data, note, readiness = null, busy = false, onChange }: {
+  data: AgentKeyRuleResult | null; note: Note | null;
   readiness?: AgentKeyReadiness | null; busy?: boolean;
-  onChange: (m: AgentKeyMode) => void; onRetire?: (agentId: string, retired: boolean) => void;
+  onChange: (m: AgentKeyMode) => void;
 }) {
   // Hidden only outside the rule: without counts the switch still shows.
   if (!data?.applies) return null;
@@ -137,71 +166,167 @@ export function OneKeyPerAgentView({ data, names, note, readiness = null, busy =
   const when = watching && data.since ? `Since ${fmtDay(data.since)}` : 'In the last 7 days';
   const n = s?.unboundCalls ?? 0;
   const signatureLine = s ? signatureIssueLine(s) : null;
-  const unbound = s?.agents.filter((a) => a.unboundCalls > 0) ?? [];
-  const more = unbound.length - SHOWN;
+  const blockers = readiness ? readiness.blockers.map((b) => blockerText(b, readiness.observationDays)).filter((t): t is string => !!t) : [];
 
   return (
-    <section className="wr-panel ctl-card" aria-labelledby="one-key-heading">
-      <div className="ctl-card__head">
-        <div style={{ minWidth: 0 }}>
-          <h2 id="one-key-heading" className="wr-panel__title ctl-card__title">One key per agent</h2>
-          <p className="ctl-cap" style={{ margin: '2px 0 0' }}>
-            {enforcing
-              ? 'Each agent needs its own WhiteRoom key. Calls without one are refused.'
-              : 'Each agent needs its own WhiteRoom key. In Watch, calls without one are counted, not blocked.'}
-          </p>
-        </div>
-        <SegmentedControl<AgentKeyMode>
-          label="One key per agent"
-          value={data.mode}
-          onChange={onChange}
-          options={[
-            { value: 'off', label: 'Off' },
-            { value: 'watch', label: 'Watch' },
-            ...(readiness || enforcing ? [{ value: 'enforce' as const, label: 'Enforce', disabled: !canEnforce || busy, title: canEnforce ? undefined : 'Not ready yet. See below.' }] : []),
-          ]}
-        />
+    <div className={css.row} role="group" aria-labelledby="one-key-heading">
+      <div className={css.what}>
+        <h3 id="one-key-heading" className={css.name}>One key per agent <span className={css.now}>· now {MODE_LABEL[data.mode]}</span></h3>
+        <p className="ctl-cap" style={{ margin: 0 }}>
+          {enforcing
+            ? 'Each agent needs its own WhiteRoom key. Calls without one are refused.'
+            : 'Each agent needs its own WhiteRoom key. In Watch, calls without one are counted, not blocked.'}
+        </p>
+        {note && !note.byAgent && noteLine(note)}
+        {!s ? (
+          <p className="ctl-cap" style={{ margin: 0 }}>The counts aren’t available right now.</p>
+        ) : !s.recorded ? (
+          <p className="ctl-cap" style={{ margin: 0 }}>Calls aren’t recorded with their key yet. Counts start after the next update.</p>
+        ) : n === 0 ? (
+          <p className="ctl-cap" style={{ margin: 0 }}>{when}, every call came in on the agent’s own key.</p>
+        ) : (
+          <>
+            <p style={{ margin: 0 }}>
+              {when}, <strong>{n.toLocaleString('en-US')}</strong> {n === 1 ? 'call' : 'calls'} came in without the agent’s own key.{' '}
+              {/* Agent keys are made on Fleet key (a provider key connected "Only for agent"), not in Settings.
+                  Said here, where people act: the provider key can be the same for every agent. */}
+              <Link href={`${ROUTES.fleetKey}#provider-keys`} className="wr-link">Create agent keys on Fleet key &rarr;</Link>{' '}
+              <span className="ctl-cap">You can use the same provider key for each.</span>
+              {looksLikeGateway(s) && <>{' '}<Link href={`${ROUTES.fleetKey}#gateway-keys`} className="wr-link">Agents behind one gateway? Sign their names instead &rarr;</Link></>}
+            </p>
+            {signatureLine && <p className="ctl-cap" style={{ margin: 0, color: enforcing ? 'var(--bad)' : 'var(--warn-tx)' }}>{signatureLine}</p>}
+          </>
+        )}
+        {/* Why Enforce isn't open yet, while not in Enforce. The agents behind it are in the closed row. */}
+        {readiness && !enforcing && (
+          <div className="wr-key-ready" role="group" aria-labelledby="one-key-enforce-heading">
+            <h4 id="one-key-enforce-heading" className="wr-agent-cap" style={{ margin: 0 }}>Enforce</h4>
+            {readiness.ready ? (
+              <p className="ctl-cap" style={{ margin: 0 }}>Ready. Calls without the agent’s own key will be refused.</p>
+            ) : (
+              <>
+                <p className="ctl-cap" style={{ margin: 0 }}>Not ready yet. Enforce opens after {readiness.observationDays} days in Watch with every agent on its own key.</p>
+                {blockers.length > 0 && <ul className="wr-key-ready__list">{blockers.map((t) => <li key={t}>{t}</li>)}</ul>}
+              </>
+            )}
+          </div>
+        )}
       </div>
-      <div className="ctl-card__body">
-      {note && <p className="ctl-cap" role={note.ok ? 'status' : 'alert'} style={{ margin: 0, color: note.ok ? 'var(--tx2)' : 'var(--bad)' }}>{note.text}</p>}
+      <SegmentedControl<AgentKeyMode>
+        label="One key per agent"
+        value={data.mode}
+        onChange={onChange}
+        options={[
+          { value: 'off', label: 'Off' },
+          { value: 'watch', label: 'Watch' },
+          ...(readiness || enforcing ? [{ value: 'enforce' as const, label: 'Enforce', disabled: !canEnforce || busy, title: canEnforce ? undefined : 'Not ready yet. The reasons are in this row.' }] : []),
+        ]}
+      />
+    </div>
+  );
+}
+
+/** The closed row's title, under Fleet settings. */
+export const ONE_KEY_BY_AGENT = 'One key per agent, by agent';
+
+/**
+ * The closed row's one line: how many agents had calls without their own key
+ * ("or more" when the engine cut the list short), then the agents Enforce is
+ * still waiting on and the retired ones, each with the action the row holds.
+ * Says so when the counts aren't in, rather than a 0.
+ */
+export function oneKeySummary(data: AgentKeyRuleResult, readiness: AgentKeyReadiness | null): string {
+  const s = data.summary;
+  const unbound = s?.agents.filter((a) => a.unboundCalls > 0).length ?? 0;
+  const first = !s ? 'Counts aren’t available right now'
+    : !s.recorded ? 'Calls aren’t recorded with their key yet'
+    : s.unboundCalls === 0 && (unbound === 0 || !s.truncated) ? 'Every call came in on the agent’s own key'
+    // Calls counted with no agent listed for them: say that, never "0 agents".
+    : unbound === 0 ? 'Calls came in without the agent’s own key'
+    : `${unbound}${s.truncated ? ' or more' : ''} ${plural(unbound, 'agent', 'agents', s.truncated)} without ${unbound === 1 && !s.truncated ? 'its' : 'their'} own key`;
+  // The readiness lists show only while not in Enforce.
+  const r = readinessShown(data, readiness);
+  const notSeen = notSeenOf(r).length, retired = r?.retired.length ?? 0;
+  return [first, ...(notSeen ? [`${notSeen} not seen yet · Mark retired`] : []), ...(retired ? [`${retired} retired · Undo`] : [])].join(' · ');
+}
+
+/** An agent as the lists name it: its name (or its id in mono), linked to its page when asked, then its id when it has a name. */
+function AgentLabel({ id, names, link = false }: { id: string; names: Record<string, string>; link?: boolean }) {
+  const d = agentDisplay(id, names);
+  const name = d.name ?? <span style={{ fontFamily: FONT_MONO }}>{d.id}</span>;
+  return <>{link ? <Link href={`/agents/${encodeURIComponent(id)}`} className="wr-link">{name}</Link> : name}{d.name && <span className="wr-agent-title__id">{d.id}</span>}</>;
+}
+
+/**
+ * The closed row's body: each agent with calls that came in without its own
+ * key, then the agents not seen on their own key yet (Mark retired) and the
+ * retired ones (Undo), while not in Enforce.
+ */
+export function OneKeyByAgent({ data, names, note = null, readiness = null, busy = false, onRetire = () => {} }: {
+  data: AgentKeyRuleResult | null; names: Record<string, string>;
+  /** What Mark retired or Undo came to, said here beside them. */
+  note?: Note | null;
+  readiness?: AgentKeyReadiness | null; busy?: boolean;
+  onRetire?: (agentId: string, retired: boolean) => void;
+}) {
+  if (!data?.applies) return null;
+  const s = data.summary;
+  const unbound = s?.agents.filter((a) => a.unboundCalls > 0) ?? [];
+  const more = unbound.length - SHOWN;
+  const r = readinessShown(data, readiness);
+  const notSeen = notSeenOf(r);
+  return (
+    <div className={css.body}>
+      {note?.byAgent && noteLine(note)}
       {!s ? (
-        <p className="ctl-cap" style={{ margin: 0 }}>The counts aren’t available right now.</p>
+        <p className="ctl-cap">The counts aren’t available right now.</p>
       ) : !s.recorded ? (
-        <p className="ctl-cap" style={{ margin: 0 }}>Calls aren’t recorded with their key yet. Counts start after the next update.</p>
-      ) : n === 0 ? (
-        <p className="ctl-cap" style={{ margin: 0 }}>{when}, every call came in on the agent’s own key.</p>
+        <p className="ctl-cap">Calls aren’t recorded with their key yet. Counts start after the next update.</p>
+      ) : unbound.length === 0 ? (
+        <p className="ctl-cap">{s.truncated ? 'More agents not shown.' : s.unboundCalls > 0 ? 'The agents behind these calls aren’t listed.' : 'No agent had a call without its own key.'}</p>
       ) : (
         <>
-          <p style={{ margin: 0 }}>
-            {when}, <strong>{n.toLocaleString('en-US')}</strong> {n === 1 ? 'call' : 'calls'} came in without the agent’s own key.{' '}
-            {/* Agent keys are made on Fleet key (a provider key connected "Only for agent"), not in Settings.
-                Said here, where people act: the provider key can be the same for every agent. */}
-            <Link href={`${ROUTES.fleetKey}#provider-keys`} className="wr-link">Create agent keys on Fleet key &rarr;</Link>{' '}
-            <span className="ctl-cap">You can use the same provider key for each.</span>
-            {looksLikeGateway(s) && <>{' '}<Link href={`${ROUTES.fleetKey}#gateway-keys`} className="wr-link">Agents behind one gateway? Sign their names instead &rarr;</Link></>}
-          </p>
-          {signatureLine && <p className="ctl-cap" style={{ margin: 0, color: enforcing ? 'var(--bad)' : 'var(--warn-tx)' }}>{signatureLine}</p>}
+          <p className="ctl-cap">Calls that came in without the agent’s own key, by agent.</p>
           <ul className="wr-identity-list">
-            {unbound.slice(0, SHOWN).map((a) => {
-              const d = agentDisplay(a.agentId, names);
-              return (
-                <li key={a.agentId} className="wr-identity-list__row">
-                  <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                    <Link href={`/agents/${encodeURIComponent(a.agentId)}`} className="wr-link">{d.name ?? <span style={{ fontFamily: FONT_MONO }}>{d.id}</span>}</Link>
-                    {d.name && <span className="wr-agent-title__id">{d.id}</span>}
-                    {a.unboundCredentials.length > 0 && <span className="ctl-cap"> · {a.unboundCredentials.map(credentialWords).join(', ')}</span>}
-                  </span>
-                  <span className="ctl-cap">{a.unboundCalls.toLocaleString('en-US')}</span>
-                </li>
-              );
-            })}
+            {unbound.slice(0, SHOWN).map((a) => (
+              <li key={a.agentId} className="wr-identity-list__row">
+                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                  <AgentLabel id={a.agentId} names={names} link />
+                  {a.unboundCredentials.length > 0 && <span className="ctl-cap"> · {a.unboundCredentials.map(credentialWords).join(', ')}</span>}
+                </span>
+                <span className="ctl-cap">{a.unboundCalls.toLocaleString('en-US')}</span>
+              </li>
+            ))}
           </ul>
-          {(more > 0 || s.truncated) && <p className="ctl-cap" style={{ margin: 0 }}>{s.truncated ? 'More agents' : `${more} more ${more === 1 ? 'agent' : 'agents'}`} not shown.</p>}
+          {(more > 0 || s.truncated) && <p className="ctl-cap">{s.truncated ? 'More agents' : `${more} more ${more === 1 ? 'agent' : 'agents'}`} not shown.</p>}
         </>
       )}
-      {readiness && !enforcing && <EnforceReadiness readiness={readiness} names={names} busy={busy} onRetire={onRetire} />}
-      </div>
-    </section>
+      {notSeen.length > 0 && (
+        <>
+          <p className="ctl-cap">Not seen on its own key yet. Retire an agent that no longer runs.</p>
+          <ul className="wr-identity-list">
+            {notSeen.slice(0, SHOWN).map((id) => (
+              <li key={id} className="wr-identity-list__row">
+                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><AgentLabel id={id} names={names} link /></span>
+                <button type="button" className="wr-btn wr-btn--secondary wr-btn--h28" disabled={busy} onClick={() => onRetire(id, true)}>Mark retired</button>
+              </li>
+            ))}
+          </ul>
+          {notSeen.length > SHOWN && <p className="ctl-cap">{notSeen.length - SHOWN} more not shown.</p>}
+        </>
+      )}
+      {r && r.retired.length > 0 && (
+        <ul className="wr-identity-list">
+          {r.retired.slice(0, SHOWN).map((a) => (
+            <li key={a.agentId} className="wr-identity-list__row">
+              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><AgentLabel id={a.agentId} names={names} /> <span className="ctl-cap">· Retired</span></span>
+              <button type="button" className="wr-btn wr-btn--secondary wr-btn--h28" disabled={busy} onClick={() => onRetire(a.agentId, false)}>Undo</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {r && r.retired.length > SHOWN && <p className="ctl-cap">{r.retired.length - SHOWN} more retired not shown.</p>}
+    </div>
   );
 }
 
@@ -228,52 +353,4 @@ export function blockerText(b: ReadinessBlocker, days: number): string | null {
     case 'agents_not_seen': return null;
     default: return null;
   }
-}
-
-/** Under the counts, while not in Enforce: what's left before Enforce opens, and the retired agents. */
-function EnforceReadiness({ readiness: r, names, busy, onRetire }: { readiness: AgentKeyReadiness; names: Record<string, string>; busy: boolean; onRetire: (agentId: string, retired: boolean) => void }) {
-  const lines = r.blockers.map((b) => blockerText(b, r.observationDays)).filter((t): t is string => !!t);
-  const notSeen = r.blockers.find((b): b is Extract<ReadinessBlocker, { kind: 'agents_not_seen' }> => b.kind === 'agents_not_seen')?.agentIds ?? [];
-  const label = (id: string) => {
-    const d = agentDisplay(id, names);
-    return <>{d.name ?? <span style={{ fontFamily: FONT_MONO }}>{d.id}</span>}{d.name && <span className="wr-agent-title__id">{d.id}</span>}</>;
-  };
-  return (
-    <div className="wr-key-ready" role="group" aria-labelledby="one-key-enforce-heading">
-      <h3 id="one-key-enforce-heading" className="wr-agent-cap" style={{ margin: 0 }}>Enforce</h3>
-      {r.ready ? (
-        <p className="ctl-cap" style={{ margin: 0 }}>Ready. Calls without the agent’s own key will be refused.</p>
-      ) : (
-        <>
-          <p className="ctl-cap" style={{ margin: 0 }}>Not ready yet. Enforce opens after {r.observationDays} days in Watch with every agent on its own key.</p>
-          {lines.length > 0 && <ul className="wr-key-ready__list">{lines.map((t) => <li key={t}>{t}</li>)}</ul>}
-        </>
-      )}
-      {notSeen.length > 0 && (
-        <>
-          <p className="ctl-cap" style={{ margin: 0 }}>Not seen on its own key yet. Retire an agent that no longer runs.</p>
-          <ul className="wr-identity-list">
-            {notSeen.slice(0, SHOWN).map((id) => (
-              <li key={id} className="wr-identity-list__row">
-                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><Link href={`/agents/${encodeURIComponent(id)}`} className="wr-link">{label(id)}</Link></span>
-                <button type="button" className="wr-btn wr-btn--secondary wr-btn--h28" disabled={busy} onClick={() => onRetire(id, true)}>Mark retired</button>
-              </li>
-            ))}
-          </ul>
-          {notSeen.length > SHOWN && <p className="ctl-cap" style={{ margin: 0 }}>{notSeen.length - SHOWN} more not shown.</p>}
-        </>
-      )}
-      {r.retired.length > 0 && (
-        <ul className="wr-identity-list">
-          {r.retired.slice(0, SHOWN).map((a) => (
-            <li key={a.agentId} className="wr-identity-list__row">
-              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{label(a.agentId)} <span className="ctl-cap">· Retired</span></span>
-              <button type="button" className="wr-btn wr-btn--secondary wr-btn--h28" disabled={busy} onClick={() => onRetire(a.agentId, false)}>Undo</button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {r.retired.length > SHOWN && <p className="ctl-cap" style={{ margin: 0 }}>{r.retired.length - SHOWN} more retired not shown.</p>}
-    </div>
-  );
 }

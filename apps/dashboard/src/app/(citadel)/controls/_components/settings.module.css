@@ -1,0 +1,22 @@
+/* Controls › Fleet settings (Dashboard polish spec 5.1): one card, one full-width row per setting.
+   A row: its name with the mode now, what it does and its counts on the left, its switch on the right (under them on a phone). */
+.row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 20px; padding: 14px 20px 16px; border-top: 1px solid var(--line); }
+.what { flex: 1 1 340px; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+/* A long link wraps on a phone instead of pushing the row wider than its card. */
+.what a, .body a { white-space: normal; overflow-wrap: anywhere; }
+.name { margin: 0; font-size: var(--fs-md); line-height: 1.45; font-weight: 600; color: var(--tx); }
+.now { font-weight: 500; color: var(--tx2); }
+.switch { display: flex; flex-wrap: wrap; gap: 6px; flex: none; max-width: 100%; }
+/* Rule rows in a closed row, edge to edge: the first row's own top line sits on the row's, not under it. */
+.rows { margin-top: -1px; }
+/* A closed row's body: its lines and lists, with the card's own side padding. */
+.body { display: grid; gap: 8px; min-width: 0; }
+.body p { margin: 0; }
+/* Recent changes: the earlier changes to the same rule, behind one line. */
+.earlier { display: grid; gap: 10px; padding-left: 12px; border-left: 2px solid var(--line); }
+.earlier[hidden] { display: none; }
+.more { align-self: flex-start; padding: 2px 0; border: 0; background: none; color: var(--brand); font: inherit; font-size: var(--fs-sm); font-weight: 600; text-align: left; cursor: pointer; }
+.more:hover { text-decoration: underline; }
+.more:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+@media (pointer: coarse) { .more { min-height: 44px; } }
+@media (max-width: 720px) { .row { padding-left: 16px; padding-right: 16px; } }

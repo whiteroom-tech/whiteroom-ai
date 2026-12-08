@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { agentKeyReadiness, agentKeyRuleGet, agentKeyRuleSet, agentNamesGet, agentRename, agentRetire, changeFailureText, ControlDeniedError, gatewayKeyAdd, gatewayKeyRevoke, gatewayKeysGet, identityMix, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { AgentIdentityView, readIdentityMix, RunIdentityLine, runIdentityText } from '@/components/identity/IdentityMix';
 import { AgentNamePanel, namesDiffer, saveAgentName } from '@/components/identity/AgentNamePanel';
-import { blockerText, changeAgentKeyMode, OneKeyPerAgentView, retireAgent } from '@/app/(citadel)/controls/_components/OneKeyPerAgent';
+import { blockerText, changeAgentKeyMode, OneKeyByAgent, OneKeySetting, oneKeySummary, retireAgent } from '@/app/(citadel)/controls/_components/OneKeyPerAgent';
 import { AgentTitle } from '@/components/agent/AgentTitle';
 import { identityLines, type AgentKeyReadiness, type AgentKeyRuleResult } from '@/lib/agent-identity';
 
@@ -271,7 +271,10 @@ describe('One key per agent card', () => {
       truncated: false, ...over,
     },
   });
-  const render = (d: AgentKeyRuleResult | null, names: Record<string, string> = {}, readiness: AgentKeyReadiness | null = null) => renderToStaticMarkup(h(OneKeyPerAgentView, { data: d, names, note: null, readiness, onChange: () => {} }));
+  // The setting's row (in Fleet settings) and the closed row's body under it, from one set of reads.
+  const setting = (d: AgentKeyRuleResult | null, readiness: AgentKeyReadiness | null = null) => renderToStaticMarkup(h(OneKeySetting, { data: d, note: null, readiness, onChange: () => {} }));
+  const byAgent = (d: AgentKeyRuleResult | null, names: Record<string, string> = {}, readiness: AgentKeyReadiness | null = null) => renderToStaticMarkup(h(OneKeyByAgent, { data: d, names, readiness }));
+  const render = (d: AgentKeyRuleResult | null, names: Record<string, string> = {}, readiness: AgentKeyReadiness | null = null) => setting(d, readiness) + byAgent(d, names, readiness);
   const ready = (over: Partial<AgentKeyReadiness> = {}): AgentKeyReadiness => ({
     ready: false, mode: 'watch', from: null, to: '2026-11-24T10:00:00.000Z', observationDays: 7, agents: [], retired: [], truncated: false, token: 't', blockers: [], ...over,
   });
@@ -366,7 +369,7 @@ describe('One key per agent card', () => {
   });
 
   it('shows no stray separator for an agent whose credentials this build doesn’t know', () => {
-    const html = render(data({ agents: [{ agentId: 'a9', boundCalls: 0, unboundCalls: 2, unboundCredentials: [], lastUnboundAt: null }] }));
+    const html = byAgent(data({ agents: [{ agentId: 'a9', boundCalls: 0, unboundCalls: 2, unboundCredentials: [], lastUnboundAt: null }] }));
     // The row has no separator at all.
     expect(html).not.toContain(' · ');
   });
@@ -375,6 +378,58 @@ describe('One key per agent card', () => {
     const many = Array.from({ length: 8 }, (_, i) => ({ agentId: `a${i}`, boundCalls: 0, unboundCalls: 1, unboundCredentials: ['fleet_key' as const], lastUnboundAt: null }));
     expect(render(data({ agents: many }))).toContain('3 more agents not shown.');
     expect(render(data({ agents: many, truncated: true }))).toContain('More agents not shown.');
+  });
+
+  it('the setting’s row holds the switch, counts, links and reasons; the closed row holds the agents and their actions', () => {
+    const r = ready({ blockers: [{ kind: 'unbound_calls', calls: 4 }, { kind: 'agents_not_seen', agentIds: ['a2'] }], retired: [{ agentId: 'old-bot', retiredAt: 'x', retiredBy: 'dashboard' }] });
+    const row = setting(data(), r), body = byAgent(data(), { a1: 'Billing bot' }, r);
+    expect(row).toContain('One key per agent <span');
+    expect(row).toContain('· now Watch');
+    expect(row).toContain('Not ready yet.');
+    expect(row).toContain('4 calls in the last 7 days came in without the agent’s own key.');
+    expect(row).not.toContain('Mark retired');
+    expect(row).not.toContain('Billing bot');
+    expect(body).toContain('Billing bot');
+    expect(body).toMatch(/a2.*Mark retired/);
+    expect(body).toMatch(/old-bot.*Retired.*Undo/);
+    expect(body).not.toContain('Not ready yet.');
+    expect(body).not.toContain('<h3');
+  });
+
+  it('a Mark retired or Undo result shows in the closed row, beside its button; a mode change’s result shows in the setting’s row', () => {
+    const row = (note: { ok: boolean; text: string; byAgent?: boolean }) => renderToStaticMarkup(h(OneKeySetting, { data: data(), note, onChange: () => {} }));
+    const body = (note: { ok: boolean; text: string; byAgent?: boolean }) => renderToStaticMarkup(h(OneKeyByAgent, { data: data(), names: {}, note }));
+    const failed = { ok: false, text: 'Couldn’t change it. Nothing changed. Try again.' };
+    // From Mark retired or Undo: in the closed row only, as an alert.
+    expect(body({ ...failed, byAgent: true })).toMatch(/role="alert"[^>]*>Couldn’t change it\. Nothing changed\. Try again\./);
+    expect(row({ ...failed, byAgent: true })).not.toContain('Couldn’t change it.');
+    // From the mode switch: in the setting's row only.
+    expect(row(failed)).toMatch(/role="alert"[^>]*>Couldn’t change it\. Nothing changed\. Try again\./);
+    expect(body(failed)).not.toContain('Couldn’t change it.');
+    // A result that isn't a failure is a status, not an alert, in the same place.
+    const saved = { ok: true, text: 'Saved. The counts couldn’t be refreshed; reload the page to see them.', byAgent: true };
+    expect(body(saved)).toMatch(/role="status"[^>]*>Saved\./);
+    expect(row(saved)).not.toContain('Saved.');
+  });
+
+  it('the closed row’s one line: agents without their own key, "or more" when cut short, and each action it holds by name', () => {
+    expect(oneKeySummary(data(), null)).toBe('2 agents without their own key');
+    expect(oneKeySummary(data({ agents: data().summary!.agents.slice(0, 1) }), null)).toBe('1 agent without its own key');
+    expect(oneKeySummary(data({ truncated: true }), null)).toBe('2 or more agents without their own key');
+    expect(oneKeySummary(data({ unboundCalls: 0, agents: [] }), null)).toBe('Every call came in on the agent’s own key');
+    expect(oneKeySummary(data({ recorded: false }), null)).toBe('Calls aren’t recorded with their key yet');
+    // Calls counted but no agent listed for them: never "0 agents".
+    expect(oneKeySummary(data({ agents: [] }), null)).toBe('Calls came in without the agent’s own key');
+    expect(oneKeySummary(data({ agents: [], truncated: true }), null)).toBe('Calls came in without the agent’s own key');
+    // No calls counted and no agent listed, even with the list cut short: nothing came in without a key.
+    expect(oneKeySummary(data({ unboundCalls: 0, agents: [], truncated: true }), null)).toBe('Every call came in on the agent’s own key');
+    expect(byAgent(data({ agents: [] }))).toContain('The agents behind these calls aren’t listed.');
+    expect(oneKeySummary({ applies: true, mode: 'off', since: null, summary: null }, null)).toBe('Counts aren’t available right now');
+    const r = ready({ blockers: [{ kind: 'agents_not_seen', agentIds: ['a2', 'a3'] }], retired: [{ agentId: 'old-bot', retiredAt: 'x', retiredBy: 'dashboard' }] });
+    expect(oneKeySummary(data(), r)).toBe('2 agents without their own key · 2 not seen yet · Mark retired · 1 retired · Undo');
+    // In Enforce the readiness lists aren't shown, so they aren't named.
+    expect(oneKeySummary({ ...data(), mode: 'enforce' }, r)).toBe('2 agents without their own key');
+    expect(byAgent({ ...data(), mode: 'enforce' }, {}, r)).not.toContain('Mark retired');
   });
 
   it('is hidden outside the rule or before it’s read', () => {

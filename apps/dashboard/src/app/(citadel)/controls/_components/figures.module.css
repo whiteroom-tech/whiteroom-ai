@@ -1,12 +1,13 @@
-/* Controls figure cards (Dashboard UX spec C3): two compact cards in one row, below the rule cards. */
+/* Controls' two compact tiles (Dashboard polish spec 5.1): the page's first row, side by side, one under the other on a phone. */
 .figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; min-width: 0; }
-.fig { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.num { margin: 0; }
-.keys { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); line-height: 1.45; color: var(--tx2); }
-.keys li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.keys strong { color: var(--tx); font-weight: 600; font-variant-numeric: tabular-nums; }
-.swatch { display: inline-block; flex: none; width: 12px; height: 9px; border-radius: 2px; }
-.none { margin: 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--tx2); }
+.tile { display: flex; flex-direction: column; gap: 8px; padding: 14px 20px 16px; min-width: 0; border-radius: 14px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.title { margin: 0; font-size: var(--fs-sm); line-height: 1.45; font-weight: 600; color: var(--tx2); }
+.num { margin: 0; line-height: 1.1; }
+.num small { font-size: var(--fs-md); font-weight: 500; color: var(--tx2); }
+.cap { margin: 0; font-size: var(--fs-sm); line-height: 1.45; font-weight: 500; color: var(--tx2); overflow-wrap: anywhere; }
+.tile :global(.wr-split) { padding-block: 0; }
+@media (max-width: 720px) { .tile { padding: 12px 16px 14px; } }
 
 /* A rule row's count bar, before its count. Not a tap target of its own (the row is), so no touch padding. */
 .meter { display: inline-block; flex: none; width: 64px; }

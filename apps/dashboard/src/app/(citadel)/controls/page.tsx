@@ -1,26 +1,29 @@
 "use client";
 
-// Controls (mockup parity, Oct 27): a lead line and Suggestions on top, rules
-// in cards by who they cover (each row: kind, condition, 7-day count, mode),
-// and the editor as a card on the right. Nothing reaches the engine until
-// Save; every change ends in a toast with Undo.
+// Controls (Dashboard polish spec 5.1): two compact tiles on top (rules by
+// mode now, rule matches in the last 7 days), Suggestions, the rules for all
+// agents (each row: kind, condition, 7-day count, mode), the fleet's settings
+// in one card, then closed rows that each say their value in one line. The
+// editor is a card on the right. Nothing reaches the engine until Save; every
+// change ends in a toast with Undo.
 
-import { HistoryLine } from "./_components/HistoryLine";
+import { RecentChanges } from "./_components/RecentChanges";
+import { Disclosure } from "@/components/agent/Disclosure";
 import { undoFor, type Undo } from "@/lib/rule-history";
-import { MODE_LABEL, modeTagText, NOTIFY } from '@/lib/vocab';
-import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MODE_LABEL, modeTagText } from '@/lib/vocab';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Banner, Button, FONT_MONO, Icon, Toast } from "@whiteroom/ui";
 import { LiveStatus, PageHeader } from "@/components/citadel/PageChrome";
 import { SuggestionDraft } from "./_components/SuggestionDraft";
 import { RuleEditor, type SeenState } from "./_components/RuleEditor";
-import { RouteSwitch } from "./_components/RouteSwitch";
-import { switchSteps } from "@/lib/route-switch";
+import { RouteByAgent, RouteSwitch } from "./_components/RouteSwitch";
+import { planCounts, ROUTE_BY_AGENT, switchSteps } from "@/lib/route-switch";
 import { AddRuleDialog } from "./_components/AddRuleDialog";
 import { RuleCategory } from "./_components/RuleCategory";
 import { ChoiceDialog } from "./_components/ChoiceDialog";
-import { OneKeyPerAgent } from "./_components/OneKeyPerAgent";
+import { ONE_KEY_BY_AGENT, OneKeyByAgent, OneKeySetting, oneKeySummary, useOneKeyPerAgent } from "./_components/OneKeyPerAgent";
 import { MeterColumn, RowMeter, RuleFigures } from "./_components/RuleFigures";
 import { useFleetAuth } from "@/hooks/useFleetAuth";
 import {
@@ -33,7 +36,7 @@ import { wouldActsFor } from "@/lib/batched-reads";
 import type {
   BlockStreakParams, GovernanceHistoryEntry, JobRole, GovernanceListResult, GovernanceMode, GovernanceResponse, GovernanceRule, GovernanceRuleType, KeywordParams, ModelAllowlistParams, ModelRouteParams, RoutePlan, RuleActionCounts, RuleActionsResult, RuleWouldActResult, SpendCapParams, UnknownGovernanceRule,
 } from "@/lib/whiteroom/types";
-import { computeSuggestions, RESPONSE_EFFECT, RESPONSE_LABEL, RULE_LABELS, isKnownRuleType, tallyFromRuleActions, tallyTotal, UNKNOWN_RULE, type GovernanceSuggestions } from "@/lib/governance";
+import { computeSuggestions, RESPONSE_EFFECT, RESPONSE_LABEL, RULE_LABELS, isKnownRuleType, tallyFromRuleActions, UNKNOWN_RULE, type GovernanceSuggestions } from "@/lib/governance";
 import { FleetLogin } from "@/components/citadel/FleetLogin";
 import { ConfirmDialog } from "@/components/citadel/ConfirmDialog";
 import { fetchControlActors, oldestTime, type ControlActor } from "@/lib/control-actors";
@@ -49,9 +52,10 @@ import {
   weakenings,
   averageDailySpend,
   sameValue,
-  blocksWhen, domainRefusal, domainsHidden, duplicateRules, hiddenList, listHidden, keywordGaps, readLookingTools, sendLookingTools, keywordsShort, leadCounts, modeCount, notSetUp, ruleCondition, ruleConditionText, ruleGroups, rowCount, rowMeters, ruleStatus, whoFor, type RowCountCtx,
+  blocksWhen, domainRefusal, domainsHidden, duplicateRules, hiddenList, listHidden, keywordGaps, readLookingTools, sendLookingTools, keywordsShort, modesWithoutBlock, leadCounts, modeCount, notSetUp, ruleCondition, ruleConditionShort, ruleListOf, ruleConditionText, ruleGroups, rowCount, rowMeters, ruleStatus, whoFor, type RowCountCtx,
 } from "@/lib/controls-view";
 import { readDraft, removeDraft, writeDraft } from "@/lib/controls-draft";
+import set from "./_components/settings.module.css";
 
 // The engine caps performance queries at 336h (hours_back check in security.ts).
 const SUGGESTION_HOURS = 14 * 24;
@@ -152,14 +156,32 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     ruleOpened.current = ruleParam;
     // A run can name a rule that's since been removed: say so rather than land silently.
     // Through openRule, so an unsaved edit to another rule is asked about first.
-    if (rules.some((r) => r.id === ruleParam)) openRuleRef.current(ruleParam);
-    else if (!unknownRules.some((r) => r.id === ruleParam)) setNotice("That rule isn’t here any more; it may have been removed. Its changes are in Recent changes.");
-  }, [ruleParam, rules, unknownRules, listed]);
+    const linked = rules.find((r) => r.id === ruleParam);
+    if (linked) {
+      // A link to a rule in a closed row opens that row, once, so the rule is in view beside its editor.
+      // Whichever row holds it: Off and not set up, the rules for all agents (folded, or "Also covered by…" with one agent picked), or Rules for specific agents.
+      // A rule that follows a job role is under its role's card, which is always in view: nothing to open.
+      const list = ruleListOf(linked);
+      if (list === "off") setOffOpen(true);
+      else if (list === "all") { setAllOpen(true); setAlsoOpen(true); }
+      else if (list === "own") setOwnOpen(true);
+      openRuleRef.current(ruleParam);
+    } else if (unknownRules.some((r) => r.id === ruleParam)) setOtherOpen(true);
+    else if (skippedRules.some((r) => r.id === ruleParam)) setSkippedOpen(true);
+    else setNotice("That rule isn’t here any more; it may have been removed. Its changes are in Recent changes.");
+  }, [ruleParam, rules, unknownRules, skippedRules, listed]);
   const [draft, setDraft] = useState<RuleDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [adding, setAdding] = useState<"closed" | "open" | "busy">("closed");
+  // The closed rows under Fleet settings: each starts closed, and opens only when its heading is pressed.
   const [offOpen, setOffOpen] = useState(false);
+  const [otherOpen, setOtherOpen] = useState(false);
+  const [skippedOpen, setSkippedOpen] = useState(false);
+  const [routeOpen, setRouteOpen] = useState(false);
+  const [keyOpen, setKeyOpen] = useState(false);
+  // One key per agent, read once for its setting's row and its closed row; the reads start once the rules are in.
+  const oneKey = useOneKeyPerAgent({ fleetId, authKey, onAuthError, enabled: listed });
   /** Whether alerts have somewhere to go (Slack or Teams); null while unknown or unreadable. */
   const [alertChannel, setAlertChannel] = useState<boolean | null>(null);
   /** When the rules were last read, for the header's "Live · updated". */
@@ -170,9 +192,10 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const showToast = useCallback((message: string, undo?: () => void) => setToastState({ id: ++toastId.current, message, undo }), []);
   /** "Also covered by N rules for all agents", while one agent is picked. */
   const [alsoOpen, setAlsoOpen] = useState(false);
-  // The two long rule lists can be closed; both start open.
+  // Rules for all agents starts open. Rules for specific agents is a closed row that starts open when it has rules
+  // (null: not pressed yet, so it follows whether there are any).
   const [allOpen, setAllOpen] = useState(true);
-  const [ownOpen, setOwnOpen] = useState(true);
+  const [ownOpen, setOwnOpen] = useState<boolean | null>(null);
   /** Each agent's average daily spend (14 days), for a spend cap on specific agents; null: couldn't read. */
   const [agentSpend, setAgentSpend] = useState<Record<string, { perDay: number; days: number } | null>>({});
   /** Each agent's calls since a rule's last change, for the Enforce confirm's "every call" warning. */
@@ -1047,13 +1070,18 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   type Meters = ReturnType<typeof rowMeters>;
   const row = (r: GovernanceRule, showScope = false, key: string = r.id, meters?: Meters) => {
     const c = ruleCondition(r);
+    // A long list is counted on the row; its full text stays for screen readers and in the editor.
+    const short = ruleConditionShort(r);
+    const cond = (x: { pre: string; val: string; post: string }) => <>{x.pre}{x.val && <span style={{ fontFamily: FONT_MONO }}>{x.val}</span>}{x.post}</>;
     const count = rowCount(r, countCtx(r));
     const bar = meters?.byId[r.id];
     return (
       <button key={key} type="button" className={`ctl-row${r.id === selectedId ? " is-on" : ""}${r.mode === "enforce" ? " is-block" : ""}`} onClick={() => openRule(r.id)} disabled={saving} aria-pressed={r.id === selectedId}>
         <span className="ctl-row__main">
           <span className="ctl-cap">{RULE_LABELS[r.ruleType]}</span>
-          <span>{c.pre}{c.val && <span style={{ fontFamily: FONT_MONO }}>{c.val}</span>}{c.post}</span>
+          {short
+            ? <span title={c.pre + c.val + c.post}><span aria-hidden="true">{cond(short)}</span><span className="wr-sr-only">{c.pre + c.val + c.post}</span></span>
+            : <span>{cond(c)}</span>}
         </span>
         {showScope && <span className="ctl-cap">{r.appliesTo === "all" ? "All agents" : r.appliesTo.join(", ")}</span>}
         <span className="ctl-row__side">
@@ -1091,62 +1119,58 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
 
   const offCount = groups.off.length + groups.unset.length;
   const offSub = [groups.off.length ? `${groups.off.length} off` : "", groups.unset.length ? `${groups.unset.length} not set up: ${[...new Set(groups.unset.map((r) => RULE_LABELS[r.ruleType].toLowerCase()))].join(", ")}` : ""].filter(Boolean).join(" · ");
-  const offCard = card(
-    <>Off and not set up <span className="wr-panel__count">{offCount}</span></>,
-    offCount ? offSub : "Every rule is on.",
-    offOpen && offCount ? <div>{groups.off.concat(groups.unset).map((r) => row(r, true))}</div> : null,
-    offCount ? <Button size={32} onClick={() => setOffOpen((v) => !v)} aria-expanded={offOpen}>{offOpen ? "Hide" : "Show"}</Button> : undefined,
+  // Closed rows (the shared one, as on the agent page): the summary says what is inside; the rows are drawn only while open.
+  const offCard = (
+    <Disclosure id="ctl-rules-off" title="Off and not set up" summary={offCount ? `${offCount} · ${offSub}` : "Every rule is on."} open={offOpen} onToggle={() => setOffOpen((v) => !v)} flush={offCount > 0}>
+      {offOpen && (offCount ? <div className={set.rows}>{groups.off.concat(groups.unset).map((r) => row(r, true))}</div> : <p className="ctl-cap" style={{ margin: 0 }}>Every rule is on.</p>)}
+    </Disclosure>
   );
 
-  const skippedCard = skippedRules.length > 0 && card(
-    <>Not running <span className="wr-panel__count">{skippedRules.length}</span></>,
+  const skippedCard = skippedRules.length > 0 && (
     // The engine can't say which agents a rule it doesn't know covered, so these aren't filtered.
-    agentFilter ? "For the whole fleet, whichever agent is picked." : null,
-    <div>{skippedRules.map((r) => (
-      <div key={r.id} className="ctl-row ctl-row--static">
-        <span className="ctl-row__main"><span>{isKnownRuleType(r.ruleType) ? RULE_LABELS[r.ruleType] : UNKNOWN_RULE}</span></span>
-        <span className="ctl-cap">Not running on this engine version</span>
-        {Object.hasOwn(MODE_LABEL, r.mode) && <span className="ctl-mtag is-off">{MODE_LABEL[r.mode as GovernanceRule["mode"]]}</span>}
-      </div>
-    ))}</div>,
+    <Disclosure id="ctl-rules-skipped" title="Not running" summary={`${skippedRules.length} · Not running on this engine version${agentFilter ? " · For the whole fleet, whichever agent is picked." : ""}`} open={skippedOpen} onToggle={() => setSkippedOpen((v) => !v)} flush>
+      {skippedOpen && <div className={set.rows}>{skippedRules.map((r) => (
+        <div key={r.id} className="ctl-row ctl-row--static">
+          <span className="ctl-row__main"><span>{isKnownRuleType(r.ruleType) ? RULE_LABELS[r.ruleType] : UNKNOWN_RULE}</span></span>
+          <span className="ctl-cap">Not running on this engine version</span>
+          {Object.hasOwn(MODE_LABEL, r.mode) && <span className="ctl-mtag is-off">{MODE_LABEL[r.mode as GovernanceRule["mode"]]}</span>}
+        </div>
+      ))}</div>}
+    </Disclosure>
   );
 
   const unknownShown = rulesFor(unknownRules, agentFilter);
-  const unknownCard = unknownShown.length > 0 && card(
-    <>Other rules <span className="wr-panel__count">{unknownShown.length}</span></>,
-    null,
-    <div>{unknownShown.map((r) => (
-      <div key={r.id} className="ctl-row ctl-row--static">
-        <span className="ctl-row__main"><span>{UNKNOWN_RULE}</span></span>
-        <span className="ctl-cap">{r.appliesTo === "all" ? "All agents" : r.appliesTo.join(", ")}</span>
-        <span className={`ctl-mtag${r.mode === "off" ? " is-off" : ""}`}>{MODE_LABEL[r.mode]}</span>
-      </div>
-    ))}</div>,
+  const unknownModes = (["enforce", "watch", "off"] as const).map((m) => [unknownShown.filter((r) => r.mode === m).length, MODE_LABEL[m]] as const).filter(([n]) => n > 0).map(([n, word]) => `${n} ${word}`).join(" · ");
+  const unknownCard = unknownShown.length > 0 && (
+    <Disclosure id="ctl-rules-other" title="Other rules" summary={[String(unknownShown.length), ...(unknownModes ? [unknownModes] : [])].join(" · ")} open={otherOpen} onToggle={() => setOtherOpen((v) => !v)} flush>
+      {otherOpen && <div className={set.rows}>{unknownShown.map((r) => (
+        <div key={r.id} className="ctl-row ctl-row--static">
+          <span className="ctl-row__main"><span>{UNKNOWN_RULE}</span></span>
+          <span className="ctl-cap">{r.appliesTo === "all" ? "All agents" : r.appliesTo.join(", ")}</span>
+          <span className={`ctl-mtag${r.mode === "off" ? " is-off" : ""}`}>{MODE_LABEL[r.mode]}</span>
+        </div>
+      ))}</div>}
+    </Disclosure>
   );
 
   /** What a card's rows and counts are now: its bars are lined up again only when this changes. */
   const meterKey = (rs: GovernanceRule[], meters: Meters) => rs.map((r) => `${r.id}@${r.version}:${rowCount(r, countCtx(r)).text}:${meters.byId[r.id] ?? ""}`).join("|");
   const allMeters = rowMeters(groups.all, countCtx);
   const ownMeters = rowMeters(groups.byAgent.flatMap((g) => g.rules), countCtx);
-  const lists = !agentFilter ? (
+  const ownWords = groups.byAgent.length ? `Only ${groups.byAgent.map((g) => g.agent).join(", ")} ${groups.byAgent.length > 1 ? "have" : "has"} extra rules` : "No agent has extra rules.";
+  const ownShown = ownOpen ?? groups.byAgent.length > 0;
+  const rolesCard = (() => {
+    if (!roles) return null;
+    const mine = agentFilter ? roleOfAgent(roles, agentFilter) : null;
+    const theirs = agentFilter ? (mine ? [mine] : []) : roles;
+    return theirs.length > 0 ? <RolesByRoleCard roles={theirs} rules={groups.byRole} row={(r, key) => row(r, false, key)} onManage={(id) => showRoles({ kind: "role", roleId: id })} /> : null;
+  })();
+  // The rules that are on, open: for all agents, or the picked agent's own with the rules for all agents folded under them.
+  const openLists = !agentFilter ? (
     <>
       {card("Rules for all agents", groups.all.length ? "New agents get these too." : "No rules cover every agent.", <MeterColumn signature={meterKey(groups.all, allMeters)}>{groups.all.map((r) => row(r, false, r.id, allMeters))}</MeterColumn>, undefined, undefined,
         groups.all.length ? { id: "ctl-rules-all", open: allOpen, toggle: () => setAllOpen((v) => !v), closed: modeCount(groups.all) } : undefined)}
-      {roles && roles.length > 0 && (
-        <RolesByRoleCard roles={roles} rules={groups.byRole} row={(r, key) => row(r, false, key)} onManage={(id) => showRoles({ kind: "role", roleId: id })} />
-      )}
-      {card("Rules for specific agents", groups.byAgent.length ? `Only ${groups.byAgent.map((g) => g.agent).join(", ")} ${groups.byAgent.length > 1 ? "have" : "has"} extra rules` : "No agent has extra rules.",
-        <MeterColumn signature={groups.byAgent.map((g) => `${g.agent}=${meterKey(g.rules, ownMeters)}`).join("/")}>{groups.byAgent.map((g) => (
-          <div key={g.agent}>
-            <div className="ctl-owner">
-              <Link href={`/agents/${encodeURIComponent(g.agent)}`} style={{ fontFamily: FONT_MONO }}>{g.agent}</Link>
-              <span className="ctl-cap">{g.rules.length} {g.rules.length === 1 ? "rule" : "rules"}</span>
-            </div>
-            {g.rules.map((r) => row(r, false, `${g.agent}:${r.id}`, ownMeters))}
-          </div>
-        ))}</MeterColumn>, undefined, undefined,
-        groups.byAgent.length ? { id: "ctl-rules-own", open: ownOpen, toggle: () => setOwnOpen((v) => !v), closed: `Only ${groups.byAgent.map((g) => g.agent).join(", ")} ${groups.byAgent.length > 1 ? "have" : "has"} extra rules` } : undefined)}
-      {offCard}
+      {rolesCard}
     </>
   ) : (
     <>
@@ -1160,29 +1184,43 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
             </div>
           ));
       })()}
-      {(() => {
-        const role = roles ? roleOfAgent(roles, agentFilter) : null;
-        if (!role) return null;
-        return <RolesByRoleCard roles={[role]} rules={groups.byRole} row={(r, key) => row(r, false, key)} onManage={(id) => showRoles({ kind: "role", roleId: id })} />;
-      })()}
-      <section className="wr-panel ctl-card">
-        <button type="button" className="ctl-disc" aria-expanded={alsoOpen} onClick={() => setAlsoOpen((v) => !v)}>
-          <span className="ctl-disc__chev" aria-hidden="true">›</span>
-          Also covered by {groups.all.length} {groups.all.length === 1 ? "rule" : "rules"} for all agents
-          <span className="ctl-cap">{modeCount(groups.all)}</span>
-        </button>
-        {alsoOpen && <div>{groups.all.map((r) => row(r))}</div>}
-      </section>
-      {offCard}
+      {rolesCard}
+      <Disclosure id="ctl-rules-also" title={`Also covered by ${groups.all.length} ${groups.all.length === 1 ? "rule" : "rules"} for all agents`} summary={modeCount(groups.all)} open={alsoOpen} onToggle={() => setAlsoOpen((v) => !v)} flush>
+        {alsoOpen && <div className={set.rows}>{groups.all.map((r) => row(r))}</div>}
+      </Disclosure>
     </>
   );
+  // The rest of the rules, each list behind its own closed row.
+  const closedLists = (
+    <>
+      {!agentFilter && (
+        <Disclosure id="ctl-rules-own" title="Rules for specific agents" summary={ownWords} open={ownShown} onToggle={() => setOwnOpen(!ownShown)} flush={groups.byAgent.length > 0}>
+          {ownShown && (groups.byAgent.length ? (
+            <div className={set.rows}>
+              <MeterColumn signature={groups.byAgent.map((g) => `${g.agent}=${meterKey(g.rules, ownMeters)}`).join("/")}>{groups.byAgent.map((g) => (
+                <div key={g.agent}>
+                  <div className="ctl-owner">
+                    <Link href={`/agents/${encodeURIComponent(g.agent)}`} style={{ fontFamily: FONT_MONO }}>{g.agent}</Link>
+                    <span className="ctl-cap">{g.rules.length} {g.rules.length === 1 ? "rule" : "rules"}</span>
+                  </div>
+                  {g.rules.map((r) => row(r, false, `${g.agent}:${r.id}`, ownMeters))}
+                </div>
+              ))}</MeterColumn>
+            </div>
+          ) : <p className="ctl-cap" style={{ margin: 0 }}>A rule that covers only some agents shows here.</p>)}
+        </Disclosure>
+      )}
+      {offCard}{unknownCard}{skippedCard}
+    </>
+  );
+  const hasLists = !(rules.length === 0 && unknownShown.length === 0 && skippedRules.length === 0);
+
+  // Fleet settings: Model routing (one switch for the fleet, where the engine offers routing; not while the list is
+  // narrowed to one agent, since it sets every agent) and One key per agent (where the rule applies).
+  const routeRow = !agentFilter && !!ruleTypes?.includes("model_route");
+  const keyRow = !!oneKey.data?.applies;
 
   const lead = leadCounts(shown);
-  // As Performance and Home count them: "blocked" is blocked calls only; pauses and stops are named apart.
-  const caught = counts ? tallyTotal(counts) : 0;
-  const acted: Array<[number, string]> = counts
-    ? [[counts.blocks, "blocked"], ...([[counts.paused ?? 0, "paused"], [counts.stopped ?? 0, "stopped"], [counts.trimmed ?? 0, "trimmed"]] as Array<[number, string]>).filter(([n]) => n > 0)]
-    : [];
   const warnIcon = <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style={{ flex: "none", color: "var(--warn)" }}><path d="M9 2l7.5 13h-15z" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M9 7v4M9 13v.5" stroke="currentColor" strokeWidth="1.6" /></svg>;
   const infoIcon = <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style={{ flex: "none", color: "var(--tx2)" }}><circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M9 8v5M9 5.5v.5" stroke="currentColor" strokeWidth="1.6" /></svg>;
   const mono = (t: string) => <span style={{ fontFamily: FONT_MONO }}>{t}</span>;
@@ -1222,29 +1260,19 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                 {error && !selected && <Banner variant="error" actions={<Button variant="ghost" size={28} onClick={() => setError(null)}>Dismiss</Button>}>{error}</Banner>}
                 {notice && !selected && <Banner variant="info" icon="check" actions={<Button variant="ghost" size={28} onClick={() => setNotice(null)}>Dismiss</Button>}>{notice}</Banner>}
 
-                {rules.length > 0 && (
-                  <div>
-                    <p className="ctl-lead">
-                      {lead.total} {lead.total === 1 ? "rule" : "rules"} · <strong>{lead.enforce}</strong> {MODE_LABEL.enforce}{lead.alert > 0 && <> · <strong>{lead.alert}</strong> {NOTIFY.tag}</>} · <strong>{lead.watch}</strong> {MODE_LABEL.watch}
-                      {lead.off > 0 && <> · <strong>{lead.off}</strong> {MODE_LABEL.off}</>}
-                      {counts && <> · <strong>{caught.toLocaleString("en-US")}</strong> caught, {acted.map(([n, word], i) => <Fragment key={word}>{i > 0 && ", "}<strong>{n.toLocaleString("en-US")}</strong> {word}</Fragment>)} this week</>}
-                    </p>
-                    {/* Only when some active rule doesn't stop calls: a fleet whose one rule stops calls is fine. */}
-                    {canStop.length <= 1 && shown.some((r) => r.mode !== "off" && !canStop.includes(r)) && (
-                      <p className="ctl-amber">
-                        {canStop.length === 0
-                          ? <><strong>No rule blocks yet</strong>, so every call goes through.</>
-                          : <><strong>Only 1 rule blocks</strong>, and {blocksWhen(canStop[0])}.</>}
-                      </p>
-                    )}
-                  </div>
+                {hasLists && !edited && <p className="ctl-cap ctl-phone-hint">Tap a rule to edit it. New rules start in Watch.</p>}
+                {/* Only when some active rule doesn't stop calls: a fleet whose one rule stops calls is fine. */}
+                {rules.length > 0 && canStop.length <= 1 && shown.some((r) => r.mode !== "off" && !canStop.includes(r)) && (
+                  <p className="ctl-amber">
+                    {canStop.length === 0
+                      // The modes count only rules that are set up: with none, the line ends at its first sentence.
+                      ? <><strong>No rule blocks yet.</strong>{modesWithoutBlock(lead) && ` ${modesWithoutBlock(lead)}`}</>
+                      : <><strong>Only 1 rule blocks</strong>, and {blocksWhen(canStop[0])}.</>}
+                  </p>
                 )}
 
-                {/* One switch for the fleet, where the engine offers routing. Not while the list is narrowed to one agent: it sets every agent. */}
-                {!agentFilter && ruleTypes?.includes("model_route") && (
-                  <RouteSwitch rules={rules} plan={routePlan} routeEnforce={routeEnforce} busy={saving}
-                    onSwitch={(m) => guard(() => void switchRouting(m))} onChoose={() => guard(chooseRouting)} />
-                )}
+                {/* The first row: the rules shown by mode now, and what they matched in the last 7 days. None with no rules. */}
+                {rules.length > 0 && <RuleFigures lead={lead} tally={counts} loading={!actionsDone} />}
 
                 {suggestionCount > 0 && (
                   <section className="wr-panel ctl-card" aria-labelledby="gov-suggestions">
@@ -1273,25 +1301,43 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                   </section>
                 )}
 
-                {rules.length === 0 && unknownShown.length === 0 && skippedRules.length === 0 ? (
+                {!hasLists ? (
                   <section className="wr-panel ctl-card ctl-state">
                     <h2 className="wr-panel__title ctl-card__title">No rules yet</h2>
                     <p className="ctl-cap" style={{ margin: 0 }}>Add a rule to record what your agents do. New rules start in Watch, so nothing is blocked until you say so.</p>
                     <Button variant="primary" onClick={() => guard(() => setAdding("open"))} style={{ alignSelf: "flex-start" }}>Add rule</Button>
                   </section>
-                ) : (
-                  <>
-                    {!edited && <p className="ctl-cap ctl-phone-hint">Tap a rule to edit it. New rules start in Watch.</p>}
-                    {lists}{unknownCard}{skippedCard}
-                  </>
+                ) : openLists}
+
+                {(routeRow || keyRow) && (
+                  <section className="wr-panel ctl-card" aria-labelledby="ctl-fleet-settings">
+                    <div className="ctl-card__head">
+                      <div style={{ minWidth: 0 }}>
+                        <h2 id="ctl-fleet-settings" className="wr-panel__title ctl-card__title">Fleet settings</h2>
+                        <p className="ctl-cap" style={{ margin: "2px 0 0" }}>These cover every agent. They are not rules.</p>
+                      </div>
+                    </div>
+                    {routeRow && (
+                      <RouteSwitch rules={rules} plan={routePlan} routeEnforce={routeEnforce} busy={saving}
+                        onSwitch={(m) => guard(() => void switchRouting(m))} onChoose={() => guard(chooseRouting)} />
+                    )}
+                    <OneKeySetting data={oneKey.data} note={oneKey.note} readiness={oneKey.readiness} busy={oneKey.busy} onChange={oneKey.change} />
+                  </section>
                 )}
 
-                {/* The lead line's numbers as two charts, below the rule cards so no rule row moves down. Shown when the lead line is. */}
-                {rules.length > 0 && <RuleFigures lead={lead} tally={counts} loading={!actionsDone} />}
+                {hasLists && closedLists}
+                {routeRow && routePlan && (
+                  <Disclosure id="ctl-route-agents" title={ROUTE_BY_AGENT} summary={planCounts(routePlan)} open={routeOpen} onToggle={() => setRouteOpen((v) => !v)}>
+                    {routeOpen && <RouteByAgent plan={routePlan} />}
+                  </Disclosure>
+                )}
+                {keyRow && oneKey.data && (
+                  <Disclosure id="ctl-key-agents" title={ONE_KEY_BY_AGENT} summary={oneKeySummary(oneKey.data, oneKey.readiness)} open={keyOpen} onToggle={() => setKeyOpen((v) => !v)}>
+                    {keyOpen && <OneKeyByAgent data={oneKey.data} names={oneKey.names} note={oneKey.note} readiness={oneKey.readiness} busy={oneKey.busy} onRetire={oneKey.retire} />}
+                  </Disclosure>
+                )}
               </>
             )}
-
-            {listed && <OneKeyPerAgent fleetId={fleetId} authKey={authKey} onAuthError={onAuthError} />}
 
             <p className="ctl-cap" style={{ margin: 0 }}>Not covered: Claude Code signed in with OAuth.</p>
           </div>
@@ -1376,14 +1422,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
             <aside aria-label="Rule details" className={`wr-panel ctl-editor is-empty${recent.length === 0 ? ' is-bare' : ''}`}>
               <h2 className="ctl-ed-title ctl-ed-pick">Select a rule to edit it</h2>
               <p className="ctl-cap ctl-ed-pick" style={{ margin: "-8px 0 8px" }}>New rules start in Watch.</p>
-              {recent.length > 0 && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  <p className="gov-eyebrow">Recent changes</p>
-                  {recent.map((h) => (
-                    <HistoryLine key={h.id} entry={h} actors={actors} withRule compact undo={undoOf(h)} onUndo={undo} busy={saving} />
-                  ))}
-                </div>
-              )}
+              {recent.length > 0 && <RecentChanges entries={recent} actors={actors} undoOf={undoOf} onUndo={undo} busy={saving} />}
             </aside>
           )}
         </div>

@@ -61,6 +61,8 @@ const api = vi.hoisted(() => ({
   listFail: false,
   /** Holds rule_actions until resolved, to see the page while the week's counts load. */
   actionsGate: null as Promise<void> | null,
+  /** rule_actions fails (an engine blip): the week's counts can't be read. */
+  actionsFail: false,
   /** The fleet has no rules at all. */
   empty: false,
   /** rule_would_act's byAgent per rule id (default: none). */
@@ -129,7 +131,7 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({
   performanceAgent: async (_f: string, agentId: string) => ({ fleetId: 'f1', agentId, hourly: [], totals: { calls: api.agentCalls[agentId] ?? 0, costMicros: 0 } }),
   auditIntegrity: async () => ({ fleetId: 'f1', mode: 'sequenced', headSeq: 2045, verifiedThroughSeq: 2045, verifiedAt: new Date().toISOString(), prunedBeforeTracking: true, legacyEvents: 0, gaps: { count: 0, recent: [] }, anchoring: { enabled: false } }),
   verifyAudit: async () => ({ valid: true, eventsVerified: 2045, message: '' }),
-  ruleActions: async () => { if (api.actionsGate) await api.actionsGate; return actionsReply(); },
+  ruleActions: async () => { if (api.actionsGate) await api.actionsGate; if (api.actionsFail) throw new Error('down'); return actionsReply(); },
   performanceIndex: async () => { if (!api.models) throw new Error('no store'); return { summary: { models: api.models.map((model) => ({ model, calls: 3 })) } }; },
   performanceFleetHourly: async () => { if (!api.models) throw new Error('no store'); return { hourly: api.hourly }; },
   governanceUpdateRule: api.update,
@@ -177,14 +179,26 @@ async function mount() {
   };
   /** Opens a rule, with When expanded for editing. */
   const open = async (needle: string) => { await click(row(needle)); const c = button('Change'); if (c) await click(c); };
-  return { el, root, text, button, row, click, seg, action, option, pick, open };
+  /** A closed row's heading button, by its title ("Off and not set up"). */
+  const disc = (title: string) => [...el.querySelectorAll('button[aria-controls$="-panel"]')].find((b) => b.children[1]?.textContent?.startsWith(title)) as HTMLButtonElement | undefined;
+  /** A closed row's one-line summary, beside its title. */
+  const summary = (title: string) => disc(title)?.children[2]?.textContent ?? null;
+  /** Opens (or closes) a closed row. */
+  const openRow = async (title: string) => click(disc(title));
+  /** One of the two tiles, by its title. */
+  const tile = (title: string) => [...el.querySelectorAll('section')].find((x) => x.querySelector('h2')?.textContent === title) ?? null;
+  /** Tile 1 in one line: "5 rules · 2 Enforce · 3 Watch · 0 Off". Null with no rules. */
+  const modes = () => { const t = tile('Rules by mode, now'); return t ? `${t.querySelector('.wr-num')!.textContent} · ${t.querySelector('p:last-of-type')!.textContent}` : null; };
+  /** Tile 2 in one line: its total, then each count by name. Null with no rules, or while its counts aren't in. */
+  const matches = () => { const t = tile('Rule matches, last 7 days'); return t?.querySelector('.wr-num') ? `${t.querySelector('.wr-num')!.textContent} · ${t.querySelector('p:last-of-type')!.textContent}` : null; };
+  return { el, root, text, button, row, click, seg, action, option, pick, open, disc, summary, openRow, tile, modes, matches };
 }
 
 beforeEach(() => {
   // An unsaved edit is kept in sessionStorage across visits (controls-draft): each test starts with none.
   sessionStorage.clear();
   nav.params = new URLSearchParams(); nav.replace.mockClear(); nav.push.mockClear();
-  api.update.mockReset(); api.remove.mockClear(); api.create.mockReset(); api.created = []; api.saved = {}; api.lists = 0; api.alerts = { slack: null, teams: null }; api.govV1 = false; api.models = null; api.hourly = []; api.listGate = null; api.actionsGate = null; api.listFail = false; api.empty = false; api.would = {}; api.agentCalls = {}; api.history = []; api.totals = null; api.byRule = {}; api.unknown = []; api.tools = []; api.toolsAsked = 0; api.toolsFail = false; api.toolsHang = false; api.toolsReplies = null; api.replayStarts = []; api.roles = undefined; session.key = 'k';
+  api.update.mockReset(); api.remove.mockClear(); api.create.mockReset(); api.created = []; api.saved = {}; api.lists = 0; api.alerts = { slack: null, teams: null }; api.govV1 = false; api.models = null; api.hourly = []; api.listGate = null; api.actionsGate = null; api.actionsFail = false; api.listFail = false; api.empty = false; api.would = {}; api.agentCalls = {}; api.history = []; api.totals = null; api.byRule = {}; api.unknown = []; api.tools = []; api.toolsAsked = 0; api.toolsFail = false; api.toolsHang = false; api.toolsReplies = null; api.replayStarts = []; api.roles = undefined; session.key = 'k';
   api.ruleTypes = undefined; api.heldReplies = undefined; api.routeEnforce = false; api.routePlan = undefined; api.skipped = undefined; api.seenRows = {}; api.seenFull = false; api.seenAsked = []; api.seenFail = false;
   api.oldEngine = false; api.wouldBatches = []; api.wouldSingle = 0; resetBatchSupport();
   document.body.innerHTML = '';
@@ -208,7 +222,12 @@ describe('Controls page', () => {
   it('reads each rule as its kind and condition, in cards by who it covers, with counts, mode tags and the overlap', async () => {
     const m = await mount();
     const titles = [...m.el.querySelectorAll('.ctl-card__title')].map((t) => t.textContent);
-    expect(titles).toEqual(['Rules for all agents', 'Rules for specific agents', 'Off and not set up 1']);
+    expect(titles).toEqual(['Rules for all agents']);
+    // The other lists are closed rows that say what they hold. Rules for specific agents starts open, since it has rules.
+    expect(m.disc('Rules for specific agents')!.getAttribute('aria-expanded')).toBe('true');
+    expect(m.summary('Rules for specific agents')).toBe('Only lead-agent, market-researcher have extra rules');
+    expect(m.disc('Off and not set up')!.getAttribute('aria-expanded')).toBe('false');
+    expect(m.summary('Off and not set up')).toBe('1 · 1 not set up: tool list');
     // Enforce rules come first in a card, with the one filled tag and the accent; Watch is a hollow dot.
     const all = [...m.el.querySelectorAll('.ctl-card')].find((p) => p.querySelector('.ctl-card__title')?.textContent === 'Rules for all agents')!;
     expect([...all.querySelectorAll('.ctl-row .ctl-mtag')].map((t) => t.textContent)).toEqual(['Enforce', 'Watch', 'Watch']);
@@ -219,8 +238,12 @@ describe('Controls page', () => {
     // Specific agents are grouped under each agent's name.
     expect(m.text()).toContain('Only lead-agent, market-researcher have extra rules');
     expect([...m.el.querySelectorAll('.ctl-owner')].map((o) => o.textContent)).toEqual(['lead-agent1 rule', 'market-researcher1 rule']);
-    // The lead line counts rules that are set up, and the week's rule activity; no number cards.
-    expect(m.text()).toContain('5 rules · 2 Enforce · 3 Watch · 7 caught, 2 blocked this week');
+    // The two tiles count rules that are set up, and the last 7 days' rule matches, each count by name; no lead line.
+    expect(m.tile('Rules by mode, now')!.textContent).toContain('5 rules');
+    expect(m.tile('Rules by mode, now')!.querySelector('p:last-of-type')!.textContent).toBe('2 Enforce · 3 Watch · 0 Off');
+    expect(m.tile('Rule matches, last 7 days')!.querySelector('.wr-num')!.textContent).toBe('7');
+    expect(m.tile('Rule matches, last 7 days')!.querySelector('p:last-of-type')!.textContent).toBe('0 alerts · 5 would have acted (Watch) · 2 blocked');
+    expect(m.el.querySelector('.ctl-lead')).toBeNull();
     expect(m.el.querySelector('.wr-stat-card')).toBeNull();
     // The one Loop breaker gets its own count. Two caps in Watch don't overlap: neither acts.
     expect(m.row('100×').textContent).toContain('2 blocked · 7 days');
@@ -233,26 +256,48 @@ describe('Controls page', () => {
     m.root.unmount();
   });
 
-  it('the two rule lists close and open from their titles; closed, the line under the title says what is inside', async () => {
+  it('Rules for all agents closes and opens from its title; closed, the line under the title says what is inside', async () => {
     const m = await mount();
-    const cardOf = (title: string) => [...m.el.querySelectorAll('.ctl-card')].find((p) => p.querySelector('.ctl-card__title')?.textContent === title)!;
-    for (const title of ['Rules for all agents', 'Rules for specific agents']) {
-      const fold = cardOf(title).querySelector('.ctl-card__title button') as HTMLButtonElement;
-      expect(fold.getAttribute('aria-expanded'), title).toBe('true');
-      const body = m.el.querySelector(`#${fold.getAttribute('aria-controls')}`) as HTMLElement;
-      const rows = body.querySelectorAll('.ctl-row').length;
-      expect(rows, title).toBeGreaterThan(0);
-      await m.click(fold);
-      expect(fold.getAttribute('aria-expanded'), title).toBe('false');
-      expect(body.hidden).toBe(true);
-      expect(cardOf(title).querySelectorAll('.ctl-row')).toHaveLength(0);
-      await m.click(fold);
-      expect(cardOf(title).querySelectorAll('.ctl-row')).toHaveLength(rows);
-    }
-    await m.click(cardOf('Rules for all agents').querySelector('.ctl-card__title button')!);
-    expect(cardOf('Rules for all agents').querySelector('.ctl-cap')!.textContent).toBe('1 Enforce · 2 Watch');
-    // The other cards keep a plain title.
-    expect([...m.el.querySelectorAll('.ctl-card__title')].find((t) => t.textContent!.startsWith('Off and not set up'))!.querySelector('button')).toBeNull();
+    const all = () => [...m.el.querySelectorAll('.ctl-card')].find((p) => p.querySelector('.ctl-card__title')?.textContent === 'Rules for all agents')!;
+    const fold = all().querySelector('.ctl-card__title button') as HTMLButtonElement;
+    expect(fold.getAttribute('aria-expanded')).toBe('true');
+    const body = m.el.querySelector(`#${fold.getAttribute('aria-controls')}`) as HTMLElement;
+    const rows = body.querySelectorAll('.ctl-row').length;
+    expect(rows).toBeGreaterThan(0);
+    await m.click(fold);
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    expect(body.hidden).toBe(true);
+    expect(all().querySelectorAll('.ctl-row')).toHaveLength(0);
+    expect(all().querySelector('.ctl-cap')!.textContent).toBe('1 Enforce · 2 Watch');
+    await m.click(fold);
+    expect(all().querySelectorAll('.ctl-row')).toHaveLength(rows);
+  });
+
+  it('the other rule lists are closed rows: each says its value while closed, and draws its rows only while open', async () => {
+    const m = await mount();
+    const panel = (title: string) => m.el.querySelector(`#${m.disc(title)!.getAttribute('aria-controls')}`) as HTMLElement;
+    // Rules for specific agents opens by default when it has rules, and closes from its heading.
+    expect(panel('Rules for specific agents').hidden).toBe(false);
+    expect(panel('Rules for specific agents').querySelectorAll('.ctl-row')).toHaveLength(2);
+    await m.openRow('Rules for specific agents');
+    expect(m.disc('Rules for specific agents')!.getAttribute('aria-expanded')).toBe('false');
+    expect(panel('Rules for specific agents').hidden).toBe(true);
+    expect(panel('Rules for specific agents').querySelectorAll('.ctl-row')).toHaveLength(0);
+    expect(m.summary('Rules for specific agents')).toBe('Only lead-agent, market-researcher have extra rules');
+    // Off and not set up starts closed; a heading is one button, never a button inside another.
+    expect(panel('Off and not set up').hidden).toBe(true);
+    expect(panel('Off and not set up').querySelectorAll('.ctl-row')).toHaveLength(0);
+    await m.openRow('Off and not set up');
+    expect(panel('Off and not set up').querySelectorAll('.ctl-row')).toHaveLength(1);
+    expect(m.el.querySelector('button button')).toBeNull();
+    m.root.unmount();
+    // With no rule for one agent it stays closed, and says so.
+    api.saved.r2 = { ...RULES[1], appliesTo: 'all' };
+    api.saved.r5 = { ...RULES[4], appliesTo: 'all' };
+    const none = await mount();
+    expect(none.disc('Rules for specific agents')!.getAttribute('aria-expanded')).toBe('false');
+    expect(none.summary('Rules for specific agents')).toBe('No agent has extra rules.');
+    none.root.unmount();
   });
 
   it('shows nothing that counts until the rules are read: no 0s while loading', async () => {
@@ -260,11 +305,12 @@ describe('Controls page', () => {
     api.listGate = new Promise<void>((r) => { open = r; });
     const m = await mount();
     expect(m.text()).toContain('Loading your rules…');
-    expect(m.text()).not.toMatch(/\d+ rules ·/);
+    expect(m.text()).not.toMatch(/\d+ rules/);
     expect(m.el.querySelector('.ctl-card')).toBeNull();
+    expect(m.tile('Rules by mode, now')).toBeNull();
     await act(async () => { open(); });
     await flush();
-    expect(m.text()).toContain('5 rules ·');
+    expect(m.tile('Rules by mode, now')!.textContent).toContain('5 rules');
     m.root.unmount();
   });
 
@@ -284,7 +330,9 @@ describe('Controls page', () => {
     api.empty = true;
     const m = await mount();
     expect(m.text()).toContain('No rules yet');
-    expect(m.el.querySelector('.ctl-lead')).toBeNull();
+    // No tiles with no rules, as the figure cards had none.
+    expect(m.tile('Rules by mode, now')).toBeNull();
+    expect(m.tile('Rule matches, last 7 days')).toBeNull();
     expect(m.text()).not.toContain('Rules for all agents');
     await m.click([...m.el.querySelectorAll('.ctl-state button')][0]);
     expect(m.text()).toContain('Cap spending');
@@ -312,7 +360,8 @@ describe('Controls page', () => {
     api.saved.r1 = { ...RULES[0], mode: 'watch' };
     api.saved.r5 = { ...RULES[4], response: 'notify' };
     const m = await mount();
-    expect(m.el.querySelector('.ctl-amber')!.textContent).toBe('No rule blocks yet, so every call goes through.');
+    // Says what the rules that are on do instead. Other things can still stop a call, so it doesn't say every call goes through.
+    expect(m.el.querySelector('.ctl-amber')!.textContent).toBe('No rule blocks yet. 1 Alert only · 4 Watch');
     m.root.unmount();
     for (const r of RULES) api.saved[r.id] = { ...r, mode: 'off' };
     const off = await mount();
@@ -338,7 +387,7 @@ describe('Controls page', () => {
     api.saved.r6 = { ...RULES[5], mode: 'enforce' };
     const m = await mount();
     expect(m.text()).toContain('1 not set up: tool list');
-    await m.click(m.button('Show'));
+    await m.openRow('Off and not set up');
     const row = m.row('No tools picked yet');
     expect(row.querySelector('.ctl-mtag')!.className).not.toContain('is-block');
     expect(row.querySelector('.ctl-mtag')!.textContent).toBe('Not set up');
@@ -352,7 +401,8 @@ describe('Controls page', () => {
     expect(titles).toContain('Only for lead-agent');
     expect(m.text()).toContain('Also covered by 3 rules for all agents');
     expect(m.text()).not.toContain('Same call 100×');
-    await m.click([...m.el.querySelectorAll('button.ctl-disc')][0]);
+    expect(m.summary('Also covered by 3 rules for all agents')).toBe('1 Enforce · 2 Watch');
+    await m.openRow('Also covered by 3 rules for all agents');
     expect(m.text()).toContain('Same call 100×');
     nav.params = new URLSearchParams();
     m.root.unmount();
@@ -518,23 +568,27 @@ describe('Controls page', () => {
     m.root.unmount();
     api.skipped = [{ id: 'rs1', ruleType: 'spend_cap', mode: 'enforce' }, { id: 'rs2', ruleType: 'from_a_newer_engine', mode: 'watch' }];
     m = await mount();
-    const card = [...m.el.querySelectorAll('.ctl-card')].find((c) => c.querySelector('.ctl-card__title')?.textContent === 'Not running 2')!;
+    // A closed row: its one line says how many and why, and the rules list once it is opened.
+    expect(m.summary('Not running')).toBe('2 · Not running on this engine version');
+    await m.openRow('Not running');
+    const card = m.el.querySelector('#ctl-rules-skipped-panel')!;
     expect([...card.querySelectorAll('.ctl-row')].map((r) => r.textContent)).toEqual([
       `${RULE_LABELS.spend_cap}Not running on this engine versionEnforce`,
       'A rule this version can’t showNot running on this engine versionWatch',
     ]);
-    expect(card.textContent).not.toContain('whole fleet');
+    expect(m.summary('Not running')).not.toContain('whole fleet');
     // Plain rows: nothing to open or edit, and not counted among the working rules.
     expect(card.querySelector('button')).toBeNull();
-    expect(m.text()).toContain('5 rules · 2 Enforce · 3 Watch');
+    expect(m.modes()).toBe('5 rules · 2 Enforce · 3 Watch · 0 Off');
     m.root.unmount();
     // With one agent picked they still show, said to be for the whole fleet; a mode this build doesn't know gets no tag.
     api.skipped = [{ id: 'rs3', ruleType: 'spend_cap', mode: 'a_newer_mode' }];
     nav.params = new URLSearchParams('agent=lead-agent');
     m = await mount();
-    const filtered = [...m.el.querySelectorAll('.ctl-card')].find((c) => c.querySelector('.ctl-card__title')?.textContent === 'Not running 1')!;
-    expect(filtered.textContent).toContain('For the whole fleet, whichever agent is picked.');
-    expect(filtered.querySelector('.ctl-mtag')).toBeNull();
+    expect(m.summary('Not running')).toBe('1 · Not running on this engine version · For the whole fleet, whichever agent is picked.');
+    await m.openRow('Not running');
+    expect(m.el.querySelector('#ctl-rules-skipped-panel .ctl-row')).toBeTruthy();
+    expect(m.el.querySelector('#ctl-rules-skipped-panel .ctl-mtag')).toBeNull();
     nav.params = new URLSearchParams();
     m.root.unmount();
   });
@@ -545,22 +599,83 @@ describe('Controls page', () => {
       before: { mode: 'enforce', response: 'block', alsoNotify: false, appliesTo: 'all', params: { somethingNew: ['x'] } }, after: null }];
     nav.params = new URLSearchParams('rule=rx');
     const m = await mount();
-    const card = [...m.el.querySelectorAll('.ctl-card')].find((c) => c.querySelector('.ctl-card__title')?.textContent === 'Other rules 1')!;
+    // A closed row that says how many and their mode now; the rule lists once it is opened.
+    expect(m.summary('Other rules')).toBe('1 · 1 Enforce');
+    // The link named a rule in this closed row: the row opened itself, once.
+    expect(m.disc('Other rules')!.getAttribute('aria-expanded')).toBe('true');
+    const card = m.el.querySelector('#ctl-rules-other-panel')!;
     expect(card.querySelector('.ctl-row')!.textContent).toBe('A rule this version can’t showAll agentsEnforce');
     // A plain row, never a button that opens the editor; the link to it neither opens it nor calls it removed.
     expect(card.querySelector('button')).toBeNull();
     expect(m.el.querySelector('aside[aria-label="Edit rule"]')).toBeNull();
     expect(m.text()).not.toContain('isn’t here any more');
     // Not counted as any rule this build knows, and its change isn't offered to undo.
-    expect(m.text()).toContain('5 rules · 2 Enforce · 3 Watch');
+    expect(m.modes()).toBe('5 rules · 2 Enforce · 3 Watch · 0 Off');
     expect(m.text()).not.toContain('Removed Made up rule');
     // It covers every agent, so it shows for one agent too.
     nav.params = new URLSearchParams('agent=lead-agent');
     m.root.unmount();
     const one = await mount();
+    expect(one.summary('Other rules')).toBe('1 · 1 Enforce');
+    // No link this time: the row stays closed until its heading is pressed.
+    expect(one.disc('Other rules')!.getAttribute('aria-expanded')).toBe('false');
+    await one.openRow('Other rules');
     expect(one.text()).toContain('A rule this version can’t show');
     nav.params = new URLSearchParams();
     one.root.unmount();
+  });
+
+  it('a link to a rule in "Off and not set up" opens that row beside its editor; a link to a rule that is on leaves it closed', async () => {
+    const hidden = RULES.find((r) => r.mode === 'off' || (r.ruleType === 'tool_list' && (r.params as { blockedTools: string[] }).blockedTools.length === 0))!;
+    nav.params = new URLSearchParams(`rule=${hidden.id}`);
+    const m = await mount();
+    expect(m.el.querySelector('aside[aria-label="Edit rule"]')).toBeTruthy();
+    expect(m.disc('Off and not set up')!.getAttribute('aria-expanded')).toBe('true');
+    expect(m.el.querySelector('#ctl-rules-off-panel button.ctl-row')).toBeTruthy();
+    m.root.unmount();
+    nav.params = new URLSearchParams('rule=r3');
+    const on = await mount();
+    expect(on.el.querySelector('aside[aria-label="Edit rule"]')).toBeTruthy();
+    expect(on.disc('Off and not set up')!.getAttribute('aria-expanded')).toBe('false');
+    nav.params = new URLSearchParams();
+    on.root.unmount();
+  });
+
+  it('a link to a rule that follows a job role opens no closed row: the rule is under its role’s card, already in view', async () => {
+    api.roles = [{ id: 'jr_1', name: 'Researchers', note: null, agents: [{ id: 'lead-agent', since: '2026-12-01T00:00:00Z' }] }];
+    // No agent has a rule of its own, so Rules for specific agents starts closed; the only rule naming agents follows the role.
+    for (const r of RULES) if (r.appliesTo !== 'all') api.saved[r.id] = { ...r, mode: 'off' };
+    api.created.push({ ...base, id: 'rr1', ruleType: 'spend_cap', mode: 'watch', response: 'block', appliesTo: ['lead-agent'], roleId: 'jr_1', params: { dailyCap: 75, scope: 'day', unit: 'dollars' } } as GovernanceRule);
+    nav.params = new URLSearchParams('rule=rr1');
+    const m = await mount();
+    expect(m.el.querySelector('aside[aria-label="Edit rule"]')).toBeTruthy();
+    expect(m.text()).toContain('Rules by job role');
+    expect(m.disc('Rules for specific agents')!.getAttribute('aria-expanded')).toBe('false');
+    nav.params = new URLSearchParams();
+    m.root.unmount();
+  });
+
+  it('with one agent picked, a link to a rule for all agents opens "Also covered by…"; a link to a rule that isn’t running opens "Not running"', async () => {
+    nav.params = new URLSearchParams('agent=lead-agent&rule=r3');
+    const m = await mount();
+    expect(m.el.querySelector('aside[aria-label="Edit rule"]')).toBeTruthy();
+    expect(m.el.querySelector('button[aria-controls="ctl-rules-also-panel"]')!.getAttribute('aria-expanded')).toBe('true');
+    expect(m.el.querySelector('#ctl-rules-also-panel button.ctl-row')).toBeTruthy();
+    m.root.unmount();
+    api.skipped = [{ id: 'rs1', ruleType: 'spend_cap', mode: 'enforce' }];
+    nav.params = new URLSearchParams('rule=rs1');
+    const s = await mount();
+    expect(s.disc('Not running')!.getAttribute('aria-expanded')).toBe('true');
+    expect(s.text()).not.toContain('isn’t here any more');
+    nav.params = new URLSearchParams();
+    s.root.unmount();
+  });
+
+  it('Other rules’ one line is just the count when the rule’s mode is one this build doesn’t know', async () => {
+    api.unknown = [{ ...base, id: 'rx', ruleType: 'made_up_type', mode: 'made_up_mode' as never, response: 'block', appliesTo: 'all', params: {} }];
+    const m = await mount();
+    expect(m.summary('Other rules')).toBe('1');
+    m.root.unmount();
   });
 });
 
@@ -628,7 +743,7 @@ describe('Controls page, editing', () => {
     for (const [over, mode, response, alert, tag] of shapes) {
       api.saved.r1 = { ...RULES[0], ...over };
       const m = await mount();
-      if (over.mode === 'off') await m.click(m.button('Show'));
+      if (over.mode === 'off') await m.openRow('Off and not set up');
       expect(m.row('100×').querySelector('.ctl-mtag')!.textContent).toBe(tag);
       await m.click(m.row('100×'));
       expect(m.seg(mode)!.getAttribute('aria-checked')).toBe('true');
@@ -660,7 +775,7 @@ describe('Controls page, editing', () => {
     m.root.unmount();
     api.saved.r6 = { ...RULES[5], mode: 'watch' };
     const empty = await mount();
-    await empty.click(empty.button('Show'));
+    await empty.openRow('Off and not set up');
     await empty.open('No tools picked yet');
     expect(empty.button('Estimate on the last 7 days')?.disabled).toBe(true);
     expect(empty.text()).toContain('Add a tool first.');
@@ -776,7 +891,7 @@ describe('Controls page, editing', () => {
     api.tools = ['search_claims', 'update_claim'];
     const m = await mount();
     expect(api.toolsAsked).toBe(0);
-    await m.click(m.button('Show'));
+    await m.openRow('Off and not set up');
     await m.open('No tools picked yet');
     expect(api.toolsAsked).toBe(1);
     await flush();
@@ -796,7 +911,7 @@ describe('Controls page, editing', () => {
     api.toolsFail = true;
     api.tools = ['update_claim'];
     const m = await mount();
-    await m.click(m.button('Show'));
+    await m.openRow('Off and not set up');
     await m.open('No tools picked yet');
     await flush();
     expect(api.toolsAsked).toBe(1);
@@ -813,7 +928,7 @@ describe('Controls page, editing', () => {
   it('a failed read after a good one keeps the tools already shown', async () => {
     api.tools = ['update_claim'];
     const m = await mount();
-    await m.click(m.button('Show'));
+    await m.openRow('Off and not set up');
     await m.open('No tools picked yet');
     await flush();
     expect(m.el.querySelector('select[aria-label="Add a tool"] optgroup')!.getAttribute('label')).toBe('Your fleet’s tools');
@@ -839,7 +954,7 @@ describe('Controls page, editing', () => {
   it('a read that answers late, after the session key changed, doesn’t replace the newer list', async () => {
     api.toolsReplies = [];
     const m = await mount();
-    await m.click(m.button('Show'));
+    await m.openRow('Off and not set up');
     await m.open('No tools picked yet');
     session.key = 'k2';
     await act(async () => { m.root.render(h(ControlsPage)); });
@@ -857,7 +972,7 @@ describe('Controls page, editing', () => {
 
   it('with no fleet tools, the tool picker is today’s', async () => {
     const m = await mount();
-    await m.click(m.button('Show'));
+    await m.openRow('Off and not set up');
     await m.open('No tools picked yet');
     await flush();
     const select = m.el.querySelector('select[aria-label="Add a tool"]') as HTMLSelectElement;
@@ -889,7 +1004,7 @@ describe('Controls page, editing', () => {
       return { rule };
     });
     const m = await mount();
-    await m.click(m.button('Show'));
+    await m.openRow('Off and not set up');
     await m.open('No tools picked yet');
     await m.click(m.button('Close'));
     expect(api.toolsAsked).toBe(1);
@@ -1129,7 +1244,7 @@ describe('Controls page, suggestions, removing and filtering', () => {
   it('an empty Tool list in Watch says it does nothing yet, in the warning colour', async () => {
     api.saved.r6 = { ...RULES[5], mode: 'watch' };
     const m = await mount();
-    await m.click(m.button('Show'));
+    await m.openRow('Off and not set up');
     const stat = m.row('No tools picked yet').querySelector('.ctl-row__count')!;
     expect(stat.textContent).toBe('Does nothing until you add a tool');
     expect(stat.className).toContain('is-warn');
@@ -1224,15 +1339,18 @@ describe('Controls page, suggestions, removing and filtering', () => {
   it('says blocked for blocked calls only, as Performance and Home do; pauses and stops are named apart', async () => {
     api.totals = { blocked: 12, paused: 2, stopped: 1, toldYou: 3, wouldAct: 38 };
     const m = await mount();
-    expect(m.el.querySelector('.ctl-lead')!.textContent).toBe('5 rules · 2 Enforce · 3 Watch · 56 caught, 12 blocked, 2 paused, 1 stopped this week');
+    // Each count by name: alerts are their own count, never added to what was blocked.
+    expect(m.modes()).toBe('5 rules · 2 Enforce · 3 Watch · 0 Off');
+    expect(m.matches()).toBe('56 · 3 alerts · 38 would have acted (Watch) · 12 blocked · 2 paused · 1 stopped');
     m.root.unmount();
   });
 
-  it('viewing one agent, the lead line counts that agent’s rules and rule activity', async () => {
+  it('viewing one agent, the tiles count that agent’s rules and rule activity', async () => {
     nav.params = new URLSearchParams('agent=lead-agent');
     const m = await mount();
     // The mocked engine's 2 blocks are fleet-wide, none of them lead-agent's.
-    expect(m.el.querySelector('.ctl-lead')!.textContent).toBe('4 rules · 2 Enforce · 2 Watch · 0 caught, 0 blocked this week');
+    expect(m.modes()).toBe('4 rules · 2 Enforce · 2 Watch · 0 Off');
+    expect(m.matches()).toBe('0 · 0 alerts · 0 would have acted (Watch) · 0 blocked');
     m.root.unmount();
   });
 
@@ -2796,7 +2914,7 @@ describe('Controls: Outside content, then send data', () => {
   it('with no send tools it is Not set up and does nothing', async () => {
     api.created.push(flowRule({}, { sendTools: [] }));
     const m = await mount();
-    await m.click(m.button('Show'));
+    await m.openRow('Off and not set up');
     const r = m.row('No send tools picked yet');
     expect(r.textContent).toContain('Not set up');
     expect(r.textContent).toContain('Does nothing until you add a send tool');
@@ -3012,7 +3130,9 @@ describe('Controls: Repeated blocks and Old tool results', () => {
 
   describe('the Model routing switch', () => {
     const TYPES = [...RULE_TEMPLATES.map((t) => t.type)];
-    const card = (m: Awaited<ReturnType<typeof mount>>) => m.el.querySelector('section[aria-label="Model routing"]');
+    // The setting's row in Fleet settings; what routing can do agent by agent is the closed row under the card.
+    const card = (m: Awaited<ReturnType<typeof mount>>) => m.el.querySelector('section[aria-labelledby="ctl-fleet-settings"] [role="group"][aria-label="Model routing"]');
+    const BY_AGENT = 'Model routing, by agent';
     const seg = (m: Awaited<ReturnType<typeof mount>>, label: string) => [...card(m)!.querySelectorAll('button[data-route-mode]')].find((b) => b.textContent === label) as HTMLButtonElement;
     const plan = { pairs: [{ requested: 'claude-sonnet-4-6', target: 'claude-haiku-4-5', agents: ['lead-agent'] }], noCheaper: [{ agentId: 'market-researcher', model: 'claude-haiku-4-5' }], paired: [], idle: [] };
 
@@ -3022,8 +3142,16 @@ describe('Controls: Repeated blocks and Old tool results', () => {
       none.root.unmount();
       api.ruleTypes = TYPES; api.routePlan = plan;
       const m = await mount();
+      // The row is labelled with its mode now, and says what that mode does.
+      expect(card(m)!.querySelector('h3')!.textContent).toBe('Model routing · now Off');
       expect(card(m)!.textContent).toContain('Every call uses the model the agent asks for.');
-      expect(card(m)!.textContent).toContain('1 agent asking for claude-sonnet-4-6 can use claude-haiku-4-5. 1 agent has no cheaper model available yet.');
+      expect(card(m)!.textContent).toContain('Choose agents and models');
+      // The per-model sentences are behind a closed row whose one line gives the counts.
+      expect(card(m)!.textContent).not.toContain('asking for');
+      expect(m.summary(BY_AGENT)).toBe('1 agent has a cheaper model · 1 has none');
+      expect(m.disc(BY_AGENT)!.getAttribute('aria-expanded')).toBe('false');
+      await m.openRow(BY_AGENT);
+      expect([...m.el.querySelectorAll('#ctl-route-agents-panel p')].map((x) => x.textContent)).toEqual(['1 agent asking for claude-sonnet-4-6 can use claude-haiku-4-5.', '1 agent has no cheaper model available yet.']);
       // Enforce isn't offered to this fleet: Off and Watch only.
       expect([...card(m)!.querySelectorAll('button[data-route-mode]')].map((b) => b.textContent)).toEqual(['Off', 'Watch']);
       expect(seg(m, 'Off').getAttribute('aria-pressed')).toBe('true');
@@ -3092,9 +3220,49 @@ describe('Controls: Repeated blocks and Old tool results', () => {
       api.ruleTypes = TYPES; api.routePlan = { pairs: [], noCheaper: [{ agentId: 'lead-agent', model: 'claude-haiku-4-5' }], paired: [], idle: ['market-researcher'] };
       const m = await mount();
       expect(seg(m, 'Watch').disabled).toBe(true);
-      expect(card(m)!.textContent).toContain('1 agent has no cheaper model available yet. 1 hasn’t made a call lately, so there’s nothing to go on.');
+      expect(m.summary(BY_AGENT)).toBe('0 agents have a cheaper model · 1 has none · 1 has no recent calls');
+      await m.openRow(BY_AGENT);
+      expect(m.el.querySelector('#ctl-route-agents-panel')!.textContent).toBe('1 agent has no cheaper model available yet.1 hasn’t made a call lately, so there’s nothing to go on.');
       m.root.unmount();
     });
+  });
+
+  it('Model routing leaves Fleet settings with one agent picked, and has no by-agent row without a plan', async () => {
+    api.ruleTypes = [...RULE_TEMPLATES.map((t) => t.type)];
+    const m = await mount();
+    expect(m.el.querySelector('[role="group"][aria-label="Model routing"]')).toBeTruthy();
+    // No plan from the engine: nothing to say agent by agent, so no row.
+    expect(m.disc('Model routing, by agent')).toBeUndefined();
+    m.root.unmount();
+    api.routePlan = { pairs: [], noCheaper: [], paired: [], idle: ['lead-agent'] };
+    nav.params = new URLSearchParams('agent=lead-agent');
+    const one = await mount();
+    expect(one.el.querySelector('[role="group"][aria-label="Model routing"]')).toBeNull();
+    expect(one.disc('Model routing, by agent')).toBeUndefined();
+    nav.params = new URLSearchParams();
+    one.root.unmount();
+  });
+
+  it('routing rules in different modes: the row says Mixed now, and names the by-agent row', async () => {
+    api.ruleTypes = [...RULE_TEMPLATES.map((t) => t.type)]; api.routeEnforce = true;
+    api.routePlan = { pairs: [{ requested: 'claude-sonnet-4-6', target: 'claude-haiku-4-5', agents: ['lead-agent'] }], noCheaper: [], paired: [], idle: [] };
+    const route = (id: string, mode: 'watch' | 'enforce', agent: string) => ({ ...base, id, ruleType: 'model_route' as const, mode, response: 'notify' as const, appliesTo: [agent], params: { ladder: ['claude-sonnet-4-6', 'claude-haiku-4-5'], carefulTools: [] as string[] } });
+    api.created.push(route('mr-a', 'watch', 'lead-agent'), route('mr-b', 'enforce', 'market-researcher'));
+    const m = await mount();
+    const row = m.el.querySelector('[role="group"][aria-label="Model routing"]')!;
+    expect(row.querySelector('h3')!.textContent).toBe('Model routing · now Mixed');
+    expect(row.textContent).toContain('Choosing one here sets them all, and adds the agents in “Model routing, by agent” that have none.');
+    expect(row.textContent).not.toContain('agents below');
+    expect(m.disc('Model routing, by agent')).toBeTruthy();
+    m.root.unmount();
+    // No plan from the engine: no by-agent row, so the line doesn't name one.
+    api.routePlan = undefined;
+    const bare = await mount();
+    const line = bare.el.querySelector('[role="group"][aria-label="Model routing"]')!.textContent!;
+    expect(line).toContain('Your Model routing rules are in different modes. Choosing one here sets them all.');
+    expect(line).not.toContain('by agent');
+    expect(bare.disc('Model routing, by agent')).toBeUndefined();
+    bare.root.unmount();
   });
 
   it('a Model routing rule names an agent it has stopped routing for now, and routes it again on request', async () => {
@@ -3397,12 +3565,12 @@ describe('Controls: Repeated blocks and Old tool results', () => {
     api.saved.r5 = { ...RULES[4], mode: 'off' };
     api.created.push(streak({ mode: 'enforce' }));
     const m = await mount();
-    expect(m.el.querySelector('.ctl-amber')!.textContent).toBe('No rule blocks yet, so every call goes through.');
+    expect(m.el.querySelector('.ctl-amber')!.textContent).toBe('No rule blocks yet. 1 Enforce, not blocking · 3 Watch');
     await m.click(m.row(STREAK));
     expect(m.el.querySelector('#ctl-what')!.children.length).toBe(0);
     // A rule that does block has the note there.
     await m.click(m.button('Close'));
-    await m.click(m.button('Show'));
+    await m.openRow('Off and not set up');
     await m.click(m.row('Same call'));
     await m.click(m.seg('Enforce'));
     expect(m.el.querySelector('#ctl-what')!.children.length).toBe(1);
@@ -3418,22 +3586,21 @@ describe('Controls: Repeated blocks and Old tool results', () => {
     expect(row.querySelector('.ctl-mtag')!.textContent).toBe('Enforce');
     expect(row.querySelector('.ctl-row__count')!.textContent).toBe('12 trimmed · 7 days');
     expect(row.textContent).not.toMatch(/blocked|alerted|Alert only/);
-    // The lead line names trims apart from blocks, and doesn't count the rule as Alert only.
-    const lead = m.el.querySelector('.ctl-lead')!.textContent!;
-    expect(lead).toContain('19 caught, 2 blocked, 12 trimmed this week');
-    expect(lead).not.toContain('Alert only');
+    // The tiles name trims apart from blocks and from alerts, and don't count the rule as Alert only.
+    expect(m.matches()).toBe('19 · 0 alerts · 5 would have acted (Watch) · 2 blocked · 12 trimmed');
+    expect(m.modes()).not.toContain('Alert only');
     await m.click(row);
     expect(m.el.querySelector('.ctl-status')!.textContent).toBe('Enforcing for all agents · 12 trimmed in 7 days');
     m.root.unmount();
   });
 
-  it('an engine that doesn’t send trimmed reads as none, and the lead line is as before', async () => {
+  it('an engine that doesn’t send trimmed reads as none, and the tile names no trims', async () => {
     api.created.push(trim({ mode: 'enforce' }));
     api.byRule = { trim_results: { blocked: 0, paused: 0, stopped: 0, toldYou: 0, wouldAct: 0 } };
     const m = await mount();
     expect(m.row(TRIM).querySelector('.ctl-row__count')!.textContent).toContain('0');
     expect(m.row(TRIM).querySelector('.ctl-row__count')!.textContent).toContain('None caught · 7 days');
-    expect(m.el.querySelector('.ctl-lead')!.textContent).toContain('7 caught, 2 blocked this week');
+    expect(m.matches()).toBe('7 · 0 alerts · 5 would have acted (Watch) · 2 blocked');
     m.root.unmount();
   });
 });
@@ -3504,7 +3671,7 @@ describe('Controls: Data deletion', () => {
     api.tools = ['run_sql', 'send_email'];
     api.created.push(deletionRule({}, []));
     let m = await mount();
-    await m.click(m.button('Show'));
+    await m.openRow('Off and not set up');
     await m.click(m.row('Data deletion'));
     expect(m.text()).toContain('Tools that run commands or SQL');
     expect(m.text()).not.toContain(note);
@@ -3567,31 +3734,43 @@ describe('Controls: Data deletion', () => {
   });
 });
 
-describe('Controls page, figure cards and row bars (UX spec C3)', () => {
-  const figure = (m: Awaited<ReturnType<typeof mount>>, title: string) => [...m.el.querySelectorAll('.wr-chart-card')].find((c) => c.querySelector('.wr-chart-card__title')?.textContent === title);
-
-  it('two figure cards below the rule cards repeat the lead line’s numbers; the lead line stays', async () => {
+describe('Controls page, the two tiles and row bars (polish spec 5.1)', () => {
+  it('two compact tiles are the first row: rules by mode now, and rule matches in the last 7 days, each count by name', async () => {
     api.totals = { blocked: 2, paused: 1, stopped: 0, toldYou: 3, wouldAct: 5, trimmed: 4 };
     const m = await mount();
-    expect(m.text()).toContain('5 rules · 2 Enforce · 3 Watch · 15 caught, 2 blocked, 1 paused, 4 trimmed this week');
-    const modes = figure(m, 'Rules by mode')!, caught = figure(m, 'Caught this week')!;
-    expect(modes.querySelector('.wr-num')?.textContent).toBe('5');
-    // As the lead line: Alert only and Off aren't named when there are none.
-    expect([...modes.querySelectorAll('li')].map((l) => l.textContent)).toEqual(['2 Enforce', '3 Watch']);
+    const modes = m.tile('Rules by mode, now')!, matched = m.tile('Rule matches, last 7 days')!;
+    expect(modes.querySelector('.wr-num')?.textContent).toBe('5 rules');
+    // The mode counts, Off included; Alert only is named only when there is one.
+    expect(m.modes()).toBe('5 rules · 2 Enforce · 3 Watch · 0 Off');
     expect(modes.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Rules by mode: Enforce 2 (40%), Alert only 0 (0%), Watch 3 (60%), Off 0 (0%)');
-    expect(caught.querySelector('.wr-num')?.textContent).toBe('15');
-    expect([...caught.querySelectorAll('li')].map((l) => l.textContent)).toEqual(['10 acted', '5 would have acted (Watch)']);
-    // The hover and the reading list each count.
-    expect(caught.querySelector('[role="group"]')?.getAttribute('aria-label')).toContain('Acted: 2 blocked, 1 paused, 0 stopped, 3 alerted you, 4 trimmed 10');
-    // Table view: the same six counts.
-    await m.click([...caught.querySelectorAll('button')].find((b) => b.textContent === 'Table view'));
-    for (const line of ['Blocked2', 'Paused1', 'Stopped0', 'Alerted you3', 'Trimmed4', 'Would have acted5']) expect(caught.textContent).toContain(line);
-    // Order in the page: lead line, rule cards, then the figures.
+    // The total is what the lead line called caught. Alerts are their own count, never added to what acted on a call; stopped is 0, so it isn't named.
+    expect(matched.querySelector('.wr-num')?.textContent).toBe('15');
+    expect(m.matches()).toBe('15 · 3 alerts · 5 would have acted (Watch) · 2 blocked · 1 paused · 4 trimmed');
+    // The hover and the reading list each part, alerts apart.
+    expect(matched.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Rule matches: Alerts 3 (20%), Acted: 2 blocked, 1 paused, 4 trimmed 7 (47%), Would have acted (Watch) 5 (33%)');
+    // Table view: the same six counts, from an icon button named for its tile.
+    const tableView = matched.querySelector('button[aria-label="Table view: Rule matches, last 7 days"]') as HTMLButtonElement;
+    expect(tableView.getAttribute('aria-pressed')).toBe('false');
+    await m.click(tableView);
+    for (const line of ['Alerts3', 'Would have acted (Watch)5', 'Blocked2', 'Paused1', 'Stopped0', 'Trimmed4']) expect(matched.textContent).toContain(line);
+    await m.click(modes.querySelector('button[aria-label="Table view: Rules by mode, now"]')!);
+    for (const line of ['Enforce2', 'Alert only0', 'Watch3', 'Off0']) expect(modes.textContent).toContain(line);
+    // Order in the page: the tiles, then the rules for all agents, then the closed rows. No separate lead line.
     const main = m.el.querySelector('.ctl-main')!;
     const at = (el: Element | null | undefined) => [...main.querySelectorAll('*')].indexOf(el as Element);
-    const cards = [...main.querySelectorAll('.ctl-card')];
-    expect(at(main.querySelector('.ctl-lead'))).toBeLessThan(at(cards[0]));
-    expect(at(cards[cards.length - 1])).toBeLessThan(at(modes));
+    expect(main.querySelector('.ctl-lead')).toBeNull();
+    expect(at(modes)).toBeLessThan(at(matched));
+    expect(at(matched)).toBeLessThan(at(main.querySelector('.ctl-card')));
+    expect(at(main.querySelector('.ctl-card'))).toBeLessThan(at(m.disc('Rules for specific agents')));
+    expect(at(m.disc('Rules for specific agents'))).toBeLessThan(at(m.disc('Off and not set up')));
+    m.root.unmount();
+  });
+
+  it('an alert-only rule and a rule that is off are named in the first tile', async () => {
+    api.saved.r1 = { ...RULES[0], response: 'notify' };
+    api.saved.r3 = { ...RULES[2], mode: 'off' };
+    const m = await mount();
+    expect(m.modes()).toBe('5 rules · 1 Enforce · 1 Alert only · 2 Watch · 1 Off');
     m.root.unmount();
   });
 
@@ -3616,33 +3795,34 @@ describe('Controls page, figure cards and row bars (UX spec C3)', () => {
     m.root.unmount();
   });
 
-  it('no bars with an agent picked; the figure cards follow the lead line', async () => {
+  it('no bars with an agent picked; the tiles count that agent’s rules', async () => {
     nav.params = new URLSearchParams('agent=lead-agent');
     const m = await mount();
-    await m.click([...m.el.querySelectorAll('button.ctl-disc')][0]);
+    await m.openRow('Also covered by 3 rules for all agents');
     expect(m.el.querySelectorAll('button.ctl-row').length).toBeGreaterThan(1);
     expect(m.el.querySelector('.ctl-row [role="meter"]')).toBeNull();
-    const lead = m.el.querySelector('.ctl-lead')!.textContent!;
-    expect(lead.startsWith(`${figure(m, 'Rules by mode')!.querySelector('.wr-num')!.textContent} rules`)).toBe(true);
-    expect(lead).toContain(`${figure(m, 'Caught this week')!.querySelector('.wr-num')!.textContent} caught`);
+    expect(m.modes()).toBe('4 rules · 2 Enforce · 2 Watch · 0 Off');
+    expect(m.matches()).toBe('0 · 0 alerts · 0 would have acted (Watch) · 0 blocked');
     nav.params = new URLSearchParams();
     m.root.unmount();
   });
 
-  it('a fleet with no rules, a failed load and the loading state show no figure cards', async () => {
+  it('a fleet with no rules and a failed load show no tiles', async () => {
     api.empty = true;
     const m = await mount();
-    expect(m.el.querySelector('.wr-chart-card')).toBeNull();
+    expect(m.tile('Rules by mode, now')).toBeNull();
+    expect(m.tile('Rule matches, last 7 days')).toBeNull();
     m.root.unmount();
     api.empty = false; api.listFail = true;
     const f = await mount();
-    expect(f.el.querySelector('.wr-chart-card')).toBeNull();
+    expect(f.tile('Rules by mode, now')).toBeNull();
+    expect(f.tile('Rule matches, last 7 days')).toBeNull();
     f.root.unmount();
   });
 
-  it('a new fleet or session key: the old counts go, the lead line leaves caught out and the card loads until the new ones are in', async () => {
+  it('a new fleet or session key: the old counts go, and the matches tile loads until the new ones are in', async () => {
     const m = await mount();
-    expect(m.text()).toContain('7 caught, 2 blocked this week');
+    expect(m.matches()).toBe('7 · 0 alerts · 5 would have acted (Watch) · 2 blocked');
     expect(m.row('100×').textContent).toContain('2 blocked · 7 days');
     let open!: () => void;
     api.actionsGate = new Promise<void>((r) => { open = r; });
@@ -3651,29 +3831,41 @@ describe('Controls page, figure cards and row bars (UX spec C3)', () => {
     await act(async () => { m.root.render(h(ControlsPage)); });
     await flush();
     // Nothing of the last session's counts while the new ones load.
-    expect(m.el.querySelector('.ctl-lead')!.textContent).toBe('5 rules · 2 Enforce · 3 Watch');
+    expect(m.matches()).toBeNull();
     expect(m.row('100×').textContent).not.toContain('blocked · 7 days');
     expect(m.el.querySelector('.ctl-row [role="meter"]')).toBeNull();
-    const caught = figure(m, 'Caught this week')!;
-    expect(caught.getAttribute('aria-busy')).toBe('true');
-    expect(caught.querySelector('.wr-num')).toBeNull();
-    expect(caught.textContent).not.toContain('aren’t available');
+    const matched = m.tile('Rule matches, last 7 days')!;
+    expect(matched.getAttribute('aria-busy')).toBe('true');
+    expect(matched.querySelector('.wr-num')).toBeNull();
+    expect(matched.querySelector('[role="status"]')!.textContent).toBe('Loading rule matches…');
+    expect(matched.textContent).not.toContain('aren’t available');
+    // No Table view of counts that aren't in.
+    expect(matched.querySelector('button')).toBeNull();
     // Rules by mode needs no counts: it stays.
-    expect(figure(m, 'Rules by mode')!.querySelector('.wr-num')?.textContent).toBe('5');
+    expect(m.modes()).toBe('5 rules · 2 Enforce · 3 Watch · 0 Off');
     await act(async () => { open(); });
     await flush();
-    expect(m.text()).toContain('1 caught, 1 blocked this week');
-    expect(figure(m, 'Caught this week')!.querySelector('.wr-num')?.textContent).toBe('1');
+    expect(m.matches()).toBe('1 · 0 alerts · 0 would have acted (Watch) · 1 blocked');
+    expect(matched.getAttribute('aria-busy')).toBeNull();
     m.root.unmount();
   });
 
-  it('nothing caught this week: 0, an empty bar and "None this week."', async () => {
+  it('no matches in the last 7 days is a 0 with each count at 0, never a blank', async () => {
     api.totals = { blocked: 0, paused: 0, stopped: 0, toldYou: 0, wouldAct: 0 };
     const m = await mount();
-    const caught = figure(m, 'Caught this week')!;
-    expect(m.text()).toContain('0 caught, 0 blocked this week');
-    expect(caught.querySelector('.wr-num')?.textContent).toBe('0');
-    expect(caught.textContent).toContain('None this week.');
+    expect(m.matches()).toBe('0 · 0 alerts · 0 would have acted (Watch) · 0 blocked');
+    m.root.unmount();
+  });
+
+  it('counts that couldn’t be read are said so: no 0, no bar and no Table view', async () => {
+    api.actionsFail = true;
+    const m = await mount();
+    const matched = m.tile('Rule matches, last 7 days')!;
+    expect(matched.querySelector('.wr-num')).toBeNull();
+    expect(matched.textContent).toBe('Rule matches, last 7 daysThe last 7 days’ counts aren’t available.');
+    expect(matched.getAttribute('aria-busy')).toBeNull();
+    expect(matched.querySelector('button')).toBeNull();
+    expect(m.modes()).toBe('5 rules · 2 Enforce · 3 Watch · 0 Off');
     m.root.unmount();
   });
 });
