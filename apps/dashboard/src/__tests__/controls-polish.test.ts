@@ -198,10 +198,11 @@ describe('Controls: One key per agent, in Fleet settings and its closed row', ()
     await m.click(m.button('Mark retired', m.panel('One key per agent, by agent')));
     expect(asked[before]).toMatchObject({ action: 'agent_retire', agent_id: 'day-desk', retired: true });
     expect(actions().slice(before + 1).sort()).toEqual(['agent_key_readiness', 'agent_key_rule_get', 'agent_names_get']);
-    // A refusal is said in the setting's row, as an alert; the closed row stays as the person left it.
+    // A refusal is said beside the button that was pressed, as an alert, and nowhere else; the closed row stays as the person left it.
     fleet.retireFails = true;
     await m.click(m.button('Undo', m.panel('One key per agent, by agent')));
-    expect(m.keyRow()!.querySelector('[role="alert"]')!.textContent).toBe('This fleet is closed.');
+    expect(m.panel('One key per agent, by agent').querySelector('[role="alert"]')!.textContent).toBe('This fleet is closed.');
+    expect(m.keyRow()!.querySelector('[role="alert"]')).toBeNull();
     expect(m.disc('One key per agent, by agent')!.getAttribute('aria-expanded')).toBe('true');
     m.root.unmount();
   });

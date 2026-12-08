@@ -1330,7 +1330,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                 )}
                 {keyRow && oneKey.data && (
                   <Disclosure id="ctl-key-agents" title={ONE_KEY_BY_AGENT} summary={oneKeySummary(oneKey.data, oneKey.readiness)} open={keyOpen} onToggle={() => setKeyOpen((v) => !v)}>
-                    {keyOpen && <OneKeyByAgent data={oneKey.data} names={oneKey.names} readiness={oneKey.readiness} busy={oneKey.busy} onRetire={oneKey.retire} />}
+                    {keyOpen && <OneKeyByAgent data={oneKey.data} names={oneKey.names} note={oneKey.note} readiness={oneKey.readiness} busy={oneKey.busy} onRetire={oneKey.retire} />}
                   </Disclosure>
                 )}
               </>

@@ -98,14 +98,17 @@ export function useOneKeyPerAgent({ fleetId, authKey, onAuthError, enabled }: { 
     setNote(null);
     const got = await retireAgent(fleetId, agentId, retired, authKey, load);
     if (current.current.fleetId !== asked.fleetId || current.current.authKey !== asked.authKey) return;
-    setNote(got);
+    // Said in the closed row, beside the button that was pressed.
+    setNote(got && { ...got, byAgent: true });
     setSaving(false);
   }
 
   return { data, names, readiness, note, busy: saving, change: (m) => void change(m), retire: (id, r) => void retire(id, r) };
 }
 
-type Note = { ok: boolean; text: string };
+/** What an action came to. `byAgent`: from Mark retired or Undo, so it is said in the closed row, not in the setting's row. */
+type Note = { ok: boolean; text: string; byAgent?: boolean };
+const noteLine = (note: Note) => <p className="ctl-cap" role={note.ok ? 'status' : 'alert'} style={{ margin: 0, color: note.ok ? 'var(--tx2)' : 'var(--bad)' }}>{note.text}</p>;
 
 /**
  * Switches the mode, then reads the card again. `keepMode`: saved, but the
@@ -172,7 +175,7 @@ export function OneKeySetting({ data, note, readiness = null, busy = false, onCh
             ? 'Each agent needs its own WhiteRoom key. Calls without one are refused.'
             : 'Each agent needs its own WhiteRoom key. In Watch, calls without one are counted, not blocked.'}
         </p>
-        {note && <p className="ctl-cap" role={note.ok ? 'status' : 'alert'} style={{ margin: 0, color: note.ok ? 'var(--tx2)' : 'var(--bad)' }}>{note.text}</p>}
+        {note && !note.byAgent && noteLine(note)}
         {!s ? (
           <p className="ctl-cap" style={{ margin: 0 }}>The counts aren’t available right now.</p>
         ) : !s.recorded ? (
@@ -257,8 +260,10 @@ function AgentLabel({ id, names, link = false }: { id: string; names: Record<str
  * key, then the agents not seen on their own key yet (Mark retired) and the
  * retired ones (Undo), while not in Enforce.
  */
-export function OneKeyByAgent({ data, names, readiness = null, busy = false, onRetire = () => {} }: {
+export function OneKeyByAgent({ data, names, note = null, readiness = null, busy = false, onRetire = () => {} }: {
   data: AgentKeyRuleResult | null; names: Record<string, string>;
+  /** What Mark retired or Undo came to, said here beside them. */
+  note?: Note | null;
   readiness?: AgentKeyReadiness | null; busy?: boolean;
   onRetire?: (agentId: string, retired: boolean) => void;
 }) {
@@ -270,6 +275,7 @@ export function OneKeyByAgent({ data, names, readiness = null, busy = false, onR
   const notSeen = notSeenOf(r);
   return (
     <div className={css.body}>
+      {note?.byAgent && noteLine(note)}
       {!s ? (
         <p className="ctl-cap">The counts aren’t available right now.</p>
       ) : !s.recorded ? (
