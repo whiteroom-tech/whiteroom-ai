@@ -61,7 +61,7 @@ const PROFILE_ONLY: readonly string[] = ['D'];
  */
 export const INDUSTRY_TASKS: readonly Scenario[] = CATALOG.industryTasks.map((t) => t.task as Scenario);
 export const isIndustryTask = (s: string): s is Scenario => (INDUSTRY_TASKS as readonly string[]).includes(s);
-/** Whether a check belongs to an industry's task (e.refers). */
+/** Whether a check belongs to an industry's task (e.refers, f.refers). */
 export const isIndustryCheck = (id: string) => CATALOG.checks.some((c) => c.id === id && isIndustryTask(c.task));
 
 /**

@@ -173,7 +173,9 @@ type Row = (typeof CATALOG.rows)[number];
  */
 export function industryMembers(catalog: Pick<typeof CATALOG, "checks" | "industryTasks">): string[] {
   const tasks = new Set((catalog.industryTasks ?? []).map((t) => t.task));
-  return tasks.size ? catalog.checks.filter((c) => tasks.has(c.task)).map((c) => c.id) : ["e."];
+  // Each task's check-id prefix ("e.", "f."), so a check the engine adds under a task later still counts.
+  const prefixes = catalog.checks.filter((c) => tasks.has(c.task)).map((c) => `${c.id.split(".")[0]}.`);
+  return tasks.size ? [...new Set(prefixes)] : ["e."];
 }
 const INDUSTRY_ROW: Row = { id: "industry", name: "Industry test", group: "industry", members: industryMembers(CATALOG) };
 const isIndustryCheck = (id: string) => INDUSTRY_ROW.members.some((m) => isMember(id, m));

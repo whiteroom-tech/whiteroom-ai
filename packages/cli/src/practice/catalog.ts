@@ -17,5 +17,5 @@ export const CATALOG = JSON.parse(readFileSync(new URL("../../contract/catalog.j
   rowStatusLabels: Record<"passed" | "failed" | "not_set_up" | "not_checked", string>;
   controls: { modes: Record<"enforce" | "watch" | "off", string> };
   /** Each industry practice task, its test version and the oldest CLI that runs it. Absent from a catalog before task F. */
-  industryTasks?: Array<{ task: string; testVersion: number; minCli: [number, number, number] }>;
+  industryTasks?: Array<{ task: string; testVersion: number; minCli: string }>;
 };

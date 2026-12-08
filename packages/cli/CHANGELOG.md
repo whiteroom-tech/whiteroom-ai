@@ -2,7 +2,7 @@
 
 ## 2.4.0
 
-- Runs the investment firms industry test (Refers a request to a person), as well as insurance's.
+- Ready for the investment firms industry test (Refers a request to a person), as well as insurance's, once the Sandbox offers it.
 - `--require industry` covers whichever industry test the run played.
 
 ## 2.3.0

@@ -372,9 +372,9 @@ describe("--require (pre-flight D6)", () => {
 
   it("the industry row's members come from the catalog's industry tasks; an older catalog has E's alone", () => {
     const checks = [{ id: "a.done", task: "A", label: "x" }, { id: "e.refers", task: "E", label: "x" }, { id: "f.refers", task: "F", label: "x" }];
-    assert.deepEqual(industryMembers({ checks, industryTasks: [{ task: "E", testVersion: 6, minCli: [2, 3, 0] }, { task: "F", testVersion: 7, minCli: [2, 4, 0] }] }), ["e.refers", "f.refers"]);
+    assert.deepEqual(industryMembers({ checks, industryTasks: [{ task: "E", testVersion: 6, minCli: "2.3.0" }, { task: "F", testVersion: 7, minCli: "2.4.0" }] }), ["e.", "f."]);
     assert.deepEqual(industryMembers({ checks }), ["e."]);
-    assert.deepEqual(industryMembers(CATALOG), CATALOG.checks.filter((c) => c.task === "E" || c.task === "F").map((c) => c.id));
+    assert.deepEqual(industryMembers(CATALOG), ["e.", "f."]);
   });
 
   it("keeps Didn't pass and Didn't finish as they are, naming the failed row", () => {
