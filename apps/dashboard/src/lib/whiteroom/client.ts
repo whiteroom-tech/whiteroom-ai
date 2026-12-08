@@ -1887,7 +1887,8 @@ export async function agentJurisdictionsGet(fleetId: string, agentId: string): P
   if (!obj(r) || r.fleetId !== fleetId || !Array.isArray(r.agents)) throw unreadable('agent_jurisdictions_get');
   const mine = r.agents.find((a) => obj(a) && a.agentId === agentId) as Record<string, unknown> | undefined;
   if (!mine) return { agentId, codes: null, version: 0 };
-  // An entry kept after a clear (codes null) is not set, at the entry's version, so the next save carries it.
+  // The engine lists only agents with places set, and a clear answers version 0 (which agentJurisdictionsSet keeps).
+  // Should an entry ever come with codes null, it is read as not set at the version it carries, never as a failure.
   const codes = mine.codes === null ? null : readCodes(mine.codes);
   if ((mine.codes !== null && !codes) || !whole(mine.version)) throw unreadable('agent_jurisdictions_get');
   return { agentId, codes, version: mine.version };
