@@ -1,6 +1,6 @@
 {
   "name": "@whiteroom-ai/cli",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "CLI for WhiteRoom — manage AI agent fleets from the terminal",
   "repository": {
     "type": "git",

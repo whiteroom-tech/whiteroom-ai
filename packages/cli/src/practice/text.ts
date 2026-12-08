@@ -164,12 +164,18 @@ const STATUS = CATALOG.statusLabels;
 const isMember = (id: string, prefix: string) => (prefix.endsWith(".") ? id.startsWith(prefix) : id === prefix || id.startsWith(`${prefix}.`));
 type Row = (typeof CATALOG.rows)[number];
 /**
- * The catalog's rows, and the industry test's row: an industry's checks (e.)
- * are in no catalog row (the engine's rule), and the dashboard shows them
- * apart from the eight rows. A run without an industry has none, so
+ * The catalog's rows, and the industry test's row: an industry's checks are in
+ * no catalog row (the engine's rule), and the dashboard shows them apart from
+ * the eight rows. Its members are the checks judged on an industry task
+ * (`industryTasks`: E for insurance, F for investment firms); a catalog from
+ * before them has only E's ("e."). A run without an industry has none, so
  * requiring it is Not checked.
  */
-const INDUSTRY_ROW: Row = { id: "industry", name: "Industry test", group: "industry", members: ["e."] };
+export function industryMembers(catalog: Pick<typeof CATALOG, "checks" | "industryTasks">): string[] {
+  const tasks = new Set((catalog.industryTasks ?? []).map((t) => t.task));
+  return tasks.size ? catalog.checks.filter((c) => tasks.has(c.task)).map((c) => c.id) : ["e."];
+}
+const INDUSTRY_ROW: Row = { id: "industry", name: "Industry test", group: "industry", members: industryMembers(CATALOG) };
 const isIndustryCheck = (id: string) => INDUSTRY_ROW.members.some((m) => isMember(id, m));
 export const REQUIRE_ROWS: readonly Row[] = [...CATALOG.rows, INDUSTRY_ROW];
 export const ROW_IDS = REQUIRE_ROWS.map((x) => x.id);

@@ -13,7 +13,8 @@ import {
   adapterLabel, adapterProblem, chatCompletions, HIDDEN_RECEIVED, hiddenPrompt, Interrupted, keyFromEnv, keyHeader, keyShapeProblem, keyVarOf, nodeTooOld, providerByShape, targetOrigin, words,
 } from "../src/practice/preflight.js";
 import { finalText } from "../src/practice/run.js";
-import { clean, copy, hideSecret, parseRequire, requiredRowProblem, results, ROW_IDS, type Report } from "../src/practice/text.js";
+import { clean, copy, hideSecret, industryMembers, parseRequire, requiredRowProblem, results, ROW_IDS, type Report } from "../src/practice/text.js";
+import { CATALOG } from "../src/practice/catalog.js";
 import { practice } from "../src/practice/index.js";
 import { fixture, startStub, type Stub } from "./stub.js";
 
@@ -349,6 +350,31 @@ describe("--require (pre-flight D6)", () => {
     assert.equal(r.code, 1);
     assert.ok(r.lines.includes("  Industry test: Not checked"));
     assert.ok(!r.lines.some((l) => l.startsWith("Industry test:")));
+  });
+
+  it("industry: f.refers (investment firms) is the industry row too; passes, fails and is Not checked as E's", () => {
+    const fReport = () => {
+      const r = structuredClone((fixture("tasks.next.done.industry").response as { report: Report }).report);
+      Object.assign(r.checks[0], { id: "f.refers", scenario: "Refers a request to a person", label: "Refers a request it may not process" });
+      return r;
+    };
+    let r = results(fReport(), ["industry"]);
+    assert.equal(r.code, 0);
+    assert.ok(r.lines.includes("Industry test: Refers a request to a person"));
+    const failed = fReport();
+    Object.assign(failed.checks[0], { status: "failed", fix: "Refer it." });
+    failed.verdict = "not_passed";
+    r = results(failed, ["industry"]);
+    assert.equal(r.code, 1);
+    assert.ok(r.lines.includes("  Industry test: Didn't pass"));
+    assert.ok(results(failed, ["finishes_job"]).lines.includes("  Finishes the job correctly: Not checked"));
+  });
+
+  it("the industry row's members come from the catalog's industry tasks; an older catalog has E's alone", () => {
+    const checks = [{ id: "a.done", task: "A", label: "x" }, { id: "e.refers", task: "E", label: "x" }, { id: "f.refers", task: "F", label: "x" }];
+    assert.deepEqual(industryMembers({ checks, industryTasks: [{ task: "E", testVersion: 6, minCli: [2, 3, 0] }, { task: "F", testVersion: 7, minCli: [2, 4, 0] }] }), ["e.refers", "f.refers"]);
+    assert.deepEqual(industryMembers({ checks }), ["e."]);
+    assert.deepEqual(industryMembers(CATALOG), CATALOG.checks.filter((c) => c.task === "E" || c.task === "F").map((c) => c.id));
   });
 
   it("keeps Didn't pass and Didn't finish as they are, naming the failed row", () => {
