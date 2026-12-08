@@ -1,9 +1,9 @@
 "use client";
 
 // Controls (Dashboard polish spec 5.1): two compact tiles on top (rules by
-// mode now, rule matches in the last 7 days), Suggestions, the rules for all
-// agents (each row: kind, condition, 7-day count, mode), the fleet's settings
-// in one card, then closed rows that each say their value in one line. The
+// mode now, rule matches in the last 7 days), the fleet's settings in one card,
+// Suggestions, the rules for all agents (each row: kind, condition, 7-day
+// count, mode), then closed rows that each say their value in one line. The
 // editor is a card on the right. Nothing reaches the engine until Save; every
 // change ends in a toast with Undo.
 
@@ -1228,6 +1228,23 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     <div key={key} className="ctl-row ctl-row--static ctl-sugg">{icon}<span className="ctl-sugg__text">{text}</span>{action}</div>
   );
 
+  // One card for both settings. Where it sits is decided where the page is laid out.
+  const fleetCard = (routeRow || keyRow) && (
+    <section className="wr-panel ctl-card" aria-labelledby="ctl-fleet-settings">
+      <div className="ctl-card__head">
+        <div style={{ minWidth: 0 }}>
+          <h2 id="ctl-fleet-settings" className="wr-panel__title ctl-card__title">Fleet settings</h2>
+          <p className="ctl-cap" style={{ margin: "2px 0 0" }}>These cover every agent. They are not rules.</p>
+        </div>
+      </div>
+      {routeRow && (
+        <RouteSwitch rules={rules} plan={routePlan} routeEnforce={routeEnforce} busy={saving}
+          onSwitch={(m) => guard(() => void switchRouting(m))} onChoose={() => guard(chooseRouting)} />
+      )}
+      <OneKeySetting data={oneKey.data} note={oneKey.note} readiness={oneKey.readiness} busy={oneKey.busy} onChange={oneKey.change} />
+    </section>
+  );
+
   const recent = history.slice(0, 6);
   const edited = selected && draft ? selected : null;
 
@@ -1274,6 +1291,9 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                 {/* The first row: the rules shown by mode now, and what they matched in the last 7 days. None with no rules. */}
                 {rules.length > 0 && <RuleFigures lead={lead} tally={counts} loading={!actionsDone} />}
 
+                {/* Above Suggestions and the rule lists, so Model routing is found without scrolling past them. With one agent picked, that agent's rules come first. */}
+                {!agentFilter && fleetCard}
+
                 {suggestionCount > 0 && (
                   <section className="wr-panel ctl-card" aria-labelledby="gov-suggestions">
                     <div className="ctl-card__head"><h2 id="gov-suggestions" className="wr-panel__title ctl-card__title">Suggestions <span className="wr-panel__count">{suggestionCount}</span></h2></div>
@@ -1309,22 +1329,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                   </section>
                 ) : openLists}
 
-                {(routeRow || keyRow) && (
-                  <section className="wr-panel ctl-card" aria-labelledby="ctl-fleet-settings">
-                    <div className="ctl-card__head">
-                      <div style={{ minWidth: 0 }}>
-                        <h2 id="ctl-fleet-settings" className="wr-panel__title ctl-card__title">Fleet settings</h2>
-                        <p className="ctl-cap" style={{ margin: "2px 0 0" }}>These cover every agent. They are not rules.</p>
-                      </div>
-                    </div>
-                    {routeRow && (
-                      <RouteSwitch rules={rules} plan={routePlan} routeEnforce={routeEnforce} busy={saving}
-                        onSwitch={(m) => guard(() => void switchRouting(m))} onChoose={() => guard(chooseRouting)} />
-                    )}
-                    <OneKeySetting data={oneKey.data} note={oneKey.note} readiness={oneKey.readiness} busy={oneKey.busy} onChange={oneKey.change} />
-                  </section>
-                )}
-
+                {agentFilter && fleetCard}
                 {hasLists && closedLists}
                 {routeRow && routePlan && (
                   <Disclosure id="ctl-route-agents" title={ROUTE_BY_AGENT} summary={planCounts(routePlan)} open={routeOpen} onToggle={() => setRouteOpen((v) => !v)}>

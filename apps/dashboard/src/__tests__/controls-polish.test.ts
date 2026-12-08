@@ -108,14 +108,14 @@ async function mount() {
 const actions = () => asked.map((b) => String(b.action));
 
 describe('Controls, top to bottom', () => {
-  it('tiles first, then the rules for all agents, Fleet settings, the closed rows in order, and the footer', async () => {
+  it('tiles first, then Fleet settings, the rules for all agents, the closed rows in order, and the footer', async () => {
     const m = await mount();
     const main = m.el.querySelector('.ctl-main')!;
     const order = [...main.querySelectorAll('h2, :scope > p:last-child')].map((x) => x.textContent!.replace(/^›/, ''));
     expect(order).toEqual([
       'Rules by mode, now', 'Rule matches, last 7 days',
-      'Rules for all agents',
       'Fleet settings',
+      'Rules for all agents',
       'Rules for specific agentsOnly night-batch has extra rules', 'Off and not set up1 · 1 off',
       'Model routing, by agent1 agent has a cheaper model · 1 has no recent calls',
       'One key per agent, by agent1 agent without its own key · 1 not seen yet · Mark retired · 1 retired · Undo',
