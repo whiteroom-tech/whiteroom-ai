@@ -510,6 +510,8 @@
    full-width; on wider screens nothing changes. */
 @media (max-width: 720px) {
   .wr-table__scroll { display: grid; grid-template-columns: minmax(min-content, 1fr); overflow-x: auto; overscroll-behavior-x: contain; }
+  /* Compliance checks, By agent: Agent and Status fit the screen together, so the status reads whole before the row scrolls sideways (IndustryChecks.tsx). */
+  :root { --ic-agent-min: 118px; --ic-status-min: 9.5rem; }
   /* The head scrolls with the rows here, not pinned: it can't pin to the page on
      phones anyway, because the panel around a table clips overflow. */
   .wr-table__head { position: static; }

@@ -8,6 +8,8 @@
 // compare against what shipped, not against the new code itself. Since then the
 // page's name cells wrap long agent ids (white-space: normal, PR #575), a layout
 // change made outside this feature, and the page snapshots carry it.
+// The same goes for the Agent and Status column minimums, which read a phone
+// override (--ic-agent-min, --ic-status-min) since PR #610.
 // Every source, type and area mapping here is made up (the repo is public).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement as h } from 'react';
