@@ -496,7 +496,7 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
 
   const columns: Column<AgentRow>[] = [
     {
-      key: 'agent', header: 'Agent', width: 'minmax(200px, 1.5fr)', render: ({ agent: a }) => (
+      key: 'agent', header: 'Agent', width: 'minmax(var(--ic-agent-min, 200px), 1.5fr)', render: ({ agent: a }) => (
         <span style={{ display: 'grid', minWidth: 0, padding: '6px 0', whiteSpace: 'normal' }}>
           <Link href={reviewHref(a.agentId, status.pack.id, reviewFleet)} className="wr-link" style={{ fontWeight: 600, color: a.name ? undefined : 'var(--warn-tx)', whiteSpace: 'normal' }}>{a.name ?? 'No name'}</Link>
           <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 8px' }}>
@@ -513,8 +513,9 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
       ),
     },
     {
-      // Wide enough for the longest word ("Passing with exceptions") at any text size; the word may also wrap, and is never cut.
-      key: 'status', header: 'Status', width: 'minmax(13.5rem, 1.2fr)', render: (row) => (
+      // On wider screens, wide enough for the longest word ("Passing with exceptions") at any text size.
+      // On a phone both minimums shrink (globals.css) so Agent and Status fit side by side before the rest scrolls; there the word wraps, and is never cut.
+      key: 'status', header: 'Status', width: 'minmax(var(--ic-status-min, 13.5rem), 1.2fr)', render: (row) => (
         <span className={css.status}>
           <StatusWord status={row.standing.status} reason={shownReason(row) ?? undefined} />
         </span>
