@@ -1761,9 +1761,9 @@ export function readAgentTypes(v: unknown): PackAgentType[] {
 function packLinesOf(pack: Record<string, unknown>, whereOn: boolean): { lines: PackLine[]; linesWritten: string[] | null; sources: Record<string, PackSource> } {
   const lines = readPackLines(pack.lines);
   // Each source's own lines, kept only as a list of text; the page doesn't read them, but nothing odd passes through.
-  // Its `in` and `from` (where and from when it applies) are kept only with `whereAsOf` in the reply, and only in a shape this build reads.
+  // Its `in` and `from` (where and from when it applies) are kept only with `whereAsOf` in the reply, and only in a shape this build reads (`in` is a place list like any other: "US" alone or listed places).
   const sources = Object.fromEntries(Object.entries(pack.sources as Record<string, Omit<PackSource, 'lines' | 'in' | 'from'> & { lines?: unknown; in?: unknown; from?: unknown }>).map(([k, { lines: l, in: places, from, ...s }]) => [k, {
-    ...s, ...(strs(l) && { lines: [...l] }), ...(whereOn && strs(places) && places.length > 0 && { in: [...places] }), ...(whereOn && utcDay(from) && { from }),
+    ...s, ...(strs(l) && { lines: [...l] }), ...(whereOn && readCodes(places) && { in: readCodes(places)! }), ...(whereOn && utcDay(from) && { from }),
   }]));
   return { lines, linesWritten: readLinesWritten(pack.linesWritten, lines), sources };
 }

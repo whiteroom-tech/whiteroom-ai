@@ -176,6 +176,11 @@ describe('readPackStatus: where agents operate', () => {
     const s = sampleStatus();
     const r = readPackStatus(wire({ pack: { ...s.pack, sources: { naic_bulletin: { ...s.pack.sources.naic_bulletin, in: 'US', from: 20270101 }, nydfs_500: { ...s.pack.sources.nydfs_500, in: [], from: '2027-02-30' } } } }))!;
     expect(r.pack.sources.naic_bulletin).toEqual(s.pack.sources.naic_bulletin);
+    // A reach that isn't a place list ("US" with others, a place twice, one this build doesn't list) is dropped the same way.
+    for (const places of [['US', 'US-NY'], ['US-NY', 'US-NY'], ['US-ZZ']]) {
+      const odd = readPackStatus(wire({ pack: { ...s.pack, sources: { nydfs_500: { ...s.pack.sources.nydfs_500, in: places } } } }))!;
+      expect(odd.pack.sources.nydfs_500).toEqual(s.pack.sources.nydfs_500);
+    }
     expect(r.pack.sources.nydfs_500).toEqual(s.pack.sources.nydfs_500);
   });
 
