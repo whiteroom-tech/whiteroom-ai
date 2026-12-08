@@ -100,13 +100,13 @@ function WhereForm({ load, saving, onSave }: { load: WhereOk; saving: boolean; o
           )}
           {left.length > 0 && (
             <div className={css.addRow}>
-            <span className={`wr-select ${css.add}`}>
-              {/* A closed list: only these 56 names, never free text. The Add button adds the chosen one, so moving through the list by keyboard adds nothing. */}
-              <select aria-label="Add a state" disabled={saving} value={left.some(([c]) => c === pending) ? pending : ''} onChange={(e) => setPending(e.target.value)}>
-                <option value="">Add a state…</option>
-                {left.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-              </select>
-            </span>
+              <span className={`wr-select ${css.add}`}>
+                {/* A closed list: only these 56 names, never free text. The Add button adds the chosen one, so moving through the list by keyboard adds nothing. */}
+                <select aria-label="Add a state" disabled={saving} value={left.some(([c]) => c === pending) ? pending : ''} onChange={(e) => setPending(e.target.value)}>
+                  <option value="">Add a state…</option>
+                  {left.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+                </select>
+              </span>
               <Button disabled={saving || !left.some(([c]) => c === pending)} onClick={() => { setPicked((p) => (p.includes(pending) ? p : [...p, pending])); setPending(''); }}>Add</Button>
             </div>
           )}
