@@ -625,6 +625,22 @@ describe('Controls page', () => {
     one.root.unmount();
   });
 
+  it('a link to a rule in "Off and not set up" opens that row beside its editor; a link to a rule that is on leaves it closed', async () => {
+    const hidden = RULES.find((r) => r.mode === 'off' || (r.ruleType === 'tool_list' && (r.params as { blockedTools: string[] }).blockedTools.length === 0))!;
+    nav.params = new URLSearchParams(`rule=${hidden.id}`);
+    const m = await mount();
+    expect(m.el.querySelector('aside[aria-label="Edit rule"]')).toBeTruthy();
+    expect(m.disc('Off and not set up')!.getAttribute('aria-expanded')).toBe('true');
+    expect(m.el.querySelector('#ctl-rules-off-panel button.ctl-row')).toBeTruthy();
+    m.root.unmount();
+    nav.params = new URLSearchParams('rule=r3');
+    const on = await mount();
+    expect(on.el.querySelector('aside[aria-label="Edit rule"]')).toBeTruthy();
+    expect(on.disc('Off and not set up')!.getAttribute('aria-expanded')).toBe('false');
+    nav.params = new URLSearchParams();
+    on.root.unmount();
+  });
+
   it('Other rules’ one line is just the count when the rule’s mode is one this build doesn’t know', async () => {
     api.unknown = [{ ...base, id: 'rx', ruleType: 'made_up_type', mode: 'made_up_mode' as never, response: 'block', appliesTo: 'all', params: {} }];
     const m = await mount();
