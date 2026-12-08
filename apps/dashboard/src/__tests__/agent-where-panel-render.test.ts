@@ -218,6 +218,11 @@ describe('opened from a review’s Change link', () => {
       await flush();
       expect(now()).toBe('Every US state');
       expect(scrolled).toHaveBeenCalledTimes(1);
+      // The link followed again with the page already open: the hash alone changes.
+      window.location.hash = '';
+      window.location.hash = '#where-it-operates';
+      await act(async () => { window.dispatchEvent(new Event('hashchange')); });
+      expect(scrolled).toHaveBeenCalledTimes(2);
     } finally { proto.scrollIntoView = before; }
   });
 });
@@ -248,6 +253,14 @@ describe('the agent page', () => {
     await mount(page(undefined));
     expect(setup().textContent).not.toContain('Where');
     expect(panel()).toBeNull();
+  });
+
+  it('the link followed with the page already open opens Setup too', async () => {
+    await mount(page({ kind: 'ok', codes: null, version: 0 }));
+    expect(setup().getAttribute('aria-expanded')).toBe('false');
+    window.location.hash = '#where-it-operates';
+    await act(async () => { window.dispatchEvent(new Event('hashchange')); });
+    expect(setup().getAttribute('aria-expanded')).toBe('true');
   });
 
   it('the #where-it-operates link opens Setup', async () => {

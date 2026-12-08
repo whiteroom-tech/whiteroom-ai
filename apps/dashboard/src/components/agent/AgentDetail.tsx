@@ -179,7 +179,13 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
   const [where, setWhere] = useState<WhereLoad | null>(preview?.where ?? null);
   const [whereNote, setWhereNote] = useState<WhereNote | null>(null);
   // A review's Change link (#where-it-operates) opens Setup; the panel scrolls itself into view once it is drawn.
-  useEffect(() => { if (window.location.hash === `#${WHERE_PANEL_ID}`) setSetupOpen(true); }, []);
+  // Also when the link is followed with the page already open (the hash alone changes).
+  useEffect(() => {
+    const open = () => { if (window.location.hash === `#${WHERE_PANEL_ID}`) setSetupOpen(true); };
+    open();
+    window.addEventListener('hashchange', open);
+    return () => window.removeEventListener('hashchange', open);
+  }, []);
   const [diagnosis, setDiagnosis] = useState<FleetDiagnosis | null>(preview?.diagnosis ?? null);
   // Its display name (A2), shown with the id; null until read, or when it has none.
   const [name, setName] = useState<string | null>(preview?.name ?? null);

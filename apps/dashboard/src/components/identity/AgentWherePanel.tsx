@@ -177,12 +177,19 @@ export function AgentWherePanel({ fleetId, agentId, onLoad }: {
   }, [fleetId, agentId, on, tries]);
 
   // Opened from a review's Change link (#where-it-operates): once the panel is drawn, it is scrolled to. The page opens Setup.
+  // The same when the link is followed with the page already open (the hash alone changes).
   const landed = useRef(false);
+  const drawn = load.kind === 'ok' || load.kind === 'error';
   useEffect(() => {
-    if (landed.current || (load.kind !== 'ok' && load.kind !== 'error') || window.location.hash !== `#${WHERE_PANEL_ID}`) return;
-    landed.current = true;
-    requestAnimationFrame(() => document.getElementById(WHERE_PANEL_ID)?.scrollIntoView({ block: 'center' }));
-  }, [load.kind]);
+    if (!drawn) return;
+    const go = () => {
+      if (window.location.hash !== `#${WHERE_PANEL_ID}`) return;
+      requestAnimationFrame(() => document.getElementById(WHERE_PANEL_ID)?.scrollIntoView({ block: 'center' }));
+    };
+    if (!landed.current) { landed.current = true; go(); }
+    window.addEventListener('hashchange', go);
+    return () => window.removeEventListener('hashchange', go);
+  }, [drawn]);
 
   async function save(codes: string[] | null) {
     if (load.kind !== 'ok' || saving) return;

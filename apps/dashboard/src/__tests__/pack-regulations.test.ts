@@ -128,9 +128,9 @@ describe('PackRegulations', () => {
       expect(el.textContent).not.toContain('isn’t set yet');
       expect(el.textContent!.includes('The rules that relate to each agent’s work are under its name above.')).toBe(byAgent);
       expect(el.querySelector('[data-where-note]')).not.toBeNull();
-      act(() => root?.unmount()); el.remove();
+      // Each variant on its own tree; the last is left for afterEach.
+      if (byAgent) { await act(async () => root?.unmount()); el.remove(); }
     }
-    await mount(h('div'));
   });
 
   it('shows nothing for a pack with no sources and no citations', async () => {
