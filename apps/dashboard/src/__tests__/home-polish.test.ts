@@ -22,6 +22,7 @@ afterEach(async () => {
   for (const { root, el } of mounted.splice(0)) { await act(async () => { root.unmount(); }); el.remove(); }
   feed.fn.mockReset();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 async function mount(node: React.ReactElement) {
   const el = document.createElement('div');
@@ -81,7 +82,9 @@ describe('Live feed, a closed row', () => {
     feed.fn.mockReturnValue(new Promise((resolve) => { late = resolve; }));
     const { el } = await mount(panel());
     await act(async () => toggle(el).click()); await flush();
-    expect(text(toggle(el))).toContain('Loading…');
+    // Loading is said once, inside the row; the row's own line doesn't change.
+    expect(text(el.querySelector('#home-live-feed-panel [aria-busy=true]'))).toBe('Loading…');
+    expect(text(toggle(el))).not.toContain('Loading');
     await act(async () => toggle(el).click());
     await act(async () => late({ entries: rows(2), total: 2 })); await flush();
     expect(text(el)).not.toContain('made-up line');
@@ -148,7 +151,8 @@ describe('This week, Latest changes and the agents', () => {
     const width = paneIs(WIDE_PANE_PX - 1);
     const { el } = await mount(view());
     expect(order(el)).toEqual(['This week', 'Agents', 'Latest changes']);
-    const pane = watchers.find((w) => w.observe.mock.calls.length === 1)!;
+    // The page's own watcher: the one on the scrolling pane.
+    const pane = watchers.find((w) => w.observe.mock.calls.some(([node]) => (node as HTMLElement).classList?.contains('wr-page-body')))!;
     width.mockReturnValue(WIDE_PANE_PX + 200);
     await act(async () => pane.cb());
     expect(order(el)).toEqual(['This week', 'Latest changes', 'Agents']);
@@ -160,7 +164,6 @@ describe('This week, Latest changes and the agents', () => {
     await act(async () => { m.root.unmount(); });
     m.el.remove();
     expect(pane.disconnect).toHaveBeenCalledTimes(1);
-    vi.unstubAllGlobals();
   });
 
   it('Latest changes keeps its heading id, its caption and its links in both places', async () => {
