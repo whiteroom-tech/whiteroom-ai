@@ -56,7 +56,7 @@ export function readCodes(v: unknown): string[] | null {
 /** Places a short line names before "and N more". */
 const SHORT_MAX = 6;
 
-/** "NY, CO" in the order given ("AL, AK, AZ, CA, CO, CT and 9 more" for a long list), "Every US state", or "Not set". */
+/** "CO, NY" in the order given (the first six then "and 3 more" for a list of nine), "Every US state", or "Not set". */
 export function whereShort(codes: readonly string[] | null): string {
   if (!codes) return NOT_SET;
   if (codes.includes(EVERY_STATE)) return EVERY_STATE_WORDS;
@@ -64,13 +64,13 @@ export function whereShort(codes: readonly string[] | null): string {
   return codes.length > SHORT_MAX ? `${named} and ${codes.length - SHORT_MAX} more` : named;
 }
 
-/** "New York, Colorado", "Every US state", or "Not set". */
+/** "Colorado, New York" in the order given, "Every US state", or "Not set". */
 export function whereLong(codes: readonly string[] | null): string {
   if (!codes) return NOT_SET;
   return codes.includes(EVERY_STATE) ? EVERY_STATE_WORDS : codes.map(placeName).join(', ');
 }
 
-/** Setup's closed row: "NY, CO", "every US state" or "not set" (after "Where:"). */
+/** Setup's closed row: "CO, NY", "every US state" or "not set" (after "Where:"). */
 export function whereSummary(codes: readonly string[] | null): string {
   const s = whereShort(codes);
   return codes && !codes.includes(EVERY_STATE) ? s : s.charAt(0).toLowerCase() + s.slice(1);

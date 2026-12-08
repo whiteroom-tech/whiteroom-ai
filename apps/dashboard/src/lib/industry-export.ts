@@ -250,7 +250,7 @@ function agentList(ids: string[], total = ids.length): string {
 /**
  * What the owner reads for a refused export, from the status and the body
  * the engine (or the BFF) answered. `detail` is a list of agent ids for
- * register_changed and where_changed, ["agents"] or ["bytes"] for export_too_large, and the
+ * register_changed (where_changed sends them too; its text is fixed, so they are not read), ["agents"] or ["bytes"] for export_too_large, and the
  * agent id the BFF added to a bad_entry refusal (namedBadEntry).
  */
 export function exportRefusal(status: number, body: unknown): ExportRefusal {

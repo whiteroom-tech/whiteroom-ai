@@ -29,7 +29,7 @@ export const STALE_NOTE = 'Someone else changed this. It’s been reloaded.';
 export const UNKNOWN_AGENT = 'This agent isn’t known to WhiteRoom yet.';
 const SAVE_FAILED = 'Couldn’t save. Try again.';
 
-/** Whether the fleet has any compliance checks on: the panel is for those fleets only. */
+/** Whether compliance checks are on for the fleet: the panel is for those fleets only. */
 export function packOn(load: PacksLoad, fleetId: string): boolean {
   return load.kind === 'ok' && load.data.fleetId === fleetId && load.data.on.length > 0;
 }
