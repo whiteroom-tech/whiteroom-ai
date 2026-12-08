@@ -641,6 +641,20 @@ describe('Controls page', () => {
     on.root.unmount();
   });
 
+  it('a link to a rule that follows a job role opens no closed row: the rule is under its role’s card, already in view', async () => {
+    api.roles = [{ id: 'jr_1', name: 'Researchers', note: null, agents: [{ id: 'lead-agent', since: '2026-12-01T00:00:00Z' }] }];
+    // No agent has a rule of its own, so Rules for specific agents starts closed; the only rule naming agents follows the role.
+    for (const r of RULES) if (r.appliesTo !== 'all') api.saved[r.id] = { ...r, mode: 'off' };
+    api.created.push({ ...base, id: 'rr1', ruleType: 'spend_cap', mode: 'watch', response: 'block', appliesTo: ['lead-agent'], roleId: 'jr_1', params: { dailyCap: 75, scope: 'day', unit: 'dollars' } } as GovernanceRule);
+    nav.params = new URLSearchParams('rule=rr1');
+    const m = await mount();
+    expect(m.el.querySelector('aside[aria-label="Edit rule"]')).toBeTruthy();
+    expect(m.text()).toContain('Rules by job role');
+    expect(m.disc('Rules for specific agents')!.getAttribute('aria-expanded')).toBe('false');
+    nav.params = new URLSearchParams();
+    m.root.unmount();
+  });
+
   it('with one agent picked, a link to a rule for all agents opens "Also covered by…"; a link to a rule that isn’t running opens "Not running"', async () => {
     nav.params = new URLSearchParams('agent=lead-agent&rule=r3');
     const m = await mount();

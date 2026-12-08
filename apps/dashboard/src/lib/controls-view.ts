@@ -1145,37 +1145,42 @@ export const ruleConditionText = (rule: Pick<GovernanceRule, 'ruleType' | 'param
 /** A row's condition is said in full up to this many characters; past it, a list is counted. */
 export const CONDITION_ROW_MAX = 56;
 
+/** A list this long or longer is counted on a rule row; a shorter one keeps its names in view, wrapped. */
+export const CONDITION_COUNT_FROM = 3;
+
 /**
- * A long condition for a rule row, shortened by its type: a list is counted
- * ("7 models allowed", "1 tool"), never cut mid-text. Null when the condition
- * is short enough, or isn't a list. The full text stays in the editor, and the
- * row keeps it for screen readers.
+ * A long condition for a rule row, shortened by its type: a list of several
+ * is counted ("7 models allowed", "12 tools"), never cut mid-text. Null when
+ * the condition is short enough, isn't a list, or lists only one or two
+ * names: those stay in view, so the row still says which tool or model. The
+ * full text stays in the editor, and the row keeps it for screen readers.
  */
 export function ruleConditionShort(rule: Pick<GovernanceRule, 'ruleType' | 'params'>): { pre: string; val: string; post: string } | null {
   if (ruleConditionText(rule).length <= CONDITION_ROW_MAX) return null;
+  const several = (n: number) => n >= CONDITION_COUNT_FROM;
   switch (rule.ruleType) {
     case 'model_allowlist': {
       const n = (rule.params as ModelAllowlistParams).allowedModels.length;
-      return { pre: '', val: fmtCount(n), post: ` ${plural(n, 'model')} allowed` };
+      return several(n) ? { pre: '', val: fmtCount(n), post: ' models allowed' } : null;
     }
     case 'tool_list': {
       const n = (rule.params as ToolListParams).blockedTools.length;
-      return { pre: '', val: fmtCount(n), post: ` ${plural(n, 'tool')}` };
+      return several(n) ? { pre: '', val: fmtCount(n), post: ' tools' } : null;
     }
     case 'keyword': {
       const p = rule.params as KeywordParams;
-      if (!p.keywords.length) return null;
+      if (!several(p.keywords.length)) return null;
       const where = KEYWORD_WHERE[p.where];
-      return { pre: `${where[0].toUpperCase()}${where.slice(1)} contains `, val: fmtCount(p.keywords.length), post: ` ${plural(p.keywords.length, 'keyword')}` };
+      return { pre: `${where[0].toUpperCase()}${where.slice(1)} contains `, val: fmtCount(p.keywords.length), post: ' keywords' };
     }
     case 'step_order': {
       const p = rule.params as StepOrderParams;
-      if (!p.tools.length || !p.after.length) return null;
-      return { pre: '', val: fmtCount(p.tools.length), post: ` ${plural(p.tools.length, 'tool needs', 'tools need')} ${p.after.length === 1 ? 'a step' : `one of ${fmtCount(p.after.length)} steps`} first` };
+      if (!several(p.tools.length) || !p.after.length) return null;
+      return { pre: '', val: fmtCount(p.tools.length), post: ` tools need ${p.after.length === 1 ? 'a step' : `one of ${fmtCount(p.after.length)} steps`} first` };
     }
     case 'model_route': {
       const n = ladderOf(rule.params as ModelRouteParams).length;
-      return n ? { pre: 'Calls that could use a cheaper model, from ', val: fmtCount(n), post: ` ${plural(n, 'model')}` } : null;
+      return several(n) ? { pre: 'Calls that could use a cheaper model, from ', val: fmtCount(n), post: ' models' } : null;
     }
     default: return null;
   }
@@ -1212,6 +1217,17 @@ export function ruleGroups(rules: readonly GovernanceRule[]): {
     off: sorted.filter((r) => r.mode === 'off' && !notSetUp(r)),
     unset: sorted.filter(notSetUp),
   };
+}
+
+/**
+ * Which of the page's lists holds a rule, by the same test ruleGroups uses:
+ * "Off and not set up" first, then its job role's card, then the rules for
+ * all agents, else Rules for specific agents.
+ */
+export function ruleListOf(r: GovernanceRule): 'off' | 'role' | 'all' | 'own' {
+  if (r.mode === 'off' || notSetUp(r)) return 'off';
+  if (r.roleId) return 'role';
+  return r.appliesTo === 'all' ? 'all' : 'own';
 }
 
 /** An on rule that only alerts: it acts, but never stops a call, so it isn't counted as Enforce. */

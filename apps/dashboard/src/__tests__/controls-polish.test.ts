@@ -285,8 +285,9 @@ describe('Controls: a long condition on a rule row', () => {
     expect(models.querySelector('[aria-hidden="true"]')!.textContent).toBe('7 models allowed');
     expect(models.querySelector('.ctl-row__main .wr-sr-only')!.textContent).toBe(`Only ${MODELS.join(', ')}`);
     const tools = m.row('Tool list');
-    expect(tools.querySelector('[aria-hidden="true"]')!.textContent).toBe('1 tool');
-    expect(tools.querySelector('.ctl-row__main .wr-sr-only')!.textContent).toBe('Tools: delete_every_record_in_the_archive_store_without_asking_first');
+    // One long name stays in view, whole: the row still says which tool.
+    expect(tools.querySelector('.ctl-row__main .wr-sr-only')).toBeNull();
+    expect(tools.textContent).toContain('delete_every_record_in_the_archive_store_without_asking_first');
     // Scope, count and mode stay on the row, and the bar for a rule in Enforce.
     expect(models.querySelector('.ctl-mtag')!.textContent).toBe('Watch');
     expect(m.row('Loop breaker').className).toContain('is-block');

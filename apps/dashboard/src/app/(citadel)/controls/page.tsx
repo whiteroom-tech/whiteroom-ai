@@ -52,7 +52,7 @@ import {
   weakenings,
   averageDailySpend,
   sameValue,
-  blocksWhen, domainRefusal, domainsHidden, duplicateRules, hiddenList, listHidden, keywordGaps, readLookingTools, sendLookingTools, keywordsShort, modesWithoutBlock, leadCounts, modeCount, notSetUp, ruleCondition, ruleConditionShort, ruleConditionText, ruleGroups, rowCount, rowMeters, ruleStatus, whoFor, type RowCountCtx,
+  blocksWhen, domainRefusal, domainsHidden, duplicateRules, hiddenList, listHidden, keywordGaps, readLookingTools, sendLookingTools, keywordsShort, modesWithoutBlock, leadCounts, modeCount, notSetUp, ruleCondition, ruleConditionShort, ruleListOf, ruleConditionText, ruleGroups, rowCount, rowMeters, ruleStatus, whoFor, type RowCountCtx,
 } from "@/lib/controls-view";
 import { readDraft, removeDraft, writeDraft } from "@/lib/controls-draft";
 import set from "./_components/settings.module.css";
@@ -160,9 +160,11 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     if (linked) {
       // A link to a rule in a closed row opens that row, once, so the rule is in view beside its editor.
       // Whichever row holds it: Off and not set up, the rules for all agents (folded, or "Also covered by…" with one agent picked), or Rules for specific agents.
-      if (linked.mode === "off" || notSetUp(linked)) setOffOpen(true);
-      else if (linked.appliesTo === "all") { setAllOpen(true); setAlsoOpen(true); }
-      else setOwnOpen(true);
+      // A rule that follows a job role is under its role's card, which is always in view: nothing to open.
+      const list = ruleListOf(linked);
+      if (list === "off") setOffOpen(true);
+      else if (list === "all") { setAllOpen(true); setAlsoOpen(true); }
+      else if (list === "own") setOwnOpen(true);
       openRuleRef.current(ruleParam);
     } else if (unknownRules.some((r) => r.id === ruleParam)) setOtherOpen(true);
     else if (skippedRules.some((r) => r.id === ruleParam)) setSkippedOpen(true);

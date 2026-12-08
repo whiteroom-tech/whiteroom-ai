@@ -2,7 +2,7 @@
 // every number a chart or caption shows is the number the old lead line showed
 // for the same input. Also the row's short condition and Recent changes' groups.
 import { describe, expect, it } from 'vitest';
-import { changeGroups, CONDITION_ROW_MAX, leadCounts, matchParts, modeCaption, modeParts, modesWithoutBlock, rowCount, rowMeter, rowMeters, ruleConditionShort, ruleConditionText, type RowCountCtx } from '@/lib/controls-view';
+import { changeGroups, CONDITION_COUNT_FROM, CONDITION_ROW_MAX, ruleGroups, ruleListOf, leadCounts, matchParts, modeCaption, modeParts, modesWithoutBlock, rowCount, rowMeter, rowMeters, ruleConditionShort, ruleConditionText, type RowCountCtx } from '@/lib/controls-view';
 import { tallyFromRuleActions, tallyTotal } from '@/lib/governance';
 import type { GovernanceRule, RuleActionCounts } from '@/lib/whiteroom/types';
 
@@ -152,12 +152,24 @@ describe('A rule row’s condition, shortened by type when long', () => {
 
   it('a long list is counted, never cut mid-text', () => {
     expect(short({ ruleType: 'model_allowlist', params: { allowedModels: names(7, 'model') } })).toBe('7 models allowed');
-    expect(short({ ruleType: 'tool_list', params: { blockedTools: ['a_tool_with_a_name_long_enough_to_fill_the_whole_row_alone'] } })).toBe('1 tool');
     expect(short({ ruleType: 'tool_list', params: { blockedTools: names(12, 'tool') } })).toBe('12 tools');
     expect(short({ ruleType: 'keyword', params: { keywords: names(6, 'word'), where: 'incoming', wholeWord: true } })).toBe('Incoming data contains 6 keywords');
     expect(short({ ruleType: 'step_order', params: { tools: names(3, 'tool'), after: ['check_identity'] } })).toBe('3 tools need a step first');
-    expect(short({ ruleType: 'step_order', params: { tools: ['a_tool_with_a_name_long_enough_to_fill_the_whole_row_alone'], after: ['check_one', 'check_two'] } })).toBe('1 tool needs one of 2 steps first');
+    expect(short({ ruleType: 'step_order', params: { tools: names(3, 'tool'), after: ['check_one', 'check_two'] } })).toBe('3 tools need one of 2 steps first');
     expect(short({ ruleType: 'model_route', response: 'notify', params: { ladder: ['model-large-2026', 'model-medium-2026', 'model-small-2026'] } })).toBe('Calls that could use a cheaper model, from 3 models');
+  });
+
+  it('one or two long names stay in view: the row still says which tool or model', () => {
+    const long = (stem: string, n: number) => Array.from({ length: n }, (_, i) => `${stem}_with_a_name_long_enough_to_fill_the_whole_row_alone_${i + 1}`);
+    expect(CONDITION_COUNT_FROM).toBe(3);
+    for (const n of [1, 2]) {
+      expect(short({ ruleType: 'tool_list', params: { blockedTools: long('a_tool', n) } })).toBeNull();
+      expect(short({ ruleType: 'model_allowlist', params: { allowedModels: long('a-model', n) } })).toBeNull();
+      expect(short({ ruleType: 'keyword', params: { keywords: long('a word', n), where: 'incoming', wholeWord: true } })).toBeNull();
+      expect(short({ ruleType: 'step_order', params: { tools: long('a_tool', n), after: ['check_one', 'check_two'] } })).toBeNull();
+    }
+    expect(short({ ruleType: 'model_route', response: 'notify', params: { ladder: long('a-model', 2) } })).toBeNull();
+    expect(short({ ruleType: 'tool_list', params: { blockedTools: long('a_tool', 3) } })).toBe('3 tools');
   });
 
   it('a rule with nothing to count stays whole: hidden keywords, or a step rule with no tools or no steps', () => {
@@ -185,5 +197,21 @@ describe('Recent changes, grouped by rule', () => {
   it('nothing to group is nothing changed', () => {
     expect(changeGroups([])).toEqual([]);
     expect(changeGroups([e('1', 'a')])).toEqual([{ first: e('1', 'a'), earlier: [] }]);
+  });
+});
+
+describe('Which list holds a rule', () => {
+  it('agrees with ruleGroups: off or not set up first, then the job role, then all agents, else specific agents', () => {
+    const rules = [
+      rule({ mode: 'enforce' }),
+      rule({ appliesTo: ['night-batch'] }),
+      rule({ appliesTo: ['night-batch', 'day-desk'], roleId: 'role-1' }),
+      rule({ mode: 'off', appliesTo: ['night-batch'], roleId: 'role-1' }),
+      rule({ ruleType: 'tool_list', params: { blockedTools: [] } }),
+    ];
+    expect(rules.map(ruleListOf)).toEqual(['all', 'own', 'role', 'off', 'off']);
+    const g = ruleGroups(rules);
+    const held = (r: GovernanceRule) => g.off.includes(r) || g.unset.includes(r) ? 'off' : [...g.byRole.values()].flat().includes(r) ? 'role' : g.all.includes(r) ? 'all' : g.byAgent.some((a) => a.rules.includes(r)) ? 'own' : 'none';
+    expect(rules.map(held)).toEqual(rules.map(ruleListOf));
   });
 });
