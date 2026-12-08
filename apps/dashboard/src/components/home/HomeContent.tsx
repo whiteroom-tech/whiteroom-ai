@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Hint, pageOf, pageOfIndex, pageSpan, Pager, SegmentedControl, SelectChip, SkeletonCard, StatCard, StatusPill } from '@whiteroom/ui';
@@ -58,9 +58,9 @@ function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void } {
 export interface LastActive { day: string; runs: number }
 
 /**
- * Home: the five-second check (mockup › Home). A fact line, today's four
- * numbers, the agents as cards or a table, the latest rule and agent
- * changes, the live feed (closed until asked for) and a closing line.
+ * Home: the five-second check (mockup › Home). Today (one lead line and four
+ * numbers), This week with the latest rule and agent changes beside it, the
+ * agents as cards or a table, the live feed (a closed row) and a closing line.
  */
 export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshSignal }: {
   fleetId: string;
@@ -355,6 +355,8 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   onAuthError?: (message: string) => void;
 }) {
   const router = useRouter();
+  const pane = useRef<HTMLDivElement>(null);
+  const wide = useWidePane(pane);
   const view: AgentsView = viewPref ?? (agents.length > TABLE_FROM ? 'table' : 'cards');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<AgentSort>('attention');
@@ -415,22 +417,141 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
     ? <AgentActions agent={a} fleetId={fleet!.fleetId} authKey={fleet!.authKey} onChanged={(c) => onActed?.(a.agentId, c?.hold)} onAuthError={onAuthError} preview={fleet!.preview} toasts={toasts} />
     : null;
 
+  const agentsSection = (
+    <section key="agents" aria-labelledby="home-agents" className="wr-home-section wr-home-mid__agents">
+      <SectionHeader
+        id="home-agents"
+        title={<>Agents <span className="wr-home-count">{fmtCount(agents.length)}</span><Hint text={HELP.agents} /></>}
+        sub="Status now · tokens, savings, rule activity and score for the last 7 days."
+        meta={<SegmentedControl<AgentsView> label="Agents view" value={view} onChange={onViewChange} options={[{ value: 'cards', label: 'Cards' }, { value: 'table', label: 'Table' }]} />}
+      />
+      {(finding || nameNote) && (
+        <div style={{ display: 'grid', gap: 10, marginBottom: 12 }}>
+          {finding && (
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <input type="search" className="wr-input" aria-label="Find an agent" placeholder="Find an agent" value={search} onChange={(e) => setSearch(e.target.value)} style={{ flex: '1 1 14rem', minWidth: 0, maxWidth: '22rem' }} />
+              <SelectChip label="Sort" value={sort} onChange={setSort} options={AGENT_SORTS} />
+            </div>
+          )}
+          {nameNote && <p className="wr-home-note">{nameNote}</p>}
+        </div>
+      )}
+      {agents.length === 0 ? (
+        <p className="wr-home-card wr-home-empty">No agents connected yet. They appear here on their first call through WhiteRoom.</p>
+      ) : sorted.length === 0 ? (
+        <p className="wr-home-card wr-home-empty">No agent matches &ldquo;{search}&rdquo;.</p>
+      ) : view === 'cards' ? (
+        <div className="wr-home-agents">
+          {paged.rows.map((a) => {
+            const w = weekOf(a.agentId);
+            const line = runLine(a);
+            return (
+              <div key={a.agentId} className="wr-agent-card">
+                <div className="wr-agent-card__head">
+                  {/* Name and status wrap together; a long name moves the status below it, never the score. */}
+                  <span className="wr-agent-card__who">
+                    <Link prefetch={false} href={agentHref(a.agentId)} className="wr-agent-card__name">{a.agentId}</Link>
+                    <StatusPill state={agentState(a)} />
+                    <ReadinessMark agentId={a.agentId} readiness={readiness} />
+                    {owners && <span className="wr-home-table__cap" style={{ flexBasis: '100%' }} data-owner>{ownerText(owners, a.agentId)}</span>}
+                  </span>
+                  <span className="wr-agent-card__end">
+                    {w?.score?.score != null && <ScoreRing score={w.score.score} />}
+                    {actions(a)}
+                  </span>
+                </div>
+                <div className="wr-agent-card__line">
+                  {line.label}{line.run !== null && <> <Link prefetch={false} href={runHref(`${a.agentId}~${line.run}`)} className="wr-link">#{line.run}</Link></>} · {runRest(line)}
+                </div>
+                {w && <WeekLine agentId={a.agentId} w={w} max={barMax} />}
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="wr-home-card wr-home-tablebox">
+          <table className={`wr-home-table${readinessTableClass(readiness)}`}>
+            <caption className="wr-sr-only">Agents</caption>
+            <thead>
+              <tr>
+                <th scope="col">Agent</th><th scope="col">Status</th><th scope="col">Last run</th>
+                <th scope="col" className="is-num">Input sent</th><th scope="col" className="is-num">Input saved, est.</th>
+                <th scope="col">{RULE_ACTIVITY}</th><th scope="col">Score</th><ReadinessHead readiness={readiness} /><th scope="col" className="wr-home-table__act"><span className="wr-sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {paged.rows.map((a) => {
+                const w = weekOf(a.agentId);
+                const line = runLine(a);
+                const outcomes = w?.rules ? ruleOutcomes(w.rules) : '';
+                const speed = w?.score?.speedScore;
+                return (
+                  // The name is the row's link; a click anywhere else on the row (not on a link or button) opens it too.
+                  // Not a click in the compliance mark's popover: it is drawn outside the row, but React passes its clicks up to it.
+                  <tr key={a.agentId} onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button,[role=menu],[role=status],[role=alert],dialog,[data-readiness-popover]')) router.push(agentHref(a.agentId)); }}>
+                    <td className="wr-home-table__agent"><Link prefetch={false} href={agentHref(a.agentId)} className="wr-home-table__name">{a.agentId}</Link>{owners && <> <span className="wr-home-table__owner" data-owner>{ownerText(owners, a.agentId)}</span></>}</td>
+                    <td><StatusPill state={agentState(a)} /></td>
+                    <td>{line.tasks ? <>{line.run !== null && <><Link prefetch={false} href={runHref(`${a.agentId}~${line.run}`)} className="wr-link">#{line.run}</Link> </>}<span className="wr-home-table__cap">{line.run !== null ? '· ' : ''}{line.tasks}</span></> : <span className="wr-home-muted">—</span>}</td>
+                    <td className="is-num">{w?.input !== undefined ? <Bit inCell end bar={<InputMeter agentId={a.agentId} value={w.input} max={barMax.input} />}>{fmtTokens(w.input)}</Bit> : '—'}</td>
+                    <td className="is-num" style={{ color: w?.saved ? 'var(--ok)' : undefined }} title={w ? savedTitle(w) : undefined}>{w?.saved ? <Bit inCell end bar={<SavedMeter agentId={a.agentId} value={w.saved} max={barMax.saved} />}>{fmtTokens(w.saved)}</Bit> : '—'}</td>
+                    <td className="wr-home-table__cap wr-home-table__rules" style={{ color: outcomes ? 'var(--tx)' : undefined }}>{outcomes && w?.rules ? <Bit inCell bar={<RuleBar agentId={a.agentId} rules={w.rules} max={barMax.rules} />}>{outcomes}</Bit> : '—'}</td>
+                    <td>{w?.score?.score != null ? <span className="wr-home-table__score"><ScoreRing score={w.score.score} />{speed != null && <span className="wr-home-table__cap">Speed {(speed / 10).toFixed(1).replace(/\.0$/, '')}</span>}</span> : <span className="wr-home-muted">—</span>}</td>
+                    <ReadinessCell agentId={a.agentId} readiness={readiness} />
+                    <td className="is-num wr-home-table__act">{actions(a)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {view === 'table' && sorted.length > 0 && <ChecksKey readiness={readiness} />}
+      {barMax.rules > 0 && sorted.length > 0 && <RuleBarLegend />}
+      {sorted.length > 0 && <div className={homeChartCss.pager}><Pager label="Agents" one="agent" per={AGENTS_PER_PAGE} page={paged.page} total={sorted.length} onPage={toPage} anchorId="home-agents" jump={jump} /></div>}
+      <p className="wr-home-note" style={{ marginTop: 8 }}>
+        {sort === 'attention' || !finding ? 'Agents needing attention first. ' : ''}Score out of 10: clean calls, speed and cost (once a task type is set), averaged.
+      </p>
+    </section>
+  );
+  const changesCard = (
+    <section key="changes" aria-labelledby="home-changes" className="wr-home-card wr-home-changes">
+      <div className="wr-home-changes__head">
+        <h2 id="home-changes" className="wr-home-changes__title">Latest changes</h2>
+        <p className="wr-home-changes__sub">Rule and agent changes, newest first.</p>
+      </div>
+      {changes !== null && changesFailing && <p role="status" className="wr-home-empty">Couldn&rsquo;t refresh changes. Showing the last ones loaded; retrying&hellip;</p>}
+      {changes === null
+        ? <LoadingLine>{changesFailing ? 'Couldn’t load changes. Retrying…' : 'Loading…'}</LoadingLine>
+        : changes.length === 0
+          ? <p className="wr-home-empty">No rule or agent changes yet.</p>
+          : changes.map((c) => (
+            <Link prefetch={false} key={c.key} href={c.href} className="wr-home-change">
+              <span className="wr-home-change__time">{c.time}</span>
+              <span className="wr-home-change__text">{c.text}</span>
+              <span aria-hidden="true" className="wr-home-muted">&rarr;</span>
+            </Link>
+          ))}
+    </section>
+  );
+
   return (
-    <div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+    <div ref={pane} className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
       <div className="wr-home">
         {failing && <RefreshFailed />}
-        <HomeFacts agents={agents} holds={report.holds} holdsKnown={report.holds !== undefined} flaggedToday={flaggedToday} todayRules={todayRules} fleet={fleet?.preview ? undefined : fleet} onResumed={() => onActed?.()} />
-
         <section aria-labelledby="home-today" className="wr-home-today">
           <h2 id="home-today" className="wr-home-today__title">Today · since 12:00 am {zoneName()}{todayLeadMinutes() > 0 && <> · may include calls from up to {todayLeadMinutes()} minutes before midnight</>}</h2>
-          {quiet && (
-            <p className="wr-home-quiet">
-              Quiet so far today.
-              {lastActive && <> <strong>Last activity {dayLabel(lastActive.day)}:</strong> {fmtCount(lastActive.runs)} {plural(lastActive.runs, 'run')}.</>}
-              {week && weekSentence(week) && <> This week: {weekSentence(week)}.</>}
-              {' '}<Link prefetch={false} href={ROUTES.runs} className="wr-link">Open Audit &rarr;</Link>
-            </p>
-          )}
+          <HomeFacts
+            agents={agents} holds={report.holds} holdsKnown={report.holds !== undefined} flaggedToday={flaggedToday} todayRules={todayRules}
+            fleet={fleet?.preview ? undefined : fleet} onResumed={() => onActed?.()}
+            quiet={quiet && (
+              <>
+                Quiet so far today.
+                {lastActive && <> <strong>Last activity {dayLabel(lastActive.day)}:</strong> {fmtCount(lastActive.runs)} {plural(lastActive.runs, 'run')}.</>}
+                {week && weekSentence(week) && <> This week: {weekSentence(week)}.</>}
+                {' '}<Link prefetch={false} href={ROUTES.runs} className="wr-link">Open Audit &rarr;</Link>
+              </>
+            )}
+          />
           <div className={`wr-home-strip ${homeChartCss.strip ?? ''}`}>
             <StatCard variant="card" label="Agents working" hint={HELP.agentsWorking} value={working} suffix={`/ ${fmtCount(report.agentCount)}`} sub={stateSummary(agents) || ' '} />
             <StatCard variant="card" label="Model calls" hint={HELP.modelCallsToday} value={today ? fmtCount(today.calls) : '—'} sub={today && today.calls === 0 && !todayFailing ? 'no calls yet today' : todaySub} trend={hasTileTrend(tileDays, 'calls') ? <TileTrend days={tileDays} field="calls" /> : undefined} />
@@ -451,120 +572,16 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
           </div>
         </section>
 
-        <section aria-labelledby="home-agents" className="wr-home-section">
-          <SectionHeader
-            id="home-agents"
-            title={<>Agents <span className="wr-home-count">{fmtCount(agents.length)}</span><Hint text={HELP.agents} /></>}
-            sub="Status now · tokens, savings, rule activity and score for the last 7 days."
-            meta={<SegmentedControl<AgentsView> label="Agents view" value={view} onChange={onViewChange} options={[{ value: 'cards', label: 'Cards' }, { value: 'table', label: 'Table' }]} />}
-          />
-          {(finding || nameNote) && (
-            <div style={{ display: 'grid', gap: 10, marginBottom: 12 }}>
-              {finding && (
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <input type="search" className="wr-input" aria-label="Find an agent" placeholder="Find an agent" value={search} onChange={(e) => setSearch(e.target.value)} style={{ flex: '1 1 14rem', minWidth: 0, maxWidth: '22rem' }} />
-                  <SelectChip label="Sort" value={sort} onChange={setSort} options={AGENT_SORTS} />
-                </div>
-              )}
-              {nameNote && <p className="wr-home-note">{nameNote}</p>}
-            </div>
-          )}
-          {agents.length === 0 ? (
-            <p className="wr-home-card wr-home-empty">No agents connected yet. They appear here on their first call through WhiteRoom.</p>
-          ) : sorted.length === 0 ? (
-            <p className="wr-home-card wr-home-empty">No agent matches &ldquo;{search}&rdquo;.</p>
-          ) : view === 'cards' ? (
-            <div className="wr-home-agents">
-              {paged.rows.map((a) => {
-                const w = weekOf(a.agentId);
-                const line = runLine(a);
-                return (
-                  <div key={a.agentId} className="wr-agent-card">
-                    <div className="wr-agent-card__head">
-                      {/* Name and status wrap together; a long name moves the status below it, never the score. */}
-                      <span className="wr-agent-card__who">
-                        <Link prefetch={false} href={agentHref(a.agentId)} className="wr-agent-card__name">{a.agentId}</Link>
-                        <StatusPill state={agentState(a)} />
-                        <ReadinessMark agentId={a.agentId} readiness={readiness} />
-                        {owners && <span className="wr-home-table__cap" style={{ flexBasis: '100%' }} data-owner>{ownerText(owners, a.agentId)}</span>}
-                      </span>
-                      <span className="wr-agent-card__end">
-                        {w?.score?.score != null && <ScoreRing score={w.score.score} />}
-                        {actions(a)}
-                      </span>
-                    </div>
-                    <div className="wr-agent-card__line">
-                      {line.label}{line.run !== null && <> <Link prefetch={false} href={runHref(`${a.agentId}~${line.run}`)} className="wr-link">#{line.run}</Link></>} · {runRest(line)}
-                    </div>
-                    {w && <WeekLine agentId={a.agentId} w={w} max={barMax} />}
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="wr-home-card wr-home-tablebox">
-              <table className={`wr-home-table${readinessTableClass(readiness)}`}>
-                <caption className="wr-sr-only">Agents</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Agent</th><th scope="col">Status</th><th scope="col">Last run</th>
-                    <th scope="col" className="is-num">Input sent</th><th scope="col" className="is-num">Input saved, est.</th>
-                    <th scope="col">{RULE_ACTIVITY}</th><th scope="col">Score</th><ReadinessHead readiness={readiness} /><th scope="col" className="wr-home-table__act"><span className="wr-sr-only">Actions</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paged.rows.map((a) => {
-                    const w = weekOf(a.agentId);
-                    const line = runLine(a);
-                    const outcomes = w?.rules ? ruleOutcomes(w.rules) : '';
-                    const speed = w?.score?.speedScore;
-                    return (
-                      // The name is the row's link; a click anywhere else on the row (not on a link or button) opens it too.
-                      // Not a click in the compliance mark's popover: it is drawn outside the row, but React passes its clicks up to it.
-                      <tr key={a.agentId} onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button,[role=menu],[role=status],[role=alert],dialog,[data-readiness-popover]')) router.push(agentHref(a.agentId)); }}>
-                        <td className="wr-home-table__agent"><Link prefetch={false} href={agentHref(a.agentId)} className="wr-home-table__name">{a.agentId}</Link>{owners && <div className="wr-home-table__cap" data-owner>{ownerText(owners, a.agentId)}</div>}</td>
-                        <td><StatusPill state={agentState(a)} /></td>
-                        <td>{line.tasks ? <>{line.run !== null && <><Link prefetch={false} href={runHref(`${a.agentId}~${line.run}`)} className="wr-link">#{line.run}</Link> </>}<span className="wr-home-table__cap">{line.run !== null ? '· ' : ''}{line.tasks}</span></> : <span className="wr-home-muted">—</span>}</td>
-                        <td className="is-num">{w?.input !== undefined ? <Bit inCell end bar={<InputMeter agentId={a.agentId} value={w.input} max={barMax.input} />}>{fmtTokens(w.input)}</Bit> : '—'}</td>
-                        <td className="is-num" style={{ color: w?.saved ? 'var(--ok)' : undefined }} title={w ? savedTitle(w) : undefined}>{w?.saved ? <Bit inCell end bar={<SavedMeter agentId={a.agentId} value={w.saved} max={barMax.saved} />}>{fmtTokens(w.saved)}</Bit> : '—'}</td>
-                        <td className="wr-home-table__cap wr-home-table__rules" style={{ color: outcomes ? 'var(--tx)' : undefined }}>{outcomes && w?.rules ? <Bit inCell bar={<RuleBar agentId={a.agentId} rules={w.rules} max={barMax.rules} />}>{outcomes}</Bit> : '—'}</td>
-                        <td>{w?.score?.score != null ? <span className="wr-home-table__score"><ScoreRing score={w.score.score} />{speed != null && <span className="wr-home-table__cap">Speed {(speed / 10).toFixed(1).replace(/\.0$/, '')}</span>}</span> : <span className="wr-home-muted">—</span>}</td>
-                        <ReadinessCell agentId={a.agentId} readiness={readiness} />
-                        <td className="is-num wr-home-table__act">{actions(a)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {view === 'table' && sorted.length > 0 && <ChecksKey readiness={readiness} />}
-          {barMax.rules > 0 && sorted.length > 0 && <RuleBarLegend />}
-          {sorted.length > 0 && <div className={homeChartCss.pager}><Pager label="Agents" one="agent" per={AGENTS_PER_PAGE} page={paged.page} total={sorted.length} onPage={toPage} anchorId="home-agents" jump={jump} /></div>}
-          <p className="wr-home-note" style={{ marginTop: 8 }}>
-            {sort === 'attention' || !finding ? 'Agents needing attention first. ' : ''}Score out of 10: clean calls, speed and cost (once a task type is set), averaged.
-          </p>
-        </section>
-
-        <ThisWeekCard days={chartDays} loaded={week !== null} failed={!!week && !week.days} todayFailed={todayFailing} />
-
-        <section aria-labelledby="home-changes" className="wr-home-section">
-          <SectionHeader id="home-changes" title="Latest changes" sub="Rule and agent changes, newest first." />
-          <div className="wr-home-card wr-home-changes">
-            {changes !== null && changesFailing && <p role="status" className="wr-home-empty">Couldn&rsquo;t refresh changes. Showing the last ones loaded; retrying&hellip;</p>}
-            {changes === null
-              ? <LoadingLine>{changesFailing ? 'Couldn’t load changes. Retrying…' : 'Loading…'}</LoadingLine>
-              : changes.length === 0
-                ? <p className="wr-home-empty">No rule or agent changes yet.</p>
-                : changes.map((c) => (
-                  <Link prefetch={false} key={c.key} href={c.href} className="wr-home-change">
-                    <span className="wr-home-change__time">{c.time}</span>
-                    <span className="wr-home-change__text">{c.text}</span>
-                    <span aria-hidden="true" className="wr-home-muted">&rarr;</span>
-                  </Link>
-                ))}
-          </div>
-        </section>
+        {/* This week sits above the agents with Latest changes beside it; on a narrow pane Latest changes goes below the agents.
+            The order on the page is the order in the document, so the keyboard follows what is seen. */}
+        <div className="wr-home-mid" data-wide={wide || undefined}>
+          {[
+            <ThisWeekCard key="week" days={chartDays} loaded={week !== null} failed={!!week && !week.days} todayFailed={todayFailing} />,
+            wide && changesCard,
+            agentsSection,
+            !wide && changesCard,
+          ]}
+        </div>
 
         {liveFeed}
 
@@ -574,6 +591,28 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
       </div>
     </div>
   );
+}
+
+/** Latest changes sits beside This week from this pane width (the page column, padding and scrollbar included). */
+export const WIDE_PANE_PX = 1180;
+
+/**
+ * Whether the pane is wide enough for Latest changes to sit beside This week. Measured before the first
+ * paint, so nothing jumps; false where there is nothing to measure (a server render, a test).
+ */
+function useWidePane(pane: React.RefObject<HTMLElement | null>): boolean {
+  const [wide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    const el = pane.current;
+    if (!el) return;
+    const measure = () => setWide(el.offsetWidth >= WIDE_PANE_PX);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [pane]);
+  return wide;
 }
 
 /** The agent list as one value, so a new agent rereads the week but a reorder doesn't. */
