@@ -593,8 +593,9 @@ export interface FleetAuth {
 //
 // The owner's actions (owner-actions.ts: a key for one agent or on the
 // engine's cloud identity, removing a key, the Bedrock role, gateway signing
-// keys) are taken by the engine only with the dashboard's service credential,
-// which the BFF adds after its owner check.
+// keys) pass the BFF's owner check, which adds the dashboard's service
+// credential. The engine takes all but one only with that credential: an
+// ordinary key it also removes for the fleet's own credential (the CLI path).
 function keyCall<T>(auth: FleetAuth, body: Record<string, unknown>): Promise<T> {
   return apiCall<T>({ ...body, fleet_id: auth.fleetId });
 }

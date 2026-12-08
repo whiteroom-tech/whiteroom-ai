@@ -1,7 +1,15 @@
-// The engine actions that are the fleet owner's (owner check in
-// control-auth.ts, which adds the dashboard's service credential). Shared by
-// the BFF's check and the browser, which sends these through the BFF: sent
-// straight to the engine with the fleet's key, the engine refuses them.
+// The engine actions that are the fleet owner's in the dashboard (owner check
+// in control-auth.ts, which adds the dashboard's service credential). Shared
+// by the BFF's check and the browser, which sends these through the BFF.
+//
+// Two layers, on purpose:
+// - DASHBOARD_ONLY_ACTIONS, a key for one agent and a key on the engine's
+//   cloud identity: the engine itself refuses these to a bare fleet key.
+// - Removing an ordinary provider key: owner-only here, among the people
+//   signed in to the dashboard. The engine still takes it from the fleet's
+//   own credential, which is how the CLI and scripts manage keys (decided
+//   Dec 8, 2026: the direct path stays). So this is a dashboard rule about
+//   teammates, not a guarantee about every holder of the fleet's credential.
 // No server-only imports here.
 
 /**
@@ -85,9 +93,9 @@ export const REVIEWER_ACTIONS: ReadonlySet<string> = new Set(['reviews_list', 'r
 export const CLOUD_IDENTITY_PROVIDERS: ReadonlySet<string> = new Set(['foundry-entra', 'bedrock-sigv4']);
 
 /**
- * The action, when a request body is the owner's to send, else null: a
- * dashboard-only action, a key on the engine's cloud identity, a key for one
- * agent, or removing a key.
+ * The action, when a request body is the owner's to send from the dashboard,
+ * else null: a dashboard-only action, a key on the engine's cloud identity, a
+ * key for one agent, or removing a key.
  */
 export function ownerActionOf(body: unknown): string | null {
   if (!body || typeof body !== 'object') return null;
@@ -98,6 +106,8 @@ export function ownerActionOf(body: unknown): string | null {
   // A key for one agent is that agent's identity ("One key per agent"): the owner's to make.
   // Any bound_agent at all, so an odd value can't skip the check (the engine refuses those anyway).
   const agentKey = action === 'store_key' && bound_agent !== undefined;
-  // Removing a key can cut an agent off: the owner's, like rotating keys.
+  // Removing a key can cut an agent off: in the dashboard it's the owner's, like rotating keys.
+  // The engine asks for the dashboard only when the key is one agent's; an ordinary key it
+  // also removes for the fleet's own credential (the CLI path, see the top of this file).
   return DASHBOARD_ONLY_ACTIONS.has(action) || cloudKey || agentKey || action === 'delete_key' ? action : null;
 }

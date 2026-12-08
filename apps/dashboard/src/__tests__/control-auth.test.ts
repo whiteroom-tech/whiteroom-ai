@@ -72,7 +72,8 @@ describe('controlActionOf', () => {
     expect(controlActionOf(body({ action: 'store_key', fleet_id: 'f1', provider: 'foundry-entra' }))).toEqual({ action: 'store_key', fleetId: 'f1' });
     expect(controlActionOf(body({ action: 'store_key', fleet_id: 'f1', provider: 'azure-openai' }))).toBeNull();
     expect(controlActionOf(body({ action: 'store_key', fleet_id: 'f1' }))).toBeNull();
-    // A key for one agent, and removing any key, are the owner's: one agent can't take or cut off another's identity.
+    // A key for one agent, and removing any key, are the owner's in the dashboard. (The engine itself keeps only
+    // one agent's key to the dashboard; an ordinary key it also removes for the fleet's own credential, the CLI path.)
     expect(controlActionOf(body({ action: 'store_key', fleet_id: 'f1', provider: 'anthropic', bound_agent: 'billing' }))).toEqual({ action: 'store_key', fleetId: 'f1' });
     expect(controlActionOf(body({ action: 'store_key', fleet_id: 'f1', bound_agent: '' }))).toEqual({ action: 'store_key', fleetId: 'f1' });
     expect(controlActionOf(body({ action: 'store_key', fleet_id: 'f1', bound_agent: 7 }))).toEqual({ action: 'store_key', fleetId: 'f1' });
