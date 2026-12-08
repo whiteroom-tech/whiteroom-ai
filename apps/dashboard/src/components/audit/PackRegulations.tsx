@@ -24,8 +24,8 @@ export const REGULATIONS_NOTE = 'Every row applies to every agent. Which regulat
 export const listedForNote = (lines: string) => `Listed for: ${lines}.`;
 /** The same line once the rules for each agent's work are shown under its name. */
 export const REGULATIONS_NOTE_BY_AGENT = 'Every row applies to every agent. The rules that relate to each agent’s work are under its name above.';
-/** In place of REGULATIONS_NOTE once the reply says where agents operate. */
-export const REGULATIONS_NOTE_ROWS = 'Every row applies to every agent.';
+/** In place of REGULATIONS_NOTE_BY_AGENT once the reply says where agents operate: the list then says which agents each regulation applies to, so "every agent" is left off. */
+export const REGULATIONS_NOTE_BY_AGENT_WHERE = 'The rules that relate to each agent’s work are under its name above.';
 /** Under the list with the per-source counts. */
 export const REGULATIONS_NOTE_WHERE = 'Counts use where you told us each agent operates. An agent with no place set counts for every regulation. WhiteRoom doesn’t decide which laws apply.';
 
@@ -83,7 +83,8 @@ export function PackRegulations({ sources, checks, questions, byAgent = false, l
           );
         })}
       </ul>
-      <p className={css.note}>{byAgent ? REGULATIONS_NOTE_BY_AGENT : whereAsOf ? REGULATIONS_NOTE_ROWS : REGULATIONS_NOTE}</p>
+      {!whereAsOf && <p className={css.note}>{byAgent ? REGULATIONS_NOTE_BY_AGENT : REGULATIONS_NOTE}</p>}
+      {whereAsOf && byAgent && <p className={css.note}>{REGULATIONS_NOTE_BY_AGENT_WHERE}</p>}
       {whereAsOf && <p className={css.note} data-where-note>{REGULATIONS_NOTE_WHERE}</p>}
       {listedFor && <p className={css.note} data-listed-for>{listedForNote(listedFor)}</p>}
     </Disclosure>

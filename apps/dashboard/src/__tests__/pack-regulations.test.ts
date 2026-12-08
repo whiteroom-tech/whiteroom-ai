@@ -119,6 +119,20 @@ describe('PackRegulations', () => {
     expect(el.textContent).not.toContain(REGULATIONS_NOTE);
   });
 
+  it('once the reply says where agents operate, no note says a regulation applies to every agent', async () => {
+    const where = { whereAsOf: '2026-12-06', whereSummary: { set: 1, notSet: 1, bySource: { a_law: 1 } } };
+    for (const byAgent of [true, false]) {
+      await mount(h(PackRegulations, { sources: SOURCES, checks: [row('1', 'owner', ['a_law'])], questions: ['owner'], byAgent, ...where }));
+      expect(el.textContent).toContain('Applies to 1 of 2 agents');
+      expect(el.textContent).not.toContain('applies to every agent');
+      expect(el.textContent).not.toContain('isn’t set yet');
+      expect(el.textContent!.includes('The rules that relate to each agent’s work are under its name above.')).toBe(byAgent);
+      expect(el.querySelector('[data-where-note]')).not.toBeNull();
+      act(() => root?.unmount()); el.remove();
+    }
+    await mount(h('div'));
+  });
+
   it('shows nothing for a pack with no sources and no citations', async () => {
     await mount(h(PackRegulations, { sources: {}, checks: [], questions: [] }));
     expect(el.innerHTML).toBe('');
