@@ -59,7 +59,7 @@ describe('the nav item’s rule', () => {
     expect(off.map((g) => g.group)).toEqual([null, 'Monitor', 'Setup']);
     expect(navFor({ compliance: false, dataRisk: true }).find((g) => g.group === 'Risk and Compliance')!.items.map((i) => i.key)).toEqual(['dataRisk']);
     expect(navFor({ compliance: true, dataRisk: true })).toEqual(NAV);
-    // Rev 8 step 6 adds Data and Risk between the two (nav-data-risk.test.ts).
+    // Data and Risk is first in the group (nav-data-risk.test.ts).
     expect(NAV.find((g) => g.group === 'Risk and Compliance')!.items.map((i) => [i.label, i.href])).toEqual([['Data and Risk', '/data-risk'], ['Compliance checks', '/compliance']]);
     // Sandbox sits in Setup, first.
     expect(NAV.find((g) => g.group === 'Setup')!.items.map((i) => i.label)).toEqual(['Sandbox', 'Fleet key', 'Settings']);
