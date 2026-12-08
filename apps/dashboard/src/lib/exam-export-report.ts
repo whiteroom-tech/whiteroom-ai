@@ -11,7 +11,8 @@
 import { esc, REPORT_CSP, REPORT_STYLE } from '@/lib/sandbox/practice/report';
 import { when } from '@/lib/review-report';
 import { DECISION_ROLE_LABEL, RISK_LABEL, STATUS_LABEL } from '@/lib/agent-register';
-import { DRAFT_LINE, isExportField, leftOutText, SIGNED_RECORD_LINE, SOURCE_LABEL, type ExportField, type ExportSource, type LeftOut, type SignedExport } from '@/lib/industry-export';
+import { DRAFT_LINE, exportSourceName, exportWhereOf, isExportField, leftOutText, SIGNED_RECORD_LINE, SOURCE_LABEL, type ExportField, type ExportSource, type LeftOut, type SignedExport } from '@/lib/industry-export';
+import { dayWords, NOT_SET, WHERE_TITLE, whereLong } from '@/lib/where';
 
 
 /** The source marks' look, added to the shared report style. */
@@ -109,6 +110,25 @@ const fieldsOf = (o: Record<string, unknown>) => Object.values(o).filter(isExpor
 
 const WHY: Record<string, string> = { high_risk: 'rated High', consumer_impact: 'direct consumer impact', financial_impact: 'material financial impact' };
 
+/**
+ * "Where each agent operates" (regulations by agent spec 7.4): one card per agent the export says it for, with the
+ * "You told us" mark and the regulations that apply. Its own label, not an exam item. Empty for an export without it.
+ */
+export function whereSectionHtml(e: SignedExport['export'], agentTitle: (id: string) => string): string {
+  const rows = e.agents.flatMap((a) => { const w = exportWhereOf(a); return w ? [{ id: a.agentId, w }] : []; });
+  if (rows.length === 0) return '';
+  const names = (ids: string[]) => ids.map((id) => esc(exportSourceName(e.pack.sources, id))).join('; ');
+  return `<h2>Where each agent operates</h2>
+${rows.map(({ id, w }) => `<div class="card" data-where-agent="${esc(id)}"><p><strong>${agentTitle(id)}</strong></p>
+<p>${esc(WHERE_TITLE)}: ${w.codes ? esc(whereLong(w.codes)) : `<span class="muted">${esc(NOT_SET)}</span>`} ${markHtml('you_told_us')}</p>
+${!w.codes && w.note ? `<p class="muted">${esc(w.note)}</p>` : ''}
+${w.regulations ? `<p>Regulations that apply: ${w.regulations.applies.length ? names(w.regulations.applies) : '<span class="muted">None</span>'}</p>
+${w.regulations.notHere.length ? `<p class="muted">Not where this agent operates: ${names(w.regulations.notHere)}</p>` : ''}
+${w.regulations.notYet.length ? `<p class="muted">Not in force yet: ${w.regulations.notYet.map((n) => `${esc(exportSourceName(e.pack.sources, n.source))} (from ${esc(dayWords(n.from))})`).join('; ')}</p>` : ''}` : ''}
+</div>`).join('\n')}
+`;
+}
+
 /** `leftOut`: registers the BFF couldn't send, so the copy says they're blank (they aren't in the signed file at all). */
 export function examExportHtml(s: SignedExport, leftOut: LeftOut | null = null, linesWritten: string | null = null): string {
   const e = s.export;
@@ -142,7 +162,7 @@ ${coverageWarnings(e.coverage).map((w) => `<p class="muted" data-coverage-warnin
 ${Array.isArray(e.coverage.limits) ? `<ul>${e.coverage.limits.map((l) => `<li class="muted">${esc(l)}</li>`).join('')}</ul>` : ''}
 <p>Not covered by WhiteRoom:</p><ul>${e.notCovered.map((l) => `<li class="muted">${esc(l)}</li>`).join('')}</ul></div>
 
-<h2>Exhibit A: AI use by operational area</h2>
+${whereSectionHtml(e, agentTitle)}<h2>Exhibit A: AI use by operational area</h2>
 ${e.exhibitA.note && e.exhibitA.note !== e.lowerBound ? `<p class="muted">${esc(e.exhibitA.note)}</p>` : ''}
 ${rowsWithAgents.length ? rowsWithAgents.map((r) => `<h3>${esc(r.area.value ?? 'No area set')}</h3>\n${fieldTable(fieldsOf(r as unknown as Record<string, unknown>), items, e.lowerBound)}`).join('\n')
     : '<p class="muted">No agents yet.</p>'}

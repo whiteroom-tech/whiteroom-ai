@@ -10,6 +10,7 @@ import { addDays, fmtStarted, localDay, runDayLabel, standOut } from '@/lib/runs
 import { dayKey, formatDayKey } from '@/lib/zone-time';
 import { checkName } from '@/lib/health-history';
 import type { RegisterEntry } from '@/lib/agent-register';
+import { whereRowText } from '@/lib/where';
 
 /** The runs per day read: still out, the counts, failed, or not offered by this engine. */
 export type RunDaysState = { kind: 'loading' } | { kind: 'ok'; days: RunDayCount[]; flaggedKnown: boolean } | { kind: 'failed' } | { kind: 'unsupported' };
@@ -165,6 +166,8 @@ export function setupSummary(s: {
   costNotScored: boolean;
   /** undefined: no Register panel for this viewer. */
   register?: { entry: RegisterEntry | null; updatedAt: string | null } | 'error';
+  /** Where it operates: its places, null for not set, 'error' for a failed read. undefined: no such panel (no pack on, an older engine, not the owner). */
+  where?: readonly string[] | null | 'error';
 }): SetupPart[] {
   const out: SetupPart[] = [];
   if (s.name !== undefined) out.push({ label: '', value: s.name || 'No name' });
@@ -174,5 +177,8 @@ export function setupSummary(s: {
     : { label: 'Task type', value: s.costNotScored ? 'not set, so Cost is not scored' : 'not set', warn: true });
   if (s.register === 'error') out.push({ label: 'Register', value: 'couldn’t load' });
   else if (s.register && !s.register.entry) out.push({ label: 'Register', value: 'not filled in', warn: true });
+  // "Where: NY, CO", "Where: every US state", "Where: not set" (amber: the panel only shows with compliance checks on).
+  if (s.where === 'error') out.push({ label: 'Where:', value: 'couldn’t load' });
+  else if (s.where !== undefined) out.push({ label: 'Where:', value: whereRowText(s.where), ...(s.where === null && { warn: true }) });
   return out;
 }

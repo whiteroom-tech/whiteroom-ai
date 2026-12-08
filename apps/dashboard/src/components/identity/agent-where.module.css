@@ -1,0 +1,21 @@
+/* Agent page › Setup › Where it operates: the choice, the picked places as chips, and a closed list to add from. */
+
+.body { display: grid; gap: 10px; min-width: 0; }
+.now { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.form { display: grid; gap: 10px; min-width: 0; }
+.choice { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.radio { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; font-size: var(--fs-md); cursor: pointer; }
+.radio input { margin: 0; accent-color: var(--brand); }
+.picker { display: grid; gap: 8px; min-width: 0; }
+.chips { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+/* The Controls pickers' chip look. */
+.chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-height: 1.625rem; padding: 0 2px 0 9px; border-radius: 6px; border: 1px solid var(--line2); background: var(--sunk); font-size: var(--fs-sm); color: var(--tx); overflow-wrap: anywhere; }
+.chip button { width: 24px; height: 24px; border: 0; background: none; color: var(--tx2); font-size: var(--fs-md); cursor: pointer; }
+.chip button:disabled { cursor: not-allowed; opacity: .6; }
+/* The whole width of the panel, at any screen size: a full-width list on a phone. */
+.add { display: flex; height: 32px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.clear { border: 0; padding: 0; background: none; font-family: inherit; cursor: pointer; min-height: 28px; }
+.clear:disabled { cursor: not-allowed; opacity: .6; }
+.failed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+@media (pointer: coarse) { .radio, .clear { min-height: 44px; } .add { height: 44px; } }

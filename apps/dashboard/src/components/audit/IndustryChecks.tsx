@@ -35,6 +35,7 @@ import {
 } from '@/lib/packs';
 import { counted } from '@/lib/format';
 import { countLine, fleetStandings, shownReason, SIGNOFFS_UNREAD, STANDING_LABEL, STANDING_TONE, standingFilter, type AgentStanding, type Standing } from '@/lib/agent-standing';
+import { whereFilterOptions, whereMatches, whereRowText, WHERE_TITLE } from '@/lib/where';
 import css from './industry-checks.module.css';
 import { INDUSTRY_CATALOG } from '@/lib/sandbox/industry/recommend';
 import { ReviewView, useReviewsSection } from '@/components/audit/Reviews';
@@ -451,6 +452,8 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
   const { status, contacts, contactsPartial } = view;
   const [page, setPage] = useState(0);
   const [picked, setPicked] = useState<Standing | null>(null);
+  // The place picked in "Where it operates": a place's code, "not set", or '' for every agent.
+  const [place, setPlace] = useState('');
   // The agent whose settings that didn't pass are listed under its row.
   const [open, setOpen] = useState<string | null>(null);
   const gapsId = `${useId()}-gaps`;
@@ -462,7 +465,16 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
   const line = useMemo(() => countLine(status, rows), [status, rows]);
   // A word that no agent has any more (after a reload) filters nothing.
   const filter = line.parts.some((p) => p.status === picked) ? picked : null;
-  const listed = filter ? rows.filter(standingFilter(filter)) : rows;
+  // Where agents operate (regulations by agent spec 7.2): only with the engine's day in the reply. Without it, no line and no filter.
+  const whereOn = !!status.whereAsOf;
+  const places = useMemo(() => (whereOn ? whereFilterOptions(items) : []), [whereOn, items]);
+  // A place no agent names any more (after a reload) filters nothing.
+  const placeFilter = places.some((o) => o.value === place) ? place : '';
+  // When that happens the list is the whole list again, from its first page, as when the viewer clears the filter.
+  useEffect(() => { if (place && !placeFilter) { setPlace(''); setPage(0); } }, [place, placeFilter]);
+  const byStatus = filter ? rows.filter(standingFilter(filter)) : rows;
+  // Client side, over the one reply. The counts above still cover every agent.
+  const listed = placeFilter ? byStatus.filter((r) => whereMatches(r.agent.where, placeFilter)) : byStatus;
   const shown = pageOf(listed, page, AGENTS_PER_PAGE);
   const notLive = items.filter(notLiveYet).length;
   const sources = status.pack.sources;
@@ -493,6 +505,9 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
           </span>
           {areas && Object.hasOwn(areas, a.agentId) && (
             <span data-agent-rules={a.agentId} style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{agentRulesLine(sources, agentTypes, areas[a.agentId], !!status.pack.linesWritten)}</span>
+          )}
+          {whereOn && a.where && (
+            <span data-agent-where={a.agentId} style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>Where: {whereRowText(a.where.codes)}</span>
           )}
         </span>
       ),
@@ -547,13 +562,24 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
       </section>
 
       <section aria-label="Agents by status" data-count-line className={`wr-panel ${css.count}`}>
-        {line.parts.length > 0 && <div className={css.words}>
+        {(line.parts.length > 0 || places.length > 0) && <div className={css.words}>
           {line.parts.map((p) => (
             <button key={p.status} type="button" className={css.word} aria-pressed={filter === p.status} onClick={() => pick(filter === p.status ? null : p.status)}>
               <StatusPill label={p.label} tone={TONE_PILL[STANDING_TONE[p.status]]} /><strong>{p.count.toLocaleString('en-US')}</strong>
             </button>
           ))}
           {filter && <span className={css.all}><Button size={28} onClick={() => pick(null)}>Show all</Button></span>}
+          {places.length > 0 && (
+            <label className={css.place} data-where-filter>
+              <span>{WHERE_TITLE}</span>
+              <span className="wr-select">
+                <select value={placeFilter} onChange={(e) => { setPlace(e.target.value); setPage(0); }}>
+                  <option value="">All agents</option>
+                  {places.map((o) => <option key={o.value} value={o.value}>{o.label} ({o.count.toLocaleString('en-US')})</option>)}
+                </select>
+              </span>
+            </label>
+          )}
         </div>}
         <SplitBar label="Agents by status"
           parts={line.parts.map((p) => ({ label: STANDING_LABEL[p.status], value: p.count, token: TONE_TOKEN[STANDING_TONE[p.status]] }))} />
@@ -575,13 +601,13 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
 
       <DataTable caption="By agent" columns={columns} rows={shown.rows} rowKey={(r) => r.agent.agentId} rowHeight={64}
         expandedKey={open ?? undefined} renderExpanded={({ agent: a }) => <AgentGaps id={gapsId} agent={a} gaps={gapsOf.get(a.agentId) ?? []} linkOf={view.reviewer ? null : (c) => shownLink(agentGapLink(c, a.agentId))} />}
-        empty="No agents yet. Agents show here once they’re registered or make a production call."
+        empty={placeFilter && rows.length > 0 ? 'No agents match.' : 'No agents yet. Agents show here once they’re registered or make a production call.'}
         footer={shown.pages > 1 ? <Pager label="Agents" one="agent" per={AGENTS_PER_PAGE} page={shown.page} total={listed.length} onPage={setPage} /> : undefined} />
 
       <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>An agent’s name opens its review, with every row and the rule it relates to.{changes ? ` ${CHANGE_LIMITS}` : ''}</p>
 
       <PackRegulations sources={sources} checks={status.checks} questions={groups.map((g) => g.question.id)} byAgent={areas !== null && Object.keys(areas).length > 0}
-        listedFor={linesWrittenWords(status.pack)} />
+        listedFor={linesWrittenWords(status.pack)} whereAsOf={status.whereAsOf} whereSummary={status.whereSummary} />
 
       {tools}
     </>

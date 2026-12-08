@@ -9,6 +9,11 @@
 .word:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .word strong { margin-left: 6px; font-weight: 600; color: var(--tx); font-variant-numeric: tabular-nums; }
 .all { margin-left: 4px; }
+/* "Where it operates": a second filter at the row's end; on a narrow screen it takes its own full-width line. */
+.place { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--fs-sm); color: var(--tx2); min-width: 0; }
+.place :global(.wr-select) { min-width: 0; }
+.place select { max-width: 100%; }
+@media (max-width: 520px) { .place { flex: 1 1 100%; margin-left: 0; } .place :global(.wr-select) { flex: 1 1 auto; display: flex; } }
 .notes { margin: 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--tx2); }
 .notes span + span::before { content: ' '; }
 .amber { color: var(--warn-tx); }

@@ -4,6 +4,7 @@
 
 import type { ComplianceEvent } from '@/lib/whiteroom/types';
 import { changeReasonText, OUTCOME_LABEL, signerText } from '@/lib/reviews';
+import { EVERY_STATE, EVERY_STATE_WORDS, placeName } from '@/lib/where';
 
 export const EVENTS_TITLE = 'Compliance events';
 export const EVENTS_HISTORY = 'This is history. Current status is on';
@@ -12,6 +13,8 @@ export const EVENTS_LEGACY = 'Some older events were archived and aren’t liste
 export const EVENTS_OLD_ENGINE = 'This list needs a newer WhiteRoom server.';
 export const EVENTS_EMPTY = 'No compliance events yet.';
 export const EVENTS_ERROR = 'Couldn’t load compliance events.';
+/** A change to where an agent operates. */
+export const WHERE_CHANGED = 'Where it operates changed';
 
 /** A row's key: seq is unique in a fleet's trail; the time and type keep it unique if an engine ever repeats one. */
 export const eventKey = (e: ComplianceEvent) => `${e.seq}\u0000${e.time}\u0000${e.type}`;
@@ -46,5 +49,10 @@ export function eventText(e: ComplianceEvent, names: Record<string, string> = {}
     }
     case 'agent_register_changed':
       return 'Register entry recorded';
+    case 'agent_jurisdictions_changed': {
+      const list = (codes: string[] | undefined) => (codes ?? []).map((c) => (c === EVERY_STATE ? EVERY_STATE_WORDS : placeName(c))).join(', ');
+      const parts = [e.added?.length ? `added ${list(e.added)}` : '', e.removed?.length ? `removed ${list(e.removed)}` : ''].filter(Boolean);
+      return parts.length ? `${WHERE_CHANGED}: ${parts.join('; ')}` : WHERE_CHANGED;
+    }
   }
 }

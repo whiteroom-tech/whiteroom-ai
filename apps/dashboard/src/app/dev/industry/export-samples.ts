@@ -31,7 +31,16 @@ function areaRow(area: string | null, areaId: string | null, agents: string[], i
 
 const empty = (area: string, id: string) => areaRow(area, id, [], 0);
 
-export function sampleSignedExport(draft = true): SignedExport {
+/** The export's regulations at mapping version 2: made-up reach, as the sample pack's sources have it. */
+const WHERE_SOURCES = {
+  naic_bulletin: { name: 'NAIC Model Bulletin: Use of Artificial Intelligence Systems by Insurers', where: 'As adopted by each state', in: ['US'] },
+  nydfs_500: { name: '23 NYCRR Part 500', where: 'New York only', in: ['US-NY'] },
+  co_sb26_189: { name: 'Colorado SB 26-189', where: 'Colorado, from January 1, 2027', in: ['US-CO'], from: '2027-01-01' },
+};
+const LATER = [{ source: 'co_sb26_189', from: '2027-01-01' }];
+
+/** `where`: an engine with where agents operate on (mapping version 2): each agent's place and the regulations that apply. */
+export function sampleSignedExport(draft = true, where = false): SignedExport {
   // read_claim is labeled Loss experience (D.15) and Medical (D.16).
   const dRows = Array.from({ length: 25 }, (_, i) => told(`D.${i + 1}`, i === 14 || i === 15 ? [{ agentId: 'claims-intake', tool: 'read_claim', system: 'Claims system' }] : []));
   return {
@@ -41,11 +50,11 @@ export function sampleSignedExport(draft = true): SignedExport {
       draft,
       draftNote: draft ? 'Draft: the rule mapping hasn’t been reviewed by counsel.' : null,
       supplement: { name: 'NAIC AI Risk Evaluation Supplement', version: '7.0', textRead: '2026-12-05' },
-      pack: { id: 'insurance', version: 1, name: 'Insurance', mappingReviewedOn: '2026-12-04', mappingOwner: 'Sample owner', counselReviewedOn: draft ? null : '2026-12-20' },
-      mappingVersion: 1,
+      pack: { id: 'insurance', version: 1, name: 'Insurance', mappingReviewedOn: '2026-12-04', mappingOwner: 'Sample owner', counselReviewedOn: draft ? null : '2026-12-20', ...(where && { sources: WHERE_SOURCES }) },
+      mappingVersion: where ? 2 : 1,
       sources: {
         whiteroom_saw: 'WhiteRoom saw it in the calls that went through it, or in its own records.',
-        you_told_us: 'You told us, in the agent register. WhiteRoom does not check it.',
+        you_told_us: where ? 'You told us, in the agent register or on the agent’s page. WhiteRoom does not check it.' : 'You told us, in the agent register. WhiteRoom does not check it.',
         not_covered: 'Not covered by WhiteRoom.',
       },
       reading: 'Each field names the exam item it answers or relates to. It shows which controls are configured and what was recorded; it is not legal advice.',
@@ -73,9 +82,27 @@ export function sampleSignedExport(draft = true): SignedExport {
       },
       notCovered: ['GLMs and other models that don’t call through WhiteRoom.', 'Training data.', 'Effects on financial statements.', 'Regulatory actions.', 'The Board’s role.'],
       agents: [
-        { agentId: 'claims-intake', name: 'Claims intake', source: 'whiteroom_saw', known: 'registered' },
-        { agentId: 'policy-helper', name: null, source: 'whiteroom_saw', known: 'register_only' },
-        { agentId: 'triage-bot', name: 'Triage', source: 'whiteroom_saw', known: 'seen_calling' },
+        {
+          agentId: 'claims-intake', name: 'Claims intake', source: 'whiteroom_saw', known: 'registered',
+          ...(where && {
+            where: { source: 'you_told_us', codes: ['US-CO', 'US-NY'], setBy: 'user:sample', setAt: '2026-12-05T12:00:00.000Z', events: ['evt_sample_2'] },
+            regulations: { applies: ['naic_bulletin', 'nydfs_500'], notHere: [], notYet: LATER, rowsNotApplicable: [] },
+          }),
+        },
+        {
+          agentId: 'policy-helper', name: null, source: 'whiteroom_saw', known: 'register_only',
+          ...(where && {
+            where: { source: 'you_told_us', codes: ['US-TX'], setBy: 'user:sample', setAt: '2026-12-05T12:05:00.000Z', events: ['evt_sample_3'] },
+            regulations: { applies: ['naic_bulletin'], notHere: ['nydfs_500'], notYet: LATER, rowsNotApplicable: [] },
+          }),
+        },
+        {
+          agentId: 'triage-bot', name: 'Triage', source: 'whiteroom_saw', known: 'seen_calling',
+          ...(where && {
+            where: { source: 'you_told_us', codes: null, note: 'Not set: every regulation in the pack is listed for this agent.' },
+            regulations: { applies: ['naic_bulletin', 'nydfs_500'], notHere: [], notYet: LATER, rowsNotApplicable: [] },
+          }),
+        },
       ],
       exhibitA: {
         note: LOWER,
@@ -155,6 +182,7 @@ export const EXPORT_STATES: Record<string, () => ExamExportState> = {
   reviewed: () => ({ kind: 'done', signed: sampleSignedExport(false) }),
   'left-out': () => ({ kind: 'done', signed: sampleSignedExport(true), leftOut: { count: 2, ids: ['policy-helper', 'quote-assist'] } }),
   changed: () => ({ kind: 'refused', refusal: exportRefusal(409, { reason: 'register_changed', detail: ['claims-intake', 'policy-helper'] }) }),
+  'where-changed': () => ({ kind: 'refused', refusal: exportRefusal(409, { reason: 'where_changed', detail: ['claims-intake'] }) }),
   'too-many': () => ({ kind: 'refused', refusal: exportRefusal(413, { reason: 'export_too_large', detail: ['agents'] }) }),
   'too-big': () => ({ kind: 'refused', refusal: exportRefusal(413, { reason: 'export_too_large', detail: ['bytes'] }) }),
   running: () => ({ kind: 'refused', refusal: exportRefusal(429, { reason: 'export_busy' }) }),

@@ -5,7 +5,7 @@ import type { ControlActor } from '@/lib/control-actors';
 
 /**
  * The control actions a page names a person for: holds, rule changes, industry
- * checks turned on or off and tool tags, a sign-off, and a reviewer granted or
+ * checks turned on or off and tool tags, where an agent operates, a sign-off, and a reviewer granted or
  * removed (dashboard-only changes: no engine action, recorded by
  * lib/reviewer-actions.ts).
  */
@@ -15,6 +15,7 @@ export const RECORDED_ACTIONS: ReadonlySet<string> = new Set([
   'pack_set', 'pack_lines_set', 'tool_tags_set',
   'review_signoff', 'reviewer_add', 'reviewer_remove',
   'role_create', 'role_update', 'role_delete', 'role_assign',
+  'agent_jurisdictions_set',
 ]);
 
 /** Pages read 30 days back; keep a little longer, then prune. */
