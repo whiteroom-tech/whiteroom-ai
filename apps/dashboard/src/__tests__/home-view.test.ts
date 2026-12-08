@@ -51,7 +51,9 @@ describe("Home (mockup parity)", () => {
     expect(text(home())).toContain("No agents on hold · 0 flagged runs today. Quiet so far today. Last activity Sat, Oct 24: 47 runs. This week: $3.17 spent, rules would have acted 120 times. Open Audit → · Last 7 days →");
     // Nothing known but the quiet day: the sentence stands alone, with no stray separator before it.
     const bare = text(home({ report: { ...REPORT, holds: undefined }, flaggedToday: null, lastActive: null, week: null }));
-    expect(bare).toContain("ESTQuiet so far today. Open Audit → · Last 7 days →");
+    // The heading's caption ends in the viewer's zone, whatever it is; the line starts right after it.
+    expect(bare).toMatch(/\S+Quiet so far today\. Open Audit → · Last 7 days →/);
+    expect(bare).not.toMatch(/[·.] Quiet so far today/);
   });
 
   it("Today is one block: the heading, one lead line, then the tiles; the quiet box is gone", () => {

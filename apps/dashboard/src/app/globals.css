@@ -650,7 +650,6 @@
 .wr-live-step[data-failed] .wr-live-step__label { color: var(--bad); }
 .wr-live-meta { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--tx3); }
 .wr-live-badge { display: inline-flex; align-items: center; gap: 6px; min-height: 1.375rem; margin-left: 10px; padding: 0 9px; border-radius: 99px; background: var(--sunk); color: var(--tx2); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
-.wr-btn--reveal { background: var(--brand-dim); color: var(--brand); border-color: var(--brand); font-weight: 600; }
 .wr-link { font-size: var(--fs-sm); font-weight: 500; color: var(--brand); text-decoration: none; white-space: nowrap; }
 .wr-link:hover { text-decoration: underline; }
 .wr-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 3px; }
