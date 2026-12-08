@@ -470,6 +470,8 @@ export function IndustryStatus({ view, chooser = null, toggle = null, tools = nu
   const places = useMemo(() => (whereOn ? whereFilterOptions(items) : []), [whereOn, items]);
   // A place no agent names any more (after a reload) filters nothing.
   const placeFilter = places.some((o) => o.value === place) ? place : '';
+  // When that happens the list is the whole list again, from its first page, as when the viewer clears the filter.
+  useEffect(() => { if (place && !placeFilter) { setPlace(''); setPage(0); } }, [place, placeFilter]);
   const byStatus = filter ? rows.filter(standingFilter(filter)) : rows;
   // Client side, over the one reply. The counts above still cover every agent.
   const listed = placeFilter ? byStatus.filter((r) => whereMatches(r.agent.where, placeFilter)) : byStatus;

@@ -197,8 +197,12 @@ describe('agent_jurisdictions_get', () => {
     fetchMock.mockImplementation(async () => reply({ fleetId: 'f1', agents: [{ agentId: 'other', codes: ['US'], version: 1 }] }));
     await expect(agentJurisdictionsGet('f1', 'a1')).resolves.toEqual({ agentId: 'a1', codes: null, version: 0 });
   });
-  it('a reply it can’t read, or one for another fleet, is a failure, never "not set"', async () => {
-    for (const body of [{ agents: 'none' }, { fleetId: 'f2', agents: [] }, { fleetId: 'f1', agents: [{ agentId: 'a1', codes: ['US-ZZ'], version: 1 }] }, { fleetId: 'f1', agents: [{ agentId: 'a1', codes: ['US'], version: '1' }] }, { fleetId: 'f1', agents: [{ agentId: 'a1', codes: [], version: 1 }] }]) {
+  it('an entry kept after a clear (codes null) is not set, at its own version', async () => {
+    fetchMock.mockImplementation(async () => reply({ fleetId: 'f1', agents: [{ agentId: 'a1', codes: null, version: 5 }] }));
+    await expect(agentJurisdictionsGet('f1', 'a1')).resolves.toEqual({ agentId: 'a1', codes: null, version: 5 });
+  });
+  it('a reply it can’t read, or one for another fleet or for none, is a failure, never "not set"', async () => {
+    for (const body of [{ agents: 'none' }, { fleetId: 'f2', agents: [] }, { agents: [] }, { agents: [{ agentId: 'a1', codes: ['US'], version: 1 }] }, { fleetId: 'f1', agents: [{ agentId: 'a1', codes: null }] }, { fleetId: 'f1', agents: [{ agentId: 'a1', codes: ['US-ZZ'], version: 1 }] }, { fleetId: 'f1', agents: [{ agentId: 'a1', codes: ['US'], version: '1' }] }, { fleetId: 'f1', agents: [{ agentId: 'a1', codes: [], version: 1 }] }]) {
       fetchMock.mockImplementation(async () => reply(body));
       await expect(agentJurisdictionsGet('f1', 'a1')).rejects.toBeInstanceOf(WhiteRoomApiError);
     }

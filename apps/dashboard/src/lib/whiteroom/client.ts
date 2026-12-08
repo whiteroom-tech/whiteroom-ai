@@ -1884,11 +1884,12 @@ const placesOrNull = (v: unknown): v is string[] | null => v === null || readCod
 /** Where one agent operates, as stored: no entry reads as not set (`codes` null, `version` 0). */
 export async function agentJurisdictionsGet(fleetId: string, agentId: string): Promise<AgentPlaces> {
   const r = await apiCall<unknown>({ action: 'agent_jurisdictions_get', fleet_id: fleetId, agent_id: agentId });
-  if (!obj(r) || (r.fleetId !== undefined && r.fleetId !== fleetId) || !Array.isArray(r.agents)) throw unreadable('agent_jurisdictions_get');
+  if (!obj(r) || r.fleetId !== fleetId || !Array.isArray(r.agents)) throw unreadable('agent_jurisdictions_get');
   const mine = r.agents.find((a) => obj(a) && a.agentId === agentId) as Record<string, unknown> | undefined;
   if (!mine) return { agentId, codes: null, version: 0 };
-  const codes = readCodes(mine.codes);
-  if (!codes || !whole(mine.version)) throw unreadable('agent_jurisdictions_get');
+  // An entry kept after a clear (codes null) is not set, at the entry's version, so the next save carries it.
+  const codes = mine.codes === null ? null : readCodes(mine.codes);
+  if ((mine.codes !== null && !codes) || !whole(mine.version)) throw unreadable('agent_jurisdictions_get');
   return { agentId, codes, version: mine.version };
 }
 

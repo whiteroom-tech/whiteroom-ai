@@ -582,6 +582,23 @@ describe('where it operates', () => {
     expect(lines()).toHaveLength(6);
   });
 
+  it('a reload that drops the chosen place shows the whole list again from its first page', async () => {
+    const base = withWhere(sampleView(), 'on');
+    const tx = base.status.agents.items.find((a) => a.agentId === 'quote-assist')!;
+    const many = Array.from({ length: 30 }, (_, i) => ({ ...tx, agentId: `agent-${String(i).padStart(2, '0')}` }));
+    const view = (items: typeof many) => ({ ...base, status: { ...base.status, agents: { ...base.status.agents, total: items.length, items } } });
+    await mount(h(IndustryStatus, { view: view(many) }));
+    await choose(el.querySelector('[data-where-filter] select') as HTMLSelectElement, 'US-TX');
+    await click(button('Next ›'));
+    expect(text()).toContain('13–24 of 30');
+    // The same agents, none in Texas any more.
+    const ny = base.status.agents.items.find((a) => a.agentId === 'renewals')!;
+    await rerender(h(IndustryStatus, { view: view(many.map((a) => ({ ...a, where: ny.where }))) }));
+    expect((el.querySelector('[data-where-filter] select') as HTMLSelectElement).value).toBe('');
+    expect(text()).toContain('1–12 of 30');
+    expect(text()).toContain('agent-00');
+  });
+
   it('a reply where only some agents carry a readable answer: those show, the rest are as before', async () => {
     await mount(h(IndustryStatus, { view: withWhere(sampleView(), 'partial') }));
     expect(lines().length).toBeGreaterThan(0);
