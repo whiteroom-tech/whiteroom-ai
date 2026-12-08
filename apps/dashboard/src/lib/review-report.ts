@@ -8,7 +8,7 @@
 // on the practice report route.
 
 import { esc, REPORT_CSP, REPORT_STYLE } from '@/lib/sandbox/practice/report';
-import { EVIDENCE_LABEL, PASSED_ROW_NOTE, STATUS_LABEL } from '@/lib/packs';
+import { coverageText, DRAFT_LABEL, EVIDENCE_LABEL, isDraft, PASSED_ROW_NOTE, STATUS_LABEL } from '@/lib/packs';
 import { allRows, groupReviewRows, OUTCOME_LABEL, ownerConfirmedText, requiredReasonText, reviewTitle, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE } from '@/lib/reviews';
 import type { AgentFootprint, ReviewDetail } from '@/lib/whiteroom/types';
 import { count, cutNote, RULES_OFF, seenDay, FOOTPRINT_QUESTION, FOOTPRINT_TITLE, FOOTPRINT_UNAVAILABLE, footprintLimits, guardText, incompleteText, tagText, modelText, NOT_LABELED, SAW, scopeText, toolLine } from '@/lib/footprint';
@@ -69,6 +69,7 @@ ${d.state === 'review_required' ? `<ul>${d.reviewRequired.map((r) => `<li>${esc(
 <p class="muted">Fleet ${esc(review.fleetId)} · Agent ${esc(review.agentId ?? `${review.practiceAgentId} (not linked)`)} · Industry ${esc(review.packId)} version ${esc(review.packVersion)} · Review ${esc(review.id)}</p>
 <p class="muted">Practice test ${esc(review.practiceRunId)}, ended ${esc(when(review.run.endedAt))}${review.origin === 'sandbox' ? ', in the Sandbox' : ''}. Evidence digest ${esc(review.evidence.digest)}, taken ${esc(when(review.evidence.takenAt))}.</p>
 ${review.run.note ? `<p class="muted">${esc(review.run.note)}</p>` : ''}
+${isDraft(d.counselReviewedOn) ? `<p class="wait" data-draft>${esc(DRAFT_LABEL)}</p>` : ''}
 ${d.rows.settings === null ? '<p class="muted">The linked agent isn’t one this fleet expects any more, so its settings couldn’t be read.</p>' : ''}
 ${groups.map((g) => `<h2>${esc(g.question?.label ?? 'Other rows')}</h2>
 <div class="card"><table><thead><tr><th>Row</th><th>Result</th><th>From</th></tr></thead><tbody>
@@ -77,6 +78,7 @@ ${g.rows.map((r) => `<tr><td><strong>${esc(r.label)}</strong>${r.status !== 'pas
 ${placed ? '' : fp}
 <h2>Sign-off history</h2>
 <div class="card">${d.signoffs.length ? d.signoffs.map((s) => `<p><strong>${esc(OUTCOME_LABEL[s.outcome])}</strong> · ${esc(signerText(s.signer, s.role, names))}${s.role === 'reviewer' ? ' (reviewer)' : ' (owner)'} · ${esc(when(s.signedAt))}${s.agentId ? ` · for ${esc(s.agentId)}` : ''} · industry version ${esc(s.packVersion)}
+${s.coverage ? `<br><span class="muted" data-coverage>${esc(coverageText(s.coverage))}</span>` : ''}
 ${s.ownerStatement === true ? `<br><span class="muted">${esc(ownerConfirmedText(d, s))}</span>` : ''}
 ${s.exceptions.map((e) => `<br><span class="muted">Exception: ${esc(label(e.rowId))}: ${esc(e.reason)} · owner ${esc(e.owner)} · ends ${esc(day(e.endsOn))}</span>`).join('')}</p>`).join('\n') : '<p class="muted">Not signed off yet.</p>'}</div>
 <p class="muted">${esc(SIGNOFF_NOTE)} ${esc(PASSED_ROW_NOTE)}</p>

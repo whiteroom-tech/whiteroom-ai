@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { AREA_LABEL, AREAS, checkEntry, DATA_TYPE_LABELS, DATA_TYPES, dataTypeLabel, emptyEntry, LIMITS, ratingOf, riskInputsOf, SENSITIVE_DATA_TYPES, toolLabelsOf, type RegisterEntry } from '@/lib/agent-register';
+import { AREA_LABEL, AREAS, BASE_AREAS, checkEntry, offeredAreas, DATA_TYPE_LABELS, DATA_TYPES, dataTypeLabel, emptyEntry, LIMITS, ratingOf, riskInputsOf, SENSITIVE_DATA_TYPES, toolLabelsOf, type RegisterEntry } from '@/lib/agent-register';
 import { canonical, registerHash } from '@/lib/agent-register-store';
 
 // The agent register (industry checks Phase 4, specs/industry-phase4-contract.md):
@@ -30,8 +30,11 @@ const VECTOR_B: RegisterEntry = {
 };
 
 describe('the register’s fixed lists', () => {
-  it('has Exhibit A’s 13 areas and Exhibit D’s 25 data types, in order', () => {
-    expect(AREAS).toHaveLength(13);
+  it('has Exhibit A’s 13 areas (then the 5 other packs add) and Exhibit D’s 25 data types, in order', () => {
+    expect(BASE_AREAS).toHaveLength(13);
+    expect(AREAS).toHaveLength(18);
+    expect(AREAS.slice(0, 13)).toEqual([...BASE_AREAS]);
+    for (const a of AREAS) expect(AREA_LABEL[a], a).toBeTruthy();
     expect(AREA_LABEL.marketing).toBe('Marketing');
     expect(AREA_LABEL.other).toBe('Other');
     expect(DATA_TYPES).toHaveLength(25);
@@ -216,5 +219,30 @@ describe('riskInputsOf', () => {
 
   it('reads a stored rating only when it is one of the three', () => {
     expect(['low', 'medium', 'high', 'High', 'extreme', '', null, undefined, 3].map(ratingOf)).toEqual(['low', 'medium', 'high', null, null, null, null, null, null]);
+  });
+});
+
+describe('the areas the register offers (investment firms pack spec §6.2)', () => {
+  const ins = { id: 'sample_a', registerAreas: null };
+  const inv = { id: 'sample_b', registerAreas: ['customer_service', 'advice', 'trading', 'other'] };
+  const on = (...ids: string[]) => ids.map((packId) => ({ packId }));
+  it('no packs read, or none on: Exhibit A’s 13', () => {
+    expect(offeredAreas(null)).toEqual(BASE_AREAS);
+    expect(offeredAreas({ available: [ins, inv], on: [] })).toEqual(BASE_AREAS);
+  });
+  it('one pack sending no list (insurance, or an older engine): the 13', () => {
+    expect(offeredAreas({ available: [ins], on: on('sample_a') })).toEqual(BASE_AREAS);
+    expect(offeredAreas({ available: [{ id: 'sample_a' }], on: on('sample_a') })).toEqual(BASE_AREAS);
+  });
+  it('one pack with its own list: only its areas, in the register’s order', () => {
+    expect(offeredAreas({ available: [ins, inv], on: on('sample_b') })).toEqual(['customer_service', 'other', 'advice', 'trading']);
+  });
+  it('both on: the union, each once (all 13 and the new ones it lists)', () => {
+    const both = offeredAreas({ available: [ins, inv], on: on('sample_a', 'sample_b') });
+    expect(both).toEqual([...BASE_AREAS, 'advice', 'trading']);
+    expect(new Set(both).size).toBe(both.length);
+  });
+  it('an id this build doesn’t know, or a pack on that isn’t offered, adds nothing', () => {
+    expect(offeredAreas({ available: [{ id: 'x', registerAreas: ['made_up', 'advice'] }], on: on('x', 'gone') })).toEqual(['advice']);
   });
 });

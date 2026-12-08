@@ -28,6 +28,7 @@ import { RulesOnAgent } from '@/components/agent/RulesOnAgent';
 import { AgentNamePanel } from '@/components/identity/AgentNamePanel';
 import { AgentContactPanel, ContactPanelView, contactNow } from '@/components/identity/AgentContactPanel';
 import { AgentRegisterPanel, RegisterPanelView, type RegisterDeps } from '@/components/identity/AgentRegisterPanel';
+import { BASE_AREAS } from '@/lib/agent-register';
 import { AgentWherePanel, WherePanelView, type WhereLoad, type WhereNote } from '@/components/identity/AgentWherePanel';
 import { WHERE_PANEL_ID } from '@/lib/where';
 import { AgentTitle } from '@/components/agent/AgentTitle';
@@ -743,7 +744,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
 
                   <div className="wr-agent-col">
                     {preview
-                      ? <RegisterPanelView view={register} agentId={agentId} fleetId={fleetId} onSaved={setRegister} deps={preview.registerDeps} />
+                      ? <RegisterPanelView view={register} agentId={agentId} fleetId={fleetId} onSaved={setRegister} deps={preview.registerDeps} areas={BASE_AREAS} />
                       : <AgentRegisterPanel key={`${fleetId}/${agentId}/register`} fleetId={fleetId} agentId={agentId} onView={setRegister} />}
                   </div>
                 </div>

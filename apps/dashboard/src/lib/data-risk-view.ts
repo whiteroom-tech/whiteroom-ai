@@ -10,7 +10,7 @@ import { count, type FootprintLoad } from '@/lib/footprint';
 import { AGENT_ID_UNSUPPORTED } from '@/lib/engine-agent-id';
 import { PLANS } from '@/lib/plans';
 import { hasGap, type Gap, type SuggestedLevel } from '@/lib/suggested-risk';
-import type { PacksLoad } from '@/lib/packs';
+import { packOnPick, type PacksLoad } from '@/lib/packs';
 
 export const DATA_RISK_TITLE = 'Data and Risk';
 export const DATA_RISK_LEAD = 'What each agent touches, and how risky it is. From calls that went through WhiteRoom.';
@@ -49,15 +49,16 @@ export const NOT_RATED = 'Not rated';
  * - `off`: packs are offered and none is on. `not_offered`: none for this fleet, or an engine without them.
  */
 export type PackChoice = { kind: 'wait' } | { kind: 'error' } | { kind: 'on'; packId: string } | { kind: 'off' } | { kind: 'not_offered' };
-export function packChoice(load: PacksLoad, fleetId: string): PackChoice {
+export function packChoice(load: PacksLoad, fleetId: string, stored: string | null = null): PackChoice {
   if (load.kind === 'loading') return { kind: 'wait' };
   if (load.kind === 'error') return { kind: 'error' };
   // Hidden for a viewer who isn't the owner reads as not offered here; the server's access check then says who they are.
   if (load.kind === 'hidden') return { kind: 'not_offered' };
   // A list read for another fleet is never used.
   if (load.data.fleetId !== fleetId) return { kind: 'wait' };
-  const on = load.data.on.find((o) => load.data.available.some((p) => p.id === o.packId));
-  return on ? { kind: 'on', packId: on.packId } : load.data.available.length ? { kind: 'off' } : { kind: 'not_offered' };
+  // The person's last pick for this fleet, when it is on and offered; else the first one on.
+  const on = packOnPick(load.data, stored);
+  return on ? { kind: 'on', packId: on } : load.data.available.length ? { kind: 'off' } : { kind: 'not_offered' };
 }
 
 /** The page an agent is on, or 0 when it isn't in the list. */

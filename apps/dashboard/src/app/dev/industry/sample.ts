@@ -3,7 +3,7 @@
 // pack_status reply (Rev 9). No real fleet.
 
 import type { AgentSignoff, AgentSignoffSigned, AgentWhere, ChangeWatch, PackAgentItem, PackAgentType, PackCheckResult, PackLine, PackRef, PackSource, PackStatusResult, PacksGetResult } from '@/lib/whiteroom/types';
-import type { Area } from '@/lib/agent-register';
+import { offeredAreas, type Area } from '@/lib/agent-register';
 import type { PackStatusView } from '@/lib/pack-actions';
 
 export const SAMPLE_FLEET = 'sample-fleet';
@@ -351,4 +351,29 @@ export function withWhere(v: Extract<PackStatusView, { ok: true }>, mode: string
   const bySource = Object.fromEntries(Object.keys(sources).map((k) => [k, items.filter((a) => a.where && !a.where.notHere.includes(k) && !a.where.notYet.some((n) => n.source === k)).length]));
   const whereSummary = mode === 'partial' ? null : { set: items.filter((a) => a.where?.codes).length, notSet: items.filter((a) => a.where && !a.where.codes).length, bySource };
   return { ...v, status: { ...v.status, pack: { ...v.status.pack, sources }, agents: { ...v.status.agents, items }, whereAsOf: SAMPLE_WHERE_AS_OF, whereSummary } };
+}
+
+// ── A second pack, its own words and areas, and the Draft label (investment firms pack spec §6.2) ──
+
+/** ?counsel=draft|reviewed: none yet (the Draft label shows) or a day. Without it, an older engine's reply: nothing is said. */
+export function withCounsel<V extends Extract<PackStatusView, { ok: true }>>(v: V, mode: string | null): V {
+  if (mode !== 'draft' && mode !== 'reviewed') return v;
+  return { ...v, status: { ...v.status, pack: { ...v.status.pack, counselReviewedOn: mode === 'draft' ? null : '2026-12-01' } } };
+}
+
+/** A MADE-UP second pack (the repo is public): its own name, its own words for its lines, and a Draft mapping. */
+export const SAMPLE_PACK_B = { id: 'sample_b', version: 1, name: 'Sample firms', registerAreas: ['customer_service', 'client_accounts', 'advice', 'trading', 'other'] };
+export function withSecondPack(v: Extract<PackStatusView, { ok: true }>): Extract<PackStatusView, { ok: true }> {
+  const lined = withSampleLines(v, 'unset');
+  return { ...lined, status: { ...lined.status, pack: { ...lined.status.pack, id: SAMPLE_PACK_B.id, name: SAMPLE_PACK_B.name, linesTitle: { short: 'Registered as', dialog: 'How your firm is registered' }, counselReviewedOn: null } } };
+}
+
+/** ?areas=one|b|both|old: the register's areas as one pack, the second pack, both, or an older engine's reply would give them. */
+export function sampleAreas(mode: string | null): readonly Area[] | undefined {
+  const on = (ids: string[]) => ids.map((packId) => ({ packId }));
+  const available = [{ id: 'insurance', registerAreas: null }, SAMPLE_PACK_B];
+  if (mode === 'one' || mode === 'old') return offeredAreas({ available: mode === 'old' ? [{ id: 'insurance' }] : available, on: on(['insurance']) });
+  if (mode === 'b') return offeredAreas({ available, on: on(['sample_b']) });
+  if (mode === 'both') return offeredAreas({ available, on: on(['insurance', 'sample_b']) });
+  return undefined;
 }

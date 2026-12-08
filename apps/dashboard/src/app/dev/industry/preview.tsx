@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Toggle } from '@whiteroom/ui';
+import { SegmentedControl, Toggle } from '@whiteroom/ui';
 import { AppShell } from '@/components/AppShell';
 import { PageHeader } from '@/components/citadel/PageChrome';
 import { IndustryStatus } from '@/components/audit/IndustryChecks';
@@ -17,7 +17,7 @@ import { toolLabelsOf } from '@/lib/agent-register';
 import { ExamExportView, saveReadableCopy } from '@/components/audit/ExamExport';
 import { examExportHtml } from '@/lib/exam-export-report';
 import { EXPORT_STATES, sampleSignedExport } from './export-samples';
-import { SAMPLE_AGENTS, SAMPLE_FLEET, olderEngine, SAMPLE_NOW, sampleReview, sampleStatusView, summaryFailed, sampleView, withAgentRules, withChanges, withSampleLines, withSampleTypes, withSourceEdges, withWhere } from './sample';
+import { SAMPLE_AGENTS, SAMPLE_FLEET, olderEngine, SAMPLE_NOW, sampleReview, sampleStatusView, summaryFailed, sampleView, withAgentRules, withChanges, withSampleLines, withSampleTypes, withSourceEdges, withWhere, withCounsel, withSecondPack, sampleAreas, SAMPLE_PACK_B } from './sample';
 import { REVIEW_STATES, SAMPLE_LINK_AGENTS, SAMPLE_NAMES, SAMPLE_REVIEWS, sampleFootprint, sampleRegister, SAMPLE_REGISTER, SAMPLE_REGISTER_DEPS, type ReviewSampleState } from './review-samples';
 
 /** The forms a review page can open with (?form=): a refused sign-off, or exceptions filled in wrong. */
@@ -63,6 +63,10 @@ const FORMS = {
  * exam export panel: &export=idle|busy|done|reviewed|left-out|changed|where-changed|too-many|too-big|running|timed-out|unreadable
  * for its states, or &export=html for the readable copy (&draft=0: counsel reviewed; &where=on: with where each
  * agent operates). Nothing is fetched.
+ * &counsel=draft|reviewed: the pack's counsel review on the page, an agent's review and a review's page (draft: the
+ * Draft label shows; without it an older engine's reply, and nothing is said). &packs=2: a made-up second pack in the
+ * chooser, with its own words for its lines and a Draft mapping. &areas=one|b|both|old: the register's areas on an
+ * agent's review (&register=empty|full) as one pack, the second pack, both, or an older engine's reply give them.
  */
 export function IndustryPreview() {
   const q = useSearchParams();
@@ -72,6 +76,8 @@ export function IndustryPreview() {
     preview: q.get('reviews') === 'none' ? { kind: 'ok', reviews: [] } : q.get('reviews') === 'error' ? { kind: 'error' } : q.get('reviews') === 'loading' ? { kind: 'loading' } : { kind: 'ok', reviews: SAMPLE_REVIEWS },
   });
   // The export row opens with a state that holds a result, as it does after a download.
+  const [pick, setPick] = useState('insurance');
+  const counsel = q.get('counsel');
   const [exportOpen, setExportOpen] = useState(() => !['idle', 'busy'].includes(q.get('export') ?? 'idle'));
   const review = q.get('review');
   const page = q.get('reviewPage') as ReviewSampleState | null;
@@ -81,7 +87,8 @@ export function IndustryPreview() {
   const edges = q.get('sources') === 'edge';
   const shown = (v: ReturnType<typeof sampleView>) => { const w = changes ? withChanges(v) : v; return withWhere(edges ? withSourceEdges(w) : w, q.get('where')); };
   if (page && Object.hasOwn(REVIEW_STATES, page)) {
-    const detail = REVIEW_STATES[page];
+    const base = REVIEW_STATES[page];
+    const detail = counsel === 'draft' || counsel === 'reviewed' ? { ...base, counselReviewedOn: counsel === 'draft' ? null : '2026-12-01' } : base;
     const form = q.get('form') as keyof typeof FORMS | null;
     const refuse = q.get('refuse') === '1';
     return (
@@ -111,7 +118,8 @@ export function IndustryPreview() {
     return (
       <AppShell>
         <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, flex: 1 }}>
-          <AgentReview fleetId={SAMPLE_FLEET} agentId={review} packId="insurance" preview={shown(asReviewer ? { ...reviewView, reviewer: true } : reviewView)} previewFootprint={footprint}
+          <AgentReview fleetId={SAMPLE_FLEET} agentId={review} packId="insurance" preview={withCounsel(shown(asReviewer ? { ...reviewView, reviewer: true } : reviewView), counsel)} previewFootprint={footprint}
+            previewAreas={sampleAreas(q.get('areas'))}
             previewRegister={sampleRegister(registerKind, review, q.get('area'))} previewRegisterDeps={SAMPLE_REGISTER_DEPS} reviewer={asReviewer} />
         </div>
       </AppShell>
@@ -122,14 +130,17 @@ export function IndustryPreview() {
   const state = q.get('status');
   // Built only when a status sample is asked for.
   const summary = () => (state === 'failed' ? summaryFailed(sampleStatusView(count ?? 10)) : sampleStatusView(count ?? 10, state === 'gaps'));
-  const view = withSampleLines(withAgentRules(shown(q.get('statuses') === '1' ? summary() : count !== null ? olderEngine(summary()) : sampleView()), q.get('rules')), q.get('lines'));
+  const first = withCounsel(withSampleLines(withAgentRules(shown(q.get('statuses') === '1' ? summary() : count !== null ? olderEngine(summary()) : sampleView()), q.get('rules')), q.get('lines')), counsel);
+  const two = q.get('packs') === '2';
+  const view = two && pick === SAMPLE_PACK_B.id ? withSecondPack(first) : first;
+  const chooser = two ? <SegmentedControl<string> label="Industry" value={pick} size={26} onChange={setPick} options={[{ value: 'insurance', label: 'Insurance' }, { value: SAMPLE_PACK_B.id, label: SAMPLE_PACK_B.name }]} /> : null;
   return (
     <AppShell>
       <div className="wr-runs-page">
         <PageHeader title="Compliance checks" fleetId={SAMPLE_FLEET} badge={reviewer ? <span className="wr-agent-cap">Reviewer</span> : undefined} />
         <div className="wr-page-body wr-page-body--pad" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
-          {reviewer ? <IndustryStatus view={{ ...view, reviewer: true }} reviewFleet={SAMPLE_FLEET} now={SAMPLE_NOW} reviewsLine={reviews.line} /> : (
-            <IndustryStatus view={view} reviewsLine={reviews.line} toggle={<Toggle checked label="Insurance checks" onChange={() => {}} />} now={SAMPLE_NOW}
+          {reviewer ? <IndustryStatus key={view.status.pack.id} view={{ ...view, reviewer: true }} reviewFleet={SAMPLE_FLEET} now={SAMPLE_NOW} reviewsLine={reviews.line} chooser={chooser} /> : (
+            <IndustryStatus key={view.status.pack.id} view={view} reviewsLine={reviews.line} chooser={chooser} toggle={<Toggle checked label={`${view.status.pack.name} checks`} onChange={() => {}} />} now={SAMPLE_NOW}
               fleetId={SAMPLE_FLEET} onLinesSaved={() => {}} linesSave={async () => { if (q.get('linesSave') === 'fail') throw new Error('preview'); }}
               tools={<ToolTags fleetId={SAMPLE_FLEET} agents={SAMPLE_AGENTS.map((a) => a.agentId)} preview={{ tools: ['deny_claim', 'cancel_policy'], version: 3, seen: ['deny_claim', 'read_claim', 'save_note'] }} />} />
           )}

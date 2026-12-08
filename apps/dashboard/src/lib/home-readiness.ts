@@ -12,7 +12,7 @@
 
 import { agentStanding, standingContext, type AgentStanding } from '@/lib/agent-standing';
 import { RISK_LABEL, type RiskRating } from '@/lib/agent-register';
-import { reviewHref, type PacksLoad } from '@/lib/packs';
+import { packOnPick, reviewHref, type PacksLoad } from '@/lib/packs';
 import { ROUTES } from '@/lib/routes';
 import type { RegisterSummaryView } from '@/lib/agent-register-actions';
 import type { PackStatusView } from '@/lib/pack-actions';
@@ -49,13 +49,13 @@ export const READINESS_OFF: Readiness = { kind: 'off' };
 
 /**
  * The industry pack that is on for the fleet, from the nav's shared packs
- * read (owner only): null while it's out, when it failed, when the viewer
+ * read (owner only), the person's last pick for the fleet first: null while it's out, when it failed, when the viewer
  * isn't the owner, and when no pack is on. A pack that is offered but off
  * gives no mark.
  */
-export function readinessPack(load: PacksLoad): string | null {
+export function readinessPack(load: PacksLoad, stored: string | null = null): string | null {
   if (load.kind !== 'ok') return null;
-  return load.data.on.find((o) => load.data.available.some((p) => p.id === o.packId))?.packId ?? null;
+  return packOnPick(load.data, stored);
 }
 
 /**

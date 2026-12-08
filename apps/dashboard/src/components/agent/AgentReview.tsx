@@ -19,7 +19,7 @@ import { loadPackStatus, type PackStatusView } from '@/lib/pack-actions';
 import { usePacks } from '@/hooks/usePacks';
 import {
   UNAVAILABLE, EVIDENCE_LABEL, groupByQuestion, complianceHref, notLiveYet, PASSED_ROW_NOTE, reviewerIndustryHref, rowFix, scoreGap, scoreLine,
-  areaNoRules, NONE_FOR_LINES, recommendedFor, SET_AREA_PROMPT, typeForArea, typeIntro, typeRuleText,
+  areaNoRules, DRAFT_LABEL, isDraft, noneForLines, recommendedFor, SET_AREA_PROMPT, typeForArea, typeIntro, typeRuleText,
 } from '@/lib/packs';
 import { ROUTES } from '@/lib/routes';
 import { ReviewsList } from '@/components/audit/Reviews';
@@ -29,7 +29,7 @@ import { FOOTPRINT_QUESTION, type FootprintLoad } from '@/lib/footprint';
 import { ChangeLines } from '@/components/audit/ChangeWatch';
 import { RelatesTo } from '@/components/audit/PackRegulations';
 import { RegisterPanelView, useAgentRegister, type RegisterDeps, type RegisterPrefill } from '@/components/identity/AgentRegisterPanel';
-import { areaOf, toolLabelsOf, type Area, type ToolLabels } from '@/lib/agent-register';
+import { areaOf, BASE_AREAS, toolLabelsOf, type Area, type ToolLabels } from '@/lib/agent-register';
 import type { RegisterView } from '@/lib/agent-register-actions';
 import { REVIEW_NOT_SET, WHERE_PANEL_ID, WHERE_TITLE, whereLong } from '@/lib/where';
 
@@ -51,7 +51,7 @@ export function useAgentReview(fleetId: string, agentId: string, packId: string,
   return { view: state?.key === key ? state.view : null, reload };
 }
 
-export function AgentReview({ fleetId, agentId, packId, read, preview, previewFootprint, previewRegister, previewRegisterDeps, reviewer = false }: {
+export function AgentReview({ fleetId, agentId, packId, read, preview, previewFootprint, previewRegister, previewRegisterDeps, previewAreas, reviewer = false }: {
   fleetId: string; agentId: string; packId: string; read?: typeof loadPackStatus;
   /** Sample data for /dev: nothing is fetched. */
   preview?: PackStatusView;
@@ -61,6 +61,8 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, previewFo
   previewRegister?: RegisterView;
   /** The register's save for /dev: a save shows on the page at once, as a real one does. */
   previewRegisterDeps?: RegisterDeps;
+  /** The register's areas for /dev (the union a fleet's packs would give); with sample data and none given, Exhibit A's. */
+  previewAreas?: readonly Area[];
   /** Opened as a reviewer of this fleet (not its session's fleet): read-only, and the packs list isn't read (owner only). */
   reviewer?: boolean;
 }) {
@@ -120,7 +122,8 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, previewFo
   return <>{crumb}{header}<div className="wr-page-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}><ReviewBody agentId={agentId} view={view} industryHref={industryHref} reviews={reviews}
     footprint={fp} onFootprintRetry={() => void footprint.reload()}
     register={preview && !previewRegister ? undefined
-      : <RegisterPanelView view={registerView} agentId={agentId} fleetId={fleetId} onSaved={register.set} onRetry={() => void register.reload()} toolNames={toolNames} prefill={prefill} onPrefilled={() => setPrefill(null)} deps={previewRegisterDeps} />}
+      : <RegisterPanelView view={registerView} agentId={agentId} fleetId={fleetId} onSaved={register.set} onRetry={() => void register.reload()} toolNames={toolNames} prefill={prefill} onPrefilled={() => setPrefill(null)} deps={previewRegisterDeps}
+        areas={previewAreas ?? (preview ? BASE_AREAS : undefined)} />}
     labels={toolLabelsOf(registerView?.ok ? registerView.entry : null)}
     area={registerView?.ok ? areaOf(registerView.entry?.area) : undefined}
     onUseAsLabel={canLabel ? (tool, fill) => setPrefill({ tool, ...fill }) : undefined} /></div></>;
@@ -175,7 +178,7 @@ export function ReviewBody({ agentId, view, industryHref = complianceHref(), rev
             <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 2 }}>
               {type.refs.map((r, i) => <li key={`${r.source}/${i}`}>{typeRuleText(sources, r)}</li>)}
             </ul>
-          ) : status.pack.linesWritten ? <div data-none-for-lines>{NONE_FOR_LINES}.</div> : null}
+          ) : status.pack.linesWritten ? <div data-none-for-lines>{noneForLines(status.pack.linesTitle)}.</div> : null}
         </>
       ) : area ? <div>{areaNoRules(area)}</div>
         : <div><a href="#register" className="wr-link" data-set-area>{SET_AREA_PROMPT.link}</a>{SET_AREA_PROMPT.rest}</div>}
@@ -200,6 +203,7 @@ export function ReviewBody({ agentId, view, industryHref = complianceHref(), rev
           </div>
         )}
         <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Contact: {contactText(contacts[agentId], view)}</div>
+        {isDraft(status.pack.counselReviewedOn) && <div data-draft style={{ fontSize: 'var(--fs-sm)', color: 'var(--warn-tx)' }}>{DRAFT_LABEL}</div>}
         {where && (
           <div data-review-where style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', overflowWrap: 'anywhere' }}>
             {where.codes ? `${WHERE_TITLE}: ${whereLong(where.codes)}` : REVIEW_NOT_SET}

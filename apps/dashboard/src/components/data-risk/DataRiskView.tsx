@@ -28,7 +28,7 @@ import {
   packChoice, RATINGS_UNREAD, ratingDiffers, REGISTER_UNREAD, REGISTERED_ONLY_NOT_OFFERED, REGISTERED_ONLY_OFF, REVIEWER_LINE, SCROLL_NOTE, SEEN_USING_NOTE, seenUsingText, type PackChoice,
 } from '@/lib/data-risk-view';
 import { SAW, type FootprintLoad } from '@/lib/footprint';
-import { reviewFleetOf, type PacksLoad } from '@/lib/packs';
+import { reviewFleetOf, storedPackPick, type PacksLoad } from '@/lib/packs';
 import { gapOf, gapText, hasGap, SUGGESTED_LABEL, suggestedRisk, type Gap, type RegisterRead, type SuggestedLevel, type SuggestedRisk } from '@/lib/suggested-risk';
 import { DATA_RISK_READS, useDataRisk, type DataRiskReads, type YourRisk } from './useDataRisk';
 import { RegisterSummary, YourRiskChip } from './RegisterSummary';
@@ -69,7 +69,7 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
   selectedParam: string | null; onSelect: (agentId: string) => void;
   reads?: DataRiskReads; readRegister?: Parameters<typeof useAgentRegister>[3]; registerDeps?: Deps;
 }) {
-  const pack: PackChoice = packChoice(packs, fleetId);
+  const pack: PackChoice = packChoice(packs, fleetId, storedPackPick(fleetId));
   // The order the rows settled on, by the rows it covers: one page's, or the whole fleet's when it is read whole.
   const [kept, setKept] = useState<{ key: string; ids: string[] } | null>(null);
   const d = useDataRisk({ fleetId, userId, pack, selectedParam, order: kept, reads });

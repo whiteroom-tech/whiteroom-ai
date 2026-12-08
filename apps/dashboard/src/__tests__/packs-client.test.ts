@@ -46,8 +46,17 @@ describe('the three load results', () => {
 
   it('a good reply shows the view', async () => {
     fetchMock.mockImplementation(async () => reply(SAMPLE_PACKS));
-    expect(await readPacks('f1', get)).toEqual({ kind: 'ok', data: { ...SAMPLE_PACKS, fleetId: 'f1' } });
+    // registerAreas: null when the engine sends none (an older engine).
+    expect(await readPacks('f1', get)).toEqual({ kind: 'ok', data: { ...SAMPLE_PACKS, available: SAMPLE_PACKS.available.map((p) => ({ registerAreas: null, ...p })), fleetId: 'f1' } });
     expect(sent()).toEqual({ action: 'packs_get', fleet_id: 'f1' });
+  });
+
+  it('register areas: a list of ids is kept; anything else reads as none', async () => {
+    const pack = (registerAreas: unknown) => ({ ...SAMPLE_PACKS, available: [{ id: 'sample_b', version: 1, name: 'Sample B', registerAreas }] });
+    for (const [sent, want] of [[['advice', 'other'], ['advice', 'other']], [null, null], ['advice', null], [[1], null]] as const) {
+      fetchMock.mockImplementation(async () => reply(pack(sent)));
+      expect((await packsGet('f1', 'k'))!.available[0].registerAreas, JSON.stringify(sent)).toEqual(want);
+    }
   });
 
   it('a viewer who is not the owner is refused by the dashboard: the view hides', async () => {

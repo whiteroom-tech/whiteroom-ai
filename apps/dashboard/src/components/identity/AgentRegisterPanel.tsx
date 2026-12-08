@@ -14,10 +14,11 @@ import { loadAgentRegister, saveAgentRegister, type RegisterView } from '@/lib/a
 import { agentRegisterNoted, isUnknownAction, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { clearPackStatus } from '@/lib/pack-status-shared';
 import {
-  AREA_LABEL, AREAS, DATA_TYPES, dataText, dataTypeLabel, DECISION_ROLE_LABEL, DECISION_ROLES, emptyEntry, isDataType, isHttpsLink, LIMITS,
+  AREA_LABEL, DATA_TYPES, offeredAreas, dataText, dataTypeLabel, DECISION_ROLE_LABEL, DECISION_ROLES, emptyEntry, isDataType, isHttpsLink, LIMITS,
   NOT_NOTED, NOTE_AGENT_NOT_FOUND, NOTE_FAILED, REGISTER_NOTE, REGISTER_NOTE_REVIEWER, REGISTER_TITLE, RISK_LABEL, RISK_RATINGS, STATUS_LABEL, STATUSES, TOLD,
-  type DataType, type RegisterEntry, type RegisterTool,
+  type Area, type DataType, type RegisterEntry, type RegisterTool,
 } from '@/lib/agent-register';
+import { usePacks } from '@/hooks/usePacks';
 import { formatInZone } from '@/lib/zone-time';
 import { useFootprint } from '@/components/audit/Footprint';
 
@@ -99,7 +100,7 @@ const NOT_ANSWERED = 'Not answered';
  * reviewer, or below the plan (the review already says so). `toolNames`: the
  * tools the footprint saw, offered for labels beside any already labeled.
  */
-export function RegisterPanelView({ view, agentId, toolNames = [], onSaved, onRetry, deps, fleetId, prefill, onPrefilled }: {
+export function RegisterPanelView({ view, agentId, toolNames = [], onSaved, onRetry, deps, fleetId, prefill, onPrefilled, areas }: {
   view: RegisterView | null; agentId: string; fleetId: string; toolNames?: readonly string[];
   /**
    * One tool's system or data types to put in the owner's form (from the
@@ -113,6 +114,8 @@ export function RegisterPanelView({ view, agentId, toolNames = [], onSaved, onRe
   onSaved?: (view: RegisterView) => void;
   onRetry?: () => void;
   deps?: Deps;
+  /** The areas the picker offers; unset: from the fleet's packs that are on. A preview or test gives its own. */
+  areas?: readonly Area[];
 }) {
   // Nothing while it loads: most viewers who aren't the owner or a reviewer never see it.
   if (!view) return null;
@@ -121,7 +124,7 @@ export function RegisterPanelView({ view, agentId, toolNames = [], onSaved, onRe
     return <Panel id="register" title={REGISTER_TITLE}><Banner variant="error" actions={onRetry && <Button size={28} onClick={onRetry}>Try again</Button>}>Couldn’t load the register.</Banner></Panel>;
   }
   if (view.role === 'reviewer') return <RegisterReadOnly view={view} />;
-  return <RegisterEditor key={`${fleetId}/${agentId}`} view={view} agentId={agentId} fleetId={fleetId} toolNames={toolNames} onSaved={onSaved} deps={deps} prefill={prefill} onPrefilled={onPrefilled} />;
+  return <RegisterEditor key={`${fleetId}/${agentId}`} view={view} agentId={agentId} fleetId={fleetId} toolNames={toolNames} onSaved={onSaved} deps={deps} prefill={prefill} onPrefilled={onPrefilled} areas={areas} />;
 }
 
 /** A reviewer's view: every answer as the owner gave it, marked "You told us". Nothing to change. */
@@ -170,12 +173,22 @@ const triOf = (v: boolean | null): Tri => (v === null ? 'unset' : v ? 'yes' : 'n
 const boolOf = (t: Tri): boolean | null => (t === 'unset' ? null : t === 'yes');
 const TRI = [{ value: 'yes' as const, label: 'Yes' }, { value: 'no' as const, label: 'No' }, { value: 'unset' as const, label: 'Not answered' }];
 
+/** The picker's areas: the offered ones, and the stored one when it isn't among them (shown, never rewritten). */
+export function areaChoices(offered: readonly Area[], stored: Area | null): readonly Area[] {
+  return stored && !offered.includes(stored) ? [...offered, stored] : offered;
+}
+
 /** The owner's form. Starts from the saved entry, or an empty one. */
-function RegisterEditor({ view, agentId, fleetId, toolNames, onSaved, deps, prefill, onPrefilled }: {
+function RegisterEditor({ view, agentId, fleetId, toolNames, onSaved, deps, prefill, onPrefilled, areas: given }: {
   view: Extract<RegisterView, { ok: true }>; agentId: string; fleetId: string; toolNames: readonly string[];
   onSaved?: (view: RegisterView) => void; deps?: Deps;
   prefill?: RegisterPrefill | null; onPrefilled?: () => void;
+  /** The areas to offer; unset: the union over the fleet's packs that are on (the shared packs read). */
+  areas?: readonly Area[];
 }) {
+  // The owner's form only, so the packs read (owner only) can answer. Not read when a preview gives the list.
+  const packs = usePacks(given ? null : fleetId).load;
+  const offered = given ?? offeredAreas(packs.kind === 'ok' && packs.data.fleetId === fleetId ? packs.data : null);
   const id = useId();
   const [draft, setDraft] = useState<RegisterEntry>(() => view.entry ?? emptyEntry(agentId));
   const [tested, setTested] = useState(() => ({ on: view.entry?.lastTested?.on ?? '', what: view.entry?.lastTested?.what ?? '' }));
@@ -270,7 +283,7 @@ function RegisterEditor({ view, agentId, fleetId, toolNames, onSaved, deps, pref
         ), `${id}-use`)}
         {field('Operational area', (
           <SelectChip label="Operational area" value={draft.area ?? ''} onChange={(v) => set('area', v === '' ? null : v)}
-            options={[{ value: '' as const, label: NOT_ANSWERED }, ...AREAS.map((a) => ({ value: a, label: AREA_LABEL[a] }))]} />
+            options={[{ value: '' as const, label: NOT_ANSWERED }, ...areaChoices(offered, draft.area).map((a) => ({ value: a, label: AREA_LABEL[a] }))]} />
         ))}
         {field('Direct consumer impact', <SegmentedControl label="Direct consumer impact" options={TRI} value={triOf(draft.consumerImpact)} onChange={(v) => set('consumerImpact', boolOf(v))} />)}
         {field('Material financial impact', <SegmentedControl label="Material financial impact" options={TRI} value={triOf(draft.financialImpact)} onChange={(v) => set('financialImpact', boolOf(v))} />)}
