@@ -3,7 +3,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const session = vi.hoisted(() => ({ user: null as { id: string } | null }));
-const query = vi.hoisted(() => vi.fn(async () => ({ rows: [] })));
+const query = vi.hoisted(() => vi.fn(async (_sql: string, _params: unknown[]) => ({ rows: [] })));
 vi.mock('@/auth', () => ({ auth: async () => (session.user ? { user: session.user } : null) }));
 vi.mock('@/lib/db', () => ({ db: () => ({ query }) }));
 
@@ -21,7 +21,7 @@ it('writes the flag on the signed-in account’s own row', async () => {
   await setByok(true);
   await setByok(false);
   expect(query.mock.calls.map(([, params]) => params)).toEqual([['u1', true], ['u1', false]]);
-  expect(query.mock.calls[0][0]).toMatch(/UPDATE users SET byok = \$2.*WHERE id = \$1/s);
+  expect(query.mock.calls[0][0]).toMatch(/UPDATE users SET byok = \$2[^;]*WHERE id = \$1/);
 });
 
 it('anything but true is stored as false', async () => {
