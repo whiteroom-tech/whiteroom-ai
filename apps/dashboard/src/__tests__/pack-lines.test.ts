@@ -194,7 +194,7 @@ describe('the readable report, through the panel', () => {
   it('the panel hands the lines to the readable copy', async () => {
     const signed = sampleSignedExport(true);
     const save = vi.fn();
-    await mount(h(ExamExportPanel, { fleetId: 'f1', packId: 'insurance', run: vi.fn(async () => ({ ok: true as const, file: '{}', signed, leftOut: null })), save, linesWritten: 'Sample line B' }));
+    await mount(h(ExamExportPanel, { fleetId: 'f1', packId: 'insurance', run: vi.fn(async () => ({ ok: true as const, file: '{}', signed, signature: 'verified' as const, leftOut: null })), save, linesWritten: 'Sample line B' }));
     await click(button('Download exam export')!);
     await flush();
     await click(button('Download readable copy')!);

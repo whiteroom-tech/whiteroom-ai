@@ -81,11 +81,11 @@ describe('audit integrity', () => {
     await act(async () => { report(5000, 12345); });
     expect(progress()!.textContent).toBe('Preparing… 5,000 of 12,345 events');
     const blob = new Blob(['{}']);
-    await act(async () => { finish({ blob, events: 12345 }); });
+    await act(async () => { finish({ blob, events: 12345, signature: 'verified' }); });
     await flush();
     expect(api.save).toHaveBeenCalledWith(blob, expect.stringMatching(/^whiteroom-audit-f1-\d{4}-\d{2}-\d{2}\.json$/));
     expect(progress()).toBeNull();
-    expect(m.note()!.textContent).toBe('Downloaded 12,345 events, signed by WhiteRoom.');
+    expect(m.note()!.textContent).toBe('Downloaded 12,345 events. WhiteRoom’s signature checks out.');
     expect(m.note()!.style.color).toBe('var(--ok)');
     expect(downloadButton(m.el).disabled).toBe(false);
     m.root.unmount();
@@ -172,7 +172,7 @@ describe('audit integrity', () => {
     expect(ctl.isCancelled()).toBe(true);
     await act(async () => { ctl.report(5000, 12345); });
     expect(m.el.textContent).not.toContain('5,000 of 12,345');
-    await act(async () => { ctl.finish({ blob: new Blob(['{}']), events: 12345 }); });
+    await act(async () => { ctl.finish({ blob: new Blob(['{}']), events: 12345, signature: 'verified' }); });
     await flush();
     expect(api.save).not.toHaveBeenCalled();
     expect(m.note()).toBeNull();
@@ -184,7 +184,7 @@ describe('audit integrity', () => {
     const ctl = await startDownload(m);
     m.root.unmount();
     expect(ctl.isCancelled()).toBe(true);
-    await act(async () => { ctl.report(5000, 12345); ctl.finish({ blob: new Blob(['{}']), events: 12345 }); });
+    await act(async () => { ctl.report(5000, 12345); ctl.finish({ blob: new Blob(['{}']), events: 12345, signature: 'verified' }); });
     await flush();
     expect(api.save).not.toHaveBeenCalled();
   });
@@ -193,10 +193,20 @@ describe('audit integrity', () => {
     const m = await mount();
     const ctl = await startDownload(m);
     const blob = new Blob(['{}']);
-    await act(async () => { ctl.finish({ blob, events: null }); });
+    await act(async () => { ctl.finish({ blob, events: null, signature: 'verified' }); });
     await flush();
     expect(api.save).toHaveBeenCalledWith(blob, expect.any(String));
-    expect(m.note()!.textContent).toBe('Downloaded the shorter signed export, with the most recent events only.');
+    expect(m.note()!.textContent).toBe('Downloaded the shorter signed export, with the most recent events only. WhiteRoom’s signature checks out.');
+    m.root.unmount();
+  });
+
+  it('never shows green for a file whose signature couldn’t be checked here', async () => {
+    const m = await mount();
+    const ctl = await startDownload(m);
+    await act(async () => { ctl.finish({ blob: new Blob(['{}']), events: 3, signature: 'unchecked' }); });
+    await flush();
+    expect(m.note()!.textContent).toBe('Downloaded 3 events. Its signature couldn’t be checked here.');
+    expect(m.note()!.style.color).toBe('var(--tx2)');
     m.root.unmount();
   });
 

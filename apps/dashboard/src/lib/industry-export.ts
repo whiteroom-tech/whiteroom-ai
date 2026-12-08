@@ -105,6 +105,7 @@ export const SOURCE_LABEL: Record<ExportSource, string> = {
   you_told_us: TOLD,
   not_covered: 'Not covered',
 };
+export const BAD_SIGNATURE_TEXT = 'The export doesn’t match WhiteRoom’s signature, so it wasn’t saved. Try again.';
 export const WHERE_CHANGED_TEXT = 'Where an agent operates changed while the export ran. Export again.';
 export const SIGNED_RECORD_LINE = 'The JSON file is the signed record. This page is a readable copy of it.';
 export const DOWNLOADED_LINE = 'Downloaded. The JSON file is the signed record; the readable copy is for reading or printing.';

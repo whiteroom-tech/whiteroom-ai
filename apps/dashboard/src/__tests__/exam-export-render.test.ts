@@ -99,7 +99,7 @@ describe('downloading', () => {
   it('saves the signed file unchanged, then offers the readable copy and shows the Draft line', async () => {
     const signed = sampleSignedExport(true);
     const file = `${JSON.stringify(signed)}\n`;
-    const run = vi.fn(async () => ({ ok: true as const, file, signed, leftOut: null }));
+    const run = vi.fn(async () => ({ ok: true as const, file, signed, signature: 'verified' as const, leftOut: null }));
     const save = vi.fn();
     await mount(h(ExamExportPanel, { fleetId: 'f1', packId: 'insurance', run, save }));
     await click(button('Download exam export'));
@@ -122,7 +122,7 @@ describe('downloading', () => {
     const signed = sampleSignedExport(true);
     const leftOut = { count: 2, ids: ['policy-helper', 'quote-assist'] };
     const save = vi.fn();
-    await mount(h(ExamExportPanel, { fleetId: 'f1', packId: 'insurance', run: vi.fn(async () => ({ ok: true as const, file: '{}', signed, leftOut })), save }));
+    await mount(h(ExamExportPanel, { fleetId: 'f1', packId: 'insurance', run: vi.fn(async () => ({ ok: true as const, file: '{}', signed, signature: 'verified' as const, leftOut })), save }));
     await click(button('Download exam export'));
     await flush();
     const words = 'Not in this file: the register for policy-helper, quote-assist. WhiteRoom hasn’t recorded their last save, so their “You told us” answers are blank. Open each one and save again. An agent WhiteRoom hasn’t seen stays blank until it makes a call.';
@@ -143,7 +143,7 @@ describe('downloading', () => {
 
   it('never sticks on Preparing: a failed call or save can be tried again, and so can the readable copy', async () => {
     const signed = sampleSignedExport(true);
-    const run = vi.fn().mockRejectedValueOnce(new Error('network')).mockResolvedValue({ ok: true as const, file: '{}', signed, leftOut: null });
+    const run = vi.fn().mockRejectedValueOnce(new Error('network')).mockResolvedValue({ ok: true as const, file: '{}', signed, signature: 'verified' as const, leftOut: null });
     const save = vi.fn().mockImplementationOnce(() => { throw new Error('blocked'); });
     await mount(h(ExamExportPanel, { fleetId: 'f1', packId: 'insurance', run, save }));
     await click(button('Download exam export'));

@@ -21,6 +21,7 @@ import { DayStrip } from '@/components/runs/DayStrip';
 import { HourStrip } from '@/components/runs/HourStrip';
 import { ExportRunsDialog } from '@/components/runs/RunsDialogs';
 import { buildCallExport, CallExportRefused } from '@/lib/call-export';
+import { SIGNATURE_LINE } from '@/lib/export-verify';
 import { saveBlob } from '@/lib/download';
 import { safeSessionSet } from '@/lib/safe-storage';
 import { buildWorkbook, downloadWorkbook } from '@/lib/xlsx';
@@ -472,7 +473,7 @@ export function RunsTable({ preview, retentionDays, viewSwitch }: {
       if (!file || !current()) return;
       saveBlob(file.blob, `whiteroom-calls-${fromDay}-to-${toDay}${agentId ? `-${agentId}` : ''}.json`);
       setExportOpen(false);
-      setToast(`Downloaded ${counted(file.calls, 'call')}, signed by WhiteRoom.`);
+      setToast(`Downloaded ${counted(file.calls, 'call')}. ${SIGNATURE_LINE[file.signature]}`);
     } catch (e) {
       if (!current()) return;
       if (isAuthError(e)) { resetSession('Your session expired. Please sign in again.'); return; }

@@ -289,7 +289,7 @@ describe('the reviews: one read for the line at the top and the row', () => {
 describe('the Exam export row', () => {
   it('is closed on load with its Download in the header; a result opens it, and so does a refusal', async () => {
     const signed = sampleSignedExport(true);
-    const run = vi.fn(async () => ({ ok: true as const, file: `${JSON.stringify(signed)}\n`, signed, leftOut: null }));
+    const run = vi.fn(async () => ({ ok: true as const, file: `${JSON.stringify(signed)}\n`, signed, signature: 'verified' as const, leftOut: null }));
     await mount(h(ExamExportPanel, { fleetId: 'f1', packId: 'insurance', run, save: vi.fn() }));
     await flush();
     const closed = row('Exam export')!;

@@ -7,7 +7,8 @@
 
 import { complianceWords } from '@/lib/packs';
 import { readCodes } from '@/lib/where';
-import { exportRefusal, LEFT_OUT_HEADER, leftOutOf, readSignedExport, type ExportRefusal, type LeftOut, type SignedExport } from '@/lib/industry-export';
+import { checkSignature, type SignatureCheck, type TrustedKeys } from '@/lib/export-verify';
+import { BAD_SIGNATURE_TEXT, exportRefusal, LEFT_OUT_HEADER, leftOutOf, readSignedExport, type ExportRefusal, type LeftOut, type SignedExport } from '@/lib/industry-export';
 import { AGENT_KEY_MODES, IDENTITY_CREDENTIALS, IDENTITY_NAME_SOURCES, UNBOUND_CREDENTIALS, type AgentKeyMode, type AgentKeyReadiness, type AgentKeyRuleResult, type IdentityMixRow, type ReadinessBlocker, type UnboundCredential } from '@/lib/agent-identity';
 import type {
   HeldCall,
@@ -1380,6 +1381,27 @@ export function exportAuditSigned(fleetId: string, key?: string): Promise<Record
 }
 
 /**
+ * The keys to check a signed export against: this deployment's pinned keys
+ * when it has them (/api/fleet/signing-key), else the key the engine
+ * publishes (audit_public_key), asked for apart from the export itself.
+ * Null when neither can be read: the export is then saved unchecked.
+ */
+export async function trustedSigningKeys(fleetId: string, key?: string): Promise<TrustedKeys | null> {
+  try {
+    const res = await fetch('/api/fleet/signing-key', { cache: 'no-store' });
+    const pinned: unknown = res.ok ? (await res.json() as { keys?: unknown }).keys : null;
+    if (Array.isArray(pinned) && pinned.length > 0 && pinned.every((k) => typeof k === 'string')) return { keys: pinned as string[], ephemeral: false };
+  } catch { /* no pin to read: ask the engine */ }
+  try {
+    const r = await apiCall<{ publicKey?: unknown; ephemeral?: unknown; algorithm?: unknown }>({ action: 'audit_public_key', fleet_id: fleetId }, key);
+    if (typeof r?.publicKey !== 'string' || r.algorithm !== 'ed25519') return null;
+    return { keys: [r.publicKey], ephemeral: r.ephemeral === true };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * One page of the full signed export (engine export_audit_full). The first
  * call pins the newest event (toSeq); pass it back with fromSeq for the rest.
  */
@@ -2126,7 +2148,7 @@ const PACK_EXPORT_BROWSER_MS = 55_000;
  * `leftOut` names registers the export couldn't include (the BFF's header).
  * A refusal comes back as words to show (exportRefusal), never thrown.
  */
-export async function packExport(fleetId: string, packId: string): Promise<{ ok: true; file: string; signed: SignedExport; leftOut: LeftOut | null } | ({ ok: false } & ExportRefusal)> {
+export async function packExport(fleetId: string, packId: string): Promise<{ ok: true; file: string; signed: SignedExport; signature: Exclude<SignatureCheck, 'bad'>; leftOut: LeftOut | null } | ({ ok: false } & ExportRefusal)> {
   let res: Response;
   try {
     res = await postRaw({ action: 'pack_export', fleet_id: fleetId, pack_id: packId }, undefined, { timeoutMs: PACK_EXPORT_BROWSER_MS });
@@ -2144,7 +2166,13 @@ export async function packExport(fleetId: string, packId: string): Promise<{ ok:
   if (!res.ok) return { ok: false, ...exportRefusal(res.status, parsed) };
   const signed = readSignedExport(parsed);
   if (!signed || signed.export.fleetId !== fleetId) return { ok: false, ...exportRefusal(0, null) };
-  return { ok: true, file, signed, leftOut: leftOutOf(res.headers.get(LEFT_OUT_HEADER)) };
+  // The signature covers { kind, schema, ...export, signedAt }. An export that names its own kind, schema or signedAt is refused, as the engine refuses to sign one.
+  const exp = signed.export as unknown as Record<string, unknown>;
+  const { kind, schema, signedAt } = signed.signature;
+  const signature: SignatureCheck = 'kind' in exp || 'schema' in exp || 'signedAt' in exp ? 'bad'
+    : await checkSignature({ kind, schema, ...exp, signedAt }, signed.signature, await trustedSigningKeys(fleetId));
+  if (signature === 'bad') return { ok: false, reason: 'bad_signature', text: BAD_SIGNATURE_TEXT };
+  return { ok: true, file, signed, signature, leftOut: leftOutOf(res.headers.get(LEFT_OUT_HEADER)) };
 }
 
 /** Signs a review off as the signed-in person. The engine recomputes the rows and may refuse (rows_not_passed, exception_missing…). */
