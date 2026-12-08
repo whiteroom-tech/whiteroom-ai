@@ -214,7 +214,7 @@ export function OneKeySetting({ data, note, readiness = null, busy = false, onCh
         options={[
           { value: 'off', label: 'Off' },
           { value: 'watch', label: 'Watch' },
-          ...(readiness || enforcing ? [{ value: 'enforce' as const, label: 'Enforce', disabled: !canEnforce || busy, title: canEnforce ? undefined : 'Not ready yet. See below.' }] : []),
+          ...(readiness || enforcing ? [{ value: 'enforce' as const, label: 'Enforce', disabled: !canEnforce || busy, title: canEnforce ? undefined : 'Not ready yet. The reasons are in this row.' }] : []),
         ]}
       />
     </div>
