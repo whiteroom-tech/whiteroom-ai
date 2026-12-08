@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Hint, Icon, Panel, SegmentedControl, SelectChip, FONT_MONO, type IconName } from '@whiteroom/ui';
+import { Button, Hint, Icon, SegmentedControl, SelectChip, FONT_MONO, type IconName } from '@whiteroom/ui';
+import { Disclosure } from '@/components/agent/Disclosure';
 import { performanceLiveFeed } from '@/lib/whiteroom/client';
 import type { AuditEntry } from '@/lib/whiteroom/types';
 import { safeGet, safeSet } from '@/lib/safe-storage';
@@ -23,8 +24,10 @@ const FILTERS: LiveFilter[] = ['all', 'web', 'tools', 'replies'];
 /**
  * The live feed (README › Home › Live feed): full detail, credentials removed, of what
  * agents said and did, from a separate store kept ttlHours and then deleted.
- * Never fetched until revealed, because it holds customer content; hidden
- * again on every visit. The kind filter is remembered per browser.
+ * A closed row: never fetched until opened, because it holds customer content,
+ * and closed again on every visit. Closing drops the loaded rows, cancels a
+ * read that is out and resets the paging; opening reads again. The kind filter
+ * is remembered per browser.
  */
 export function LiveFeedPanel({ fleetId, authKey, refreshSignal, preview, previewOpen = true }: {
   fleetId: string;
@@ -98,33 +101,29 @@ export function LiveFeedPanel({ fleetId, authKey, refreshSignal, preview, previe
   function toggle(key: string) { setExpanded((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next; }); }
   function pickFilter(f: LiveFilter) { setFilter(f); setPage(0); safeSet('wr_live_feed_filter', f); }
 
-  const title = <>Live feed<Hint text={liveFeedHelp(ttlHours)} /></>;
-
-  if (!open) {
-    // Collapsed: one card with a line on what it holds (mockup). Nothing is fetched until Show.
-    return (
-      <section className="wr-home-livefeed" aria-labelledby="home-live-feed">
-        <div style={{ minWidth: 0 }}>
-          <h2 id="home-live-feed" className="wr-home-livefeed__title">Live feed<Hint text={liveFeedHelp(ttlHours)} /></h2>
-          <p className="wr-home-livefeed__sub">What agents said and did. Kept {ttlHours} hours, not part of the audit record.</p>
-        </div>
-        <Button className="wr-btn--reveal" onClick={reveal} title="Opens the private detail, with credentials removed. Nothing is loaded until you click.">Show live feed</Button>
-      </section>
-    );
-  }
+  // The row says what it holds. Loading and a failed read are each said once, inside (a read only fails while the row is open); a failed read also turns the row red.
+  const kept = `What agents said and did. Kept ${ttlHours} hours, not part of the audit record.`;
 
   return (
-    <Panel
-      title={<>{title}<span className="wr-live-badge"><span className="wr-dot wr-dot--ok" />Kept {ttlHours} h, then deleted</span></>}
-      bodyPadding={0}
-      actions={
-        <>
+    <Disclosure
+      id="home-live-feed"
+      title="Live feed"
+      summary={kept}
+      tone={open && error ? 'bad' : undefined}
+      open={open}
+      onToggle={() => (open ? hide() : reveal())}
+      flush
+      keepMounted={false}
+      buttonTitle={open ? undefined : 'Opens the private detail, with credentials removed. Nothing is loaded until you click.'}
+      actions={<Hint text={liveFeedHelp(ttlHours)} />}
+    >
+      <div className="wr-home-livefeed__bar">
+        <span className="wr-live-badge"><span className="wr-dot wr-dot--ok" />Kept {ttlHours} h, then deleted</span>
+        <span className="wr-home-livefeed__tools">
           <SelectChip label="Agent" value={activeAgent} onChange={(v) => { setAgent(v); setPage(0); }} options={[{ value: 'all', label: 'All agents' }, ...agents.map((a) => ({ value: a, label: a }))]} />
           <SegmentedControl<LiveFilter> label="Kind" value={filter} onChange={pickFilter} size={24} options={[{ value: 'all', label: 'Everything' }, { value: 'web', label: 'Web' }, { value: 'tools', label: 'Tools' }, { value: 'replies', label: 'Replies' }]} />
-          <Button size={28} onClick={hide}>Hide</Button>
-        </>
-      }
-    >
+        </span>
+      </div>
       {error && <div role="alert" style={{ padding: '10px 18px', fontSize: 'var(--fs-sm)', color: 'var(--bad)', borderBottom: '1px solid var(--line)' }}>Live feed unavailable. Try Refresh.</div>}
       {loading && rows.length === 0 && <LoadingLine />}
       {!loading && !error && shown.length === 0 && (
@@ -164,7 +163,7 @@ export function LiveFeedPanel({ fleetId, authKey, refreshSignal, preview, previe
           <a href={ROUTES.runs} className="wr-link">Open in Runs &rarr;</a>
         </div>
       )}
-    </Panel>
+    </Disclosure>
   );
 }
 

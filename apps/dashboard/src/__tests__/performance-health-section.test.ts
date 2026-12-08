@@ -180,7 +180,9 @@ describe('Performance, mounted', () => {
     flags.state = { ...flags.state, runs: null };
     const m = await mount();
     expect(m.el.querySelector('#agent-health-heading')).not.toBeNull();
-    expect(m.el.querySelector('.wr-hba')).toBeNull();
+    // The card holds its header row and nothing under it.
+    expect(m.el.querySelector('.wr-hba__in')).toBeNull();
+    expect(m.el.querySelector('.wr-hba')!.children).toHaveLength(1);
     expect(rows(m.el)).toEqual(['rec-a']);
     expect(button(m.el, 'Download report')).toBeUndefined();
     m.root.unmount();

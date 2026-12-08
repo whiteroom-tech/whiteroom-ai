@@ -14,8 +14,10 @@ const route = (id: string): GovernanceRule => ({
   id, fleetId: 'f', ruleType: 'model_route', params: { ladder: ['claude-opus-5-5', 'claude-sonnet-5-5'] },
   mode: 'watch', response: 'notify', appliesTo: ['support-agent'], version: 1, changedBy: 'test', changedAt: '2026-11-20T00:00:00Z',
 });
-const render = (routeWatch: Parameters<typeof RulesSummary>[0]['routeWatch'], rules: GovernanceRule[] = [route('gr_route')]) =>
-  renderToStaticMarkup(h(RulesSummary, { counts: { ...governanceCounts([]), blocks: 3, wouldBlocks: 141 }, rules, unavailable: false, routeWatch }));
+// Routing's detail sits in closed rows; these read what each holds, so they render them open. `closed` is the page's first paint.
+const render = (routeWatch: Parameters<typeof RulesSummary>[0]['routeWatch'], rules: GovernanceRule[] = [route('gr_route')], foldsOpen = true) =>
+  renderToStaticMarkup(h(RulesSummary, { counts: { ...governanceCounts([]), blocks: 3, wouldBlocks: 141 }, rules, unavailable: false, routeWatch, foldsOpen }));
+const closed = (routeWatch: Parameters<typeof RulesSummary>[0]['routeWatch']) => render(routeWatch, undefined, false);
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 describe('Model routing on Performance', () => {
@@ -35,7 +37,9 @@ describe('Model routing on Performance', () => {
 
   it('shows the calls, what they cost as sent and on the cheaper model, and that it isn’t a saving', () => {
     const html = render({ calls: 41, unpricedCalls: 0, baselineMicros: 12_400_000, costMicros: 6_200_000 });
-    expect(text(html)).toContain('Model routing 41 calls could use a cheaper model · $12.40 as sent, $6.20 on the cheaper model');
+    expect(text(html)).toContain('Model routing 41 calls could use a cheaper model');
+    // The dollars are the closed row under it, named with the mode the calls were made in.
+    expect(text(html)).toContain('Model routing, at list prices · Watch $12.40 as sent, $6.20 on the cheaper model');
     // The row is what happened in the range; the mode now is said apart.
     expect(text(html)).toContain('Model routing is now: Watch .');
     expect(text(html)).toContain('The same usage at list prices. Nothing was changed, so this isn’t a saving.');
@@ -47,7 +51,7 @@ describe('Model routing on Performance', () => {
   });
 
   it('says how many calls had no price, and gives no dollars when none had one', () => {
-    expect(text(render({ calls: 5, unpricedCalls: 2, baselineMicros: 3_000_000, costMicros: 1_500_000 }))).toContain('5 calls could use a cheaper model · $3.00 as sent, $1.50 on the cheaper model · 2 not priced');
+    expect(text(render({ calls: 5, unpricedCalls: 2, baselineMicros: 3_000_000, costMicros: 1_500_000 }))).toMatch(/5 calls could use a cheaper model · 2 not priced.*at list prices · Watch \$3\.00 as sent, \$1\.50 on the cheaper model/);
     const none = text(render({ calls: 1, unpricedCalls: 1, baselineMicros: 0, costMicros: 0 }));
     expect(none).toContain('1 call could use a cheaper model · 1 not priced');
     expect(none).not.toContain('$');
@@ -58,7 +62,8 @@ describe('Model routing on Performance', () => {
   it('shows the calls that went to a cheaper model on their own row, and never as a saving', () => {
     const none = { calls: 0, unpricedCalls: 0, baselineMicros: 0, costMicros: 0 };
     const routed = text(render({ ...none, routed: { calls: 12, unpricedCalls: 1, baselineMicros: 8_000_000, costMicros: 3_000_000 } }));
-    expect(routed).toContain('Model routing 12 calls went to a cheaper model · $8.00 on the model asked for, $3.00 on the cheaper model · 1 not priced');
+    expect(routed).toContain('Model routing 12 calls went to a cheaper model · 1 not priced');
+    expect(routed).toContain('Model routing, at list prices · Enforce $8.00 on the model asked for, $3.00 on the cheaper model');
     expect(routed).toContain('The same usage at list prices. Until enough runs are measured, the difference is the estimate in Saved in total, under Cost.');
     expect(routed).not.toContain('could use a cheaper model');
     // The one rule opens from this row too.
@@ -80,7 +85,7 @@ describe('Model routing on Performance', () => {
   it('says how many routed calls the cheaper model didn’t answer or refused, also when none got through', () => {
     const none = { calls: 0, unpricedCalls: 0, baselineMicros: 0, costMicros: 0 };
     const some = text(render({ ...none, routed: { calls: 12, unpricedCalls: 0, baselineMicros: 8_000_000, costMicros: 3_000_000, failedCalls: 3, refusedCalls: 2 } }));
-    expect(some).toContain('12 calls went to a cheaper model · $8.00 on the model asked for, $3.00 on the cheaper model · 3 got no answer · 2 refused by the cheaper model, sent to the model asked for');
+    expect(some).toContain('12 calls went to a cheaper model · 3 got no answer · 2 refused by the cheaper model, sent to the model asked for');
     const onlyRefused = text(render({ ...none, routed: { ...none, refusedCalls: 4 } }));
     expect(onlyRefused).toContain('0 calls went to a cheaper model · 4 refused by the cheaper model, sent to the model asked for');
     expect(onlyRefused).not.toContain('$');
@@ -233,6 +238,21 @@ describe('Model routing on Performance', () => {
       expect(text(render(net(0, 0, null)))).not.toContain('measured');
       expect(text(render(none))).not.toContain('measured');
     });
+  });
+
+  it('on the page the detail is closed: each closed row says its line, and its body is not drawn', () => {
+    const html = closed({ calls: 41, unpricedCalls: 0, baselineMicros: 12_400_000, costMicros: 6_200_000, routed: { calls: 12, unpricedCalls: 0, baselineMicros: 8_000_000, costMicros: 3_000_000 }, net: { routed: { periods: 40, calls: 400, costMicros: 1 }, control: { periods: 30, calls: 300, costMicros: 1 }, unpricedPeriods: 0, savedMicros: 12_400_000 } });
+    const t = text(html);
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(3);
+    expect(html).not.toContain('aria-expanded="true"');
+    expect(t).toContain('Model routing, at list prices · Watch $12.40 as sent, $6.20 on the cheaper model');
+    expect(t).toContain('Model routing, at list prices · Enforce $8.00 on the model asked for, $3.00 on the cheaper model');
+    expect(t).toContain('Model routing · measured $12.40 saved · 40 routed runs, 30 left on the model asked for');
+    expect(t).not.toContain('The same usage at list prices');
+    expect(t).not.toContain('What routed runs cost');
+    // The rows above keep their counts, and the mode now is still said once.
+    expect(t).toContain('41 calls could use a cheaper model');
+    expect(t).toContain('Model routing is now: Watch .');
   });
 
   it('shows nothing when no call could, the engine sent none, or its read failed', () => {

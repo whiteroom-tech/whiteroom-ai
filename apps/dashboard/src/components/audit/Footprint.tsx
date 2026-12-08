@@ -3,17 +3,17 @@
 // The footprint (industry checks Rev 10): one agent's models, tools and the
 // places its tools sent to, as WhiteRoom saw them, shown on its review under
 // "What does it touch, and where does its data go?". Every line is marked
-// "WhiteRoom saw". An inventory: no line passes or fails. The system and data
-// columns are the owner's labels from the agent register, marked "You told
-// us"; a tool with none reads "Not labeled yet". Where the owner gave no
-// system and WhiteRoom saw the web addresses a tool was asked to use, the
-// System cell shows them, marked "WhiteRoom saw", and the owner can put the
-// most recent one in the register's form. It is never saved for them. The
-// Data cell does the same with the kinds of data WhiteRoom saw going to a
-// tool and coming back; only card numbers and vehicle IDs, which always mean
-// one register data type, can go in the form.
+// "WhiteRoom saw" once, in the card's header: everything in it is that unless
+// a cell says otherwise. An inventory: no line passes or fails. The system and
+// data columns are the owner's labels from the agent register, marked "You
+// told us"; a tool with none shows a dash that reads "Not labeled yet". Where
+// the owner gave no system and WhiteRoom saw the web addresses a tool was
+// asked to use, the System cell shows them. The Data cell does the same with
+// the kinds of data WhiteRoom saw going to a tool and coming back; only card
+// numbers and vehicle IDs, which always mean one register data type, can go
+// in the register's form. Nothing is saved for the owner.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Banner, Button, DataTable, FONT_MONO, Tag, type Column } from '@whiteroom/ui';
 import { agentFootprint, ControlDeniedError, isUnknownAction, UnsupportedAgentIdError, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { PLAN_REQUIRED } from '@/lib/industry-plan-words';
@@ -63,9 +63,9 @@ export function useFootprint(fleetId: string, agentId: string | null, reviewId?:
 export type LabelFill = { dataTypes: DataType[] };
 export type UseAsLabel = (tool: string, fill: LabelFill) => void;
 
-const saw = <Tag tone="muted">{SAW}</Tag>;
-const notLabeled = <span style={{ ...cap, whiteSpace: 'normal' }}>{NOT_LABELED}</span>;
-/** The owner's label for a tool, marked "You told us"; "Not labeled yet" when there is none. */
+/** An empty System or Data cell: a quiet dash that reads "Not labeled yet" (to a screen reader, and on hover). */
+const notLabeled = <span role="img" aria-label={NOT_LABELED} title={NOT_LABELED} style={{ color: 'var(--tx3)' }} data-not-labeled>—</span>;
+/** The owner's label for a tool, marked "You told us"; the dash when there is none. */
 const toldCell = (text: string | null) => (text
   ? <span style={{ display: 'grid', gap: 2, padding: '6px 0', minWidth: 0 }} data-told><span style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{text}</span><span style={{ ...cap, whiteSpace: 'normal' }}>{TOLD}</span></span>
   : notLabeled);
@@ -73,57 +73,55 @@ const toldCell = (text: string | null) => (text
 
 /**
  * The System cell for a tool the owner hasn't labeled, when the read carries
- * what WhiteRoom saw: "Web addresses in its input", the most recent, "+N" for
- * the rest (the list opens on a tap or a click), marked "WhiteRoom saw". No
- * "Use as label": an address in a tool's input is often data it records (a
- * lead's website), not a system it reaches. Nothing seen reads "Not labeled yet".
+ * what WhiteRoom saw: "Web addresses in its input", the most recent, "+N more"
+ * for the rest on one line (the whole list opens on a tap or a click, with "There may be more."
+ * under it when a cap was reached). No "Use as label": an address in a tool's
+ * input is often data it records (a lead's website), not a system it reaches.
+ * Nothing seen shows the dash.
  */
 function SeenSystem({ seen }: { seen: FootprintSeen }) {
   const [first, ...rest] = seen.places;
-  if (!first) {
-    if (!seen.cut) return <span style={{ ...cap, whiteSpace: 'normal' }} data-seen-system="none">{NOT_LABELED}</span>;
-    return <span style={{ display: 'grid', gap: 2, padding: '6px 0', minWidth: 0 }} data-seen-system="none">{notLabeled}<span style={{ ...cap, whiteSpace: 'normal' }} data-seen-cut>{SEEN_CUT_NONE}</span></span>;
-  }
+  if (!first) return <span style={{ display: 'grid', gap: 2, minWidth: 0 }} data-seen-system="none">{notLabeled}{seen.cut && <span style={{ ...cap, whiteSpace: 'normal' }} data-seen-cut>{SEEN_CUT_NONE}</span>}</span>;
+  const cut = seen.cut && <span style={{ ...cap, whiteSpace: 'normal' }} data-seen-cut>{SEEN_CUT}</span>;
   return (
     <span style={{ display: 'grid', gap: 4, padding: '8px 0', minWidth: 0, justifyItems: 'start' }} data-seen-system={rest.length ? 'several' : 'one'}>
       <span style={{ ...cap, whiteSpace: 'normal' }} data-seen-heading>{SEEN_HEADING}</span>
-      {rest.length === 0 ? <span style={mono} data-seen-place>{first.place}</span> : (
+      {rest.length === 0 ? <><span style={mono} data-seen-place>{first.place}</span>{cut}</> : (
         <details style={{ minWidth: 0, maxWidth: '100%' }}>
-          <summary style={{ cursor: 'pointer', whiteSpace: 'normal' }} aria-label={`${first.place} and ${rest.length} more`}>
-            <span style={mono} data-seen-place>{first.place}</span> <span style={{ color: 'var(--tx2)', whiteSpace: 'nowrap' }} data-seen-more>+{rest.length}</span>
+          {/* One line: a long address is cut short here, and the opened list has it whole. */}
+          <summary style={{ cursor: 'pointer', whiteSpace: 'nowrap' }} aria-label={`${first.place} and ${rest.length} more`}>
+            <span style={{ fontFamily: FONT_MONO, display: 'inline-block', maxWidth: 'calc(100% - 6em)', overflow: 'hidden', textOverflow: 'ellipsis', verticalAlign: 'bottom' }} data-seen-place>{first.place}</span> <span style={{ color: 'var(--tx2)', whiteSpace: 'nowrap' }} data-seen-more>+{rest.length} more</span>
           </summary>
           <ul style={{ margin: '4px 0 0', padding: 0, listStyle: 'none', display: 'grid', gap: 2 }}>
-            {rest.map((p) => <li key={p.place} style={{ ...cap, ...mono }}>{p.place}</li>)}
+            {seen.places.map((p) => <li key={p.place} style={{ ...cap, ...mono }}>{p.place}</li>)}
           </ul>
+          {cut}
         </details>
       )}
-      {seen.cut && <span style={{ ...cap, whiteSpace: 'normal' }} data-seen-cut>{SEEN_CUT}</span>}
-      {saw}
     </span>
   );
 }
 
 /**
  * The Data cell for a tool the owner hasn't given data types, when the read
- * carries what WhiteRoom saw: one line per way ("Sent: card numbers"), marked
- * "WhiteRoom saw". `onUse`: the owner's button, only where a kind seen always
- * means one register data type. Nothing seen reads "Not labeled yet".
+ * carries what WhiteRoom saw: one line per way ("Sent: card numbers").
+ * `onUse`: the owner's "Use as label", a text button on the last line, only
+ * where a kind seen always means one register data type. Nothing seen shows
+ * the dash.
  */
 function SeenData({ tool, data, onUse }: { tool: string; data: FootprintData; onUse?: UseAsLabel }) {
   const lines = dataLines(data);
-  if (!lines.length) {
-    if (!data.cut) return <span style={{ ...cap, whiteSpace: 'normal' }} data-seen-data="none">{NOT_LABELED}</span>;
-    return <span style={{ display: 'grid', gap: 2, padding: '6px 0', minWidth: 0 }} data-seen-data="none">{notLabeled}<span style={{ ...cap, whiteSpace: 'normal' }} data-data-cut>{DATA_CUT_NONE}</span></span>;
-  }
+  if (!lines.length) return <span style={{ display: 'grid', gap: 2, minWidth: 0 }} data-seen-data="none">{notLabeled}{data.cut && <span style={{ ...cap, whiteSpace: 'normal' }} data-data-cut>{DATA_CUT_NONE}</span>}</span>;
   const types = [...new Set(data.kinds.flatMap((k) => { const d = KIND_DATA_TYPE[k.kind]; return d ? [d] : []; }))].sort();
+  // A text button (.wr-link keeps a 44px tap area on touch screens), on the value's line.
+  const use = onUse && types.length > 0 && <button type="button" className="wr-link" style={{ background: 'none', border: 0, padding: 0, font: 'inherit', fontSize: 'var(--fs-sm)', fontWeight: 500, cursor: 'pointer' }} aria-label={`${USE_AS_LABEL}: ${types.map(dataTypeLabel).join(', ')} for ${tool}`} onClick={() => onUse(tool, { dataTypes: types })} data-data-use>{USE_AS_LABEL}</button>;
   return (
     <span style={{ display: 'grid', gap: 4, padding: '8px 0', minWidth: 0, justifyItems: 'start' }} data-seen-data={data.kinds.length > 1 ? 'several' : 'one'}>
-      {lines.map((l) => <span key={l.way} style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }} data-data-way={l.way}>{l.text}</span>)}
+      {lines.map((l, i) => {
+        const line = <span key={l.way} style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }} data-data-way={l.way}>{l.text}</span>;
+        return use && i === lines.length - 1 ? <span key={l.way} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '2px 10px', minWidth: 0 }}>{line}{use}</span> : line;
+      })}
       {data.cut && <span style={{ ...cap, whiteSpace: 'normal' }} data-data-cut>{DATA_CUT}</span>}
-      <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-        {saw}
-        {onUse && types.length > 0 && <Button size={28} aria-label={`${USE_AS_LABEL}: ${types.map(dataTypeLabel).join(', ')} for ${tool}`} onClick={() => onUse(tool, { dataTypes: types })} data-data-use>{USE_AS_LABEL}</Button>}
-      </span>
     </span>
   );
 }
@@ -145,7 +143,7 @@ export function FootprintSection({ load, onRetry, labels = {}, onUseAsLabel }: {
     <div aria-label={FOOTPRINT_TITLE} role="region" data-footprint style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, padding: '14px 20px 16px', borderTop: '1px solid var(--line)' }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
         <h4 style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 600 }}>{FOOTPRINT_TITLE}</h4>
-        {saw}
+        <Tag tone="muted">{SAW}</Tag>
       </div>
       {load.kind === 'loading' ? <p style={cap}>Loading the footprint…</p>
         : load.kind === 'error' ? <Banner variant="error" actions={onRetry && <Button size={28} onClick={onRetry}>Try again</Button>}>Couldn’t load the footprint.</Banner>
@@ -161,7 +159,7 @@ function FootprintBody({ f, labels, onUseAsLabel }: { f: AgentFootprint; labels:
   const dataShown = hasData(f);
   // With places or data to show, System and Data take room from their neighbours; the table's least width stays the same.
   const w = seenShown && dataShown
-    ? { tool: 'minmax(132px, 1.2fr)', guard: 'minmax(86px, .7fr)', system: 'minmax(134px, 1.1fr)', data: 'minmax(134px, 1.4fr)' }
+    ? { tool: 'minmax(132px, 1.2fr)', guard: 'minmax(86px, .6fr)', system: 'minmax(134px, 1.4fr)', data: 'minmax(134px, 1.2fr)' }
     : dataShown
       ? { tool: 'minmax(148px, 1.4fr)', guard: 'minmax(96px, .8fr)', system: 'minmax(96px, .7fr)', data: 'minmax(146px, 1.6fr)' }
       : seenShown
@@ -184,14 +182,14 @@ function FootprintBody({ f, labels, onUseAsLabel }: { f: AgentFootprint; labels:
     { key: 'model', header: 'Provider and model', width: 'minmax(220px, 2fr)', render: (m) => <span style={{ display: 'grid', padding: '6px 0' }}><span>{m.provider}</span><span style={{ ...cap, ...mono }}>{modelText(m)}</span></span> },
     { key: 'calls', header: 'Calls', width: 'minmax(64px, .4fr)', numeric: true, align: 'right', render: (m) => count(m.calls) },
     { key: 'last', header: 'Last seen', width: 'minmax(110px, .7fr)', render: (m) => seenDay(m.lastSeen) },
-    { key: 'saw', header: 'Source', width: 'max-content', render: () => saw },
   ];
   const tools: Column<T>[] = [
     {
       key: 'tool', header: 'Tool', width: w.tool, render: (t) => { const tag = tagText(t.tags); return (
         <span style={{ display: 'grid', padding: '6px 0', minWidth: 0 }}>
           <span style={mono}>{t.name}</span>
-          <span style={{ ...cap, whiteSpace: 'normal' }}>{toolLine(t)}</span>
+          {/* One line where there is room; a narrow column breaks it between its parts first. */}
+          <span style={{ ...cap, whiteSpace: 'normal' }} data-tool-line>{toolLine(t).split(' · ').map((part, i) => <Fragment key={part}>{i > 0 && ' '}<span style={{ display: 'inline-block' }}>{i > 0 && '· '}{part}</span></Fragment>)}</span>
           {tag && <span style={{ ...cap, whiteSpace: 'normal' }}>{tag}</span>}
         </span>
       ); },
@@ -199,13 +197,11 @@ function FootprintBody({ f, labels, onUseAsLabel }: { f: AgentFootprint; labels:
     { key: 'guard', header: 'Guarded by', width: w.guard, render: (t) => <span style={{ whiteSpace: 'normal', color: t.guards.length ? undefined : 'var(--tx2)' }}>{guardText(t.guards)}</span> },
     { key: 'system', header: 'System', width: w.system, render: systemCell },
     { key: 'data', header: 'Data', width: w.data, render: dataCell },
-    { key: 'saw', header: 'Source', width: 'max-content', render: () => saw },
   ];
   const places: Column<D>[] = [
     { key: 'place', header: 'Place', width: 'minmax(180px, 1.6fr)', render: (d) => <span style={mono}>{d.domain}</span> },
     { key: 'tool', header: 'Tool', width: 'minmax(140px, 1fr)', render: (d) => <span style={mono}>{d.tool}</span> },
     { key: 'last', header: 'Last seen', width: 'minmax(110px, .7fr)', render: (d) => seenDay(d.lastSeen) },
-    { key: 'saw', header: 'Source', width: 'max-content', render: () => saw },
   ];
   const note = (list: 'models' | 'tools' | 'destinations') => { const n = cutNote(f, list); return n ? <p style={cap}>{n}</p> : null; };
   const label = (text: string) => <span style={{ fontWeight: 600, fontSize: 'var(--fs-sm)' }}>{text}</span>;
