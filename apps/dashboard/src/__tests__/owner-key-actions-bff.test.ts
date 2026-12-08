@@ -1,13 +1,12 @@
 // @vitest-environment happy-dom
-// Fleet key's owner actions go through the BFF, which checks the owner and
-// adds the dashboard's service credential the engine requires: a key for one
-// agent, a key on the engine's cloud identity, removing a key, and gateway
-// signing keys. Sent straight to the engine they're refused (403). Everything
-// else on the page still goes straight to the engine with the fleet's key.
+// Fleet key's calls all go through the BFF: the page holds no key or token
+// (audit S01). For the owner's actions the BFF also checks the owner and adds
+// the dashboard's service credential the engine requires: a key for one agent,
+// a key on the engine's cloud identity, removing a key, and gateway signing keys.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleteBedrockRole, deleteProviderKey, gatewayKeyAdd, gatewayKeyRevoke, listProviderKeys, storeProviderKey } from '@/lib/whiteroom/client';
 
-const auth = { fleetId: 'f', apiKey: 'sk-wr-placeholder', fleetToken: 'wr_placeholder' };
+const auth = { fleetId: 'f' };
 const fetchMock = vi.fn();
 const sent = () => {
   const [url, init] = fetchMock.mock.calls.at(-1)! as [string, RequestInit];
@@ -40,12 +39,12 @@ describe('owner key actions', () => {
     expect(sent()).toMatchObject({ viaBff: true, carriesKey: false, body: { action: 'gateway_key_revoke', fleet_id: 'f' } });
   });
 
-  it('leave everything else going straight to the engine with the fleet key', async () => {
+  it('everything else on the page goes through the BFF too, with no key from the browser', async () => {
     await storeProviderKey(auth, 'sk-ant-placeholder');
-    expect(sent()).toMatchObject({ viaBff: false, carriesKey: true, body: { action: 'store_key' } });
+    expect(sent()).toMatchObject({ viaBff: true, carriesKey: false, body: { action: 'store_key', fleet_id: 'f' } });
     await storeProviderKey(auth, 'placeholder', 'https://example.invalid', 'azure-openai');
-    expect(sent()).toMatchObject({ viaBff: false, carriesKey: true });
+    expect(sent()).toMatchObject({ viaBff: true, carriesKey: false });
     await listProviderKeys(auth);
-    expect(sent()).toMatchObject({ viaBff: false, carriesKey: true, body: { action: 'list_keys' } });
+    expect(sent()).toMatchObject({ viaBff: true, carriesKey: false, body: { action: 'list_keys', fleet_id: 'f' } });
   });
 });

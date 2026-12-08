@@ -96,7 +96,6 @@ import type {
 import { viewerTimeZone } from '@/lib/runs';
 import { activeHold, activeHolds } from '@/lib/holds';
 import { platform429Delay, withEngineReadRetry } from './engine-retry';
-import { ownerActionOf } from '@/lib/owner-actions';
 import { noteHeldSupport } from '@/lib/held-support';
 import { knownRulesOnly } from '@/lib/governance';
 import { isEngineAgentId } from '@/lib/engine-agent-id';
@@ -284,8 +283,8 @@ interface CallTime {
  * Browser + no explicit key = the caller has no credential to send: the
  * fleet token lives server-side in the httpOnly `wr_fleet_auth` cookie.
  * Those calls go through the same-origin BFF, which attaches the token on the
- * server. Explicit-key calls (a typed API key during onboarding or login) and
- * server-side calls go straight to the engine.
+ * server. Explicit-key calls (a key typed at login) and server-side calls go
+ * straight to the engine.
  */
 function viaBff(key?: string, opts?: PostOptions): boolean {
   return typeof window !== 'undefined' && !key && !opts?.direct;
@@ -433,7 +432,7 @@ export async function createFleet(fleetId: string, apiKey: string, opts?: { head
 export async function registerAgent(
   fleetId: string,
   apiKey: string,
-  opts: { agentId?: string; role?: string; taskType?: string } = {},
+  opts: { agentId?: string; role?: string; taskType?: string; headers?: Record<string, string> } = {},
 ): Promise<RegisterResult> {
   const res = await postRaw(
     {
@@ -444,6 +443,7 @@ export async function registerAgent(
       ...(opts.taskType && { task_type: opts.taskType }),
     },
     apiKey,
+    opts.headers && { headers: opts.headers },
   );
   if (!res.ok) return { error: `HTTP ${res.status}` };
   return res.json();
@@ -497,19 +497,19 @@ export function fleetProvisioned(
   return typeof res.fleetToken === 'string' && res.fleetToken.length > 0;
 }
 
-export function tokenLogin(fleetToken: string): Promise<TokenLoginResult> {
+export function tokenLogin(fleetToken: string, opts?: { headers?: Record<string, string> }): Promise<TokenLoginResult> {
   // Always direct: token_login is the unauthenticated call that VALIDATES a
   // token — routing it through the cookie-authenticated BFF would deadlock
   // login (no cookie yet -> 401 before the engine ever sees the token).
   return apiCall<TokenLoginResult>(
     { action: 'token_login', fleet_token: fleetToken },
     undefined,
-    { direct: true },
+    { direct: true, headers: opts?.headers },
   );
 }
 
-export function claimFleet(fleetId: string, key?: string): Promise<ClaimFleetResult> {
-  return apiCall<ClaimFleetResult>({ action: 'claim_fleet', fleet_id: fleetId }, key);
+export function claimFleet(fleetId: string, key?: string, opts?: { headers?: Record<string, string> }): Promise<ClaimFleetResult> {
+  return apiCall<ClaimFleetResult>({ action: 'claim_fleet', fleet_id: fleetId }, key, opts);
 }
 
 export function listFleets(apiKey: string): Promise<ListFleetsResult> {
@@ -579,27 +579,18 @@ export function auditLogBatch(
 
 export interface FleetAuth {
   fleetId: string;
-  /** Server-side callers only. The browser holds neither: its calls go through the BFF on the fleet session. */
-  apiKey?: string;
-  fleetToken?: string | null;
 }
 
-// In the browser no credential is passed (Fleet key never holds one), so every
-// call here goes through the BFF, which adds the fleet session's token.
-// With a credential (server-side), prefer the fleet token: the engine
-// authenticates it against the fleet it was issued for, so these calls keep
-// working even once the fleet is no longer bound to the dashboard's sk-wr-
-// key. fleet_id is always sent: the BFF's owner check needs it.
+// Fleet key's calls. The page holds no credential, so each goes through the
+// BFF, which adds the fleet session's token. fleet_id is always sent: the
+// BFF's owner check needs it.
 //
 // The owner's actions (owner-actions.ts: a key for one agent or on the
 // engine's cloud identity, removing a key, the Bedrock role, gateway signing
-// keys) go through the BFF in the browser. The engine takes them only with
-// the dashboard's service credential, which the BFF adds after its owner
-// check; sent straight to the engine, they're refused.
+// keys) are taken by the engine only with the dashboard's service credential,
+// which the BFF adds after its owner check.
 function keyCall<T>(auth: FleetAuth, body: Record<string, unknown>): Promise<T> {
-  const sent = { ...body, fleet_id: auth.fleetId };
-  if (typeof window !== 'undefined' && ownerActionOf(sent)) return apiCall<T>(sent);
-  return apiCall<T>(sent, auth.fleetToken ?? auth.apiKey);
+  return apiCall<T>({ ...body, fleet_id: auth.fleetId });
 }
 
 export function listProviderKeys(auth: FleetAuth): Promise<ListKeysResult> {

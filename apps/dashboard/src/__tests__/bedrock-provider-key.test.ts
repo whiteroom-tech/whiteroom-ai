@@ -112,7 +112,7 @@ describe('storeProviderKey payload', () => {
     const check = providerKeyRequest('aws', BEDROCK_KEY, 'eu-west-1');
     if (!check.ok) throw new Error(check.error);
     const { key, endpoint, provider } = check.request;
-    await storeProviderKey({ fleetId: 'f', apiKey: 'sk-wr-test', fleetToken: 'wr_test' }, key, endpoint, provider);
+    await storeProviderKey({ fleetId: 'f' }, key, endpoint, provider);
     const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
     expect(body).toMatchObject({
       action: 'store_key',
@@ -125,7 +125,7 @@ describe('storeProviderKey payload', () => {
 
   it('sends bound_agent only when the key is for one agent', async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ success: true, proxyUrl: `${PROXY_ORIGIN}/sk-wr-x`, agentId: 'billing agent' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
-    await storeProviderKey({ fleetId: 'f', apiKey: 'sk-wr-test', fleetToken: 'wr_test' }, 'sk-ant-key-1234', undefined, undefined, 'billing agent');
+    await storeProviderKey({ fleetId: 'f' }, 'sk-ant-key-1234', undefined, undefined, 'billing agent');
     expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject({ action: 'store_key', bound_agent: 'billing agent' });
   });
 });

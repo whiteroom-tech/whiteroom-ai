@@ -1,6 +1,8 @@
-// The fleet-key page's provisioning decisions, as plain functions returning
-// an outcome the page only copies into state, so they can be tested without
-// rendering the page. Run on the server (open.ts): they handle the key and token.
+import 'server-only';
+
+// Fleet key's provisioning decisions, as plain functions returning an outcome,
+// so they can be tested on their own. Run on the server (open.ts): they
+// handle the key and the token, and neither goes to the page.
 import { upsertUserProvisioning } from '@/lib/users';
 import { createFleet, fleetProvisioned } from '@/lib/whiteroom/client';
 
@@ -9,9 +11,13 @@ export interface ProvisionedFleet {
   fleetToken: string;
 }
 
-/** What the page shows: the fleet (with a token only once it's saved, or the one already stored), or an error. */
+/**
+ * The fleet (with a token only once it's saved, or the one already stored), or
+ * the error to show. `fromEngine`: the engine handed this token over in this
+ * call, so it is known to work and the key it was made with is saved.
+ */
 export type ProvisionOutcome =
-  | { kind: 'ready'; fleetId: string; fleetToken: string | null }
+  | { kind: 'ready'; fleetId: string; fleetToken: string | null; fromEngine: boolean }
   | { kind: 'error'; error: string };
 
 export interface ProvisionActions {
@@ -114,16 +120,15 @@ export async function finishSignIn(
   if (registered && fleetToken && (state.isNew || fleetToken !== state.stored.fleetToken)) {
     const saved = await saveProvisioning({ apiKey: state.apiKey, fleetId, fleetToken }, canFallBack, actions);
     if ('error' in saved) return { kind: 'error', error: saved.error };
-    return { kind: 'ready', ...saved };
+    return { kind: 'ready', ...saved, fromEngine: true };
   }
-  // Nothing new to save: the token is the one already stored.
-  return { kind: 'ready', fleetId, fleetToken };
+  // Nothing new to save: the token is the one already stored (create_fleet may have just returned it again).
+  return { kind: 'ready', fleetId, fleetToken, fromEngine: registered };
 }
 
 /**
  * Saves a re-registered fleet's new token for an existing account. A refusal
- * comes back as the error to show, never as a token the page would display
- * as saved.
+ * comes back as the error to show, never as a token taken to be saved.
  */
 export async function resyncFleetToken(
   input: ProvisionedFleet & { apiKey: string },
@@ -131,6 +136,6 @@ export async function resyncFleetToken(
 ): Promise<ProvisionOutcome> {
   const saved = await save(input);
   return saved.ok
-    ? { kind: 'ready', fleetId: input.fleetId, fleetToken: input.fleetToken }
+    ? { kind: 'ready', fleetId: input.fleetId, fleetToken: input.fleetToken, fromEngine: true }
     : { kind: 'error', error: provisioningError(saved.error) };
 }

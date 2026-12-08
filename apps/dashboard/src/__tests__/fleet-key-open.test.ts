@@ -6,12 +6,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-vi.mock('@/auth', () => ({ auth: async () => ({ user: { id: 'u1', email: 'free.user@example.com' } }) }));
+const session = vi.hoisted(() => ({ user: { id: 'u1', email: 'free.user@example.com' } as { id: string; email: string } | null }));
+vi.mock('@/auth', () => ({ auth: async () => (session.user ? { user: session.user } : null) }));
 vi.mock('@/lib/home-fleet', () => ({ ensureHomeFleet: vi.fn() }));
 vi.mock('@/lib/users', () => ({ getUserProvisioning: vi.fn(), upsertUserProvisioning: vi.fn() }));
 vi.mock('@/lib/fleet-session', () => ({ setFleetAuthCookie: vi.fn() }));
 
 const { openFleetKeyFor, maskKey, FLEET_LOAD_ERROR } = await import('@/app/fleet-key/open');
+const { openFleetKey, revealFleetKey } = await import('@/app/fleet-key/actions');
+const { getUserProvisioning } = await import('@/lib/users');
 type Deps = Parameters<typeof openFleetKeyFor>[1];
 
 const KEY = 'sk-wr-' + 'k'.repeat(40);
@@ -24,6 +27,8 @@ let d: { [K in keyof Deps]: ReturnType<typeof vi.fn> };
 const deps = () => d as unknown as Deps;
 
 beforeEach(() => {
+  vi.clearAllMocks();
+  session.user = { id: 'u1', email: EMAIL };
   d = {
     provisioning: vi.fn(async () => row),
     ensureHomeFleet: vi.fn(async () => ({ kind: 'not_free' })),
@@ -59,6 +64,22 @@ describe('what the browser gets', () => {
   it('the browser’s fleet session is set on the server, to the account’s own fleet', async () => {
     await openFleetKeyFor(EMAIL, deps());
     expect(d.setSession).toHaveBeenCalledWith(TOKEN);
+  });
+
+  it('a new account moved to a fallback fleet gets that fleet’s session', async () => {
+    d.provisioning.mockResolvedValue(noRow);
+    d.createFleet.mockResolvedValueOnce({ error: 'HTTP 401', status: 401 }).mockResolvedValue({ fleetToken: 'wr_fallback' });
+    const opened = await openFleetKeyFor(EMAIL, deps());
+    expect(opened).toMatchObject({ kind: 'ready', fleetId: expect.stringMatching(/^free-user-example-com-/), isNew: true });
+    expect(d.setSession).toHaveBeenCalledWith('wr_fallback');
+    expect(d.tokenWorks).not.toHaveBeenCalled();
+  });
+
+  it('a key made here but never saved is not shown as the account’s key', async () => {
+    // No stored key, create_fleet refused, a stored token: nothing was saved under the new key.
+    d.provisioning.mockResolvedValue({ ...row, apiKey: null });
+    d.createFleet.mockResolvedValue({ error: 'HTTP 401', status: 401 });
+    expect(await openFleetKeyFor(EMAIL, deps())).toMatchObject({ kind: 'ready', keyMask: '••••' });
   });
 
   it('a Sandbox fleet’s token is never made the session', async () => {
@@ -153,9 +174,17 @@ describe('create_fleet refused for an existing account', () => {
 
   it('the stored token still works: the page opens on it', async () => {
     expect(await openFleetKeyFor(EMAIL, deps())).toMatchObject({ kind: 'ready', fleetId: 'home-abc' });
-    expect(d.tokenWorks).toHaveBeenCalledWith(TOKEN);
+    expect(d.tokenWorks).toHaveBeenCalledWith(TOKEN, 'home-abc');
     expect(d.registerAgent).not.toHaveBeenCalled();
     expect(d.setSession).toHaveBeenCalledWith(TOKEN);
+  });
+
+  it('the engine is unreachable: the page opens without waiting on a token check', async () => {
+    d.createFleet.mockRejectedValue(new Error('timeout'));
+    expect(await openFleetKeyFor(EMAIL, deps())).toMatchObject({ kind: 'ready', fleetId: 'home-abc' });
+    expect(d.tokenWorks).not.toHaveBeenCalled();
+    expect(d.registerAgent).not.toHaveBeenCalled();
+    expect(d.setSession).not.toHaveBeenCalled();
   });
 
   it('the engine couldn’t be asked: nothing is registered, saved or adopted', async () => {
@@ -182,5 +211,37 @@ describe('create_fleet refused for an existing account', () => {
     d.upsertUserProvisioning.mockResolvedValue({ ok: false, code: 'fleet_taken', error: 'This fleet already belongs to another account.' });
     expect(await openFleetKeyFor(EMAIL, deps())).toEqual({ kind: 'error', error: 'Fleet provisioning failed: This fleet already belongs to another account.' });
     expect(d.setSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('an error after the home fleet was replaced', () => {
+  it('still names the cleared fleet, so its line shows after Retry', async () => {
+    d.ensureHomeFleet.mockResolvedValue({ kind: 'ready', fleetId: 'home-abc', changed: true, cleared: true, firstFleet: false });
+    d.createFleet.mockResolvedValue({ fleetToken: 'wr_replaced' });
+    d.upsertUserProvisioning.mockResolvedValue({ ok: false, code: 'unavailable', error: 'WhiteRoom was briefly unavailable. Try again in a moment.' });
+    expect(await openFleetKeyFor(EMAIL, deps())).toEqual({ kind: 'error', error: 'WhiteRoom was briefly unavailable. Try again in a moment.', clearedFleet: 'home-abc' });
+  });
+});
+
+describe('the page’s two server actions', () => {
+  it('signed out: open answers the load error and reads nothing', async () => {
+    session.user = null;
+    expect(await openFleetKey()).toEqual({ kind: 'error', error: FLEET_LOAD_ERROR });
+    expect(getUserProvisioning).not.toHaveBeenCalled();
+  });
+
+  it('a failure inside open is the load error, with no detail', async () => {
+    vi.mocked(getUserProvisioning).mockRejectedValue(new Error('connection to db-host refused'));
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await openFleetKey()).toEqual({ kind: 'error', error: FLEET_LOAD_ERROR });
+    expect(JSON.stringify(quiet.mock.calls)).not.toContain('db-host');
+    quiet.mockRestore();
+  });
+
+  it('Reveal answers the signed-in account’s key, or null when it can’t be read', async () => {
+    vi.mocked(getUserProvisioning).mockResolvedValue(row);
+    expect(await revealFleetKey()).toBe(KEY);
+    vi.mocked(getUserProvisioning).mockRejectedValue(new Error('Not authenticated'));
+    expect(await revealFleetKey()).toBeNull();
   });
 });

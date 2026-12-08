@@ -114,7 +114,7 @@ describe('Bedrock role client calls', () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ success: true }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     const check = bedrockRoleRequest(ROLE_ARN, EXTERNAL_ID, 'us-east-1');
     if (!check.ok) throw new Error(check.error);
-    await storeBedrockRole({ fleetId: 'f', apiKey: 'sk-wr-test', fleetToken: 'wr_test' }, check.request);
+    await storeBedrockRole({ fleetId: 'f' }, check.request);
     const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
     expect(body).toMatchObject({
       action: 'store_bedrock_role',
@@ -129,11 +129,11 @@ describe('Bedrock role client calls', () => {
 
   it('bedrock_role_status and delete_bedrock_role send only the action', async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ configured: false }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
-    await getBedrockRoleStatus({ fleetId: 'f', apiKey: 'sk-wr-test', fleetToken: 'wr_test' });
+    await getBedrockRoleStatus({ fleetId: 'f' });
     expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject({ action: 'bedrock_role_status' });
 
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ success: true }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
-    await deleteBedrockRole({ fleetId: 'f', apiKey: 'sk-wr-test', fleetToken: 'wr_test' });
+    await deleteBedrockRole({ fleetId: 'f' });
     expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toMatchObject({ action: 'delete_bedrock_role' });
   });
 });

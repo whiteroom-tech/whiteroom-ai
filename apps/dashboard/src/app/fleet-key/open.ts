@@ -26,7 +26,8 @@ export type FleetKeyOpen =
     homeCleared: boolean;
   }
   | { kind: 'over_cap'; opensAt: string }
-  | { kind: 'error'; error: string };
+  /** `clearedFleet`: the home fleet that replaced a retired one before the error, so its line still shows after Retry. */
+  | { kind: 'error'; error: string; clearedFleet?: string };
 
 export const FLEET_LOAD_ERROR = 'Could not load your fleet. Please reload and try again.';
 export const KEY_UNREADABLE_ERROR = 'We couldn’t load your fleet key right now. Your agents are not affected. Try again in a few minutes.';
@@ -45,8 +46,8 @@ export interface FleetKeyDeps {
   ensureHomeFleet: () => Promise<HomeFleetResult>;
   createFleet: (fleetId: string, apiKey: string) => ReturnType<typeof createFleet>;
   upsertUserProvisioning: typeof upsertUserProvisioning;
-  /** Whether the engine still knows this token: no (refused), or unknown (it couldn't be asked). */
-  tokenWorks: (token: string) => Promise<'yes' | 'no' | 'unknown'>;
+  /** Whether this token still opens this fleet: no (the engine refuses it), or unknown (it couldn't be asked, or it names another fleet). */
+  tokenWorks: (token: string, fleetId: string) => Promise<'yes' | 'no' | 'unknown'>;
   registerAgent: (fleetId: string, apiKey: string) => Promise<{ fleetToken?: string }>;
   claimFleet: (fleetId: string, apiKey: string) => Promise<{ fleetToken?: string }>;
   /** Points this browser's fleet session at the account's fleet. */
@@ -54,25 +55,29 @@ export interface FleetKeyDeps {
   newApiKey: () => string;
 }
 
-async function tokenWorks(token: string): Promise<'yes' | 'no' | 'unknown'> {
-  try {
-    const r = await tokenLogin(token);
-    return r.success && r.report ? 'yes' : 'no';
-  } catch (e) {
-    return isAuthError(e) ? 'no' : 'unknown';
-  }
-}
-
-/** `userId`: the engine counts these calls against the signed-in user, not the dashboard's shared address. */
+/**
+ * `userId`: the engine counts these calls against the signed-in user, not the
+ * dashboard's shared address, as it did when they came from the browser.
+ */
 export function fleetKeyDeps(userId: string): FleetKeyDeps {
+  const opts = () => ({ headers: rateLimitHeaders(userId) });
   return {
     provisioning: getUserProvisioning,
     ensureHomeFleet,
-    createFleet: (fleetId, apiKey) => createFleet(fleetId, apiKey, { headers: rateLimitHeaders(userId) }),
+    createFleet: (fleetId, apiKey) => createFleet(fleetId, apiKey, opts()),
     upsertUserProvisioning,
-    tokenWorks,
-    registerAgent,
-    claimFleet,
+    tokenWorks: async (token, fleetId) => {
+      try {
+        const r = await tokenLogin(token, opts());
+        if (!(r.success && r.report)) return 'no';
+        // A token that opens another fleet is neither adopted nor replaced.
+        return r.fleetId === fleetId ? 'yes' : 'unknown';
+      } catch (e) {
+        return isAuthError(e) ? 'no' : 'unknown';
+      }
+    },
+    registerAgent: (fleetId, apiKey) => registerAgent(fleetId, apiKey, opts()),
+    claimFleet: (fleetId, apiKey) => claimFleet(fleetId, apiKey, opts()),
     setSession: (token) => setFleetAuthCookie(token),
     newApiKey: generateApiKey,
   };
@@ -90,6 +95,8 @@ export async function openFleetKeyFor(email: string, deps: FleetKeyDeps): Promis
   if (home.kind === 'failed' || (home.kind === 'unknown' && !provisioning.fleetId)) return { kind: 'error', error: FLEET_LOAD_ERROR };
   if (home.kind === 'over_cap') return { kind: 'over_cap', opensAt: home.opensAt };
   if (home.kind === 'ready' && home.fleetId !== provisioning.fleetId) provisioning = await deps.provisioning();
+  // Rides on an error too: the page remembers it, so the cleared line still shows after Retry.
+  const clearedFleet = home.kind === 'ready' && home.cleared ? { clearedFleet: home.fleetId } : {};
 
   // The fleet is fixed once provisioned. Deriving it from the email on every
   // load meant an email change silently provisioned a new, empty fleet and
@@ -107,6 +114,8 @@ export async function openFleetKeyFor(email: string, deps: FleetKeyDeps): Promis
   // would invent a placeholder agent.
   let registered = false;
   let regError = '';
+  // No answer at all: the engine is down or unreachable.
+  let unreachable = false;
   try {
     const res = await deps.createFleet(fleetId, apiKey);
     if (fleetProvisioned(res)) {
@@ -117,6 +126,7 @@ export async function openFleetKeyFor(email: string, deps: FleetKeyDeps): Promis
     }
   } catch (err) {
     regError = err instanceof Error ? err.message : 'network error';
+    unreachable = true;
   }
 
   // Fallback fleet, the save and its refusals: provision.ts.
@@ -124,14 +134,15 @@ export async function openFleetKeyFor(email: string, deps: FleetKeyDeps): Promis
     { apiKey, fleetId, fleetToken, registered, regError, isNew, stored: { fleetId: provisioning.fleetId, fleetToken: provisioning.fleetToken } },
     { upsertUserProvisioning: deps.upsertUserProvisioning, createFleet: deps.createFleet },
   );
-  if (outcome.kind === 'error') return outcome;
+  if (outcome.kind === 'error') return { ...outcome, ...clearedFleet };
   ({ fleetId, fleetToken } = outcome);
 
-  // The engine handed this token over just now, or it is the stored one and
-  // still has to be checked.
-  let tokenGood = registered;
-  if (!registered && !isNew) {
-    const works = fleetToken ? await deps.tokenWorks(fleetToken) : 'no';
+  // The engine handed this token over just now (create_fleet, or the fallback
+  // fleet's), or it is the stored one and still has to be checked. With the
+  // engine unreachable there is nobody to ask, so the page doesn't wait on it.
+  let tokenGood = outcome.fromEngine;
+  if (!tokenGood && !isNew && fleetToken && !unreachable) {
+    const works = await deps.tokenWorks(fleetToken, fleetId);
     tokenGood = works === 'yes';
     // Only a token the engine refuses means the fleet needs registering again.
     // When the engine couldn't be asked, nothing is changed.
@@ -143,11 +154,11 @@ export async function openFleetKeyFor(email: string, deps: FleetKeyDeps): Promis
       if (!fresh) {
         try {
           fresh = (await deps.claimFleet(fleetId, apiKey)).fleetToken || null;
-        } catch { /* the page still opens: the key is shown, the fleet's lists say what failed */ }
+        } catch { /* the page still opens; its key lists say what failed */ }
       }
       if (fresh) {
         const resynced = await resyncFleetToken({ apiKey, fleetId, fleetToken: fresh }, deps.upsertUserProvisioning);
-        if (resynced.kind === 'error') return resynced;
+        if (resynced.kind === 'error') return { ...resynced, ...clearedFleet };
         fleetToken = fresh;
         tokenGood = true;
       }
@@ -159,5 +170,7 @@ export async function openFleetKeyFor(email: string, deps: FleetKeyDeps): Promis
   // production pages, and a token not known to work is never adopted.
   if (fleetToken && tokenGood && !isSandboxFleetId(fleetId)) await deps.setSession(fleetToken);
 
-  return { kind: 'ready', fleetId, isNew, keyMask: maskKey(apiKey), homeCleared: home.kind === 'ready' && home.cleared };
+  // A key made in this call but not saved (the engine didn't take it) is nobody's key: no mask of it.
+  const keyStored = !!provisioning.apiKey || outcome.fromEngine;
+  return { kind: 'ready', fleetId, isNew, keyMask: keyStored ? maskKey(apiKey) : '••••', homeCleared: home.kind === 'ready' && home.cleared };
 }

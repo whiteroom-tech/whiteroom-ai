@@ -44,6 +44,7 @@ export default function DashboardPage() {
       // browser's fleet session at it.
       const opened = await openFleetKey();
       if (opened.kind === 'error') {
+        if (opened.clearedFleet) rememberCleared(opened.clearedFleet);
         setProvisionError(opened.error);
         setLoading(false);
         return;
