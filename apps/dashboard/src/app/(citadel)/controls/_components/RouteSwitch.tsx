@@ -14,7 +14,7 @@ import type { GovernanceMode, GovernanceRule, RoutePlan } from '@/lib/whiteroom/
 import { RULE_LABELS } from '@/lib/governance';
 import { MODE_LABEL } from '@/lib/vocab';
 import { plural } from '@/lib/format';
-import { agentsAdded, agentsCovered, canTurnOn, planSaid, switchMode, switchSteps, SWITCH_KEPT, SWITCH_MIXED, SWITCH_SAYS } from '@/lib/route-switch';
+import { agentsAdded, agentsCovered, canTurnOn, planSaid, switchMode, switchSteps, SWITCH_KEPT, SWITCH_MIXED, SWITCH_MIXED_NO_PLAN, SWITCH_SAYS } from '@/lib/route-switch';
 import css from './settings.module.css';
 
 export function RouteSwitch({ rules, plan, routeEnforce, busy, onSwitch, onChoose }: {
@@ -53,7 +53,7 @@ export function RouteSwitch({ rules, plan, routeEnforce, busy, onSwitch, onChoos
       <div className={css.what}>
         {/* The mode is the setting's own, now: never a count of what happened in a range. */}
         <h3 className={css.name}>{RULE_LABELS.model_route} <span className={css.now}>· now {mode ? MODE_LABEL[mode] : 'Mixed'}</span></h3>
-        <p className="ctl-cap" style={{ margin: 0 }}>{mode ? SWITCH_SAYS[mode] : SWITCH_MIXED}{mode === 'off' && hasRules && ` ${SWITCH_KEPT}`}</p>
+        <p className="ctl-cap" style={{ margin: 0 }}>{mode ? SWITCH_SAYS[mode] : plan ? SWITCH_MIXED : SWITCH_MIXED_NO_PLAN}{mode === 'off' && hasRules && ` ${SWITCH_KEPT}`}</p>
         {confirming !== null && (
           <div className="ctl-warnbox" role="alert" style={{ margin: 0 }}>
             <p style={{ margin: '0 0 8px' }}>Send calls to a cheaper model for {forAll ? 'your agents' : `${confirming} ${plural(confirming, 'agent')}`}? Some of their jobs stay on the model they asked for, so the saving can be measured. A call goes back to that model if the cheaper one can’t take it.</p>

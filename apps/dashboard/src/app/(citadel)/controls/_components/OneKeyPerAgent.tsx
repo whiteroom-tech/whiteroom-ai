@@ -235,7 +235,7 @@ export function oneKeySummary(data: AgentKeyRuleResult, readiness: AgentKeyReadi
   const unbound = s?.agents.filter((a) => a.unboundCalls > 0).length ?? 0;
   const first = !s ? 'Counts aren’t available right now'
     : !s.recorded ? 'Calls aren’t recorded with their key yet'
-    : s.unboundCalls === 0 && !s.truncated ? 'Every call came in on the agent’s own key'
+    : s.unboundCalls === 0 && (unbound === 0 || !s.truncated) ? 'Every call came in on the agent’s own key'
     // Calls counted with no agent listed for them: say that, never "0 agents".
     : unbound === 0 ? 'Calls came in without the agent’s own key'
     : `${unbound}${s.truncated ? ' or more' : ''} ${plural(unbound, 'agent', 'agents', s.truncated)} without ${unbound === 1 && !s.truncated ? 'its' : 'their'} own key`;
@@ -243,6 +243,13 @@ export function oneKeySummary(data: AgentKeyRuleResult, readiness: AgentKeyReadi
   const r = data.mode === 'enforce' ? null : readiness;
   const notSeen = notSeenOf(r).length, retired = r?.retired.length ?? 0;
   return [first, ...(notSeen ? [`${notSeen} not seen yet · Mark retired`] : []), ...(retired ? [`${retired} retired · Undo`] : [])].join(' · ');
+}
+
+/** An agent as the lists name it: its name (or its id in mono), linked to its page when asked, then its id when it has a name. */
+function AgentLabel({ id, names, link = false }: { id: string; names: Record<string, string>; link?: boolean }) {
+  const d = agentDisplay(id, names);
+  const name = d.name ?? <span style={{ fontFamily: FONT_MONO }}>{d.id}</span>;
+  return <>{link ? <Link href={`/agents/${encodeURIComponent(id)}`} className="wr-link">{name}</Link> : name}{d.name && <span className="wr-agent-title__id">{d.id}</span>}</>;
 }
 
 /**
@@ -261,10 +268,6 @@ export function OneKeyByAgent({ data, names, readiness = null, busy = false, onR
   const more = unbound.length - SHOWN;
   const r = data.mode === 'enforce' ? null : readiness;
   const notSeen = notSeenOf(r);
-  const label = (id: string) => {
-    const d = agentDisplay(id, names);
-    return <>{d.name ?? <span style={{ fontFamily: FONT_MONO }}>{d.id}</span>}{d.name && <span className="wr-agent-title__id">{d.id}</span>}</>;
-  };
   return (
     <div className={css.body}>
       {!s ? (
@@ -277,19 +280,15 @@ export function OneKeyByAgent({ data, names, readiness = null, busy = false, onR
         <>
           <p className="ctl-cap">Calls that came in without the agent’s own key, by agent.</p>
           <ul className="wr-identity-list">
-            {unbound.slice(0, SHOWN).map((a) => {
-              const d = agentDisplay(a.agentId, names);
-              return (
-                <li key={a.agentId} className="wr-identity-list__row">
-                  <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                    <Link href={`/agents/${encodeURIComponent(a.agentId)}`} className="wr-link">{d.name ?? <span style={{ fontFamily: FONT_MONO }}>{d.id}</span>}</Link>
-                    {d.name && <span className="wr-agent-title__id">{d.id}</span>}
-                    {a.unboundCredentials.length > 0 && <span className="ctl-cap"> · {a.unboundCredentials.map(credentialWords).join(', ')}</span>}
-                  </span>
-                  <span className="ctl-cap">{a.unboundCalls.toLocaleString('en-US')}</span>
-                </li>
-              );
-            })}
+            {unbound.slice(0, SHOWN).map((a) => (
+              <li key={a.agentId} className="wr-identity-list__row">
+                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                  <AgentLabel id={a.agentId} names={names} link />
+                  {a.unboundCredentials.length > 0 && <span className="ctl-cap"> · {a.unboundCredentials.map(credentialWords).join(', ')}</span>}
+                </span>
+                <span className="ctl-cap">{a.unboundCalls.toLocaleString('en-US')}</span>
+              </li>
+            ))}
           </ul>
           {(more > 0 || s.truncated) && <p className="ctl-cap">{s.truncated ? 'More agents' : `${more} more ${more === 1 ? 'agent' : 'agents'}`} not shown.</p>}
         </>
@@ -300,7 +299,7 @@ export function OneKeyByAgent({ data, names, readiness = null, busy = false, onR
           <ul className="wr-identity-list">
             {notSeen.slice(0, SHOWN).map((id) => (
               <li key={id} className="wr-identity-list__row">
-                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><Link href={`/agents/${encodeURIComponent(id)}`} className="wr-link">{label(id)}</Link></span>
+                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><AgentLabel id={id} names={names} link /></span>
                 <button type="button" className="wr-btn wr-btn--secondary wr-btn--h28" disabled={busy} onClick={() => onRetire(id, true)}>Mark retired</button>
               </li>
             ))}
@@ -312,7 +311,7 @@ export function OneKeyByAgent({ data, names, readiness = null, busy = false, onR
         <ul className="wr-identity-list">
           {r.retired.slice(0, SHOWN).map((a) => (
             <li key={a.agentId} className="wr-identity-list__row">
-              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{label(a.agentId)} <span className="ctl-cap">· Retired</span></span>
+              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><AgentLabel id={a.agentId} names={names} /> <span className="ctl-cap">· Retired</span></span>
               <button type="button" className="wr-btn wr-btn--secondary wr-btn--h28" disabled={busy} onClick={() => onRetire(a.agentId, false)}>Undo</button>
             </li>
           ))}

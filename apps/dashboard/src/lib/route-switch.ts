@@ -116,6 +116,8 @@ export const SWITCH_KEPT = 'Your Model routing rules are kept, turned off.';
 export const ROUTE_BY_AGENT = 'Model routing, by agent';
 /** When the fleet's routing rules are in different modes. */
 export const SWITCH_MIXED = `Your Model routing rules are in different modes. Choosing one here sets them all, and adds the agents in “${ROUTE_BY_AGENT}” that have none.`;
+/** The same with no plan from the engine: there is no by-agent row to name, and no agent to add. */
+export const SWITCH_MIXED_NO_PLAN = 'Your Model routing rules are in different modes. Choosing one here sets them all.';
 
 /** What routing can do for the fleet's agents, in plain words; none when the engine sent no plan. */
 export function planSaid(plan: RoutePlan | undefined): string[] {

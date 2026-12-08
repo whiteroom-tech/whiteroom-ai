@@ -3209,6 +3209,14 @@ describe('Controls: Repeated blocks and Old tool results', () => {
     expect(row.textContent).not.toContain('agents below');
     expect(m.disc('Model routing, by agent')).toBeTruthy();
     m.root.unmount();
+    // No plan from the engine: no by-agent row, so the line doesn't name one.
+    api.routePlan = undefined;
+    const bare = await mount();
+    const line = bare.el.querySelector('[role="group"][aria-label="Model routing"]')!.textContent!;
+    expect(line).toContain('Your Model routing rules are in different modes. Choosing one here sets them all.');
+    expect(line).not.toContain('by agent');
+    expect(bare.disc('Model routing, by agent')).toBeUndefined();
+    bare.root.unmount();
   });
 
   it('a Model routing rule names an agent it has stopped routing for now, and routes it again on request', async () => {

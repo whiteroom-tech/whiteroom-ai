@@ -405,6 +405,8 @@ describe('One key per agent card', () => {
     // Calls counted but no agent listed for them: never "0 agents".
     expect(oneKeySummary(data({ agents: [] }), null)).toBe('Calls came in without the agent’s own key');
     expect(oneKeySummary(data({ agents: [], truncated: true }), null)).toBe('Calls came in without the agent’s own key');
+    // No calls counted and no agent listed, even with the list cut short: nothing came in without a key.
+    expect(oneKeySummary(data({ unboundCalls: 0, agents: [], truncated: true }), null)).toBe('Every call came in on the agent’s own key');
     expect(byAgent(data({ agents: [] }))).toContain('The agents behind these calls aren’t listed.');
     expect(oneKeySummary({ applies: true, mode: 'off', since: null, summary: null }, null)).toBe('Counts aren’t available right now');
     const r = ready({ blockers: [{ kind: 'agents_not_seen', agentIds: ['a2', 'a3'] }], retired: [{ agentId: 'old-bot', retiredAt: 'x', retiredBy: 'dashboard' }] });
