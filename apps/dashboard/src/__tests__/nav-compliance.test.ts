@@ -54,21 +54,24 @@ describe('the nav item’s rule', () => {
     for (const k of [{ kind: 'loading' }, { kind: 'hidden' }] as const) expect(complianceShown(k, true)).toBe(true);
   });
 
-  it('leaves the item out, never the rest of Readiness', () => {
+  it('leaves the items out, and the empty Risk and Compliance heading with them', () => {
     const off = navFor({ compliance: false, dataRisk: false });
-    expect(off.find((g) => g.group === 'Readiness')!.items.map((i) => i.key)).toEqual(['sandbox']);
+    expect(off.map((g) => g.group)).toEqual([null, 'Monitor', 'Setup']);
+    expect(navFor({ compliance: false, dataRisk: true }).find((g) => g.group === 'Risk and Compliance')!.items.map((i) => i.key)).toEqual(['dataRisk']);
     expect(navFor({ compliance: true, dataRisk: true })).toEqual(NAV);
-    // Rev 8 step 6 adds Data and Risk between the two (nav-data-risk.test.ts).
-    expect(NAV.find((g) => g.group === 'Readiness')!.items.map((i) => [i.label, i.href])).toEqual([['Sandbox', '/sandbox'], ['Data and Risk', '/data-risk'], ['Compliance checks', '/compliance']]);
+    // Data and Risk is first in the group (nav-data-risk.test.ts).
+    expect(NAV.find((g) => g.group === 'Risk and Compliance')!.items.map((i) => [i.label, i.href])).toEqual([['Data and Risk', '/data-risk'], ['Compliance checks', '/compliance']]);
+    // Sandbox sits in Setup, first.
+    expect(NAV.find((g) => g.group === 'Setup')!.items.map((i) => i.label)).toEqual(['Sandbox', 'Fleet key', 'Settings']);
   });
 });
 
 describe('the sidebar, per state', () => {
-  it('owner, pack offered and on: Compliance checks under Readiness, after Sandbox, with its tip', async () => {
+  it('owner, pack offered and on: Compliance checks under Risk and Compliance, after Data and Risk, with its tip', async () => {
     api.packsGet.mockResolvedValue(PACKS());
     await render();
     expect(api.packsGet).toHaveBeenCalledWith('f1');
-    expect(labels()).toEqual(['Overview', 'Controls', 'Performance and Cost', 'Audit', 'Sandbox', 'Data and Risk', 'Compliance checks', 'Fleet key', 'Settings']);
+    expect(labels()).toEqual(['Overview', 'Controls', 'Performance and Cost', 'Audit', 'Data and Risk', 'Compliance checks', 'Sandbox', 'Fleet key', 'Settings']);
     expect(item()!.title).toBe('Each agent against your industry’s checks, and its sign-off');
   });
 

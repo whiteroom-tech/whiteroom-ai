@@ -58,9 +58,8 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    group: 'Readiness',
+    group: 'Risk and Compliance',
     items: [
-      { key: 'sandbox', href: ROUTES.sandbox, label: 'Sandbox', tip: 'Try an agent on a test task before it touches real work' },
       { key: 'dataRisk', href: ROUTES.dataRisk, label: 'Data and Risk', tip: 'What each agent touches, and how risky it is', needs: 'dataRisk' },
       { key: 'compliance', href: ROUTES.compliance, label: 'Compliance checks', tip: 'Each agent against your industry’s checks, and its sign-off', needs: 'compliance' },
     ],
@@ -68,6 +67,7 @@ export const NAV: NavGroup[] = [
   {
     group: 'Setup',
     items: [
+      { key: 'sandbox', href: ROUTES.sandbox, label: 'Sandbox', tip: 'Try an agent on a test task before it touches real work' },
       { key: 'fleetKey', href: ROUTES.fleetKey, label: 'Fleet key', tip: 'Your WhiteRoom fleet key and proxy address, needed to connect an agent' },
       { key: 'settings', href: ROUTES.settings, label: 'Settings', tip: 'Profile, plan, alerts and sign-in' },
     ],

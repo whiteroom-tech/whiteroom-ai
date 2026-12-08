@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// Rev 8 step 6: the sidebar's Data and Risk item (Readiness, between Sandbox
-// and Compliance checks). Owners only, with or without a pack, on any plan;
+// Rev 8 step 6: the sidebar's Data and Risk item (first in Risk and
+// Compliance, before Compliance checks). Owners only, with or without a pack, on any plan;
 // hidden while the packs read is out and for anyone the dashboard refused;
 // always shown on the page itself. No other item moves, and the nav starts
 // none of the page's reads.
@@ -45,13 +45,13 @@ afterEach(() => { act(() => root.unmount()); el.remove(); localStorage.clear(); 
 const render = async () => { await act(async () => { root.render(h(Sidebar)); }); await flush(); };
 const item = () => el.querySelector<HTMLAnchorElement>('a[href="/data-risk"]');
 const labels = () => [...el.querySelectorAll('nav[aria-label="Pages"] a')].map((a) => a.textContent);
-const BEFORE = ['Overview', 'Controls', 'Performance and Cost', 'Audit', 'Sandbox', 'Compliance checks', 'Fleet key', 'Settings'];
+const BEFORE = ['Overview', 'Controls', 'Performance and Cost', 'Audit', 'Compliance checks', 'Sandbox', 'Fleet key', 'Settings'];
 
 describe('the item', () => {
-  it('sits in Readiness between Sandbox and Compliance checks, with its own icon and tip', () => {
-    const readiness = NAV.find((g) => g.group === 'Readiness')!.items;
-    expect(readiness.map((i) => i.key)).toEqual(['sandbox', 'dataRisk', 'compliance']);
-    const it = readiness[1];
+  it('sits first in Risk and Compliance, before Compliance checks, with its own icon and tip', () => {
+    const readiness = NAV.find((g) => g.group === 'Risk and Compliance')!.items;
+    expect(readiness.map((i) => i.key)).toEqual(['dataRisk', 'compliance']);
+    const it = readiness[0];
     expect([it.label, it.href, it.tip]).toEqual(['Data and Risk', '/data-risk', 'What each agent touches, and how risky it is']);
     expect(ICON_PATHS.dataRisk).toBeTruthy();
     expect(Object.values(ICON_PATHS).filter((p) => p === ICON_PATHS.dataRisk)).toHaveLength(1);
@@ -73,7 +73,7 @@ describe('the item', () => {
 });
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-const FULL = ['Overview', 'Controls', 'Performance and Cost', 'Audit', 'Sandbox', 'Data and Risk', 'Compliance checks', 'Fleet key', 'Settings'];
+const FULL = ['Overview', 'Controls', 'Performance and Cost', 'Audit', 'Data and Risk', 'Compliance checks', 'Sandbox', 'Fleet key', 'Settings'];
 
 describe('the nav’s fleet outside a fleet session', () => {
   beforeEach(() => { forgetSessionFleet(); auth.shared = null; });
@@ -157,17 +157,17 @@ describe('the sidebar, per state', () => {
       await render();
       expect(fetchMock).toHaveBeenCalledWith('/api/fleet/session', expect.objectContaining({ method: 'GET' }));
       expect(api.packsGet).toHaveBeenCalledWith('f9');
-      expect(labels()).toEqual(['Overview', 'Controls', 'Performance and Cost', 'Audit', 'Sandbox', 'Data and Risk', 'Compliance checks', 'Fleet key', 'Settings']);
+      expect(labels()).toEqual(['Overview', 'Controls', 'Performance and Cost', 'Audit', 'Data and Risk', 'Compliance checks', 'Sandbox', 'Fleet key', 'Settings']);
     } finally {
       vi.unstubAllGlobals();
       forgetSessionFleet();
     }
   });
 
-  it('owner, pack on: shown after Sandbox, before Compliance checks', async () => {
+  it('owner, pack on: shown after Audit, before Compliance checks', async () => {
     api.packsGet.mockResolvedValue(PACKS());
     await render();
-    expect(labels()).toEqual(['Overview', 'Controls', 'Performance and Cost', 'Audit', 'Sandbox', 'Data and Risk', 'Compliance checks', 'Fleet key', 'Settings']);
+    expect(labels()).toEqual(['Overview', 'Controls', 'Performance and Cost', 'Audit', 'Data and Risk', 'Compliance checks', 'Sandbox', 'Fleet key', 'Settings']);
     expect(item()!.title).toBe('What each agent touches, and how risky it is');
   });
 
@@ -180,7 +180,7 @@ describe('the sidebar, per state', () => {
   it('owner, packs not offered or an older engine: shown, and Compliance checks is not', async () => {
     api.packsGet.mockResolvedValue({ ...PACKS(), available: [], on: [] });
     await render();
-    expect(labels()).toEqual(['Overview', 'Controls', 'Performance and Cost', 'Audit', 'Sandbox', 'Data and Risk', 'Fleet key', 'Settings']);
+    expect(labels()).toEqual(['Overview', 'Controls', 'Performance and Cost', 'Audit', 'Data and Risk', 'Sandbox', 'Fleet key', 'Settings']);
     forgetPacks();
     api.packsGet.mockResolvedValue(null);
     await act(async () => { root.unmount(); }); root = createRoot(el);

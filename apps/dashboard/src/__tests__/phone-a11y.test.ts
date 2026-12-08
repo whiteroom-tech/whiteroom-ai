@@ -45,7 +45,7 @@ describe('phone tab bar', () => {
     expect(TABS.map((t) => t.short ?? t.label)).toEqual(['Overview', 'Controls', 'Performance', 'Audit']);
     // Runs was renamed Audit in the label only: the key and the route stay.
     expect(TABS.find((t) => t.key === 'runs')?.href).toBe('/runs');
-    expect(MORE.map((t) => t.label)).toEqual(['Sandbox', 'Data and Risk', 'Compliance checks', 'Fleet key', 'Settings']);
+    expect(MORE.map((t) => t.label)).toEqual(['Data and Risk', 'Compliance checks', 'Sandbox', 'Fleet key', 'Settings']);
     // Same order as the sidebar, so a page sits in the same place on every screen size.
     expect([...TABS, ...MORE].map((t) => t.key)).toEqual(NAV.flatMap((g) => g.items).map((i) => i.key));
   });
@@ -80,7 +80,7 @@ describe('phone menu (AppShell)', () => {
   const more = () => el.querySelector('.wr-tabbar button') as HTMLButtonElement;
   const shell = () => h(AppShell, null, h('div', null, 'page'));
 
-  it('lists Overview and Controls first with no heading, then Monitor, Readiness and Setup', async () => {
+  it('lists Overview and Controls first with no heading, then Monitor and Setup; Risk and Compliance only when it has a page', async () => {
     nav.path = '/home';
     await render(shell());
     const groups = [...el.querySelectorAll('#wr-main-nav nav > div')].map((g) => ({
@@ -90,8 +90,7 @@ describe('phone menu (AppShell)', () => {
     expect(groups).toEqual([
       { heading: null, links: ['Overview', 'Controls'] },
       { heading: 'Monitor', links: ['Performance and Cost', 'Audit'] },
-      { heading: 'Readiness', links: ['Sandbox'] },
-      { heading: 'Setup', links: ['Fleet key', 'Settings'] },
+      { heading: 'Setup', links: ['Sandbox', 'Fleet key', 'Settings'] },
     ]);
   });
 
