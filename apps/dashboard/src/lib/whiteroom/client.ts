@@ -7,7 +7,8 @@
 
 import { complianceWords } from '@/lib/packs';
 import { readCodes } from '@/lib/where';
-import { exportRefusal, LEFT_OUT_HEADER, leftOutOf, readSignedExport, type ExportRefusal, type LeftOut, type SignedExport } from '@/lib/industry-export';
+import { checkSignature, type SignatureCheck, type TrustedKeys } from '@/lib/export-verify';
+import { BAD_SIGNATURE_TEXT, exportRefusal, LEFT_OUT_HEADER, leftOutOf, readSignedExport, type ExportRefusal, type LeftOut, type SignedExport } from '@/lib/industry-export';
 import { AGENT_KEY_MODES, IDENTITY_CREDENTIALS, IDENTITY_NAME_SOURCES, UNBOUND_CREDENTIALS, type AgentKeyMode, type AgentKeyReadiness, type AgentKeyRuleResult, type IdentityMixRow, type ReadinessBlocker, type UnboundCredential } from '@/lib/agent-identity';
 import type {
   HeldCall,
@@ -251,7 +252,7 @@ const READ_ACTIONS: ReadonlySet<string> = new Set([
   'agent_budgets_get', 'agent_names_get', 'identity_mix', 'agent_key_rule_get', 'agent_key_readiness', 'replay_get', 'governance_list', 'get_diagnosis', 'audit_integrity', 'verify_audit', 'audit_summary',
   'rule_would_act', 'list_runs', 'rule_actions', 'run_days', 'get_run_events', 'alerts_get', 'health_history', 'job_outcomes',
   'fleet_data_settings_get', 'compression_preview', 'tools_seen', 'send_seen_list',
-  'packs_get', 'tool_tags_get', 'pack_status', 'reviews_list', 'review_get', 'compliance_events', 'agent_jurisdictions_get',
+  'packs_get', 'tool_tags_get', 'pack_status', 'reviews_list', 'review_get', 'compliance_events', 'agent_jurisdictions_get', 'audit_public_key',
 ]);
 
 /** Reads that aren't asked twice (so not in READ_ACTIONS) and change nothing: the shared compliance status stays. */
@@ -1380,6 +1381,37 @@ export function exportAuditSigned(fleetId: string, key?: string): Promise<Record
 }
 
 /**
+ * The keys to check a signed export against: this deployment's pinned keys
+ * when it has them (/api/fleet/signing-key), else the key the engine
+ * publishes (audit_public_key) in a request of its own. The engine's key
+ * catches a changed, mixed-up or re-signed file; only a pin also holds
+ * against an engine that answers wrongly about its own key. Null when no key
+ * can be read: the export is then saved unchecked. The engine is asked only
+ * when the dashboard says plainly that nothing is pinned: a pin that can't be
+ * read is never swapped for the engine's word.
+ */
+export async function trustedSigningKeys(fleetId: string, key?: string): Promise<TrustedKeys | null> {
+  try {
+    const res = await fetch('/api/fleet/signing-key', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const pin = await res.json() as { configured?: unknown; keys?: unknown };
+    if (pin.configured !== false) {
+      return pin.configured === true && Array.isArray(pin.keys) && pin.keys.length > 0 && pin.keys.every((k) => typeof k === 'string')
+        ? { keys: pin.keys as string[], ephemeral: false } : null;
+    }
+  } catch {
+    return null;
+  }
+  try {
+    const r = await apiCall<{ publicKey?: unknown; ephemeral?: unknown; algorithm?: unknown }>({ action: 'audit_public_key', fleet_id: fleetId }, key);
+    if (typeof r?.publicKey !== 'string' || r.algorithm !== 'ed25519') return null;
+    return { keys: [r.publicKey], ephemeral: r.ephemeral === true };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * One page of the full signed export (engine export_audit_full). The first
  * call pins the newest event (toSeq); pass it back with fromSeq for the rest.
  */
@@ -2126,7 +2158,7 @@ const PACK_EXPORT_BROWSER_MS = 55_000;
  * `leftOut` names registers the export couldn't include (the BFF's header).
  * A refusal comes back as words to show (exportRefusal), never thrown.
  */
-export async function packExport(fleetId: string, packId: string): Promise<{ ok: true; file: string; signed: SignedExport; leftOut: LeftOut | null } | ({ ok: false } & ExportRefusal)> {
+export async function packExport(fleetId: string, packId: string): Promise<{ ok: true; file: string; signed: SignedExport; signature: Exclude<SignatureCheck, 'bad'>; leftOut: LeftOut | null } | ({ ok: false } & ExportRefusal)> {
   let res: Response;
   try {
     res = await postRaw({ action: 'pack_export', fleet_id: fleetId, pack_id: packId }, undefined, { timeoutMs: PACK_EXPORT_BROWSER_MS });
@@ -2143,8 +2175,14 @@ export async function packExport(fleetId: string, packId: string): Promise<{ ok:
   try { parsed = JSON.parse(file); } catch { /* read as a failure below */ }
   if (!res.ok) return { ok: false, ...exportRefusal(res.status, parsed) };
   const signed = readSignedExport(parsed);
-  if (!signed || signed.export.fleetId !== fleetId) return { ok: false, ...exportRefusal(0, null) };
-  return { ok: true, file, signed, leftOut: leftOutOf(res.headers.get(LEFT_OUT_HEADER)) };
+  if (!signed || signed.export.fleetId !== fleetId || signed.export.pack.id !== packId) return { ok: false, ...exportRefusal(0, null) };
+  // The signature covers { kind, schema, ...export, signedAt }. An export that names its own kind, schema or signedAt is refused, as the engine refuses to sign one.
+  const exp = signed.export as unknown as Record<string, unknown>;
+  // The kind and schema are this build's own, never the file's: nothing else WhiteRoom signs can stand in for an exam export.
+  const signature: SignatureCheck = 'kind' in exp || 'schema' in exp || 'signedAt' in exp ? 'bad'
+    : await checkSignature({ kind: 'industry_export', schema: 1, ...exp, signedAt: signed.signature.signedAt }, signed.signature, await trustedSigningKeys(fleetId));
+  if (signature === 'bad') return { ok: false, reason: 'bad_signature', text: BAD_SIGNATURE_TEXT };
+  return { ok: true, file, signed, signature, leftOut: leftOutOf(res.headers.get(LEFT_OUT_HEADER)) };
 }
 
 /** Signs a review off as the signed-in person. The engine recomputes the rows and may refuse (rows_not_passed, exception_missing…). */

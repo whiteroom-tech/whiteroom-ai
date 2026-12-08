@@ -16,13 +16,14 @@ import { packExport } from '@/lib/whiteroom/client';
 import { saveBlob } from '@/lib/download';
 import { counted } from '@/lib/format';
 import { reviewHref } from '@/lib/packs';
+import { SIGNATURE_LINE, type SignatureCheck } from '@/lib/export-verify';
 import { DOWNLOAD_EXPORT, DRAFT_LINE, EXPORT_LINE, DOWNLOADED_LINE, exportFileName, LEFT_OUT_NAMED, leftOutText, type LeftOut, type ExportRefusal, type SignedExport } from '@/lib/industry-export';
 import { examExportHtml } from '@/lib/exam-export-report';
 
 export type ExamExportState =
   | { kind: 'idle' }
   | { kind: 'busy' }
-  | { kind: 'done'; signed: SignedExport; leftOut?: LeftOut | null; readableFailed?: boolean }
+  | { kind: 'done'; signed: SignedExport; leftOut?: LeftOut | null; readableFailed?: boolean; signature?: Exclude<SignatureCheck, 'bad'> }
   | { kind: 'refused'; refusal: ExportRefusal };
 
 /** The call or the browser's save failed outright. */
@@ -65,7 +66,7 @@ export function ExamExportPanel({ fleetId, packId, run = packExport, save = save
       }
       // The signed file, unchanged: what the engine signed is what is saved.
       save(new Blob([got.file], { type: 'application/json' }), exportFileName(got.signed, 'json'));
-      land({ kind: 'done', signed: got.signed, leftOut: got.leftOut });
+      land({ kind: 'done', signed: got.signed, leftOut: got.leftOut, signature: got.signature });
     } catch {
       land({ kind: 'refused', refusal: { reason: 'failed', text: SAVE_FAILED } });
     }
@@ -125,7 +126,7 @@ export function ExamExportView({ state, packId, open, onToggle, onDownload, onRe
         {state.kind === 'done' && (
           <>
             {state.signed.export.draft && <p data-draft style={{ margin: 0, fontSize: 'var(--fs-sm)', fontWeight: 600, color: 'var(--warn-tx)' }}>{DRAFT_LINE}</p>}
-            <p style={cap}>{DOWNLOADED_LINE}</p>
+            <p style={cap}>{DOWNLOADED_LINE}{state.signature ? ` ${SIGNATURE_LINE[state.signature]}` : ''}</p>
             {state.leftOut && (
               <Banner variant="warn">
                 <span data-left-out>{leftOutText(state.leftOut)}</span>

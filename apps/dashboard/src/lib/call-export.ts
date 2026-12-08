@@ -1,6 +1,8 @@
-import { ControlDeniedError, exportCallsPage, WhiteRoomApiError } from '@/lib/whiteroom/client';
+import { ControlDeniedError, exportCallsPage, trustedSigningKeys, WhiteRoomApiError } from '@/lib/whiteroom/client';
+import { callExportSeed, callExportStep, canonicalJson, checkSigned, type SignatureCheck, type TrustedKeys } from '@/lib/export-verify';
 import type { CallExportPage, CallExportScope } from '@/lib/whiteroom/types';
 import { DASHBOARD_ONLY_REASON } from '@/lib/audit-export';
+import { viewerTimeZone } from '@/lib/runs';
 
 /** How a page fetch is made; the client's by default, swapped in tests. */
 export type FetchCallPage = (fleetId: string, ask: CallExportScope | { state: Record<string, unknown> }) => Promise<CallExportPage>;
@@ -17,6 +19,7 @@ export class CallExportRefused extends Error {
   }
 }
 
+const MISMATCH = 'The signed log doesn’t match its signature.';
 export const CALL_EXPORT_UNAVAILABLE = 'Signed log isn’t available yet.';
 const TOO_MANY = /^That[’']s too many calls/;
 
@@ -46,13 +49,19 @@ const MAX_PAGES = 1_000;
  *   { format, version, fleetId, calls: [...], manifest: { …, signature } }
  * with one call per line. It holds what Runs shows about a call: no prompts,
  * replies or tool arguments.
+ *
+ * The file is checked before it is saved: every page and the manifest must be
+ * for this fleet and for what was asked, the manifest's digest must be the
+ * one worked out here over every call in order, and its signature is checked
+ * against WhiteRoom's key (`keys`), asked for apart from the export.
  */
 export async function buildCallExport(
   fleetId: string,
   scope: CallExportScope,
   onProgress: (done: number) => void,
-  opts: { fetchPage?: FetchCallPage; isCancelled?: () => boolean; wait?: (ms: number) => Promise<void> } = {},
-): Promise<{ blob: Blob; calls: number } | null> {
+  opts: { fetchPage?: FetchCallPage; isCancelled?: () => boolean; wait?: (ms: number) => Promise<void>; keys?: () => Promise<TrustedKeys | null> } = {},
+): Promise<{ blob: Blob; calls: number; signature: Exclude<SignatureCheck, 'bad'> } | null> {
+  const keys = opts.keys ?? (() => trustedSigningKeys(fleetId));
   const fetchPage = opts.fetchPage ?? ((id, ask) => exportCallsPage(id, ask));
   const wait = opts.wait ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms)));
   const cancelled = () => opts.isCancelled?.() === true;
@@ -81,7 +90,14 @@ export async function buildCallExport(
 
   const parts: BlobPart[] = [`{"format":"whiteroom-call-export","version":1,"fleetId":${JSON.stringify(fleetId)},"calls":[\n`];
   let done = 0;
+  // The digest starts from the fleet, the scope and the cut-off, which every page's state and the manifest name. The first page's are used; the manifest must name the same.
+  const start = (page.state ?? page.manifest) as { scope?: unknown; until?: unknown } | undefined;
+  if (!start || !asked(scope, start.scope) || typeof start.until !== 'string') throw new Error(MISMATCH);
+  const pinned = canonicalJson({ scope: start.scope, until: start.until });
+  let digest = await callExportSeed(fleetId, start.scope, start.until);
   for (let pages = 1; ; pages++) {
+    if (page.fleetId !== fleetId) throw new Error(MISMATCH);
+    for (const c of page.calls) digest = await callExportStep(digest, c);
     if (page.calls.length > 0) {
       parts.push(new Blob([(done > 0 ? ',\n' : '') + page.calls.map((c) => JSON.stringify(c)).join(',\n')]));
       done += page.calls.length;
@@ -98,7 +114,18 @@ export async function buildCallExport(
   }
   const m = page.manifest;
   // What was collected must be exactly what WhiteRoom signed for.
-  if (!m || typeof m.signature !== 'string' || m.count !== done) throw new Error('The signed log doesn’t match its signature.');
+  if (!m || typeof m.signature !== 'string' || m.count !== done) throw new Error(MISMATCH);
+  if (m.format !== 'whiteroom-call-export' || m.fleetId !== fleetId || m.digest !== digest || canonicalJson({ scope: m.scope, until: m.until }) !== pinned) throw new Error(MISMATCH);
+  const signature = await checkSigned(m, await keys());
+  if (signature === 'bad') throw new Error(MISMATCH);
   parts.push(`\n],"manifest":${JSON.stringify(m, null, 2)}}\n`);
-  return { blob: new Blob(parts, { type: 'application/json' }), calls: done };
+  return { blob: new Blob(parts, { type: 'application/json' }), calls: done, signature };
+}
+
+/** Whether the scope the engine names is the one asked for: the same run, or the same days (in the viewer's time zone, as exportCallsPage asks) and agent. A run id is agent~shift. */
+function asked(scope: CallExportScope, named: unknown): boolean {
+  if (!named || typeof named !== 'object') return false;
+  const n = named as Record<string, unknown>;
+  if ('runId' in scope) return typeof n.agentId === 'string' && typeof n.shift === 'number' && `${n.agentId}~${n.shift}` === scope.runId && n.fromDay == null && n.toDay == null;
+  return n.fromDay === scope.fromDay && n.toDay === scope.toDay && n.tz === viewerTimeZone() && (n.agentId ?? null) === (scope.agentId || null);
 }

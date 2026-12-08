@@ -5,6 +5,7 @@ import { Button } from '@whiteroom/ui';
 import { SettingsCard } from '@/components/settings/SettingsCard';
 import { auditIntegrity, isAuthError, verifyAudit, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { AuditExportProblem, buildAuditExport } from '@/lib/audit-export';
+import { SIGNATURE_LINE } from '@/lib/export-verify';
 import { saveBlob } from '@/lib/download';
 import type { AuditIntegrity, VerifyAuditResult } from '@/lib/whiteroom/types';
 import { saveAuditCheckReport } from '@/lib/audit-check-report';
@@ -153,10 +154,11 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
       }, { isCancelled: () => !current() });
       if (!file || !current()) return;
       saveBlob(file.blob, `whiteroom-audit-${id}-${new Date().toISOString().slice(0, 10)}.json`);
+      // Green only when the signature was checked here and holds.
       setNote(file.events !== null
-        ? { tone: 'ok', text: `Downloaded ${fmtCount(file.events)} events, signed by WhiteRoom.` }
+        ? { tone: file.signature === 'verified' ? 'ok' : 'neutral', text: `Downloaded ${fmtCount(file.events)} events. ${SIGNATURE_LINE[file.signature]}` }
         // The older export: signed, but only the most recent events.
-        : { tone: 'neutral', text: 'Downloaded the shorter signed export, with the most recent events only.' });
+        : { tone: 'neutral', text: `Downloaded the shorter signed export, with the most recent events only. ${SIGNATURE_LINE[file.signature]}` });
     } catch (e) {
       if (!current()) return;
       if (onAuthError && isAuthError(e)) { onAuthError(); return; }

@@ -4,8 +4,9 @@ import { MODE_LABEL, RULE_ACTIVITY } from '@/lib/vocab';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Button, Icon, Panel, SegmentedControl, Tag, Toast, FONT_MONO } from '@whiteroom/ui';
-import { exportCallsPage, getRunEvents, isAuthError, listRuns, WhiteRoomApiError } from '@/lib/whiteroom/client';
+import { exportCallsPage, trustedSigningKeys, getRunEvents, isAuthError, listRuns, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { buildCallExport, CallExportRefused } from '@/lib/call-export';
+import { SIGNATURE_LINE } from '@/lib/export-verify';
 import { saveBlob } from '@/lib/download';
 import type { RunEventsResult } from '@/lib/whiteroom/types';
 import { LiveStatus, PageHeader } from '@/components/citadel/PageChrome';
@@ -210,10 +211,10 @@ export function RunDetail({ fleetId, authKey, runId, eventId, onAuthError, previ
     if (preview) { setToast('Preview: nothing was downloaded.'); return; }
     setSigning(true);
     try {
-      const file = await buildCallExport(fleetId, { runId: data.run.runId }, () => {}, { fetchPage: (id, ask) => exportCallsPage(id, ask, authKey), isCancelled: () => gone.current });
+      const file = await buildCallExport(fleetId, { runId: data.run.runId }, () => {}, { fetchPage: (id, ask) => exportCallsPage(id, ask, authKey), keys: () => trustedSigningKeys(fleetId, authKey), isCancelled: () => gone.current });
       if (!file) return;
       saveBlob(file.blob, `whiteroom-run-${data.run.agentId}-${data.run.shift}-signed.json`);
-      setToast(`Downloaded run ${data.run.shift}’s record, signed by WhiteRoom.`);
+      setToast(`Downloaded run ${data.run.shift}’s record. ${SIGNATURE_LINE[file.signature]}`);
     } catch (e) {
       if (isAuthError(e)) { onAuthError?.('Your session expired. Please sign in again.'); return; }
       setToast(e instanceof CallExportRefused ? e.plain : 'Couldn’t download the signed record. Try again.');

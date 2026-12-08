@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Button, DataTable, Hint, Icon, SegmentedControl, SelectChip, Toast, FONT_MONO } from '@whiteroom/ui';
 import { counted, fmtCount, fmtTime, plural, usd } from '@/lib/format';
-import { exportCallsPage, fleetReport, isAuthError, listRuns, runDays, runHours } from '@/lib/whiteroom/client';
+import { exportCallsPage, trustedSigningKeys, fleetReport, isAuthError, listRuns, runDays, runHours } from '@/lib/whiteroom/client';
 import type { RunDayCount, RunHourCount, RunSummary } from '@/lib/whiteroom/types';
 import { useFleetAuth } from '@/hooks/useFleetAuth';
 import { usePoll } from '@/hooks/usePoll';
@@ -21,6 +21,7 @@ import { DayStrip } from '@/components/runs/DayStrip';
 import { HourStrip } from '@/components/runs/HourStrip';
 import { ExportRunsDialog } from '@/components/runs/RunsDialogs';
 import { buildCallExport, CallExportRefused } from '@/lib/call-export';
+import { SIGNATURE_LINE } from '@/lib/export-verify';
 import { saveBlob } from '@/lib/download';
 import { safeSessionSet } from '@/lib/safe-storage';
 import { buildWorkbook, downloadWorkbook } from '@/lib/xlsx';
@@ -468,11 +469,11 @@ export function RunsTable({ preview, retentionDays, viewSwitch }: {
     try {
       const { fromDay, toDay } = choice.span === 'shown' ? runsWindow(view) : exportDays(choice.span);
       const agentId = choice.agent === 'all' ? undefined : choice.agent;
-      const file = await buildCallExport(fleetId, { fromDay, toDay, agentId }, () => {}, { fetchPage: (id, ask) => exportCallsPage(id, ask, authKey), isCancelled: () => !current() });
+      const file = await buildCallExport(fleetId, { fromDay, toDay, agentId }, () => {}, { fetchPage: (id, ask) => exportCallsPage(id, ask, authKey), keys: () => trustedSigningKeys(fleetId, authKey), isCancelled: () => !current() });
       if (!file || !current()) return;
       saveBlob(file.blob, `whiteroom-calls-${fromDay}-to-${toDay}${agentId ? `-${agentId}` : ''}.json`);
       setExportOpen(false);
-      setToast(`Downloaded ${counted(file.calls, 'call')}, signed by WhiteRoom.`);
+      setToast(`Downloaded ${counted(file.calls, 'call')}. ${SIGNATURE_LINE[file.signature]}`);
     } catch (e) {
       if (!current()) return;
       if (isAuthError(e)) { resetSession('Your session expired. Please sign in again.'); return; }
