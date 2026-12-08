@@ -650,7 +650,6 @@
 .wr-live-step[data-failed] .wr-live-step__label { color: var(--bad); }
 .wr-live-meta { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--tx3); }
 .wr-live-badge { display: inline-flex; align-items: center; gap: 6px; min-height: 1.375rem; margin-left: 10px; padding: 0 9px; border-radius: 99px; background: var(--sunk); color: var(--tx2); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
-.wr-btn--reveal { background: var(--brand-dim); color: var(--brand); border-color: var(--brand); font-weight: 600; }
 .wr-link { font-size: var(--fs-sm); font-weight: 500; color: var(--brand); text-decoration: none; white-space: nowrap; }
 .wr-link:hover { text-decoration: underline; }
 .wr-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 3px; }
@@ -1320,9 +1319,25 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-home-facts .wr-link { font-size: inherit; white-space: normal; }
 .wr-facts__btn { font: inherit; font-size: var(--fs-sm); font-weight: 500; padding: 2px 10px; border-radius: 8px; border: 1px solid var(--line2); background: var(--sunk); color: var(--tx); cursor: pointer; vertical-align: 2px; }
 .wr-home-today { display: grid; gap: 0; }
-.wr-home-today__title { margin: 0 0 8px; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
-.wr-home-quiet { margin: 0 0 16px; padding: 12px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); font-size: var(--fs-md); color: var(--tx); }
-.wr-home-quiet .wr-link { font-size: inherit; }
+.wr-home-today__title { margin: 0 0 4px; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
+/* Today's lead line sits under the heading, over the tiles. */
+.wr-home-today > .wr-home-facts { margin-bottom: 14px; }
+.wr-home-facts__line strong { font-weight: 600; }
+/* This week, Latest changes and the agents. Wide (the page sets data-wide from the pane's width): Latest changes beside This week. */
+.wr-home-mid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; min-width: 0; }
+.wr-home-mid[data-wide] { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.wr-home-mid[data-wide] > .wr-home-mid__agents { grid-column: 1 / -1; }
+.wr-home-mid > .wr-chart-card { min-width: 0; }
+/* Wide: the legend shares the day line's row (the day's words left, the legend right), so the agents start higher. */
+.wr-home-mid[data-wide] > .wr-chart-card { --week-legend: 15rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; }
+.wr-home-mid[data-wide] > .wr-chart-card > * { grid-column: 1 / -1; }
+.wr-home-mid[data-wide] > .wr-chart-card > .wr-chart-card__body { grid-row: 2; }
+/* The legend never grows past the room the day line leaves it (--week-legend): a longer one wraps inside it. */
+.wr-home-mid[data-wide] > .wr-chart-card > .wr-legend { grid-row: 2; grid-column: 2; align-self: start; z-index: 1; box-sizing: border-box; max-width: var(--week-legend); padding: 12px 18px 0; justify-content: flex-end; }
+.wr-home-mid[data-wide] > .wr-chart-card .wr-home-week__line { max-width: calc(100% - var(--week-legend)); }
+/* The page's blocks sit 32px apart; Today and the row under it a little closer. */
+.wr-home > .wr-home-today { margin-bottom: 24px; }
+.wr-home-mid .wr-section-head { margin-bottom: 12px; }
 .wr-home-strip { gap: 16px; }
 .wr-home-section { min-width: 0; }
 .wr-home-count { font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); margin-left: 4px; }
@@ -1402,17 +1417,24 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 }
 .wr-home-table__name:hover { text-decoration: underline; }
 .wr-home-table__score { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-sm); white-space: nowrap; }
-.wr-home-changes { overflow: hidden; }
+.wr-home-changes { overflow: hidden; min-width: 0; box-shadow: var(--card-shadow, none); }
+.wr-home-changes__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 14px 18px 10px; }
+.wr-home-changes__title { margin: 0; font-size: var(--fs-card); line-height: 1.45; font-weight: 600; color: var(--tx); }
+.wr-home-changes__sub { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
+/* The owner sits on the name's line, quieter than the name. */
+.wr-home-table__owner { font-size: var(--fs-sm); font-weight: 500; color: var(--tx3); white-space: nowrap; }
+/* Where the table has the room, the name cell is wide enough for both; narrower, the owner wraps under the name. */
+@container (min-width: 1000px) { .wr-home-table td.wr-home-table__agent:has([data-owner]) { max-width: 24rem; } }
 .wr-home-change { display: flex; gap: 12px; align-items: center; padding: 10px 18px; border-top: 1px solid var(--line); color: var(--tx); text-decoration: none; font-size: var(--fs-md); }
 .wr-home-change:first-child { border-top: 0; }
 .wr-home-change:hover { background: var(--sunk); }
 .wr-home-change:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .wr-home-change__time { min-width: 84px; flex: none; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); font-variant-numeric: tabular-nums; }
 .wr-home-change__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.wr-home-livefeed { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px 18px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
-.wr-home-livefeed__title { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--fs-card); font-weight: 600; color: var(--tx); }
-.wr-home-livefeed__sub { margin: 2px 0 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
-.wr-home-livefeed .wr-btn--reveal { background: var(--sunk); color: var(--tx); border-color: var(--line2); font-weight: 500; }
+/* The open live feed's first line: how long it is kept, then its filters. */
+.wr-home-livefeed__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 18px; border-bottom: 1px solid var(--line); }
+.wr-home-livefeed__bar .wr-live-badge { margin-left: 0; }
+.wr-home-livefeed__tools { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .wr-home-close { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
 @media (max-width: 720px) {
   .wr-home { padding: 16px 16px 40px; }

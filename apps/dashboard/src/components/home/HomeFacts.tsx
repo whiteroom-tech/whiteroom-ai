@@ -11,12 +11,15 @@ import { fmtCount, plural } from '@/lib/format';
 import { ROUTES } from '@/lib/routes';
 
 /**
- * Home's fact line (mockup): "No agents on hold · 0 flagged runs today ·
- * rules caught 0 times today · Last 7 days →". Held agents are named with a
- * link each; one removed while held has its Resume here, since it has no
- * agent page. A part whose data the engine doesn't send is left out.
+ * Today's lead line, under the Today heading: "No agents on hold · 0 flagged
+ * runs today · rules caught 0 times today · Last 7 days →". On hold and
+ * flagged come first. Held agents are named with a link each, to the agent's
+ * page (its Resume there asks about a held call); one removed while held has
+ * its Resume here, since it has no agent page. A part whose data the engine
+ * doesn't send is left out. On a quiet day the quiet sentence (`quiet`)
+ * follows the facts, in the same line.
  */
-export function HomeFacts({ agents, holds, holdsKnown, flaggedToday, todayRules, fleet, onResumed }: {
+export function HomeFacts({ agents, holds, holdsKnown, flaggedToday, todayRules, fleet, onResumed, quiet }: {
   agents: AgentInfo[];
   /** The fleet report's holds, which include agents that were removed while held. */
   holds?: Record<string, AgentHold>;
@@ -26,6 +29,8 @@ export function HomeFacts({ agents, holds, holdsKnown, flaggedToday, todayRules,
   todayRules: GovernanceTally | null;
   fleet?: { fleetId: string; authKey?: string };
   onResumed?: () => void;
+  /** A quiet day's sentence, ending in its own link; absent on a day with calls. */
+  quiet?: React.ReactNode;
 }) {
   const held = agents.filter((a) => a.hold);
   const gone = removedHeld(holds, agents);
@@ -91,12 +96,14 @@ export function HomeFacts({ agents, holds, holdsKnown, flaggedToday, todayRules,
     const other = tallyTotal(todayRules) - calls;
     parts.push(<span key="rules">rules caught {fmtCount(calls)} {plural(calls, 'time')} today{calls > 0 && <>, {fmtCount(todayRules.blocks)} blocked</>}{other > 0 && <>, and acted {fmtCount(other)} other {plural(other, 'time')}</>}</span>);
   }
-  parts.push(<Link prefetch={false} key="week" href={ROUTES.performance} className="wr-link">Last 7 days &rarr;</Link>);
+  const week = <Link prefetch={false} href={ROUTES.performance} className="wr-link">Last 7 days &rarr;</Link>;
 
   return (
     <div className="wr-home-facts">
       <p className="wr-home-facts__line">
         {parts.map((p, i) => <Fragment key={i}>{i > 0 && ' · '}{p}</Fragment>)}
+        {quiet ? <>{parts.length > 0 && '. '}{quiet}</> : null}
+        {(parts.length > 0 || quiet) && ' · '}{week}
       </p>
       {error && <p role="alert" className="wr-home-facts__error">{error}</p>}
     </div>

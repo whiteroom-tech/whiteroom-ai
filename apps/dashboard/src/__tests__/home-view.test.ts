@@ -34,7 +34,7 @@ const text = (html: string) => { const el = new Window().document.createElement(
 
 describe("Home (mockup parity)", () => {
   it("opens with the fact line, not Needs you", () => {
-    const t = text(home());
+    const t = text(home({ today: { calls: 5, costUsd: 0.1 } }));
     expect(t).toContain("No agents on hold · 0 flagged runs today · Last 7 days →");
     expect(t).not.toContain("rules caught");
     expect(t).not.toContain("Nothing needs you");
@@ -47,8 +47,57 @@ describe("Home (mockup parity)", () => {
     expect(html).toContain('href="/agents/code-reviewer"');
   });
 
-  it("shows the quiet-day box with the last active day", () => {
-    expect(text(home())).toContain("Quiet so far today. Last activity Sat, Oct 24: 47 runs. This week: $3.17 spent, rules would have acted 120 times. Open Audit →");
+  it("on a quiet day the lead line keeps the facts, then the quiet sentence in today's words, then both links", () => {
+    expect(text(home())).toContain("No agents on hold · 0 flagged runs today. Quiet so far today. Last activity Sat, Oct 24: 47 runs. This week: $3.17 spent, rules would have acted 120 times. Open Audit → · Last 7 days →");
+    // Nothing known but the quiet day: the sentence stands alone, with no stray separator before it.
+    const bare = text(home({ report: { ...REPORT, holds: undefined }, flaggedToday: null, lastActive: null, week: null }));
+    // The heading's caption ends in the viewer's zone, whatever it is; the line starts right after it.
+    expect(bare).toMatch(/\S+Quiet so far today\. Open Audit → · Last 7 days →/);
+    expect(bare).not.toMatch(/[·.] Quiet so far today/);
+  });
+
+  it("Today is one block: the heading, one lead line, then the tiles; the quiet box is gone", () => {
+    const el = new Window().document.createElement("div");
+    el.innerHTML = home();
+    const today = el.querySelector("section[aria-labelledby=home-today]")!;
+    expect(today.querySelector("h2#home-today")).not.toBeNull();
+    expect(today.querySelectorAll(".wr-home-facts__line")).toHaveLength(1);
+    expect(el.querySelectorAll(".wr-home-facts__line")).toHaveLength(1);
+    expect(el.querySelector(".wr-home-quiet")).toBeNull();
+    const kids = [...today.children].map((c) => c.className.split(" ")[0] || c.tagName);
+    expect(kids).toEqual(["wr-home-today__title", "wr-home-facts", "wr-home-strip"]);
+  });
+
+  it("on a busy day on hold and flagged come first; only the on-hold words are amber and a held agent's link is its page", () => {
+    const hold = { state: "paused" as const, by: "user:u1", reason: null, at: "2026-10-27T10:00:00Z" };
+    const held = { ...AGENT, hold };
+    const html = home({ agents: [held], report: { ...REPORT, holds: { "code-reviewer": hold, "old-scraper": hold } }, flaggedToday: 2, todayRules: tally(2, 47), today: { calls: 173, costUsd: 2.37 }, fleet: { fleetId: "acme" } });
+    const el = new Window().document.createElement("div");
+    el.innerHTML = html;
+    const line = el.querySelector(".wr-home-facts__line")!;
+    expect(line.textContent).toBe("2 agents on hold: code-reviewer (paused), old-scraper (removed, paused) Resume · 2 flagged runs today · rules caught 49 times today, 2 blocked · Last 7 days →");
+    expect([...line.querySelectorAll("[style*=warn]")].map((x) => x.textContent)).toEqual(["2 agents on hold:"]);
+    // A held agent is a link to its page (its Resume there asks about a held call); only the removed one has a Resume here.
+    expect(line.querySelector('a[href="/agents/code-reviewer"]')).not.toBeNull();
+    expect([...line.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Resume"]);
+    expect(line.querySelector('a[href="/runs?show=flagged&range=today"]')!.textContent).toBe("2 flagged runs today");
+    expect(text(html)).not.toContain("Quiet so far today");
+  });
+
+  it("the table says the owner on the name's line, in the three forms; cards keep it under the name", () => {
+    const owners = { owners: { "code-reviewer": { label: "Dana Okafor", eligible: true } }, partial: false };
+    const el = new Window().document.createElement("div");
+    el.innerHTML = home({ view: "table", owners });
+    const cell = el.querySelector("td.wr-home-table__agent")!;
+    expect(cell.textContent).toBe("code-reviewer Owner: Dana Okafor");
+    expect(cell.querySelector("span.wr-home-table__owner[data-owner]")).not.toBeNull();
+    expect(cell.querySelector("div")).toBeNull();
+    expect(text(home({ view: "table", owners: { owners: {}, partial: false } }))).toContain("code-reviewer Owner: you");
+    expect(text(home({ view: "table", owners: { owners: {}, partial: true } }))).toContain("code-reviewer Owner not checked");
+    expect(text(home({ view: "table", owners: { owners: { "code-reviewer": { label: "Dana Okafor", eligible: false } }, partial: false } }))).toContain("code-reviewer Owner: Dana Okafor, no longer eligible");
+    expect(text(home({ view: "table", owners: null }))).not.toContain("Owner");
+    el.innerHTML = home({ view: "cards", owners });
+    expect(el.querySelector(".wr-agent-card [data-owner]")!.getAttribute("style")).toContain("flex-basis:100%");
   });
 
   it("an agent card has a score ring, a link to its last run, and its week", () => {
@@ -104,7 +153,7 @@ describe("Home (mockup parity)", () => {
   it("counts only calls as calls in the fact line", () => {
     const t = text(home({ todayRules: { blocks: 1, wouldBlocks: 4, paused: 2, stopped: 0, toldYou: 1 } }));
     expect(t).toContain("rules caught 5 times today, 1 blocked, and acted 3 other times");
-    expect(text(home({ todayRules: tally(0, 4) }))).toContain("rules caught 4 times today, 0 blocked ·");
+    expect(text(home({ todayRules: tally(0, 4), today: { calls: 9, costUsd: 0 } }))).toContain("rules caught 4 times today, 0 blocked ·");
     // No calls caught but a pause today: the line stays, so the pause is not hidden.
     expect(text(home({ todayRules: { blocks: 0, wouldBlocks: 0, paused: 2, stopped: 0, toldYou: 0 } }))).toContain("rules caught 0 times today, and acted 2 other times");
   });
