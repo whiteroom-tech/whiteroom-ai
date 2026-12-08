@@ -101,9 +101,8 @@ export function LiveFeedPanel({ fleetId, authKey, refreshSignal, preview, previe
   function toggle(key: string) { setExpanded((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next; }); }
   function pickFilter(f: LiveFilter) { setFilter(f); setPage(0); safeSet('wr_live_feed_filter', f); }
 
-  const kept = `What agents said and did. Kept ${ttlHours} hours, not part of the audit record.`;
   // The row says what it holds. Loading and a failed read are each said once, inside (a read only fails while the row is open); a failed read also turns the row red.
-
+  const kept = `What agents said and did. Kept ${ttlHours} hours, not part of the audit record.`;
 
   return (
     <Disclosure
