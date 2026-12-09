@@ -458,6 +458,15 @@ describe('contact and reference words', () => {
     // A qualifier on a name that isn't a numbered act is not its title.
     expect(sourceShort(sources, 'f')).toBe('Sample Bulletin');
     expect(sourceShort(sources, 'g')).toBe('Sample Bulletin');
+    // A description after a lettered act is not its title; a numbered act's bracket still is.
+    const lettered = { h: { name: 'Regulation X-Y (sample record rules)' }, i: { name: 'Regulation Sample Interest (Sample Rule 9-1)' }, j: { name: 'Regulation X-Z, as amended in 2030' } };
+    expect(sourceShort(lettered, 'h')).toBe('Regulation X-Y');
+    expect(sourceShort(lettered, 'i')).toBe('Regulation Sample Interest');
+    expect(sourceShort(lettered, 'j')).toBe('Regulation X-Z, as amended in 2030');
+    expect(sourceShort(sources, 'b')).toBe('Sample Rules');
+    // A section's trailing colon is dropped: "Regulation X-Z, as amended in 2030: 1.30(a)", not "1.30(a):".
+    expect(refsShort(lettered, [{ source: 'j', cite: '1.30(a): safeguards' }, { source: 'j', cite: '1.30(a)(5): service providers' }, { source: 'h', cite: 'Program' }]))
+      .toBe('Regulation X-Z, as amended in 2030: 1.30(a), 1.30(a)(5) · Regulation X-Y');
     // Two sources never merge into one group.
     expect(refsShort(sources, [{ source: 'a', cite: 'Art. 1(2)' }, { source: 'b', cite: 'Art. 3(4)(a)' }])).toBe('Sample Act: Art. 1(2) · Sample Rules: Art. 3(4)(a)');
     expect(refText(sources, { source: 'b', cite: 'Art. 3(4)(a)' })).toBe('Sample Rules Art. 3(4)(a)');
