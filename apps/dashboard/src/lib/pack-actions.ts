@@ -155,7 +155,8 @@ export async function loadPackStatus(fleetId: string, packId: string, agentId?: 
     if (reviewer && e instanceof WhiteRoomApiError && e.status === 401) return { ok: false, kind: 'hidden', error: OWNER_MUST_REOPEN };
     if (isUnknownAction(e)) return { ok: false, kind: 'hidden', error: 'This engine has no compliance checks yet.' };
     // Any other 400 is a request the engine won't take (a pack id it doesn't ship, or one this region doesn't offer): a retry can't fix it.
-    if (e instanceof WhiteRoomApiError && e.status === 400) return { ok: false, kind: 'unavailable', error: UNAVAILABLE, ...(e.code === 'pack_not_offered' && { notOffered: true as const }) };
+    // No reason code: the engine doesn't ship the pack at all (one the synced catalog lists before this engine has it), which reads as not offered too.
+    if (e instanceof WhiteRoomApiError && e.status === 400) return { ok: false, kind: 'unavailable', error: UNAVAILABLE, ...((e.code === 'pack_not_offered' || !e.code) && { notOffered: true as const }) };
     // Branch on the engine's reason code only, never its words.
     const code = e instanceof WhiteRoomApiError ? e.code : undefined;
     if (code === 'agent_not_found') return { ok: false, kind: 'not_found', error: 'Agent not found.' };

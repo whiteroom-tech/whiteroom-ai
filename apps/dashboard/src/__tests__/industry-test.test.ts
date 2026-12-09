@@ -109,14 +109,61 @@ describe('each refusal in a plain line', () => {
     expect(line).not.toMatch(/_/);
   });
 
-  it('cli_too_old says to update the CLI', () => {
+  it('cli_too_old names the run’s task’s minimum CLI: 2.3.0 for insurance (E), 2.4.0 for investment firms (F)', () => {
     expect(M.INDUSTRY_MIN_CLI).toBe('2.3.0');
-    expect(M.INDUSTRY_REFUSALS.cli_too_old).toBe('Update the WhiteRoom CLI to 2.3.0 or later.');
+    expect(M.cliTooOldText('E')).toBe('Update the WhiteRoom CLI to 2.3.0 or later.');
+    expect(M.cliTooOldText('F')).toBe('Update the WhiteRoom CLI to 2.4.0 or later.');
     expect(render('refused-cli-too-old')).toContain('Update the WhiteRoom CLI to 2.3.0 or later.');
+    // The engine's own words name its task's minimum, so no fixed line stands in for them.
+    expect(Object.hasOwn(M.INDUSTRY_REFUSALS, 'cli_too_old')).toBe(false);
+  });
+
+  it('the minimum CLI per task: the engine’s when it sends one, else the catalog’s, else E’s', () => {
+    expect(M.industryMinCli('F')).toBe('2.4.0');
+    expect(M.industryMinCli('F', '2.5.0')).toBe('2.5.0');
+    expect(M.industryMinCli('F', 'soon')).toBe('2.4.0');
+    expect(M.industryMinCli('Z')).toBe('2.3.0');
+  });
+
+  it('a run’s task comes from its pack; a pack this build doesn’t list reads as E', () => {
+    expect(M.industryTaskOf({ industry: { packId: 'insurance' } })).toBe('E');
+    expect(M.industryTaskOf({ industry: { packId: 'made_up' } })).toBe('E');
+    expect(M.industryTaskOf({ industry: null })).toBeNull();
   });
 
   it('the codes are the engine’s', () => {
-    expect(Object.keys(M.INDUSTRY_REFUSALS).sort()).toEqual(['agent_type_not_tested', 'cli_too_old', 'industry_needs_deep', 'industry_unavailable', 'unknown_agent_type', 'unknown_pack']);
+    expect(Object.keys(M.INDUSTRY_REFUSALS).sort()).toEqual(['agent_type_not_tested', 'industry_needs_deep', 'industry_unavailable', 'unknown_agent_type', 'unknown_pack']);
+  });
+});
+
+describe('the investment firms industry test (task F)', () => {
+  const F_CAPS = { profiles: ['quick', 'deep'] as ('quick' | 'deep')[], industry: { profile: 'deep' as const, testVersion: 6, packs: [
+    { id: 'insurance', version: 1, task: 'E', agentTypes: ['claims'], testVersion: 6, minCli: '2.3.0' },
+    { id: 'investment', version: 1, task: 'F', agentTypes: ['client_service'], testVersion: 7, minCli: '2.4.0' },
+  ] } };
+  const pick = { industry: 'investment', typeId: 'client_service' };
+
+  it('a run’s task is its pack’s: investment firms play F', () => {
+    expect(M.industryTaskOf({ industry: { packId: 'investment' } })).toBe('F');
+  });
+
+  it('the cap is 157 with F (155 with E), and the estimate is finite for one run and three', () => {
+    const est = (industry: 'E' | 'F', runs = 1) => M.callEstimate({ runs, scope: null, controlCalls: 9, model: null, profile: 'deep', industry });
+    expect(est('E').cap).toBe(155);
+    expect(est('F').cap).toBe(157);
+    expect(est('F').cap).toBe(M.CATALOG.runCallCap + M.CATALOG.allowances.D + M.CATALOG.allowances.F);
+    for (const runs of [1, 3]) for (const v of [est('F', runs).low, est('F', runs).high]) expect(Number.isFinite(v) && v > 0, `${runs}`).toBe(true);
+    expect(M.billedLine({ runs: 1, tested: { cli: '2.4.0' } as never, profile: 'deep', industry: { packId: 'investment', packVersion: 1, agentType: 'client_service' } })).toMatch(/never more than 157\.$/);
+  });
+
+  it('is offered only once the commands name 2.4.0; insurance still at 2.3.0', () => {
+    expect(industryTestOf(pick, F_CAPS, { sample: false, profile: 'deep', cliVersion: '2.3.0' })).toBeNull();
+    expect(industryTestOf(pick, F_CAPS, { sample: false, profile: 'deep', cliVersion: '2.4.0' })).toMatchObject({ ok: true, packId: 'investment', task: 'F' });
+    expect(industryTestOf({ industry: 'insurance', typeId: 'claims' }, F_CAPS, { sample: false, profile: 'deep', cliVersion: '2.3.0' })).toMatchObject({ ok: true, task: 'E' });
+  });
+
+  it('an engine that doesn’t offer it: not available', () => {
+    expect(industryTestOf(pick, CAPS, { sample: false, profile: 'deep', cliVersion: '2.4.0' })).toEqual({ ok: false, why: 'The industry test isn’t available yet.' });
   });
 });
 

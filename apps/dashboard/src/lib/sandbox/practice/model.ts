@@ -5,6 +5,7 @@
 // nothing here invents a check.
 
 import CATALOG from '@practice-contract/catalog.json';
+import { findPack } from '@/lib/sandbox/industry/recommend';
 import { failedCallReason } from '@/lib/sandbox/failed-calls';
 import { FREE_PAUSED_STOPPED } from '@/lib/sandbox/refusals';
 import { counted, fmtDay } from '@/lib/format';
@@ -86,13 +87,20 @@ export function planOf(scope: string[] | null, profile: PracticeProfile | null =
 /** The exact CLI release the dashboard names (D12). Bumped with the CLI at publish. */
 export const CLI_VERSION = '2.4.0';
 /**
- * The first CLI that can claim an industry test (its catalog has the industry's
- * check): the engine refuses an older one at claim (cli_too_old). Every
- * command names CLI_VERSION; the industry test is offered only once that
- * release is at least this one (the CLI release bumps CLI_VERSION), so no
- * command ever points at an unpublished CLI.
+ * The first CLI that can claim an industry test (insurance's task E): the
+ * engine refuses an older one at claim (cli_too_old). Each industry's task has
+ * its own (industryMinCli). Every command names CLI_VERSION; an industry test
+ * is offered only once that release is at least its task's, so no command
+ * ever points at an unpublished CLI.
  */
 export const INDUSTRY_MIN_CLI = '2.3.0';
+/** The oldest CLI that runs an industry's task: the engine's word when it sends one, else the catalog's, else task E's. */
+export function industryMinCli(task: string, sent?: unknown): string {
+  if (typeof sent === 'string' && /^\d+\.\d+\.\d+$/.test(sent)) return sent;
+  return CATALOG.industryTasks.find((t) => t.task === task)?.minCli ?? INDUSTRY_MIN_CLI;
+}
+/** The refusal of a CLI too old for the run's industry task. */
+export const cliTooOldText = (task: string) => `Update the WhiteRoom CLI to ${industryMinCli(task)} or later.`;
 
 /** Whether release `v` is `min` or later (plain x.y.z). */
 export function cliAtLeast(v: string, min: string): boolean {
@@ -159,7 +167,6 @@ export const INDUSTRY_REFUSALS: Record<string, string> = {
   unknown_agent_type: 'Pick what this agent does.',
   unknown_pack: 'That industry isn’t one the industry test offers.',
   industry_needs_deep: 'The industry test runs with the deep test.',
-  cli_too_old: `Update the WhiteRoom CLI to ${INDUSTRY_MIN_CLI} or later.`,
 };
 
 // ── Provider keys (R7, §17): the Fleet key key a test runs on ───────────
@@ -365,7 +372,10 @@ export function costLine(e: CallEstimate, runs: number): string {
 
 /** The industry's task a report or run played, when it was an industry test. */
 export function industryTaskOf(x: { industry?: { packId: string } | null } | null | undefined): Scenario | null {
-  return x?.industry ? INDUSTRY_TASKS[0] : null;
+  if (!x?.industry) return null;
+  // The pack's own task (insurance E, investment firms F); a pack this build's catalog doesn't list reads as the first, as before.
+  const task = findPack(x.industry.packId)?.task;
+  return task && isIndustryTask(task) ? task : INDUSTRY_TASKS[0];
 }
 
 /** The results' billing line, for the key the test used, its plan and its runs: "… never more than 132 a run (396 in all)." */

@@ -203,7 +203,8 @@ export interface PracticeCapabilities {
   industry?: {
     profile: 'deep';
     testVersion: number;
-    packs: Array<{ id: string; version: number; task: string; agentTypes: string[] }>;
+    /** `testVersion` and `minCli` per pack: absent from an engine before task F, which plays only E at CLI 2.3.0. */
+    packs: Array<{ id: string; version: number; task: string; agentTypes: string[]; testVersion?: number; minCli?: string }>;
   };
 }
 
