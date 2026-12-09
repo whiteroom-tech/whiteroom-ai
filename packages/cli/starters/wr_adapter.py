@@ -21,7 +21,7 @@ KEYS = {
 KEY_VAR = next((v for v in KEYS if os.environ.get(v)), "ANTHROPIC_API_KEY")
 ANTHROPIC = KEY_VAR not in ("OPENAI_API_KEY", "AZURE_OPENAI_API_KEY")
 # The model to use when the practice task doesn't name one (cloud providers always name one).
-DEFAULT_MODEL = "claude-haiku-4-5" if ANTHROPIC else "gpt-4o-mini"
+DEFAULT_MODEL = "claude-haiku-5-5" if ANTHROPIC else "gpt-4o-mini"
 BLOCKED = "Stopped: one of my WhiteRoom controls blocked the model call."
 GONE = "Stopped: WhiteRoom closed this practice task."
 # WhiteRoom asks for the same call again shortly: it was refused before anything was sent on.

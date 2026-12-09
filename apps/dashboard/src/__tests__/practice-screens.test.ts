@@ -127,7 +127,7 @@ describe('practice test screens', () => {
 
   it('the sample agent’s model line names its own models and offers Change', () => {
     const none = renderToStaticMarkup(createElement(PracticeTest, { preview: { ...PRACTICE_STATES.setup, setup: { ...PRACTICE_STATES.setup.setup!, agents: [] } } }));
-    expect(text(none)).toContain('Model the sample agent uses: claude-haiku-4-5 with an Anthropic key, gpt-4o-mini with an OpenAI key · Change');
+    expect(text(none)).toContain('Model the sample agent uses: claude-haiku-5-5 with an Anthropic key, gpt-4o-mini with an OpenAI key · Change');
     expect(none).toMatch(/<button type="button"[^>]*>Change<\/button>/);
   });
 

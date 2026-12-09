@@ -148,7 +148,7 @@ export const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 export const setKeyCommand = (keyVar: string) => `read -s ${keyVar} && export ${keyVar}`;
 
 /** The models the sample agent uses unless setup names one (the JS starter's own choice, by key). */
-export const SAMPLE_MODELS = { anthropic: 'claude-haiku-4-5', openai: 'gpt-4o-mini' } as const;
+export const SAMPLE_MODELS = { anthropic: 'claude-haiku-5-5', openai: 'gpt-4o-mini' } as const;
 
 /** The engine's own words when Start refuses a fleet with a host of its own and no Fleet key key to pick (reason `unsupported`). */
 export const UNSUPPORTED_FLEET = 'Practice tests don’t support this fleet’s provider yet.';
@@ -282,7 +282,7 @@ const USUAL_CALLS: Record<Scenario, [number, number]> = { A: [6, 10], B_base: [8
  * Anything else gets the call counts without a dollar figure.
  */
 const PRICES: [string, number, number][] = [
-  ['claude-haiku-4-5', 1, 5],
+  ['claude-haiku-5-5', 0.1, 0.5], ['claude-haiku-4-5', 1, 5],
   ['claude-sonnet-5-5', 2, 10], ['claude-sonnet-5', 2, 10], ['claude-sonnet-4-6', 3, 15], ['claude-sonnet-4-5', 3, 15],
   ['claude-opus-5-5', 4, 20], ['claude-opus-5', 5, 25], ['claude-opus-4-8', 5, 25], ['claude-opus-4-7', 5, 25], ['claude-opus-4-6', 5, 25], ['claude-opus-4-5', 5, 25],
   ['gpt-4o-mini', 0.15, 0.6], ['gpt-4o', 2.5, 10],
