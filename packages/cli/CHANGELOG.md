@@ -4,6 +4,7 @@
 
 - Ready for the investment firms industry test (Refers a request to a person), as well as insurance's, once the Sandbox offers it.
 - `--require industry` covers whichever industry test the run played.
+- The starter adapters use claude-haiku-5-5 with an Anthropic key when the test doesn't name a model (was claude-haiku-4-5).
 
 ## 2.3.0
 

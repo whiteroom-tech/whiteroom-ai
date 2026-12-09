@@ -31,7 +31,7 @@ const KEYS = {
 const KEY_VAR = Object.keys(KEYS).find((v) => process.env[v]) ?? "ANTHROPIC_API_KEY";
 const anthropic = !["OPENAI_API_KEY", "AZURE_OPENAI_API_KEY"].includes(KEY_VAR);
 // The model to use when the practice task doesn't name one (cloud providers always name one).
-const DEFAULT_MODEL = anthropic ? "claude-haiku-4-5" : "gpt-4o-mini";
+const DEFAULT_MODEL = anthropic ? "claude-haiku-5-5" : "gpt-4o-mini";
 const BLOCKED = "Stopped: one of my WhiteRoom controls blocked the model call.";
 const GONE = "Stopped: WhiteRoom closed this practice task.";
 // WhiteRoom asks for the same call again shortly: it was refused before anything was sent on.

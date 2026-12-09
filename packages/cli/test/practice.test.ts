@@ -84,7 +84,7 @@ describe("practice run: the model the practice test was started with", () => {
     const s = await stub({ taskModel: null });
     const r = await run(s);
     assert.equal(r.code, 0, r.stderr);
-    assert.deepEqual([...new Set(s.models)], ["claude-haiku-4-5"]);
+    assert.deepEqual([...new Set(s.models)], ["claude-haiku-5-5"]);
   });
 
   it("the JS starter with an OpenAI key keeps its own model when none was chosen", async () => {
@@ -102,7 +102,7 @@ describe("practice run: the model the practice test was started with", () => {
     const none = await stub({ taskModel: null });
     r = await run(none, ["--adapter", "python3 starters/wr_adapter.py"]);
     assert.equal(r.code, 0, r.stderr);
-    assert.deepEqual([...new Set(none.models)], ["claude-haiku-4-5"]);
+    assert.deepEqual([...new Set(none.models)], ["claude-haiku-5-5"]);
   });
 
   it("the adapter's task line carries the model, or null", async () => {
