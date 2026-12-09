@@ -163,8 +163,9 @@ describe('loadPackStatus', () => {
   });
 
   it('a pack id the engine won’t take is "not available", with no retry; a malformed one never reaches it', async () => {
+    // No reason code: the engine doesn't ship it (a pack the synced catalog lists first), so a reviewer's view leaves it out too.
     m.status.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 400', 400, 'pack_id isn’t a pack this engine ships.'));
-    expect(await loadPackStatus('f1', 'other')).toEqual({ ok: false, kind: 'unavailable', error: 'This industry isn’t available.' });
+    expect(await loadPackStatus('f1', 'other')).toEqual({ ok: false, kind: 'unavailable', error: 'This industry isn’t available.', notOffered: true });
     expect(await loadPackStatus('f1', 'Not A Pack!')).toEqual({ ok: false, kind: 'unavailable', error: 'This industry isn’t available.' });
     expect(m.status).toHaveBeenCalledTimes(1);
   });

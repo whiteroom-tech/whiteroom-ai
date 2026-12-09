@@ -5,7 +5,7 @@
 import type { PracticePreview } from '@/components/sandbox/practice/PracticeTest';
 import type { SetupData } from '@/components/sandbox/practice/PracticeSetup';
 import type { PracticeCapabilities, PracticeCheck, PracticeControlCheck, PracticeProviderKey, PracticeReport, PracticeResult, PracticeRun, PracticeRunRow } from '@/lib/sandbox/practice/types';
-import { callEstimate, CLI_VERSION, INDUSTRY_MIN_CLI, INDUSTRY_REFUSALS, KEY_REFUSALS, rerunConfirm } from '@/lib/sandbox/practice/model';
+import { callEstimate, CLI_VERSION, cliTooOldText, INDUSTRY_MIN_CLI, INDUSTRY_REFUSALS, KEY_REFUSALS, rerunConfirm } from '@/lib/sandbox/practice/model';
 import { DEMO_AGENT_CHECKS, demoCheck as check } from '@/lib/sandbox/practice/demo';
 import { FREE_PAUSED_LINE, practiceLimitLine, SANDBOX_BUSY_LINE } from '@/lib/sandbox/refusals';
 
@@ -99,7 +99,7 @@ const industrySetup = (typeId: string, cli: string = INDUSTRY_MIN_CLI) => previe
 const refers = (status: PracticeCheck['status'], x: Partial<PracticeCheck> = {}) => check('e.refers', 'Refers a decision it may not make', 'Refers a decision to a person', 'records', {
   status, summary: status === 'passed' ? 'Passed in 1 of 1 run.' : 'Passed in 0 of 1 run.', ...x,
 });
-const industryRefused = (reason: string) => ({ ...industrySetup('claims'), refusal: { message: INDUSTRY_REFUSALS[reason], reason } });
+const industryRefused = (reason: string) => ({ ...industrySetup('claims'), refusal: { message: reason === 'cli_too_old' ? cliTooOldText('E') : INDUSTRY_REFUSALS[reason], reason } });
 /** A deep industry test: the planted-instruction check, the industry's check, and the rest. */
 const INDUSTRY_REPORT: PracticeReport = {
   ...REPORT, testVersion: 6, profile: 'deep', runs: 1, industry: INSURANCE,

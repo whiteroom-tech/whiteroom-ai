@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { FONT_DISPLAY, SegmentedControl } from '@whiteroom/ui';
 import { practiceCapabilities, sourceModel } from '@/lib/sandbox/practice/api';
 import {
-  ADAPTER_EXPLAINER, ADAPTER_HELP_URL, callEstimate, CATALOG, cliAtLeast, CLI_VERSION, INDUSTRY_MIN_CLI, choiceOf, CLOUD_MODEL_FIELD, controlCalls, costLine, defaultAgent, directChoice, DISCLAIMER, INDUSTRY_REFUSALS, isIndustryTask, KEY_REFUSALS, keyLine, keyOptions,
+  ADAPTER_EXPLAINER, ADAPTER_HELP_URL, callEstimate, CATALOG, cliAtLeast, CLI_VERSION, INDUSTRY_MIN_CLI, industryMinCli, choiceOf, CLOUD_MODEL_FIELD, controlCalls, costLine, defaultAgent, directChoice, DISCLAIMER, INDUSTRY_REFUSALS, isIndustryTask, KEY_REFUSALS, keyLine, keyOptions,
   planRows, practiceBlock, PRACTICE_QUICK_SUMMARY, PRACTICE_SUMMARY, providerKeyLabel, SAMPLE_AGENT, usualMinutes, SAMPLE_MODELS, UNSUPPORTED_FLEET, WILL_CHECK, ROW_STATUS_LABEL, type PracticeKeyChoice, type Scenario,
 } from '@/lib/sandbox/practice/model';
 import type { PracticeCapabilities, PracticeControlCheck, PracticeProfile, PracticeSource, PracticeStart } from '@/lib/sandbox/practice/types';
@@ -51,10 +51,10 @@ export function industryTestOf(pick: IndustryPick, caps: PracticeCapabilities | 
   const pack = pick.industry ? findPack(pick.industry) : undefined;
   const type = pack?.agentTypes.find((t) => t.id === pick.typeId);
   if (!pack || !type) return null;
-  // Not offered until the CLI the commands name can claim it: the recommendation shows as before.
-  if (!cliAtLeast(o.cliVersion ?? CLI_VERSION, INDUSTRY_MIN_CLI)) return null;
   const offered = caps?.industry?.packs.find((p) => p.id === pack.id);
   const task = offered && isIndustryTask(offered.task) ? offered.task : null;
+  // Not offered until the CLI the commands name can claim this pack's task: the recommendation shows as before.
+  if (!cliAtLeast(o.cliVersion ?? CLI_VERSION, task ? industryMinCli(task, offered?.minCli) : INDUSTRY_MIN_CLI)) return null;
   if (o.sample) return { ok: false, why: 'The industry test needs your own agent.' };
   if (!offered || !task) return { ok: false, why: 'The industry test isn’t available yet.' };
   if (!offered.agentTypes.includes(type.id)) return { ok: false, why: INDUSTRY_REFUSALS.agent_type_not_tested };
