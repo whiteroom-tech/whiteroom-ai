@@ -116,9 +116,10 @@ export function packOnPick(data: PacksGetResult, stored: string | null): string 
  */
 export function sourceShort(sources: Record<string, PackSource>, key: string): string {
   const name = sources[key]?.name ?? key;
-  // Only an act named "Regulation …" or "Directive …" with no colon ("Regulation (XX) 1/2000
-  // (Sample Act)"): a qualifier such as "(Draft)" on any other name is not its title.
-  const title = /^(?:Regulation|Directive)\b[^:]*\(([^()\d]+)\)\s*$/.exec(name)?.[1].trim();
+  // Only a numbered act named "Regulation …" or "Directive …" with no colon ("Regulation (XX) 1/2000
+  // (Sample Act)"): a qualifier such as "(Draft)" on any other name is not its title, nor is a
+  // description after a lettered one ("Regulation X-Y (what it covers)" reads "Regulation X-Y").
+  const title = /^(?:Regulation|Directive)\b[^:()]*(?:\([^()]*\)[^:()]*)?\d[^:()]*\(([^()\d]+)\)\s*$/.exec(name)?.[1].trim();
   if (title) return title;
   return name.split(/[:(]/)[0].trim() || name;
 }
@@ -137,7 +138,8 @@ function citeSections(cite: string): { lead: string | null; sections: string[]; 
   const out: string[] = [];
   for (const w of cite.split(/\s+/)) {
     if (w === 'and' && out.length) continue;
-    if (/[\d§]/.test(w)) out.push(w); else break;
+    // A section's own trailing punctuation ("248.30(a): safeguards") isn't part of it.
+    if (/[\d§]/.test(w)) out.push(w.replace(/[:;,]+$/, '')); else break;
   }
   if (!out.length) return { lead: null, sections: [], whole: /\d/.test(cite) ? cite.trim() : null };
   const lead = out[0]?.startsWith('§') ? out.shift()! : null;
