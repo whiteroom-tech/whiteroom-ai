@@ -15,6 +15,8 @@ vi.mock('@/components/AccountPlanBanner', () => ({ PLAN_CHANGED: 'wr:plan-change
 const capture = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/analytics', () => ({ analytics: { capture } }));
 
+// The Industry test card's read (a practice capabilities call): none here, so the BFF calls stay the page's own.
+vi.mock('@/lib/sandbox/industry/offered', async (orig) => ({ ...(await orig<typeof import('@/lib/sandbox/industry/offered')>()), industriesOffered: async () => [] }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const { SandboxHome, SANDBOX_LEAD } = await import('@/components/sandbox/v2/SandboxHome');
@@ -534,5 +536,21 @@ describe('Sandbox v2 wording and checks', () => {
     expect(reason('bedrock-mantle', 'placeholder-bedrock-key', 'not a region')).toBe('endpoint');
     expect(connectCheck('anthropic', 'has space in it').ok).toBe(false);
     expect(connectCheck('nope', PROVIDER_KEY).ok).toBe(false);
+  });
+});
+
+describe('Industry test card', () => {
+  it('links to each industry test on the practice page, set up', async () => {
+    await render({ fleet: 'prod-eu', preview: SANDBOX_V2_STATES['checks-waiting-industry'] });
+    const card = document.querySelector('[aria-label="Industry test"]');
+    const links = [...(card?.querySelectorAll('a') ?? [])];
+    expect(links.map((a) => a.textContent)).toEqual(['Insurance test', 'Investment firms test']);
+    expect(links[0].getAttribute('href')).toMatch(/^\/sandbox\/practice\?.*industry=insurance&type=claims$/);
+    expect(links[1].getAttribute('href')).toMatch(/industry=investment$/);
+  });
+
+  it('is not shown without industries', async () => {
+    await render({ fleet: 'prod-eu', preview: SANDBOX_V2_STATES['checks-waiting'] });
+    expect(document.querySelector('[aria-label="Industry test"]')).toBeNull();
   });
 });

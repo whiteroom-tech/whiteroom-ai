@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { FONT_DISPLAY, SegmentedControl } from '@whiteroom/ui';
 import { practiceCapabilities, sourceModel } from '@/lib/sandbox/practice/api';
@@ -77,7 +77,7 @@ const cloudKey = (src: PracticeSource | undefined, prefix: string | null) => {
  * started from the computer the agent runs on, so on a phone the Start
  * button gives way to a note saying so.
  */
-export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities, previewTools, previewIndustry, previewCliVersion, sandboxAgent, refresh = 0, ownAgent = false, onStart }: {
+export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities, previewTools, previewIndustry, previewCliVersion, sandboxAgent, refresh = 0, ownAgent = false, askedIndustry, askedAgent, onStart }: {
   fleet: string;
   data: SetupData;
   busy: boolean;
@@ -93,6 +93,10 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
   refresh?: number;
   /** /dev/practice: start on the own-agent test. */
   ownAgent?: boolean;
+  /** From an industry test link: this industry and agent type picked, on the agent's own deep test. */
+  askedIndustry?: IndustryPick;
+  /** From an industry test link: the agent to test, when the fleet knows it. */
+  askedAgent?: string;
   /** /dev/practice: start with this industry and agent type picked, on the deep test. */
   previewIndustry?: IndustryPick;
   /** /dev/practice and tests: the CLI release the commands name, instead of CLI_VERSION. */
@@ -102,19 +106,28 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
   // Your agent needs an agent the fleet knows: one that has called through WhiteRoom.
   const noAgents = data.agents.length === 0;
   // The guardrails test first: no code, and any key pays for it. From the Sandbox there's only your own agent: a sample run there would fill your agent's report.
-  const [sample, setSample] = useState(!sandboxAgent && !(ownAgent && !noAgents));
+  const [sample, setSample] = useState(!sandboxAgent && !((ownAgent || !!askedIndustry) && !noAgents));
   // Step 1: the most recently active agent (§7), else the first by name.
   const recent = defaultAgent(data.agents, data.lastActiveAt);
-  const [agent, setAgent] = useState(recent);
+  const [agent, setAgent] = useState(askedAgent && data.agents.includes(askedAgent) ? askedAgent : recent);
   const [runs, setRuns] = useState<1 | 3>(1);
   // Quick or deep, once the engine says it offers them (undefined while asking; null: an engine without profiles, today's plan).
   const [caps, setCaps] = useState<PracticeCapabilities | null | undefined>(previewCapabilities);
   // Asking failed (not an engine without profiles): Try again asks once more.
   const [capsFailed, setCapsFailed] = useState(false);
   const [capsTry, setCapsTry] = useState(0);
-  const [profile, setProfile] = useState<PracticeProfile>(previewIndustry ? 'deep' : 'quick');
+  const [profile, setProfile] = useState<PracticeProfile>(previewIndustry || askedIndustry ? 'deep' : 'quick');
   // The optional industry and agent type: a deep test of the agent sends them, and plays the industry test too.
-  const [industryPick, setIndustryPick] = useState<IndustryPick>(previewIndustry ?? { industry: '', typeId: '' });
+  const [industryPick, setIndustryPick] = useState<IndustryPick>(previewIndustry ?? askedIndustry ?? { industry: '', typeId: '' });
+  // An industry test link that named no agent type: once the engine says the pack tests only one, that one (once, so clearing it sticks).
+  const typeDefaulted = useRef(false);
+  const askedPack = askedIndustry && !askedIndustry.typeId ? askedIndustry.industry : null;
+  useEffect(() => {
+    if (!askedPack || typeDefaulted.current || !caps) return;
+    typeDefaulted.current = true;
+    const types = caps.industry?.packs.find((p) => p.id === askedPack)?.agentTypes;
+    if (types?.length === 1) setIndustryPick((p) => (p.industry === askedPack && !p.typeId ? { ...p, typeId: types[0] } : p));
+  }, [caps, askedPack]);
   useEffect(() => {
     if (previewCapabilities !== undefined) return;
     let live = true;

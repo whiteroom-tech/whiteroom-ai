@@ -106,3 +106,28 @@ describe('a practice test from the Sandbox', () => {
     act(() => root.unmount());
   });
 });
+
+describe('a practice test opened from an industry test link', () => {
+  it('starts on the agent’s own deep test with the industry, type and agent picked', async () => {
+    const started: unknown[] = [];
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const root = createRoot(el);
+    await act(async () => {
+      root.render(createElement(PracticeSetup, {
+        fleet: 'prod-eu', data: { agents: ['lead-agent', 'claims-intake'], lastActiveAt: { 'lead-agent': '2026-12-09T00:00:00Z' } }, busy: false,
+        askedIndustry: { industry: 'insurance', typeId: '' }, askedAgent: 'claims-intake',
+        previewCapabilities: PRACTICE_STATES['setup-industry'].capabilities,
+        preview: { model: 'claude-haiku-4-5', provider: 'direct-anthropic', directKey: true, blocked: null, providerKeys: [], controls: null },
+        onStart: (st) => { started.push(st); },
+      }));
+    });
+    expect((el.querySelector('#practice-industry') as HTMLSelectElement).value).toBe('insurance');
+    expect(el.textContent).toContain('Industry test');
+    const agentSelect = [...el.querySelectorAll('select')].find((x) => [...x.options].some((o) => o.value === 'claims-intake'))!;
+    expect(agentSelect.value).toBe('claims-intake');
+    await act(async () => { [...el.querySelectorAll('button')].find((b) => b.textContent === 'Start test')?.click(); });
+    expect(started).toEqual([expect.objectContaining({ agent: 'claims-intake', sample: false, profile: 'deep', packId: 'insurance', agentType: 'claims' })]);
+    act(() => root.unmount());
+  });
+});

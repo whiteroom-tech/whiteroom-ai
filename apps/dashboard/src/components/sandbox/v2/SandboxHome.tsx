@@ -18,9 +18,10 @@ import { getSandboxPlan } from '@/lib/sandbox/sandbox-plan';
 import { ROUTES } from '@/lib/routes';
 import { ConnectForm, type ConnectRequest } from './ConnectForm';
 import { practiceHref, SandboxChecks, STEP_CARD_ID, type CheckPhase, type SandboxChecksPreview } from './SandboxChecks';
-import { PracticeCoversCard, SandboxRulesCard, WhatWeCheckCard, YourSandboxCard } from './SandboxAside';
+import { IndustryTestCard, PracticeCoversCard, SandboxRulesCard, WhatWeCheckCard, YourSandboxCard } from './SandboxAside';
 import { SandboxPractice, type SandboxPracticePreview } from './SandboxPractice';
 import type { PracticeProfile } from '@/lib/sandbox/practice/types';
+import { industriesOffered, type OfferedIndustry } from '@/lib/sandbox/industry/offered';
 import { SANDBOX_STEPS, sandboxStepOf, type SandboxStep } from '@/lib/sandbox/steps';
 import { checkStateOf, type CheckState } from '@/lib/sandbox/checks';
 import { runCommand } from '@/lib/sandbox/helper';
@@ -65,6 +66,8 @@ export interface SandboxHomePreview {
   plan?: SandboxPlanView;
   /** The 7-day reset line, not yet seen on this browser. */
   resetUnseen?: boolean;
+  /** The industries the practice page can test, by name: the Industry test card's line. */
+  industries?: OfferedIndustry[];
 }
 
 type Confirm = 'rotate' | 'reset' | null;
@@ -114,6 +117,8 @@ export function SandboxHome({ fleet, preview, onUnavailable, planLine }: { fleet
   const [notice, setNotice] = useState('');
   // The account's plan, for the Free line and the verdict: today's page until it's read (or if it can't be).
   const [plan, setPlan] = useState<SandboxPlanView>(preview?.plan ?? OTHER_PLAN);
+  // The industries the practice page can test, by name (none until read, or when it can't be).
+  const [industries, setIndustries] = useState<OfferedIndustry[]>(preview?.industries ?? []);
   // The 7-day reset line: decided once per visit, when the Sandbox first says when it was reset.
   const [resetLine, setResetLine] = useState(!!preview?.resetUnseen);
   const resetDecided = useRef(!!preview);
@@ -195,6 +200,18 @@ export function SandboxHome({ fleet, preview, onUnavailable, planLine }: { fleet
     getSandboxPlan(fleet).then((p) => { if (live) setPlan(p); }, () => {});
     return () => { live = false; };
   }, [fleet, preview]);
+
+  // The industries the practice page can test (its industry test isn't in the in-page practice tasks), for a link there.
+  const connectedOwn = status?.exists === true && status.key !== null && status.sample !== true;
+  useEffect(() => {
+    if (preview) return;
+    // A fleet or key change: no card until this one's industries are read.
+    setIndustries([]);
+    if (!connectedOwn) return;
+    let live = true;
+    industriesOffered(fleet).then((names) => { if (live) setIndustries(names); }, () => {});
+    return () => { live = false; };
+  }, [fleet, preview, connectedOwn]);
 
   // One callback for the steps below: a new one each render would re-run their reads.
   const reload = useCallback(() => { void load(); }, [load]);
@@ -379,6 +396,7 @@ export function SandboxHome({ fleet, preview, onUnavailable, planLine }: { fleet
   const onPractice = connected && !sample ? openPractice : undefined;
   const aside = (phase: CheckPhase) => <>
     {yourSandbox}
+    {connected && !sample && <IndustryTestCard industries={industries} href={href} />}
     {phase !== 'results' && <WhatWeCheckCard open={phase === 'waiting' && wide} practiceHref={href} onPractice={onPractice && (() => onPractice())} />}
     {rulesCard}
   </>;

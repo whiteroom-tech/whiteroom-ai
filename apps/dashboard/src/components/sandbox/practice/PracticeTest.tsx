@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { validIndustryId } from '@/lib/sandbox/industry/offered';
 import { SkeletonCard } from '@whiteroom/ui';
 import { PageHeader, PageLead } from '@/components/citadel/PageChrome';
 import { analytics } from '@/lib/analytics';
@@ -106,6 +107,10 @@ export function PracticeTest({ preview }: { preview?: PracticePreview }) {
   const askedRun = preview ? null : validRun(params?.get('run'));
   // Opened from the Sandbox's report (eight checks §5.2a): a test of that agent, started from the Sandbox with its key.
   const sandboxAgent = preview ? preview.sandboxAgent ?? null : params?.get('from') === 'sandbox' ? validAgent(params?.get('agent')) : null;
+  // Opened from an "industry test" link: that industry (and agent type, and agent) picked on setup.
+  const askedIndustry = preview ? null : validIndustryId(params?.get('industry'));
+  const askedType = preview ? null : validIndustryId(params?.get('type'));
+  const askedAgent = preview || sandboxAgent ? null : validAgent(params?.get('agent'));
   // Past tests under setup (§8: moved here from the old start screen); the connection tests come with them.
   const [rows, setRows] = useState<PracticeRunRow[] | null>(preview?.rows ?? null);
   // Practice tests aren't on for this engine: a calm page instead of an error, and nothing is asked again.
@@ -362,7 +367,7 @@ export function PracticeTest({ preview }: { preview?: PracticePreview }) {
           <StepsRail steps={PREFLIGHT_STEPS} current={preflightStep(view, run)} label="Pre-flight steps" />
           <div className={s.body}>
             {view === 'setup' && fleet && setup && <>
-              <PracticeSetup fleet={fleet} data={setup} busy={busy} preview={previewSrc} previewCapabilities={preview ? preview.capabilities ?? null : undefined} sandboxAgent={sandboxAgent ?? undefined} ownAgent={preview?.test === 'agent'} previewIndustry={preview?.industry} previewCliVersion={preview?.cliVersion} refresh={refreshKeys} onStart={(st, key) => { void start(st, key); }} />
+              <PracticeSetup fleet={fleet} data={setup} busy={busy} preview={previewSrc} previewCapabilities={preview ? preview.capabilities ?? null : undefined} sandboxAgent={sandboxAgent ?? undefined} ownAgent={preview?.test === 'agent'} askedIndustry={askedIndustry ? { industry: askedIndustry, typeId: askedType ?? '' } : undefined} askedAgent={askedAgent ?? undefined} previewIndustry={preview?.industry} previewCliVersion={preview?.cliVersion} refresh={refreshKeys} onStart={(st, key) => { void start(st, key); }} />
               <PastTests preview={preview ? [] : undefined} practice={rows ?? undefined} />
             </>}
             {view === 'run' && run && (
