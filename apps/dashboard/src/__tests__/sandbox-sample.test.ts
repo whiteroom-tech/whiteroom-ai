@@ -16,6 +16,8 @@ vi.mock('@/lib/control-auth', () => ({ CONTROL_SECRET_HEADER: 'x-wr-dashboard-se
 vi.mock('@/lib/fleet-session', () => ({ getFleetAuthCookie: async () => 'wr_placeholder_fleet_token', tokenFromUserFleets: async () => null }));
 vi.mock('@/lib/origin-check', () => ({ checkSameOrigin: async () => null }));
 
+// The Industry test card's read (a practice capabilities call): none here, so the BFF calls stay the page's own.
+vi.mock('@/lib/sandbox/industry/offered', () => ({ industriesOffered: async () => [] }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const { SandboxHome, SAMPLE_OFFER, SAMPLE_REPLACE } = await import('@/components/sandbox/v2/SandboxHome');
