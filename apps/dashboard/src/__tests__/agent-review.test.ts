@@ -199,7 +199,7 @@ describe('the link to the industry test', () => {
     await mount(review('claims-intake'));
     await flush();
     const link = el.querySelector('[data-industry-test-link]');
-    if (!text().includes('not checked yet')) { expect(link).toBeNull(); return; }
+    expect(text()).toContain('not checked yet');
     expect(link?.textContent).toBe('Run the industry test');
     expect(link?.getAttribute('href')).toMatch(/^\/sandbox\/practice\?agent=claims-intake&industry=insurance/);
   });

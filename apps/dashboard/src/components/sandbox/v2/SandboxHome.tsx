@@ -204,7 +204,10 @@ export function SandboxHome({ fleet, preview, onUnavailable, planLine }: { fleet
   // The industries the practice page can test (its industry test isn't in the in-page practice tasks), for a link there.
   const connectedOwn = status?.exists === true && status.key !== null && status.sample !== true;
   useEffect(() => {
-    if (preview || !connectedOwn) return;
+    if (preview) return;
+    // A fleet or key change: no card until this one's industries are read.
+    setIndustries([]);
+    if (!connectedOwn) return;
     let live = true;
     industriesOffered(fleet).then((names) => { if (live) setIndustries(names); }, () => {});
     return () => { live = false; };

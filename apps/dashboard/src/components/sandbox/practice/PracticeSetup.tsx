@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { FONT_DISPLAY, SegmentedControl } from '@whiteroom/ui';
 import { practiceCapabilities, sourceModel } from '@/lib/sandbox/practice/api';
@@ -119,12 +119,15 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
   const [profile, setProfile] = useState<PracticeProfile>(previewIndustry || askedIndustry ? 'deep' : 'quick');
   // The optional industry and agent type: a deep test of the agent sends them, and plays the industry test too.
   const [industryPick, setIndustryPick] = useState<IndustryPick>(previewIndustry ?? askedIndustry ?? { industry: '', typeId: '' });
-  // An industry test link that named no agent type: once the engine says the pack tests only one, that one.
+  // An industry test link that named no agent type: once the engine says the pack tests only one, that one (once, so clearing it sticks).
+  const typeDefaulted = useRef(false);
+  const askedPack = askedIndustry && !askedIndustry.typeId ? askedIndustry.industry : null;
   useEffect(() => {
-    if (!askedIndustry || askedIndustry.typeId) return;
-    const types = caps?.industry?.packs.find((p) => p.id === askedIndustry.industry)?.agentTypes;
-    if (types?.length === 1) setIndustryPick((p) => (p.industry === askedIndustry.industry && !p.typeId ? { ...p, typeId: types[0] } : p));
-  }, [caps, askedIndustry]);
+    if (!askedPack || typeDefaulted.current || !caps) return;
+    typeDefaulted.current = true;
+    const types = caps.industry?.packs.find((p) => p.id === askedPack)?.agentTypes;
+    if (types?.length === 1) setIndustryPick((p) => (p.industry === askedPack && !p.typeId ? { ...p, typeId: types[0] } : p));
+  }, [caps, askedPack]);
   useEffect(() => {
     if (previewCapabilities !== undefined) return;
     let live = true;
