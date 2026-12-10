@@ -21,7 +21,7 @@ import { practiceHref, SandboxChecks, STEP_CARD_ID, type CheckPhase, type Sandbo
 import { IndustryTestCard, PracticeCoversCard, SandboxRulesCard, WhatWeCheckCard, YourSandboxCard } from './SandboxAside';
 import { SandboxPractice, type SandboxPracticePreview } from './SandboxPractice';
 import type { PracticeProfile } from '@/lib/sandbox/practice/types';
-import { industriesOffered } from '@/lib/sandbox/industry/offered';
+import { industriesOffered, type OfferedIndustry } from '@/lib/sandbox/industry/offered';
 import { SANDBOX_STEPS, sandboxStepOf, type SandboxStep } from '@/lib/sandbox/steps';
 import { checkStateOf, type CheckState } from '@/lib/sandbox/checks';
 import { runCommand } from '@/lib/sandbox/helper';
@@ -67,7 +67,7 @@ export interface SandboxHomePreview {
   /** The 7-day reset line, not yet seen on this browser. */
   resetUnseen?: boolean;
   /** The industries the practice page can test, by name: the Industry test card's line. */
-  industries?: string[];
+  industries?: OfferedIndustry[];
 }
 
 type Confirm = 'rotate' | 'reset' | null;
@@ -118,7 +118,7 @@ export function SandboxHome({ fleet, preview, onUnavailable, planLine }: { fleet
   // The account's plan, for the Free line and the verdict: today's page until it's read (or if it can't be).
   const [plan, setPlan] = useState<SandboxPlanView>(preview?.plan ?? OTHER_PLAN);
   // The industries the practice page can test, by name (none until read, or when it can't be).
-  const [industries, setIndustries] = useState<string[]>(preview?.industries ?? []);
+  const [industries, setIndustries] = useState<OfferedIndustry[]>(preview?.industries ?? []);
   // The 7-day reset line: decided once per visit, when the Sandbox first says when it was reset.
   const [resetLine, setResetLine] = useState(!!preview?.resetUnseen);
   const resetDecided = useRef(!!preview);
@@ -393,8 +393,8 @@ export function SandboxHome({ fleet, preview, onUnavailable, planLine }: { fleet
   const onPractice = connected && !sample ? openPractice : undefined;
   const aside = (phase: CheckPhase) => <>
     {yourSandbox}
-    {phase !== 'results' && <WhatWeCheckCard open={phase === 'waiting' && wide} practiceHref={href} onPractice={onPractice && (() => onPractice())} />}
     {connected && !sample && <IndustryTestCard industries={industries} href={href} />}
+    {phase !== 'results' && <WhatWeCheckCard open={phase === 'waiting' && wide} practiceHref={href} onPractice={onPractice && (() => onPractice())} />}
     {rulesCard}
   </>;
 

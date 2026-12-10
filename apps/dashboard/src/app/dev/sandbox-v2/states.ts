@@ -192,7 +192,7 @@ export const SANDBOX_V2_STATES = {
   /** Step 4: just started, no calls yet. */
   'checks-waiting': live({ checks: checkState('observe', {}, { calls: 0 }) }),
   // A fleet with industry packs on: the Industry test card links to the practice page.
-  'checks-waiting-industry': live({ checks: checkState('observe', {}, { calls: 0 }), industries: ['Insurance', 'Investment firms'] }),
+  'checks-waiting-industry': live({ checks: checkState('observe', {}, { calls: 0 }), industries: [{ id: 'insurance', name: 'Insurance', type: 'claims' }, { id: 'investment', name: 'Investment firms' }] }),
   /** Step 4: watching the agent's calls. */
   'checks-observe': live({ checks: checkState('observe', OBSERVED, { calls: 6 }) }),
   /** Step 4: enforcing one rule at a time (spend cap passed, allowlist next). */

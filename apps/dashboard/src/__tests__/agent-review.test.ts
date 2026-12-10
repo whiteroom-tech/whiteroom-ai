@@ -192,3 +192,22 @@ describe('a reviewer’s review (Rev 10, N7)', () => {
     expect(text()).toContain('Edit tools');
   });
 });
+
+describe('the link to the industry test', () => {
+  it('sits beside "not checked yet" for the owner, and opens the test set up for this agent', async () => {
+    read.mockResolvedValue(sampleReview('claims-intake'));
+    await mount(review('claims-intake'));
+    await flush();
+    const link = el.querySelector('[data-industry-test-link]');
+    if (!text().includes('not checked yet')) { expect(link).toBeNull(); return; }
+    expect(link?.textContent).toBe('Run the industry test');
+    expect(link?.getAttribute('href')).toMatch(/^\/sandbox\/practice\?agent=claims-intake&industry=insurance/);
+  });
+
+  it('is not shown to a reviewer', async () => {
+    read.mockResolvedValue({ ...sampleReview('claims-intake'), reviewer: true } as View);
+    await mount(review('claims-intake'));
+    await flush();
+    expect(el.querySelector('[data-industry-test-link]')).toBeNull();
+  });
+});

@@ -22,6 +22,7 @@ import {
   areaNoRules, DRAFT_LABEL, isDraft, noneForLines, recommendedFor, SET_AREA_PROMPT, typeForArea, typeIntro, typeRuleText,
 } from '@/lib/packs';
 import { ROUTES } from '@/lib/routes';
+import { industryTestHref } from '@/lib/sandbox/industry/offered';
 import { ReviewsList } from '@/components/audit/Reviews';
 import { PlanLine } from '@/components/audit/PlanLine';
 import { FootprintSection, useFootprint, type UseAsLabel } from '@/components/audit/Footprint';
@@ -129,6 +130,9 @@ export function AgentReview({ fleetId, agentId, packId, read, preview, previewFo
     onUseAsLabel={canLabel ? (tool, fill) => setPrefill({ tool, ...fill }) : undefined} /></div></>;
 }
 
+/** The review's link to the industry test, beside the rows it fills. */
+export const RUN_INDUSTRY_TEST = 'Run the industry test';
+
 /** A row's evidence label ("Setting", "Practice test"…). */
 function evidenceLabel(evidence: keyof typeof EVIDENCE_LABEL) {
   return <span style={{ flex: 'none', fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', fontWeight: 600, letterSpacing: '.5px', textTransform: 'uppercase', color: 'var(--tx2)', border: '1px solid var(--line)', borderRadius: 4, padding: '2px 8px' }}>{EVIDENCE_LABEL[evidence]}</span>;
@@ -200,6 +204,8 @@ export function ReviewBody({ agentId, view, industryHref = complianceHref(), rev
         {item && (
           <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
             {scoreLine(item)} passed{scoreGap(item) ? ` · ${scoreGap(item)}` : ''}{later ? ` · ${later} not checked yet` : ''}
+            {/* The rows not checked yet come from the industry test: a link that opens it set up for this agent. The owner's only. */}
+            {later > 0 && !view.reviewer && <> · <Link href={industryTestHref(status.pack.id, { type: type?.id, agent: agentId })} className="wr-link" data-industry-test-link>{RUN_INDUSTRY_TEST}</Link></>}
           </div>
         )}
         <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Contact: {contactText(contacts[agentId], view)}</div>

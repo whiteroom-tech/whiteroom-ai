@@ -7,6 +7,7 @@ import { RULE_LABELS } from '@/lib/governance';
 import { lastCallText, providerLabel, type SandboxFleetStatus } from '@/lib/sandbox/fleet';
 import { rulesSummary, type SandboxRulesState } from '@/lib/sandbox/rules';
 import { CALLING_MS } from '@/lib/sandbox/checks';
+import { industryTestHref, type OfferedIndustry } from '@/lib/sandbox/industry/offered';
 import { PRACTICE_COVERS, PRACTICE_COVERS_NOTE, WHAT_WE_CHECK, WHAT_WE_CHECK_SUB, WHERE_WORDS } from '@/lib/sandbox/what-we-check';
 import v from './v2.module.css';
 
@@ -105,19 +106,22 @@ export function WhatWeCheckCard({ open: byDefault, practiceHref, onPractice }: {
  * practice tasks opened in this page have no industry). Shown only when the
  * fleet has an industry test to offer.
  */
-export function IndustryTestCard({ industries, href }: { industries: string[]; href: string }) {
+export function IndustryTestCard({ industries, href }: { industries: OfferedIndustry[]; href: string }) {
   if (industries.length === 0) return null;
   return (
     <section className={v.rcard} aria-label="Industry test">
       <h3 className={v.rcardHead}>Industry test</h3>
-      <p className={v.rsub}>{industryLine(industries)} <Link href={href} className="wr-link">Set it up on Practice tasks</Link></p>
+      <p className={v.rsub}>{INDUSTRY_CARD_LINE}</p>
+      <div className={v.ractions}>
+        {industries.map((i) => (
+          <Link key={i.id} href={industryTestHref(i.id, { type: i.type, base: href })} className="wr-btn wr-btn--secondary wr-btn--h32">{i.name} test</Link>
+        ))}
+      </div>
     </section>
   );
 }
 
-/** "For Insurance and Investment firms." */
-export const industryLine = (names: string[]) =>
-  `For ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}.`;
+export const INDUSTRY_CARD_LINE = 'Test your agent on an industry task, like a claim decision it must hand to a person. It opens set up and ready to start.';
 
 /** Run practice tasks: in the page when it can open them there, else the practice page. */
 export function PracticeLink({ href, onPractice, children = 'Run practice tasks' }: { href: string; onPractice?: () => void; children?: React.ReactNode }) {
