@@ -245,6 +245,12 @@ export interface AdminUserDetail {
   /** Null when the engine could not be reached — the page still renders. */
   usageWindowDays: number | null;
   audit: AuditEntry[];
+  /** Sign-in access and any scheduled deletion, for the Access card. */
+  access: {
+    deactivatedAt: string | null;
+    /** When a deletion is running: when the fleets close and when the account goes. */
+    deletion: { closesAt: string; deleteAfter: string | null } | null;
+  };
 }
 
 export async function getUserDetail(userId: string): Promise<AdminUserDetail | null> {
@@ -252,6 +258,7 @@ export async function getUserDetail(userId: string): Promise<AdminUserDetail | n
 
   const { rows } = await db().query(
     `SELECT u.id, u.email, u.name, u.role, u.created_at::text, u."emailVerified", u.fleet_id,
+            u.deactivated_at, u.closes_at, u.close_reason, u.delete_after,
             s.plan, s.status, s.plan_override, s.current_period_end::text, s.cancel_at_period_end, s.lapsed_at::text, u.trial_ends_at::text, u.trial_state,
             ${fleetCountSql('u')} AS fleet_count,
             org.org_id, org.org_name, org.org_role
@@ -300,5 +307,17 @@ export async function getUserDetail(userId: string): Promise<AdminUserDetail | n
     })),
     usageWindowDays: usage.windowDays,
     audit,
+    access: {
+      deactivatedAt: isoOrNull(rows[0].deactivated_at),
+      deletion: rows[0].close_reason === 'deleted' && rows[0].closes_at
+        ? { closesAt: isoOrNull(rows[0].closes_at)!, deleteAfter: isoOrNull(rows[0].delete_after) }
+        : null,
+    },
   };
+}
+
+function isoOrNull(v: unknown): string | null {
+  if (v == null) return null;
+  const d = new Date(v as string | Date);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }

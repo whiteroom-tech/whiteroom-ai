@@ -5,6 +5,8 @@ import { db } from '@/lib/db';
 export interface SessionCheckRow {
   validAfter: Date | null;
   role: string;
+  /** Staff have deactivated the account: every session is refused. */
+  deactivated: boolean;
 }
 
 /**
@@ -35,8 +37,10 @@ export function sessionCheckRow(userId: string): Promise<SessionCheckRow | null>
   const hit = cache.get(userId);
   if (hit && now - hit.at < TTL_MS) return hit.row;
   if (hit) cache.delete(userId);
-  const row = db().query(`SELECT sessions_valid_after, role FROM users WHERE id = $1`, [userId]).then(({ rows }) =>
-    rows.length === 0 ? null : { validAfter: rows[0].sessions_valid_after ?? null, role: rows[0].role ?? 'user' });
+  const row = db().query(`SELECT sessions_valid_after, role, deactivated_at FROM users WHERE id = $1`, [userId]).then(({ rows }) =>
+    rows.length === 0
+      ? null
+      : { validAfter: rows[0].sessions_valid_after ?? null, role: rows[0].role ?? 'user', deactivated: rows[0].deactivated_at != null });
   row.catch(() => { if (cache.get(userId)?.row === row) cache.delete(userId); });
   while (cache.size >= MAX_ENTRIES) cache.delete(cache.keys().next().value as string);
   cache.set(userId, { at: now, row });
