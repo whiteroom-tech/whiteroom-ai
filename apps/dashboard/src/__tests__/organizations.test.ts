@@ -70,7 +70,7 @@ async function fakeQuery(sql: string, params: unknown[] = []) {
 
   if (/^(BEGIN|COMMIT|ROLLBACK)$/.test(s)) return result([]);
 
-  if (s.startsWith('SELECT id, email, role FROM users WHERE id = $1')) {
+  if (s.startsWith('SELECT id, email, role, deactivated_at FROM users WHERE id = $1')) {
     const u = user(p[0]);
     return result(u ? [u] : []);
   }
