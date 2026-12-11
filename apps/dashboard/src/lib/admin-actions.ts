@@ -174,6 +174,7 @@ export async function deactivateUser(userId: string): Promise<AdminResult> {
 export async function reactivateUser(userId: string): Promise<AdminResult> {
   try {
     const actor = await requireAdmin();
+    if (actor.id === userId) return { ok: false, error: NOT_SELF };
 
     const client = await db().connect();
     try {
@@ -209,8 +210,7 @@ export type DeleteUserResult =
 
 function blockerForStaff(b: DeletionBlocker): string {
   if (b.kind === 'subscription') return 'This user has an active Stripe subscription. Cancel it in Stripe first.';
-  const org = b.reason.match(/only owner of (.+) \(/)?.[1] ?? 'an organization';
-  return `This user is the only owner of ${org}, which has other members. Make someone else an owner first.`;
+  return `This user is the only owner of ${b.orgName ?? 'an organization'}, which has other members. Make someone else an owner first.`;
 }
 
 /**
@@ -239,7 +239,7 @@ export async function deleteUser(userId: string, confirm: string): Promise<Delet
     try {
       await client.query('BEGIN');
       const { rows } = await client.query(
-        `SELECT u.email, ${fleetCountSql('u')} AS fleet_count FROM users u WHERE u.id = $1 FOR UPDATE`,
+        `SELECT u.email, u.deactivated_at, ${fleetCountSql('u')} AS fleet_count FROM users u WHERE u.id = $1 FOR UPDATE`,
         [userId],
       );
       if (rows.length === 0) {
@@ -269,6 +269,11 @@ export async function deleteUser(userId: string, confirm: string): Promise<Delet
         await logAdminAction({ actor, action: 'user.delete', targetUserId: userId, targetEmail: email, details: { mode: 'removed' } }, client);
         await deleteAccountRows(client, userId);
         mode = 'removed';
+      } else if (rows[0].deactivated_at != null) {
+        // The 14-day window promises the owner they can export or cancel in
+        // Settings, which a deactivated account can't reach.
+        await client.query('ROLLBACK');
+        return { ok: false, error: 'Reactivate this user first: the 14-day deletion lets them export or cancel in Settings.' };
       } else {
         const current = await getClosing(userId, client);
         if (!current) changed = await startClosing(client, userId, 'deleted');

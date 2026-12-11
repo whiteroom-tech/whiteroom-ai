@@ -466,6 +466,8 @@ export interface DeletionBlocker {
   kind: 'subscription' | 'organization';
   message: string;
   reason: string;
+  /** The organization left without an owner, for kind 'organization'. */
+  orgName?: string;
 }
 
 /**
@@ -518,6 +520,7 @@ export async function findDeletionBlocker(q: Queryable, userId: string, lock: bo
     kind: 'organization',
     message: `You're the only owner of ${name}. Make someone else an owner before deleting your account.`,
     reason: `you're the only owner of ${name} (make someone else an owner)`,
+    orgName: name,
   };
 }
 

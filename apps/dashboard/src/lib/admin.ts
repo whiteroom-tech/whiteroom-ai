@@ -41,9 +41,10 @@ export async function requireAdmin(): Promise<AdminActor> {
   const userId = session?.user?.id;
   if (!userId) throw new NotAdminError();
 
-  const { rows } = await db().query(`SELECT id, email, role FROM users WHERE id = $1`, [userId]);
+  const { rows } = await db().query(`SELECT id, email, role, deactivated_at FROM users WHERE id = $1`, [userId]);
   const user = rows[0];
-  if (!user || user.role !== 'admin') throw new NotAdminError();
+  // Deactivated: refused at once, not only when the session's next check ends it.
+  if (!user || user.role !== 'admin' || user.deactivated_at != null) throw new NotAdminError();
   // An admin on an email-link or personal Google session is refused once
   // ADMIN_SIGN_IN_DOMAIN is set (SOC 2 ID-01).
   if (!adminSignInAllowed(session.signInMethod)) throw new NotAdminError();

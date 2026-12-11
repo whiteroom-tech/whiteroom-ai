@@ -67,6 +67,15 @@ describe('deactivateUser', () => {
   });
 });
 
+describe('a deactivated admin', () => {
+  it('is refused every admin action at once, reactivating themselves included', async () => {
+    results([{ ...ADMIN, deactivated_at: new Date() }]);
+    expect(await reactivateUser(ADMIN.id)).toEqual({ ok: false, error: 'Not allowed.' });
+    results([{ ...ADMIN, deactivated_at: new Date() }]);
+    expect(await deactivateUser(TARGET)).toEqual({ ok: false, error: 'Not allowed.' });
+  });
+});
+
 describe('reactivateUser', () => {
   it('clears the lock and logs it', async () => {
     results([ADMIN], [], [{ email: EMAIL }]);
@@ -133,11 +142,25 @@ describe('deleteUser', () => {
       kind: 'organization',
       message: 'x',
       reason: "you're the only owner of Acme (make someone else an owner)",
+      orgName: 'Acme',
     });
     results([ADMIN], [], [{ email: EMAIL, fleet_count: 0 }]);
     const res = await deleteUser(TARGET, EMAIL);
     expect(res).toEqual({ ok: false, error: 'This user is the only owner of Acme, which has other members. Make someone else an owner first.' });
     expect(closing.deleteAccountRows).not.toHaveBeenCalled();
+  });
+
+  it('refuses the 14-day deletion for a deactivated user, who could not cancel it', async () => {
+    results([ADMIN], [], [{ email: EMAIL, deactivated_at: new Date(), fleet_count: 1 }], []);
+    const res = await deleteUser(TARGET, EMAIL);
+    expect(res.ok).toBe(false);
+    expect(closing.startClosing).not.toHaveBeenCalled();
+    expect(closing.sendClosingEmail).not.toHaveBeenCalled();
+  });
+
+  it('still removes a deactivated user with no fleets at once', async () => {
+    results([ADMIN], [], [{ email: EMAIL, deactivated_at: new Date(), fleet_count: 0 }], []);
+    expect(await deleteUser(TARGET, EMAIL)).toEqual({ ok: true, mode: 'removed' });
   });
 
   it('confirms with the user id when the account has no email', async () => {
