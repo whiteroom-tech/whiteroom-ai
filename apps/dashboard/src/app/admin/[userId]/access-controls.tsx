@@ -68,9 +68,7 @@ export function AccessControls({
   }
 
   const status = deletion
-    ? `Deletion running. Fleets close ${day(deletion.closesAt)}; the account is removed ${day(deletion.deleteAfter ?? deletion.closesAt)}. ${
-        deactivatedAt ? 'They are deactivated, so they can\u2019t sign in to cancel.' : 'The user can cancel in Settings.'
-      }`
+    ? `Deletion running. Fleets close ${day(deletion.closesAt)}; the account is removed ${day(deletion.deleteAfter ?? deletion.closesAt)}. The user can cancel in Settings.`
     : deactivatedAt
     ? `Deactivated since ${day(deactivatedAt)}. They can't sign in. Their fleets keep running.`
     : 'Active.';

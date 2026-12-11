@@ -144,6 +144,13 @@ export async function deactivateUser(userId: string): Promise<AdminResult> {
     const client = await db().connect();
     try {
       await client.query('BEGIN');
+      // A running deletion promises the owner they can cancel it in Settings,
+      // which a deactivated account can't reach. Same rule as deleteUser.
+      const running = await getClosing(userId, client, { lock: true });
+      if (running?.reason === 'deleted' && isClosingOpen(running)) {
+        await client.query('ROLLBACK');
+        return { ok: false, error: 'A deletion is running for this account. Deactivating would stop them cancelling it in Settings.' };
+      }
       const { rows } = await client.query(
         `UPDATE users SET deactivated_at = now(), sessions_valid_after = now(), updated_at = now()
          WHERE id = $1 AND deactivated_at IS NULL

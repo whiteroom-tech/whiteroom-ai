@@ -9,7 +9,7 @@ const query = vi.hoisted(() => vi.fn());
 const closing = vi.hoisted(() => ({
   findDeletionBlocker: vi.fn(),
   deleteAccountRows: vi.fn(async () => {}),
-  getClosing: vi.fn(async () => null),
+  getClosing: vi.fn(async (): Promise<{ reason: string; closesAt: string } | null> => null),
   startClosing: vi.fn(),
   endedToDeletion: vi.fn(),
   lapseToDeletion: vi.fn(),
@@ -54,6 +54,27 @@ describe('deactivateUser', () => {
   it('refuses the admin\'s own account', async () => {
     results([ADMIN]);
     expect((await deactivateUser(ADMIN.id)).ok).toBe(false);
+  });
+
+  it('is refused while a deletion is running, which they could no longer cancel', async () => {
+    closing.getClosing.mockResolvedValue({ reason: 'deleted', closesAt: new Date(Date.now() + 86_400_000).toISOString() });
+    results([ADMIN]);
+    expect((await deactivateUser(TARGET)).ok).toBe(false);
+    expect(statements().some((s) => s.startsWith('UPDATE users'))).toBe(false);
+  });
+
+  it('allows it during a lapse, or after a deletion window has ended', async () => {
+    closing.getClosing.mockResolvedValue({ reason: 'lapsed', closesAt: new Date(Date.now() + 86_400_000).toISOString() });
+    results([ADMIN], [], [{ email: EMAIL }]);
+    expect(await deactivateUser(TARGET)).toEqual({ ok: true });
+  });
+
+  it('says whether the account is already deactivated or missing', async () => {
+    // requireAdmin, BEGIN, UPDATE matches nothing, ROLLBACK, existence check
+    results([ADMIN], [], [], [], [{ '?column?': 1 }]);
+    expect(await deactivateUser(TARGET)).toEqual({ ok: false, error: 'Already deactivated.' });
+    results([ADMIN], [], [], [], []);
+    expect(await deactivateUser(TARGET)).toEqual({ ok: false, error: 'No such user.' });
   });
 
   it('locks sign-in, ends sessions and logs it', async () => {
@@ -161,6 +182,34 @@ describe('deleteUser', () => {
   it('still removes a deactivated user with no fleets at once', async () => {
     results([ADMIN], [], [{ email: EMAIL, deactivated_at: new Date(), fleet_count: 0 }], []);
     expect(await deleteUser(TARGET, EMAIL)).toEqual({ ok: true, mode: 'removed' });
+  });
+
+  it('changes nothing while a deletion window is already running', async () => {
+    closing.getClosing.mockResolvedValue({ reason: 'deleted', closesAt: new Date(Date.now() + 86_400_000).toISOString() });
+    results([ADMIN], [], [{ email: EMAIL, fleet_count: 1 }], []);
+    expect(await deleteUser(TARGET, EMAIL)).toEqual({ ok: true, mode: 'already_scheduled' });
+    expect(closing.startClosing).not.toHaveBeenCalled();
+    expect(closing.sendClosingEmail).not.toHaveBeenCalled();
+    expect(audit()).toBeUndefined();
+  });
+
+  it('turns a running lapse into a deletion', async () => {
+    const window = { reason: 'deleted', closesAt: new Date(Date.now() + 86_400_000).toISOString(), deleteAfter: '2026-12-30T00:00:00.000Z' };
+    closing.getClosing.mockResolvedValue({ reason: 'lapsed', closesAt: window.closesAt });
+    closing.lapseToDeletion.mockResolvedValue(window);
+    results([ADMIN], [], [{ email: EMAIL, fleet_count: 1 }], []);
+    expect(await deleteUser(TARGET, EMAIL)).toEqual({ ok: true, mode: 'scheduled' });
+    expect(closing.lapseToDeletion).toHaveBeenCalledWith(expect.anything(), TARGET);
+    expect(closing.sendClosingEmail).toHaveBeenCalledWith(TARGET, window);
+  });
+
+  it('schedules removal of an account whose fleet has already closed', async () => {
+    const window = { reason: 'deleted', closesAt: new Date(Date.now() - 86_400_000).toISOString(), deleteAfter: '2026-12-30T00:00:00.000Z' };
+    closing.getClosing.mockResolvedValue({ reason: 'lapsed', closesAt: window.closesAt });
+    closing.endedToDeletion.mockResolvedValue(window);
+    results([ADMIN], [], [{ email: EMAIL, fleet_count: 1 }], []);
+    expect(await deleteUser(TARGET, EMAIL)).toEqual({ ok: true, mode: 'scheduled' });
+    expect(closing.endedToDeletion).toHaveBeenCalledWith(expect.anything(), TARGET);
   });
 
   it('confirms with the user id when the account has no email', async () => {
