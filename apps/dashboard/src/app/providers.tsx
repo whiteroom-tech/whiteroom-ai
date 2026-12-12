@@ -5,6 +5,7 @@ import { SessionProvider, useSession } from 'next-auth/react';
 import type { Session } from 'next-auth';
 import { notifyViewerZone, setViewerZone } from '@/lib/zone-time';
 import { setPackStatusUser } from '@/lib/pack-status-shared';
+import { OrgNoticeOn } from '@/lib/org-notice-context';
 
 /** Names the signed-in user to the shared compliance status read, ahead of the pages' reads: a sign-out or another account drops it. */
 function PackStatusUser() {
@@ -13,7 +14,8 @@ function PackStatusUser() {
   return null;
 }
 
-export function Providers({ children, session, timeZone = null }: { children: React.ReactNode; session: Session | null; timeZone?: string | null }) {
+/** `orgNotice`: the org console is on and someone is signed in (root layout), so the shell may ask for its notice. */
+export function Providers({ children, session, timeZone = null, orgNotice = false }: { children: React.ReactNode; session: Session | null; timeZone?: string | null; orgNotice?: boolean }) {
   // The account's saved zone, set before any page below renders so every day
   // and time is in it from the first paint. Quiet here (telling subscribers
   // mid-render would update other components during render); they hear after
@@ -21,5 +23,5 @@ export function Providers({ children, session, timeZone = null }: { children: Re
   // request, so it must never hold one person's zone.
   if (typeof window !== 'undefined') setViewerZone(timeZone, { quiet: true });
   useEffect(() => { notifyViewerZone(); }, [timeZone]);
-  return <SessionProvider session={session}><PackStatusUser />{children}</SessionProvider>;
+  return <SessionProvider session={session}><PackStatusUser /><OrgNoticeOn.Provider value={orgNotice}>{children}</OrgNoticeOn.Provider></SessionProvider>;
 }

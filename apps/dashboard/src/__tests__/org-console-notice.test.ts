@@ -14,7 +14,10 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 vi.mock('@/lib/organization-actions', () => ({ acceptOrgInvitation: vi.fn(), declineOrgInvitation: vi.fn() }));
 
 import { dismissOrgConsoleNotice, readOrgConsoleNotice } from '@/lib/org-console-notice';
-import { OrgConsoleNotice, resetOrgConsoleNoticeForTest } from '@/components/OrgConsoleNotice';
+import { OrgConsoleNotice as Notice, resetOrgConsoleNoticeForTest } from '@/components/OrgConsoleNotice';
+import { OrgNoticeOn } from '@/lib/org-notice-context';
+// As the root layout sets it: the console on and someone signed in.
+const OrgConsoleNotice = (p: Parameters<typeof Notice>[0]) => h(OrgNoticeOn.Provider, { value: true }, h(Notice, p));
 // Stands in for a full page load: forgets the module's answer, keeps sessionStorage.
 const resetModuleOnly = () => { const k = sessionStorage.getItem('wr-org-notice-none'); resetOrgConsoleNoticeForTest(); if (k) sessionStorage.setItem('wr-org-notice-none', k); };
 import { InvitationCard } from '@/app/organization/organization-view';
@@ -79,10 +82,26 @@ describe('the notice and the invite', () => {
     await act(async () => ([...el.querySelectorAll('button')].find((b) => b.textContent === 'Got it')!).click());
     expect(el.textContent).toBe('');
     expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(noNoticeThisSession()).toBe(true);
     act(() => root!.unmount());
     await mount(h(OrgConsoleNotice, { read, dismiss }));
     expect(read).toHaveBeenCalledTimes(1);
     expect(el.textContent).toBe('');
+  });
+
+  it('asks nothing when the layout says the console is off or nobody is signed in', async () => {
+    const read = vi.fn(async () => ({ orgName: 'Acme' }));
+    await mount(h(Notice, { read }));
+    expect(read).not.toHaveBeenCalled();
+    expect(el.textContent).toBe('');
+  });
+
+  it('a Got it the server didn’t record isn’t remembered: the next page load asks again', async () => {
+    const read = vi.fn(async () => ({ orgName: 'Acme' }));
+    await mount(h(OrgConsoleNotice, { read, dismiss: async () => { throw new Error('down'); } }));
+    await act(async () => ([...el.querySelectorAll('button')].find((b) => b.textContent === 'Got it')!).click());
+    expect(el.textContent).toBe('');
+    expect(noNoticeThisSession()).toBe(false);
   });
 
   it('stays on the next page until Got it, without asking again', async () => {
