@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { getMyOrganization } from '@/lib/organizations';
 import { orgConsoleOn, pickTab, pickWindow } from '@/lib/org-console';
-import { fetchOrgSnapshot, readOrgRegister } from '@/lib/org-snapshot';
+import { fetchOrgSnapshot, readOrgRegister, readOrgSetup } from '@/lib/org-snapshot';
 import { canManage } from '@/lib/org-roles';
 import { OrganizationView } from './organization-view';
 import { OrgConsoleView } from './org-console-view';
@@ -42,7 +42,7 @@ export default async function OrganizationPage({
   const tab = pickTab(params.tab, role);
   const windowDays = pickWindow(params.w);
 
-  // Overview, Controls and Risk read the engine and the register only for an owner
+  // Overview, Controls and Risk read the engine, the register and agent setup only for an owner
   // or admin, and only for the fleets getMyOrganization just listed: those active members own.
   // Risk uses the snapshot's agents and packs, not its call numbers, but an agent with no
   // register entry is in it only if it called in the window, so the tab names the window. It
@@ -50,11 +50,11 @@ export default async function OrganizationPage({
   let data = null;
   if (tab !== 'people' && role && canManage(role) && mine.org?.fleets) {
     const ids = mine.org.fleets.map((f) => f.fleetId);
-    const [snapshot, register] = await Promise.all([fetchOrgSnapshot(ids, windowDays), readOrgRegister(ids)]);
+    const [snapshot, register, setup] = await Promise.all([fetchOrgSnapshot(ids, windowDays), readOrgRegister(ids), readOrgSetup(ids)]);
     // `?fleet=`: one of the org's fleets that the Overview lists (the engine knows it, or couldn't answer).
     const f = typeof params.fleet === 'string' ? params.fleet : null;
     const fleet = f && ids.includes(f) && (snapshot.fleets.get(f)?.exists || snapshot.unavailable.includes(f)) ? f : null;
-    data = { fleets: [...snapshot.fleets.values()], unavailable: snapshot.unavailable, asOf: snapshot.asOf, register, fleet };
+    data = { fleets: [...snapshot.fleets.values()], unavailable: snapshot.unavailable, asOf: snapshot.asOf, register, setup, fleet };
   }
   // Both only pick what the client shows first: `agent` is matched against the agents above, `show` against fixed values.
   const one = (v: string | string[] | undefined) => (typeof v === 'string' ? v.slice(0, 200) : null);

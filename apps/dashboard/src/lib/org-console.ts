@@ -40,3 +40,10 @@ export function tabHref(tab: OrgTab, w: OrgWindow = 7, extra: Record<string, str
   const q = new URLSearchParams({ tab, ...(w === 7 ? {} : { w: String(w) }), ...extra });
   return `/organization?${q}`;
 }
+
+/**
+ * What a member's org owners and admins see once the member accepts (spec D3),
+ * as it ends "…see …". Used by the invite card and the one-time notice, so the
+ * two say the same.
+ */
+export const ORG_SHARES = 'the agent fleets you own: their usage, agent names and the models they call, risk ratings, compliance gaps and control settings';

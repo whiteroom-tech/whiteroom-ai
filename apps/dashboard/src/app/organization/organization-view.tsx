@@ -122,7 +122,8 @@ export function OrganizationView({
   return <AppShell>{inner}</AppShell>;
 }
 
-export function InvitationCard({ invitation, alreadyMember }: { invitation: PendingInvitation; alreadyMember: boolean }) {
+/** `shares`: what joining lets the org's owners and admins see; today's wording unless the org console is on. */
+export function InvitationCard({ invitation, alreadyMember, shares = 'your agent fleets and their usage' }: { invitation: PendingInvitation; alreadyMember: boolean; shares?: string }) {
   const { pending, message, run } = useAction();
   return (
     <section
@@ -137,7 +138,7 @@ export function InvitationCard({ invitation, alreadyMember }: { invitation: Pend
         </div>
         <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', margin: '5px 0 0' }}>
           {invitation.invitedBy ? `${invitation.invitedBy} invited you. ` : ''}
-          Joining lets the organization&apos;s owners and admins see your agent fleets and their usage.
+          Joining lets the organization&apos;s owners and admins see {shares}.
           {alreadyMember && ' You’ll need to leave your current organization first.'}
         </p>
         <StatusLine message={message} />

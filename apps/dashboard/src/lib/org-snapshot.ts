@@ -152,3 +152,22 @@ export async function readOrgRegister(fleetIds: readonly string[]): Promise<OrgR
   );
   return rows as OrgRegisterRow[];
 }
+
+/** Where an agent runs and its platform, as its fleet's owner told us (agent_setup, migration 023). */
+export interface OrgSetupRow {
+  fleetId: string;
+  agentId: string;
+  runsOn: string | null;
+  platform: string | null;
+  note: string | null;
+}
+
+/** The agent setup answers of these fleets, in one read. */
+export async function readOrgSetup(fleetIds: readonly string[]): Promise<OrgSetupRow[]> {
+  if (fleetIds.length === 0) return [];
+  const { rows } = await db().query(
+    `SELECT fleet_id AS "fleetId", agent_id AS "agentId", runs_on AS "runsOn", platform, note FROM agent_setup WHERE fleet_id = ANY($1)`,
+    [[...fleetIds]],
+  );
+  return rows as OrgSetupRow[];
+}
