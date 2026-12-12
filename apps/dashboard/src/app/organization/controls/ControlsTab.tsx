@@ -78,7 +78,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
       <section aria-label="Totals" className="wr-org-strip wr-org-strip--4">
         <StatCard variant="card" label="Controls on" value={String(t.enforced + t.alerting + t.watching)} sub={[`${t.enforced} enforced`, t.alerting > 0 && `${t.alerting} alert only`, `${t.watching} watching`].filter(Boolean).join(', ')} />
         <StatCard variant="card" label="Calls blocked" value={fmtCount(t.blocked)} sub={`blocked, paused or stopped, ${winLabel}`} />
-        <StatCard variant="card" label="Calls flagged" value={fmtCount(t.flagged)} sub="by controls on Watch or Enforce" />
+        <StatCard variant="card" label="Calls flagged" value={fmtCount(t.flagged)} sub="by controls on Watch, Alert only or Enforce" />
         {gaps.length > 0 ? (
           <AlertTile label="Off where a regulation applies" value={String(gaps.length)} sub="Show them" action="Lists them beside the grid" onClick={() => pickCell(null)} />
         ) : (

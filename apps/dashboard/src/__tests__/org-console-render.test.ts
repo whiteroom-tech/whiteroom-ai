@@ -160,6 +160,15 @@ describe('org console, Overview', () => {
     expect(text()).not.toContain('Coming next');
   });
 
+  it('the agent panel counts its fleet’s Alert only controls apart from enforced ones', () => {
+    const d = overview();
+    const ctl = (ruleType: string, mode: GovMode) => ({ ruleType, mode, rules: 1, blocked: 0, flagged: 0, changed: 0 });
+    d.fleets[0] = { ...d.fleets[0], controls: [ctl('spend_cap', 'enforce'), ctl('model_allowlist', 'alert'), ctl('keyword', 'watch')] as never[] };
+    render({ mine: mineFor('owner'), tab: 'overview', data: d });
+    act(() => ([...el.querySelectorAll('[role="row"]')].find((r) => r.textContent?.includes('triage')) as HTMLElement).click());
+    expect(text()).toContain('1 enforced, 1 alert only');
+  });
+
   it('links an agent to its fleet only for the fleet\'s owner (acceptance 9)', () => {
     render({ mine: mineFor('owner'), tab: 'overview', data: overview() });
     const row = [...el.querySelectorAll('[role="row"]')].find((r) => r.textContent?.includes('triage'))! as HTMLElement;
@@ -182,10 +191,7 @@ describe('org console, Overview', () => {
     expect(hrefs()).toContain('/agents/triage');
     // On the console host this browser's open fleet isn't visible (another site's storage): no link, say where.
     act(() => root?.unmount()); root = null;
-    render({ mine: mineFor('owner'), tab: 'overview', data: overview(), viewerId: 'u2', consoleMode: true });
-    openTriage();
     fa.idle = [];
-    act(() => root?.unmount()); root = null;
     render({ mine: mineFor('owner'), tab: 'overview', data: overview(), viewerId: 'u2', consoleMode: true });
     openTriage();
     expect(text()).toContain("It's in your fleet fleet-claims. Open it in the WhiteRoom app with that fleet selected.");
