@@ -48,7 +48,9 @@ export default async function OrganizationPage({
   if (tab === 'overview' && role && canManage(role) && mine.org?.fleets) {
     const ids = mine.org.fleets.map((f) => f.fleetId);
     const [snapshot, register] = await Promise.all([fetchOrgSnapshot(ids, windowDays), readOrgRegister(ids)]);
-    const fleet = typeof params.fleet === 'string' && ids.includes(params.fleet) ? params.fleet : null;
+    // `?fleet=`: one of the org's fleets that the Overview lists (the engine knows it, or couldn't answer).
+    const f = typeof params.fleet === 'string' ? params.fleet : null;
+    const fleet = f && ids.includes(f) && (snapshot.fleets.get(f)?.exists || snapshot.unavailable.includes(f)) ? f : null;
     overview = { fleets: [...snapshot.fleets.values()], unavailable: snapshot.unavailable, asOf: snapshot.asOf, register, fleet };
   }
   return (

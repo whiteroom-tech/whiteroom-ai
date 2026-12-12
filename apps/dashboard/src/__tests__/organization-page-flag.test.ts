@@ -46,16 +46,19 @@ describe('/organization flag', () => {
 
     it('reads the snapshot and register for the org\'s own fleet ids', async () => {
       m.getMyOrganization.mockResolvedValue(withFleets('admin'));
-      const el = await page({ tab: 'overview', w: '1', fleet: 'f2' });
+      const el = await page({ tab: 'overview', w: '1', fleet: 'f1' });
       expect(m.fetchOrgSnapshot).toHaveBeenCalledWith(['f1', 'f2'], 1);
       expect(m.readOrgRegister).toHaveBeenCalledWith(['f1', 'f2']);
-      expect(el.props.overview).toMatchObject({ fleet: 'f2', unavailable: [] });
+      expect(el.props.overview).toMatchObject({ fleet: 'f1', unavailable: [] });
     });
 
-    it('drops a ?fleet= that isn\'t one of the org\'s', async () => {
+    it('drops a ?fleet= that isn\'t one of the org\'s, or that the engine doesn\'t know', async () => {
       m.getMyOrganization.mockResolvedValue(withFleets('owner'));
-      const el = await page({ tab: 'overview', fleet: 'someone-elses' });
-      expect(el.props.overview.fleet).toBeNull();
+      expect((await page({ tab: 'overview', fleet: 'someone-elses' })).props.overview.fleet).toBeNull();
+      m.fetchOrgSnapshot.mockResolvedValue({ fleets: new Map([['f1', { fleetId: 'f1', exists: true }], ['f2', { fleetId: 'f2', exists: false }]]), unavailable: [], asOf: 'now' });
+      expect((await page({ tab: 'overview', fleet: 'f2' })).props.overview.fleet).toBeNull();
+      m.fetchOrgSnapshot.mockResolvedValue({ fleets: new Map([['f1', { fleetId: 'f1', exists: true }]]), unavailable: ['f2'], asOf: 'now' });
+      expect((await page({ tab: 'overview', fleet: 'f2' })).props.overview.fleet).toBe('f2');
     });
 
     it('reads nothing for a member, or on People (which loads usage instead)', async () => {
