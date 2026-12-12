@@ -49,7 +49,6 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
   const picked = pick ? byId.get(pick.fleetId) : undefined;
   const pickedRow = pick ? rows.find((r) => r.key === pick.row) : undefined;
   const choose = (f: string | null) => { setFleet(f); setPick(null); };
-  // When the side panel sits under the grid (narrow screens), bring the picked cell's detail into view.
   const sideRef = useRef<HTMLDivElement>(null);
   const pickCell = (p: CellPick) => {
     setPick(p);

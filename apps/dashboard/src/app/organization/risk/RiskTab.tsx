@@ -7,12 +7,12 @@ import { counted } from '@/lib/format';
 import { tabHref } from '@/lib/org-console';
 import type { OrgWindow } from '@/lib/org-window';
 import type { OrgFleetRow } from '@/lib/organizations';
-import { gapOf, untested90, type OverviewAgent } from '@/lib/org-overview';
+import { gapOf, rated, untested90, type OverviewAgent } from '@/lib/org-overview';
 import {
   LEVEL_LABEL, LEVELS, levelOf, pickShow, regulationRows, RISK_SHOW, riskGrid, riskList, riskTiles, testedText,
   type Level, type RiskPick, type RiskShow,
 } from '@/lib/org-risk';
-import { AlertTile, FleetChips, ScopeBanners, useOrgClock, useOrgScope, type OrgTabData } from '../shared';
+import { AlertTile, FleetChips, ScopeBanners, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
 
 const PER = 10;
 const LEVEL_TONE: Record<Level, PillTone> = { high: 'bad', medium: 'warn', low: 'ok', none: 'muted' };
@@ -35,13 +35,20 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
   const [more, setMore] = useState(false);
 
   const scoped = useMemo(() => (fleet ? all.filter((a) => a.fleetId === fleet) : all), [all, fleet]);
-  const named = scoped.filter((a) => a.agentId !== null);
-  const cols = fleet ? [fleet] : fleetIds.filter((id) => !down.has(id));
-  const t = riskTiles(scoped, now);
-  const grid = riskGrid(scoped, cols);
+  // Counted as the tiles, grid and list count: named agents that aren't retired.
+  const ratedAll = useMemo(() => rated(all), [all]);
+  const perFleet = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const a of ratedAll) n.set(a.fleetId, (n.get(a.fleetId) ?? 0) + 1);
+    return n;
+  }, [ratedAll]);
+  const cols = useMemo(() => (fleet ? [fleet] : fleetIds.filter((id) => !down.has(id))), [fleet, fleetIds, down]);
+  const t = useMemo(() => riskTiles(scoped, now), [scoped, now]);
+  const grid = useMemo(() => riskGrid(scoped, cols), [scoped, cols]);
   const maxCell = Math.max(1, ...[...grid.values()].flatMap((r) => LEVELS.map((l) => r[l])));
-  const regs = regulationRows(scoped, data.fleets, now);
-  const list = riskList(scoped, pick, show, now);
+  const regs = useMemo(() => regulationRows(scoped, data.fleets, now), [scoped, data.fleets, now]);
+  const list = useMemo(() => riskList(scoped, pick, show, now), [scoped, pick, show, now]);
+  const shownCount = fleet ? perFleet.get(fleet) ?? 0 : ratedAll.length;
   const shown = more ? list : list.slice(0, PER);
   const toList = () => document.getElementById('org-risk-list')?.scrollIntoView({ behavior: 'smooth' });
   const choose = (next: { pick?: RiskPick; show?: RiskShow }) => {
@@ -79,7 +86,7 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
       <p style={{ margin: 0, color: 'var(--tx2)', fontSize: 'var(--fs-md)' }}>
-        {counted(named.length, 'agent')} in {counted(cols.filter((f) => !down.has(f)).length, 'fleet')} · {regs.length ? `${counted(regs.length, 'regulation')} ${regs.length === 1 ? 'applies' : 'apply'}` : 'no regulation applies yet'}
+        {counted(shownCount, 'agent')} in {counted(cols.filter((f) => !down.has(f)).length, 'fleet')} · {regs.length ? `${counted(regs.length, 'regulation')} ${regs.length === 1 ? 'applies' : 'apply'}` : 'no regulation applies yet'} · register entries, plus agents that called in the {WINDOW_LABEL[windowDays]}
       </p>
 
       <ScopeBanners unavailable={data.unavailable.length} capped={capped} nameOf={nameOf} />
@@ -93,7 +100,7 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
 
       {fleetIds.length > 1 && (
         <FleetChips fleetIds={fleetIds} fleet={fleet} onFleet={(f) => { setFleet(f); choose({ pick: null }); }} nameOf={nameOf} down={down}
-          count={(f) => all.filter((a) => a.fleetId === f && a.agentId !== null).length} total={all.filter((a) => a.agentId !== null).length} />
+          count={(f) => perFleet.get(f) ?? 0} total={ratedAll.length} />
       )}
 
       <div className="wr-org-pair">
@@ -177,7 +184,7 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
               rows={shown}
               rowKey={(a) => a.key}
               rowHeight={44}
-              empty={<span style={{ color: 'var(--tx2)' }}>{show === 'gaps' && !pick ? 'No gaps: every agent here has a rating, and the high and medium risk ones a recent test and evidence.' : 'No agents match. Pick another cell or filter.'}</span>}
+              empty={<span style={{ color: 'var(--tx2)' }}>{show === 'gaps' && !pick ? 'No gaps.' : 'No agents match. Pick another cell or filter.'}</span>}
             />
           </div>
         </div>

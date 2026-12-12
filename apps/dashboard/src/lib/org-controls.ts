@@ -1,7 +1,7 @@
 // The org console's Controls tab (spec §3.3, §5.4), worked out from the
 // engine snapshot: pure functions, no server imports, unit-tested. Read only:
 // each fleet's owner changes its controls on that fleet's Controls page.
-import { CATEGORY_ORDER } from '@/lib/controls-view';
+import { CATEGORY_ORDER, RULE_ROW_ORDER } from '@/lib/controls-view';
 import { isKnownRuleType, RULE_CATEGORY, RULE_LABELS, UNKNOWN_RULE } from '@/lib/governance';
 import type { GovMode, LiveFleet, SnapshotFleet } from '@/lib/org-snapshot';
 import type { OverviewAgent } from '@/lib/org-overview';
@@ -51,11 +51,14 @@ const RANK = (category: string) => {
 
 const live = (fleets: readonly SnapshotFleet[]): LiveFleet[] => fleets.filter((f): f is LiveFleet => f.exists);
 const CORE_TYPES = new Set(CORE_CONTROLS.flatMap((c) => c.types));
+/** A type's place on the fleet's own Controls page; unknown types last. */
+const rowRank = (t: string) => { const i = (RULE_ROW_ORDER as readonly string[]).indexOf(t); return i < 0 ? RULE_ROW_ORDER.length : i; };
 
 /**
  * The grid's rows: the core controls always, then every other control that is
- * on in at least one fleet, grouped by the Controls page's headings. Rule
- * types this build doesn't know share one "Other rules" row.
+ * on in at least one fleet, grouped by the Controls page's headings and in
+ * its row order. Rule types this build doesn't know share one row (UNKNOWN_RULE)
+ * under "Other".
  */
 export function controlRows(fleets: readonly SnapshotFleet[]): ControlRow[] {
   const on = new Set<string>();
@@ -66,7 +69,7 @@ export function controlRows(fleets: readonly SnapshotFleet[]): ControlRow[] {
   }
   const rows = [...CORE_CONTROLS];
   const unknown: string[] = [];
-  for (const t of [...on].sort()) {
+  for (const t of [...on].sort((a, b) => rowRank(a) - rowRank(b) || a.localeCompare(b))) {
     if (CORE_TYPES.has(t)) continue;
     if (!isKnownRuleType(t)) { unknown.push(t); continue; }
     rows.push({ key: t, label: RULE_LABELS[t], category: RULE_CATEGORY[t], types: [t], core: false, summary: SUMMARY[t] ?? '' });
@@ -126,9 +129,8 @@ export function controlTotals(fleets: readonly SnapshotFleet[], rows: readonly C
   return t;
 }
 
-/** What one control caught across these fleets; null counts (One key per agent) stay null. */
+/** What one control caught across these fleets. One key per agent has no counts: callers leave its row out. */
 export function caughtBy(fleets: readonly SnapshotFleet[], row: ControlRow): { blocked: number | null; flagged: number | null; changed: number | null } {
-  if (row.key === AGENT_KEY) return { blocked: null, flagged: null, changed: null };
   const t = { blocked: 0, flagged: 0, changed: 0 };
   for (const f of live(fleets)) {
     const c = cellOf(f, row);

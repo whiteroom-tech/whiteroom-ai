@@ -30,6 +30,11 @@ describe('controls', () => {
     expect(controlRows([B]).map((r) => r.key)).toEqual(['keyword', 'data_sending', 'data_deletion', 'spend_cap', 'model_route']);
   });
 
+  it('orders the optional rows as the fleet’s own Controls page does, not by name', () => {
+    const keys = controlRows([fleet('z', { controls: [c('block_streak', 'watch'), c('call_rate', 'enforce')] })]).map((r) => r.key);
+    expect(keys.indexOf('call_rate')).toBeLessThan(keys.indexOf('block_streak'));
+  });
+
   it('takes the strongest mode across a row\'s rules and sums their counts', () => {
     const rows = controlRows([A, B]);
     const row = (k: string) => rows.find((r) => r.key === k)!;
@@ -38,7 +43,6 @@ describe('controls', () => {
     expect(cellOf(B, row('keyword'))).toMatchObject({ mode: 'off', rules: 0 });
     // One key per agent: its mode only, never counts.
     expect(cellOf(A, row(AGENT_KEY))).toEqual({ mode: 'enforce', rules: null, blocked: null, flagged: null, changed: null });
-    expect(caughtBy([A, B], row(AGENT_KEY))).toEqual({ blocked: null, flagged: null, changed: null });
     expect(caughtBy([A, B], row('trim_results'))).toEqual({ blocked: 0, flagged: 0, changed: 40 });
   });
 
