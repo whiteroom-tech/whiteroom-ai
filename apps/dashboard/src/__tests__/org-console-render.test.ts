@@ -245,6 +245,11 @@ describe('org console, Overview', () => {
   it('says when a fleet is not available right now (acceptance 5)', () => {
     render({ mine: mineFor('admin'), tab: 'overview', overview: overview(['fleet-claims']) });
     expect(text()).toContain('1 fleet is not available right now');
+    // Not counted, not drawn as an empty fleet.
+    expect(text()).toContain('0 agents in 0 fleets');
+    expect(btn((b) => b.classList.contains('wr-org-chip') && b.textContent!.startsWith('fleet-claims')).textContent).toContain('not available');
+    act(() => radio('View', 'Fleets').click());
+    expect(el.querySelector('.wr-org-row')!.textContent).toContain('Not available right now');
   });
 });
 

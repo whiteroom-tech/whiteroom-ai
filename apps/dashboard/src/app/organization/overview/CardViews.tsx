@@ -8,8 +8,10 @@ import { metricText, ProviderDot } from './bits';
 const weight = (metric: Metric, m: OverviewAgent['models'][number]) => (metric === 'agents' ? m.share : metric === 'calls' ? m.calls : m.costMicros);
 
 /** Fleets view (spec §3.2.5): one row per fleet, its bar split by provider; a row opens the map for that fleet. */
-export function FleetsView({ fleets, agents, metric, label, onFleet }: {
+export function FleetsView({ fleets, unavailable, agents, metric, label, onFleet }: {
   fleets: string[];
+  /** Fleets the engine couldn't answer for: said so, not drawn as empty. */
+  unavailable: ReadonlySet<string>;
   agents: OverviewAgent[];
   metric: Metric;
   label: (fleetId: string) => string;
@@ -30,12 +32,13 @@ export function FleetsView({ fleets, agents, metric, label, onFleet }: {
             <span className="wr-org-mono" style={{ display: 'block', fontWeight: 600, overflowWrap: 'anywhere' }}>{r.f}</span>
             <span style={{ display: 'block', fontSize: 'var(--fs-sm)', color: 'var(--tx3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label(r.f)}</span>
           </span>
+          {unavailable.has(r.f) ? <span style={{ color: 'var(--warn)', fontSize: 'var(--fs-sm)' }}>Not available right now</span> : <>
           <SplitBar height={10} total={max} tabStop={false} label={`${r.f} by model provider`} format={(v) => metricText(metric, v, 0)}
             parts={PROVIDERS.filter((p) => r.byP.get(p)).map((p) => ({ label: p, value: r.byP.get(p)!, token: PROVIDER_TOKEN[p] }))} />
           <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
             <span style={{ display: 'block', fontWeight: 600 }}>{metricText(metric, r.v, r.as.length)}</span>
             <span style={{ display: 'block', fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>{metric === 'spend' ? metricText('agents', 0, r.as.length) : `${fmtCost(r.as.reduce((t, a) => t + a.costMicros, 0))} spend`}</span>
-          </span>
+          </span></>}
         </button>
       ))}
     </div>

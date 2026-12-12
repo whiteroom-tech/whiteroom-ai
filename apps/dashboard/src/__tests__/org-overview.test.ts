@@ -161,6 +161,7 @@ describe('the table', () => {
   it('says when an agent last called, to the hour', () => {
     expect(lastCallText('2026-12-12T12:00:00Z', NOW + 10 * 60_000)).toBe('this hour');
     expect(lastCallText('2026-12-12T09:00:00Z', NOW)).toBe('3 hr ago');
+    expect(lastCallText('2026-12-11T06:00:00Z', NOW)).toBe('yesterday');
     expect(lastCallText('2026-12-10T09:00:00Z', NOW)).toBe('2 days ago');
     expect(lastCallText(null, NOW)).toBe('No calls');
   });

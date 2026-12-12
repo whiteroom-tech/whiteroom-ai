@@ -80,6 +80,8 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
   const rows = tableRows(scoped, pick, quick, q, sort, dir);
   const agent = agentKey ? all.find((a) => a.key === agentKey) ?? null : null;
   const fleetIds = orgFleets.map((f) => f.fleetId);
+  const down = new Set(data.unavailable);
+  const counted = fleetIds.filter((id) => !down.has(id)).length;
   const meta = new Map(orgFleets.map((f) => [f.fleetId, f]));
   const controls = new Map(data.fleets.flatMap((f) => (f.exists ? [[f.fleetId, f.controls] as const] : [])));
   const capped = data.fleets.filter((f) => f.exists && f.truncated).map((f) => f.fleetId);
@@ -108,7 +110,7 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: '12px 24px' }}>
         <p style={{ margin: 0, color: 'var(--tx2)', fontSize: 'var(--fs-md)' }}>
-          {members} {members === 1 ? 'member' : 'members'} · {t.agents} agents in {fleet ? '1 fleet' : `${fleetIds.length} fleets`} · {winLabel}{asOf ? ` · as of ${asOf}` : ''}
+          {members} {members === 1 ? 'member' : 'members'} · {t.agents} {t.agents === 1 ? 'agent' : 'agents'} in {fleet ? '1 fleet' : `${counted} ${counted === 1 ? 'fleet' : 'fleets'}`} · {winLabel}{asOf ? ` · as of ${asOf}` : ''}
         </p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
           <SegmentedControl<string> label="Time window" size={34} value={String(windowDays)}
@@ -165,7 +167,7 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
       <div role="group" aria-label="Fleet" className="wr-org-chips">
         {[null, ...fleetIds].map((f) => (
           <button key={f ?? 'all'} type="button" className="wr-org-chip" aria-pressed={fleet === f} onClick={() => chooseFleet(f)}>
-            {f ? nameOf(f) : 'All fleets'}<span>{f ? counts.get(f) ?? 0 : all.length}</span>
+            {f ? nameOf(f) : 'All fleets'}<span>{f && down.has(f) ? 'not available' : f ? counts.get(f) ?? 0 : all.length}</span>
           </button>
         ))}
       </div>
@@ -180,7 +182,7 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
         >
           <p style={{ margin: '0 0 14px', fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>{VIEW_TEXT[view][1]}</p>
           {view === 'map' && <FlowMapView map={map} metric={metric} pick={pick} onPick={(p) => { setPick(p); setAgentKey(null); setPage(0); }} onOpen={(c) => setOpen(new Set([...openCols, c]))} onRest={() => document.getElementById('org-agents')?.scrollIntoView({ behavior: 'smooth' })} />}
-          {view === 'fleets' && <FleetsView fleets={fleet ? [fleet] : fleetIds} agents={scoped} metric={metric} label={label} onFleet={(f) => { setView('map'); chooseFleet(f); }} />}
+          {view === 'fleets' && <FleetsView fleets={fleet ? [fleet] : fleetIds} unavailable={down} agents={scoped} metric={metric} label={label} onFleet={(f) => { setView('map'); chooseFleet(f); }} />}
           {view === 'providers' && <ProvidersView agents={scoped} metric={metric} onProvider={(p) => { setView('map'); setPick({ col: 'provider', key: p }); setAgentKey(null); setPage(0); }} />}
         </Panel>
         <DetailPanel
