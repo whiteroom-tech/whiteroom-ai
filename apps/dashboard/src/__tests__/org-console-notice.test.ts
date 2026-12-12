@@ -19,6 +19,8 @@ import { OrgConsoleNotice, resetOrgConsoleNoticeForTest } from '@/components/Org
 const resetModuleOnly = () => { const k = sessionStorage.getItem('wr-org-notice-none'); resetOrgConsoleNoticeForTest(); if (k) sessionStorage.setItem('wr-org-notice-none', k); };
 import { InvitationCard } from '@/app/organization/organization-view';
 import { ORG_SHARES } from '@/lib/org-console';
+import { noNoticeThisSession, rememberNoNotice } from '@/lib/org-console-notice-memo';
+import { clearSessionLocalState } from '@/lib/session-local-state';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -34,13 +36,15 @@ afterEach(() => vi.unstubAllEnvs());
 describe('the notice actions', () => {
   it('read asks only for the signed-in member, and changes nothing', async () => {
     expect(await readOrgConsoleNotice()).toEqual({ orgName: 'Acme' });
+    m.noticeFor.mockResolvedValueOnce(null);
+    expect(await readOrgConsoleNotice()).toBe('none');
     expect(m.noticeFor).toHaveBeenCalledWith('u1');
     expect(m.dismissNotice).not.toHaveBeenCalled();
   });
 
-  it('with the flag off, signed out, or a failed read: no notice', async () => {
+  it('with the flag off: none; signed out or a failed read: can’t tell (null), never none', async () => {
     vi.stubEnv('WR_ORG_CONSOLE', '');
-    expect(await readOrgConsoleNotice()).toBeNull();
+    expect(await readOrgConsoleNotice()).toBe('none');
     vi.stubEnv('WR_ORG_CONSOLE', 'on');
     m.session = null;
     expect(await readOrgConsoleNotice()).toBeNull();
@@ -91,7 +95,7 @@ describe('the notice and the invite', () => {
   });
 
   it('shows nothing when there is no notice to see, and a new page load in the same session doesn’t ask again', async () => {
-    const read = vi.fn(async () => null);
+    const read = vi.fn(async () => 'none' as const);
     await mount(h(OrgConsoleNotice, { read }));
     expect(el.textContent).toBe('');
     act(() => root!.unmount());
@@ -101,13 +105,16 @@ describe('the notice and the invite', () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
-  it('a failed ask isn’t remembered: the next page load asks again', async () => {
-    const read = vi.fn(async () => { throw new Error('down'); });
+  it('signed out isn’t remembered: the next page load asks again, and sign-out clears a none', async () => {
+    const read = vi.fn(async () => null);
     await mount(h(OrgConsoleNotice, { read }));
     act(() => root!.unmount());
     resetModuleOnly();
     await mount(h(OrgConsoleNotice, { read }));
     expect(read).toHaveBeenCalledTimes(2);
+    rememberNoNotice();
+    clearSessionLocalState();
+    expect(noNoticeThisSession()).toBe(false);
   });
 
   it('the invite names what joining shares, where agents run included: today’s wording unless the console passes the new one', async () => {

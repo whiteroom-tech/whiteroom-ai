@@ -13,12 +13,17 @@ import { dismissNotice, noticeFor } from '@/lib/org-console-notice-store';
 
 const signedIn = async () => (await auth().catch(() => null))?.user?.id ?? null;
 
-/** The org's name when this member still has the notice to see, or null. Never throws: no notice is the safe answer. */
-export async function readOrgConsoleNotice(): Promise<{ orgName: string } | null> {
-  if (!orgConsoleOn()) return null;
+/**
+ * The org's name when this member still has the notice to see; 'none' when
+ * the server knows there's nothing to show (the console is off, or this
+ * signed-in member has no notice), which the tab may remember; null when it
+ * can't tell (signed out, or the read failed), which it mustn't. Never throws.
+ */
+export async function readOrgConsoleNotice(): Promise<{ orgName: string } | 'none' | null> {
+  if (!orgConsoleOn()) return 'none';
   const userId = await signedIn();
   if (!userId) return null;
-  return noticeFor(userId).catch(() => null);
+  return noticeFor(userId).then((n) => n ?? 'none', () => null);
 }
 
 /** Got it: the signed-in member's notice won't show again. Only ever their own row. */
