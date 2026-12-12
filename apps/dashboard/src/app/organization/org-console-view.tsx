@@ -14,7 +14,10 @@ import { ORG_TAB_LABELS, tabHref, tabsFor, type OrgTab } from '@/lib/org-console
 import type { OrgWindow } from '@/lib/org-window';
 import { AuditPanel, FleetsPanel, MembersPanel, OrgSummary, Panel, Pill } from '@/components/organization/OrgPanels';
 import { InvitationCard, LeavePanel, permissionsFor } from './organization-view';
-import { OverviewTab, type OverviewData } from './overview/OverviewTab';
+import { OverviewTab } from './overview/OverviewTab';
+import { ControlsTab } from './controls/ControlsTab';
+import { RiskTab } from './risk/RiskTab';
+import type { OrgTabData } from './shared';
 
 /**
  * The org console (spec §3): four tabs on /organization. On the console host
@@ -27,15 +30,20 @@ export function OrgConsoleView({
   consoleMode,
   tab,
   windowDays,
-  overview = null,
+  data = null,
+  agent = null,
+  show = null,
 }: {
   mine: MyOrganization;
   viewerId: string;
   consoleMode: boolean;
   tab: OrgTab;
   windowDays: OrgWindow;
-  /** Read by page.tsx only for an owner or admin on Overview. */
-  overview?: OverviewData | null;
+  /** Read by page.tsx only for an owner or admin on Overview, Controls or Risk and compliance. */
+  data?: OrgTabData | null;
+  /** `?agent=` (Overview) and `?show=` (Risk and compliance): what opens first. */
+  agent?: string | null;
+  show?: string | null;
 }) {
   const { membership, org, invitations } = mine;
   // Saves here (members) go round the engine client and can change the compliance status: leaving drops the shared read.
@@ -50,7 +58,7 @@ export function OrgConsoleView({
     <>
       <PageHeader title="Organization" />
       <Body style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
-        <div style={{ maxWidth: tab === 'overview' ? 1440 : 1120, margin: '0 auto', padding: '24px 24px 80px' }}>
+        <div style={{ maxWidth: tab === 'people' ? 1120 : 1440, margin: '0 auto', padding: '24px 24px 80px' }}>
           <h2 style={{ fontFamily: FONT_DISPLAY, fontSize: 'var(--fs-xl)', fontWeight: 700, margin: '0 0 16px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             {org?.name ?? 'Your organization'}
             {membership && <Pill tone={membership.role === 'owner' ? 'ho' : 'muted'}>{ROLE_LABELS[membership.role]}</Pill>}
@@ -100,14 +108,16 @@ export function OrgConsoleView({
               </>
             )}
 
-            {org && tab === 'overview' && overview && org.fleets && (
-              <OverviewTab data={overview} orgFleets={org.fleets} members={org.members.filter((m) => m.status === 'active').length} audit={org.audit ?? []} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} />
+            {org && tab === 'overview' && data && org.fleets && (
+              <OverviewTab data={{ ...data, agent }} orgFleets={org.fleets} members={org.members.filter((m) => m.status === 'active').length} audit={org.audit ?? []} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} />
             )}
 
-            {org && tab !== 'people' && !(tab === 'overview' && overview) && (
-              <Panel title={ORG_TAB_LABELS[tab]}>
-                <p style={{ fontSize: 'var(--fs-md)', color: 'var(--tx2)', margin: 0 }}>Coming next.</p>
-              </Panel>
+            {org && tab === 'controls' && data && org.fleets && (
+              <ControlsTab data={data} orgFleets={org.fleets} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} />
+            )}
+
+            {org && tab === 'risk' && data && org.fleets && (
+              <RiskTab data={data} orgFleets={org.fleets} windowDays={windowDays} show={show} />
             )}
           </div>
         </div>

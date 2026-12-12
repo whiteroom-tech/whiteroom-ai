@@ -1,0 +1,260 @@
+'use client';
+
+import { Fragment, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Button, Legend, Panel, SegmentedControl, SplitBar, StatCard, Tag, type TagTone } from '@whiteroom/ui';
+import { fmtCount } from '@/lib/format';
+import { tabHref } from '@/lib/org-console';
+import type { OrgWindow } from '@/lib/org-window';
+import type { OrgFleetRow } from '@/lib/organizations';
+import type { GovMode, SnapshotFleet } from '@/lib/org-snapshot';
+import { AGENT_KEY, caughtBy, cellOf, controlRows, controlTotals, offWhereRegulated, regulatedFleets, type ControlRow } from '@/lib/org-controls';
+import { MODE_LABEL } from '@/lib/vocab';
+import { FleetChips, openInFleet, plural, ScopeBanners, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
+
+/** Enforce really stops calls (filled); Watch only flags; Off is quiet. As the fleet's Controls page tags them. */
+const MODE_TONE: Record<GovMode, TagTone> = { enforce: 'block', watch: 'brand', off: 'muted' };
+const MODE_TEXT: Record<GovMode, string> = {
+  enforce: 'Enforced: matching calls are stopped or changed.',
+  watch: 'Watching: matching calls are flagged, not stopped.',
+  off: 'Off in this fleet.',
+};
+
+type Live = Extract<SnapshotFleet, { exists: true }>;
+type Pick = { fleetId: string; row: string } | null;
+
+/** The org console's Controls tab (spec §3.3): each control in each fleet, read only. */
+export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode }: {
+  data: OrgTabData;
+  orgFleets: OrgFleetRow[];
+  windowDays: OrgWindow;
+  viewerId: string;
+  consoleMode: boolean;
+}) {
+  const router = useRouter();
+  const { activeFleet } = useOrgClock(data.asOf);
+  const { down, fleetIds, meta, byId, nameOf, all } = useOrgScope(data, orgFleets);
+  const [fleet, setFleet] = useState<string | null>(data.fleet);
+  const [pick, setPick] = useState<Pick>(null);
+
+  const cols = fleet ? [fleet] : fleetIds;
+  const liveCols = cols.map((id) => byId.get(id)).filter((f): f is Live => Boolean(f?.exists));
+  const rows = useMemo(() => controlRows(data.fleets), [data.fleets]);
+  const scoped = useMemo(() => (fleet ? all.filter((a) => a.fleetId === fleet) : all), [all, fleet]);
+  const regulated = regulatedFleets(all);
+  const gaps = offWhereRegulated(liveCols, scoped);
+  const t = controlTotals(liveCols, rows);
+  const winLabel = WINDOW_LABEL[windowDays];
+  const counted = cols.filter((id) => !down.has(id)).length;
+
+  const picked = pick ? byId.get(pick.fleetId) : undefined;
+  const pickedRow = pick ? rows.find((r) => r.key === pick.row) : undefined;
+  const choose = (f: string | null) => { setFleet(f); setPick(null); };
+
+  const caught = rows.filter((r) => r.key !== AGENT_KEY).map((r) => ({ r, c: caughtBy(liveCols, r) }));
+  // Bars are blocked and flagged only: trimmed and routed calls aren't caught, and would swamp the scale.
+  const caughtMax = Math.max(1, ...caught.map(({ c }) => (c.blocked ?? 0) + (c.flagged ?? 0)));
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: '12px 24px' }}>
+        <p style={{ margin: 0, color: 'var(--tx2)', fontSize: 'var(--fs-md)' }}>
+          {plural(counted, 'fleet')} · {plural(rows.length, 'control')} · {winLabel}
+        </p>
+        <SegmentedControl<string> label="Time window" size={34} value={String(windowDays)}
+          options={[{ value: '1', label: '24 hours' }, { value: '7', label: '7 days' }, { value: '30', label: '30 days' }]}
+          onChange={(v) => router.push(tabHref('controls', Number(v) as OrgWindow, fleet ? { fleet } : {}))} />
+      </div>
+
+      <ScopeBanners unavailable={data.unavailable.length} capped={[]} nameOf={nameOf} />
+
+      <section aria-label="Totals" className="wr-org-strip wr-org-strip--4">
+        <StatCard variant="card" label="Controls on" value={String(t.enforced + t.watching)} sub={`${t.enforced} enforced, ${t.watching} watching`} />
+        <StatCard variant="card" label="Calls blocked" value={fmtCount(t.blocked)} sub={winLabel} />
+        <StatCard variant="card" label="Calls flagged" value={fmtCount(t.flagged)} sub="by controls on Watch or Enforce" />
+        {gaps.length > 0 ? (
+          <button type="button" className="wr-org-alert" onClick={() => { setPick(null); document.getElementById('org-ctl-side')?.scrollIntoView({ behavior: 'smooth' }); }}>
+            <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 500 }}>Off where a regulation applies</div>
+            <div style={{ fontSize: 'var(--fs-num, 2.375rem)', fontWeight: 600, lineHeight: 1.2, marginTop: 6 }}>{gaps.length}</div>
+            <div style={{ fontSize: 'var(--fs-sm)', marginTop: 6 }}>{t.enforcesNothing ? `${plural(t.enforcesNothing, 'fleet')} ${t.enforcesNothing === 1 ? 'enforces' : 'enforce'} nothing` : 'Show them'}</div>
+          </button>
+        ) : (
+          <StatCard variant="card" label="Off where a regulation applies" value="0" sub={t.enforcesNothing ? `${plural(t.enforcesNothing, 'fleet')} ${t.enforcesNothing === 1 ? 'enforces' : 'enforce'} nothing` : 'every fleet enforces something'} />
+        )}
+      </section>
+
+      {fleetIds.length > 1 && (
+        <FleetChips fleetIds={fleetIds} fleet={fleet} onFleet={choose} nameOf={nameOf} down={down}
+          />
+      )}
+
+      <div className="wr-org-cols">
+        <Panel
+          title="Each control, in each fleet"
+          bodyPadding={0}
+          actions={<span className="wr-org-modekey"><Tag tone="block">Enforce</Tag> stops <Tag tone="brand">Watch</Tag> flags only <Tag tone="muted">Off</Tag></span>}
+        >
+          <div style={{ overflowX: 'auto' }}>
+            <table className="wr-org-grid" style={{ minWidth: 220 + cols.length * 150 }}>
+              <caption className="wr-sr-only">Each control&apos;s mode in each fleet. Pick a cell to see what it caught.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Control</th>
+                  {cols.map((id) => <th key={id} scope="col" title={id}>{nameOf(id)}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <Fragment key={r.key}>
+                    {(i === 0 || rows[i - 1].category !== r.category) && (
+                      <tr className="wr-org-grid__group"><th scope="rowgroup" colSpan={cols.length + 1}>{r.category}</th></tr>
+                    )}
+                    <tr>
+                      <th scope="row">
+                        {r.label}
+                        <div className="wr-org-grid__sub">On in {liveCols.filter((f) => cellOf(f, r).mode !== 'off').length} of {liveCols.length}</div>
+                      </th>
+                      {cols.map((id) => {
+                        const f = byId.get(id);
+                        if (!f?.exists) return <td key={id}><span style={{ color: 'var(--tx3)', fontSize: 'var(--fs-sm)' }}>Not available</span></td>;
+                        const c = cellOf(f, r);
+                        const on = pick?.fleetId === id && pick.row === r.key;
+                        const note = c.mode === 'off' ? (r.core && regulated.has(id) ? 'regulated' : '') : c.rules === null ? '' : plural(c.rules, 'rule');
+                        return (
+                          <td key={id}>
+                            <button type="button" className="wr-org-cell" aria-pressed={on}
+                              aria-label={`${r.label} in ${nameOf(id)}: ${MODE_LABEL[c.mode]}${note ? `, ${note}` : ''}`}
+                              onClick={() => setPick(on ? null : { fleetId: id, row: r.key })}>
+                              <Tag tone={MODE_TONE[c.mode]}>{MODE_LABEL[c.mode]}</Tag>
+                              {note && <span style={{ fontSize: 'var(--fs-sm)', color: note === 'regulated' ? 'var(--warn)' : 'var(--tx3)' }}>{note}</span>}
+                            </button>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+
+        <Panel className="wr-org-detail" id="org-ctl-side">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {picked?.exists && pickedRow ? (
+            <CellDetail
+              fleet={picked} row={pickedRow} label={nameOf(picked.fleetId)} owner={meta.get(picked.fleetId)?.ownerEmail ?? null} winLabel={winLabel}
+              open={openInFleet({ meta, viewerId, consoleMode, activeFleet, nameOf }, picked.fleetId, '/controls', 'Change it')}
+              onClear={() => setPick(null)}
+            />
+          ) : (
+            <>
+              <div>
+                <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>{fleet ? `Fleet ${nameOf(fleet)}` : 'Whole organization'}</div>
+                <h2 style={{ margin: '2px 0 0', fontSize: 'var(--fs-xl)', fontWeight: 600 }}>Pick a cell to see it</h2>
+                <p style={{ margin: '4px 0 0', fontSize: 'var(--fs-md)', color: 'var(--tx2)', lineHeight: 1.45 }}>Each cell is one control in one fleet. Enforce stops matching calls; Watch only flags them.</p>
+              </div>
+              {gaps.length > 0 ? (
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <div style={{ fontSize: 'var(--fs-md)', fontWeight: 600, color: 'var(--warn)', marginBottom: 4 }}>Off where a regulation applies</div>
+                  {gaps.map((g) => (
+                    <button key={`${g.fleetId}|${g.row.key}`} type="button" className="wr-org-row wr-org-row--pair" onClick={() => setPick({ fleetId: g.fleetId, row: g.row.key })}>
+                      <span>{g.row.label}</span>
+                      <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', textAlign: 'right' }}>{nameOf(g.fleetId)}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>No core control is off in a fleet where a regulation applies.</p>
+              )}
+            </>
+          )}
+          </div>
+        </Panel>
+      </div>
+
+      <Panel title="What the controls caught" actions={<span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>{winLabel}</span>}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {caught.map(({ r, c }) => {
+            const parts = [
+              { label: 'Blocked', value: c.blocked ?? 0, token: 'ok' as const },
+              { label: 'Flagged', value: c.flagged ?? 0, token: 'chart-1' as const },
+            ];
+            return (
+              <div key={r.key}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 'var(--fs-md)', flexWrap: 'wrap' }}>
+                  <span>{r.label}</span>
+                  <span style={{ color: 'var(--tx2)', fontVariantNumeric: 'tabular-nums' }}>
+                    {fmtCount(c.blocked ?? 0)} blocked · {fmtCount(c.flagged ?? 0)} flagged{(c.changed ?? 0) > 0 ? ` · ${fmtCount(c.changed ?? 0)} ${r.key === 'model_route' ? 'routed' : 'trimmed'}` : ''}
+                  </span>
+                </div>
+                <div style={{ marginTop: 5 }}>
+                  <SplitBar parts={parts} total={caughtMax} height={8} label={`What ${r.label} caught`} format={fmtCount} tabStop={false} />
+                </div>
+              </div>
+            );
+          })}
+          <Legend items={[{ label: 'Blocked, paused or stopped', token: 'ok' }, { label: 'Flagged', token: 'chart-1' }]} />
+          {rows.some((r) => r.key === AGENT_KEY) && (
+            <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>One key per agent shows its mode only: the calls it refuses aren&apos;t counted here.</p>
+          )}
+        </div>
+      </Panel>
+
+      <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx3)', maxWidth: '80ch' }}>
+        Read only. Each fleet&apos;s owner sets its controls on that fleet&apos;s Controls page.
+      </p>
+    </div>
+  );
+}
+
+function CellDetail({ fleet, row, label, owner, winLabel, open, onClear }: {
+  fleet: Live;
+  row: ControlRow;
+  label: string;
+  owner: string | null;
+  winLabel: string;
+  open: ReturnType<typeof openInFleet>;
+  onClear: () => void;
+}) {
+  const c = cellOf(fleet, row);
+  const stats: Array<[string, string]> = c.rules === null
+    ? []
+    : [
+        [String(c.rules), c.rules === 1 ? 'rule' : 'rules'],
+        [fmtCount(c.blocked ?? 0), 'blocked'],
+        [fmtCount(c.flagged ?? 0), 'flagged'],
+        ...((c.changed ?? 0) > 0 ? [[fmtCount(c.changed ?? 0), row.key === 'model_route' ? 'routed' : 'trimmed'] as [string, string]] : []),
+      ];
+  return (
+    <>
+      <div>
+        <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)', overflowWrap: 'anywhere' }}>{[label, owner].filter(Boolean).join(' · ')}</div>
+        <h2 style={{ margin: '2px 0 0', fontSize: 'var(--fs-xl)', fontWeight: 600 }}>{row.label}: {MODE_LABEL[c.mode]}</h2>
+        <p style={{ margin: '4px 0 0', fontSize: 'var(--fs-md)', color: 'var(--tx2)', lineHeight: 1.45 }}>
+          {row.summary} {MODE_TEXT[c.mode]}
+          {row.key === AGENT_KEY && c.mode !== 'off' ? ' The calls it refuses aren’t counted with the other controls.' : ''}
+        </p>
+      </div>
+      {stats.length > 0 && (
+        <div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(5.5em, 1fr))', gap: 10 }}>
+            {stats.map(([v, l]) => (
+              <div key={l}>
+                <div style={{ fontSize: 'var(--fs-xl)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{v}</div>
+                <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{l}</div>
+              </div>
+            ))}
+          </div>
+          <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)', marginTop: 6 }}>{winLabel}</div>
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        {open && ('href' in open
+          ? <a href={open.href} className="wr-btn wr-btn--primary wr-btn--h36" style={{ textDecoration: 'none' }}>Change it in the fleet</a>
+          : <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{open.note}</span>)}
+        <Button variant="secondary" size={36} onClick={onClear}>Clear selection</Button>
+      </div>
+    </>
+  );
+}

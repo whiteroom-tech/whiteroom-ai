@@ -1,35 +1,27 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Banner, Panel, SegmentedControl, StatCard } from '@whiteroom/ui';
+import { Panel, SegmentedControl, StatCard } from '@whiteroom/ui';
 import { fmtCost, fmtTokens } from '@/lib/format';
 import { tabHref } from '@/lib/org-console';
-import { getFleetCredentials } from '@/lib/fleet-credentials';
 import type { OrgWindow } from '@/lib/org-window';
 import type { OrgAuditEntry, OrgFleetRow } from '@/lib/organizations';
-import type { OrgRegisterRow, SnapshotFleet } from '@/lib/org-snapshot';
 import {
-  buildAgents, buildMap, flowsOf, riskStrip, tableRows, tiles,
+  buildMap, flowsOf, riskStrip, tableRows, tiles,
   type ColumnKey, type Metric, type MapPick, type Quick, type SortKey,
 } from '@/lib/org-overview';
+import { FleetChips, openInFleet, ScopeBanners, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
 import { FlowMapView } from './FlowMapView';
 import { DetailPanel } from './DetailPanel';
 import { AgentsTable } from './AgentsTable';
 import { FleetsView, ProvidersView } from './CardViews';
 import { ActivityRow } from './ActivityRow';
 
-export interface OverviewData {
-  fleets: SnapshotFleet[];
-  unavailable: string[];
-  asOf: string | null;
-  register: OrgRegisterRow[];
-  /** `?fleet=`, already checked against the org's fleets. */
-  fleet: string | null;
-}
+/** `agent`: `?agent=`, an agent id in the `?fleet=` fleet to open in the side panel. */
+export type OverviewData = OrgTabData & { agent?: string | null };
 
-const WINDOW_LABEL: Record<OrgWindow, string> = { 1: 'last 24 hours', 7: 'last 7 days', 30: 'last 30 days' };
 type View = 'map' | 'fleets' | 'providers';
 const VIEW_TEXT: Record<View, [string, string]> = {
   map: ['Where they run, and which models they call', 'Pick a box to trace it. Strand colour is the model provider.'],
@@ -48,25 +40,19 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
   consoleMode: boolean;
 }) {
   const router = useRouter();
-  // Server and first client render use the snapshot's time, so they match; after mount, the browser's clock and time zone.
-  const [now, setNow] = useState(() => (data.asOf ? Date.parse(data.asOf) : 0));
-  const [local, setLocal] = useState(false);
+  const { now, local, activeFleet } = useOrgClock(data.asOf);
+  const { down, fleetIds, meta, byId, nameOf, label, capped, all } = useOrgScope(data, orgFleets);
   const [metric, setMetric] = useState<Metric>('agents');
   const [view, setView] = useState<View>('map');
   const [fleet, setFleet] = useState<string | null>(data.fleet);
   const [pick, setPick] = useState<MapPick | null>(null);
   const [openCols, setOpen] = useState<Set<ColumnKey>>(new Set());
-  const [agentKey, setAgentKey] = useState<string | null>(null);
+  const [agentKey, setAgentKey] = useState<string | null>(() => all.find((a) => a.fleetId === data.fleet && a.agentId === data.agent)?.key ?? null);
   const [quick, setQuick] = useState<Quick>('all');
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<SortKey>('spend');
   const [dir, setDir] = useState<1 | -1>(-1);
   const [page, setPage] = useState(0);
-  // The fleet this browser has open: /agents/<id> shows that fleet's agent.
-  const [activeFleet, setActiveFleet] = useState<string | null>(null);
-  useEffect(() => { setActiveFleet(getFleetCredentials().fleetId); setNow(Date.now()); setLocal(true); }, []);
-
-  const all = useMemo(() => buildAgents(data.fleets, data.register, data.unavailable), [data]);
   const scoped = useMemo(() => (fleet ? all.filter((a) => a.fleetId === fleet) : all), [all, fleet]);
   const counts = useMemo(() => {
     const c = new Map<string, number>();
@@ -76,35 +62,21 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
   const flows = useMemo(() => flowsOf(scoped, metric), [scoped, metric]);
   const map = useMemo(() => buildMap(flows, pick, openCols), [flows, pick, openCols]);
   const t = tiles(scoped);
-  const strip = riskStrip(scoped, fleet ? data.fleets.filter((f) => f.fleetId === fleet) : data.fleets, now);
+  const strip = riskStrip(scoped, fleet ? [byId.get(fleet)!].filter(Boolean) : data.fleets, now);
   const rows = tableRows(scoped, pick, quick, q, sort, dir);
   const agent = agentKey ? all.find((a) => a.key === agentKey) ?? null : null;
-  // The org's fleets the engine answered for, plus those it couldn't (said so); not ones it doesn't know.
-  const down = new Set(data.unavailable);
-  const known = new Set(data.fleets.filter((f) => f.exists).map((f) => f.fleetId));
-  const fleetIds = orgFleets.map((f) => f.fleetId).filter((id) => known.has(id) || down.has(id));
   const counted = fleetIds.filter((id) => !down.has(id)).length;
-  const meta = new Map(orgFleets.map((f) => [f.fleetId, f]));
   const controls = new Map(data.fleets.flatMap((f) => (f.exists ? [[f.fleetId, f.controls] as const] : [])));
-  const capped = data.fleets.filter((f) => f.exists && f.truncated).map((f) => f.fleetId);
-  const nameOf = (id: string) => meta.get(id)?.label || id;
-  const label = (id: string) => [meta.get(id)?.label, meta.get(id)?.ownerEmail].filter(Boolean).join(' · ');
   const winLabel = WINDOW_LABEL[windowDays];
   const asOf = data.asOf && local ? new Date(data.asOf).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : null;
   const reset = () => { setPick(null); setAgentKey(null); setPage(0); };
   const chooseFleet = (f: string | null) => { setFleet(f); setOpen(new Set()); reset(); };
   const showNotTold = () => { setQuick('none'); reset(); document.getElementById('org-agents')?.scrollIntoView({ behavior: 'smooth' }); };
-  // A link only to the viewer's own fleet, and only when it's the one open in this browser:
-  // /agents/<id> shows the open fleet's agent. The console host can't see which fleet the
-  // app has open (storage is per site), so there it says where to open it. Otherwise, who owns it.
+  // Unnamed calls have no agent page: in the viewer's own fleet there's nothing to open; in someone else's, who owns it.
   const open = (a: { fleetId: string; agentId: string | null }) => {
-    const owner = meta.get(a.fleetId);
-    if (!owner) return null;
-    if (owner.ownerUserId !== viewerId) return { note: `Its owner, ${owner.ownerEmail ?? 'a member'}, changes it in their fleet.` };
-    if (!a.agentId) return null;
-    if (consoleMode) return { note: `It's in your fleet ${nameOf(a.fleetId)}. Open it in the WhiteRoom app with that fleet selected.` };
-    if (a.fleetId !== activeFleet) return { note: `It's in your fleet ${nameOf(a.fleetId)}. Switch to that fleet to open it.` };
-    return { href: `/agents/${encodeURIComponent(a.agentId)}` };
+    const mine = meta.get(a.fleetId)?.ownerUserId === viewerId;
+    if (!a.agentId && mine) return null;
+    return openInFleet({ meta, viewerId, consoleMode, activeFleet, nameOf }, a.fleetId, `/agents/${encodeURIComponent(a.agentId ?? '')}`, 'Open it');
   };
   const extra: Record<string, string> = fleet ? { fleet } : {};
 
@@ -124,16 +96,7 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
         </div>
       </div>
 
-      {data.unavailable.length > 0 && (
-        <Banner variant="warn">
-          {data.unavailable.length === 1 ? '1 fleet is' : `${data.unavailable.length} fleets are`} not available right now, so {data.unavailable.length === 1 ? 'its' : 'their'} agents aren&apos;t counted here. Reload in a minute.
-        </Banner>
-      )}
-      {capped.length > 0 && (
-        <Banner variant="info">
-          {capped.map(nameOf).join(', ')} {capped.length === 1 ? 'has' : 'have'} more agents than this page lists: it shows the busiest in each, so totals here are lower than the real ones.
-        </Banner>
-      )}
+      <ScopeBanners unavailable={data.unavailable.length} capped={capped} nameOf={nameOf} />
 
       <section aria-label="Totals" className="wr-org-strip">
         <StatCard variant="card" label="Agents" value={String(t.agents)} sub={`${t.multiModel} call more than one model`} />
@@ -152,7 +115,7 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
       </section>
 
       <section aria-label="Risk and controls" className="wr-org-links">
-        <Link className="wr-org-link" href={tabHref('risk', windowDays, extra)}>
+        <Link className="wr-org-link" href={tabHref('risk', windowDays, { ...extra, show: 'high' })}>
           <span><strong style={{ fontSize: 'var(--fs-xl)', color: strip.high ? 'var(--bad)' : 'var(--tx)' }}>{strip.high}</strong> <span style={{ color: 'var(--tx2)' }}>high-risk {strip.high === 1 ? 'agent' : 'agents'}{strip.highStale ? `, ${strip.highStale} not tested in 90 days` : ''}</span></span>
           <span style={{ color: 'var(--brand)', fontSize: 'var(--fs-sm)', whiteSpace: 'nowrap' }}>Risk and compliance</span>
         </Link>
@@ -166,13 +129,7 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
         </Link>
       </section>
 
-      <div role="group" aria-label="Fleet" className="wr-org-chips">
-        {[null, ...fleetIds].map((f) => (
-          <button key={f ?? 'all'} type="button" className="wr-org-chip" aria-pressed={fleet === f} onClick={() => chooseFleet(f)}>
-            {f ? nameOf(f) : 'All fleets'}<span>{f && down.has(f) ? 'not available' : f ? counts.get(f) ?? 0 : all.length}</span>
-          </button>
-        ))}
-      </div>
+      <FleetChips fleetIds={fleetIds} fleet={fleet} onFleet={chooseFleet} nameOf={nameOf} down={down} count={(f) => counts.get(f) ?? 0} total={all.length} />
 
       <div className="wr-org-cols">
         <Panel

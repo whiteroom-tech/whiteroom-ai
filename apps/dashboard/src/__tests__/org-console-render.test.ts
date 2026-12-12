@@ -112,9 +112,8 @@ describe('org console, People and fleets', () => {
     expect(text()).toContain('Usage unavailable');
   });
 
-  it('shows the other tabs as coming next', () => {
+  it('shows nothing of People on the other tabs', () => {
     render({ mine: mineFor('owner'), tab: 'controls' });
-    expect(text()).toContain('Coming next');
     expect(text()).not.toContain('Agent fleets');
   });
 
@@ -144,7 +143,7 @@ describe('org console, Overview', () => {
   });
 
   it('shows totals, the map, every agent including idle ones, and the register risk (acceptance 2, 7)', () => {
-    render({ mine: mineFor('owner'), tab: 'overview', overview: overview() });
+    render({ mine: mineFor('owner'), tab: 'overview', data: overview() });
     for (const s of ['Agents', 'Model providers', 'Where it runs', '2 not told', 'high-risk agent', 'Where they run, and which models they call', 'All agents', 'triage', 'idle-bot', 'No calls', 'Recent membership activity']) {
       expect(text()).toContain(s);
     }
@@ -152,7 +151,7 @@ describe('org console, Overview', () => {
   });
 
   it('links an agent to its fleet only for the fleet\'s owner (acceptance 9)', () => {
-    render({ mine: mineFor('owner'), tab: 'overview', overview: overview() });
+    render({ mine: mineFor('owner'), tab: 'overview', data: overview() });
     const row = [...el.querySelectorAll('[role="row"]')].find((r) => r.textContent?.includes('triage'))! as HTMLElement;
     act(() => row.click());
     // u1 doesn't own fleet-claims (u2 does): the panel names the owner instead of a link.
@@ -162,18 +161,18 @@ describe('org console, Overview', () => {
     // u2 owns it, but another fleet is open in this browser: /agents/triage would show that one.
     const openTriage = () => act(() => ([...el.querySelectorAll('[role="row"]')].find((r) => r.textContent?.includes('triage')) as HTMLElement).click());
     localStorage.setItem('wr_fleet', 'fleet-other');
-    render({ mine: mineFor('owner'), tab: 'overview', overview: overview(), viewerId: 'u2' });
+    render({ mine: mineFor('owner'), tab: 'overview', data: overview(), viewerId: 'u2' });
     openTriage();
     expect(text()).toContain("It's in your fleet fleet-claims. Switch to that fleet to open it.");
     expect(hrefs().some((u) => u.includes('/agents/'))).toBe(false);
     act(() => root?.unmount()); root = null;
     localStorage.setItem('wr_fleet', 'fleet-claims');
-    render({ mine: mineFor('owner'), tab: 'overview', overview: overview(), viewerId: 'u2' });
+    render({ mine: mineFor('owner'), tab: 'overview', data: overview(), viewerId: 'u2' });
     openTriage();
     expect(hrefs()).toContain('/agents/triage');
     // On the console host this browser's open fleet isn't visible (another site's storage): no link, say where.
     act(() => root?.unmount()); root = null;
-    render({ mine: mineFor('owner'), tab: 'overview', overview: overview(), viewerId: 'u2', consoleMode: true });
+    render({ mine: mineFor('owner'), tab: 'overview', data: overview(), viewerId: 'u2', consoleMode: true });
     openTriage();
     expect(text()).toContain("It's in your fleet fleet-claims. Open it in the WhiteRoom app with that fleet selected.");
     expect(hrefs().some((u) => u.includes('/agents/'))).toBe(false);
@@ -184,7 +183,7 @@ describe('org console, Overview', () => {
   const radio = (group: string, label: string) => [...el.querySelectorAll(`[role="radiogroup"][aria-label="${group}"] [role="radio"]`)].find((b) => b.textContent === label) as HTMLElement;
 
   it('traces a picked provider in the side panel, and the table follows', () => {
-    render({ mine: mineFor('owner'), tab: 'overview', overview: overview() });
+    render({ mine: mineFor('owner'), tab: 'overview', data: overview() });
     act(() => btn((b) => (b.getAttribute('aria-label') ?? '').startsWith('OpenAI,')).click());
     const panel = el.querySelector('.wr-org-detail')!.textContent!;
     for (const s of ['Model provider', 'OpenAI', 'Seen on calls through WhiteRoom', '1agent', 'By model', 'gpt-5.4']) expect(panel).toContain(s);
@@ -198,7 +197,7 @@ describe('org console, Overview', () => {
   });
 
   it('splits by fleet and by provider, each agent weighing 1 across its models', () => {
-    render({ mine: mineFor('owner'), tab: 'overview', overview: overview() });
+    render({ mine: mineFor('owner'), tab: 'overview', data: overview() });
     act(() => radio('View', 'Providers').click());
     const rows = () => [...el.querySelectorAll('.wr-org-row')].map((r) => r.textContent!);
     // triage: 30 of 40 calls on Anthropic, 10 on OpenAI.
@@ -216,7 +215,7 @@ describe('org console, Overview', () => {
   });
 
   it('says when a fleet is capped, and filters to inferred agents', () => {
-    render({ mine: mineFor('owner'), tab: 'overview', overview: overview([], { truncated: true, free: true }) });
+    render({ mine: mineFor('owner'), tab: 'overview', data: overview([], { truncated: true, free: true }) });
     expect(text()).toContain('has more agents than this page lists');
     act(() => btn((b) => b.classList.contains('wr-org-chip') && b.textContent === 'Inferred').click());
     const names = [...el.querySelectorAll('#org-agents [role="row"]')].map((r) => r.textContent!).filter((t) => !t.startsWith('Agent'));
@@ -225,7 +224,7 @@ describe('org console, Overview', () => {
   });
 
   it('keeps a pick\'s facts whatever sizes the map', () => {
-    render({ mine: mineFor('owner'), tab: 'overview', overview: overview([], { free: true }) });
+    render({ mine: mineFor('owner'), tab: 'overview', data: overview([], { free: true }) });
     act(() => radio('Size the map by', 'Spend').click());
     act(() => btn((b) => (b.getAttribute('aria-label') ?? '').startsWith('Anthropic,')).click());
     // cached's calls cost nothing, so the Spend map leaves it out; the pick still counts it.
@@ -235,7 +234,7 @@ describe('org console, Overview', () => {
   });
 
   it('keeps recent membership activity as one closed row that points to People', () => {
-    render({ mine: mineFor('owner'), tab: 'overview', overview: overview() });
+    render({ mine: mineFor('owner'), tab: 'overview', data: overview() });
     const row = el.querySelector('details')!;
     expect(row.open).toBe(false);
     expect(row.querySelector('summary')!.textContent).toContain('owner@acme.test');
@@ -243,7 +242,7 @@ describe('org console, Overview', () => {
   });
 
   it('says when a fleet is not available right now (acceptance 5)', () => {
-    render({ mine: mineFor('admin'), tab: 'overview', overview: overview(['fleet-claims']) });
+    render({ mine: mineFor('admin'), tab: 'overview', data: overview(['fleet-claims']) });
     expect(text()).toContain('1 fleet is not available right now');
     // Not counted, not drawn as an empty fleet.
     expect(text()).toContain('0 agents in 0 fleets');
@@ -253,3 +252,89 @@ describe('org console, Overview', () => {
   });
 });
 
+
+describe('org console, Controls and Risk', () => {
+  const ctl = (ruleType: string, mode: 'off' | 'watch' | 'enforce', rules: number, blocked = 0, flagged = 0, changed = 0) => ({ ruleType, mode, rules, blocked, flagged, changed });
+  const reg = (agentId: string, r: Partial<{ riskRating: string | null; lastTestedOn: string | null; evidenceCount: number; decisionRole: string | null }> = {}) =>
+    ({ fleetId: 'fleet-claims', agentId, status: 'in_use', riskRating: null, decisionRole: null, lastTestedOn: null, evidenceCount: 0, ...r });
+  const data = () => ({
+    asOf: now, unavailable: [], fleet: null,
+    register: [
+      reg('triage', { riskRating: 'high', lastTestedOn: '2026-12-01', evidenceCount: 2, decisionRole: 'automates' }),
+      reg('fraud', { riskRating: 'high' }),
+      reg('notes', { riskRating: 'low' }),
+      reg('draft'),
+    ],
+    fleets: [{
+      fleetId: 'fleet-claims', exists: true as const, truncated: false, agentKey: 'watch' as const,
+      controls: [ctl('keyword', 'enforce', 3, 12, 4), ctl('send_limit', 'watch', 1, 0, 2), ctl('outside_then_send', 'off', 0), ctl('model_route', 'enforce', 1, 0, 0, 9), ctl('tool_list', 'watch', 2, 0, 1)],
+      packs: [{ packId: 'insurance', regulations: [{ id: 'naic', name: 'NAIC AI model bulletin' }, { id: 'co', name: 'Colorado SB21-169' }], notApplying: { notes: ['co'] } }],
+      agents: [{ agentId: 'triage', lastCallHour: '2026-12-12T09:00:00Z', models: [] }, { agentId: null, lastCallHour: '2026-12-12T09:00:00Z', models: [] }],
+    }],
+  });
+  const btn = (match: (b: HTMLButtonElement) => boolean) => [...el.querySelectorAll('button')].find(match)!;
+
+  it('grids each control by fleet with the Controls page labels, and lists those off where a regulation applies', () => {
+    render({ mine: mineFor('owner'), tab: 'controls', data: data() });
+    for (const s of ['Controls on', 'Calls blocked', 'Off where a regulation applies', 'Spend cap', 'Keywords', 'Data sending', 'Data deletion', 'Model routing', 'Tool list', 'One key per agent', 'What the controls caught']) {
+      expect(text()).toContain(s);
+    }
+    // Spend cap and Data deletion are off in a fleet a regulation applies to; the side panel lists both.
+    const side = () => el.querySelector('#org-ctl-side')!.textContent!;
+    expect(side()).toContain('Spend cap');
+    expect(side()).toContain('Data deletion');
+    expect(btn((b) => b.getAttribute('aria-label') === 'Spend cap in fleet-claims: Off, regulated')).toBeTruthy();
+    // Data sending: the stronger of its two rule types.
+    act(() => btn((b) => (b.getAttribute('aria-label') ?? '').startsWith('Data sending in fleet-claims')).click());
+    expect(side()).toContain('Data sending: Watch');
+    expect(side()).toContain('Its owner, ana@acme.test, changes it in their fleet.');
+    act(() => btn((b) => (b.getAttribute('aria-label') ?? '').startsWith('Model routing in fleet-claims')).click());
+    expect(side()).toContain('9routed');
+    // Read only, and nothing points at the fleet API (acceptance 9).
+    expect(hrefs().filter((u) => !u.startsWith('/organization'))).toEqual([]);
+  });
+
+  it('links "Change it in the fleet" only for the owner with that fleet open', () => {
+    localStorage.setItem('wr_fleet', 'fleet-claims');
+    render({ mine: mineFor('owner'), tab: 'controls', data: data(), viewerId: 'u2' });
+    act(() => btn((b) => (b.getAttribute('aria-label') ?? '').startsWith('Keywords in fleet-claims')).click());
+    expect(hrefs()).toContain('/controls');
+    act(() => root?.unmount()); root = null;
+    render({ mine: mineFor('owner'), tab: 'controls', data: data(), viewerId: 'u2', consoleMode: true });
+    act(() => btn((b) => (b.getAttribute('aria-label') ?? '').startsWith('Keywords in fleet-claims')).click());
+    expect(text()).toContain('Change it in the WhiteRoom app with that fleet selected.');
+    expect(hrefs()).not.toContain('/controls');
+    localStorage.removeItem('wr_fleet');
+  });
+
+  it('shows risk tiles, the heat grid, regulations and the gap list (acceptance 10, UI side)', () => {
+    render({ mine: mineFor('owner'), tab: 'risk', data: data() });
+    for (const s of ['High risk', 'Not rated', 'Evidence on file', '50%', 'Gaps', 'Risk rating by fleet', 'Regulations that apply', 'NAIC AI model bulletin', 'Colorado SB21-169']) {
+      expect(text()).toContain(s);
+    }
+    const rows = () => [...el.querySelectorAll('#org-risk-list [role="row"]')].map((r) => r.textContent!).filter((t) => !t.startsWith('Agent'));
+    // With a gap by default: fraud (high, never tested) and draft (not rated). Unnamed calls never appear.
+    expect(rows().map((r) => r.split('fleet-claims')[0])).toEqual(['fraud', 'draft']);
+    expect(text()).not.toContain('Unnamed agent');
+    // notes is marked not-here for Colorado: that regulation lists 3 agents, NAIC all 4 named ones.
+    expect(btn((b) => b.textContent!.startsWith('Colorado')).textContent).toContain('3 agents');
+    expect(btn((b) => b.textContent!.startsWith('NAIC')).textContent).toContain('4 agents');
+    act(() => btn((b) => b.classList.contains('wr-org-chip') && b.textContent === 'All').click());
+    expect(rows()).toHaveLength(4);
+    // Riskiest first, then longest untested: fraud (never) before triage.
+    expect(rows().map((r) => r.split('fleet-claims')[0])).toEqual(['fraud', 'triage', 'draft', 'notes']);
+    expect(rows()[1]).toContain('Automates');
+    // Each agent opens on Overview, in its fleet.
+    expect(hrefs()).toContain('/organization?tab=overview&fleet=fleet-claims&agent=triage');
+    act(() => btn((b) => b.getAttribute('aria-label') === 'fleet-claims, Low: 1').click());
+    expect(rows().map((r) => r.split('fleet-claims')[0])).toEqual(['notes']);
+  });
+
+  it('opens on High risk from ?show=high, and Overview opens an agent from ?agent=', () => {
+    render({ mine: mineFor('owner'), tab: 'risk', data: data(), show: 'high' });
+    expect(btn((b) => b.classList.contains('wr-org-chip') && b.textContent === 'High risk').getAttribute('aria-pressed')).toBe('true');
+    act(() => root?.unmount()); root = null;
+    render({ mine: mineFor('owner'), tab: 'overview', data: { ...data(), fleet: 'fleet-claims' }, agent: 'triage' });
+    expect(el.querySelector('.wr-org-detail')!.textContent).toContain('Agent in fleet-claims');
+  });
+});
