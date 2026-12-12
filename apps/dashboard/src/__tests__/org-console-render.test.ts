@@ -14,11 +14,12 @@ const nav = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: nav.push, replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/organization', useSearchParams: () => new URLSearchParams('') }));
 vi.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { name: 'Pat' } } }) }));
 // The fleet open in this browser, as the session cookie says (useFleetAuth); `idle` records each call's.
-const fa = vi.hoisted(() => ({ open: null as string | null, idle: [] as boolean[] }));
+const fa = vi.hoisted(() => ({ open: null as string | null, checking: false, idle: [] as boolean[] }));
 vi.mock('@/hooks/useFleetAuth', () => ({
   useFleetAuth: ({ idle = false }: { idle?: boolean } = {}) => {
     fa.idle.push(idle);
-    return idle ? { status: 'checking', fleetId: null } : { status: fa.open ? 'authenticated' : 'unauthenticated', fleetId: fa.open };
+    if (idle || fa.checking) return { status: 'checking', fleetId: null };
+    return { status: fa.open ? 'authenticated' : 'unauthenticated', fleetId: fa.open };
   },
 }));
 vi.mock('@/lib/organization-actions', () => ({
@@ -185,6 +186,14 @@ describe('org console, Overview', () => {
     expect(text()).toContain("It's in your fleet fleet-claims. Switch to that fleet to open it.");
     expect(hrefs().some((u) => u.includes('/agents/'))).toBe(false);
     act(() => root?.unmount()); root = null;
+    // While the session check runs, which fleet is open isn't known: no link and no "Switch" note yet.
+    fa.checking = true;
+    render({ mine: mineFor('owner'), tab: 'overview', data: overview(), viewerId: 'u2' });
+    openTriage();
+    expect(text()).not.toContain('Switch to that fleet');
+    expect(hrefs().some((u) => u.includes('/agents/'))).toBe(false);
+    act(() => root?.unmount()); root = null;
+    fa.checking = false;
     fa.open = 'fleet-claims';
     render({ mine: mineFor('owner'), tab: 'overview', data: overview(), viewerId: 'u2' });
     openTriage();

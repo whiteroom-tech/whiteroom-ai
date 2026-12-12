@@ -12,7 +12,8 @@ import { PROXY_URL } from '@/lib/whiteroom/client';
 import { withEngineReadRetry } from '@/lib/whiteroom/engine-retry';
 import type { OrgWindow } from '@/lib/org-window';
 
-/** The engine's own types for /internal/org-snapshot (engine concepts/org-snapshot.ts). */
+// The engine's own types for /internal/org-snapshot (engine concepts/org-snapshot.ts).
+
 /**
  * A control's mode as it acts now. `alert`: its strongest rule is on Enforce
  * but only alerts (the notify response), so no call is stopped; the fleet's

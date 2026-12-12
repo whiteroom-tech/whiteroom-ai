@@ -57,12 +57,15 @@ export function useOrgClock(asOf: string | null) {
 
 /**
  * The fleet this browser has open in the app (the session cookie's), which the
- * app's fleet pages show; null until known. The console host can't see it and
- * has no /api/fleet, so there it asks nothing.
+ * app's fleet pages show: undefined while the session check runs, null when
+ * none is open. The console host can't see it and has no /api/fleet, so there
+ * it asks nothing (null).
  */
-export function useOpenFleet(consoleMode: boolean): string | null {
+export function useOpenFleet(consoleMode: boolean): string | null | undefined {
   const s = useFleetAuth({ idle: consoleMode });
-  return !consoleMode && s.status === 'authenticated' ? s.fleetId : null;
+  if (consoleMode) return null;
+  if (s.status === 'checking') return undefined;
+  return s.status === 'authenticated' ? s.fleetId : null;
 }
 
 export type Opening = { href: string } | { note: string } | null;
@@ -75,7 +78,7 @@ export type Opening = { href: string } | { note: string } | null;
  * Otherwise, who owns it: only a fleet's owner changes it (spec D7).
  */
 export function openInFleet(
-  ctx: { meta: Map<string, OrgFleetRow>; viewerId: string; consoleMode: boolean; activeFleet: string | null; nameOf: (id: string) => string },
+  ctx: { meta: Map<string, OrgFleetRow>; viewerId: string; consoleMode: boolean; activeFleet: string | null | undefined; nameOf: (id: string) => string },
   fleetId: string,
   path: string,
   verb: 'Open it' | 'Change it',
@@ -84,6 +87,8 @@ export function openInFleet(
   if (!owner) return null;
   if (owner.ownerUserId !== ctx.viewerId) return { note: `Its owner, ${owner.ownerEmail ?? 'a member'}, changes it in their fleet.` };
   if (ctx.consoleMode) return { note: `It's in your fleet ${ctx.nameOf(fleetId)}. ${verb} in the WhiteRoom app with that fleet selected.` };
+  // Not known yet which fleet is open: say nothing rather than the wrong thing.
+  if (ctx.activeFleet === undefined) return null;
   if (fleetId !== ctx.activeFleet) return { note: `It's in your fleet ${ctx.nameOf(fleetId)}. Switch to that fleet to ${verb === 'Open it' ? 'open' : 'change'} it.` };
   return { href: path };
 }
