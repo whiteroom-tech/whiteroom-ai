@@ -362,6 +362,14 @@ describe('org console, Controls and Risk', () => {
     expect(el.querySelector('#org-ctl-side')!.textContent).toContain('Off where a regulation applies');
   });
 
+  it('Risk: a fleet that is not available says so in the heat grid, not a row of empty cells', () => {
+    render({ mine: orgWith(), tab: 'risk', data: { ...twoFleets(), fleet: 'fleet-gone' } });
+    const row = [...el.querySelectorAll('.wr-org-heat tbody tr')].map((r) => r.textContent);
+    expect(row).toEqual(['fleet-goneNot available right now']);
+    expect(el.querySelectorAll('.wr-org-heat__cell').length).toBe(0);
+    expect(text()).toContain('in 0 fleets');
+  });
+
   it('Risk: filters to one fleet and pages past 10 with Show all', () => {
     const d = twoFleets();
     const many = Array.from({ length: 12 }, (_, i) => ({ ...reg(`bot-${String(i).padStart(2, '0')}`), fleetId: 'fleet-ops' }));

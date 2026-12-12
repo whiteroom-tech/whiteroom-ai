@@ -12,7 +12,7 @@ import {
   buildMap, flowsOf, riskStrip, tableRows, tiles,
   type ColumnKey, type Metric, type MapPick, type Quick, type SortKey,
 } from '@/lib/org-overview';
-import { FleetChips, openInFleet, ScopeBanners, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
+import { AlertTile, FleetChips, openInFleet, ScopeBanners, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
 import { FlowMapView } from './FlowMapView';
 import { DetailPanel } from './DetailPanel';
 import { AgentsTable } from './AgentsTable';
@@ -103,11 +103,7 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
         <StatCard variant="card" label="Calls" value={fmtTokens(t.calls)} sub={winLabel} />
         <StatCard variant="card" label="Spend" value={fmtCost(t.costMicros)} sub="at list prices, est." />
         {t.notTold > 0 ? (
-          <button type="button" className="wr-org-alert" onClick={showNotTold}>
-            <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 500 }}>Where it runs</div>
-            <div style={{ fontSize: 'var(--fs-num, 2.375rem)', fontWeight: 600, lineHeight: 1.2, marginTop: 6 }}>{t.notTold} not told</div>
-            <div style={{ fontSize: 'var(--fs-sm)', marginTop: 6 }}>Show these agents</div>
-          </button>
+          <AlertTile label="Where it runs" value={`${t.notTold} not told`} sub="Show these agents" action="Lists them in the table" onClick={showNotTold} />
         ) : (
           <StatCard variant="card" label="Where it runs" value="All on record" sub="every agent has a setup" />
         )}

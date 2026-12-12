@@ -77,6 +77,20 @@ export function openInFleet(
 }
 
 /** All fleets + one chip per fleet, with a count or "not available". */
+/**
+ * The amber tile that asks for attention and opens what it counts. The
+ * accessible name reads the whole tile, then what pressing it does.
+ */
+export function AlertTile({ label, value, sub, action, onClick }: { label: string; value: string; sub: string; action: string; onClick: () => void }) {
+  return (
+    <button type="button" className="wr-org-alert" onClick={onClick} aria-label={`${label}: ${value}. ${sub}. ${action}`}>
+      <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 500 }}>{label}</div>
+      <div style={{ fontSize: 'var(--fs-num, 2.375rem)', fontWeight: 600, lineHeight: 1.2, marginTop: 6 }}>{value}</div>
+      <div style={{ fontSize: 'var(--fs-sm)', marginTop: 6 }}>{sub}</div>
+    </button>
+  );
+}
+
 export function FleetChips({ fleetIds, fleet, onFleet, nameOf, down, count, total }: {
   fleetIds: readonly string[];
   fleet: string | null;

@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, Legend, Panel, SegmentedControl, SplitBar, StatCard, Tag, type TagTone } from '@whiteroom/ui';
 import { counted, fmtCount } from '@/lib/format';
@@ -10,7 +10,7 @@ import type { OrgFleetRow } from '@/lib/organizations';
 import type { GovMode, LiveFleet } from '@/lib/org-snapshot';
 import { AGENT_KEY, caughtBy, cellOf, controlRows, controlTotals, offWhereRegulated, regulatedFleets, type ControlRow } from '@/lib/org-controls';
 import { MODE_LABEL } from '@/lib/vocab';
-import { FleetChips, openInFleet, ScopeBanners, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
+import { AlertTile, FleetChips, openInFleet, ScopeBanners, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
 
 /** Enforce really stops calls (filled); Watch only flags; Off is quiet. As the fleet's Controls page tags them. */
 const MODE_TONE: Record<GovMode, TagTone> = { enforce: 'block', watch: 'brand', off: 'muted' };
@@ -50,11 +50,11 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
   const pickedRow = pick ? rows.find((r) => r.key === pick.row) : undefined;
   const choose = (f: string | null) => { setFleet(f); setPick(null); };
   // When the side panel sits under the grid (narrow screens), bring the picked cell's detail into view.
+  const sideRef = useRef<HTMLDivElement>(null);
   const pickCell = (p: CellPick) => {
     setPick(p);
-    const side = document.getElementById('org-ctl-side');
-    const grid = side?.previousElementSibling;
-    if (p && side && grid && side.getBoundingClientRect().top >= grid.getBoundingClientRect().bottom) side.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    // Brings the panel into view where it's below the grid (narrow screens); 'nearest' leaves it be when it's already on screen.
+    sideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
 
   const caught = rows.filter((r) => r.key !== AGENT_KEY).map((r) => ({ r, c: caughtBy(liveCols, r) }));
@@ -79,11 +79,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
         <StatCard variant="card" label="Calls blocked" value={fmtCount(t.blocked)} sub={`blocked, paused or stopped, ${winLabel}`} />
         <StatCard variant="card" label="Calls flagged" value={fmtCount(t.flagged)} sub="by controls on Watch or Enforce" />
         {gaps.length > 0 ? (
-          <button type="button" className="wr-org-alert" onClick={() => { setPick(null); document.getElementById('org-ctl-side')?.scrollIntoView({ behavior: 'smooth' }); }}>
-            <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 500 }}>Off where a regulation applies</div>
-            <div style={{ fontSize: 'var(--fs-num, 2.375rem)', fontWeight: 600, lineHeight: 1.2, marginTop: 6 }}>{gaps.length}</div>
-            <div style={{ fontSize: 'var(--fs-sm)', marginTop: 6 }}>Show them</div>
-          </button>
+          <AlertTile label="Off where a regulation applies" value={String(gaps.length)} sub="Show them" action="Lists them beside the grid" onClick={() => pickCell(null)} />
         ) : (
           <StatCard variant="card" label="Off where a regulation applies" value="0" sub="none off" />
         )}
@@ -145,7 +141,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
         </Panel>
 
         <Panel id="org-ctl-side">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div ref={sideRef} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {picked?.exists && pickedRow ? (
             <CellDetail
               fleet={picked} row={pickedRow} label={nameOf(picked.fleetId)} owner={meta.get(picked.fleetId)?.ownerEmail ?? null} winLabel={winLabel}

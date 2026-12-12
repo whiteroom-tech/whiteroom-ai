@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildAgents, riskStrip } from '@/lib/org-overview';
-import { AGENT_KEY, caughtBy, cellOf, controlRows, controlTotals, offWhereRegulated } from '@/lib/org-controls';
+import { AGENT_KEY, caughtBy, cellOf, controlRows, controlTotals, offWhereRegulated, regulatedFleets } from '@/lib/org-controls';
 import { regulationRows, riskGrid, riskList, riskTiles, testedText, pickShow } from '@/lib/org-risk';
 import type { LiveFleet, OrgRegisterRow, SnapshotControl } from '@/lib/org-snapshot';
 
@@ -55,6 +55,16 @@ describe('controls', () => {
     // A has a pack and a regulated agent; B has neither.
     expect(off.map((o) => `${o.fleetId}:${o.row.key}`)).toEqual(['a:spend_cap', 'a:data_deletion', 'a:model_route']);
     expect(riskStrip(agents, [A, B], NOW).controlsOff).toBe(3);
+  });
+
+  it('a regulated fleet whose only agents are retired or unnamed has no control off where a regulation applies', () => {
+    const R = fleet('r', { packs: [pack(['naic'])], agents: [{ agentId: 'old-bot', lastCallHour: null, models: [] }, { agentId: null, lastCallHour: null, models: [] }] });
+    const agents = buildAgents([R], [reg('r', 'old-bot', { status: 'retired' })]);
+    // Both agents still carry the pack's regulation; the old rule (any agent with one) would count the fleet.
+    expect(agents.every((a) => a.regulations.includes('naic'))).toBe(true);
+    expect(regulatedFleets(agents).size).toBe(0);
+    expect(offWhereRegulated([R], agents)).toEqual([]);
+    expect(riskStrip(agents, [R], NOW).controlsOff).toBe(0);
   });
 });
 

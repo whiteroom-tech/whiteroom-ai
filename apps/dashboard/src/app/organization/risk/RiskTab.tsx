@@ -12,7 +12,7 @@ import {
   LEVEL_LABEL, LEVELS, levelOf, pickShow, regulationRows, RISK_SHOW, riskGrid, riskList, riskTiles, testedText,
   type Level, type RiskPick, type RiskShow,
 } from '@/lib/org-risk';
-import { FleetChips, ScopeBanners, useOrgClock, useOrgScope, type OrgTabData } from '../shared';
+import { AlertTile, FleetChips, ScopeBanners, useOrgClock, useOrgScope, type OrgTabData } from '../shared';
 
 const PER = 10;
 const LEVEL_TONE: Record<Level, PillTone> = { high: 'bad', medium: 'warn', low: 'ok', none: 'muted' };
@@ -79,7 +79,7 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
       <p style={{ margin: 0, color: 'var(--tx2)', fontSize: 'var(--fs-md)' }}>
-        {counted(named.length, 'agent')} in {counted(cols.length, 'fleet')} · {regs.length ? `${counted(regs.length, 'regulation')} ${regs.length === 1 ? 'applies' : 'apply'}` : 'no regulation applies yet'}
+        {counted(named.length, 'agent')} in {counted(cols.filter((f) => !down.has(f)).length, 'fleet')} · {regs.length ? `${counted(regs.length, 'regulation')} ${regs.length === 1 ? 'applies' : 'apply'}` : 'no regulation applies yet'}
       </p>
 
       <ScopeBanners unavailable={data.unavailable.length} capped={capped} nameOf={nameOf} />
@@ -105,7 +105,12 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
                 <tr><td />{LEVELS.map((l) => <th key={l} scope="col">{LEVEL_LABEL[l]}</th>)}</tr>
               </thead>
               <tbody>
-                {cols.map((f) => (
+                {cols.map((f) => down.has(f) ? (
+                  <tr key={f}>
+                    <th scope="row" title={nameOf(f)}>{nameOf(f)}</th>
+                    <td colSpan={LEVELS.length} style={{ color: 'var(--tx3)', fontSize: 'var(--fs-sm)' }}>Not available right now</td>
+                  </tr>
+                ) : (
                   <tr key={f}>
                     <th scope="row" title={nameOf(f)}>{nameOf(f)}</th>
                     {LEVELS.map((l) => {
@@ -192,15 +197,7 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
 }
 
 function Tile({ label, value, sub, alert = false, onClick }: { label: string; value: string; sub: string; alert?: boolean; onClick: () => void }) {
-  if (alert) {
-    return (
-      <button type="button" className="wr-org-alert" onClick={onClick} aria-label={`${label}: ${value}. ${sub}. Show these agents`}>
-        <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 500 }}>{label}</div>
-        <div style={{ fontSize: 'var(--fs-num, 2.375rem)', fontWeight: 600, lineHeight: 1.2, marginTop: 6 }}>{value}</div>
-        <div style={{ fontSize: 'var(--fs-sm)', marginTop: 6 }}>{sub}</div>
-      </button>
-    );
-  }
+  if (alert) return <AlertTile label={label} value={value} sub={sub} action="Show these agents" onClick={onClick} />;
   return (
     <button type="button" className="wr-org-tilebtn" onClick={onClick} aria-label={`${label}: ${value}. Show these agents`}>
       <StatCard variant="card" label={label} value={value} sub={sub} />
