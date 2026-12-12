@@ -186,6 +186,21 @@ describe('GET /api/fleet/session', () => {
     expect(mockTokenLogin).not.toHaveBeenCalled();
   });
 
+  it('GET /peek passes an engine outage through (502), passes over a Sandbox cookie, and 401s with no fleet', async () => {
+    jar.set('wr_fleet_auth', 'ft-cookie');
+    mockTokenLogin.mockRejectedValueOnce(new WhiteRoomApiError('fetch failed'));
+    const down = await PEEK();
+    expect(down.status).toBe(502);
+    mockGetUserFleets.mockResolvedValue([{ id: '2', fleet_token: 'ft-prod', fleet_id: 'prod-1', label: 'p', created_at: '' }]);
+    mockTokenLogin.mockResolvedValueOnce({ success: true, fleetId: 'sandbox-abc' });
+    expect(await (await PEEK()).json()).toEqual({ fleetId: 'prod-1' });
+    expect(jar.get('wr_fleet_auth')).toBe('ft-cookie');
+    jar.delete('wr_fleet_auth');
+    mockGetUserFleets.mockResolvedValue([]);
+    expect((await PEEK()).status).toBe(401);
+    expect(setCalls).toHaveLength(0);
+  });
+
   it('GET /peek reads the fleet without adopting it or dropping a rejected cookie', async () => {
     mockGetUserFleets.mockResolvedValue([{ id: '2', fleet_token: 'ft-prod', fleet_id: 'prod-1', label: 'p', created_at: '' }]);
     const peek = () => PEEK();
