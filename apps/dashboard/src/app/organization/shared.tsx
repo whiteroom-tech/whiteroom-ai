@@ -76,7 +76,6 @@ export function openInFleet(
   return { href: path };
 }
 
-/** All fleets + one chip per fleet, with a count or "not available". */
 /**
  * The amber tile that asks for attention and opens what it counts. The
  * accessible name reads the whole tile, then what pressing it does.
@@ -91,6 +90,7 @@ export function AlertTile({ label, value, sub, action, onClick }: { label: strin
   );
 }
 
+/** All fleets + one chip per fleet, with a count or "not available". */
 export function FleetChips({ fleetIds, fleet, onFleet, nameOf, down, count, total }: {
   fleetIds: readonly string[];
   fleet: string | null;
