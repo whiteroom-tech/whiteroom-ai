@@ -7,7 +7,8 @@ import { counted } from '@/lib/format';
 import { tabHref } from '@/lib/org-console';
 import type { OrgWindow } from '@/lib/org-window';
 import type { OrgFleetRow } from '@/lib/organizations';
-import { gapOf, rated, untested90, type OverviewAgent } from '@/lib/org-overview';
+import { gapOf, untested90, type OverviewAgent } from '@/lib/org-overview';
+import { rated } from '@/lib/org-scope';
 import {
   LEVEL_LABEL, LEVELS, levelOf, pickShow, regulationRows, RISK_SHOW, riskGrid, riskList, riskTiles, testedText,
   type Level, type RiskPick, type RiskShow,

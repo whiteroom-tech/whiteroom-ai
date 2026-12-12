@@ -5,6 +5,7 @@ import { CATEGORY_ORDER, RULE_ROW_ORDER } from '@/lib/controls-view';
 import { isKnownRuleType, RULE_CATEGORY, RULE_LABELS, UNKNOWN_RULE } from '@/lib/governance';
 import type { GovMode, LiveFleet, SnapshotFleet } from '@/lib/org-snapshot';
 import type { OverviewAgent } from '@/lib/org-overview';
+import { rated } from '@/lib/org-scope';
 
 /** One row of the grid: a control, as the fleet's Controls page names it. */
 export interface ControlRow {
@@ -91,12 +92,6 @@ export function cellOf(fleet: LiveFleet, row: ControlRow): ControlCell {
   const sum = (k: 'rules' | 'blocked' | 'flagged' | 'changed') => cs.reduce((t, c) => t + c[k], 0);
   return { mode: strongest(cs.map((c) => c.mode)), rules: sum('rules'), blocked: sum('blocked'), flagged: sum('flagged'), changed: sum('changed') };
 }
-
-/**
- * The agents Risk and compliance rates: named (unnamed calls have no register
- * entry) and not retired. The one definition: org-overview re-exports it.
- */
-export const rated = (agents: readonly OverviewAgent[]) => agents.filter((a) => a.agentId !== null && !a.retired);
 
 /** Fleets where a regulation applies to at least one agent in view that Risk and compliance rates. */
 export function regulatedFleets(agents: readonly OverviewAgent[]): Set<string> {

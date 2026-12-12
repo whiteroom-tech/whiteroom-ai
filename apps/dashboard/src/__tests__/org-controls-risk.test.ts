@@ -19,6 +19,10 @@ describe('untested90', () => {
     expect(untested90({ ...x, lastTestedOn: 'not a date' }, NOW)).toBe(true);
     expect(untested90({ ...x, lastTestedOn: '2026-12-01' }, NOW)).toBe(false);
     expect(untested90({ ...x, lastTestedOn: '2026-08-01' }, NOW)).toBe(true);
+    expect(testedText('not a date', NOW)).toBe('Never');
+    // An unreadable date sorts with never tested, first, and the order holds.
+    const list = riskList([{ ...x, name: 'b', lastTestedOn: '2026-12-01' }, { ...x, name: 'a', lastTestedOn: 'bad' }, { ...x, name: 'c', lastTestedOn: null }], null, 'all', NOW);
+    expect(list.map((a) => a.name)).toEqual(['a', 'c', 'b']);
   });
 });
 

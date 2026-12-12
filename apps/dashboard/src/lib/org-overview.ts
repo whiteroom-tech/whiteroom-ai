@@ -3,7 +3,8 @@
 // trace and page on the client and every number here is unit-tested.
 import type { ChartToken } from '@whiteroom/ui';
 import type { OrgRegisterRow, SnapshotFleet, ServedTag } from '@/lib/org-snapshot';
-import { offWhereRegulated, rated } from '@/lib/org-controls';
+import { offWhereRegulated } from '@/lib/org-controls';
+import { rated, testedAt } from '@/lib/org-scope';
 import { DECISION_ROLE_LABEL, type DecisionRole } from '@/lib/agent-register';
 
 /** Where a fact comes from (spec D6). */
@@ -139,11 +140,10 @@ export function buildAgents(fleets: readonly SnapshotFleet[], register: readonly
 
 const DAYS_90 = 90 * 86_400_000;
 
-/** No test on record, or none in the last 90 days. */
 /** No test in the last 90 days. A test date that doesn't parse counts as untested, so a bad value shows a gap rather than hiding one. */
 export const untested90 = (a: OverviewAgent, now: number) => {
-  const at = a.lastTestedOn ? Date.parse(a.lastTestedOn) : NaN;
-  return Number.isNaN(at) || now - at > DAYS_90;
+  const at = testedAt(a.lastTestedOn);
+  return at === null || now - at > DAYS_90;
 };
 
 /** Why an agent's register record falls short (spec 3.4 gap rule), whether or not a regulation applies; or null. */
@@ -185,8 +185,6 @@ export function tiles(agents: readonly OverviewAgent[]): Tiles {
   };
 }
 
-/** The agents Risk and compliance rates (defined with the other shared counts in org-controls). */
-export { rated };
 
 export interface RiskStrip { high: number; highStale: number; gaps: number; regulations: number; controlsOff: number }
 

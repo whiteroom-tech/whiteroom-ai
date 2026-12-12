@@ -3,7 +3,8 @@
 // shows and is unit-tested. Named, not retired agents only (`rated`): calls
 // with no agent name have no register entry and can't be rated.
 import type { SnapshotFleet } from '@/lib/org-snapshot';
-import { gapOf, rated, untested90, type OverviewAgent } from '@/lib/org-overview';
+import { gapOf, untested90, type OverviewAgent } from '@/lib/org-overview';
+import { rated, testedAt } from '@/lib/org-scope';
 
 export const LEVELS = ['high', 'medium', 'low', 'none'] as const;
 export type Level = (typeof LEVELS)[number];
@@ -71,13 +72,14 @@ export function riskList(agents: readonly OverviewAgent[], pick: RiskPick, show:
   if (pick?.kind === 'regulation') list = list.filter((a) => a.regulations.includes(pick.id));
   if (show === 'gaps') list = list.filter((a) => gapOf(a, now));
   if (show === 'high') list = list.filter((a) => a.risk === 'high');
-  const tested = (a: OverviewAgent) => (a.lastTestedOn ? Date.parse(a.lastTestedOn) : -Infinity);
+  const tested = (a: OverviewAgent) => testedAt(a.lastTestedOn) ?? -Infinity;
   return [...list].sort((x, y) => ORDER[levelOf(x)] - ORDER[levelOf(y)] || tested(x) - tested(y) || x.name.localeCompare(y.name));
 }
 
-/** "Never", "Today", "1 day ago", "12 days ago". */
+/** "Never", "Today", "1 day ago", "12 days ago". A date that doesn't parse reads "Never", as the gap it is. */
 export function testedText(on: string | null, now: number): string {
-  if (!on) return 'Never';
-  const d = Math.floor((now - Date.parse(on)) / 86_400_000);
+  const at = testedAt(on);
+  if (at === null) return 'Never';
+  const d = Math.floor((now - at) / 86_400_000);
   return d <= 0 ? 'Today' : d === 1 ? '1 day ago' : `${d} days ago`;
 }
