@@ -24,6 +24,13 @@ vi.mock('@/lib/db', () => ({
   }),
 }));
 
+// The engine's usage read, stubbed: every fleet but fleet-admin exists; usageSpy counts reads.
+const usageSpy = vi.hoisted(() => ({ calls: 0 }));
+vi.mock('@/lib/fleet-usage', async (orig) => {
+  const real = await orig<typeof import('@/lib/fleet-usage')>();
+  return { ...real, fetchFleetUsage: async (ids: string[]) => { usageSpy.calls++; return { windowDays: 7, byFleet: new Map(ids.filter((id) => id !== 'fleet-admin').map((id) => [id, { fleetId: id, exists: true, label: null, agentCount: 2 }])) }; } };
+});
+
 // Each account's plan, as plan resolution would give it (state.plans; Starter when unnamed).
 vi.mock('@/lib/entitlements', () => ({
   fleetCountSql: () => '0',
@@ -602,3 +609,21 @@ describe('Free and Suspended accounts', () => {
     expect((await actions.adminCreateOrganization('Hooli', 'invited@acme.com')).ok).toBe(false);
   });
 });
+
+describe('org console: Overview skips the usage read', () => {
+  it('reads usage, with real existence, unless asked not to', async () => {
+    signIn('u-admin');
+    usageSpy.calls = 0;
+    const withUsage = (await getMyOrganization({ ownedOnly: true })).org!.fleets!;
+    expect(usageSpy.calls).toBe(1);
+    expect(withUsage.find((f) => f.fleetId === 'fleet-member')).toMatchObject({ exists: true, agentCount: 2 });
+    expect(withUsage.find((f) => f.fleetId === 'fleet-admin')).toMatchObject({ exists: false });
+
+    const without = (await getMyOrganization({ ownedOnly: true, usage: false })).org!.fleets!;
+    expect(usageSpy.calls).toBe(1);
+    // Same fleets and owners; no usage, and existence left to the Overview's snapshot.
+    expect(without.map((f) => [f.fleetId, f.ownerUserId])).toEqual(withUsage.map((f) => [f.fleetId, f.ownerUserId]));
+    expect(without.every((f) => f.exists && f.agentCount === undefined && f.spend === undefined)).toBe(true);
+  });
+});
+

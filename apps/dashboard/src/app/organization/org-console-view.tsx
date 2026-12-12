@@ -14,6 +14,7 @@ import { ORG_TAB_LABELS, tabHref, tabsFor, type OrgTab } from '@/lib/org-console
 import type { OrgWindow } from '@/lib/org-window';
 import { AuditPanel, FleetsPanel, MembersPanel, OrgSummary, Panel, Pill } from '@/components/organization/OrgPanels';
 import { InvitationCard, LeavePanel, permissionsFor } from './organization-view';
+import { OverviewTab, type OverviewData } from './overview/OverviewTab';
 
 /**
  * The org console (spec §3): four tabs on /organization. On the console host
@@ -26,12 +27,15 @@ export function OrgConsoleView({
   consoleMode,
   tab,
   windowDays,
+  overview = null,
 }: {
   mine: MyOrganization;
   viewerId: string;
   consoleMode: boolean;
   tab: OrgTab;
   windowDays: OrgWindow;
+  /** Read by page.tsx only for an owner or admin on Overview. */
+  overview?: OverviewData | null;
 }) {
   const { membership, org, invitations } = mine;
   // Saves here (members) go round the engine client and can change the compliance status: leaving drops the shared read.
@@ -46,7 +50,7 @@ export function OrgConsoleView({
     <>
       <PageHeader title="Organization" />
       <Body style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
-        <div style={{ maxWidth: 1120, margin: '0 auto', padding: '24px 24px 80px' }}>
+        <div style={{ maxWidth: tab === 'overview' ? 1440 : 1120, margin: '0 auto', padding: '24px 24px 80px' }}>
           <h2 style={{ fontFamily: FONT_DISPLAY, fontSize: 'var(--fs-xl)', fontWeight: 700, margin: '0 0 16px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             {org?.name ?? 'Your organization'}
             {membership && <Pill tone={membership.role === 'owner' ? 'ho' : 'muted'}>{ROLE_LABELS[membership.role]}</Pill>}
@@ -54,7 +58,7 @@ export function OrgConsoleView({
 
           {!consoleMode && tabs.length > 1 && <TabBar items={nav} />}
 
-          <div style={{ display: 'grid', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
             {(tab === 'people' || !org) && invitations.map((inv) => (
               <InvitationCard key={inv.orgId} invitation={inv} alreadyMember={Boolean(membership)} />
             ))}
@@ -96,7 +100,11 @@ export function OrgConsoleView({
               </>
             )}
 
-            {org && tab !== 'people' && (
+            {org && tab === 'overview' && overview && org.fleets && (
+              <OverviewTab data={overview} orgFleets={org.fleets} members={org.members.filter((m) => m.status === 'active').length} audit={org.audit ?? []} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} />
+            )}
+
+            {org && tab !== 'people' && !(tab === 'overview' && overview) && (
               <Panel title={ORG_TAB_LABELS[tab]}>
                 <p style={{ fontSize: 'var(--fs-md)', color: 'var(--tx2)', margin: 0 }}>Coming next.</p>
               </Panel>

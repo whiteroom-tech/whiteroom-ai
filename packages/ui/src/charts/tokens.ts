@@ -4,7 +4,7 @@
 import { color } from '../theme';
 
 export type ChartToken =
-  | 'chart-1' | 'chart-2' | 'chart-3' | 'chart-neutral' | 'chart-track'
+  | 'chart-1' | 'chart-2' | 'chart-3' | 'chart-4' | 'chart-5' | 'chart-neutral' | 'chart-track'
   | 'ok' | 'warn' | 'bad';
 
 /** `chartColor('chart-1')` is `'var(--chart-1)'`, for inline styles and SVG paint. */

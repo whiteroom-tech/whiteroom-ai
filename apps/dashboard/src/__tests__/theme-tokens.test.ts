@@ -56,7 +56,7 @@ function contrast(fg: RGBA, bg: RGBA): number {
 const TEXT = ['tx', 'tx2', 'tx3', 'brand', 'ok', 'warn', 'warn-tx', 'bad', 'ho', 'info'];
 const SURFACES = ['card', 'bg', 'sunk', 'raised'];
 // Chart marks (never text) and the surfaces a chart sits on.
-const CHART = ['chart-1', 'chart-2', 'chart-3', 'chart-neutral'];
+const CHART = ['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5', 'chart-neutral'];
 const CHART_SURFACES = ['card', 'sunk', 'bg'];
 // Text on its own tinted fill: pills, banners, filled buttons.
 const PAIRS: [string, string][] = [

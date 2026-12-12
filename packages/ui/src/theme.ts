@@ -17,7 +17,7 @@ export const COLOR_TOKENS = [
   'tx', 'tx2', 'tx3', 'brand', 'brand-dim', 'on-brand',
   'ok', 'warn', 'warn-bg', 'warn-line', 'bad', 'bad-dim', 'ho', 'overlay',
   // Chart marks only (lines, bars, dots, fills), never text: labels use tx, tx2 or tx3.
-  'chart-1', 'chart-2', 'chart-3', 'chart-neutral', 'chart-fill', 'chart-grid', 'chart-track',
+  'chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5', 'chart-neutral', 'chart-fill', 'chart-grid', 'chart-track',
 ] as const;
 
 export type ColorToken = (typeof COLOR_TOKENS)[number];
@@ -48,6 +48,8 @@ export const color = {
   chart1: 'var(--chart-1)',
   chart2: 'var(--chart-2)',
   chart3: 'var(--chart-3)',
+  chart4: 'var(--chart-4)',
+  chart5: 'var(--chart-5)',
   chartNeutral: 'var(--chart-neutral)',
   chartFill: 'var(--chart-fill)',
   chartGrid: 'var(--chart-grid)',
