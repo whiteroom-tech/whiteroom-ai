@@ -216,15 +216,18 @@ export const COLUMNS = [
   { key: 'model', label: 'Model', source: 'Seen by WhiteRoom' },
 ] as const;
 export type ColumnKey = (typeof COLUMNS)[number]['key'];
-export interface Pick { col: ColumnKey; key: string }
+export interface MapPick { col: ColumnKey; key: string }
 
 /** One flow per agent per model, weighted by the metric times that model's share of the agent's calls. */
 export interface Flow { agent: OverviewAgent; m: AgentModel; runsOn: string; platform: string; provider: string; model: string; w: number }
 
+/** A model's weight under the metric: its share of its agent (so each agent weighs 1), its calls, or its spend. */
+export const weightOf = (metric: Metric, m: AgentModel) => (metric === 'agents' ? m.share : metric === 'calls' ? m.calls : m.costMicros);
+
 export function flowsOf(agents: readonly OverviewAgent[], metric: Metric): Flow[] {
   const out: Flow[] = [];
   for (const a of agents) for (const m of a.models) {
-    const w = metric === 'agents' ? m.share : metric === 'calls' ? m.calls : m.costMicros;
+    const w = weightOf(metric, m);
     if (w > 0) out.push({ agent: a, m, runsOn: a.runsOn.value, platform: a.platform.value, provider: m.provider, model: m.model, w });
   }
   return out;
@@ -266,14 +269,14 @@ export interface MapLink { d: string; width: number; provider: Provider; hi: boo
 export interface FlowMap { nodes: MapNode[]; links: MapLink[]; total: number }
 
 /** A flow matches the pick when its value in that column is the picked one. */
-export const flowMatches = (f: Flow, pick: Pick | null) => !pick || f[pick.col] === pick.key;
-const agentMatches = (a: OverviewAgent, pick: Pick | null) =>
+export const flowMatches = (f: Flow, pick: MapPick | null) => !pick || f[pick.col] === pick.key;
+const agentMatches = (a: OverviewAgent, pick: MapPick | null) =>
   !pick || (pick.col === 'provider' ? a.models.some((m) => m.provider === pick.key)
     : pick.col === 'model' ? a.models.some((m) => m.model === pick.key)
     : a[pick.col].value === pick.key);
 
 /** Lays the map out: top 6 per column (the rest fold into Other until opened), boxes sized by the metric, ribbons between neighbours. */
-export function buildMap(flows: readonly Flow[], pick: Pick | null, open: ReadonlySet<ColumnKey>): FlowMap {
+export function buildMap(flows: readonly Flow[], pick: MapPick | null, open: ReadonlySet<ColumnKey>): FlowMap {
   const keep = new Map<ColumnKey, { list: string[]; other: string[] }>();
   for (const c of COLUMNS) {
     const sums = new Map<string, number>();
@@ -354,7 +357,7 @@ export function buildMap(flows: readonly Flow[], pick: Pick | null, open: Readon
 export type Quick = 'all' | 'none' | 'inferred' | 'multi' | 'high';
 export type SortKey = 'name' | 'calls' | 'spend' | 'last';
 
-export function tableRows(agents: readonly OverviewAgent[], pick: Pick | null, quick: Quick, q: string, sort: SortKey, dir: 1 | -1): OverviewAgent[] {
+export function tableRows(agents: readonly OverviewAgent[], pick: MapPick | null, quick: Quick, q: string, sort: SortKey, dir: 1 | -1): OverviewAgent[] {
   const s = q.trim().toLowerCase();
   const rows = agents
     .filter((a) => agentMatches(a, pick))

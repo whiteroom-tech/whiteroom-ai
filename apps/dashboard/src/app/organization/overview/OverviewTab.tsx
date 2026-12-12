@@ -12,7 +12,7 @@ import type { OrgAuditEntry, OrgFleetRow } from '@/lib/organizations';
 import type { OrgRegisterRow, SnapshotFleet } from '@/lib/org-snapshot';
 import {
   buildAgents, buildMap, flowsOf, riskStrip, tableRows, tiles,
-  type ColumnKey, type Metric, type Pick, type Quick, type SortKey,
+  type ColumnKey, type Metric, type MapPick, type Quick, type SortKey,
 } from '@/lib/org-overview';
 import { FlowMapView } from './FlowMapView';
 import { DetailPanel } from './DetailPanel';
@@ -54,7 +54,7 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
   const [metric, setMetric] = useState<Metric>('agents');
   const [view, setView] = useState<View>('map');
   const [fleet, setFleet] = useState<string | null>(data.fleet);
-  const [pick, setPick] = useState<Pick | null>(null);
+  const [pick, setPick] = useState<MapPick | null>(null);
   const [openCols, setOpen] = useState<Set<ColumnKey>>(new Set());
   const [agentKey, setAgentKey] = useState<string | null>(null);
   const [quick, setQuick] = useState<Quick>('all');

@@ -2,10 +2,9 @@
 
 import { SplitBar } from '@whiteroom/ui';
 import { fmtCost, fmtTokens } from '@/lib/format';
-import { PROVIDERS, PROVIDER_TOKEN, type Metric, type OverviewAgent, type Provider } from '@/lib/org-overview';
+import { PROVIDERS, PROVIDER_TOKEN, weightOf, type Metric, type OverviewAgent, type Provider } from '@/lib/org-overview';
 import { metricText, ProviderDot } from './bits';
 
-const weight = (metric: Metric, m: OverviewAgent['models'][number]) => (metric === 'agents' ? m.share : metric === 'calls' ? m.calls : m.costMicros);
 
 /** Fleets view (spec §3.2.5): one row per fleet, its bar split by provider; a row opens the map for that fleet. */
 export function FleetsView({ fleets, unavailable, agents, metric, label, onFleet }: {
@@ -20,7 +19,7 @@ export function FleetsView({ fleets, unavailable, agents, metric, label, onFleet
   const rows = fleets.map((f) => {
     const as = agents.filter((a) => a.fleetId === f);
     const byP = new Map<Provider, number>();
-    for (const a of as) for (const m of a.models) byP.set(m.provider, (byP.get(m.provider) ?? 0) + weight(metric, m));
+    for (const a of as) for (const m of a.models) byP.set(m.provider, (byP.get(m.provider) ?? 0) + weightOf(metric, m));
     return { f, as, byP, v: [...byP.values()].reduce((t, x) => t + x, 0) };
   });
   const max = Math.max(1e-9, ...rows.map((r) => r.v));
@@ -50,7 +49,7 @@ export function ProvidersView({ agents, metric, onProvider }: { agents: Overview
   const agg = new Map<Provider, { v: number; ids: Set<string>; calls: number; spend: number; models: Set<string>; served: Set<string> }>();
   for (const a of agents) for (const m of a.models) {
     const e = agg.get(m.provider) ?? agg.set(m.provider, { v: 0, ids: new Set(), calls: 0, spend: 0, models: new Set(), served: new Set() }).get(m.provider)!;
-    e.v += weight(metric, m); e.ids.add(a.key); e.calls += m.calls; e.spend += m.costMicros; e.models.add(m.model); e.served.add(m.servedFrom);
+    e.v += weightOf(metric, m); e.ids.add(a.key); e.calls += m.calls; e.spend += m.costMicros; e.models.add(m.model); e.served.add(m.servedFrom);
   }
   const total = [...agg.values()].reduce((t, e) => t + e.v, 0) || 1;
   const list = PROVIDERS.filter((p) => agg.has(p)).sort((x, y) => agg.get(y)!.v - agg.get(x)!.v);

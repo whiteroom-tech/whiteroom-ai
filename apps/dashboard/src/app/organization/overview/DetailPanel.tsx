@@ -3,7 +3,7 @@
 import { Button, MeterBar, Panel, type ChartToken } from '@whiteroom/ui';
 import { fmtCost, fmtTokens } from '@/lib/format';
 import { RISK_LABEL } from '@/lib/agent-register';
-import { COLUMNS, flowMatches, flowsOf, gapOf, lastCallText, notTold, PROVIDER_TOKEN, type Flow, type Metric, type OverviewAgent, type Pick, type Provider } from '@/lib/org-overview';
+import { COLUMNS, flowMatches, flowsOf, gapOf, lastCallText, notTold, PROVIDER_TOKEN, type Flow, type Metric, type OverviewAgent, type MapPick, type Provider } from '@/lib/org-overview';
 import type { SnapshotControl } from '@/lib/org-snapshot';
 import { metricText, SourceTag } from './bits';
 
@@ -44,7 +44,7 @@ function Stats({ items }: { items: Array<{ v: string; l: string }> }) {
  */
 export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, fleetLabel, controls, open, now, onAgent, onShowNotTold, onClear }: {
   agent: OverviewAgent | null;
-  pick: Pick | null;
+  pick: MapPick | null;
   flows: Flow[];
   scoped: OverviewAgent[];
   metric: Metric;

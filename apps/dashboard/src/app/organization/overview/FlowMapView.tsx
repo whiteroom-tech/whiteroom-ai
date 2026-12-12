@@ -1,7 +1,7 @@
 'use client';
 
 import { Legend, MeterBar } from '@whiteroom/ui';
-import { COLUMNS, MAP_H, MAP_X, NOT_TOLD, OTHER, PROVIDERS, PROVIDER_TOKEN, type ColumnKey, type Provider, type FlowMap, type MapNode, type Metric, type Pick } from '@/lib/org-overview';
+import { COLUMNS, MAP_H, MAP_X, NOT_TOLD, OTHER, PROVIDERS, PROVIDER_TOKEN, type ColumnKey, type Provider, type FlowMap, type MapNode, type Metric, type MapPick } from '@/lib/org-overview';
 import { metricText, providerColor, valueToken } from './bits';
 
 /**
@@ -18,8 +18,8 @@ const EMPTY: Record<Metric, string> = {
 export function FlowMapView({ map, metric, pick, onPick, onOpen, onRest }: {
   map: FlowMap;
   metric: Metric;
-  pick: Pick | null;
-  onPick: (p: Pick | null) => void;
+  pick: MapPick | null;
+  onPick: (p: MapPick | null) => void;
   onOpen: (col: ColumnKey) => void;
   /** An opened column's leftovers: they're in the table. */
   onRest: () => void;
