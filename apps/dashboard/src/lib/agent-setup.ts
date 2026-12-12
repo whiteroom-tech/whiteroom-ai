@@ -13,7 +13,7 @@ export const RUNS_ON_LABEL: Record<RunsOn, string> = {
 export const PLATFORMS = ['aws', 'microsoft_365', 'google', 'custom_code', 'other'] as const;
 export type Platform = (typeof PLATFORMS)[number];
 export const PLATFORM_LABEL: Record<Platform, string> = {
-  aws: 'AWS', microsoft_365: 'Microsoft 365', google: 'Google', custom_code: 'Custom code', other: 'Other',
+  aws: 'AWS', microsoft_365: 'Microsoft', google: 'Google', custom_code: 'Custom code', other: 'Other',
 };
 
 /** Longest note kept with an "Other" answer. The migration's CHECK holds the same limit. */

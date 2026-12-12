@@ -122,7 +122,7 @@ export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, f
         <div>
           {kicker(col.label)}
           {title(pick.key)}
-          {note(`${col.source === 'Seen by WhiteRoom' ? 'Seen on calls through WhiteRoom' : 'From agent registers'}${inferred ? `. ${inferred} of ${agents.size} inferred from a Bedrock or Azure endpoint.` : '.'}`)}
+          {note(`${col.source === 'Seen by WhiteRoom' ? 'Seen on calls through WhiteRoom' : 'Told by fleet owners'}${inferred ? `. ${inferred} of ${agents.size} inferred from a Bedrock or Azure endpoint.` : '.'}`)}
         </div>
         <Stats items={[{ v: String(agents.size), l: agents.size === 1 ? 'agent' : 'agents' }, { v: fmtTokens(calls), l: `calls, ${Math.round((calls / allCalls) * 100)}% of all` }, { v: fmtCost(spend), l: `spend, ${windowLabel}` }]} />
         <Bars title={by === 'model' ? 'By model' : 'By model provider'} rows={rows.map(([label, e]) => ({ label, text: metricText(metric, e.v, e.ids.size), value: e.v, max, token: PROVIDER_TOKEN[e.provider] }))} />

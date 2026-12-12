@@ -4,14 +4,19 @@
 -- way to leave. Members who join later accept the new invite wording instead,
 -- so they never get a row.
 --
--- One row per member still to be told. lib/org-console-notice.ts deletes the
--- row as it shows the notice (DELETE ... RETURNING), so it shows once.
+-- One row per member still to be told. The row goes when the member presses
+-- Got it (lib/org-console-notice.ts), or when they're no longer an active
+-- member of that org.
 --
 -- Apply this just before WR_ORG_CONSOLE is turned on in each region: it marks
 -- the members active at that moment. Owners aren't marked: they run the org.
 --
 -- Idempotent: marks members only when it creates the table, so running it
 -- again never marks anyone twice.
+-- Creating the table locks users and organizations briefly (its foreign keys):
+-- give up rather than queue behind live traffic and hold up sign-ins.
+SET lock_timeout = '5s';
+
 DO $$
 BEGIN
   IF to_regclass('org_console_notice') IS NULL THEN

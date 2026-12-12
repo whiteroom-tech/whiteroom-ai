@@ -3,7 +3,7 @@
 // trace and page on the client and every number here is unit-tested.
 import type { ChartToken } from '@whiteroom/ui';
 import type { OrgRegisterRow, OrgSetupRow, SnapshotFleet, ServedTag } from '@/lib/org-snapshot';
-import { isPlatform, isRunsOn, setupLabel } from '@/lib/agent-setup';
+import { isPlatform, isRunsOn, PLATFORM_LABEL, setupLabel } from '@/lib/agent-setup';
 import { offWhereRegulated } from '@/lib/org-controls';
 import { rated, testedAt } from '@/lib/org-scope';
 import { DECISION_ROLE_LABEL, type DecisionRole } from '@/lib/agent-register';
@@ -80,11 +80,12 @@ function toldLabel(s: OrgSetupRow, kind: 'runsOn' | 'platform'): string | null {
   return setupLabel(kind, { runsOn: isRunsOn(s.runsOn) ? s.runsOn : null, platform: isPlatform(s.platform) ? s.platform : null, note: s.note });
 }
 
-/** Platform when not told: AWS from Bedrock calls, Azure from Azure OpenAI calls, shown as Inferred. */
+/** Platform when not told: AWS from Bedrock calls, Microsoft from Azure OpenAI calls, shown as Inferred. */
 function inferPlatform(models: AgentModel[]): { value: string; source: Source } {
   const top = [...models].sort((a, b) => b.calls - a.calls)[0];
-  if (top?.provider === 'AWS Bedrock') return { value: 'AWS', source: 'inferred' };
-  if (top?.provider === 'Azure OpenAI') return { value: 'Azure', source: 'inferred' };
+  // The told labels, so an inferred platform and a told one land in the same map box.
+  if (top?.provider === 'AWS Bedrock') return { value: PLATFORM_LABEL.aws, source: 'inferred' };
+  if (top?.provider === 'Azure OpenAI') return { value: PLATFORM_LABEL.microsoft_365, source: 'inferred' };
   return { value: NOT_TOLD, source: 'none' };
 }
 

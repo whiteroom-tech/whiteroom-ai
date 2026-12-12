@@ -26,7 +26,8 @@ vi.mock('@/lib/agent-setup-store', () => ({ readSetup: m.read, writeSetup: m.wri
 import { loadAgentSetup, saveAgentSetup } from '@/lib/agent-setup-actions';
 import { checkSetup, setupLabel } from '@/lib/agent-setup';
 import { buildAgents } from '@/lib/org-overview';
-import { SetupPanelView } from '@/components/identity/AgentSetupPanel';
+import { AgentSetupPanel, SetupPanelView, setupAskable } from '@/components/identity/AgentSetupPanel';
+import type { SetupView } from '@/lib/agent-setup-actions';
 import type { LiveFleet, OrgSetupRow } from '@/lib/org-snapshot';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -46,7 +47,7 @@ describe('checkSetup', () => {
     expect(checkSetup({ runsOn: 'other', note: 'x'.repeat(121) }).ok).toBe(false);
     expect(checkSetup(null).ok).toBe(false);
     expect(setupLabel('runsOn', { runsOn: 'other', platform: null, note: 'Snowflake' })).toBe('Other: Snowflake');
-    expect(setupLabel('platform', { runsOn: null, platform: 'microsoft_365', note: null })).toBe('Microsoft 365');
+    expect(setupLabel('platform', { runsOn: null, platform: 'microsoft_365', note: null })).toBe('Microsoft');
   });
 });
 
@@ -120,5 +121,45 @@ describe('the agent page form', () => {
     await act(async () => { ([...el.querySelectorAll('button')].find((b) => b.textContent === 'Save')!).click(); });
     expect(save).toHaveBeenCalledWith('f1', 'a1', { runsOn: 'other', platform: null, note: 'Snowflake' });
     expect(el.textContent).toContain('Saved.');
+  });
+});
+
+describe('the loading wrapper and when it is asked', () => {
+  let root: Root | null = null; let el: HTMLDivElement;
+  beforeEach(() => { el = document.createElement('div'); document.body.appendChild(el); });
+  afterEach(() => { act(() => root?.unmount()); root = null; el.remove(); });
+
+  it('asks only when the register says the viewer may be the owner', () => {
+    expect(setupAskable(null)).toBe(false);
+    expect(setupAskable({ ok: true, role: 'owner', entry: null, noted: false, updatedAt: null })).toBe(true);
+    expect(setupAskable({ ok: true, role: 'reviewer', entry: null, noted: false, updatedAt: null })).toBe(false);
+    expect(setupAskable({ ok: false, kind: 'hidden', error: 'x' })).toBe(false);
+    // Below the register's plan, or its read failed: still maybe the owner.
+    expect(setupAskable({ ok: false, kind: 'plan', error: 'x' })).toBe(true);
+    expect(setupAskable({ ok: false, kind: 'error', error: 'x' })).toBe(true);
+  });
+
+  it('drops a reply for the agent it has moved away from', async () => {
+    let first!: (v: SetupView) => void;
+    const load = vi.fn((_f: string, agentId: string) => (agentId === 'a1'
+      ? new Promise<SetupView>((r) => { first = r; })
+      : Promise.resolve<SetupView>({ ok: true, setup: { runsOn: 'gcp', platform: null, note: null }, updatedAt: null })));
+    const deps = { load, save: vi.fn() };
+    await act(async () => { root = createRoot(el); root.render(h(AgentSetupPanel, { fleetId: 'f1', agentId: 'a1', deps })); });
+    await act(async () => { root!.render(h(AgentSetupPanel, { fleetId: 'f1', agentId: 'a2', deps })); });
+    await act(async () => { first({ ok: true, setup: { runsOn: 'aws', platform: null, note: null }, updatedAt: null }); });
+    expect((el.querySelector('select') as HTMLSelectElement).value).toBe('gcp');
+  });
+
+  it('Save stays off until the answer differs from the one on record', () => {
+    act(() => { root = createRoot(el); root.render(h(SetupPanelView, { view: { ok: true, setup: { runsOn: 'aws', platform: null, note: null }, updatedAt: null }, fleetId: 'f1', agentId: 'a1', save: vi.fn() })); });
+    const save = () => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Save')!;
+    const sel = el.querySelector('select') as HTMLSelectElement;
+    const pickRun = (v: string) => act(() => { sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(save().disabled).toBe(true);
+    pickRun('gcp');
+    expect(save().disabled).toBe(false);
+    pickRun('aws');
+    expect(save().disabled).toBe(true);
   });
 });

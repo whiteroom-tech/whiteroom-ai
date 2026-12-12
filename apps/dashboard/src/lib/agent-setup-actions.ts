@@ -1,6 +1,6 @@
 'use server';
 
-// Agent page › Where it runs (org console P4, spec Rev 2 section 5.3). The
+// Agent page › Hosting and platform (org console P4, spec Rev 2 section 5.3). The
 // fleet's owner reads and saves; nobody else gets the form. Checked on the
 // server on every call with the same owner check as the register's save
 // (controlAccessError on the signed-in user's fleet token). Nothing about who
@@ -23,7 +23,7 @@ export type SetupView =
 
 export type SetupSave = { ok: true; setup: AgentSetup | null; updatedAt: string | null } | { ok: false; error: string };
 
-const COULD_NOT_LOAD = 'Couldn’t load where it runs. Try again.';
+const COULD_NOT_LOAD = 'Couldn’t load hosting and platform. Try again.';
 const COULD_NOT_SAVE = 'Couldn’t save. Try again.';
 
 /** The signed-in user's id when they own this fleet, or why not. */

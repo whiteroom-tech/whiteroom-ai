@@ -9,7 +9,8 @@
 -- Saved by the fleet's owner only (lib/agent-setup-actions.ts); read by that
 -- owner and by the owners and admins of an org the owner belongs to.
 --
--- Idempotent: safe to re-run, same as 001-022.
+-- Idempotent: safe to re-run, same as 001-022. No foreign keys: it locks no
+-- existing table.
 CREATE TABLE IF NOT EXISTS agent_setup (
   fleet_id    text NOT NULL,
   agent_id    text NOT NULL,

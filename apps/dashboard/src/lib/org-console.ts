@@ -46,4 +46,4 @@ export function tabHref(tab: OrgTab, w: OrgWindow = 7, extra: Record<string, str
  * as it ends "…see …". Used by the invite card and the one-time notice, so the
  * two say the same.
  */
-export const ORG_SHARES = 'the agent fleets you own: their usage, agent names and the models they call, risk ratings, compliance gaps and control settings';
+export const ORG_SHARES = 'the agent fleets you own: their usage, agent names, the models they call and where they run, risk ratings, compliance gaps and control settings';
