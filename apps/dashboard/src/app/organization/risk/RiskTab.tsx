@@ -110,7 +110,7 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
             <table className="wr-org-heat">
               <caption className="wr-sr-only">Agents by fleet and risk rating. Pick a cell to list them.</caption>
               <thead>
-                <tr><td />{LEVELS.map((l) => <th key={l} scope="col">{LEVEL_LABEL[l]}</th>)}</tr>
+                <tr><th scope="col"><span className="wr-sr-only">Fleet</span></th>{LEVELS.map((l) => <th key={l} scope="col">{LEVEL_LABEL[l]}</th>)}</tr>
               </thead>
               <tbody>
                 {cols.map((f) => down.has(f) ? (

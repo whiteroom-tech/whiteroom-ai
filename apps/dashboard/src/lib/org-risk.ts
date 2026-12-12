@@ -76,7 +76,11 @@ export function riskList(agents: readonly OverviewAgent[], pick: RiskPick, show:
   return [...list].sort((x, y) => ORDER[levelOf(x)] - ORDER[levelOf(y)] || tested(x) - tested(y) || x.name.localeCompare(y.name));
 }
 
-/** "Never", "Today", "1 day ago", "12 days ago". A date that doesn't parse reads "Never", as the gap it is. */
+/**
+ * "Never", "Today", "1 day ago", "12 days ago". A date that doesn't parse reads
+ * "Never", as the gap it is. A date ahead of now (entered early, or a clock
+ * behind the browser's) reads "Today": it isn't old.
+ */
 export function testedText(on: string | null, now: number): string {
   const at = testedAt(on);
   if (at === null) return 'Never';
