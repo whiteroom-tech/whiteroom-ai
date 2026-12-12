@@ -10,7 +10,7 @@ import type { OrgFleetRow } from '@/lib/organizations';
 import type { GovMode, LiveFleet } from '@/lib/org-snapshot';
 import { AGENT_KEY, caughtBy, cellOf, controlRows, controlTotals, offWhereRegulated, regulatedFleets, type ControlRow } from '@/lib/org-controls';
 import { MODE_LABEL as RULE_MODE_LABEL, NOTIFY } from '@/lib/vocab';
-import { AlertTile, FleetChips, openInFleet, ScopeBanners, useOpenFleet, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
+import { AlertTile, FleetChips, openInFleet, ScopeBanners, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
 
 /** Enforce really stops calls (filled); Alert only lets them through and alerts; Watch only flags; Off is quiet. As the fleet's Controls page tags them. */
 const MODE_TONE: Record<GovMode, TagTone> = { enforce: 'block', alert: 'warn', watch: 'brand', off: 'muted' };
@@ -25,15 +25,16 @@ const MODE_TEXT: Record<GovMode, string> = {
 type CellPick = { fleetId: string; row: string } | null;
 
 /** The org console's Controls tab (spec §3.3): each control in each fleet, read only. */
-export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode }: {
+export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode, activeFleet }: {
   data: OrgTabData;
   orgFleets: OrgFleetRow[];
   windowDays: OrgWindow;
   viewerId: string;
   consoleMode: boolean;
+  /** The fleet open in this browser (useOpenFleet): undefined until known. */
+  activeFleet: string | null | undefined;
 }) {
   const router = useRouter();
-  const activeFleet = useOpenFleet(consoleMode);
   const { down, fleetIds, meta, byId, nameOf, all } = useOrgScope(data, orgFleets);
   const [fleet, setFleet] = useState<string | null>(data.fleet);
   const [pick, setPick] = useState<CellPick>(null);

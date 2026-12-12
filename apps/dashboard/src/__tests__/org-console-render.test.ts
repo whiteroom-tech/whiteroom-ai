@@ -13,13 +13,13 @@ import { createRoot, type Root } from 'react-dom/client';
 const nav = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: nav.push, replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/organization', useSearchParams: () => new URLSearchParams('') }));
 vi.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { name: 'Pat' } } }) }));
-// The fleet open in this browser, as the session cookie says (useFleetAuth); `idle` records each call's.
+// The fleet open in this browser (useOpenFleet, tested on its own in org-open-fleet.test.ts); `idle` records each call's console mode.
 const fa = vi.hoisted(() => ({ open: null as string | null, checking: false, idle: [] as boolean[] }));
-vi.mock('@/hooks/useFleetAuth', () => ({
-  useFleetAuth: ({ idle = false }: { idle?: boolean } = {}) => {
-    fa.idle.push(idle);
-    if (idle || fa.checking) return { status: 'checking', fleetId: null };
-    return { status: fa.open ? 'authenticated' : 'unauthenticated', fleetId: fa.open };
+vi.mock('@/app/organization/shared', async (orig) => ({
+  ...(await orig<typeof import('@/app/organization/shared')>()),
+  useOpenFleet: (consoleMode: boolean) => {
+    fa.idle.push(consoleMode);
+    return consoleMode ? null : fa.checking ? undefined : fa.open;
   },
 }));
 vi.mock('@/lib/organization-actions', () => ({
@@ -205,7 +205,7 @@ describe('org console, Overview', () => {
     openTriage();
     expect(text()).toContain("It's in your fleet fleet-claims. Open it in the WhiteRoom app with that fleet selected.");
     expect(hrefs().some((u) => u.includes('/agents/'))).toBe(false);
-    // The console host has no /api/fleet: the session hook stays idle there.
+    // The console host has no /api/fleet: it isn't asked there.
     expect(fa.idle.length).toBeGreaterThan(0);
     expect(fa.idle.every(Boolean)).toBe(true);
     fa.open = null;

@@ -12,7 +12,7 @@ import {
   buildMap, flowsOf, riskStrip, tableRows, tiles,
   type ColumnKey, type Metric, type MapPick, type Quick, type SortKey,
 } from '@/lib/org-overview';
-import { AlertTile, FleetChips, openInFleet, ScopeBanners, useOpenFleet, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
+import { AlertTile, FleetChips, openInFleet, ScopeBanners, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
 import { FlowMapView } from './FlowMapView';
 import { DetailPanel } from './DetailPanel';
 import { AgentsTable } from './AgentsTable';
@@ -27,7 +27,7 @@ const VIEW_TEXT: Record<View, [string, string]> = {
 };
 
 /** The org console's Overview (spec §3.2), from the snapshot the page read for this request. */
-export function OverviewTab({ data, agent: agentParam = null, orgFleets, members, audit, windowDays, viewerId, consoleMode }: {
+export function OverviewTab({ data, agent: agentParam = null, orgFleets, members, audit, windowDays, viewerId, consoleMode, activeFleet }: {
   data: OrgTabData;
   /** `?agent=`: an agent id in the `?fleet=` fleet to open in the side panel. */
   agent?: string | null;
@@ -37,10 +37,11 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
   windowDays: OrgWindow;
   viewerId: string;
   consoleMode: boolean;
+  /** The fleet open in this browser (useOpenFleet): undefined until known. */
+  activeFleet: string | null | undefined;
 }) {
   const router = useRouter();
   const { now, local } = useOrgClock(data.asOf);
-  const activeFleet = useOpenFleet(consoleMode);
   const { down, fleetIds, meta, nameOf, label, capped, all } = useOrgScope(data, orgFleets);
   const [metric, setMetric] = useState<Metric>('agents');
   const [view, setView] = useState<View>('map');

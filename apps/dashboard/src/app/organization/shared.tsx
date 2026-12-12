@@ -5,7 +5,6 @@
 // fleet, the fleet chips and the availability banners.
 import { useEffect, useMemo, useState } from 'react';
 import { Banner } from '@whiteroom/ui';
-import { useFleetAuth } from '@/hooks/useFleetAuth';
 import { buildAgents } from '@/lib/org-overview';
 import type { OrgWindow } from '@/lib/org-window';
 import type { OrgFleetRow } from '@/lib/organizations';
@@ -56,16 +55,29 @@ export function useOrgClock(asOf: string | null) {
 }
 
 /**
- * The fleet this browser has open in the app (the session cookie's), which the
- * app's fleet pages show: undefined while the session check runs, null when
- * none is open. The console host can't see it and has no /api/fleet, so there
- * it asks nothing (null).
+ * The fleet this browser has open in the app, which the app's fleet pages
+ * show: undefined until known (or when the check fails), null when none is.
+ * Read only (`?peek=1`): no cookie written or dropped, no sign-out, no reload.
+ * The console host can't see it and has no /api/fleet, so there it asks
+ * nothing (null). Called once by the view, above the keyed tabs.
  */
 export function useOpenFleet(consoleMode: boolean): string | null | undefined {
-  const s = useFleetAuth({ idle: consoleMode });
-  if (consoleMode) return null;
-  if (s.status === 'checking') return undefined;
-  return s.status === 'authenticated' ? s.fleetId : null;
+  const [open, setOpen] = useState<string | null | undefined>(consoleMode ? null : undefined);
+  useEffect(() => {
+    if (consoleMode) return;
+    let live = true;
+    fetch('/api/fleet/session?peek=1', { cache: 'no-store', credentials: 'same-origin' })
+      .then(async (r) => {
+        if (r.status === 401) return null;
+        if (!r.ok) return undefined;
+        const body = (await r.json()) as { fleetId?: unknown };
+        return typeof body.fleetId === 'string' ? body.fleetId : null;
+      })
+      .catch(() => undefined)
+      .then((f) => { if (live) setOpen(f); });
+    return () => { live = false; };
+  }, [consoleMode]);
+  return open;
 }
 
 export type Opening = { href: string } | { note: string } | null;

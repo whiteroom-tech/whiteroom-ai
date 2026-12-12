@@ -61,10 +61,10 @@ export function OrgOverviewPreview({ theme, tab = 'overview' }: { theme?: 'light
     <div className="wr-shell" data-theme={theme} style={{ minHeight: '100vh', background: 'var(--bg)', color: 'var(--tx)' }}>
     <div style={{ maxWidth: 1440, margin: '0 auto', padding: '24px 24px 80px', background: 'var(--bg)', minHeight: '100vh' }}>
       {tab === 'overview' && (
-        <OverviewTab data={DATA} orgFleets={FLEETS} members={3} windowDays={7} viewerId="u1" consoleMode={false}
+        <OverviewTab data={DATA} orgFleets={FLEETS} members={3} windowDays={7} viewerId="u1" consoleMode={false} activeFleet={null}
           audit={[{ id: '1', actorEmail: 'you@acme.test', action: 'member.invite', targetEmail: 'bo@acme.test', details: null, createdAt: now }]} />
       )}
-      {tab === 'controls' && <ControlsTab data={DATA} orgFleets={FLEETS} windowDays={7} viewerId="u1" consoleMode={false} />}
+      {tab === 'controls' && <ControlsTab data={DATA} orgFleets={FLEETS} windowDays={7} viewerId="u1" consoleMode={false} activeFleet={null} />}
       {tab === 'risk' && <RiskTab data={DATA} orgFleets={FLEETS} windowDays={7} />}
     </div>
     </div>

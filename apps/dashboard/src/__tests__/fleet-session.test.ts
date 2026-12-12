@@ -185,6 +185,18 @@ describe('GET /api/fleet/session', () => {
     expect(mockTokenLogin).not.toHaveBeenCalled();
   });
 
+  it('peek reads the fleet without adopting it or dropping a rejected cookie', async () => {
+    mockGetUserFleets.mockResolvedValue([{ id: '2', fleet_token: 'ft-prod', fleet_id: 'prod-1', label: 'p', created_at: '' }]);
+    const peek = () => GET(new Request('https://app.test/api/fleet/session?peek=1'));
+    expect(await (await peek()).json()).toEqual({ fleetId: 'prod-1' });
+    expect(setCalls).toHaveLength(0);
+    jar.set('wr_fleet_auth', 'ft-revoked');
+    mockTokenLogin.mockResolvedValue({ error: 'invalid token' });
+    expect(await (await peek()).json()).toEqual({ fleetId: 'prod-1' });
+    expect(jar.get('wr_fleet_auth')).toBe('ft-revoked');
+    expect(setCalls).toHaveLength(0);
+  });
+
   it('never adopts a Sandbox fleet, even when it is the only linked one', async () => {
     mockGetUserFleets.mockResolvedValue([
       { id: '1', fleet_token: 'ft-sandbox', fleet_id: 'sandbox-abc', label: 's', created_at: '' },
