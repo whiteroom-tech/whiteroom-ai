@@ -9,7 +9,7 @@ import { getFleetCredentials } from '@/lib/fleet-credentials';
 import { buildAgents } from '@/lib/org-overview';
 import type { OrgWindow } from '@/lib/org-window';
 import type { OrgFleetRow } from '@/lib/organizations';
-import type { OrgRegisterRow, SnapshotFleet } from '@/lib/org-snapshot';
+import type { OrgRegisterRow, OrgSetupRow, SnapshotFleet } from '@/lib/org-snapshot';
 
 /** Read by page.tsx for an owner or admin on Overview, Controls or Risk and compliance. */
 export interface OrgTabData {
@@ -17,6 +17,8 @@ export interface OrgTabData {
   unavailable: string[];
   asOf: string | null;
   register: OrgRegisterRow[];
+  /** Where agents run, as their owners told us. Unset in older previews and tests: nothing told. */
+  setup?: OrgSetupRow[];
   /** `?fleet=`, already checked against the org's fleets. */
   fleet: string | null;
 }
@@ -38,7 +40,7 @@ export function useOrgScope(data: OrgTabData, orgFleets: readonly OrgFleetRow[])
     const nameOf = (id: string) => meta.get(id)?.label || id;
     const label = (id: string) => [meta.get(id)?.label, meta.get(id)?.ownerEmail].filter(Boolean).join(' · ');
     const capped = data.fleets.filter((f) => f.exists && f.truncated).map((f) => f.fleetId);
-    const all = buildAgents(data.fleets, data.register, data.unavailable);
+    const all = buildAgents(data.fleets, data.register, data.unavailable, data.setup);
     return { down, fleetIds, meta, byId, nameOf, label, capped, all };
   }, [data, orgFleets]);
 }

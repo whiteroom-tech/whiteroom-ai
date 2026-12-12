@@ -9,7 +9,7 @@ vi.mock('@/lib/whiteroom/client', () => ({ PROXY_URL: 'http://engine.test' }));
 vi.mock('@/lib/whiteroom/engine-retry', () => ({ withEngineReadRetry: (f: () => Promise<Response>) => f() }));
 
 type Mod = typeof import('@/lib/org-snapshot');
-let fetchOrgSnapshot: Mod['fetchOrgSnapshot'], readOrgRegister: Mod['readOrgRegister'], SNAPSHOT_TTL_MS: Mod['SNAPSHOT_TTL_MS'], MAX_CACHED: Mod['MAX_CACHED'];
+let fetchOrgSnapshot: Mod['fetchOrgSnapshot'], readOrgRegister: Mod['readOrgRegister'], readOrgSetup: Mod['readOrgSetup'], SNAPSHOT_TTL_MS: Mod['SNAPSHOT_TTL_MS'], MAX_CACHED: Mod['MAX_CACHED'];
 
 const fleet = (fleetId: string) => ({ fleetId, exists: true, agents: [], truncated: false, controls: [], agentKey: 'off', packs: [] });
 const ids = (n: number, p = 'f') => Array.from({ length: n }, (_, i) => `${p}${i}`);
@@ -19,7 +19,7 @@ const asked = () => fetchMock.mock.calls.map(([, init]) => JSON.parse((init as R
 beforeEach(async () => {
   // A fresh module, so each test starts with an empty cache.
   vi.resetModules();
-  ({ fetchOrgSnapshot, readOrgRegister, SNAPSHOT_TTL_MS, MAX_CACHED } = await import('@/lib/org-snapshot'));
+  ({ fetchOrgSnapshot, readOrgRegister, readOrgSetup, SNAPSHOT_TTL_MS, MAX_CACHED } = await import('@/lib/org-snapshot'));
   process.env.WR_ENTITLEMENT_SYNC_SECRET = 'test-secret';
   fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
     const { fleetIds } = JSON.parse(init.body as string) as { fleetIds: string[] };
@@ -117,6 +117,22 @@ describe('readOrgRegister', () => {
 
   it('asks nothing for no fleets', async () => {
     expect(await readOrgRegister([])).toEqual([]);
+    expect(query).not.toHaveBeenCalled();
+  });
+});
+
+describe('readOrgSetup', () => {
+  it('reads the listed fleets only, the answers and note, in one query', async () => {
+    query.mockResolvedValueOnce({ rows: [] });
+    await readOrgSetup(['f1', 'f2']);
+    const [sql, params] = query.mock.calls[0] as [string, unknown[]];
+    expect(params).toEqual([['f1', 'f2']]);
+    expect(sql).toMatch(/FROM agent_setup WHERE fleet_id = ANY\(\$1\)/);
+    expect(sql).not.toMatch(/updated_by/);
+  });
+
+  it('asks nothing for no fleets', async () => {
+    expect(await readOrgSetup([])).toEqual([]);
     expect(query).not.toHaveBeenCalled();
   });
 });

@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { Sidebar } from '@/components/Sidebar';
 import { PhoneTabBar } from '@/components/PhoneTabBar';
 import { AccountClosingBanner } from '@/components/AccountClosingBanner';
+import { OrgConsoleNotice } from '@/components/OrgConsoleNotice';
 import { AccountPlanBanner } from '@/components/AccountPlanBanner';
 import { applyTheme, storedTheme } from '@/lib/theme';
 
@@ -52,6 +53,7 @@ export function AppShell({ children, fleet }: { children: React.ReactNode; /** T
       <main id="wr-content" tabIndex={-1} inert={menuOpen} style={{ display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, outline: 'none' }}>
         <AccountClosingBanner />
         <AccountPlanBanner />
+        <OrgConsoleNotice />
         {children}
       </main>
       {menuOpen && <div className="wr-menu-scrim" aria-hidden="true" onClick={closeMenu} />}

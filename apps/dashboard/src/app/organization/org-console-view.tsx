@@ -10,7 +10,7 @@ import { FONT_DISPLAY } from '@whiteroom/ui';
 import { inviteOrgMember, removeOrgMember, setOrgMemberRole } from '@/lib/organization-actions';
 import type { MyOrganization } from '@/lib/organizations';
 import { canManage, ROLE_LABELS } from '@/lib/org-roles';
-import { ORG_TAB_LABELS, tabHref, tabsFor, type OrgTab } from '@/lib/org-console';
+import { ORG_SHARES, ORG_TAB_LABELS, tabHref, tabsFor, type OrgTab } from '@/lib/org-console';
 import type { OrgWindow } from '@/lib/org-window';
 import { AuditPanel, FleetsPanel, MembersPanel, OrgSummary, Panel, Pill } from '@/components/organization/OrgPanels';
 import { InvitationCard, LeavePanel, permissionsFor } from './organization-view';
@@ -68,7 +68,7 @@ export function OrgConsoleView({
 
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
             {(tab === 'people' || !org) && invitations.map((inv) => (
-              <InvitationCard key={inv.orgId} invitation={inv} alreadyMember={Boolean(membership)} />
+              <InvitationCard key={inv.orgId} invitation={inv} alreadyMember={Boolean(membership)} shares={ORG_SHARES} />
             ))}
 
             {!org && invitations.length === 0 && (

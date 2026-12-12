@@ -2,12 +2,12 @@
 // (spec §6.0): with the flag off nothing changes, including which fleets show.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const m = vi.hoisted(() => ({ getMyOrganization: vi.fn(), fetchOrgSnapshot: vi.fn(), readOrgRegister: vi.fn() }));
+const m = vi.hoisted(() => ({ getMyOrganization: vi.fn(), fetchOrgSnapshot: vi.fn(), readOrgRegister: vi.fn(), readOrgSetup: vi.fn() }));
 vi.mock('@/auth', () => ({ auth: async () => ({ user: { id: 'u1' } }) }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ host: 'app.test' }) }));
 vi.mock('next/navigation', () => ({ redirect: vi.fn() }));
 vi.mock('@/lib/organizations', () => ({ getMyOrganization: m.getMyOrganization }));
-vi.mock('@/lib/org-snapshot', () => ({ fetchOrgSnapshot: m.fetchOrgSnapshot, readOrgRegister: m.readOrgRegister }));
+vi.mock('@/lib/org-snapshot', () => ({ fetchOrgSnapshot: m.fetchOrgSnapshot, readOrgRegister: m.readOrgRegister, readOrgSetup: m.readOrgSetup }));
 vi.mock('@/app/organization/organization-view', () => ({ OrganizationView: () => null }));
 vi.mock('@/app/organization/org-console-view', () => ({ OrgConsoleView: () => null }));
 
@@ -22,6 +22,7 @@ beforeEach(() => {
   m.getMyOrganization.mockReset().mockResolvedValue(mine);
   m.fetchOrgSnapshot.mockReset().mockResolvedValue({ fleets: new Map([['f1', { fleetId: 'f1', exists: true }]]), unavailable: [], asOf: 'now' });
   m.readOrgRegister.mockReset().mockResolvedValue([]);
+  m.readOrgSetup.mockReset().mockResolvedValue([]);
 });
 afterEach(() => { delete process.env.WR_ORG_CONSOLE; });
 
@@ -49,6 +50,7 @@ describe('/organization flag', () => {
       const el = await page({ tab: 'overview', w: '1', fleet: 'f1' });
       expect(m.fetchOrgSnapshot).toHaveBeenCalledWith(['f1', 'f2'], 1);
       expect(m.readOrgRegister).toHaveBeenCalledWith(['f1', 'f2']);
+      expect(m.readOrgSetup).toHaveBeenCalledWith(['f1', 'f2']);
       expect(el.props.data).toMatchObject({ fleet: 'f1', unavailable: [] });
     });
 
@@ -82,6 +84,7 @@ describe('/organization flag', () => {
       expect(m.getMyOrganization).toHaveBeenLastCalledWith({ ownedOnly: true, usage: true });
       expect(m.fetchOrgSnapshot).not.toHaveBeenCalled();
       expect(m.readOrgRegister).not.toHaveBeenCalled();
+      expect(m.readOrgSetup).not.toHaveBeenCalled();
     });
   });
 });

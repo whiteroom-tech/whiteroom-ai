@@ -2,7 +2,8 @@
 // and the register: pure functions, no server imports, so the tab can filter,
 // trace and page on the client and every number here is unit-tested.
 import type { ChartToken } from '@whiteroom/ui';
-import type { OrgRegisterRow, SnapshotFleet, ServedTag } from '@/lib/org-snapshot';
+import type { OrgRegisterRow, OrgSetupRow, SnapshotFleet, ServedTag } from '@/lib/org-snapshot';
+import { isPlatform, isRunsOn, PLATFORM_LABEL, setupLabel } from '@/lib/agent-setup';
 import { offWhereRegulated } from '@/lib/org-controls';
 import { rated, testedAt } from '@/lib/org-scope';
 import { DECISION_ROLE_LABEL, type DecisionRole } from '@/lib/agent-register';
@@ -72,11 +73,19 @@ export interface OverviewAgent {
 const keyOf = (fleetId: string, agentId: string | null) => `${fleetId}\u0000${agentId ?? ''}`;
 const RISKS = new Set(['low', 'medium', 'high']);
 
-/** Platform when not told: AWS from Bedrock calls, Azure from Azure OpenAI calls, shown as Inferred. */
+/** A told answer as its label ("Other: Snowflake"), or null when that one wasn't told or isn't a known value. */
+function toldLabel(s: OrgSetupRow, kind: 'runsOn' | 'platform'): string | null {
+  const v = s[kind];
+  if (kind === 'runsOn' ? !isRunsOn(v) : !isPlatform(v)) return null;
+  return setupLabel(kind, { runsOn: isRunsOn(s.runsOn) ? s.runsOn : null, platform: isPlatform(s.platform) ? s.platform : null, note: s.note });
+}
+
+/** Platform when not told: AWS from Bedrock calls, Microsoft from Azure OpenAI calls, shown as Inferred. */
 function inferPlatform(models: AgentModel[]): { value: string; source: Source } {
   const top = [...models].sort((a, b) => b.calls - a.calls)[0];
-  if (top?.provider === 'AWS Bedrock') return { value: 'AWS', source: 'inferred' };
-  if (top?.provider === 'Azure OpenAI') return { value: 'Azure', source: 'inferred' };
+  // The told labels, so an inferred platform and a told one land in the same map box.
+  if (top?.provider === 'AWS Bedrock') return { value: PLATFORM_LABEL.aws, source: 'inferred' };
+  if (top?.provider === 'Azure OpenAI') return { value: PLATFORM_LABEL.microsoft_365, source: 'inferred' };
   return { value: NOT_TOLD, source: 'none' };
 }
 
@@ -88,8 +97,9 @@ function inferPlatform(models: AgentModel[]): { value: string; source: Source } 
  * (`truncated`) adds none either: the page says so, and "No calls" would be
  * wrong for them.
  */
-export function buildAgents(fleets: readonly SnapshotFleet[], register: readonly OrgRegisterRow[], unavailable: readonly string[] = []): OverviewAgent[] {
+export function buildAgents(fleets: readonly SnapshotFleet[], register: readonly OrgRegisterRow[], unavailable: readonly string[] = [], setup: readonly OrgSetupRow[] = []): OverviewAgent[] {
   const reg = new Map(register.map((r) => [keyOf(r.fleetId, r.agentId), r]));
+  const told = new Map(setup.map((s) => [keyOf(s.fleetId, s.agentId), s]));
   const packsOf = new Map(fleets.map((f) => [f.fleetId, f.exists ? f.packs : []]));
   const live = new Set(fleets.filter((f) => f.exists && !f.truncated).map((f) => f.fleetId));
   const down = new Set(unavailable);
@@ -104,10 +114,13 @@ export function buildAgents(fleets: readonly SnapshotFleet[], register: readonly
   const out = new Map<string, OverviewAgent>();
   const make = (fleetId: string, agentId: string | null, calls: number, costMicros: number, lastCallHour: string | null, models: AgentModel[]): OverviewAgent => {
     const r = agentId === null ? undefined : reg.get(keyOf(fleetId, agentId));
+    const s = agentId === null ? undefined : told.get(keyOf(fleetId, agentId));
+    const runsOn = s && toldLabel(s, 'runsOn');
+    const platform = s && toldLabel(s, 'platform');
     return {
       key: keyOf(fleetId, agentId), agentId, name: agentId ?? 'Unnamed agent', fleetId, calls, costMicros, lastCallHour, models,
-      runsOn: { value: NOT_TOLD, source: 'none' },
-      platform: inferPlatform(models),
+      runsOn: runsOn ? { value: runsOn, source: 'told' } : { value: NOT_TOLD, source: 'none' },
+      platform: platform ? { value: platform, source: 'told' } : inferPlatform(models),
       risk: r && r.riskRating && RISKS.has(r.riskRating) ? (r.riskRating as OverviewAgent['risk']) : null,
       retired: r?.status === 'retired',
       decisionRole: r?.decisionRole && Object.hasOwn(DECISION_ROLE_LABEL, r.decisionRole) ? DECISION_ROLE_LABEL[r.decisionRole as DecisionRole] : null,

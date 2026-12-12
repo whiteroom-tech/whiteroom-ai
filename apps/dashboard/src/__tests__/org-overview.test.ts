@@ -46,7 +46,7 @@ describe('buildAgents', () => {
     // Runs on is Told only (P4): never inferred.
     expect(aws.runsOn).toEqual({ value: NOT_TOLD, source: 'none' });
     const az = buildAgents([fleet('f', [{ agentId: 'a', models: [m('azure-openai', 'my-deploy', 9, 9, 'OpenAI', 'Your Azure tenant')] }])], [])[0];
-    expect(az.platform).toEqual({ value: 'Azure', source: 'inferred' });
+    expect(az.platform).toEqual({ value: 'Microsoft', source: 'inferred' });
   });
 
   it('takes only the register\'s risk and test facts', () => {
