@@ -5,7 +5,7 @@
 // fleet, the fleet chips and the availability banners.
 import { useEffect, useMemo, useState } from 'react';
 import { Banner } from '@whiteroom/ui';
-import { getFleetCredentials } from '@/lib/fleet-credentials';
+import { useFleetAuth } from '@/hooks/useFleetAuth';
 import { buildAgents } from '@/lib/org-overview';
 import type { OrgWindow } from '@/lib/org-window';
 import type { OrgFleetRow } from '@/lib/organizations';
@@ -37,7 +37,9 @@ export function useOrgScope(data: OrgTabData, orgFleets: readonly OrgFleetRow[])
     const fleetIds = orgFleets.map((f) => f.fleetId).filter((id) => known.has(id) || down.has(id));
     const meta = new Map(orgFleets.map((f) => [f.fleetId, f]));
     const byId = new Map(data.fleets.map((f) => [f.fleetId, f]));
-    const nameOf = (id: string) => meta.get(id)?.label || id;
+    // A fleet goes by its id, as in People and fleets: labels repeat (every
+    // member's sign-in fleet is "Provisioned at sign-in"), ids don't.
+    const nameOf = (id: string) => id;
     const label = (id: string) => [meta.get(id)?.label, meta.get(id)?.ownerEmail].filter(Boolean).join(' · ');
     const capped = data.fleets.filter((f) => f.exists && f.truncated).map((f) => f.fleetId);
     const all = buildAgents(data.fleets, data.register, data.unavailable, data.setup);
@@ -49,10 +51,18 @@ export function useOrgScope(data: OrgTabData, orgFleets: readonly OrgFleetRow[])
 export function useOrgClock(asOf: string | null) {
   const [now, setNow] = useState(() => (asOf ? Date.parse(asOf) : 0));
   const [local, setLocal] = useState(false);
-  // The fleet this browser has open: the app's fleet pages show that fleet.
-  const [activeFleet, setActiveFleet] = useState<string | null>(null);
-  useEffect(() => { setActiveFleet(getFleetCredentials().fleetId); setNow(Date.now()); setLocal(true); }, []);
-  return { now, local, activeFleet };
+  useEffect(() => { setNow(Date.now()); setLocal(true); }, []);
+  return { now, local };
+}
+
+/**
+ * The fleet this browser has open in the app (the session cookie's), which the
+ * app's fleet pages show; null until known. The console host can't see it and
+ * has no /api/fleet, so there it asks nothing.
+ */
+export function useOpenFleet(consoleMode: boolean): string | null {
+  const s = useFleetAuth({ idle: consoleMode });
+  return !consoleMode && s.status === 'authenticated' ? s.fleetId : null;
 }
 
 export type Opening = { href: string } | { note: string } | null;

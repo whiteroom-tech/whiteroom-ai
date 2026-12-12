@@ -65,7 +65,21 @@ describe('controls', () => {
     const rows = controlRows([A, B, fleet('c')]);
     const t = controlTotals([A, B, fleet('c'), { fleetId: 'gone', exists: false }], rows);
     // A: keyword, trim, agent key, other enforced; data sending watching. B: spend cap enforced.
-    expect(t).toEqual({ enforced: 5, watching: 1, blocked: 9, flagged: 9, changed: 40 });
+    expect(t).toEqual({ enforced: 5, alerting: 0, watching: 1, blocked: 9, flagged: 9, changed: 40 });
+  });
+
+  it('a control whose strongest rule only alerts is Alert only: above Watch, below Enforce, counted apart', () => {
+    const F = fleet('f', { controls: [c('keyword', 'alert', 1, 0, 30), c('keyword', 'watch', 1), c('spend_cap', 'alert', 1), c('spend_cap', 'enforce', 1, 2)] });
+    const rows = controlRows([F]);
+    const row = (k: string) => rows.find((r) => r.key === k)!;
+    expect(cellOf(F, row('keyword'))).toMatchObject({ mode: 'alert', rules: 2 });
+    expect(cellOf(F, row('spend_cap'))).toMatchObject({ mode: 'enforce', rules: 2 });
+    expect(controlTotals([F], rows)).toMatchObject({ enforced: 1, alerting: 1, watching: 0 });
+    // On is on: an Alert only control isn't "off where a regulation applies".
+    const R = fleet('r', { controls: [c('keyword', 'alert', 1)], packs: [pack(['naic'])], agents: [{ agentId: 'x', lastCallHour: null, models: [] }] });
+    const off = offWhereRegulated([R], buildAgents([R], [])).map((o) => o.row.key);
+    expect(off).toContain('data_deletion');
+    expect(off).not.toContain('keyword');
   });
 
   it('counts core controls off only in fleets where a regulation applies, the same on Overview and Controls', () => {
