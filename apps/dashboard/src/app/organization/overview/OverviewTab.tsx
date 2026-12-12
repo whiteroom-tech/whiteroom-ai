@@ -19,9 +19,6 @@ import { AgentsTable } from './AgentsTable';
 import { FleetsView, ProvidersView } from './CardViews';
 import { ActivityRow } from './ActivityRow';
 
-/** `agent`: `?agent=`, an agent id in the `?fleet=` fleet to open in the side panel. */
-export type OverviewData = OrgTabData & { agent?: string | null };
-
 type View = 'map' | 'fleets' | 'providers';
 const VIEW_TEXT: Record<View, [string, string]> = {
   map: ['Where they run, and which models they call', 'Pick a box to trace it. Strand colour is the model provider.'],
@@ -30,8 +27,10 @@ const VIEW_TEXT: Record<View, [string, string]> = {
 };
 
 /** The org console's Overview (spec §3.2), from the snapshot the page read for this request. */
-export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewerId, consoleMode }: {
-  data: OverviewData;
+export function OverviewTab({ data, agent: agentParam = null, orgFleets, members, audit, windowDays, viewerId, consoleMode }: {
+  data: OrgTabData;
+  /** `?agent=`: an agent id in the `?fleet=` fleet to open in the side panel. */
+  agent?: string | null;
   orgFleets: OrgFleetRow[];
   members: number;
   audit: OrgAuditEntry[];
@@ -41,13 +40,13 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
 }) {
   const router = useRouter();
   const { now, local, activeFleet } = useOrgClock(data.asOf);
-  const { down, fleetIds, meta, byId, nameOf, label, capped, all } = useOrgScope(data, orgFleets);
+  const { down, fleetIds, meta, nameOf, label, capped, all } = useOrgScope(data, orgFleets);
   const [metric, setMetric] = useState<Metric>('agents');
   const [view, setView] = useState<View>('map');
   const [fleet, setFleet] = useState<string | null>(data.fleet);
   const [pick, setPick] = useState<MapPick | null>(null);
   const [openCols, setOpen] = useState<Set<ColumnKey>>(new Set());
-  const [agentKey, setAgentKey] = useState<string | null>(() => all.find((a) => a.fleetId === data.fleet && a.agentId === data.agent)?.key ?? null);
+  const [agentKey, setAgentKey] = useState<string | null>(() => all.find((a) => a.fleetId === data.fleet && a.agentId === agentParam)?.key ?? null);
   const [quick, setQuick] = useState<Quick>('all');
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<SortKey>('spend');
@@ -62,7 +61,7 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
   const flows = useMemo(() => flowsOf(scoped, metric), [scoped, metric]);
   const map = useMemo(() => buildMap(flows, pick, openCols), [flows, pick, openCols]);
   const t = tiles(scoped);
-  const strip = riskStrip(scoped, fleet ? [byId.get(fleet)!].filter(Boolean) : data.fleets, now);
+  const strip = riskStrip(scoped, fleet ? data.fleets.filter((f) => f.fleetId === fleet) : data.fleets, now);
   const rows = tableRows(scoped, pick, quick, q, sort, dir);
   const agent = agentKey ? all.find((a) => a.key === agentKey) ?? null : null;
   const counted = fleetIds.filter((id) => !down.has(id)).length;

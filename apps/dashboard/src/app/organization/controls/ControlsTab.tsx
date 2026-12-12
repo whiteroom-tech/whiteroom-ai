@@ -91,8 +91,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
       </section>
 
       {fleetIds.length > 1 && (
-        <FleetChips fleetIds={fleetIds} fleet={fleet} onFleet={choose} nameOf={nameOf} down={down}
-          />
+        <FleetChips fleetIds={fleetIds} fleet={fleet} onFleet={choose} nameOf={nameOf} down={down} />
       )}
 
       <div className="wr-org-cols">

@@ -9,7 +9,8 @@ import { createRoot, type Root } from 'react-dom/client';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/organization', useSearchParams: () => new URLSearchParams('') }));
+const nav = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: nav.push, replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/organization', useSearchParams: () => new URLSearchParams('') }));
 vi.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { name: 'Pat' } } }) }));
 vi.mock('@/lib/organization-actions', () => ({
   acceptOrgInvitation: vi.fn(), declineOrgInvitation: vi.fn(), inviteOrgMember: vi.fn(), leaveOrg: vi.fn(), removeOrgMember: vi.fn(), setOrgMemberRole: vi.fn(),
@@ -330,9 +331,58 @@ describe('org console, Controls and Risk', () => {
     expect(rows().map((r) => r.split('fleet-claims')[0])).toEqual(['notes']);
   });
 
+  const twoFleets = () => {
+    const d = data();
+    const other = { ...d.fleets[0], fleetId: 'fleet-ops', agentKey: 'off' as const, packs: [], controls: [ctl('spend_cap', 'watch', 1, 0, 1)], agents: [{ agentId: 'router', lastCallHour: null, models: [] }] };
+    return { ...d, fleets: [...d.fleets, other], unavailable: ['fleet-gone'], register: [...d.register, { ...reg('router', { riskRating: 'low' }), fleetId: 'fleet-ops' }] };
+  };
+  const orgWith = () => {
+    const mine = mineFor('owner');
+    const row = (fleetId: string) => ({ fleetId, label: null, ownerUserId: 'u2', ownerEmail: 'ana@acme.test', exists: true });
+    mine.org = { ...mine.org!, fleets: [mine.org!.fleets![0], row('fleet-ops'), row('fleet-gone')] };
+    return mine;
+  };
+  const chip = (label: string) => btn((b) => b.classList.contains('wr-org-chip') && b.textContent!.startsWith(label));
+
+  it('Controls: switches the window by URL, filters to one fleet, and says when a fleet is not available', () => {
+    render({ mine: orgWith(), tab: 'controls', data: twoFleets() });
+    expect(el.querySelectorAll('thead th').length).toBe(4);
+    expect(text()).toContain('Not available');
+    expect(chip('fleet-gone').textContent).toContain('not available');
+    act(() => ([...el.querySelectorAll('[role="radio"]')].find((b) => b.textContent === '30 days') as HTMLElement).click());
+    expect(nav.push).toHaveBeenLastCalledWith('/organization?tab=controls&w=30');
+    act(() => chip('fleet-ops').click());
+    expect([...el.querySelectorAll('thead th')].map((t) => t.textContent)).toEqual(['Control', 'fleet-ops']);
+    act(() => ([...el.querySelectorAll('[role="radio"]')].find((b) => b.textContent === '24 hours') as HTMLElement).click());
+    expect(nav.push).toHaveBeenLastCalledWith('/organization?tab=controls&w=1&fleet=fleet-ops');
+    // fleet-ops has no pack: nothing is off where a regulation applies there.
+    expect(el.querySelector('#org-ctl-side')!.textContent).toContain('No core control is off');
+    act(() => chip('All fleets').click());
+    act(() => btn((b) => b.classList.contains('wr-org-alert')).click());
+    expect(el.querySelector('#org-ctl-side')!.textContent).toContain('Off where a regulation applies');
+  });
+
+  it('Risk: filters to one fleet and pages past 10 with Show all', () => {
+    const d = twoFleets();
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...reg(`bot-${String(i).padStart(2, '0')}`), fleetId: 'fleet-ops' }));
+    render({ mine: orgWith(), tab: 'risk', data: { ...d, register: [...d.register, ...many] } });
+    const rows = () => [...el.querySelectorAll('#org-risk-list [role="row"]')].map((r) => r.textContent!).filter((t) => !t.startsWith('Agent'));
+    // With a gap: fraud and draft in claims, 12 unrated bots in ops; the first 10 show.
+    expect(rows()).toHaveLength(10);
+    expect(text()).toContain('Showing 10 of 14');
+    act(() => btn((b) => b.textContent === 'Show all 14').click());
+    expect(rows()).toHaveLength(14);
+    act(() => chip('fleet-claims').click());
+    expect(rows().map((r) => r.split('fleet-claims')[0])).toEqual(['fraud', 'draft']);
+    expect(text()).toContain('Agents in fleet-claims with a gap');
+  });
+
   it('opens on High risk from ?show=high, and Overview opens an agent from ?agent=', () => {
     render({ mine: mineFor('owner'), tab: 'risk', data: data(), show: 'high' });
     expect(btn((b) => b.classList.contains('wr-org-chip') && b.textContent === 'High risk').getAttribute('aria-pressed')).toBe('true');
+    // A link to ?show=all while already on the tab (same page, new params) takes effect.
+    act(() => root!.render(h(OrgConsoleView, { mine: mineFor('owner'), viewerId: 'u1', consoleMode: false, tab: 'risk', windowDays: 7, data: data(), show: 'all' })));
+    expect(btn((b) => b.classList.contains('wr-org-chip') && b.textContent === 'All').getAttribute('aria-pressed')).toBe('true');
     act(() => root?.unmount()); root = null;
     render({ mine: mineFor('owner'), tab: 'overview', data: { ...data(), fleet: 'fleet-claims' }, agent: 'triage' });
     expect(el.querySelector('.wr-org-detail')!.textContent).toContain('Agent in fleet-claims');

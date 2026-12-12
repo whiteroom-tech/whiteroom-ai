@@ -90,9 +90,12 @@ export function cellOf(fleet: Live, row: ControlRow): ControlCell {
   return { mode: strongest(cs.map((c) => c.mode)), rules: sum('rules'), blocked: sum('blocked'), flagged: sum('flagged'), changed: sum('changed') };
 }
 
-/** Fleets where a regulation applies to at least one of the agents in view. */
+/**
+ * Fleets where a regulation applies to at least one agent in view that
+ * Risk and compliance rates: named and not retired (org-overview `rated`).
+ */
 export function regulatedFleets(agents: readonly OverviewAgent[]): Set<string> {
-  return new Set(agents.filter((a) => a.regulations.length > 0).map((a) => a.fleetId));
+  return new Set(agents.filter((a) => a.agentId !== null && !a.retired && a.regulations.length > 0).map((a) => a.fleetId));
 }
 
 /** Each core control that is off in a fleet where a regulation applies: the Overview strip's count and the Controls tab's list. */

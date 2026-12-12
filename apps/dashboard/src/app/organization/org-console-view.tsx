@@ -109,15 +109,15 @@ export function OrgConsoleView({
             )}
 
             {org && tab === 'overview' && data && org.fleets && (
-              <OverviewTab data={{ ...data, agent }} orgFleets={org.fleets} members={org.members.filter((m) => m.status === 'active').length} audit={org.audit ?? []} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} />
+              <OverviewTab key={`${data.fleet}|${agent}`} data={data} agent={agent} orgFleets={org.fleets} members={org.members.filter((m) => m.status === 'active').length} audit={org.audit ?? []} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} />
             )}
 
             {org && tab === 'controls' && data && org.fleets && (
-              <ControlsTab data={data} orgFleets={org.fleets} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} />
+              <ControlsTab key={String(data.fleet)} data={data} orgFleets={org.fleets} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} />
             )}
 
             {org && tab === 'risk' && data && org.fleets && (
-              <RiskTab data={data} orgFleets={org.fleets} windowDays={windowDays} show={show} />
+              <RiskTab key={`${data.fleet}|${show}`} data={data} orgFleets={org.fleets} windowDays={windowDays} show={show} />
             )}
           </div>
         </div>

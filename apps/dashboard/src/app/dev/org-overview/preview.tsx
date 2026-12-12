@@ -1,6 +1,7 @@
 'use client';
 
-import { OverviewTab, type OverviewData } from '@/app/organization/overview/OverviewTab';
+import { OverviewTab } from '@/app/organization/overview/OverviewTab';
+import type { OrgTabData } from '@/app/organization/shared';
 import { ControlsTab } from '@/app/organization/controls/ControlsTab';
 import { RiskTab } from '@/app/organization/risk/RiskTab';
 import type { OrgFleetRow } from '@/lib/organizations';
@@ -34,7 +35,7 @@ const fleet = (fleetId: string, agents: Array<[string | null, SnapshotModel[], n
   agents: agents.map(([agentId, models, h]) => ({ agentId, models, lastCallHour: h === null ? null : hour(h) })),
 });
 
-const DATA: OverviewData = {
+const DATA: OrgTabData = {
   asOf: AS_OF, unavailable: ['fleet-legacy'], fleet: null,
   fleets: [
     fleet('fleet-claims', [['claims-intake', [A(820), H(400)], 1], ['fraud-screen', [Z(610), O(90)], 2], ['adjuster-notes', [H(300)], 5], ['letters', [B(210)], 30], [null, [H(40)], 3]]),
