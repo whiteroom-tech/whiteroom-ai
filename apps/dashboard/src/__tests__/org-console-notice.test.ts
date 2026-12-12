@@ -15,6 +15,8 @@ vi.mock('@/lib/organization-actions', () => ({ acceptOrgInvitation: vi.fn(), dec
 
 import { dismissOrgConsoleNotice, readOrgConsoleNotice } from '@/lib/org-console-notice';
 import { OrgConsoleNotice, resetOrgConsoleNoticeForTest } from '@/components/OrgConsoleNotice';
+// Stands in for a full page load: forgets the module's answer, keeps sessionStorage.
+const resetModuleOnly = () => { const k = sessionStorage.getItem('wr-org-notice-none'); resetOrgConsoleNoticeForTest(); if (k) sessionStorage.setItem('wr-org-notice-none', k); };
 import { InvitationCard } from '@/app/organization/organization-view';
 import { ORG_SHARES } from '@/lib/org-console';
 
@@ -88,9 +90,24 @@ describe('the notice and the invite', () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
-  it('shows nothing when there is no notice to see', async () => {
-    await mount(h(OrgConsoleNotice, { read: async () => null }));
+  it('shows nothing when there is no notice to see, and a new page load in the same session doesn’t ask again', async () => {
+    const read = vi.fn(async () => null);
+    await mount(h(OrgConsoleNotice, { read }));
     expect(el.textContent).toBe('');
+    act(() => root!.unmount());
+    // A full page load: module state is gone, the session's answer isn't.
+    resetModuleOnly();
+    await mount(h(OrgConsoleNotice, { read }));
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed ask isn’t remembered: the next page load asks again', async () => {
+    const read = vi.fn(async () => { throw new Error('down'); });
+    await mount(h(OrgConsoleNotice, { read }));
+    act(() => root!.unmount());
+    resetModuleOnly();
+    await mount(h(OrgConsoleNotice, { read }));
+    expect(read).toHaveBeenCalledTimes(2);
   });
 
   it('the invite names what joining shares, where agents run included: today’s wording unless the console passes the new one', async () => {
