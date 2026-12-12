@@ -1,0 +1,108 @@
+// @vitest-environment happy-dom
+// The org console's shell and People and fleets tab, rendered (spec §3.1,
+// §3.5, acceptance 8 and 9): everything on today's page is there on both
+// hosts, every link stays on /organization, and a member sees only members
+// and Leave.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement as h } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/organization', useSearchParams: () => new URLSearchParams('') }));
+vi.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { name: 'Pat' } } }) }));
+vi.mock('@/lib/organization-actions', () => ({
+  acceptOrgInvitation: vi.fn(), declineOrgInvitation: vi.fn(), inviteOrgMember: vi.fn(), leaveOrg: vi.fn(), removeOrgMember: vi.fn(), setOrgMemberRole: vi.fn(),
+}));
+vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: React.ReactNode }) => h('div', { 'data-shell': 'app' }, children) }));
+vi.mock('@/components/SidebarPreferences', () => ({ SidebarPreferences: () => h('div', { 'data-prefs': 'theme and text size' }) }));
+vi.mock('@/components/AccountClosingBanner', () => ({ AccountClosingBanner: () => null }));
+
+const { OrgConsoleView } = await import('@/app/organization/org-console-view');
+type Mine = import('@/lib/organizations').MyOrganization;
+
+const now = '2026-12-12T10:00:00Z';
+const mineFor = (role: 'owner' | 'admin' | 'member'): Mine => ({
+  membership: { orgId: 'o1', orgName: 'Acme', role },
+  invitations: [],
+  org: {
+    id: 'o1', name: 'Acme', createdAt: now, usageWindowDays: role === 'member' ? null : 7,
+    members: [
+      { userId: 'u1', email: 'owner@acme.test', name: null, role: 'owner', status: 'active', invitedAt: now, acceptedAt: now, fleetCount: role === 'member' ? null : 1 },
+      { userId: 'u2', email: 'ana@acme.test', name: null, role: 'member', status: 'active', invitedAt: now, acceptedAt: now, fleetCount: role === 'member' ? null : 1 },
+    ],
+    fleets: role === 'member' ? null : [
+      { fleetId: 'fleet-claims', label: null, ownerUserId: 'u2', ownerEmail: 'ana@acme.test', exists: true, agentCount: 3, spend: { calls: 40, inputTokens: 1, outputTokens: 1, costMicros: 2_000_000 } },
+    ],
+    audit: role === 'member' ? null : [
+      { id: '1', actorEmail: 'owner@acme.test', action: 'member.role', targetEmail: 'ana@acme.test', details: { to: 'admin' }, createdAt: now },
+      { id: '2', actorEmail: 'owner@acme.test', action: 'member.invite', targetEmail: 'bo@acme.test', details: null, createdAt: now },
+      { id: '3', actorEmail: 'ana@acme.test', action: 'invite.accept', targetEmail: null, details: null, createdAt: now },
+    ],
+  },
+});
+
+let root: Root | null = null;
+let el: HTMLElement;
+beforeEach(() => { el = document.createElement('div'); document.body.append(el); });
+afterEach(() => { act(() => root?.unmount()); root = null; el.remove(); });
+
+function render(props: Partial<Parameters<typeof OrgConsoleView>[0]> & { mine: Mine }) {
+  act(() => {
+    root = createRoot(el);
+    root.render(h(OrgConsoleView, { viewerId: 'u1', consoleMode: false, tab: 'people', windowDays: 7, ...props }));
+  });
+}
+const text = () => el.textContent ?? '';
+const hrefs = () => [...el.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')!);
+
+describe('org console, People and fleets', () => {
+  for (const consoleMode of [false, true]) {
+    it(`keeps today's page on the ${consoleMode ? 'console' : 'app'} host (§3.5)`, () => {
+      render({ mine: mineFor('owner'), consoleMode });
+      for (const s of ['Acme', 'Owner', 'Members', 'Fleets', 'Agent fleets', 'fleet-claims', 'ana@acme.test', 'Membership activity', 'Leave organization', 'Invite']) {
+        expect(text()).toContain(s);
+      }
+      // The four tabs, as the console nav or a tab bar.
+      for (const t of ['Overview', 'Controls', 'Risk and compliance', 'People and fleets']) expect(text()).toContain(t);
+      if (consoleMode) expect(el.querySelector('nav[aria-label="Console"]')!.textContent).toContain('Risk and compliance');
+      else expect(el.querySelector('nav[aria-label="Organization"]')!.querySelector('[aria-current="page"]')!.textContent).toBe('People and fleets');
+      // Every link stays on this page or mail (acceptance 9): nothing to /api/fleet or a fleet page.
+      expect(hrefs().every((u) => u.startsWith('/organization?') || u.startsWith('mailto:'))).toBe(true);
+      expect(hrefs()).toContain('/organization?tab=overview&fleet=fleet-claims');
+    });
+  }
+
+  it('says Membership activity covers membership only, and filters it', () => {
+    render({ mine: mineFor('admin') });
+    expect(text()).toContain('What agents did stays in each fleet’s own audit log');
+    const chip = (label: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === label)!;
+    const activity = () => [...el.querySelectorAll('section')].find((x) => x.textContent?.includes('Membership activity'))!.textContent!;
+    expect(activity()).toContain('bo@acme.test');
+    act(() => chip('Role changes').click());
+    expect(activity()).toContain('changed the role of');
+    expect(activity()).not.toContain('bo@acme.test');
+    act(() => chip('Joined and left').click());
+    expect(activity()).toContain('accepted the invitation');
+    expect(activity()).not.toContain('changed the role of');
+  });
+
+  it('shows a member the members list and Leave only, and no other tab', () => {
+    render({ mine: mineFor('member') });
+    expect(text()).toContain('Members');
+    expect(text()).toContain('Leave organization');
+    for (const s of ['Agent fleets', 'Membership activity', 'Overview', 'Controls', 'Invite']) expect(text()).not.toContain(s);
+  });
+
+  it('shows the other tabs as coming next', () => {
+    render({ mine: mineFor('owner'), tab: 'controls' });
+    expect(text()).toContain('Coming next');
+    expect(text()).not.toContain('Agent fleets');
+  });
+
+  it('shows the not-in-an-organization panel instead of the tabs', () => {
+    render({ mine: { membership: null, org: null, invitations: [] } });
+    expect(text()).toContain("You're not part of an organization");
+    expect(el.querySelector('nav[aria-label="Organization"]')).toBeNull();
+  });
+});

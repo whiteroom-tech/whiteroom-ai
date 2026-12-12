@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { FONT_DISPLAY, FONT_MONO } from '@whiteroom/ui';
@@ -314,7 +315,19 @@ function ago(iso: string | null | undefined): string {
   return timeAgo(iso);
 }
 
-export function FleetsPanel({ fleets, windowDays }: { fleets: OrgFleetRow[]; windowDays: number | null }) {
+export function FleetsPanel({
+  fleets,
+  windowDays,
+  fleetHref,
+  subtitle,
+}: {
+  fleets: OrgFleetRow[];
+  windowDays: number | null;
+  /** Org console: each fleet id links here (Overview filtered to it). */
+  fleetHref?: (fleetId: string) => string;
+  /** Org console: what the table covers, when usage is available. */
+  subtitle?: string;
+}) {
   const [owner, setOwner] = useState('');
   const owners = [...new Set(fleets.map((f) => f.ownerEmail ?? f.ownerUserId))].sort();
   const shown = owner ? fleets.filter((f) => (f.ownerEmail ?? f.ownerUserId) === owner) : fleets;
@@ -325,7 +338,7 @@ export function FleetsPanel({ fleets, windowDays }: { fleets: OrgFleetRow[]; win
       subtitle={
         windowDays === null
           ? 'Live state is unavailable right now — the engine could not be reached. Fleet ownership below is still current.'
-          : `Every fleet belonging to an active member. Calls and spend cover the last ${windowDays} days.`
+          : subtitle ?? `Every fleet belonging to an active member. Calls and spend cover the last ${windowDays} days.`
       }
       action={
         owners.length > 1 ? (
@@ -343,7 +356,9 @@ export function FleetsPanel({ fleets, windowDays }: { fleets: OrgFleetRow[]; win
           {shown.map((f) => (
             <tr key={`${f.ownerUserId}:${f.fleetId}`}>
               <td style={td}>
-                <div style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', fontWeight: 600 }}>{f.fleetId}</div>
+                <div style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', fontWeight: 600 }}>
+                  {fleetHref ? <Link href={fleetHref(f.fleetId)} style={{ color: 'var(--brand)' }}>{f.fleetId}</Link> : f.fleetId}
+                </div>
                 {f.label && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)', marginTop: 2 }}>{f.label}</div>}
               </td>
               <td style={{ ...td, color: 'var(--tx2)' }}>{f.ownerEmail ?? f.ownerUserId}</td>
@@ -381,6 +396,14 @@ export function FleetsPanel({ fleets, windowDays }: { fleets: OrgFleetRow[]; win
   );
 }
 
+function chip(on: boolean): React.CSSProperties {
+  return {
+    font: 'inherit', fontSize: 'var(--fs-sm)', padding: '4px 10px', borderRadius: 999, cursor: 'pointer',
+    border: `1px solid ${on ? 'var(--brand)' : 'var(--line)'}`, background: on ? 'var(--sunk)' : 'transparent',
+    color: on ? 'var(--tx)' : 'var(--tx2)', fontWeight: on ? 600 : 400,
+  };
+}
+
 const ACTION_LABELS: Record<string, string> = {
   create: 'created the organization',
   'member.add': 'added',
@@ -393,14 +416,44 @@ const ACTION_LABELS: Record<string, string> = {
   'invite.decline': 'declined the invitation',
 };
 
-export function AuditPanel({ audit }: { audit: OrgAuditEntry[] }) {
+/** The org console's filter chips on Membership activity (spec D2); `create` shows under All only. */
+export const AUDIT_FILTERS = {
+  all: { label: 'All', actions: null },
+  joined: { label: 'Joined and left', actions: ['member.add', 'invite.accept', 'member.remove', 'member.leave'] },
+  roles: { label: 'Role changes', actions: ['member.role'] },
+  invitations: { label: 'Invitations', actions: ['member.invite', 'invite.revoke', 'invite.decline'] },
+} as const satisfies Record<string, { label: string; actions: readonly string[] | null }>;
+type AuditFilter = keyof typeof AUDIT_FILTERS;
+
+export function AuditPanel({ audit, filters = false }: { audit: OrgAuditEntry[]; /** Org console: filter chips and copy that says what this log covers. */ filters?: boolean }) {
+  const [filter, setFilter] = useState<AuditFilter>('all');
+  const actions: readonly string[] | null = AUDIT_FILTERS[filter].actions;
+  const shown = actions ? audit.filter((e) => actions.includes(e.action)) : audit;
   return (
-    <Panel title="Membership activity" subtitle="Who joined, left, or changed roles, most recent first.">
-      {audit.length === 0 ? (
-        <p style={{ fontSize: 'var(--fs-md)', color: 'var(--tx3)', margin: 0 }}>Nothing yet.</p>
+    <Panel
+      title="Membership activity"
+      subtitle={
+        filters
+          ? 'Membership changes only: who joined, left, was invited or changed role, newest first. What agents did stays in each fleet’s own audit log.'
+          : 'Who joined, left, or changed roles, most recent first.'
+      }
+      action={
+        filters ? (
+          <div role="group" aria-label="Show" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {(Object.keys(AUDIT_FILTERS) as AuditFilter[]).map((k) => (
+              <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} style={chip(filter === k)}>
+                {AUDIT_FILTERS[k].label}
+              </button>
+            ))}
+          </div>
+        ) : undefined
+      }
+    >
+      {shown.length === 0 ? (
+        <p style={{ fontSize: 'var(--fs-md)', color: 'var(--tx3)', margin: 0 }}>{audit.length === 0 ? 'Nothing yet.' : 'Nothing of this kind in the latest 30.'}</p>
       ) : (
         <div style={{ display: 'grid', gap: 1, background: 'var(--line)', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
-          {audit.map((e) => {
+          {shown.map((e) => {
             const self = e.action === 'member.leave' || e.action.startsWith('invite.a') || e.action === 'invite.decline';
             const role = e.details && typeof e.details.to === 'string' ? ` → ${e.details.to}` : '';
             const staff = e.details?.by === 'whiteroom_admin';

@@ -40,6 +40,8 @@ interface State {
   orgAudit: Array<{ org_id: string; actor: string; action: string; target: string | null; details: unknown }>;
   adminAudit: Array<{ action: string }>;
   plans: Record<string, string>;
+  /** user_fleets: fleets an account linked, with when (epoch s). Provisioned fleets (users.fleet_id) date from 0. */
+  linked: Array<{ user_id: string; fleet_id: string; since: number }>;
 }
 
 let state: State;
@@ -143,9 +145,18 @@ async function fakeQuery(sql: string, params: unknown[] = []) {
         .filter((m) => m.org_id === p[0] && m.status === 'active')
         .flatMap((m) => {
           const u = user(m.user_id)!;
-          return u.fleet_id ? [{ user_id: u.id, email: u.email, fleet_id: u.fleet_id, label: null }] : [];
+          const linked = state.linked.filter((l) => l.user_id === u.id).map((l) => ({ user_id: u.id, email: u.email, fleet_id: l.fleet_id, label: 'Linked' }));
+          return [...(u.fleet_id ? [{ user_id: u.id, email: u.email, fleet_id: u.fleet_id, label: null }] : []), ...linked];
         }),
     );
+  }
+  // fleetOwners (lib/control-auth.ts): every holder of each fleet.
+  if (s.startsWith('SELECT fleet_id AS "fleetId", id AS "userId", true AS provisioned')) {
+    const ids = params[0] as string[];
+    return result([
+      ...state.users.filter((u) => u.fleet_id && ids.includes(u.fleet_id)).map((u) => ({ fleetId: u.fleet_id, userId: u.id, provisioned: true, since: 0 })),
+      ...state.linked.filter((l) => ids.includes(l.fleet_id)).map((l) => ({ fleetId: l.fleet_id, userId: l.user_id, provisioned: false, since: l.since })),
+    ]);
   }
   if (s.includes('FROM organization_audit_log WHERE org_id = $1')) {
     return result(state.orgAudit.filter((a) => a.org_id === p[0]).map((a, i) => ({ id: String(i), action: a.action })));
@@ -243,6 +254,7 @@ beforeEach(() => {
     orgAudit: [],
     adminAudit: [],
     plans: {},
+    linked: [],
   };
   delete process.env.FREE_PLAN;
   signIn(null);
@@ -417,6 +429,59 @@ describe('what each role sees', () => {
     expect(mine.membership).toBeNull();
     expect(mine.org).toBeNull();
     expect(mine.invitations).toMatchObject([{ orgId: 'org-acme', orgName: 'Acme' }]);
+  });
+});
+
+// Org console scope (spec D3, acceptance 1): owners and admins see only fleets
+// active members own. Membership is read fresh on every request, so each case
+// applies on the very next one, on any dashboard instance.
+describe('org console: whose fleets an owner or admin sees', () => {
+  const fleetsSeen = async (who = 'u-admin') => {
+    signIn(who);
+    return (await getMyOrganization({ ownedOnly: true })).org?.fleets?.map((f) => f.fleetId) ?? null;
+  };
+
+  it('sees active members\' own fleets, and a fleet a member linked after another member', async () => {
+    state.linked.push({ user_id: 'u-member', fleet_id: 'fleet-shared', since: 100 }, { user_id: 'u-admin', fleet_id: 'fleet-shared', since: 200 });
+    const seen = await fleetsSeen();
+    expect(seen).toEqual(expect.arrayContaining(['fleet-owner', 'fleet-admin', 'fleet-member', 'fleet-shared']));
+    // Owned by u-member, so listed once, under u-member.
+    signIn('u-admin');
+    const rows = (await getMyOrganization({ ownedOnly: true })).org!.fleets!.filter((f) => f.fleetId === 'fleet-shared');
+    expect(rows.map((f) => f.ownerUserId)).toEqual(['u-member']);
+  });
+
+  it('never an invited member\'s fleets', async () => {
+    expect(await fleetsSeen()).not.toContain('fleet-invited');
+  });
+
+  it('not a member\'s fleets once they are removed', async () => {
+    expect(await fleetsSeen()).toContain('fleet-member');
+    signIn('u-admin');
+    expect(await actions.removeOrgMember('u-member')).toEqual({ ok: true });
+    expect(await fleetsSeen()).not.toContain('fleet-member');
+  });
+
+  it('not a member\'s fleets once they leave', async () => {
+    signIn('u-member');
+    expect(await actions.leaveOrg()).toEqual({ ok: true });
+    expect(await fleetsSeen()).not.toContain('fleet-member');
+  });
+
+  it('nothing once the viewer\'s own role drops to member', async () => {
+    expect(await fleetsSeen('u-admin')).not.toBeNull();
+    signIn('u-owner');
+    expect(await actions.setOrgMemberRole('u-admin', 'member')).toEqual({ ok: true });
+    expect(await fleetsSeen('u-admin')).toBeNull();
+  });
+
+  it('not a fleet a member holds that someone outside the org owns', async () => {
+    // u-stranger provisioned it; u-member linked it later.
+    state.linked.push({ user_id: 'u-member', fleet_id: 'fleet-stranger', since: 500 });
+    expect(await fleetsSeen()).not.toContain('fleet-stranger');
+    // Today's page (flag off) still lists what members hold.
+    signIn('u-admin');
+    expect((await getMyOrganization()).org?.fleets?.map((f) => f.fleetId)).toContain('fleet-stranger');
   });
 });
 

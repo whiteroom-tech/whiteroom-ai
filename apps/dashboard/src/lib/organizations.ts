@@ -13,6 +13,7 @@ import { fleetCountSql, resolvePlan } from '@/lib/entitlements';
 import { effectivePlan, freePlanMode, type PlanId } from '@/lib/plans';
 import { fetchFleetUsage, type FleetUsage } from '@/lib/fleet-usage';
 import { canManage, isOrgRole, ORG_ROLES, type OrgRole } from '@/lib/org-roles';
+import { fleetOwners } from '@/lib/control-auth';
 
 export { ORG_ROLES, isOrgRole, canManage, type OrgRole };
 
@@ -123,8 +124,8 @@ export interface OrgDetail {
  * Invited members are excluded on purpose — see migrations/006. Until they
  * accept, the organization has no business seeing their fleets.
  */
-async function orgFleets(orgId: string): Promise<Array<{ user_id: string; email: string | null; fleet_id: string; label: string | null }>> {
-  const { rows } = await db().query(
+async function orgFleets(orgId: string, ownedOnly = false): Promise<Array<{ user_id: string; email: string | null; fleet_id: string; label: string | null }>> {
+  const { rows } = await db().query<{ user_id: string; email: string | null; fleet_id: string; label: string | null }>(
     `SELECT DISTINCT ON (f.user_id, f.fleet_id) f.user_id, u.email, f.fleet_id, f.label
      FROM (
        SELECT user_id, fleet_id, label, 0 AS pref FROM user_fleets WHERE fleet_id IS NOT NULL
@@ -136,7 +137,11 @@ async function orgFleets(orgId: string): Promise<Array<{ user_id: string; email:
      ORDER BY f.user_id, f.fleet_id, f.pref`,
     [orgId],
   );
-  return rows;
+  if (!ownedOnly) return rows;
+  // Org console (spec D3): only fleets the member owns. A fleet someone outside
+  // the org owns doesn't show because a member also holds it.
+  const owners = await fleetOwners([...new Set(rows.map((r) => r.fleet_id))]);
+  return rows.filter((r) => owners.get(r.fleet_id) === r.user_id);
 }
 
 /**
@@ -144,7 +149,7 @@ async function orgFleets(orgId: string): Promise<Array<{ user_id: string; email:
  * established that the viewer may see it, and pass `full` only for a viewer
  * who may see members' fleets (an owner, an admin, or WhiteRoom staff).
  */
-async function loadOrganization(orgId: string, full: boolean): Promise<OrgDetail | null> {
+async function loadOrganization(orgId: string, full: boolean, ownedOnly = false): Promise<OrgDetail | null> {
   const { rows: orgRows } = await db().query(
     `SELECT id, name, created_at::text FROM organizations WHERE id = $1`,
     [orgId],
@@ -164,7 +169,7 @@ async function loadOrganization(orgId: string, full: boolean): Promise<OrgDetail
                 lower(u.email)`,
       [orgId],
     ),
-    full ? orgFleets(orgId) : Promise.resolve(null),
+    full ? orgFleets(orgId, ownedOnly) : Promise.resolve(null),
     full
       ? db().query(
           `SELECT id::text, actor_email, action, target_email, details, created_at::text
@@ -228,8 +233,12 @@ export interface MyOrganization {
   invitations: PendingInvitation[];
 }
 
-/** What the signed-in user's /organization page shows. */
-export async function getMyOrganization(): Promise<MyOrganization> {
+/**
+ * What the signed-in user's /organization page shows. Read fresh every request,
+ * so a removal, a leave or a role change applies on the next one.
+ * `ownedOnly`: the org console's consent rule (spec D3), fleets members own.
+ */
+export async function getMyOrganization({ ownedOnly = false }: { ownedOnly?: boolean } = {}): Promise<MyOrganization> {
   const actor = await currentActor();
 
   const [membership, invitesRes] = await Promise.all([
@@ -245,7 +254,7 @@ export async function getMyOrganization(): Promise<MyOrganization> {
     ),
   ]);
 
-  const org = membership ? await loadOrganization(membership.orgId, canManage(membership.role)) : null;
+  const org = membership ? await loadOrganization(membership.orgId, canManage(membership.role), ownedOnly) : null;
 
   return {
     membership,
