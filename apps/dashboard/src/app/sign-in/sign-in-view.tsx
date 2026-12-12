@@ -47,6 +47,14 @@ const OUTCOMES: Record<string, string> = {
   'signedOut=all': 'Signed out on every device. Sign in again to continue.',
 };
 
+/**
+ * What a failed email-link request says. AccessDenied means the account is
+ * deactivated (auth.ts signIn), so retrying won't help.
+ */
+export function emailLinkError(code: string): string {
+  return code === 'AccessDenied' ? ERRORS.AccessDenied : 'Could not send the sign-in link. Please try again.';
+}
+
 export interface SignInViewProps {
   /** This sign-up would start on Free (FREE_PLAN=public, or invite with a valid invite cookie). */
   freeSignUp?: boolean;
@@ -166,8 +174,7 @@ export function SignInView({ freeSignUp = false, landOnRoot = false }: SignInVie
     });
     setEmailLoading(false);
     if (res?.error) {
-      // AccessDenied: the account is deactivated (auth.ts signIn). Retrying won't help.
-      setError(res.error === 'AccessDenied' ? ERRORS.AccessDenied : 'Could not send the sign-in link. Please try again.');
+      setError(emailLinkError(res.error));
     } else {
       // Unlike Google, this path has a real success to observe, so it records
       // one rather than an attempt.
