@@ -22,7 +22,8 @@ export interface OrgTabData {
 }
 
 export const WINDOW_LABEL: Record<OrgWindow, string> = { 1: 'last 24 hours', 7: 'last 7 days', 30: 'last 30 days' };
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** "1 fleet", "3 fleets": a count with its noun (`@/lib/format` plural gives the word alone). */
+export const countOf = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * The fleets the tabs list: the org's fleets the engine answered for, plus

@@ -7,10 +7,10 @@ import { fmtCount } from '@/lib/format';
 import { tabHref } from '@/lib/org-console';
 import type { OrgWindow } from '@/lib/org-window';
 import type { OrgFleetRow } from '@/lib/organizations';
-import type { GovMode, SnapshotFleet } from '@/lib/org-snapshot';
+import type { GovMode, LiveFleet } from '@/lib/org-snapshot';
 import { AGENT_KEY, caughtBy, cellOf, controlRows, controlTotals, offWhereRegulated, regulatedFleets, type ControlRow } from '@/lib/org-controls';
 import { MODE_LABEL } from '@/lib/vocab';
-import { FleetChips, openInFleet, plural, ScopeBanners, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
+import { FleetChips, openInFleet, countOf, ScopeBanners, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
 
 /** Enforce really stops calls (filled); Watch only flags; Off is quiet. As the fleet's Controls page tags them. */
 const MODE_TONE: Record<GovMode, TagTone> = { enforce: 'block', watch: 'brand', off: 'muted' };
@@ -20,8 +20,7 @@ const MODE_TEXT: Record<GovMode, string> = {
   off: 'Off in this fleet.',
 };
 
-type Live = Extract<SnapshotFleet, { exists: true }>;
-type Pick = { fleetId: string; row: string } | null;
+type CellPick = { fleetId: string; row: string } | null;
 
 /** The org console's Controls tab (spec §3.3): each control in each fleet, read only. */
 export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode }: {
@@ -35,10 +34,10 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
   const { activeFleet } = useOrgClock(data.asOf);
   const { down, fleetIds, meta, byId, nameOf, all } = useOrgScope(data, orgFleets);
   const [fleet, setFleet] = useState<string | null>(data.fleet);
-  const [pick, setPick] = useState<Pick>(null);
+  const [pick, setPick] = useState<CellPick>(null);
 
   const cols = fleet ? [fleet] : fleetIds;
-  const liveCols = cols.map((id) => byId.get(id)).filter((f): f is Live => Boolean(f?.exists));
+  const liveCols = cols.map((id) => byId.get(id)).filter((f): f is LiveFleet => Boolean(f?.exists));
   const rows = useMemo(() => controlRows(data.fleets), [data.fleets]);
   const scoped = useMemo(() => (fleet ? all.filter((a) => a.fleetId === fleet) : all), [all, fleet]);
   const regulated = regulatedFleets(all);
@@ -51,7 +50,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
   const pickedRow = pick ? rows.find((r) => r.key === pick.row) : undefined;
   const choose = (f: string | null) => { setFleet(f); setPick(null); };
   // When the side panel sits under the grid (narrow screens), bring the picked cell's detail into view.
-  const pickCell = (p: Pick) => {
+  const pickCell = (p: CellPick) => {
     setPick(p);
     const side = document.getElementById('org-ctl-side');
     const grid = side?.previousElementSibling;
@@ -66,7 +65,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: '12px 24px' }}>
         <p style={{ margin: 0, color: 'var(--tx2)', fontSize: 'var(--fs-md)' }}>
-          {plural(counted, 'fleet')} · {plural(rows.length, 'control')} · {winLabel}
+          {countOf(counted, 'fleet')} · {countOf(rows.length, 'control')} · {winLabel}
         </p>
         <SegmentedControl<string> label="Time window" size={34} value={String(windowDays)}
           options={[{ value: '1', label: '24 hours' }, { value: '7', label: '7 days' }, { value: '30', label: '30 days' }]}
@@ -125,7 +124,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
                         if (!f?.exists) return <td key={id}><span style={{ color: 'var(--tx3)', fontSize: 'var(--fs-sm)' }}>Not available</span></td>;
                         const c = cellOf(f, r);
                         const on = pick?.fleetId === id && pick.row === r.key;
-                        const note = c.mode === 'off' ? (r.core && regulated.has(id) ? 'regulated' : '') : c.rules === null ? '' : plural(c.rules, 'rule');
+                        const note = c.mode === 'off' ? (r.core && regulated.has(id) ? 'regulated' : '') : c.rules === null ? '' : countOf(c.rules, 'rule');
                         return (
                           <td key={id}>
                             <button type="button" className="wr-org-cell" aria-pressed={on}
@@ -215,7 +214,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
 }
 
 function CellDetail({ fleet, row, label, owner, winLabel, open, onClear }: {
-  fleet: Live;
+  fleet: LiveFleet;
   row: ControlRow;
   label: string;
   owner: string | null;

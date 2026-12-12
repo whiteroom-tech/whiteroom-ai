@@ -2,12 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { buildAgents, riskStrip } from '@/lib/org-overview';
 import { AGENT_KEY, caughtBy, cellOf, controlRows, controlTotals, offWhereRegulated } from '@/lib/org-controls';
 import { regulationRows, riskGrid, riskList, riskTiles, testedText, pickShow } from '@/lib/org-risk';
-import type { OrgRegisterRow, SnapshotControl, SnapshotFleet } from '@/lib/org-snapshot';
+import type { LiveFleet, OrgRegisterRow, SnapshotControl } from '@/lib/org-snapshot';
 
 const NOW = Date.parse('2026-12-12T12:00:00Z');
 const c = (ruleType: string, mode: SnapshotControl['mode'], rules = 1, blocked = 0, flagged = 0, changed = 0): SnapshotControl => ({ ruleType, mode, rules, blocked, flagged, changed });
-type Live = Extract<SnapshotFleet, { exists: true }>;
-const fleet = (fleetId: string, extra: Partial<Live> = {}): Live =>
+const fleet = (fleetId: string, extra: Partial<LiveFleet> = {}): LiveFleet =>
   ({ fleetId, exists: true, truncated: false, controls: [], agentKey: 'off', packs: [], agents: [], ...extra });
 const pack = (ids: string[], notApplying: Record<string, string[]> = {}) => ({ packId: 'p', regulations: ids.map((id) => ({ id, name: id.toUpperCase() })), notApplying });
 const reg = (fleetId: string, agentId: string, r: Partial<OrgRegisterRow> = {}): OrgRegisterRow =>

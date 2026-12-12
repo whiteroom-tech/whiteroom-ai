@@ -372,9 +372,37 @@ describe('org console, Controls and Risk', () => {
     expect(text()).toContain('Showing 10 of 14');
     act(() => btn((b) => b.textContent === 'Show all 14').click());
     expect(rows()).toHaveLength(14);
+    act(() => btn((b) => b.textContent === 'Show fewer').click());
+    expect(rows()).toHaveLength(10);
     act(() => chip('fleet-claims').click());
     expect(rows().map((r) => r.split('fleet-claims')[0])).toEqual(['fraud', 'draft']);
     expect(text()).toContain('Agents in fleet-claims with a gap');
+  });
+
+  it('Risk: each tile and pick sets the list, and Clear pick or a filter change starts it over', () => {
+    render({ mine: mineFor('owner'), tab: 'risk', data: data() });
+    const rows = () => [...el.querySelectorAll('#org-risk-list [role="row"]')].map((r) => r.textContent!).filter((t) => !t.startsWith('Agent')).map((t) => t.split('fleet-claims')[0]);
+    const title = () => el.querySelector('#org-risk-list .wr-panel__title')!.textContent!;
+    const tile = (label: string) => btn((b) => (b.getAttribute('aria-label') ?? '').startsWith(`${label}:`));
+    act(() => tile('Not rated').click());
+    expect(title()).toContain('Not rated agents');
+    expect(rows()).toEqual(['draft']);
+    act(() => btn((b) => b.textContent === 'Clear pick').click());
+    expect(rows()).toHaveLength(4);
+    act(() => tile('Evidence on file').click());
+    expect(title()).toContain('Agents: high risk');
+    expect(rows()).toEqual(['fraud', 'triage']);
+    act(() => tile('High risk').click());
+    expect(rows()).toEqual(['fraud', 'triage']);
+    // A regulation pick, then a filter: the pick stays, the filter narrows it.
+    act(() => btn((b) => b.textContent!.startsWith('Colorado')).click());
+    expect(title()).toContain('Agents under Colorado SB21-169');
+    act(() => btn((b) => b.classList.contains('wr-org-chip') && b.textContent === 'With a gap').click());
+    expect(title()).toContain('Agents under Colorado SB21-169 with a gap');
+    expect(rows()).toEqual(['fraud', 'draft']);
+    act(() => tile('Gaps').click());
+    expect(title()).toContain('Agents with a gap');
+    expect(text()).not.toContain('Clear pick');
   });
 
   it('opens on High risk from ?show=high, and Overview opens an agent from ?agent=', () => {

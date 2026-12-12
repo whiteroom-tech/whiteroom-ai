@@ -3,7 +3,7 @@
 // each fleet's owner changes its controls on that fleet's Controls page.
 import { CATEGORY_ORDER } from '@/lib/controls-view';
 import { isKnownRuleType, RULE_CATEGORY, RULE_LABELS, UNKNOWN_RULE } from '@/lib/governance';
-import type { GovMode, SnapshotFleet } from '@/lib/org-snapshot';
+import type { GovMode, LiveFleet, SnapshotFleet } from '@/lib/org-snapshot';
 import type { OverviewAgent } from '@/lib/org-overview';
 
 /** One row of the grid: a control, as the fleet's Controls page names it. */
@@ -49,8 +49,7 @@ const RANK = (category: string) => {
   return i >= 0 ? i : category === FLEET_SETTINGS ? CATEGORY_ORDER.length : CATEGORY_ORDER.length + 1;
 };
 
-type Live = Extract<SnapshotFleet, { exists: true }>;
-const live = (fleets: readonly SnapshotFleet[]): Live[] => fleets.filter((f): f is Live => f.exists);
+const live = (fleets: readonly SnapshotFleet[]): LiveFleet[] => fleets.filter((f): f is LiveFleet => f.exists);
 const CORE_TYPES = new Set(CORE_CONTROLS.flatMap((c) => c.types));
 
 /**
@@ -83,7 +82,7 @@ export interface ControlCell { mode: GovMode; rules: number | null; blocked: num
 
 const strongest = (modes: GovMode[]): GovMode => (modes.includes('enforce') ? 'enforce' : modes.includes('watch') ? 'watch' : 'off');
 
-export function cellOf(fleet: Live, row: ControlRow): ControlCell {
+export function cellOf(fleet: LiveFleet, row: ControlRow): ControlCell {
   if (row.key === AGENT_KEY) return { mode: fleet.agentKey, rules: null, blocked: null, flagged: null, changed: null };
   const cs = fleet.controls.filter((c) => row.types.includes(c.ruleType));
   const sum = (k: 'rules' | 'blocked' | 'flagged' | 'changed') => cs.reduce((t, c) => t + c[k], 0);

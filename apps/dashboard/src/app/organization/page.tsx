@@ -44,6 +44,8 @@ export default async function OrganizationPage({
 
   // Overview, Controls and Risk read the engine and the register only for an owner
   // or admin, and only for the fleets getMyOrganization just listed: those active members own.
+  // Risk uses only the snapshot's agents and packs, not its window's numbers; it reads the
+  // same window as the tab the viewer came from, so it reuses that cached answer (60 s per fleet).
   let data = null;
   if (tab !== 'people' && role && canManage(role) && mine.org?.fleets) {
     const ids = mine.org.fleets.map((f) => f.fleetId);
