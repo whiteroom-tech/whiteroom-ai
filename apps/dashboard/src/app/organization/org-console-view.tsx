@@ -101,7 +101,7 @@ export function OrgConsoleView({
             )}
 
             {org && tab === 'overview' && overview && org.fleets && (
-              <OverviewTab data={overview} orgFleets={org.fleets} members={org.members.length} audit={org.audit ?? []} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} />
+              <OverviewTab data={overview} orgFleets={org.fleets} members={org.members.filter((m) => m.status === 'active').length} audit={org.audit ?? []} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} />
             )}
 
             {org && tab !== 'people' && !(tab === 'overview' && overview) && (

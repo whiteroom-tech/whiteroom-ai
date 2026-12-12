@@ -3,7 +3,7 @@
 import { DataTable, pageOf, Pager, Panel, type Column } from '@whiteroom/ui';
 import { fmtCost, fmtCount } from '@/lib/format';
 import { lastCallText, type OverviewAgent, type Quick, type SortKey } from '@/lib/org-overview';
-import { providerColor, SourceTag } from './bits';
+import { ProviderDot, SourceTag } from './bits';
 
 const QUICK: Array<[Quick, string]> = [['all', 'All'], ['none', 'Not told yet'], ['inferred', 'Inferred'], ['multi', 'More than one model'], ['high', 'High risk']];
 const PER = 10;
@@ -48,7 +48,7 @@ export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, di
         <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {a.models.slice(0, 3).map((m) => (
             <span key={`${m.provider}|${m.model}`} title={m.provider} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-              <span aria-hidden="true" className="wr-org-dot" style={{ width: 8, height: 8, background: providerColor(m.provider) }} />
+              <ProviderDot provider={m.provider} />
               <span className="wr-org-mono" style={{ fontSize: 'var(--fs-sm)', overflowWrap: 'anywhere' }}>{m.model}</span>
               {a.models.length > 1 && <span style={{ color: 'var(--tx2)', fontSize: 'var(--fs-sm)' }}>{Math.round(m.share * 100)}%</span>}
             </span>

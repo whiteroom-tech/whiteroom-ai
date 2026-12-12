@@ -45,6 +45,8 @@ describe('buildAgents', () => {
     expect(aws.platform).toEqual({ value: 'AWS', source: 'inferred' });
     // Runs on is Told only (P4): never inferred.
     expect(aws.runsOn).toEqual({ value: NOT_TOLD, source: 'none' });
+    const az = buildAgents([fleet('f', [{ agentId: 'a', models: [m('azure-openai', 'my-deploy', 9, 9, 'OpenAI', 'Your Azure tenant')] }])], [])[0];
+    expect(az.platform).toEqual({ value: 'Azure', source: 'inferred' });
   });
 
   it('takes only the register\'s risk and test facts', () => {
@@ -101,7 +103,8 @@ describe('the map', () => {
 
 describe('tiles and the risk strip', () => {
   it('adds up calls, spend, models and agents not told', () => {
-    expect(tiles(buildAgents([F1], []))).toEqual({ agents: 4, multiModel: 2, providers: 4, models: 5, calls: 95, costMicros: 1390, notTold: 4 });
+    // Not told: named agents with no platform on record (two, three, idle); unnamed calls never count.
+    expect(tiles(buildAgents([F1], []))).toEqual({ agents: 4, multiModel: 2, providers: 4, models: 5, calls: 95, costMicros: 1390, notTold: 3 });
   });
 
   it('counts high-risk agents, gaps where a regulation applies, and core controls off in regulated fleets', () => {
@@ -145,3 +148,34 @@ describe('the table', () => {
     expect(lastCallText(null, NOW)).toBe('No calls');
   });
 });
+
+describe('scope of what counts', () => {
+  it('leaves out register entries of fleets that are unavailable or capped, keeps those of unknown fleets', () => {
+    const capped = fleet('cap', [{ agentId: 'busy', models: [m('anthropic', 'x', 5, 5)] }], { truncated: true });
+    const agents = buildAgents([capped, { fleetId: 'unknown', exists: false }], [reg('cap', 'quiet'), reg('down', 'x'), reg('unknown', 'y')], ['down']);
+    expect(agents.map((a) => a.name).sort()).toEqual(['busy', 'y']);
+  });
+
+  it('counts a regulation only where it applies to the agent (notApplying)', () => {
+    const packs = [{ packId: 'insurance', regulations: [{ id: 'naic', name: 'NAIC' }, { id: 'co', name: 'Colorado' }], notApplying: { a: ['co'], b: ['naic', 'co'] } }];
+    const f = fleet('r', [{ agentId: 'a', models: [m('anthropic', 'x', 1, 1)] }, { agentId: 'b', models: [m('anthropic', 'x', 1, 1)] }, { agentId: null, models: [m('anthropic', 'x', 1, 1)] }], { packs });
+    const agents = buildAgents([f], []);
+    const by = (k: string | null) => agents.find((x) => x.agentId === k)!;
+    expect(by('a').regulations).toEqual(['naic']);
+    expect(by('b').regulations).toEqual([]);
+    // b has no regulation, the unnamed calls can't be rated: only a is a gap, across one regulation.
+    expect(riskStrip(agents, [f], NOW)).toMatchObject({ gaps: 1, regulations: 2 });
+    expect(riskStrip([by('a')], [f], NOW)).toMatchObject({ gaps: 1, regulations: 1 });
+    expect(riskStrip([by('b')], [f], NOW)).toMatchObject({ gaps: 0, regulations: 0, controlsOff: 0 });
+  });
+
+  it('shows at most 10 values in an opened column; the rest stay in an Other that points to the table', () => {
+    const many = buildAgents([fleet('f', Array.from({ length: 30 }, (_, i) => ({ agentId: `a${i}`, models: [m('anthropic', `model-${i}`, 10 + i, 1)] })))], []);
+    const col = buildMap(flowsOf(many, 'calls'), null, new Set(['model'])).nodes.filter((n) => n.col === 'model');
+    expect(col).toHaveLength(10);
+    const other = col.find((n) => n.key === OTHER)!;
+    expect(other).toMatchObject({ label: 'Other 21', openable: false });
+    for (const n of col) { expect(n.h).toBeGreaterThan(0); expect(n.labelY).toBeGreaterThanOrEqual(20); expect(n.labelY).toBeLessThanOrEqual(MAP_H - 20); }
+  });
+});
+

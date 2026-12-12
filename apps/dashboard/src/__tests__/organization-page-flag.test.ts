@@ -2,11 +2,13 @@
 // (spec §6.0): with the flag off nothing changes, including which fleets show.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const m = vi.hoisted(() => ({ getMyOrganization: vi.fn() }));
+const m = vi.hoisted(() => ({ getMyOrganization: vi.fn(), fetchOrgSnapshot: vi.fn(), readOrgRegister: vi.fn() }));
 vi.mock('@/auth', () => ({ auth: async () => ({ user: { id: 'u1' } }) }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ host: 'app.test' }) }));
 vi.mock('next/navigation', () => ({ redirect: vi.fn() }));
 vi.mock('@/lib/organizations', () => ({ getMyOrganization: m.getMyOrganization }));
+vi.mock('@/lib/org-snapshot', () => ({ fetchOrgSnapshot: m.fetchOrgSnapshot, readOrgRegister: m.readOrgRegister }));
+vi.mock('@/lib/app-origin', () => ({ appOrigin: () => 'https://app.test' }));
 vi.mock('@/app/organization/organization-view', () => ({ OrganizationView: () => null }));
 vi.mock('@/app/organization/org-console-view', () => ({ OrgConsoleView: () => null }));
 
@@ -17,7 +19,11 @@ const { OrgConsoleView } = await import('@/app/organization/org-console-view');
 const mine = { membership: { orgId: 'o1', orgName: 'Acme', role: 'admin' }, org: null, invitations: [] };
 const page = (params: Record<string, string> = {}) => OrganizationPage({ searchParams: Promise.resolve(params) });
 
-beforeEach(() => { m.getMyOrganization.mockReset().mockResolvedValue(mine); });
+beforeEach(() => {
+  m.getMyOrganization.mockReset().mockResolvedValue(mine);
+  m.fetchOrgSnapshot.mockReset().mockResolvedValue({ fleets: new Map([['f1', { fleetId: 'f1', exists: true }]]), unavailable: [], asOf: 'now' });
+  m.readOrgRegister.mockReset().mockResolvedValue([]);
+});
 afterEach(() => { delete process.env.WR_ORG_CONSOLE; });
 
 describe('/organization flag', () => {
@@ -31,7 +37,37 @@ describe('/organization flag', () => {
     process.env.WR_ORG_CONSOLE = 'on';
     const el = await page({ tab: 'risk', w: '30' });
     expect(el.type).toBe(OrgConsoleView);
-    expect(m.getMyOrganization).toHaveBeenCalledWith({ ownedOnly: true });
+    expect(m.getMyOrganization).toHaveBeenCalledWith({ ownedOnly: true, usage: false });
     expect(el.props).toMatchObject({ tab: 'risk', windowDays: 30, consoleMode: false });
+  });
+
+  describe('Overview data (only for an owner or admin, only their fleets)', () => {
+    const withFleets = (role: string) => ({ ...mine, membership: { ...mine.membership, role }, org: { fleets: role === 'member' ? null : [{ fleetId: 'f1' }, { fleetId: 'f2' }] } });
+    beforeEach(() => { process.env.WR_ORG_CONSOLE = 'on'; });
+
+    it('reads the snapshot and register for the org\'s own fleet ids', async () => {
+      m.getMyOrganization.mockResolvedValue(withFleets('admin'));
+      const el = await page({ tab: 'overview', w: '1', fleet: 'f2' });
+      expect(m.fetchOrgSnapshot).toHaveBeenCalledWith(['f1', 'f2'], 1);
+      expect(m.readOrgRegister).toHaveBeenCalledWith(['f1', 'f2']);
+      expect(el.props.overview).toMatchObject({ fleet: 'f2', unavailable: [], appOrigin: 'https://app.test' });
+    });
+
+    it('drops a ?fleet= that isn\'t one of the org\'s', async () => {
+      m.getMyOrganization.mockResolvedValue(withFleets('owner'));
+      const el = await page({ tab: 'overview', fleet: 'someone-elses' });
+      expect(el.props.overview.fleet).toBeNull();
+    });
+
+    it('reads nothing for a member, or on People (which loads usage instead)', async () => {
+      m.getMyOrganization.mockResolvedValue(withFleets('member'));
+      const el = await page({ tab: 'overview' });
+      expect(el.props).toMatchObject({ tab: 'people', overview: null });
+      m.getMyOrganization.mockResolvedValue(withFleets('admin'));
+      await page({ tab: 'people' });
+      expect(m.getMyOrganization).toHaveBeenLastCalledWith({ ownedOnly: true, usage: true });
+      expect(m.fetchOrgSnapshot).not.toHaveBeenCalled();
+      expect(m.readOrgRegister).not.toHaveBeenCalled();
+    });
   });
 });

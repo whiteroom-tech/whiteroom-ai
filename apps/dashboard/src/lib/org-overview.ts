@@ -58,32 +58,41 @@ export interface OverviewAgent {
   risk: 'low' | 'medium' | 'high' | null;
   lastTestedOn: string | null;
   evidenceCount: number;
-  /** The fleet has an industry pack on. */
-  regulated: boolean;
+  /** Ids of the regulations that apply to it: its fleet's packs, less those the engine says don't apply where it operates. */
+  regulations: string[];
 }
-
-export interface FleetMeta { fleetId: string; label: string | null; ownerEmail: string | null }
 
 const keyOf = (fleetId: string, agentId: string | null) => `${fleetId}\u0000${agentId ?? ''}`;
 const RISKS = new Set(['low', 'medium', 'high']);
 
-/** Platform when not told: AWS from Bedrock calls, Microsoft from Azure calls, shown as Inferred. */
+/** Platform when not told: AWS from Bedrock calls, Azure from Azure OpenAI calls, shown as Inferred. */
 function inferPlatform(models: AgentModel[]): { value: string; source: Source } {
   const top = [...models].sort((a, b) => b.calls - a.calls)[0];
   if (top?.provider === 'AWS Bedrock') return { value: 'AWS', source: 'inferred' };
-  if (top?.provider === 'Azure OpenAI') return { value: 'Microsoft 365', source: 'inferred' };
+  if (top?.provider === 'Azure OpenAI') return { value: 'Azure', source: 'inferred' };
   return { value: NOT_TOLD, source: 'none' };
 }
 
 /**
  * Every agent the org's fleets know (spec §3.2.7): the snapshot's agents
  * (known, called in the window, or unnamed calls) plus register entries the
- * snapshot doesn't name. Fleets the engine doesn't know or couldn't answer
- * for contribute only their register entries' names, with no calls.
+ * snapshot doesn't name. A fleet the engine doesn't know adds its register
+ * entries with no calls. A fleet that couldn't answer (`unavailable`) or was
+ * capped (`truncated`) adds none: the page says so, and "No calls" would be
+ * wrong for them.
  */
-export function buildAgents(fleets: readonly SnapshotFleet[], register: readonly OrgRegisterRow[]): OverviewAgent[] {
+export function buildAgents(fleets: readonly SnapshotFleet[], register: readonly OrgRegisterRow[], unavailable: readonly string[] = []): OverviewAgent[] {
   const reg = new Map(register.map((r) => [keyOf(r.fleetId, r.agentId), r]));
-  const regulatedFleets = new Set(fleets.filter((f) => f.exists && f.packs.length > 0).map((f) => f.fleetId));
+  const packsOf = new Map(fleets.map((f) => [f.fleetId, f.exists ? f.packs : []]));
+  const skip = new Set([...unavailable, ...fleets.filter((f) => f.exists && f.truncated).map((f) => f.fleetId)]);
+  const regulationsOf = (fleetId: string, agentId: string | null) => {
+    const ids = new Set<string>();
+    for (const p of packsOf.get(fleetId) ?? []) {
+      const not = new Set(agentId === null ? [] : p.notApplying[agentId] ?? []);
+      for (const r of p.regulations) if (!not.has(r.id)) ids.add(r.id);
+    }
+    return [...ids];
+  };
   const out = new Map<string, OverviewAgent>();
   const make = (fleetId: string, agentId: string | null, calls: number, costMicros: number, lastCallHour: string | null, models: AgentModel[]): OverviewAgent => {
     const r = agentId === null ? undefined : reg.get(keyOf(fleetId, agentId));
@@ -94,7 +103,7 @@ export function buildAgents(fleets: readonly SnapshotFleet[], register: readonly
       risk: r && r.riskRating && RISKS.has(r.riskRating) ? (r.riskRating as OverviewAgent['risk']) : null,
       lastTestedOn: r?.lastTestedOn ?? null,
       evidenceCount: r?.evidenceCount ?? 0,
-      regulated: regulatedFleets.has(fleetId),
+      regulations: regulationsOf(fleetId, agentId),
     };
   };
   for (const f of fleets) {
@@ -111,6 +120,7 @@ export function buildAgents(fleets: readonly SnapshotFleet[], register: readonly
     }
   }
   for (const r of register) {
+    if (skip.has(r.fleetId)) continue;
     const k = keyOf(r.fleetId, r.agentId);
     if (!out.has(k)) out.set(k, make(r.fleetId, r.agentId, 0, 0, null, []));
   }
@@ -128,7 +138,11 @@ export function gapOf(a: OverviewAgent, now: number): string | null {
   return null;
 }
 
-export const notTold = (a: OverviewAgent) => a.runsOn.source === 'none' || a.platform.source === 'none';
+/**
+ * Nothing on record about where a named agent runs: neither told (P4) nor
+ * inferred from its endpoint. Unnamed calls can't be told, so never count.
+ */
+export const notTold = (a: OverviewAgent) => a.agentId !== null && a.runsOn.source === 'none' && a.platform.source === 'none';
 
 export interface Tiles {
   agents: number;
@@ -154,7 +168,7 @@ export function tiles(agents: readonly OverviewAgent[]): Tiles {
   };
 }
 
-/** The controls always shown on the Controls tab (spec §5.4); a regulated fleet with one off is a gap. */
+/** The core controls (spec §5.4); a regulated fleet with one off counts in the strip. */
 export const CORE_CONTROLS: Array<{ label: string; types: string[] }> = [
   { label: 'Spend limits', types: ['spend_cap'] },
   { label: 'Keyword rules', types: ['keyword'] },
@@ -165,14 +179,18 @@ export const CORE_CONTROLS: Array<{ label: string; types: string[] }> = [
 
 export interface RiskStrip { high: number; highStale: number; gaps: number; regulations: number; controlsOff: number }
 
-/** The Risk and controls strip: high-risk agents, compliance gaps where a regulation applies, core controls off in regulated fleets. */
+/**
+ * The Risk and controls strip, for the agents and fleets in view: high-risk
+ * agents, named agents with a gap where a regulation applies, core controls
+ * off in fleets where one applies.
+ */
 export function riskStrip(agents: readonly OverviewAgent[], fleets: readonly SnapshotFleet[], now: number): RiskStrip {
   const high = agents.filter((a) => a.risk === 'high');
-  const regs = new Set<string>();
+  const regs = new Set(agents.flatMap((a) => a.regulations));
+  const regulatedFleets = new Set(agents.filter((a) => a.regulations.length > 0).map((a) => a.fleetId));
   let controlsOff = 0;
   for (const f of fleets) {
-    if (!f.exists || f.packs.length === 0) continue;
-    for (const p of f.packs) for (const r of p.regulations) regs.add(r.id);
+    if (!f.exists || !regulatedFleets.has(f.fleetId)) continue;
     const mode = (types: string[]): GovMode => {
       const modes = f.controls.filter((c) => types.includes(c.ruleType)).map((c) => c.mode);
       return modes.includes('enforce') ? 'enforce' : modes.includes('watch') ? 'watch' : 'off';
@@ -182,7 +200,7 @@ export function riskStrip(agents: readonly OverviewAgent[], fleets: readonly Sna
   return {
     high: high.length,
     highStale: high.filter((a) => !a.lastTestedOn || now - Date.parse(a.lastTestedOn) > DAYS_90).length,
-    gaps: agents.filter((a) => a.regulated && gapOf(a, now)).length,
+    gaps: agents.filter((a) => a.agentId !== null && a.regulations.length > 0 && gapOf(a, now)).length,
     regulations: regs.size,
     controlsOff,
   };
@@ -213,10 +231,12 @@ export function flowsOf(agents: readonly OverviewAgent[], metric: Metric): Flow[
 }
 
 export const MAP_H = 440;
-export const MAP_GAP = 12;
+const MAP_GAP = 12;
 /** Each column's left edge on the 1000-wide drawing; a box is 9 wide. */
 export const MAP_X = [0, 330, 661, 991] as const;
 const CAP = 6;
+/** An opened column shows at most this many; the rest stay in Other, which then points to the table. */
+const OPEN_CAP = 10;
 export const OTHER = 'Other';
 
 export interface MapNode {
@@ -234,15 +254,17 @@ export interface MapNode {
   h: number;
   /** Where its label sits, kept 40 apart. */
   labelY: number;
-  /** "Other N": opens the folded values on click. */
+  /** "Other N": the folded values. */
   other: string[] | null;
+  /** Other opens on click; false once its column is open (the rest are in the table). */
+  openable: boolean;
 }
-export interface MapLink { d: string; width: number; provider: Provider; hi: boolean; ci: number }
+export interface MapLink { d: string; width: number; provider: Provider; hi: boolean }
 export interface FlowMap { nodes: MapNode[]; links: MapLink[]; total: number }
 
 /** A flow matches the pick when its value in that column is the picked one. */
 export const flowMatches = (f: Flow, pick: Pick | null) => !pick || f[pick.col] === pick.key;
-export const agentMatches = (a: OverviewAgent, pick: Pick | null) =>
+const agentMatches = (a: OverviewAgent, pick: Pick | null) =>
   !pick || (pick.col === 'provider' ? a.models.some((m) => m.provider === pick.key)
     : pick.col === 'model' ? a.models.some((m) => m.model === pick.key)
     : a[pick.col].value === pick.key);
@@ -255,8 +277,9 @@ export function buildMap(flows: readonly Flow[], pick: Pick | null, open: Readon
     for (const f of flows) sums.set(f[c.key], (sums.get(f[c.key]) ?? 0) + f.w);
     const order = (k: string) => (c.key === 'provider' ? PROVIDERS.indexOf(k as Provider) : k === NOT_TOLD ? 1e9 : -(sums.get(k) ?? 0));
     const present = [...sums.keys()].sort((x, y) => order(x) - order(y) || x.localeCompare(y));
-    if (present.length <= CAP || open.has(c.key)) { keep.set(c.key, { list: present, other: [] }); continue; }
-    const top = new Set([...present].sort((x, y) => (sums.get(y) ?? 0) - (sums.get(x) ?? 0)).slice(0, CAP - 1));
+    const cap = open.has(c.key) ? OPEN_CAP : CAP;
+    if (present.length <= cap) { keep.set(c.key, { list: present, other: [] }); continue; }
+    const top = new Set([...present].sort((x, y) => (sums.get(y) ?? 0) - (sums.get(x) ?? 0)).slice(0, cap - 1));
     keep.set(c.key, { list: [...present.filter((k) => top.has(k)), OTHER], other: present.filter((k) => !top.has(k)) });
   }
   const nodeOf = (ck: ColumnKey, f: Flow) => (keep.get(ck)!.other.includes(f[ck]) ? OTHER : f[ck]);
@@ -278,7 +301,7 @@ export function buildMap(flows: readonly Flow[], pick: Pick | null, open: Readon
     for (const i of info) {
       const h = Math.max(i.v * k, 3);
       const other = i.key === OTHER ? keep.get(c.key)!.other : null;
-      const n: MapNode = { col: c.key, ci, key: i.key, label: other ? `Other ${other.length}` : i.key, agents: i.agents, inferred: i.inferred, v: i.v, picked: i.picked, y, h, labelY: y + h / 2, other };
+      const n: MapNode = { col: c.key, ci, key: i.key, label: other ? `Other ${other.length}` : i.key, agents: i.agents, inferred: i.inferred, v: i.v, picked: i.picked, y, h, labelY: y + h / 2, other, openable: !!other && !open.has(c.key) };
       col.push(n); at.set(`${c.key}|${i.key}`, n);
       y += h + MAP_GAP;
     }
@@ -315,8 +338,8 @@ export function buildMap(flows: readonly Flow[], pick: Pick | null, open: Readon
     };
     for (const g of gl) {
       const sN = at.get(`${a}|${g.s}`)!, tN = at.get(`${b}|${g.t}`)!;
-      links.push({ d: path(sN.y + g.o, tN.y + g.i, g.v * k), width: Math.max(g.v * k, 1), provider: g.p, hi: false, ci });
-      if (pick && g.sv > 0) links.push({ d: path(sN.y + g.o, tN.y + g.i, g.sv * k), width: Math.max(g.sv * k, 1.5), provider: g.p, hi: true, ci });
+      links.push({ d: path(sN.y + g.o, tN.y + g.i, g.v * k), width: Math.max(g.v * k, 1), provider: g.p, hi: false });
+      if (pick && g.sv > 0) links.push({ d: path(sN.y + g.o, tN.y + g.i, g.sv * k), width: Math.max(g.sv * k, 1.5), provider: g.p, hi: true });
     }
   }
   return { nodes, links, total };

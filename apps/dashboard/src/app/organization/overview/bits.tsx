@@ -1,6 +1,6 @@
 'use client';
 
-import { chartColor, Tag } from '@whiteroom/ui';
+import { chartColor, MarkKey, Tag, type ChartToken } from '@whiteroom/ui';
 import { fmtCost, fmtTokens } from '@/lib/format';
 import { PROVIDER_TOKEN, SOURCE_LABEL, type Metric, type Provider, type Source } from '@/lib/org-overview';
 
@@ -13,11 +13,11 @@ export function SourceTag({ source }: { source: Source }) {
   return <Tag tone={source === 'seen' ? 'brand' : 'muted'}>{SOURCE_LABEL[source]}</Tag>;
 }
 
-export function ProviderDot({ provider }: { provider: Provider }) {
-  return <span aria-hidden="true" className="wr-org-dot" style={{ background: chartColor(PROVIDER_TOKEN[provider]) }} />;
-}
+export const ProviderDot = ({ provider }: { provider: Provider }) => <MarkKey token={PROVIDER_TOKEN[provider]} kind="dot" />;
 
 export const providerColor = (p: Provider) => chartColor(PROVIDER_TOKEN[p]);
+/** A map or list value's colour: its provider's in the provider column, neutral elsewhere. */
+export const valueToken = (col: string, key: string): ChartToken => (col === 'provider' && key in PROVIDER_TOKEN ? PROVIDER_TOKEN[key as Provider] : 'chart-neutral');
 
 /** A metric's value as the map and lists print it. */
 export function metricText(metric: Metric, v: number, agents: number): string {

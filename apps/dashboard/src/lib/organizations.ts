@@ -151,7 +151,7 @@ async function orgFleets(orgId: string, ownedOnly = false): Promise<Array<{ user
  * established that the viewer may see it, and pass `full` only for a viewer
  * who may see members' fleets (an owner, an admin, or WhiteRoom staff).
  */
-async function loadOrganization(orgId: string, full: boolean, ownedOnly = false): Promise<OrgDetail | null> {
+async function loadOrganization(orgId: string, full: boolean, ownedOnly = false, withUsage = true): Promise<OrgDetail | null> {
   const { rows: orgRows } = await db().query(
     `SELECT id, name, created_at::text FROM organizations WHERE id = $1`,
     [orgId],
@@ -182,7 +182,7 @@ async function loadOrganization(orgId: string, full: boolean, ownedOnly = false)
       : Promise.resolve(null),
   ]);
 
-  const usage = fleetRows ? await fetchFleetUsage(fleetRows.map((f) => f.fleet_id)) : null;
+  const usage = fleetRows && withUsage ? await fetchFleetUsage(fleetRows.map((f) => f.fleet_id)) : null;
 
   return {
     id: orgRows[0].id,
@@ -205,7 +205,8 @@ async function loadOrganization(orgId: string, full: boolean, ownedOnly = false)
           label: f.label ?? null,
           ownerUserId: f.user_id,
           ownerEmail: f.email ?? null,
-          ...(usage?.byFleet.get(f.fleet_id) ?? { exists: false }),
+          // Without usage, existence isn't checked here: the org console's Overview reads it from its own snapshot.
+          ...(usage ? usage.byFleet.get(f.fleet_id) ?? { exists: false } : { exists: true }),
         }))
       : null,
     usageWindowDays: usage?.windowDays ?? null,
@@ -240,8 +241,10 @@ export interface MyOrganization {
  * What the signed-in user's /organization page shows. Read fresh every request,
  * so a removal, a leave or a role change applies on the next one.
  * `ownedOnly`: the org console's consent rule (spec D3), fleets members own.
+ * `usage: false` skips the engine's usage read (the console's Overview has
+ * its own snapshot): fleets then carry no usage and aren't checked to exist.
  */
-export async function getMyOrganization({ ownedOnly = false }: { ownedOnly?: boolean } = {}): Promise<MyOrganization> {
+export async function getMyOrganization({ ownedOnly = false, usage = true }: { ownedOnly?: boolean; usage?: boolean } = {}): Promise<MyOrganization> {
   const actor = await currentActor();
 
   const [membership, invitesRes] = await Promise.all([
@@ -257,7 +260,7 @@ export async function getMyOrganization({ ownedOnly = false }: { ownedOnly?: boo
     ),
   ]);
 
-  const org = membership ? await loadOrganization(membership.orgId, canManage(membership.role), ownedOnly) : null;
+  const org = membership ? await loadOrganization(membership.orgId, canManage(membership.role), ownedOnly, usage) : null;
 
   return {
     membership,

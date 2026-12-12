@@ -1,8 +1,9 @@
 'use client';
 
+import { SplitBar } from '@whiteroom/ui';
 import { fmtCost, fmtTokens } from '@/lib/format';
-import { PROVIDERS, type Metric, type OverviewAgent, type Provider } from '@/lib/org-overview';
-import { metricText, ProviderDot, providerColor } from './bits';
+import { PROVIDERS, PROVIDER_TOKEN, type Metric, type OverviewAgent, type Provider } from '@/lib/org-overview';
+import { metricText, ProviderDot } from './bits';
 
 const weight = (metric: Metric, m: OverviewAgent['models'][number]) => (metric === 'agents' ? m.share : metric === 'calls' ? m.calls : m.costMicros);
 
@@ -29,9 +30,8 @@ export function FleetsView({ fleets, agents, metric, label, onFleet }: {
             <span className="wr-org-mono" style={{ display: 'block', fontWeight: 600, overflowWrap: 'anywhere' }}>{r.f}</span>
             <span style={{ display: 'block', fontSize: 'var(--fs-sm)', color: 'var(--tx3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label(r.f)}</span>
           </span>
-          <span className="wr-org-bar" aria-hidden="true">
-            {PROVIDERS.filter((p) => r.byP.get(p)).map((p) => <span key={p} style={{ display: 'block', height: 10, background: providerColor(p), width: `${((r.byP.get(p)! / max) * 100).toFixed(1)}%` }} />)}
-          </span>
+          <SplitBar height={10} total={max} tabStop={false} label={`${r.f} by model provider`} format={(v) => metricText(metric, v, 0)}
+            parts={PROVIDERS.filter((p) => r.byP.get(p)).map((p) => ({ label: p, value: r.byP.get(p)!, token: PROVIDER_TOKEN[p] }))} />
           <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
             <span style={{ display: 'block', fontWeight: 600 }}>{metricText(metric, r.v, r.as.length)}</span>
             <span style={{ display: 'block', fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>{metric === 'spend' ? `${r.as.length} agents` : `${fmtCost(r.as.reduce((t, a) => t + a.costMicros, 0))} spend`}</span>
@@ -54,9 +54,8 @@ export function ProvidersView({ agents, metric, onProvider }: { agents: Overview
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div className="wr-org-bar" aria-hidden="true" style={{ height: 14 }}>
-        {list.map((p) => <span key={p} style={{ display: 'block', height: 14, background: providerColor(p), width: `${((agg.get(p)!.v / total) * 100).toFixed(1)}%` }} />)}
-      </div>
+      <SplitBar height={14} label="Share by model provider" format={(v) => `${Math.round((v / total) * 100)}%`}
+        parts={list.map((p) => ({ label: p, value: agg.get(p)!.v, token: PROVIDER_TOKEN[p] }))} />
       <div style={{ display: 'flex', flexDirection: 'column' }}>
         {list.map((p) => {
           const e = agg.get(p)!;

@@ -141,7 +141,7 @@ describe('org console, Overview', () => {
 
   it('shows totals, the map, every agent including idle ones, and the register risk (acceptance 2, 7)', () => {
     render({ mine: mineFor('owner'), tab: 'overview', overview: overview() });
-    for (const s of ['Agents', 'Model providers', 'Where it runs', '2 not told', 'high-risk agents', 'Where they run, and which models they call', 'All agents', 'triage', 'idle-bot', 'No calls', 'Recent membership activity']) {
+    for (const s of ['Agents', 'Model providers', 'Where it runs', '2 not told', 'high-risk agent', 'Where they run, and which models they call', 'All agents', 'triage', 'idle-bot', 'No calls', 'Recent membership activity']) {
       expect(text()).toContain(s);
     }
     expect(text()).not.toContain('Coming next');
@@ -155,9 +155,19 @@ describe('org console, Overview', () => {
     expect(text()).toContain('Its owner, ana@acme.test, changes it in their fleet.');
     expect(hrefs().some((u) => u.includes('/agents/'))).toBe(false);
     act(() => root?.unmount()); root = null;
+    // u2 owns it, but another fleet is open in this browser: /agents/triage would show that one.
+    const openTriage = () => act(() => ([...el.querySelectorAll('[role="row"]')].find((r) => r.textContent?.includes('triage')) as HTMLElement).click());
+    localStorage.setItem('wr_fleet', 'fleet-other');
     render({ mine: mineFor('owner'), tab: 'overview', overview: overview(), viewerId: 'u2' });
-    act(() => ([...el.querySelectorAll('[role="row"]')].find((r) => r.textContent?.includes('triage')) as HTMLElement).click());
+    openTriage();
+    expect(text()).toContain("It's in your fleet fleet-claims. Switch to that fleet to open it.");
+    expect(hrefs().some((u) => u.includes('/agents/'))).toBe(false);
+    act(() => root?.unmount()); root = null;
+    localStorage.setItem('wr_fleet', 'fleet-claims');
+    render({ mine: mineFor('owner'), tab: 'overview', overview: overview(), viewerId: 'u2' });
+    openTriage();
     expect(hrefs()).toContain('/agents/triage');
+    localStorage.removeItem('wr_fleet');
   });
 
   it('says when a fleet is not available right now (acceptance 5)', () => {

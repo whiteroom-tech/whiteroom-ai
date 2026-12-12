@@ -35,8 +35,10 @@ export default async function OrganizationPage({
     return <OrganizationView mine={mine} viewerId={session.user.id} consoleMode={consoleMode} />;
   }
   // Org console: only fleets members own (spec D3), membership read fresh.
-  const mine = await getMyOrganization({ ownedOnly: true });
   const params = await searchParams;
+  // Only People and fleets shows usage; Overview reads the snapshot instead.
+  // (A manager's tab is what pickTab gives an owner; a member sees no fleets.)
+  const mine = await getMyOrganization({ ownedOnly: true, usage: pickTab(params.tab, 'owner') === 'people' });
   const role = mine.membership?.role ?? null;
   const tab = pickTab(params.tab, role);
   const windowDays = pickWindow(params.w);

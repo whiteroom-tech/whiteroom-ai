@@ -1,13 +1,13 @@
 'use client';
 
-import { Button, Panel } from '@whiteroom/ui';
+import { Button, MeterBar, Panel, type ChartToken } from '@whiteroom/ui';
 import { fmtCost, fmtTokens } from '@/lib/format';
 import { RISK_LABEL } from '@/lib/agent-register';
-import { COLUMNS, flowMatches, gapOf, lastCallText, notTold, type Flow, type Metric, type OverviewAgent, type Pick, type Provider } from '@/lib/org-overview';
+import { COLUMNS, flowMatches, gapOf, lastCallText, notTold, PROVIDER_TOKEN, type Flow, type Metric, type OverviewAgent, type Pick, type Provider } from '@/lib/org-overview';
 import type { SnapshotControl } from '@/lib/org-snapshot';
-import { metricText, providerColor, SourceTag } from './bits';
+import { metricText, SourceTag } from './bits';
 
-function Bars({ title, rows }: { title: string; rows: Array<{ label: string; text: string; pct: number; color: string }> }) {
+function Bars({ title, rows }: { title: string; rows: Array<{ label: string; text: string; value: number; max: number; token: ChartToken }> }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
       <div style={{ fontSize: 'var(--fs-md)', fontWeight: 600 }}>{title}</div>
@@ -17,9 +17,7 @@ function Bars({ title, rows }: { title: string; rows: Array<{ label: string; tex
             <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{r.label}</span>
             <span style={{ color: 'var(--tx2)', fontVariantNumeric: 'tabular-nums' }}>{r.text}</span>
           </div>
-          <div style={{ height: 6, background: 'var(--track)', borderRadius: 3, marginTop: 4 }}>
-            <div style={{ height: 6, borderRadius: 3, width: `${Math.max(3, r.pct).toFixed(0)}%`, background: r.color }} />
-          </div>
+          <div style={{ marginTop: 4 }}><MeterBar value={r.value} max={r.max} token={r.token} label={`${title}: ${r.label}`} format={() => r.text} interactive={false} /></div>
         </div>
       ))}
     </div>
@@ -44,7 +42,7 @@ function Stats({ items }: { items: Array<{ v: string; l: string }> }) {
  * picked. An agent links to its fleet only when the viewer owns that fleet;
  * otherwise it names the owner, who changes it there (D7).
  */
-export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, fleetLabel, controls, ownerOf, openHref, now, onAgent, onShowNotTold, onClear }: {
+export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, fleetLabel, controls, open, now, onAgent, onShowNotTold, onClear }: {
   agent: OverviewAgent | null;
   pick: Pick | null;
   flows: Flow[];
@@ -53,8 +51,8 @@ export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, f
   windowLabel: string;
   fleetLabel: string;
   controls: (fleetId: string) => SnapshotControl[];
-  ownerOf: (fleetId: string) => string | null;
-  openHref: (a: OverviewAgent) => string | null;
+  /** How to reach the agent in its fleet: a link, or a line saying who or what. */
+  open: (a: OverviewAgent) => { href: string } | { note: string } | null;
   now: number;
   onAgent: (key: string) => void;
   onShowNotTold: () => void;
@@ -69,15 +67,14 @@ export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, f
   if (agent) {
     const served = agent.models[0];
     const enforced = controls(agent.fleetId).filter((c) => c.mode === 'enforce').length;
-    const gap = agent.regulated ? gapOf(agent, now) : null;
-    const href = openHref(agent);
-    const owner = ownerOf(agent.fleetId);
+    const gap = agent.regulations.length > 0 && agent.agentId !== null ? gapOf(agent, now) : null;
+    const how = open(agent);
     body = (
       <>
         <div>
           {kicker(`Agent in ${agent.fleetId}`)}
           {title(agent.name, true)}
-          {note(agent.models.length > 1 ? `Calls ${agent.models.length} models; its calls split by model below.` : agent.models.length ? 'Calls one model.' : `No calls in the ${windowLabel}.`)}
+          {note(agent.models.length > 1 ? `Calls ${agent.models.length} models.` : agent.models.length ? 'Calls one model.' : `No calls in the ${windowLabel}.`)}
         </div>
         <Stats items={[{ v: fmtTokens(agent.calls), l: `calls, ${windowLabel}` }, { v: fmtCost(agent.costMicros), l: `spend, ${windowLabel}` }, { v: lastCallText(agent.lastCallHour, now), l: 'last call' }]} />
         <dl className="wr-org-facts">
@@ -89,12 +86,12 @@ export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, f
           <dt>Controls in its fleet</dt><dd>{enforced} enforced <SourceTag source="seen" /></dd>
         </dl>
         {agent.models.length > 0 && (
-          <Bars title="Models, share of calls" rows={agent.models.map((m) => ({ label: agent.models.filter((x) => x.model === m.model).length > 1 ? `${m.model} (${m.provider})` : m.model, text: `${Math.round(m.share * 100)}%`, pct: m.share * 100, color: providerColor(m.provider) }))} />
+          <Bars title="Models, share of calls" rows={agent.models.map((m) => ({ label: agent.models.filter((x) => x.model === m.model).length > 1 ? `${m.model} (${m.provider})` : m.model, text: `${Math.round(m.share * 100)}%`, value: m.share, max: 1, token: PROVIDER_TOKEN[m.provider] }))} />
         )}
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          {href
-            ? <a href={href} className="wr-btn wr-btn--primary wr-btn--h36" style={{ textDecoration: 'none' }}>Open in its fleet</a>
-            : owner && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Its owner, {owner}, changes it in their fleet.</span>}
+          {how && ('href' in how
+            ? <a href={how.href} className="wr-btn wr-btn--primary wr-btn--h36" style={{ textDecoration: 'none' }}>Open in its fleet</a>
+            : <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{how.note}</span>)}
           {clear}
         </div>
       </>
@@ -123,7 +120,7 @@ export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, f
           {note(`${col.source === 'Seen by WhiteRoom' ? 'Seen on calls through WhiteRoom' : 'From agent registers'}${inferred ? `. ${inferred} of ${agents.size} inferred from a Bedrock or Azure endpoint.` : '.'}`)}
         </div>
         <Stats items={[{ v: String(agents.size), l: agents.size === 1 ? 'agent' : 'agents' }, { v: fmtTokens(calls), l: `calls, ${Math.round((calls / allCalls) * 100)}% of all` }, { v: fmtCost(spend), l: `spend, ${windowLabel}` }]} />
-        <Bars title={by === 'model' ? 'By model' : 'By model provider'} rows={rows.map(([label, e]) => ({ label, text: metricText(metric, e.v, e.ids.size), pct: (e.v / max) * 100, color: providerColor(e.provider) }))} />
+        <Bars title={by === 'model' ? 'By model' : 'By model provider'} rows={rows.map(([label, e]) => ({ label, text: metricText(metric, e.v, e.ids.size), value: e.v, max, token: PROVIDER_TOKEN[e.provider] }))} />
         <div>{clear}</div>
       </>
     );

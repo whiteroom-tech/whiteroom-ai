@@ -1,11 +1,12 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Banner, Panel, SegmentedControl, StatCard } from '@whiteroom/ui';
 import { fmtCost, fmtTokens } from '@/lib/format';
 import { tabHref } from '@/lib/org-console';
+import { getFleetCredentials } from '@/lib/fleet-credentials';
 import type { OrgWindow } from '@/lib/org-window';
 import type { OrgAuditEntry, OrgFleetRow } from '@/lib/organizations';
 import type { OrgRegisterRow, SnapshotFleet } from '@/lib/org-snapshot';
@@ -53,34 +54,52 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
   const [view, setView] = useState<View>('map');
   const [fleet, setFleet] = useState<string | null>(data.fleet);
   const [pick, setPick] = useState<Pick | null>(null);
-  const [open, setOpen] = useState<Set<ColumnKey>>(new Set());
+  const [openCols, setOpen] = useState<Set<ColumnKey>>(new Set());
   const [agentKey, setAgentKey] = useState<string | null>(null);
   const [quick, setQuick] = useState<Quick>('all');
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<SortKey>('spend');
   const [dir, setDir] = useState<1 | -1>(-1);
   const [page, setPage] = useState(0);
+  // The fleet this browser has open: /agents/<id> shows that fleet's agent.
+  const [activeFleet, setActiveFleet] = useState<string | null>(null);
+  useEffect(() => setActiveFleet(getFleetCredentials().fleetId), []);
 
-  const all = useMemo(() => buildAgents(data.fleets, data.register), [data]);
+  const all = useMemo(() => buildAgents(data.fleets, data.register, data.unavailable), [data]);
   const scoped = useMemo(() => (fleet ? all.filter((a) => a.fleetId === fleet) : all), [all, fleet]);
+  const counts = useMemo(() => {
+    const c = new Map<string, number>();
+    for (const a of all) c.set(a.fleetId, (c.get(a.fleetId) ?? 0) + 1);
+    return c;
+  }, [all]);
   const flows = useMemo(() => flowsOf(scoped, metric), [scoped, metric]);
-  const map = useMemo(() => buildMap(flows, pick, open), [flows, pick, open]);
+  const map = useMemo(() => buildMap(flows, pick, openCols), [flows, pick, openCols]);
   const t = tiles(scoped);
-  const strip = riskStrip(all, data.fleets, now);
+  const strip = riskStrip(scoped, fleet ? data.fleets.filter((f) => f.fleetId === fleet) : data.fleets, now);
   const rows = tableRows(scoped, pick, quick, q, sort, dir);
   const agent = agentKey ? all.find((a) => a.key === agentKey) ?? null : null;
   const fleetIds = orgFleets.map((f) => f.fleetId);
   const meta = new Map(orgFleets.map((f) => [f.fleetId, f]));
-  const controls = new Map(data.fleets.filter((f) => f.exists).map((f) => [f.fleetId, f.exists ? f.controls : []]));
+  const controls = new Map(data.fleets.flatMap((f) => (f.exists ? [[f.fleetId, f.controls] as const] : [])));
+  const capped = data.fleets.filter((f) => f.exists && f.truncated).map((f) => f.fleetId);
+  const nameOf = (id: string) => meta.get(id)?.label || id;
   const label = (id: string) => [meta.get(id)?.label, meta.get(id)?.ownerEmail].filter(Boolean).join(' · ');
   const winLabel = WINDOW_LABEL[windowDays];
   const asOf = data.asOf ? new Date(data.asOf).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : null;
   const reset = () => { setPick(null); setAgentKey(null); setPage(0); };
   const chooseFleet = (f: string | null) => { setFleet(f); setOpen(new Set()); reset(); };
   const showNotTold = () => { setQuick('none'); reset(); document.getElementById('org-agents')?.scrollIntoView({ behavior: 'smooth' }); };
-  // "Open in its fleet" only where the viewer owns the fleet; the agent page shows the viewer's own fleet.
-  const openHref = (a: { fleetId: string; agentId: string | null }) =>
-    a.agentId && meta.get(a.fleetId)?.ownerUserId === viewerId ? `${consoleMode ? data.appOrigin : ''}/agents/${encodeURIComponent(a.agentId)}` : null;
+  // A link only to the viewer's own fleet, and only when it's the one open in this browser:
+  // /agents/<id> shows the open fleet's agent. Otherwise say who or what to switch to.
+  const open = (a: { fleetId: string; agentId: string | null }) => {
+    const owner = meta.get(a.fleetId);
+    if (!owner) return null;
+    if (owner.ownerUserId !== viewerId) return { note: `Its owner, ${owner.ownerEmail ?? 'a member'}, changes it in their fleet.` };
+    if (!a.agentId) return null;
+    if (a.fleetId !== activeFleet) return { note: `It's in your fleet ${nameOf(a.fleetId)}. Switch to that fleet to open it.` };
+    return { href: `${consoleMode ? data.appOrigin : ''}/agents/${encodeURIComponent(a.agentId)}` };
+  };
+  const extra: Record<string, string> = fleet ? { fleet } : {};
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
@@ -103,6 +122,11 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
           {data.unavailable.length === 1 ? '1 fleet is' : `${data.unavailable.length} fleets are`} not available right now, so {data.unavailable.length === 1 ? 'its' : 'their'} agents aren&apos;t counted here. Reload in a minute.
         </Banner>
       )}
+      {capped.length > 0 && (
+        <Banner variant="info">
+          {capped.map(nameOf).join(', ')} {capped.length === 1 ? 'has' : 'have'} more agents than this page lists: it shows the 500 busiest in each, so totals here are lower than the real ones.
+        </Banner>
+      )}
 
       <section aria-label="Totals" className="wr-org-strip">
         <StatCard variant="card" label="Agents" value={String(t.agents)} sub={`${t.multiModel} call more than one model`} />
@@ -121,15 +145,15 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
       </section>
 
       <section aria-label="Risk and controls" className="wr-org-links">
-        <Link className="wr-org-link" href={tabHref('risk', windowDays)}>
-          <span><strong style={{ fontSize: 'var(--fs-xl)', color: strip.high ? 'var(--bad)' : 'var(--tx)' }}>{strip.high}</strong> <span style={{ color: 'var(--tx2)' }}>high-risk agents, {strip.highStale} not tested in 90 days</span></span>
+        <Link className="wr-org-link" href={tabHref('risk', windowDays, extra)}>
+          <span><strong style={{ fontSize: 'var(--fs-xl)', color: strip.high ? 'var(--bad)' : 'var(--tx)' }}>{strip.high}</strong> <span style={{ color: 'var(--tx2)' }}>high-risk {strip.high === 1 ? 'agent' : 'agents'}{strip.highStale ? `, ${strip.highStale} not tested in 90 days` : ''}</span></span>
           <span style={{ color: 'var(--brand)', fontSize: 'var(--fs-sm)', whiteSpace: 'nowrap' }}>Risk and compliance</span>
         </Link>
-        <Link className="wr-org-link" href={tabHref('risk', windowDays)}>
-          <span><strong style={{ fontSize: 'var(--fs-xl)', color: strip.gaps ? 'var(--warn)' : 'var(--ok)' }}>{strip.gaps}</strong> <span style={{ color: 'var(--tx2)' }}>compliance gaps across {strip.regulations} {strip.regulations === 1 ? 'regulation' : 'regulations'} that apply</span></span>
+        <Link className="wr-org-link" href={tabHref('risk', windowDays, extra)}>
+          <span><strong style={{ fontSize: 'var(--fs-xl)', color: strip.gaps ? 'var(--warn)' : 'var(--ok)' }}>{strip.gaps}</strong> <span style={{ color: 'var(--tx2)' }}>{strip.regulations ? `compliance ${strip.gaps === 1 ? 'gap' : 'gaps'} across ${strip.regulations} ${strip.regulations === 1 ? 'regulation' : 'regulations'} that apply` : 'compliance gaps: no regulation applies yet'}</span></span>
           <span style={{ color: 'var(--brand)', fontSize: 'var(--fs-sm)', whiteSpace: 'nowrap' }}>See gaps</span>
         </Link>
-        <Link className="wr-org-link" href={tabHref('controls', windowDays)}>
+        <Link className="wr-org-link" href={tabHref('controls', windowDays, extra)}>
           <span><strong style={{ fontSize: 'var(--fs-xl)', color: strip.controlsOff ? 'var(--warn)' : 'var(--ok)' }}>{strip.controlsOff}</strong> <span style={{ color: 'var(--tx2)' }}>controls off where a regulation applies</span></span>
           <span style={{ color: 'var(--brand)', fontSize: 'var(--fs-sm)', whiteSpace: 'nowrap' }}>Controls</span>
         </Link>
@@ -138,7 +162,7 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
       <div role="group" aria-label="Fleet" className="wr-org-chips">
         {[null, ...fleetIds].map((f) => (
           <button key={f ?? 'all'} type="button" className="wr-org-chip" aria-pressed={fleet === f} onClick={() => chooseFleet(f)}>
-            {f ?? 'All fleets'}<span>{f ? all.filter((a) => a.fleetId === f).length : all.length}</span>
+            {f ? nameOf(f) : 'All fleets'}<span>{f ? counts.get(f) ?? 0 : all.length}</span>
           </button>
         ))}
       </div>
@@ -152,23 +176,22 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
           }
         >
           <p style={{ margin: '0 0 14px', fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>{VIEW_TEXT[view][1]}</p>
-          {view === 'map' && <FlowMapView map={map} metric={metric} pick={pick} onPick={(p) => { setPick(p); setAgentKey(null); setPage(0); }} onOpen={(c) => setOpen(new Set([...open, c]))} />}
+          {view === 'map' && <FlowMapView map={map} metric={metric} pick={pick} onPick={(p) => { setPick(p); setAgentKey(null); setPage(0); }} onOpen={(c) => setOpen(new Set([...openCols, c]))} onRest={() => document.getElementById('org-agents')?.scrollIntoView({ behavior: 'smooth' })} />}
           {view === 'fleets' && <FleetsView fleets={fleet ? [fleet] : fleetIds} agents={scoped} metric={metric} label={label} onFleet={(f) => { setView('map'); chooseFleet(f); }} />}
           {view === 'providers' && <ProvidersView agents={scoped} metric={metric} onProvider={(p) => { setView('map'); setPick({ col: 'provider', key: p }); setAgentKey(null); setPage(0); }} />}
         </Panel>
         <DetailPanel
           agent={agent} pick={pick} flows={flows} scoped={scoped} metric={metric} windowLabel={winLabel}
-          fleetLabel={fleet ? `Fleet ${fleet}` : 'Whole organization'}
+          fleetLabel={fleet ? `Fleet ${nameOf(fleet)}` : 'Whole organization'}
           controls={(id) => controls.get(id) ?? []}
-          ownerOf={(id) => meta.get(id)?.ownerEmail ?? null}
-          openHref={openHref} now={now}
+          open={open} now={now}
           onAgent={setAgentKey} onShowNotTold={showNotTold}
           onClear={() => { reset(); setOpen(new Set()); }}
         />
       </div>
 
       <AgentsTable
-        title={pick ? `Agents: ${pick.key}` : fleet ? `Agents in ${fleet}` : 'All agents'}
+        title={pick ? `Agents: ${pick.key}` : fleet ? `Agents in ${nameOf(fleet)}` : 'All agents'}
         rows={rows} quick={quick} onQuick={(v) => { setQuick(v); setPage(0); }} q={q} onSearch={(v) => { setQ(v); setPage(0); }}
         sort={sort} dir={dir} onSort={(k) => { setDir(sort === k ? (dir === 1 ? -1 : 1) : k === 'name' ? 1 : -1); setSort(k); setPage(0); }}
         page={page} onPage={setPage} selected={agentKey} onOpen={setAgentKey} now={now}
