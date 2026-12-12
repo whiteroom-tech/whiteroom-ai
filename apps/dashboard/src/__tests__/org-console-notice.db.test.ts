@@ -23,6 +23,7 @@ suite('org console P4 tables against Postgres', () => {
   let db: typeof import('@/lib/db').db;
   let notice: typeof import('@/lib/org-console-notice-store');
   let setup: typeof import('@/lib/agent-setup-store');
+  let readOrgSetup: typeof import('@/lib/org-snapshot').readOrgSetup;
   const q = async (sql: string, params: unknown[] = []) => (await db().query(sql, params)).rows;
 
   beforeAll(async () => {
@@ -45,6 +46,7 @@ suite('org console P4 tables against Postgres', () => {
     ({ db } = await import('@/lib/db'));
     notice = await import('@/lib/org-console-notice-store');
     setup = await import('@/lib/agent-setup-store');
+    ({ readOrgSetup } = await import('@/lib/org-snapshot'));
   });
   afterAll(async () => { await db?.().end(); });
 
@@ -73,5 +75,14 @@ suite('org console P4 tables against Postgres', () => {
     expect(await setup.writeSetup('f1', 'a1', { runsOn: null, platform: null, note: null }, 't-own')).toEqual({ updatedAt: null });
     expect(await setup.readSetup('f1', 'a1')).toBeNull();
     await expect(q("INSERT INTO agent_setup (fleet_id, agent_id, runs_on, updated_by) VALUES ('f1', 'a2', 'mars', 'x')")).rejects.toThrow(/check constraint/);
+  });
+
+  it('the org read returns only the listed fleets’ rows, and nothing for no fleets', async () => {
+    await setup.writeSetup('f1', 'a1', { runsOn: 'aws', platform: null, note: null }, 't-own');
+    await setup.writeSetup('f2', 'b1', { runsOn: 'gcp', platform: 'google', note: null }, 't-own');
+    await setup.writeSetup('other', 'c1', { runsOn: 'on_prem', platform: null, note: null }, 't-x');
+    const rows = await readOrgSetup(['f1', 'f2']);
+    expect(rows.map((r) => `${r.fleetId}/${r.agentId}/${r.runsOn}`).sort()).toEqual(['f1/a1/aws', 'f2/b1/gcp']);
+    expect(await readOrgSetup([])).toEqual([]);
   });
 });
