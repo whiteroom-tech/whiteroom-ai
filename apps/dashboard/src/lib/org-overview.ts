@@ -2,7 +2,10 @@
 // and the register: pure functions, no server imports, so the tab can filter,
 // trace and page on the client and every number here is unit-tested.
 import type { ChartToken } from '@whiteroom/ui';
-import type { GovMode, OrgRegisterRow, SnapshotFleet, ServedTag } from '@/lib/org-snapshot';
+import type { OrgRegisterRow, SnapshotFleet, ServedTag } from '@/lib/org-snapshot';
+import { offWhereRegulated } from '@/lib/org-controls';
+import { rated, testedAt } from '@/lib/org-scope';
+import { DECISION_ROLE_LABEL, type DecisionRole } from '@/lib/agent-register';
 
 /** Where a fact comes from (spec D6). */
 export type Source = 'seen' | 'fleet_setting' | 'inferred' | 'told' | 'none';
@@ -56,6 +59,10 @@ export interface OverviewAgent {
   runsOn: { value: string; source: Source };
   platform: { value: string; source: Source };
   risk: 'low' | 'medium' | 'high' | null;
+  /** Marked Retired in its register: kept on the map while it calls, left out of risk (as the fleet's own export does). */
+  retired: boolean;
+  /** Its part in decisions, from the register, as a label ("Automates"); null when not told. */
+  decisionRole: string | null;
   lastTestedOn: string | null;
   evidenceCount: number;
   /** Ids of the regulations that apply to it: its fleet's packs, less those the engine says don't apply where it operates. */
@@ -102,6 +109,8 @@ export function buildAgents(fleets: readonly SnapshotFleet[], register: readonly
       runsOn: { value: NOT_TOLD, source: 'none' },
       platform: inferPlatform(models),
       risk: r && r.riskRating && RISKS.has(r.riskRating) ? (r.riskRating as OverviewAgent['risk']) : null,
+      retired: r?.status === 'retired',
+      decisionRole: r?.decisionRole && Object.hasOwn(DECISION_ROLE_LABEL, r.decisionRole) ? DECISION_ROLE_LABEL[r.decisionRole as DecisionRole] : null,
       lastTestedOn: r?.lastTestedOn ?? null,
       evidenceCount: r?.evidenceCount ?? 0,
       regulations: regulationsOf(fleetId, agentId),
@@ -121,7 +130,8 @@ export function buildAgents(fleets: readonly SnapshotFleet[], register: readonly
     }
   }
   for (const r of register) {
-    if (!live.has(r.fleetId) || down.has(r.fleetId)) continue;
+    // A retired entry with no calls is gone: nothing to show or rate.
+    if (!live.has(r.fleetId) || down.has(r.fleetId) || r.status === 'retired') continue;
     const k = keyOf(r.fleetId, r.agentId);
     if (!out.has(k)) out.set(k, make(r.fleetId, r.agentId, 0, 0, null, []));
   }
@@ -130,11 +140,17 @@ export function buildAgents(fleets: readonly SnapshotFleet[], register: readonly
 
 const DAYS_90 = 90 * 86_400_000;
 
-/** Why an agent's record falls short where a regulation applies, or null. */
+/** No test in the last 90 days. A test date that doesn't parse counts as untested, so a bad value shows a gap rather than hiding one. */
+export const untested90 = (a: OverviewAgent, now: number) => {
+  const at = testedAt(a.lastTestedOn);
+  return at === null || now - at > DAYS_90;
+};
+
+/** Why an agent's register record falls short (spec 3.4 gap rule), whether or not a regulation applies; or null. */
 export function gapOf(a: OverviewAgent, now: number): string | null {
   if (!a.risk) return 'No risk rating';
   if (a.risk === 'low') return null;
-  if (!a.lastTestedOn || now - Date.parse(a.lastTestedOn) > DAYS_90) return 'Not tested in 90 days';
+  if (untested90(a, now)) return 'Not tested in 90 days';
   if (a.evidenceCount === 0) return 'No evidence on file';
   return null;
 }
@@ -169,41 +185,23 @@ export function tiles(agents: readonly OverviewAgent[]): Tiles {
   };
 }
 
-/** The core controls (spec §5.4); a regulated fleet with one off counts in the strip. */
-export const CORE_CONTROLS: Array<{ label: string; types: string[] }> = [
-  { label: 'Spend limits', types: ['spend_cap'] },
-  { label: 'Keyword rules', types: ['keyword'] },
-  { label: 'Data sending', types: ['send_limit', 'outside_then_send'] },
-  { label: 'Data deletion', types: ['data_deletion'] },
-  { label: 'Model routing', types: ['model_route'] },
-];
 
 export interface RiskStrip { high: number; highStale: number; gaps: number; regulations: number; controlsOff: number }
 
 /**
  * The Risk and controls strip, for the agents and fleets in view: high-risk
- * agents, named agents with a gap where a regulation applies, core controls
- * off in fleets where one applies.
+ * agents, agents with a gap (the same count as Risk and compliance's Gaps),
+ * the regulations that apply, and core controls off in fleets where one applies.
  */
 export function riskStrip(agents: readonly OverviewAgent[], fleets: readonly SnapshotFleet[], now: number): RiskStrip {
-  const high = agents.filter((a) => a.risk === 'high');
-  const regs = new Set(agents.flatMap((a) => a.regulations));
-  const regulatedFleets = new Set(agents.filter((a) => a.regulations.length > 0).map((a) => a.fleetId));
-  let controlsOff = 0;
-  for (const f of fleets) {
-    if (!f.exists || !regulatedFleets.has(f.fleetId)) continue;
-    const mode = (types: string[]): GovMode => {
-      const modes = f.controls.filter((c) => types.includes(c.ruleType)).map((c) => c.mode);
-      return modes.includes('enforce') ? 'enforce' : modes.includes('watch') ? 'watch' : 'off';
-    };
-    controlsOff += CORE_CONTROLS.filter((c) => mode(c.types) === 'off').length;
-  }
+  const named = rated(agents);
+  const high = named.filter((a) => a.risk === 'high');
   return {
     high: high.length,
-    highStale: high.filter((a) => !a.lastTestedOn || now - Date.parse(a.lastTestedOn) > DAYS_90).length,
-    gaps: agents.filter((a) => a.agentId !== null && a.regulations.length > 0 && gapOf(a, now)).length,
-    regulations: regs.size,
-    controlsOff,
+    highStale: high.filter((a) => untested90(a, now)).length,
+    gaps: named.filter((a) => gapOf(a, now)).length,
+    regulations: new Set(named.flatMap((a) => a.regulations)).size,
+    controlsOff: offWhereRegulated(fleets, agents).length,
   };
 }
 

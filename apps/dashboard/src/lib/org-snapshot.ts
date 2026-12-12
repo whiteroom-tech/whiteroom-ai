@@ -23,6 +23,8 @@ export interface SnapshotPack { packId: string; regulations: Array<{ id: string;
 export type SnapshotFleet =
   | { fleetId: string; exists: false }
   | { fleetId: string; exists: true; agents: SnapshotAgent[]; truncated: boolean; controls: SnapshotControl[]; agentKey: GovMode; packs: SnapshotPack[] };
+/** A fleet the engine answered for. */
+export type LiveFleet = Extract<SnapshotFleet, { exists: true }>;
 
 export interface OrgSnapshot {
   fleets: Map<string, SnapshotFleet>;

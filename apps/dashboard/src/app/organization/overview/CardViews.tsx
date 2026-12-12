@@ -1,7 +1,7 @@
 'use client';
 
 import { SplitBar } from '@whiteroom/ui';
-import { fmtCost, fmtTokens } from '@/lib/format';
+import { counted, fmtCost, fmtTokens } from '@/lib/format';
 import { PROVIDERS, PROVIDER_TOKEN, weightOf, type Metric, type OverviewAgent, type Provider } from '@/lib/org-overview';
 import { metricText, ProviderDot } from './bits';
 
@@ -53,7 +53,6 @@ export function ProvidersView({ agents, metric, onProvider }: { agents: Overview
   }
   const total = [...agg.values()].reduce((t, e) => t + e.v, 0) || 1;
   const list = PROVIDERS.filter((p) => agg.has(p)).sort((x, y) => agg.get(y)!.v - agg.get(x)!.v);
-  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <SplitBar height={14} label="Share by model provider" format={(v) => `${Math.round((v / total) * 100)}%`}
@@ -69,7 +68,7 @@ export function ProvidersView({ agents, metric, onProvider }: { agents: Overview
               </span>
               <span style={{ fontSize: 'var(--fs-xl)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{Math.round((e.v / total) * 100)}%</span>
               <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', fontVariantNumeric: 'tabular-nums' }}>
-                {plural(e.ids.size, 'agent')} · {fmtTokens(e.calls)} calls · {fmtCost(e.spend)} · {plural(e.models.size, 'model')}
+                {counted(e.ids.size, 'agent')} · {fmtTokens(e.calls)} calls · {fmtCost(e.spend)} · {counted(e.models.size, 'model')}
               </span>
             </button>
           );
