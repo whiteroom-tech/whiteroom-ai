@@ -50,7 +50,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
       </head>
       <body className="bg-navy-950 text-navy-50 antialiased">
-        <Providers session={session} timeZone={timeZone} orgNotice={orgConsoleOn() && !!session?.user?.id}>
+        <Providers session={session} timeZone={timeZone} orgNoticeFor={orgConsoleOn() ? session?.user?.id ?? null : null}>
           <AnalyticsInit />
           {children}
         </Providers>

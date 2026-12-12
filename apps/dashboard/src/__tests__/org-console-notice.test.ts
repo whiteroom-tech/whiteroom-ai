@@ -15,9 +15,9 @@ vi.mock('@/lib/organization-actions', () => ({ acceptOrgInvitation: vi.fn(), dec
 
 import { dismissOrgConsoleNotice, readOrgConsoleNotice } from '@/lib/org-console-notice';
 import { OrgConsoleNotice as Notice, resetOrgConsoleNoticeForTest } from '@/components/OrgConsoleNotice';
-import { OrgNoticeOn } from '@/lib/org-notice-context';
-// As the root layout sets it: the console on and someone signed in.
-const OrgConsoleNotice = (p: Parameters<typeof Notice>[0]) => h(OrgNoticeOn.Provider, { value: true }, h(Notice, p));
+import { OrgNoticeFor } from '@/lib/org-notice-context';
+// As the root layout sets it: the console on, for the signed-in user.
+const OrgConsoleNotice = (p: Parameters<typeof Notice>[0], user = 'u1') => h(OrgNoticeFor.Provider, { value: user }, h(Notice, p));
 // Stands in for a full page load: forgets the module's answer, keeps sessionStorage.
 const resetModuleOnly = () => { const k = sessionStorage.getItem('wr-org-notice-none'); resetOrgConsoleNoticeForTest(); if (k) sessionStorage.setItem('wr-org-notice-none', k); };
 import { InvitationCard } from '@/app/organization/organization-view';
@@ -82,7 +82,7 @@ describe('the notice and the invite', () => {
     await act(async () => ([...el.querySelectorAll('button')].find((b) => b.textContent === 'Got it')!).click());
     expect(el.textContent).toBe('');
     expect(dismiss).toHaveBeenCalledTimes(1);
-    expect(noNoticeThisSession()).toBe(true);
+    expect(noNoticeThisSession('u1')).toBe(true);
     act(() => root!.unmount());
     await mount(h(OrgConsoleNotice, { read, dismiss }));
     expect(read).toHaveBeenCalledTimes(1);
@@ -101,7 +101,17 @@ describe('the notice and the invite', () => {
     await mount(h(OrgConsoleNotice, { read, dismiss: async () => { throw new Error('down'); } }));
     await act(async () => ([...el.querySelectorAll('button')].find((b) => b.textContent === 'Got it')!).click());
     expect(el.textContent).toBe('');
-    expect(noNoticeThisSession()).toBe(false);
+    expect(noNoticeThisSession('u1')).toBe(false);
+  });
+
+  it('another account in the same tab, without a page load, is asked for its own', async () => {
+    const read = vi.fn(async () => ({ orgName: 'Acme' }));
+    await mount(OrgConsoleNotice({ read }, 'u1'));
+    act(() => root!.unmount());
+    const other = vi.fn(async () => 'none' as const);
+    await mount(OrgConsoleNotice({ read: other }, 'u2'));
+    expect(other).toHaveBeenCalledTimes(1);
+    expect(el.textContent).toBe('');
   });
 
   it('stays on the next page until Got it, without asking again', async () => {
@@ -131,9 +141,9 @@ describe('the notice and the invite', () => {
     resetModuleOnly();
     await mount(h(OrgConsoleNotice, { read }));
     expect(read).toHaveBeenCalledTimes(2);
-    rememberNoNotice();
+    rememberNoNotice('u1');
     clearSessionLocalState();
-    expect(noNoticeThisSession()).toBe(false);
+    expect(noNoticeThisSession('u1')).toBe(false);
   });
 
   it('the invite names what joining shares, where agents run included: today’s wording unless the console passes the new one', async () => {

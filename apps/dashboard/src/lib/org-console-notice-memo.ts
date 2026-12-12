@@ -6,6 +6,7 @@ import { safeSessionGet, safeSessionRemove, safeSessionSet } from '@/lib/safe-st
 
 const KEY = 'wr-org-notice-none';
 
-export const noNoticeThisSession = (): boolean => safeSessionGet(KEY) === '1';
-export const rememberNoNotice = (): void => safeSessionSet(KEY, '1');
+/** Remembered with the user it was for: another account in this tab is asked. */
+export const noNoticeThisSession = (user: string): boolean => safeSessionGet(KEY) === user;
+export const rememberNoNotice = (user: string): void => safeSessionSet(KEY, user);
 export const clearNoNoticeMemo = (): void => safeSessionRemove(KEY);
