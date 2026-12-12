@@ -166,7 +166,8 @@ export function SignInView({ freeSignUp = false, landOnRoot = false }: SignInVie
     });
     setEmailLoading(false);
     if (res?.error) {
-      setError('Could not send the sign-in link. Please try again.');
+      // AccessDenied: the account is deactivated (auth.ts signIn). Retrying won't help.
+      setError(res.error === 'AccessDenied' ? ERRORS.AccessDenied : 'Could not send the sign-in link. Please try again.');
     } else {
       // Unlike Google, this path has a real success to observe, so it records
       // one rather than an attempt.
