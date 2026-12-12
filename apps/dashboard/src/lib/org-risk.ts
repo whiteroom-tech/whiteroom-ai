@@ -1,16 +1,14 @@
 // The org console's Risk and compliance tab (spec §3.4): pure functions over
 // the Overview's agents, so every number is the same one the Overview strip
-// shows and is unit-tested. Named agents only: calls with no agent name have
-// no register entry and can't be rated.
+// shows and is unit-tested. Named, not retired agents only (`rated`): calls
+// with no agent name have no register entry and can't be rated.
 import type { SnapshotFleet } from '@/lib/org-snapshot';
-import { gapOf, untested90, type OverviewAgent } from '@/lib/org-overview';
+import { gapOf, rated, untested90, type OverviewAgent } from '@/lib/org-overview';
 
 export const LEVELS = ['high', 'medium', 'low', 'none'] as const;
 export type Level = (typeof LEVELS)[number];
 export const LEVEL_LABEL: Record<Level, string> = { high: 'High', medium: 'Medium', low: 'Low', none: 'Not rated' };
 export const levelOf = (a: OverviewAgent): Level => a.risk ?? 'none';
-
-export const rated = (agents: readonly OverviewAgent[]) => agents.filter((a) => a.agentId !== null);
 
 export interface RiskTiles { high: number; highStale: number; notRated: number; evidencePct: number | null; gaps: number; gapsRegulated: number }
 

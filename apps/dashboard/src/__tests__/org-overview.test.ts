@@ -137,7 +137,8 @@ describe('tiles and the risk strip', () => {
       reg('p', 'd', { riskRating: 'high' }),
     ]);
     // Spend limits, data deletion and model routing are off in r; p has no pack.
-    expect(riskStrip(agents, [reg1, plain], NOW)).toEqual({ high: 3, highStale: 2, gaps: 1, regulations: 2, controlsOff: 3 });
+    // Gaps: b (high, tested in June) and d (high, never tested; a gap wherever it is, as on Risk and compliance).
+    expect(riskStrip(agents, [reg1, plain], NOW)).toEqual({ high: 3, highStale: 2, gaps: 2, regulations: 2, controlsOff: 3 });
   });
 
   it('says what an agent\'s record is missing', () => {
@@ -181,10 +182,10 @@ describe('scope of what counts', () => {
     const by = (k: string | null) => agents.find((x) => x.agentId === k)!;
     expect(by('a').regulations).toEqual(['naic']);
     expect(by('b').regulations).toEqual([]);
-    // b has no regulation, the unnamed calls can't be rated: only a is a gap, across one regulation.
-    expect(riskStrip(agents, [f], NOW)).toMatchObject({ gaps: 1, regulations: 2 });
+    // a and b are unrated, so both are gaps; the unnamed calls can't be rated and add no regulation.
+    expect(riskStrip(agents, [f], NOW)).toMatchObject({ gaps: 2, regulations: 1 });
     expect(riskStrip([by('a')], [f], NOW)).toMatchObject({ gaps: 1, regulations: 1 });
-    expect(riskStrip([by('b')], [f], NOW)).toMatchObject({ gaps: 0, regulations: 0, controlsOff: 0 });
+    expect(riskStrip([by('b')], [f], NOW)).toMatchObject({ gaps: 1, regulations: 0, controlsOff: 0 });
   });
 
   it('shows at most 10 values in an opened column; the rest stay in an Other that points to the table', () => {

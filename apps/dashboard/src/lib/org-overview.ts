@@ -58,6 +58,8 @@ export interface OverviewAgent {
   runsOn: { value: string; source: Source };
   platform: { value: string; source: Source };
   risk: 'low' | 'medium' | 'high' | null;
+  /** Marked Retired in its register: kept on the map while it calls, left out of risk (as the fleet's own export does). */
+  retired: boolean;
   /** Its part in decisions, from the register, as a label ("Automates"); null when not told. */
   decisionRole: string | null;
   lastTestedOn: string | null;
@@ -106,6 +108,7 @@ export function buildAgents(fleets: readonly SnapshotFleet[], register: readonly
       runsOn: { value: NOT_TOLD, source: 'none' },
       platform: inferPlatform(models),
       risk: r && r.riskRating && RISKS.has(r.riskRating) ? (r.riskRating as OverviewAgent['risk']) : null,
+      retired: r?.status === 'retired',
       decisionRole: r?.decisionRole && Object.hasOwn(DECISION_ROLE_LABEL, r.decisionRole) ? DECISION_ROLE_LABEL[r.decisionRole as DecisionRole] : null,
       lastTestedOn: r?.lastTestedOn ?? null,
       evidenceCount: r?.evidenceCount ?? 0,
@@ -126,7 +129,8 @@ export function buildAgents(fleets: readonly SnapshotFleet[], register: readonly
     }
   }
   for (const r of register) {
-    if (!live.has(r.fleetId) || down.has(r.fleetId)) continue;
+    // A retired entry with no calls is gone: nothing to show or rate.
+    if (!live.has(r.fleetId) || down.has(r.fleetId) || r.status === 'retired') continue;
     const k = keyOf(r.fleetId, r.agentId);
     if (!out.has(k)) out.set(k, make(r.fleetId, r.agentId, 0, 0, null, []));
   }
@@ -177,21 +181,24 @@ export function tiles(agents: readonly OverviewAgent[]): Tiles {
   };
 }
 
+/** The agents Risk and compliance rates: named (unnamed calls have no register entry) and not retired. */
+export const rated = (agents: readonly OverviewAgent[]) => agents.filter((a) => a.agentId !== null && !a.retired);
+
 export interface RiskStrip { high: number; highStale: number; gaps: number; regulations: number; controlsOff: number }
 
 /**
  * The Risk and controls strip, for the agents and fleets in view: high-risk
- * agents, named agents with a gap where a regulation applies, core controls
- * off in fleets where one applies.
+ * agents, agents with a gap (the same count as Risk and compliance's Gaps),
+ * the regulations that apply, and core controls off in fleets where one applies.
  */
 export function riskStrip(agents: readonly OverviewAgent[], fleets: readonly SnapshotFleet[], now: number): RiskStrip {
-  const high = agents.filter((a) => a.risk === 'high');
-  const regs = new Set(agents.flatMap((a) => a.regulations));
+  const named = rated(agents);
+  const high = named.filter((a) => a.risk === 'high');
   return {
     high: high.length,
     highStale: high.filter((a) => untested90(a, now)).length,
-    gaps: agents.filter((a) => a.agentId !== null && a.regulations.length > 0 && gapOf(a, now)).length,
-    regulations: regs.size,
+    gaps: named.filter((a) => gapOf(a, now)).length,
+    regulations: new Set(named.flatMap((a) => a.regulations)).size,
     controlsOff: offWhereRegulated(fleets, agents).length,
   };
 }

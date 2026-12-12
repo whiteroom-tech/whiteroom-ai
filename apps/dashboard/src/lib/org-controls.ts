@@ -28,7 +28,7 @@ const FLEET_SETTINGS = 'Fleet settings';
 export const CORE_CONTROLS: ControlRow[] = [
   { key: 'spend_cap', label: RULE_LABELS.spend_cap, category: RULE_CATEGORY.spend_cap, types: ['spend_cap'], core: true, summary: 'Caps what agents can spend.' },
   { key: 'keyword', label: RULE_LABELS.keyword, category: RULE_CATEGORY.keyword, types: ['keyword'], core: true, summary: 'Blocks or flags calls that contain words you list.' },
-  { key: 'data_sending', label: 'Data sending', category: RULE_CATEGORY.send_limit, types: ['send_limit', 'outside_then_send'], core: true, summary: `${RULE_LABELS.send_limit}, and ${RULE_LABELS.outside_then_send.toLowerCase()}.` },
+  { key: 'data_sending', label: 'Data sending', category: RULE_CATEGORY.send_limit, types: ['send_limit', 'outside_then_send'], core: true, summary: 'Limits where agents send data, including after reading outside content.' },
   { key: 'data_deletion', label: RULE_LABELS.data_deletion, category: RULE_CATEGORY.data_deletion, types: ['data_deletion'], core: true, summary: 'Stops agents deleting records without approval.' },
   { key: 'model_route', label: RULE_LABELS.model_route, category: RULE_CATEGORY.model_route, types: ['model_route'], core: true, summary: 'Sends calls to the model you choose.' },
 ];
@@ -106,22 +106,20 @@ export function offWhereRegulated(fleets: readonly SnapshotFleet[], agents: read
   return out;
 }
 
-export interface ControlTotals { enforced: number; watching: number; blocked: number; flagged: number; changed: number; enforcesNothing: number }
+export interface ControlTotals { enforced: number; watching: number; blocked: number; flagged: number; changed: number }
 
 /** The tiles: cells on, and what the controls caught, across these fleets and rows. */
 export function controlTotals(fleets: readonly SnapshotFleet[], rows: readonly ControlRow[]): ControlTotals {
-  const t: ControlTotals = { enforced: 0, watching: 0, blocked: 0, flagged: 0, changed: 0, enforcesNothing: 0 };
+  const t: ControlTotals = { enforced: 0, watching: 0, blocked: 0, flagged: 0, changed: 0 };
   for (const f of live(fleets)) {
-    let any = false;
     for (const row of rows) {
       const c = cellOf(f, row);
-      if (c.mode === 'enforce') { t.enforced++; any = true; }
+      if (c.mode === 'enforce') t.enforced++;
       if (c.mode === 'watch') t.watching++;
       t.blocked += c.blocked ?? 0;
       t.flagged += c.flagged ?? 0;
       t.changed += c.changed ?? 0;
     }
-    if (!any) t.enforcesNothing++;
   }
   return t;
 }

@@ -120,7 +120,7 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
           <span style={{ color: 'var(--brand)', fontSize: 'var(--fs-sm)', whiteSpace: 'nowrap' }}>Risk and compliance</span>
         </Link>
         <Link className="wr-org-link" href={tabHref('risk', windowDays, extra)}>
-          <span><strong style={{ fontSize: 'var(--fs-xl)', color: strip.gaps ? 'var(--warn)' : 'var(--ok)' }}>{strip.gaps}</strong> <span style={{ color: 'var(--tx2)' }}>{strip.regulations ? `compliance ${strip.gaps === 1 ? 'gap' : 'gaps'} across ${strip.regulations} ${strip.regulations === 1 ? 'regulation' : 'regulations'} that apply` : 'compliance gaps: no regulation applies yet'}</span></span>
+          <span><strong style={{ fontSize: 'var(--fs-xl)', color: strip.gaps ? 'var(--warn)' : 'var(--ok)' }}>{strip.gaps}</strong> <span style={{ color: 'var(--tx2)' }}>{`${strip.gaps === 1 ? 'agent' : 'agents'} with a compliance gap · ${strip.regulations ? `${strip.regulations} ${strip.regulations === 1 ? 'regulation applies' : 'regulations apply'}` : 'no regulation applies yet'}`}</span></span>
           <span style={{ color: 'var(--brand)', fontSize: 'var(--fs-sm)', whiteSpace: 'nowrap' }}>See gaps</span>
         </Link>
         <Link className="wr-org-link" href={tabHref('controls', windowDays, extra)}>

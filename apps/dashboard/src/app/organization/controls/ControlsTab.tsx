@@ -50,6 +50,13 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
   const picked = pick ? byId.get(pick.fleetId) : undefined;
   const pickedRow = pick ? rows.find((r) => r.key === pick.row) : undefined;
   const choose = (f: string | null) => { setFleet(f); setPick(null); };
+  // When the side panel sits under the grid (narrow screens), bring the picked cell's detail into view.
+  const pickCell = (p: Pick) => {
+    setPick(p);
+    const side = document.getElementById('org-ctl-side');
+    const grid = side?.previousElementSibling;
+    if (p && side && grid && side.getBoundingClientRect().top >= grid.getBoundingClientRect().bottom) side.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
 
   const caught = rows.filter((r) => r.key !== AGENT_KEY).map((r) => ({ r, c: caughtBy(liveCols, r) }));
   // Bars are blocked and flagged only: trimmed and routed calls aren't caught, and would swamp the scale.
@@ -70,16 +77,16 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
 
       <section aria-label="Totals" className="wr-org-strip wr-org-strip--4">
         <StatCard variant="card" label="Controls on" value={String(t.enforced + t.watching)} sub={`${t.enforced} enforced, ${t.watching} watching`} />
-        <StatCard variant="card" label="Calls blocked" value={fmtCount(t.blocked)} sub={winLabel} />
+        <StatCard variant="card" label="Calls blocked" value={fmtCount(t.blocked)} sub={`blocked, paused or stopped, ${winLabel}`} />
         <StatCard variant="card" label="Calls flagged" value={fmtCount(t.flagged)} sub="by controls on Watch or Enforce" />
         {gaps.length > 0 ? (
           <button type="button" className="wr-org-alert" onClick={() => { setPick(null); document.getElementById('org-ctl-side')?.scrollIntoView({ behavior: 'smooth' }); }}>
             <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 500 }}>Off where a regulation applies</div>
             <div style={{ fontSize: 'var(--fs-num, 2.375rem)', fontWeight: 600, lineHeight: 1.2, marginTop: 6 }}>{gaps.length}</div>
-            <div style={{ fontSize: 'var(--fs-sm)', marginTop: 6 }}>{t.enforcesNothing ? `${plural(t.enforcesNothing, 'fleet')} ${t.enforcesNothing === 1 ? 'enforces' : 'enforce'} nothing` : 'Show them'}</div>
+            <div style={{ fontSize: 'var(--fs-sm)', marginTop: 6 }}>Show them</div>
           </button>
         ) : (
-          <StatCard variant="card" label="Off where a regulation applies" value="0" sub={t.enforcesNothing ? `${plural(t.enforcesNothing, 'fleet')} ${t.enforcesNothing === 1 ? 'enforces' : 'enforce'} nothing` : 'every fleet enforces something'} />
+          <StatCard variant="card" label="Off where a regulation applies" value="0" sub="none off" />
         )}
       </section>
 
@@ -100,14 +107,14 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
               <thead>
                 <tr>
                   <th scope="col">Control</th>
-                  {cols.map((id) => <th key={id} scope="col" title={id}>{nameOf(id)}</th>)}
+                  {cols.map((id) => <th key={id} scope="col" title={nameOf(id)}>{nameOf(id)}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r, i) => (
                   <Fragment key={r.key}>
                     {(i === 0 || rows[i - 1].category !== r.category) && (
-                      <tr className="wr-org-grid__group"><th scope="rowgroup" colSpan={cols.length + 1}>{r.category}</th></tr>
+                      <tr className="wr-org-grid__group"><th scope="colgroup" colSpan={cols.length + 1}>{r.category}</th></tr>
                     )}
                     <tr>
                       <th scope="row">
@@ -124,7 +131,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
                           <td key={id}>
                             <button type="button" className="wr-org-cell" aria-pressed={on}
                               aria-label={`${r.label} in ${nameOf(id)}: ${MODE_LABEL[c.mode]}${note ? `, ${note}` : ''}`}
-                              onClick={() => setPick(on ? null : { fleetId: id, row: r.key })}>
+                              onClick={() => pickCell(on ? null : { fleetId: id, row: r.key })}>
                               <Tag tone={MODE_TONE[c.mode]}>{MODE_LABEL[c.mode]}</Tag>
                               {note && <span style={{ fontSize: 'var(--fs-sm)', color: note === 'regulated' ? 'var(--warn)' : 'var(--tx3)' }}>{note}</span>}
                             </button>
@@ -139,7 +146,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
           </div>
         </Panel>
 
-        <Panel className="wr-org-detail" id="org-ctl-side">
+        <Panel id="org-ctl-side">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {picked?.exists && pickedRow ? (
             <CellDetail
@@ -194,7 +201,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
               </div>
             );
           })}
-          <Legend items={[{ label: 'Blocked, paused or stopped', token: 'ok' }, { label: 'Flagged', token: 'chart-1' }]} />
+          <Legend items={[{ label: 'Blocked', token: 'ok' }, { label: 'Flagged', token: 'chart-1' }]} />
           {rows.some((r) => r.key === AGENT_KEY) && (
             <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>One key per agent shows its mode only: the calls it refuses aren&apos;t counted here.</p>
           )}

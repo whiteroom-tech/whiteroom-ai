@@ -106,7 +106,7 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
               <tbody>
                 {cols.map((f) => (
                   <tr key={f}>
-                    <th scope="row" title={f}>{nameOf(f)}</th>
+                    <th scope="row" title={nameOf(f)}>{nameOf(f)}</th>
                     {LEVELS.map((l) => {
                       const n = grid.get(f)?.[l] ?? 0;
                       const on = pick?.kind === 'cell' && pick.fleetId === f && pick.level === l;
@@ -193,7 +193,7 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
 function Tile({ label, value, sub, alert = false, onClick }: { label: string; value: string; sub: string; alert?: boolean; onClick: () => void }) {
   if (alert) {
     return (
-      <button type="button" className="wr-org-alert" onClick={onClick}>
+      <button type="button" className="wr-org-alert" onClick={onClick} aria-label={`${label}: ${value}. ${sub}. Show these agents`}>
         <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 500 }}>{label}</div>
         <div style={{ fontSize: 'var(--fs-num, 2.375rem)', fontWeight: 600, lineHeight: 1.2, marginTop: 6 }}>{value}</div>
         <div style={{ fontSize: 'var(--fs-sm)', marginTop: 6 }}>{sub}</div>

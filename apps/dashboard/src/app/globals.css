@@ -1499,7 +1499,7 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-org-grid thead th { font-size: var(--fs-sm); color: var(--tx2); font-weight: 500; border-top: 0; padding-top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 12em; }
 .wr-org-grid th:first-child { padding-left: 18px; }
 .wr-org-grid tbody th[scope='row'] { font-weight: 500; }
-.wr-org-grid__group th { font-size: var(--fs-sm); color: var(--tx3); font-weight: 600; padding-top: 12px !important; background: var(--sunk); }
+.wr-org-grid .wr-org-grid__group th { font-size: var(--fs-sm); color: var(--tx3); font-weight: 600; padding-top: 12px; background: var(--sunk); }
 .wr-org-grid__sub { font-size: var(--fs-sm); color: var(--tx3); font-weight: 400; }
 .wr-org-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; min-height: 48px; padding: 6px 8px; border-radius: 8px; background: transparent; border: 1.5px solid transparent; color: var(--tx); font: inherit; text-align: left; cursor: pointer; }
 .wr-org-cell:hover { background: var(--sunk); }

@@ -47,7 +47,7 @@ describe('controls', () => {
     const rows = controlRows([A, B, fleet('c')]);
     const t = controlTotals([A, B, fleet('c'), { fleetId: 'gone', exists: false }], rows);
     // A: keyword, trim, agent key, other enforced; data sending watching. B: spend cap enforced.
-    expect(t).toMatchObject({ enforced: 5, watching: 1, blocked: 9, flagged: 9, changed: 40, enforcesNothing: 1 });
+    expect(t).toEqual({ enforced: 5, watching: 1, blocked: 9, flagged: 9, changed: 40 });
   });
 
   it('counts core controls off only in fleets where a regulation applies, the same on Overview and Controls', () => {
@@ -72,11 +72,19 @@ describe('risk and compliance', () => {
     reg('f', 'low', { riskRating: 'low' }),
     reg('f', 'unrated'),
     reg('g', 'g-unrated'),
+    reg('f', 'old-bot', { status: 'retired' }),
   ];
   const agents = buildAgents([F, G], register);
 
-  it('counts named agents only, with gaps by the v1 rule', () => {
+  it('counts named, not retired agents only, with gaps by the v1 rule, the same as the Overview strip', () => {
     expect(riskTiles(agents, NOW)).toEqual({ high: 2, highStale: 1, notRated: 2, evidencePct: 100, gaps: 4, gapsRegulated: 3 });
+    expect(riskStrip(agents, [F, G], NOW)).toMatchObject({ high: 2, highStale: 1, gaps: 4, regulations: 2 });
+    // A retired entry with no calls isn't listed at all; one that still calls stays on the map but out of risk.
+    expect(agents.some((a) => a.name === 'old-bot')).toBe(false);
+    const calling = buildAgents([fleet('f', { packs: F.packs, agents: [{ agentId: 'old-bot', lastCallHour: null, models: [] }] })], [reg('f', 'old-bot', { status: 'retired' })]);
+    expect(calling.map((a) => a.retired)).toEqual([true]);
+    expect(riskTiles(calling, NOW).gaps).toBe(0);
+    expect(riskList(calling, null, 'all', NOW)).toEqual([]);
     expect(riskTiles([], NOW).evidencePct).toBeNull();
   });
 
