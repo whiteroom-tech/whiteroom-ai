@@ -3,7 +3,7 @@
 import { Button, MeterBar, Panel, type ChartToken } from '@whiteroom/ui';
 import { fmtCost, fmtTokens } from '@/lib/format';
 import { RISK_LABEL } from '@/lib/agent-register';
-import { COLUMNS, flowMatches, gapOf, lastCallText, notTold, PROVIDER_TOKEN, type Flow, type Metric, type OverviewAgent, type Pick, type Provider } from '@/lib/org-overview';
+import { COLUMNS, flowMatches, flowsOf, gapOf, lastCallText, notTold, PROVIDER_TOKEN, type Flow, type Metric, type OverviewAgent, type Pick, type Provider } from '@/lib/org-overview';
 import type { SnapshotControl } from '@/lib/org-snapshot';
 import { metricText, SourceTag } from './bits';
 
@@ -98,10 +98,14 @@ export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, f
     );
   } else if (pick) {
     const col = COLUMNS.find((c) => c.key === pick.col)!;
+    // The pick's facts come from every agent and model in view, whatever sizes the map
+    // (a Spend map leaves out unpriced models); only the bars below follow the metric.
+    const every = flowsOf(scoped, 'agents');
+    const ef = every.filter((f) => flowMatches(f, pick));
     const pf = flows.filter((f) => flowMatches(f, pick));
-    const agents = new Set(pf.map((f) => f.agent.key));
-    const calls = pf.reduce((t, f) => t + f.m.calls, 0), allCalls = flows.reduce((t, f) => t + f.m.calls, 0) || 1;
-    const spend = pf.reduce((t, f) => t + f.m.costMicros, 0);
+    const agents = new Set(ef.map((f) => f.agent.key));
+    const calls = ef.reduce((t, f) => t + f.m.calls, 0), allCalls = every.reduce((t, f) => t + f.m.calls, 0) || 1;
+    const spend = ef.reduce((t, f) => t + f.m.costMicros, 0);
     const by = pick.col === 'provider' ? 'model' : 'provider';
     const sums = new Map<string, { v: number; ids: Set<string>; provider: Provider }>();
     for (const f of pf) {
@@ -111,8 +115,8 @@ export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, f
     }
     const rows = [...sums.entries()].sort((a, b) => b[1].v - a[1].v).slice(0, 6);
     const max = rows[0]?.[1].v || 1;
-    // From the same weighted flows as the agent count, so it can't exceed it.
-    const inferred = pick.col === 'platform' ? new Set(pf.filter((f) => f.agent.platform.source === 'inferred').map((f) => f.agent.key)).size : 0;
+    // From the same flows as the agent count, so it can't exceed it.
+    const inferred = pick.col === 'platform' ? new Set(ef.filter((f) => f.agent.platform.source === 'inferred').map((f) => f.agent.key)).size : 0;
     body = (
       <>
         <div>

@@ -127,14 +127,18 @@ describe('org console, People and fleets', () => {
 
 describe('org console, Overview', () => {
   const model = (provider: string, model: string, calls: number) => ({ provider, model, calls, costMicros: calls * 1000, maker: provider === 'openai' ? 'OpenAI' : 'Anthropic', servedFrom: provider === 'openai' ? 'OpenAI API' : 'Anthropic API', servedTag: 'fleet_setting' as const });
-  const overview = (unavailable: string[] = []) => ({
+  const overview = (unavailable: string[] = [], extra: { truncated?: boolean; free?: boolean } = {}) => ({
     asOf: now, unavailable, fleet: null,
     register: [{ fleetId: 'fleet-claims', agentId: 'triage', status: 'in_use', riskRating: 'high' as const, decisionRole: null, lastTestedOn: null, evidenceCount: 0 }],
     fleets: unavailable.length ? [] : [{
-      fleetId: 'fleet-claims', exists: true as const, truncated: false, controls: [], agentKey: 'off' as const, packs: [],
+      fleetId: 'fleet-claims', exists: true as const, truncated: !!extra.truncated, controls: [], agentKey: 'off' as const, packs: [],
       agents: [
         { agentId: 'triage', lastCallHour: '2026-12-12T09:00:00Z', models: [model('anthropic', 'claude-haiku-5-5', 30), model('openai', 'gpt-5.4', 10)] },
         { agentId: 'idle-bot', lastCallHour: null, models: [] },
+        ...(extra.free ? [
+          { agentId: 'local-llm', lastCallHour: '2026-12-12T08:00:00Z', models: [{ ...model('bedrock', 'llama-4', 20), maker: 'Open source', costMicros: 0 }] },
+          { agentId: 'cached', lastCallHour: '2026-12-12T08:00:00Z', models: [{ ...model('anthropic', 'claude-haiku-5-5', 20), costMicros: 0 }] },
+        ] : []),
       ],
     }],
   });
@@ -209,6 +213,25 @@ describe('org console, Overview', () => {
     // A fleet row opens the map for that fleet.
     expect(radio('View', 'Map').getAttribute('aria-checked')).toBe('true');
     expect(btn((b) => b.classList.contains('wr-org-chip') && b.textContent!.startsWith('fleet-claims')).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('says when a fleet is capped, and filters to inferred agents', () => {
+    render({ mine: mineFor('owner'), tab: 'overview', overview: overview([], { truncated: true, free: true }) });
+    expect(text()).toContain('has more agents than this page lists');
+    act(() => btn((b) => b.classList.contains('wr-org-chip') && b.textContent === 'Inferred').click());
+    const names = [...el.querySelectorAll('#org-agents [role="row"]')].map((r) => r.textContent!).filter((t) => !t.startsWith('Agent'));
+    expect(names).toHaveLength(1);
+    expect(names[0]).toContain('local-llm');
+  });
+
+  it('keeps a pick\'s facts whatever sizes the map', () => {
+    render({ mine: mineFor('owner'), tab: 'overview', overview: overview([], { free: true }) });
+    act(() => radio('Size the map by', 'Spend').click());
+    act(() => btn((b) => (b.getAttribute('aria-label') ?? '').startsWith('Anthropic,')).click());
+    // cached's calls cost nothing, so the Spend map leaves it out; the pick still counts it.
+    const panel = el.querySelector('.wr-org-detail')!.textContent!;
+    expect(panel).toContain('2agents');
+    expect(panel).toContain('50calls');
   });
 
   it('keeps recent membership activity as one closed row that points to People', () => {
