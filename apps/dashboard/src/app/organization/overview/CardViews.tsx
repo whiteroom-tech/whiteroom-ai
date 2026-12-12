@@ -34,7 +34,7 @@ export function FleetsView({ fleets, agents, metric, label, onFleet }: {
             parts={PROVIDERS.filter((p) => r.byP.get(p)).map((p) => ({ label: p, value: r.byP.get(p)!, token: PROVIDER_TOKEN[p] }))} />
           <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
             <span style={{ display: 'block', fontWeight: 600 }}>{metricText(metric, r.v, r.as.length)}</span>
-            <span style={{ display: 'block', fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>{metric === 'spend' ? `${r.as.length} agents` : `${fmtCost(r.as.reduce((t, a) => t + a.costMicros, 0))} spend`}</span>
+            <span style={{ display: 'block', fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>{metric === 'spend' ? metricText('agents', 0, r.as.length) : `${fmtCost(r.as.reduce((t, a) => t + a.costMicros, 0))} spend`}</span>
           </span>
         </button>
       ))}

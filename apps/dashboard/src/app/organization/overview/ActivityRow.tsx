@@ -6,12 +6,12 @@ import { tabHref } from '@/lib/org-console';
 import type { OrgWindow } from '@/lib/org-window';
 import type { OrgAuditEntry } from '@/lib/organizations';
 
-/** Recent membership activity as one closed row (spec §3.2.8); the full log is on People. */
 // In the viewer's time zone once mounted (`local`); UTC before, so the server's render matches.
 const when = (iso: string, local: boolean) => local
   ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
   : `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
+/** Recent membership activity as one closed row (spec §3.2.8); the full log is on People. */
 export function ActivityRow({ audit, windowDays, local }: { audit: OrgAuditEntry[]; windowDays: OrgWindow; local: boolean }) {
   const latest = audit.slice(0, 5);
   return (
