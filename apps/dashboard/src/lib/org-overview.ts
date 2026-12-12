@@ -246,7 +246,9 @@ export interface MapNode {
   label: string;
   /** Distinct agents in the box: nothing counted twice. */
   agents: number;
+  /** Platform column: agents whose platform is inferred, and their part of v (the hatch). */
   inferred: number;
+  inferredV: number;
   v: number;
   /** The part of v that the pick traces. */
   picked: number;
@@ -293,15 +295,16 @@ export function buildMap(flows: readonly Flow[], pick: Pick | null, open: Readon
     const info = list.map((key) => {
       const fs = flows.filter((f) => nodeOf(c.key, f) === key);
       const ids = new Set(fs.map((f) => f.agent.key));
-      const inferred = c.key === 'platform' ? new Set(fs.filter((f) => f.agent.platform.source === 'inferred').map((f) => f.agent.key)).size : 0;
-      return { key, v: fs.reduce((t, f) => t + f.w, 0), picked: pick ? fs.filter((f) => flowMatches(f, pick)).reduce((t, f) => t + f.w, 0) : 0, agents: ids.size, inferred };
+      const inf = c.key === 'platform' ? fs.filter((f) => f.agent.platform.source === 'inferred') : [];
+      const inferred = new Set(inf.map((f) => f.agent.key)).size, inferredV = inf.reduce((t, f) => t + f.w, 0);
+      return { key, v: fs.reduce((t, f) => t + f.w, 0), picked: pick ? fs.filter((f) => flowMatches(f, pick)).reduce((t, f) => t + f.w, 0) : 0, agents: ids.size, inferred, inferredV };
     });
     let y = (MAP_H - (info.reduce((t, i) => t + i.v, 0) * k + MAP_GAP * (list.length - 1))) / 2;
     const col: MapNode[] = [];
     for (const i of info) {
       const h = Math.max(i.v * k, 3);
       const other = i.key === OTHER ? keep.get(c.key)!.other : null;
-      const n: MapNode = { col: c.key, ci, key: i.key, label: other ? `Other ${other.length}` : i.key, agents: i.agents, inferred: i.inferred, v: i.v, picked: i.picked, y, h, labelY: y + h / 2, other, openable: !!other && !open.has(c.key) };
+      const n: MapNode = { col: c.key, ci, key: i.key, label: other ? `Other ${other.length}` : i.key, agents: i.agents, inferred: i.inferred, inferredV: i.inferredV, v: i.v, picked: i.picked, y, h, labelY: y + h / 2, other, openable: !!other && !open.has(c.key) };
       col.push(n); at.set(`${c.key}|${i.key}`, n);
       y += h + MAP_GAP;
     }

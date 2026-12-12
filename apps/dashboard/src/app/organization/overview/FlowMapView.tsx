@@ -63,7 +63,7 @@ export function FlowMapView({ map, metric, pick, onPick, onOpen, onRest }: {
               {map.nodes.map((n) => (
                 <g key={`${n.col}|${n.key}`}>
                   <rect x={MAP_X[n.ci]} y={n.y.toFixed(1)} width="9" height={n.h.toFixed(1)} rx="2" style={{ fill: boxFill(n), opacity: pick && !isOn(n) && n.picked === 0 ? 0.35 : 1 }} />
-                  {n.inferred > 0 && <rect x={MAP_X[n.ci]} y={n.y.toFixed(1)} width="9" height={(n.h * n.inferred / Math.max(n.agents, 1)).toFixed(1)} style={{ fill: 'url(#wr-org-hatch)' }} />}
+                  {n.inferred > 0 && <rect x={MAP_X[n.ci]} y={n.y.toFixed(1)} width="9" height={(n.v > 0 ? n.h * n.inferredV / n.v : 0).toFixed(1)} style={{ fill: 'url(#wr-org-hatch)' }} />}
                 </g>
               ))}
             </svg>

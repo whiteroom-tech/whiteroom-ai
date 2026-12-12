@@ -126,7 +126,7 @@ describe('org console, People and fleets', () => {
 });
 
 describe('org console, Overview', () => {
-  const model = (provider: string, model: string, calls: number) => ({ provider, model, calls, costMicros: calls * 1000, maker: 'Anthropic', servedFrom: 'Anthropic API', servedTag: 'fleet_setting' as const });
+  const model = (provider: string, model: string, calls: number) => ({ provider, model, calls, costMicros: calls * 1000, maker: provider === 'openai' ? 'OpenAI' : 'Anthropic', servedFrom: provider === 'openai' ? 'OpenAI API' : 'Anthropic API', servedTag: 'fleet_setting' as const });
   const overview = (unavailable: string[] = []) => ({
     asOf: now, unavailable, appOrigin: 'https://app.whiteroom.test', fleet: null,
     register: [{ fleetId: 'fleet-claims', agentId: 'triage', status: 'in_use', riskRating: 'high' as const, decisionRole: null, lastTestedOn: null, evidenceCount: 0 }],
@@ -168,6 +168,45 @@ describe('org console, Overview', () => {
     openTriage();
     expect(hrefs()).toContain('/agents/triage');
     localStorage.removeItem('wr_fleet');
+  });
+
+  const btn = (match: (b: HTMLButtonElement) => boolean) => [...el.querySelectorAll('button')].find(match)!;
+  const radio = (group: string, label: string) => [...el.querySelectorAll(`[role="radiogroup"][aria-label="${group}"] [role="radio"]`)].find((b) => b.textContent === label) as HTMLElement;
+
+  it('traces a picked provider in the side panel, and the table follows', () => {
+    render({ mine: mineFor('owner'), tab: 'overview', overview: overview() });
+    act(() => btn((b) => (b.getAttribute('aria-label') ?? '').startsWith('OpenAI,')).click());
+    const panel = el.querySelector('.wr-org-detail')!.textContent!;
+    for (const s of ['Model provider', 'OpenAI', 'Seen on calls through WhiteRoom', '1agent', 'By model', 'gpt-5.4']) expect(panel).toContain(s);
+    expect(text()).toContain('Agents: OpenAI');
+    act(() => btn((b) => b.textContent === 'Clear selection').click());
+    expect(el.querySelector('.wr-org-detail')!.textContent).toContain('Pick something to trace');
+  });
+
+  it('splits by fleet and by provider, each agent weighing 1 across its models', () => {
+    render({ mine: mineFor('owner'), tab: 'overview', overview: overview() });
+    act(() => radio('View', 'Providers').click());
+    const rows = () => [...el.querySelectorAll('.wr-org-row')].map((r) => r.textContent!);
+    // triage: 30 of 40 calls on Anthropic, 10 on OpenAI.
+    expect(rows().find((r) => r.startsWith('Anthropic'))).toContain('75%');
+    expect(rows().find((r) => r.startsWith('OpenAI'))).toContain('25%');
+    act(() => radio('Size the map by', 'Spend').click());
+    expect(rows().find((r) => r.startsWith('Anthropic'))).toContain('75%');
+    act(() => radio('View', 'Fleets').click());
+    expect(rows()[0]).toContain('fleet-claims');
+    expect(rows()[0]).toContain('$0.04');
+    act(() => btn((b) => b.classList.contains('wr-org-row')).click());
+    // A fleet row opens the map for that fleet.
+    expect(radio('View', 'Map').getAttribute('aria-checked')).toBe('true');
+    expect(btn((b) => b.classList.contains('wr-org-chip') && b.textContent!.startsWith('fleet-claims')).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('keeps recent membership activity as one closed row that points to People', () => {
+    render({ mine: mineFor('owner'), tab: 'overview', overview: overview() });
+    const row = el.querySelector('details')!;
+    expect(row.open).toBe(false);
+    expect(row.querySelector('summary')!.textContent).toContain('owner@acme.test');
+    expect([...row.querySelectorAll('a')].map((x) => x.getAttribute('href'))).toEqual(['/organization?tab=people']);
   });
 
   it('says when a fleet is not available right now (acceptance 5)', () => {

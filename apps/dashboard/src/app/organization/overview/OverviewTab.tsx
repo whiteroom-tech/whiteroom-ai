@@ -124,7 +124,7 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
       )}
       {capped.length > 0 && (
         <Banner variant="info">
-          {capped.map(nameOf).join(', ')} {capped.length === 1 ? 'has' : 'have'} more agents than this page lists: it shows the 500 busiest in each, so totals here are lower than the real ones.
+          {capped.map(nameOf).join(', ')} {capped.length === 1 ? 'has' : 'have'} more agents than this page lists: it shows the busiest in each, so totals here are lower than the real ones.
         </Banner>
       )}
 

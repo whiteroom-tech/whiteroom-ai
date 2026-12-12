@@ -77,6 +77,15 @@ describe('the map', () => {
     expect(map.nodes.find((n) => n.col === 'platform' && n.key === NOT_TOLD)!.agents).toBe(3);
   });
 
+  it('hatches a platform box by the inferred part of its weight, not its agent count', () => {
+    const mixed = buildAgents([fleet('f', [
+      { agentId: 'heavy', models: [m('bedrock', 'claude-haiku-5-5', 90, 1)] },
+      ...Array.from({ length: 9 }, (_, i) => ({ agentId: `light${i}`, models: [m('anthropic', 'claude-haiku-5-5', 1, 1)] })),
+    ])], []);
+    const aws = buildMap(flowsOf(mixed, 'calls'), null, new Set()).nodes.find((n) => n.col === 'platform' && n.key === 'AWS')!;
+    expect(aws).toMatchObject({ inferred: 1, inferredV: 90, v: 90 });
+  });
+
   it('traces a pick: highlighted ribbons carry only the picked part', () => {
     const map = buildMap(flowsOf(agents, 'calls'), { col: 'provider', key: 'OpenAI' }, new Set());
     const hi = map.links.filter((l) => l.hi);
