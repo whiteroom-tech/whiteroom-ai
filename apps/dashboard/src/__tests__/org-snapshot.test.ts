@@ -8,15 +8,18 @@ vi.mock('@/lib/whiteroom/client', () => ({ PROXY_URL: 'http://engine.test' }));
 // One try per call: the retry has its own tests.
 vi.mock('@/lib/whiteroom/engine-retry', () => ({ withEngineReadRetry: (f: () => Promise<Response>) => f() }));
 
-const { fetchOrgSnapshot, readOrgRegister, _clearSnapshotCache, SNAPSHOT_TTL_MS } = await import('@/lib/org-snapshot');
+type Mod = typeof import('@/lib/org-snapshot');
+let fetchOrgSnapshot: Mod['fetchOrgSnapshot'], readOrgRegister: Mod['readOrgRegister'], SNAPSHOT_TTL_MS: Mod['SNAPSHOT_TTL_MS'];
 
 const fleet = (fleetId: string) => ({ fleetId, exists: true, agents: [], truncated: false, controls: [], agentKey: 'off', packs: [] });
 const ids = (n: number, p = 'f') => Array.from({ length: n }, (_, i) => `${p}${i}`);
 let fetchMock: ReturnType<typeof vi.fn>;
 const asked = () => fetchMock.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string) as { fleetIds: string[]; windowDays: number });
 
-beforeEach(() => {
-  _clearSnapshotCache();
+beforeEach(async () => {
+  // A fresh module, so each test starts with an empty cache.
+  vi.resetModules();
+  ({ fetchOrgSnapshot, readOrgRegister, SNAPSHOT_TTL_MS } = await import('@/lib/org-snapshot'));
   process.env.WR_ENTITLEMENT_SYNC_SECRET = 'test-secret';
   fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
     const { fleetIds } = JSON.parse(init.body as string) as { fleetIds: string[] };

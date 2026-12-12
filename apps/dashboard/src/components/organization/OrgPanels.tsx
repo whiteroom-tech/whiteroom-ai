@@ -319,14 +319,14 @@ export function FleetsPanel({
   fleets,
   windowDays,
   fleetHref,
-  subtitle,
+  ownedOnly = false,
 }: {
   fleets: OrgFleetRow[];
   windowDays: number | null;
   /** Org console: each fleet id links here (Overview filtered to it). */
   fleetHref?: (fleetId: string) => string;
-  /** Org console: what the table covers, when usage is available. */
-  subtitle?: string;
+  /** Org console: the list is fleets members own (spec D3), not every fleet they hold. */
+  ownedOnly?: boolean;
 }) {
   const [owner, setOwner] = useState('');
   const owners = [...new Set(fleets.map((f) => f.ownerEmail ?? f.ownerUserId))].sort();
@@ -338,7 +338,7 @@ export function FleetsPanel({
       subtitle={
         windowDays === null
           ? 'Live state is unavailable right now — the engine could not be reached. Fleet ownership below is still current.'
-          : subtitle ?? `Every fleet belonging to an active member. Calls and spend cover the last ${windowDays} days.`
+          : `${ownedOnly ? 'Fleets owned by active members' : 'Every fleet belonging to an active member'}. Calls and spend cover the last ${windowDays} days.`
       }
       action={
         owners.length > 1 ? (
@@ -417,7 +417,7 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 /** The org console's filter chips on Membership activity (spec D2); `create` shows under All only. */
-export const AUDIT_FILTERS = {
+const AUDIT_FILTERS = {
   all: { label: 'All', actions: null },
   joined: { label: 'Joined and left', actions: ['member.add', 'invite.accept', 'member.remove', 'member.leave'] },
   roles: { label: 'Role changes', actions: ['member.role'] },

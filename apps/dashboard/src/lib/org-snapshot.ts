@@ -1,8 +1,10 @@
 // The org console's read of what its fleets' agents do (org console spec §5.2).
 //
 // Server-only and NOT a 'use server' module: it takes arbitrary fleet ids, so
-// as a server action it would let anyone read any fleet. The caller passes
-// only the fleet ids orgConsoleScope() returned for this request.
+// as a server action it would let anyone read any fleet. The only caller is
+// app/organization/page.tsx, which passes the `org.fleets` ids that
+// getMyOrganization({ ownedOnly: true }) returned for this request, and only
+// for an owner or admin (canManage): fleets active members own.
 import 'server-only';
 
 import { db } from '@/lib/db';
@@ -22,7 +24,6 @@ export type SnapshotFleet =
   | { fleetId: string; exists: false }
   | { fleetId: string; exists: true; agents: SnapshotAgent[]; truncated: boolean; controls: SnapshotControl[]; agentKey: GovMode; packs: SnapshotPack[] };
 
-
 export interface OrgSnapshot {
   fleets: Map<string, SnapshotFleet>;
   /** Fleets whose batch failed: shown as "Not available right now", never as quiet. */
@@ -39,11 +40,6 @@ const MAX_CACHED = 5_000;
 
 const cache = new Map<string, { at: number; asOf: string; fleet: SnapshotFleet }>();
 const key = (w: OrgWindow, fleetId: string) => `${w}:${fleetId}`;
-
-/** Tests only. */
-export function _clearSnapshotCache(): void {
-  cache.clear();
-}
 
 /**
  * The snapshot for these fleets, from the per-fleet cache where fresh, else

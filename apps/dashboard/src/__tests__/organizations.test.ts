@@ -433,8 +433,11 @@ describe('what each role sees', () => {
 });
 
 // Org console scope (spec D3, acceptance 1): owners and admins see only fleets
-// active members own. Membership is read fresh on every request, so each case
-// applies on the very next one, on any dashboard instance.
+// active members own. Nothing on this path is cached: membership and fleets
+// are read from the database on every request, so each change applies on the
+// next one whichever dashboard instance serves it. Removed, left and
+// downgraded held before the owner filter too (active members only); the
+// shared and stranger-owned cases are what the filter adds.
 describe('org console: whose fleets an owner or admin sees', () => {
   const fleetsSeen = async (who = 'u-admin') => {
     signIn(who);
@@ -479,6 +482,10 @@ describe('org console: whose fleets an owner or admin sees', () => {
     // u-stranger provisioned it; u-member linked it later.
     state.linked.push({ user_id: 'u-member', fleet_id: 'fleet-stranger', since: 500 });
     expect(await fleetsSeen()).not.toContain('fleet-stranger');
+    // The members table counts the same fleets as the fleets table.
+    signIn('u-admin');
+    const mine = await getMyOrganization({ ownedOnly: true });
+    expect(mine.org!.members.find((m) => m.userId === 'u-member')!.fleetCount).toBe(1);
     // Today's page (flag off) still lists what members hold.
     signIn('u-admin');
     expect((await getMyOrganization()).org?.fleets?.map((f) => f.fleetId)).toContain('fleet-stranger');

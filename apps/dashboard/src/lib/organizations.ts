@@ -139,7 +139,9 @@ async function orgFleets(orgId: string, ownedOnly = false): Promise<Array<{ user
   );
   if (!ownedOnly) return rows;
   // Org console (spec D3): only fleets the member owns. A fleet someone outside
-  // the org owns doesn't show because a member also holds it.
+  // the org owns doesn't show because a member also holds it. Ownership is by
+  // fleet id (fleetOwners); the few legacy rows with no fleet id, matched only
+  // by token (fleetHolders), don't count here.
   const owners = await fleetOwners([...new Set(rows.map((r) => r.fleet_id))]);
   return rows.filter((r) => owners.get(r.fleet_id) === r.user_id);
 }
@@ -194,7 +196,8 @@ async function loadOrganization(orgId: string, full: boolean, ownedOnly = false)
       status: r.status,
       invitedAt: r.invited_at,
       acceptedAt: r.accepted_at ?? null,
-      fleetCount: full ? (r.fleet_count ?? 0) : null,
+      // Org console: the fleets this table's members own, matching the fleets table.
+      fleetCount: !full ? null : ownedOnly ? (fleetRows ?? []).filter((f) => f.user_id === r.id).length : (r.fleet_count ?? 0),
     })),
     fleets: fleetRows
       ? fleetRows.map((f) => ({

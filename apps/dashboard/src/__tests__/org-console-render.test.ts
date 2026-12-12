@@ -94,6 +94,24 @@ describe('org console, People and fleets', () => {
     for (const s of ['Agent fleets', 'Membership activity', 'Overview', 'Controls', 'Invite']) expect(text()).not.toContain(s);
   });
 
+  it('shows a pending invitation on People and fleets, not on the other tabs', () => {
+    const mine = { ...mineFor('owner'), invitations: [{ orgId: 'o2', orgName: 'Globex', role: 'member' as const, invitedBy: 'x@globex.test', invitedAt: now }] };
+    render({ mine });
+    expect(text()).toContain("You're invited to join Globex");
+    expect(text()).toContain('leave your current organization first');
+    act(() => root?.unmount()); root = null;
+    render({ mine, tab: 'risk' });
+    expect(text()).not.toContain('Globex');
+  });
+
+  it('says usage is unavailable when the engine could not be reached', () => {
+    const mine = mineFor('admin');
+    mine.org = { ...mine.org!, usageWindowDays: null, fleets: [{ fleetId: 'fleet-claims', label: null, ownerUserId: 'u2', ownerEmail: 'ana@acme.test', exists: false }] };
+    render({ mine });
+    expect(text()).toContain('the engine could not be reached');
+    expect(text()).toContain('Usage unavailable');
+  });
+
   it('shows the other tabs as coming next', () => {
     render({ mine: mineFor('owner'), tab: 'controls' });
     expect(text()).toContain('Coming next');

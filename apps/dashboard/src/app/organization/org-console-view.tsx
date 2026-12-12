@@ -79,7 +79,7 @@ export function OrgConsoleView({
                         fleets={org.fleets}
                         windowDays={org.usageWindowDays}
                         fleetHref={(id) => tabHref('overview', windowDays, { fleet: id })}
-                        subtitle={`Fleets owned by active members. Calls and spend cover the last ${org.usageWindowDays} days.`}
+                        ownedOnly
                       />
                     )}
                     <MembersPanel
