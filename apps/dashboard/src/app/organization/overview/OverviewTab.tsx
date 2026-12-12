@@ -79,8 +79,10 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
   const strip = riskStrip(scoped, fleet ? data.fleets.filter((f) => f.fleetId === fleet) : data.fleets, now);
   const rows = tableRows(scoped, pick, quick, q, sort, dir);
   const agent = agentKey ? all.find((a) => a.key === agentKey) ?? null : null;
-  const fleetIds = orgFleets.map((f) => f.fleetId);
+  // The org's fleets the engine answered for, plus those it couldn't (said so); not ones it doesn't know.
   const down = new Set(data.unavailable);
+  const known = new Set(data.fleets.filter((f) => f.exists).map((f) => f.fleetId));
+  const fleetIds = orgFleets.map((f) => f.fleetId).filter((id) => known.has(id) || down.has(id));
   const counted = fleetIds.filter((id) => !down.has(id)).length;
   const meta = new Map(orgFleets.map((f) => [f.fleetId, f]));
   const controls = new Map(data.fleets.flatMap((f) => (f.exists ? [[f.fleetId, f.controls] as const] : [])));

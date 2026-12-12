@@ -21,14 +21,14 @@ const F1 = fleet('f1', [
 ]);
 
 describe('buildAgents', () => {
-  const agents = buildAgents([F1, { fleetId: 'gone', exists: false }], [reg('f1', 'two', { riskRating: 'high' }), reg('f2', 'registered-only')]);
+  const agents = buildAgents([F1, { fleetId: 'gone', exists: false }], [reg('f1', 'two', { riskRating: 'high' }), reg('f1', 'registered-only'), reg('gone', 'ghost')]);
   const by = (name: string) => agents.find((a) => a.name === name)!;
 
   it('lists known, idle, unnamed and register-only agents once each (acceptance 7)', () => {
     expect(agents.map((a) => a.name).sort()).toEqual(['Unnamed agent', 'idle', 'registered-only', 'three', 'two']);
     expect(by('idle')).toMatchObject({ calls: 0, models: [], lastCallHour: null });
     expect(by('Unnamed agent')).toMatchObject({ agentId: null, calls: 5 });
-    expect(by('registered-only')).toMatchObject({ fleetId: 'f2', calls: 0 });
+    expect(by('registered-only')).toMatchObject({ fleetId: 'f1', calls: 0 });
   });
 
   it('gives each model its share of the agent\'s calls, summing to 100% (acceptance 2)', () => {
@@ -141,7 +141,7 @@ describe('tiles and the risk strip', () => {
   });
 
   it('says what an agent\'s record is missing', () => {
-    const a = buildAgents([], [reg('f', 'x')])[0];
+    const a = buildAgents([fleet('f', [])], [reg('f', 'x')])[0];
     expect(gapOf(a, NOW)).toBe('No risk rating');
     expect(gapOf({ ...a, risk: 'medium', lastTestedOn: '2026-12-01' }, NOW)).toBe('No evidence on file');
     expect(gapOf({ ...a, risk: 'low' }, NOW)).toBeNull();
@@ -168,10 +168,10 @@ describe('the table', () => {
 });
 
 describe('scope of what counts', () => {
-  it('leaves out register entries of fleets that are unavailable or capped, keeps those of unknown fleets', () => {
+  it('leaves out register entries of fleets that are unavailable, capped or unknown to the engine', () => {
     const capped = fleet('cap', [{ agentId: 'busy', models: [m('anthropic', 'x', 5, 5)] }], { truncated: true });
     const agents = buildAgents([capped, { fleetId: 'unknown', exists: false }], [reg('cap', 'quiet'), reg('down', 'x'), reg('unknown', 'y')], ['down']);
-    expect(agents.map((a) => a.name).sort()).toEqual(['busy', 'y']);
+    expect(agents.map((a) => a.name).sort()).toEqual(['busy']);
   });
 
   it('counts a regulation only where it applies to the agent (notApplying)', () => {

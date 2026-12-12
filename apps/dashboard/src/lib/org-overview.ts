@@ -76,15 +76,16 @@ function inferPlatform(models: AgentModel[]): { value: string; source: Source } 
 /**
  * Every agent the org's fleets know (spec §3.2.7): the snapshot's agents
  * (known, called in the window, or unnamed calls) plus register entries the
- * snapshot doesn't name. A fleet the engine doesn't know adds its register
- * entries with no calls. A fleet that couldn't answer (`unavailable`) or was
- * capped (`truncated`) adds none: the page says so, and "No calls" would be
+ * snapshot doesn't name. A fleet the engine doesn't know isn't shown, so
+ * adds none. A fleet that couldn't answer (`unavailable`) or was capped
+ * (`truncated`) adds none either: the page says so, and "No calls" would be
  * wrong for them.
  */
 export function buildAgents(fleets: readonly SnapshotFleet[], register: readonly OrgRegisterRow[], unavailable: readonly string[] = []): OverviewAgent[] {
   const reg = new Map(register.map((r) => [keyOf(r.fleetId, r.agentId), r]));
   const packsOf = new Map(fleets.map((f) => [f.fleetId, f.exists ? f.packs : []]));
-  const skip = new Set([...unavailable, ...fleets.filter((f) => f.exists && f.truncated).map((f) => f.fleetId)]);
+  const live = new Set(fleets.filter((f) => f.exists && !f.truncated).map((f) => f.fleetId));
+  const down = new Set(unavailable);
   const regulationsOf = (fleetId: string, agentId: string | null) => {
     const ids = new Set<string>();
     for (const p of packsOf.get(fleetId) ?? []) {
@@ -120,7 +121,7 @@ export function buildAgents(fleets: readonly SnapshotFleet[], register: readonly
     }
   }
   for (const r of register) {
-    if (skip.has(r.fleetId)) continue;
+    if (!live.has(r.fleetId) || down.has(r.fleetId)) continue;
     const k = keyOf(r.fleetId, r.agentId);
     if (!out.has(k)) out.set(k, make(r.fleetId, r.agentId, 0, 0, null, []));
   }
