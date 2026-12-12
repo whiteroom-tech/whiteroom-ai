@@ -6,7 +6,6 @@ import { getMyOrganization } from '@/lib/organizations';
 import { orgConsoleOn, pickTab, pickWindow } from '@/lib/org-console';
 import { fetchOrgSnapshot, readOrgRegister } from '@/lib/org-snapshot';
 import { canManage } from '@/lib/org-roles';
-import { appOrigin } from '@/lib/app-origin';
 import { OrganizationView } from './organization-view';
 import { OrgConsoleView } from './org-console-view';
 
@@ -50,7 +49,7 @@ export default async function OrganizationPage({
     const ids = mine.org.fleets.map((f) => f.fleetId);
     const [snapshot, register] = await Promise.all([fetchOrgSnapshot(ids, windowDays), readOrgRegister(ids)]);
     const fleet = typeof params.fleet === 'string' && ids.includes(params.fleet) ? params.fleet : null;
-    overview = { fleets: [...snapshot.fleets.values()], unavailable: snapshot.unavailable, asOf: snapshot.asOf, register, fleet, appOrigin: appOrigin() };
+    overview = { fleets: [...snapshot.fleets.values()], unavailable: snapshot.unavailable, asOf: snapshot.asOf, register, fleet };
   }
   return (
     <OrgConsoleView

@@ -21,7 +21,7 @@ const fleet = (fleetId: string, agents: Array<[string | null, SnapshotModel[], n
 });
 
 const DATA: OverviewData = {
-  asOf: new Date().toISOString(), unavailable: ['fleet-legacy'], appOrigin: 'http://localhost:3000', fleet: null,
+  asOf: new Date().toISOString(), unavailable: ['fleet-legacy'], fleet: null,
   fleets: [
     fleet('fleet-claims', [['claims-intake', [A(820), H(400)], 1], ['fraud-screen', [Z(610), O(90)], 2], ['adjuster-notes', [H(300)], 5], ['letters', [B(210)], 30], [null, [H(40)], 3]]),
     fleet('fleet-advice', [['ria-chat', [A(1500), O(300), L(120)], 0], ['portfolio-qa', [O(700)], 4], ['kyc-check', [L(260)], 9], ['idle-helper', [], null]]),

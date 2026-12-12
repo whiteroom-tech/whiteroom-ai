@@ -27,7 +27,6 @@ export interface OverviewData {
   register: OrgRegisterRow[];
   /** `?fleet=`, already checked against the org's fleets. */
   fleet: string | null;
-  appOrigin: string;
 }
 
 const WINDOW_LABEL: Record<OrgWindow, string> = { 1: 'last 24 hours', 7: 'last 7 days', 30: 'last 30 days' };
@@ -92,14 +91,16 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
   const chooseFleet = (f: string | null) => { setFleet(f); setOpen(new Set()); reset(); };
   const showNotTold = () => { setQuick('none'); reset(); document.getElementById('org-agents')?.scrollIntoView({ behavior: 'smooth' }); };
   // A link only to the viewer's own fleet, and only when it's the one open in this browser:
-  // /agents/<id> shows the open fleet's agent. Otherwise say who or what to switch to.
+  // /agents/<id> shows the open fleet's agent. The console host can't see which fleet the
+  // app has open (storage is per site), so there it says where to open it. Otherwise, who owns it.
   const open = (a: { fleetId: string; agentId: string | null }) => {
     const owner = meta.get(a.fleetId);
     if (!owner) return null;
     if (owner.ownerUserId !== viewerId) return { note: `Its owner, ${owner.ownerEmail ?? 'a member'}, changes it in their fleet.` };
     if (!a.agentId) return null;
+    if (consoleMode) return { note: `It's in your fleet ${nameOf(a.fleetId)}. Open it in the WhiteRoom app with that fleet selected.` };
     if (a.fleetId !== activeFleet) return { note: `It's in your fleet ${nameOf(a.fleetId)}. Switch to that fleet to open it.` };
-    return { href: `${consoleMode ? data.appOrigin : ''}/agents/${encodeURIComponent(a.agentId)}` };
+    return { href: `/agents/${encodeURIComponent(a.agentId)}` };
   };
   const extra: Record<string, string> = fleet ? { fleet } : {};
 
@@ -115,7 +116,7 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
             onChange={(v) => router.push(tabHref('overview', Number(v) as OrgWindow, fleet ? { fleet } : {}))} />
           <SegmentedControl<Metric> label="Size the map by" size={34} value={metric}
             options={[{ value: 'agents', label: 'Agents' }, { value: 'calls', label: 'Calls' }, { value: 'spend', label: 'Spend' }]}
-            onChange={(v) => setMetric(v)} />
+            onChange={(v) => { setMetric(v); setPick(null); setPage(0); }} />
         </div>
       </div>
 

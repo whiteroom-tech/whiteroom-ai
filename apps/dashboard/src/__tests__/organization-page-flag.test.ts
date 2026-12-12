@@ -8,7 +8,6 @@ vi.mock('next/headers', () => ({ headers: async () => new Headers({ host: 'app.t
 vi.mock('next/navigation', () => ({ redirect: vi.fn() }));
 vi.mock('@/lib/organizations', () => ({ getMyOrganization: m.getMyOrganization }));
 vi.mock('@/lib/org-snapshot', () => ({ fetchOrgSnapshot: m.fetchOrgSnapshot, readOrgRegister: m.readOrgRegister }));
-vi.mock('@/lib/app-origin', () => ({ appOrigin: () => 'https://app.test' }));
 vi.mock('@/app/organization/organization-view', () => ({ OrganizationView: () => null }));
 vi.mock('@/app/organization/org-console-view', () => ({ OrgConsoleView: () => null }));
 
@@ -50,7 +49,7 @@ describe('/organization flag', () => {
       const el = await page({ tab: 'overview', w: '1', fleet: 'f2' });
       expect(m.fetchOrgSnapshot).toHaveBeenCalledWith(['f1', 'f2'], 1);
       expect(m.readOrgRegister).toHaveBeenCalledWith(['f1', 'f2']);
-      expect(el.props.overview).toMatchObject({ fleet: 'f2', unavailable: [], appOrigin: 'https://app.test' });
+      expect(el.props.overview).toMatchObject({ fleet: 'f2', unavailable: [] });
     });
 
     it('drops a ?fleet= that isn\'t one of the org\'s', async () => {

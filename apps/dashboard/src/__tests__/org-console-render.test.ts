@@ -128,7 +128,7 @@ describe('org console, People and fleets', () => {
 describe('org console, Overview', () => {
   const model = (provider: string, model: string, calls: number) => ({ provider, model, calls, costMicros: calls * 1000, maker: provider === 'openai' ? 'OpenAI' : 'Anthropic', servedFrom: provider === 'openai' ? 'OpenAI API' : 'Anthropic API', servedTag: 'fleet_setting' as const });
   const overview = (unavailable: string[] = []) => ({
-    asOf: now, unavailable, appOrigin: 'https://app.whiteroom.test', fleet: null,
+    asOf: now, unavailable, fleet: null,
     register: [{ fleetId: 'fleet-claims', agentId: 'triage', status: 'in_use', riskRating: 'high' as const, decisionRole: null, lastTestedOn: null, evidenceCount: 0 }],
     fleets: unavailable.length ? [] : [{
       fleetId: 'fleet-claims', exists: true as const, truncated: false, controls: [], agentKey: 'off' as const, packs: [],
@@ -167,6 +167,12 @@ describe('org console, Overview', () => {
     render({ mine: mineFor('owner'), tab: 'overview', overview: overview(), viewerId: 'u2' });
     openTriage();
     expect(hrefs()).toContain('/agents/triage');
+    // On the console host this browser's open fleet isn't visible (another site's storage): no link, say where.
+    act(() => root?.unmount()); root = null;
+    render({ mine: mineFor('owner'), tab: 'overview', overview: overview(), viewerId: 'u2', consoleMode: true });
+    openTriage();
+    expect(text()).toContain("It's in your fleet fleet-claims. Open it in the WhiteRoom app with that fleet selected.");
+    expect(hrefs().some((u) => u.includes('/agents/'))).toBe(false);
     localStorage.removeItem('wr_fleet');
   });
 
@@ -179,6 +185,10 @@ describe('org console, Overview', () => {
     const panel = el.querySelector('.wr-org-detail')!.textContent!;
     for (const s of ['Model provider', 'OpenAI', 'Seen on calls through WhiteRoom', '1agent', 'By model', 'gpt-5.4']) expect(panel).toContain(s);
     expect(text()).toContain('Agents: OpenAI');
+    // Changing what sizes the map drops the pick: it may have no weight under the new metric.
+    act(() => radio('Size the map by', 'Spend').click());
+    expect(text()).not.toContain('Agents: OpenAI');
+    act(() => btn((b) => (b.getAttribute('aria-label') ?? '').startsWith('OpenAI,')).click());
     act(() => btn((b) => b.textContent === 'Clear selection').click());
     expect(el.querySelector('.wr-org-detail')!.textContent).toContain('Pick something to trace');
   });
