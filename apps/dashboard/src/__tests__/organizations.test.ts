@@ -24,13 +24,14 @@ vi.mock('@/lib/db', () => ({
   }),
 }));
 
-// Each account's plan, as plan resolution would give it (state.plans; Starter when unnamed).
-// The engine's usage read: real by default; the org console test below counts calls.
+// The engine's usage read, stubbed: every fleet but fleet-admin exists; usageSpy counts reads.
 const usageSpy = vi.hoisted(() => ({ calls: 0 }));
 vi.mock('@/lib/fleet-usage', async (orig) => {
   const real = await orig<typeof import('@/lib/fleet-usage')>();
   return { ...real, fetchFleetUsage: async (ids: string[]) => { usageSpy.calls++; return { windowDays: 7, byFleet: new Map(ids.filter((id) => id !== 'fleet-admin').map((id) => [id, { fleetId: id, exists: true, label: null, agentCount: 2 }])) }; } };
 });
+
+// Each account's plan, as plan resolution would give it (state.plans; Starter when unnamed).
 vi.mock('@/lib/entitlements', () => ({
   fleetCountSql: () => '0',
   resolvePlan: async (id: string) => ({ plan: state.plans[id] ?? 'starter', sub: null, trialEndsAt: null }),

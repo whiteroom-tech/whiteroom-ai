@@ -111,7 +111,8 @@ export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, f
     }
     const rows = [...sums.entries()].sort((a, b) => b[1].v - a[1].v).slice(0, 6);
     const max = rows[0]?.[1].v || 1;
-    const inferred = pick.col === 'platform' ? scoped.filter((a) => a.platform.value === pick.key && a.platform.source === 'inferred').length : 0;
+    // From the same weighted flows as the agent count, so it can't exceed it.
+    const inferred = pick.col === 'platform' ? new Set(pf.filter((f) => f.agent.platform.source === 'inferred').map((f) => f.agent.key)).size : 0;
     body = (
       <>
         <div>
