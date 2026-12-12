@@ -34,7 +34,7 @@ import {
  * lib/organizations.ts so the page doesn't offer buttons that will be refused.
  * The server re-checks every one of them.
  */
-function permissionsFor(role: OrgRole): RosterPermissions {
+export function permissionsFor(role: OrgRole): RosterPermissions {
   if (role === 'owner') return { canEdit: () => true, assignable: ORG_ROLES };
   return { canEdit: (m) => m.role !== 'owner', assignable: ['admin', 'member'] };
 }
@@ -122,7 +122,7 @@ export function OrganizationView({
   return <AppShell>{inner}</AppShell>;
 }
 
-function InvitationCard({ invitation, alreadyMember }: { invitation: PendingInvitation; alreadyMember: boolean }) {
+export function InvitationCard({ invitation, alreadyMember }: { invitation: PendingInvitation; alreadyMember: boolean }) {
   const { pending, message, run } = useAction();
   return (
     <section
@@ -154,7 +154,7 @@ function InvitationCard({ invitation, alreadyMember }: { invitation: PendingInvi
   );
 }
 
-function LeavePanel() {
+export function LeavePanel() {
   const { pending, message, run } = useAction();
   return (
     <Panel

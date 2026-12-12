@@ -23,11 +23,14 @@ export function ConsoleShell({
   orgName,
   role,
   invitations = 0,
+  nav,
 }: {
   children: React.ReactNode;
   orgName: string | null;
   role: OrgRole | null;
   invitations?: number;
+  /** The org console's tabs (spec §3.1). Without it, the one Overview link. */
+  nav?: Array<{ href: string; label: string; active: boolean }>;
 }) {
   const pathname = usePathname();
   const { data: session } = useSession();
@@ -54,13 +57,16 @@ export function ConsoleShell({
 
         <nav aria-label="Console" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <div className="wr-sidebar__eyebrow">{orgName || 'Company'}</div>
-          <Link
-            href={ROUTES.organization}
-            aria-current={active ? 'page' : undefined}
-            className={`wr-sidebar__item${active ? ' is-active' : ''}`}
-          >
-            <span>Overview</span>
-          </Link>
+          {(nav ?? [{ href: ROUTES.organization, label: 'Overview', active }]).map((item) => (
+            <Link
+              key={item.label}
+              href={item.href}
+              aria-current={item.active ? 'page' : undefined}
+              className={`wr-sidebar__item${item.active ? ' is-active' : ''}`}
+            >
+              <span>{item.label}</span>
+            </Link>
+          ))}
         </nav>
 
         <SidebarPreferences organization={orgName} invitations={invitations} />

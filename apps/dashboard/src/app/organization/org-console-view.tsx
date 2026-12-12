@@ -1,0 +1,139 @@
+'use client';
+
+import { useEffect } from 'react';
+import Link from 'next/link';
+import { clearPackStatus } from '@/lib/pack-status-shared';
+import { PageHeader } from '@/components/citadel/PageChrome';
+import { AppShell } from '@/components/AppShell';
+import { ConsoleShell } from '@/components/ConsoleShell';
+import { FONT_DISPLAY } from '@whiteroom/ui';
+import { inviteOrgMember, removeOrgMember, setOrgMemberRole } from '@/lib/organization-actions';
+import type { MyOrganization } from '@/lib/organizations';
+import { canManage, ROLE_LABELS } from '@/lib/org-roles';
+import { ORG_TAB_LABELS, tabHref, tabsFor, type OrgTab } from '@/lib/org-console';
+import type { OrgWindow } from '@/lib/org-window';
+import { AuditPanel, FleetsPanel, MembersPanel, OrgSummary, Panel, Pill } from '@/components/organization/OrgPanels';
+import { InvitationCard, LeavePanel, permissionsFor } from './organization-view';
+
+/**
+ * The org console (spec §3): four tabs on /organization. On the console host
+ * the tabs are the left nav; on the app host, a tab bar under the header.
+ * Today's page (organization-view.tsx) is what renders with the flag off.
+ */
+export function OrgConsoleView({
+  mine,
+  viewerId,
+  consoleMode,
+  tab,
+  windowDays,
+}: {
+  mine: MyOrganization;
+  viewerId: string;
+  consoleMode: boolean;
+  tab: OrgTab;
+  windowDays: OrgWindow;
+}) {
+  const { membership, org, invitations } = mine;
+  // Saves here (members) go round the engine client and can change the compliance status: leaving drops the shared read.
+  useEffect(() => clearPackStatus, []);
+  const role = membership?.role ?? null;
+  const manager = role ? canManage(role) : false;
+  const tabs = org ? tabsFor(role) : [];
+  const nav = tabs.map((t) => ({ href: tabHref(t, windowDays), label: ORG_TAB_LABELS[t], active: t === tab }));
+
+  const Body = consoleMode ? 'main' : 'div';
+  const inner = (
+    <>
+      <PageHeader title="Organization" />
+      <Body style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
+        <div style={{ maxWidth: 1120, margin: '0 auto', padding: '24px 24px 80px' }}>
+          <h2 style={{ fontFamily: FONT_DISPLAY, fontSize: 'var(--fs-xl)', fontWeight: 700, margin: '0 0 16px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            {org?.name ?? 'Your organization'}
+            {membership && <Pill tone={membership.role === 'owner' ? 'ho' : 'muted'}>{ROLE_LABELS[membership.role]}</Pill>}
+          </h2>
+
+          {!consoleMode && tabs.length > 1 && <TabBar items={nav} />}
+
+          <div style={{ display: 'grid', gap: 16 }}>
+            {(tab === 'people' || !org) && invitations.map((inv) => (
+              <InvitationCard key={inv.orgId} invitation={inv} alreadyMember={Boolean(membership)} />
+            ))}
+
+            {!org && invitations.length === 0 && (
+              <Panel title="You're not part of an organization">
+                <p style={{ fontSize: 'var(--fs-md)', color: 'var(--tx2)', margin: 0, maxWidth: '64ch' }}>
+                  Organizations let an enterprise team see every member&apos;s agent fleets in one place. They&apos;re set up
+                  by WhiteRoom for enterprise customers — if your company has one, ask its owner to invite you. To start
+                  one, contact <a href="mailto:sales@whiteroom.tech" style={{ color: 'var(--brand)' }}>sales@whiteroom.tech</a>.
+                </p>
+              </Panel>
+            )}
+
+            {org && tab === 'people' && (
+              <>
+                {manager && (
+                  <>
+                    <OrgSummary org={org} />
+                    {org.fleets && (
+                      <FleetsPanel
+                        fleets={org.fleets}
+                        windowDays={org.usageWindowDays}
+                        fleetHref={(id) => tabHref('overview', windowDays, { fleet: id })}
+                        ownedOnly
+                      />
+                    )}
+                    <MembersPanel
+                      members={org.members}
+                      viewerId={viewerId}
+                      permissions={permissionsFor(membership!.role)}
+                      actions={{ add: inviteOrgMember, remove: removeOrgMember, setRole: setOrgMemberRole }}
+                    />
+                    {org.audit && <AuditPanel audit={org.audit} filters />}
+                  </>
+                )}
+                {!manager && <MembersPanel members={org.members} viewerId={viewerId} />}
+                <LeavePanel />
+              </>
+            )}
+
+            {org && tab !== 'people' && (
+              <Panel title={ORG_TAB_LABELS[tab]}>
+                <p style={{ fontSize: 'var(--fs-md)', color: 'var(--tx2)', margin: 0 }}>Coming next.</p>
+              </Panel>
+            )}
+          </div>
+        </div>
+      </Body>
+    </>
+  );
+
+  if (consoleMode) {
+    return (
+      <ConsoleShell orgName={org?.name ?? membership?.orgName ?? null} role={role} invitations={invitations.length} nav={org ? nav : undefined}>
+        {inner}
+      </ConsoleShell>
+    );
+  }
+  return <AppShell>{inner}</AppShell>;
+}
+
+function TabBar({ items }: { items: Array<{ href: string; label: string; active: boolean }> }) {
+  return (
+    <nav aria-label="Organization" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', borderBottom: '1px solid var(--line)', marginBottom: 20 }}>
+      {items.map((t) => (
+        <Link
+          key={t.label}
+          href={t.href}
+          aria-current={t.active ? 'page' : undefined}
+          style={{
+            padding: '9px 14px', marginBottom: -1, fontSize: 'var(--fs-md)', textDecoration: 'none',
+            color: t.active ? 'var(--brand)' : 'var(--tx2)', fontWeight: t.active ? 600 : 500,
+            borderBottom: `2px solid ${t.active ? 'var(--brand)' : 'transparent'}`,
+          }}
+        >
+          {t.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
