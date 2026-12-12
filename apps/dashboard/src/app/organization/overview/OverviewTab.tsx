@@ -46,7 +46,7 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
   const [fleet, setFleet] = useState<string | null>(data.fleet);
   const [pick, setPick] = useState<MapPick | null>(null);
   const [openCols, setOpen] = useState<Set<ColumnKey>>(new Set());
-  const [agentKey, setAgentKey] = useState<string | null>(() => all.find((a) => a.fleetId === data.fleet && a.agentId === agentParam)?.key ?? null);
+  const [agentKey, setAgentKey] = useState<string | null>(() => (agentParam ? all.find((a) => a.fleetId === data.fleet && a.agentId === agentParam)?.key ?? null : null));
   const [quick, setQuick] = useState<Quick>('all');
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<SortKey>('spend');

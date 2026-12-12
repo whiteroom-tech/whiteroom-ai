@@ -414,5 +414,9 @@ describe('org console, Controls and Risk', () => {
     act(() => root?.unmount()); root = null;
     render({ mine: mineFor('owner'), tab: 'overview', data: { ...data(), fleet: 'fleet-claims' }, agent: 'triage' });
     expect(el.querySelector('.wr-org-detail')!.textContent).toContain('Agent in fleet-claims');
+    // ?fleet= alone opens no agent, even though the fleet has unnamed calls (agentId null).
+    act(() => root?.unmount()); root = null;
+    render({ mine: mineFor('owner'), tab: 'overview', data: { ...data(), fleet: 'fleet-claims' } });
+    expect(el.querySelector('.wr-org-detail')!.textContent).toContain('Pick something to trace');
   });
 });
