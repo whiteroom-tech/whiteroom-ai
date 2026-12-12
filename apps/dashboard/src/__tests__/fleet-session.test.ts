@@ -53,6 +53,7 @@ vi.mock('@/lib/linked-fleets', () => ({
 
 import { WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { DELETE, GET, POST } from '@/app/api/fleet/session/route';
+import { GET as PEEK } from '@/app/api/fleet/session/peek/route';
 import { POST as RECHECK } from '@/app/api/fleet/session/recheck/route';
 
 const HOST = 'app.whiteroom.ai';
@@ -185,9 +186,9 @@ describe('GET /api/fleet/session', () => {
     expect(mockTokenLogin).not.toHaveBeenCalled();
   });
 
-  it('peek reads the fleet without adopting it or dropping a rejected cookie', async () => {
+  it('GET /peek reads the fleet without adopting it or dropping a rejected cookie', async () => {
     mockGetUserFleets.mockResolvedValue([{ id: '2', fleet_token: 'ft-prod', fleet_id: 'prod-1', label: 'p', created_at: '' }]);
-    const peek = () => GET(new Request('https://app.test/api/fleet/session?peek=1'));
+    const peek = () => PEEK();
     expect(await (await peek()).json()).toEqual({ fleetId: 'prod-1' });
     expect(setCalls).toHaveLength(0);
     jar.set('wr_fleet_auth', 'ft-revoked');

@@ -26,7 +26,7 @@ describe('useOpenFleet', () => {
   it('peeks at the session once (no adopt, no clearing) and gives its fleet, unknown until then', async () => {
     const f = await run(false);
     expect(f).toHaveBeenCalledTimes(1);
-    expect((f.mock.calls[0] as unknown[])[0]).toBe('/api/fleet/session?peek=1');
+    expect((f.mock.calls[0] as unknown[])[0]).toBe('/api/fleet/session/peek');
     expect(seen[0]).toBeUndefined();
     expect(seen.at(-1)).toBe('f1');
   });

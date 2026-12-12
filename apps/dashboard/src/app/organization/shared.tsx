@@ -57,7 +57,7 @@ export function useOrgClock(asOf: string | null) {
 /**
  * The fleet this browser has open in the app, which the app's fleet pages
  * show: undefined until known (or when the check fails), null when none is.
- * Read only (`?peek=1`): no cookie written or dropped, no sign-out, no reload.
+ * Read only (/api/fleet/session/peek): no cookie written or dropped, no sign-out, no reload.
  * The console host can't see it and has no /api/fleet, so there it asks
  * nothing (null). Called once by the view, above the keyed tabs.
  */
@@ -66,7 +66,7 @@ export function useOpenFleet(consoleMode: boolean): string | null | undefined {
   useEffect(() => {
     if (consoleMode) return;
     let live = true;
-    fetch('/api/fleet/session?peek=1', { cache: 'no-store', credentials: 'same-origin' })
+    fetch('/api/fleet/session/peek', { cache: 'no-store', credentials: 'same-origin' })
       .then(async (r) => {
         if (r.status === 401) return null;
         if (!r.ok) return undefined;

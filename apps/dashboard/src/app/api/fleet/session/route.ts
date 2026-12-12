@@ -59,13 +59,7 @@ export async function POST(req: Request) {
   return Response.json({ fleetId: resolved.fleetId });
 }
 
-/**
- * The fleet this browser's session opens. `?peek=1` (the org console) only
- * reads: it neither drops a rejected cookie nor adopts a linked fleet, so
- * looking changes nothing; the answer is the fleet the app would open.
- */
-export async function GET(req?: Request) {
-  const peek = req ? new URL(req.url).searchParams.get('peek') === '1' : false;
+export async function GET() {
   const cookieToken = await getFleetAuthCookie();
   if (cookieToken) {
     const resolved = await resolveFleetId(cookieToken);
@@ -74,12 +68,12 @@ export async function GET(req?: Request) {
     // The cookie's token was rejected by the engine (revoked/rotated), or is a
     // Sandbox fleet's, which never opens the production pages. Drop it and fall
     // through: a signed-in user's linked fleets can self-heal.
-    if (!peek) await clearFleetAuthCookie();
+    await clearFleetAuthCookie();
   }
 
   // No (valid) cookie: a next-auth session user may still have fleets linked
   // in user_fleets — adopt the preferred one into the cookie.
-  return linkedFleet({ adopt: !peek });
+  return linkedFleet({ adopt: true });
 }
 
 export async function DELETE() {
