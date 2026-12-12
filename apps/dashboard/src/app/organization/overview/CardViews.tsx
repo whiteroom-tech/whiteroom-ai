@@ -1,10 +1,9 @@
 'use client';
 
 import { SplitBar } from '@whiteroom/ui';
-import { fmtCost, fmtTokens } from '@/lib/format';
+import { counted, fmtCost, fmtTokens } from '@/lib/format';
 import { PROVIDERS, PROVIDER_TOKEN, weightOf, type Metric, type OverviewAgent, type Provider } from '@/lib/org-overview';
 import { metricText, ProviderDot } from './bits';
-import { countOf } from '../shared';
 
 
 /** Fleets view (spec §3.2.5): one row per fleet, its bar split by provider; a row opens the map for that fleet. */
@@ -69,7 +68,7 @@ export function ProvidersView({ agents, metric, onProvider }: { agents: Overview
               </span>
               <span style={{ fontSize: 'var(--fs-xl)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{Math.round((e.v / total) * 100)}%</span>
               <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', fontVariantNumeric: 'tabular-nums' }}>
-                {countOf(e.ids.size, 'agent')} · {fmtTokens(e.calls)} calls · {fmtCost(e.spend)} · {countOf(e.models.size, 'model')}
+                {counted(e.ids.size, 'agent')} · {fmtTokens(e.calls)} calls · {fmtCost(e.spend)} · {counted(e.models.size, 'model')}
               </span>
             </button>
           );

@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Button, DataTable, Panel, StatCard, StatusPill, type Column, type PillTone } from '@whiteroom/ui';
+import { counted } from '@/lib/format';
 import { tabHref } from '@/lib/org-console';
 import type { OrgWindow } from '@/lib/org-window';
 import type { OrgFleetRow } from '@/lib/organizations';
@@ -11,7 +12,7 @@ import {
   LEVEL_LABEL, LEVELS, levelOf, pickShow, regulationRows, RISK_SHOW, riskGrid, riskList, riskTiles, testedText,
   type Level, type RiskPick, type RiskShow,
 } from '@/lib/org-risk';
-import { FleetChips, countOf, ScopeBanners, useOrgClock, useOrgScope, type OrgTabData } from '../shared';
+import { FleetChips, ScopeBanners, useOrgClock, useOrgScope, type OrgTabData } from '../shared';
 
 const PER = 10;
 const LEVEL_TONE: Record<Level, PillTone> = { high: 'bad', medium: 'warn', low: 'ok', none: 'muted' };
@@ -78,7 +79,7 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
       <p style={{ margin: 0, color: 'var(--tx2)', fontSize: 'var(--fs-md)' }}>
-        {countOf(named.length, 'agent')} in {countOf(cols.length, 'fleet')} · {regs.length ? `${countOf(regs.length, 'regulation')} ${regs.length === 1 ? 'applies' : 'apply'}` : 'no regulation applies yet'}
+        {counted(named.length, 'agent')} in {counted(cols.length, 'fleet')} · {regs.length ? `${counted(regs.length, 'regulation')} ${regs.length === 1 ? 'applies' : 'apply'}` : 'no regulation applies yet'}
       </p>
 
       <ScopeBanners unavailable={data.unavailable.length} capped={capped} nameOf={nameOf} />
@@ -138,9 +139,9 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
                 onClick={() => { choose({ pick: on ? null : { kind: 'regulation', id: r.id } }); if (!on) toList(); }}>
                 <span style={{ minWidth: 0 }}>
                   <span style={{ display: 'block', fontWeight: 500 }}>{r.name}</span>
-                  <span style={{ display: 'block', fontSize: 'var(--fs-sm)', color: 'var(--tx3)', overflowWrap: 'anywhere' }}>{countOf(r.agents, 'agent')} in {r.fleets.map(nameOf).join(', ')}</span>
+                  <span style={{ display: 'block', fontSize: 'var(--fs-sm)', color: 'var(--tx3)', overflowWrap: 'anywhere' }}>{counted(r.agents, 'agent')} in {r.fleets.map(nameOf).join(', ')}</span>
                 </span>
-                <StatusPill label={r.gaps ? countOf(r.gaps, 'gap') : 'No gaps'} tone={r.gaps ? 'warn' : 'ok'} />
+                <StatusPill label={r.gaps ? counted(r.gaps, 'gap') : 'No gaps'} tone={r.gaps ? 'warn' : 'ok'} />
               </button>
             );
           })}

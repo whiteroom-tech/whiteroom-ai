@@ -3,14 +3,14 @@
 import { Fragment, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, Legend, Panel, SegmentedControl, SplitBar, StatCard, Tag, type TagTone } from '@whiteroom/ui';
-import { fmtCount } from '@/lib/format';
+import { counted, fmtCount } from '@/lib/format';
 import { tabHref } from '@/lib/org-console';
 import type { OrgWindow } from '@/lib/org-window';
 import type { OrgFleetRow } from '@/lib/organizations';
 import type { GovMode, LiveFleet } from '@/lib/org-snapshot';
 import { AGENT_KEY, caughtBy, cellOf, controlRows, controlTotals, offWhereRegulated, regulatedFleets, type ControlRow } from '@/lib/org-controls';
 import { MODE_LABEL } from '@/lib/vocab';
-import { FleetChips, openInFleet, countOf, ScopeBanners, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
+import { FleetChips, openInFleet, ScopeBanners, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
 
 /** Enforce really stops calls (filled); Watch only flags; Off is quiet. As the fleet's Controls page tags them. */
 const MODE_TONE: Record<GovMode, TagTone> = { enforce: 'block', watch: 'brand', off: 'muted' };
@@ -44,7 +44,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
   const gaps = offWhereRegulated(liveCols, scoped);
   const t = controlTotals(liveCols, rows);
   const winLabel = WINDOW_LABEL[windowDays];
-  const counted = cols.filter((id) => !down.has(id)).length;
+  const answered = cols.filter((id) => !down.has(id)).length;
 
   const picked = pick ? byId.get(pick.fleetId) : undefined;
   const pickedRow = pick ? rows.find((r) => r.key === pick.row) : undefined;
@@ -65,7 +65,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: '12px 24px' }}>
         <p style={{ margin: 0, color: 'var(--tx2)', fontSize: 'var(--fs-md)' }}>
-          {countOf(counted, 'fleet')} · {countOf(rows.length, 'control')} · {winLabel}
+          {counted(answered, 'fleet')} · {counted(rows.length, 'control')} · {winLabel}
         </p>
         <SegmentedControl<string> label="Time window" size={34} value={String(windowDays)}
           options={[{ value: '1', label: '24 hours' }, { value: '7', label: '7 days' }, { value: '30', label: '30 days' }]}
@@ -124,7 +124,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
                         if (!f?.exists) return <td key={id}><span style={{ color: 'var(--tx3)', fontSize: 'var(--fs-sm)' }}>Not available</span></td>;
                         const c = cellOf(f, r);
                         const on = pick?.fleetId === id && pick.row === r.key;
-                        const note = c.mode === 'off' ? (r.core && regulated.has(id) ? 'regulated' : '') : c.rules === null ? '' : countOf(c.rules, 'rule');
+                        const note = c.mode === 'off' ? (r.core && regulated.has(id) ? 'regulated' : '') : c.rules === null ? '' : counted(c.rules, 'rule');
                         return (
                           <td key={id}>
                             <button type="button" className="wr-org-cell" aria-pressed={on}

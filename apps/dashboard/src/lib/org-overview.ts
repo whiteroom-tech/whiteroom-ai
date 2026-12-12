@@ -142,7 +142,7 @@ const DAYS_90 = 90 * 86_400_000;
 /** No test on record, or none in the last 90 days. */
 export const untested90 = (a: OverviewAgent, now: number) => !a.lastTestedOn || now - Date.parse(a.lastTestedOn) > DAYS_90;
 
-/** Why an agent's record falls short where a regulation applies, or null. */
+/** Why an agent's register record falls short (spec 3.4 gap rule), whether or not a regulation applies; or null. */
 export function gapOf(a: OverviewAgent, now: number): string | null {
   if (!a.risk) return 'No risk rating';
   if (a.risk === 'low') return null;
