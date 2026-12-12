@@ -5,6 +5,8 @@ import { getUserDetail } from '@/lib/admin';
 import { PLANS } from '@/lib/plans';
 import { AdminShell } from '../admin-shell';
 import { UserControls } from './user-controls';
+import { AccessControls } from './access-controls';
+import { auth } from '@/auth';
 import { fmtTokens } from '@/lib/format';
 import { FONT_DISPLAY as display, FONT_MONO as mono } from '@whiteroom/ui';
 
@@ -20,10 +22,10 @@ function fmtCost(micros: number): string {
 
 export default async function AdminUserPage({ params }: { params: Promise<{ userId: string }> }) {
   const { userId } = await params;
-  const detail = await getUserDetail(userId);
+  const [detail, session] = await Promise.all([getUserDetail(userId), auth()]);
   if (!detail) notFound();
 
-  const { user, fleets, signInMethods, audit, usageWindowDays } = detail;
+  const { user, fleets, signInMethods, audit, usageWindowDays, access } = detail;
 
   return (
     <AdminShell title={user.email ?? user.id} breadcrumb={{ href: '/', label: 'Users' }}>
@@ -58,6 +60,17 @@ export default async function AdminUserPage({ params }: { params: Promise<{ user
             />
           </Grid>
           <UserControls userId={user.id} currentOverride={user.planOverride} />
+        </Card>
+
+        <Card title="Access" subtitle="Deactivate locks them out of the dashboard. Delete removes the account.">
+          <AccessControls
+            userId={user.id}
+            email={user.email}
+            fleetCount={user.fleetCount}
+            isSelf={session?.user?.id === user.id}
+            deactivatedAt={access.deactivatedAt}
+            deletion={access.deletion}
+          />
         </Card>
 
         <Card

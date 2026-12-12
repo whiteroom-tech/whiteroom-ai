@@ -258,7 +258,7 @@ export async function reportRefundNeeded(userId: string, subId: string, what: st
 }
 
 /** Stripe statuses under which a subscription can still charge the customer. */
-const BILLABLE_STRIPE_STATUSES = ['active', 'trialing', 'past_due', 'unpaid', 'incomplete', 'paused'];
+export const BILLABLE_STRIPE_STATUSES = ['active', 'trialing', 'past_due', 'unpaid', 'incomplete', 'paused'];
 
 /** Closed accounts whose Stripe subscriptions are cancelled per run. The rest wait for the next one. */
 const CANCEL_BATCH = 50;
@@ -466,6 +466,8 @@ export interface DeletionBlocker {
   kind: 'subscription' | 'organization';
   message: string;
   reason: string;
+  /** The organization left without an owner, for kind 'organization'. */
+  orgName?: string;
 }
 
 /**
@@ -518,6 +520,7 @@ export async function findDeletionBlocker(q: Queryable, userId: string, lock: bo
     kind: 'organization',
     message: `You're the only owner of ${name}. Make someone else an owner before deleting your account.`,
     reason: `you're the only owner of ${name} (make someone else an owner)`,
+    orgName: name,
   };
 }
 

@@ -110,6 +110,20 @@ const nextAuth = NextAuth({
   // /sign-in reads ?error= and offers a new link instead.
   pages: { signIn: '/sign-in', error: '/sign-in' },
   callbacks: {
+    // A deactivated account can't sign in by any method (lib/admin-actions.ts
+    // deactivateUser). Matched by id, and by email for a magic-link request,
+    // which arrives before Auth.js has resolved the user. Returning false
+    // lands on /sign-in?error=AccessDenied. A failed read throws, so an outage
+    // shows the generic sign-in error rather than "not allowed".
+    async signIn({ user }) {
+      const email = typeof user?.email === 'string' ? user.email : null;
+      if (!user?.id && !email) return true;
+      const { rows } = await db().query(
+        `SELECT 1 FROM users WHERE deactivated_at IS NOT NULL AND (id = $1 OR lower(email) = lower($2)) LIMIT 1`,
+        [user?.id ?? null, email],
+      );
+      return rows.length === 0;
+    },
     // OAuth always returns to AUTH_URL (app.). Send staff/org paths back to
     // their hosts so they don't 404 under ADMIN_HOST / CONSOLE_HOST gating.
     async redirect({ url, baseUrl }) {
@@ -169,6 +183,8 @@ const nextAuth = NextAuth({
         // No row means the account was deleted while this token was still
         // live — the session has to go with it.
         if (!row) return null;
+        // Deactivated from the admin site: refused like a deleted account.
+        if (row.deactivated) return null;
 
         const validAfter = row.validAfter;
         if (validAfter && token.sessionStart * 1000 <= validAfter.getTime()) return null;

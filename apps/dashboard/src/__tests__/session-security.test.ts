@@ -33,6 +33,10 @@ describe('session revalidation', () => {
     state.query.mockResolvedValue({ rows: [] });
     expect(await revalidate({ sub: 'u1', sessionStart: now - 1000, revalidatedAt: 0 })).toBeNull();
   });
+  it('rejects a session of a deactivated account', async () => {
+    state.query.mockResolvedValue({ rows: [{ sessions_valid_after: null, role: 'user', deactivated_at: new Date() }] });
+    expect(await revalidate({ sub: 'u1', sessionStart: now - 1000, revalidatedAt: 0 })).toBeNull();
+  });
   it('retains the documented five-minute cached validation window', async () => {
     const token = { sub: 'u1', sessionStart: now - 100, revalidatedAt: now };
     expect(await revalidate(token)).toEqual(token);
@@ -75,5 +79,23 @@ describe('session revalidation', () => {
     state.query.mockResolvedValue({ rows: [{ sessions_valid_after: null, role: 'user' }] });
     expect(await revalidate(due())).toMatchObject({ sub: 'u1' });
     expect(state.query).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('sign-in of a deactivated account', () => {
+  const signIn = (user: { id?: string; email?: string | null }) =>
+    state.config!.callbacks!.signIn!({ user } as Parameters<NonNullable<NonNullable<NextAuthConfig['callbacks']>['signIn']>>[0]);
+  it('is refused, matched by id or email', async () => {
+    state.query.mockResolvedValue({ rows: [{ '?column?': 1 }] });
+    expect(await signIn({ email: 'Locked@Example.com' })).toBe(false);
+    expect(state.query).toHaveBeenCalledWith(expect.stringContaining('deactivated_at IS NOT NULL'), [null, 'Locked@Example.com']);
+  });
+  it('is allowed for an account that is not deactivated', async () => {
+    state.query.mockResolvedValue({ rows: [] });
+    expect(await signIn({ id: 'u1', email: 'ok@example.com' })).toBe(true);
+  });
+  it('throws on a failed read rather than saying "not allowed"', async () => {
+    state.query.mockRejectedValue(new Error('database unavailable'));
+    await expect(signIn({ id: 'u1', email: 'ok@example.com' })).rejects.toThrow();
   });
 });
