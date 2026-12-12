@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAgents, riskStrip } from '@/lib/org-overview';
+import { buildAgents, riskStrip, untested90 } from '@/lib/org-overview';
 import { AGENT_KEY, caughtBy, cellOf, controlRows, controlTotals, offWhereRegulated, regulatedFleets } from '@/lib/org-controls';
 import { regulationRows, riskGrid, riskList, riskTiles, testedText, pickShow } from '@/lib/org-risk';
 import type { LiveFleet, OrgRegisterRow, SnapshotControl } from '@/lib/org-snapshot';
@@ -11,6 +11,16 @@ const fleet = (fleetId: string, extra: Partial<LiveFleet> = {}): LiveFleet =>
 const pack = (ids: string[], notApplying: Record<string, string[]> = {}) => ({ packId: 'p', regulations: ids.map((id) => ({ id, name: id.toUpperCase() })), notApplying });
 const reg = (fleetId: string, agentId: string, r: Partial<OrgRegisterRow> = {}): OrgRegisterRow =>
   ({ fleetId, agentId, status: 'in_use', riskRating: null, decisionRole: null, lastTestedOn: null, evidenceCount: 0, ...r });
+
+describe('untested90', () => {
+  it('counts a missing or unreadable test date as untested', () => {
+    const [x] = buildAgents([fleet('f', { agents: [{ agentId: 'x', lastCallHour: null, models: [] }] })], []);
+    expect(untested90({ ...x, lastTestedOn: null }, NOW)).toBe(true);
+    expect(untested90({ ...x, lastTestedOn: 'not a date' }, NOW)).toBe(true);
+    expect(untested90({ ...x, lastTestedOn: '2026-12-01' }, NOW)).toBe(false);
+    expect(untested90({ ...x, lastTestedOn: '2026-08-01' }, NOW)).toBe(true);
+  });
+});
 
 describe('controls', () => {
   const A = fleet('a', {

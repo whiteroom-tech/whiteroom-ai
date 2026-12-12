@@ -140,7 +140,11 @@ export function buildAgents(fleets: readonly SnapshotFleet[], register: readonly
 const DAYS_90 = 90 * 86_400_000;
 
 /** No test on record, or none in the last 90 days. */
-export const untested90 = (a: OverviewAgent, now: number) => !a.lastTestedOn || now - Date.parse(a.lastTestedOn) > DAYS_90;
+/** No test in the last 90 days. A test date that doesn't parse counts as untested, so a bad value shows a gap rather than hiding one. */
+export const untested90 = (a: OverviewAgent, now: number) => {
+  const at = a.lastTestedOn ? Date.parse(a.lastTestedOn) : NaN;
+  return Number.isNaN(at) || now - at > DAYS_90;
+};
 
 /** Why an agent's register record falls short (spec 3.4 gap rule), whether or not a regulation applies; or null. */
 export function gapOf(a: OverviewAgent, now: number): string | null {
