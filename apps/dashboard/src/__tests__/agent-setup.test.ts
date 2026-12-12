@@ -70,6 +70,17 @@ describe('owner-only save', () => {
     expect(m.write).not.toHaveBeenCalled();
   });
 
+  it('an owner check that can’t answer (503) shows an error, not nothing; a failed read or write says so; the cap is named', async () => {
+    m.controlAccessError.mockResolvedValueOnce({ status: 503, error: 'Couldn’t check. Try again.' } as never);
+    expect(await loadAgentSetup('f1', 'a1')).toEqual({ ok: false, kind: 'error', error: 'Couldn’t check. Try again.' });
+    m.read.mockRejectedValueOnce(new Error('down'));
+    expect(await loadAgentSetup('f1', 'a1')).toEqual({ ok: false, kind: 'error', error: 'Couldn’t load hosting and platform. Try again.' });
+    m.write.mockRejectedValueOnce(new Error('down'));
+    expect(await saveAgentSetup('f1', 'a1', { runsOn: 'aws' })).toEqual({ ok: false, error: 'Couldn’t save. Try again.' });
+    m.write.mockResolvedValueOnce(false);
+    expect(await saveAgentSetup('f1', 'a1', { runsOn: 'aws' })).toEqual({ ok: false, error: 'This fleet has too many agents with a setup saved.' });
+  });
+
   it('clearing both answers returns no setup', async () => {
     m.write.mockResolvedValue({ updatedAt: null });
     expect(await saveAgentSetup('f1', 'a1', { runsOn: null, platform: null })).toEqual({ ok: true, setup: null, updatedAt: null });

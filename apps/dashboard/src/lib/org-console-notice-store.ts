@@ -6,17 +6,16 @@ import 'server-only';
 import { db } from '@/lib/db';
 
 /**
- * The org's name when this member still has the notice to see, or null. A
- * row left by a member who has since left the org is cleared, not shown.
+ * The org's name when this member still has the notice to see, or null. One
+ * read by primary key; it writes nothing. A member who has since left the org
+ * isn’t shown it; their row stays, unused.
  */
 export async function noticeFor(userId: string): Promise<{ orgName: string } | null> {
-  await db().query(
-    `DELETE FROM org_console_notice n WHERE n.user_id = $1 AND NOT EXISTS (
-       SELECT 1 FROM organization_members m WHERE m.org_id = n.org_id AND m.user_id = n.user_id AND m.status = 'active')`,
-    [userId],
-  );
   const { rows } = await db().query(
-    'SELECT o.name FROM org_console_notice n JOIN organizations o ON o.id = n.org_id WHERE n.user_id = $1',
+    `SELECT o.name FROM org_console_notice n
+       JOIN organization_members m ON m.org_id = n.org_id AND m.user_id = n.user_id AND m.status = 'active'
+       JOIN organizations o ON o.id = n.org_id
+     WHERE n.user_id = $1`,
     [userId],
   );
   return rows[0] ? { orgName: rows[0].name as string } : null;

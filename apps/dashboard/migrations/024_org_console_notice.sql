@@ -5,8 +5,8 @@
 -- so they never get a row.
 --
 -- One row per member still to be told. The row goes when the member presses
--- Got it (lib/org-console-notice.ts), or when they're no longer an active
--- member of that org.
+-- Got it (lib/org-console-notice.ts). A member no longer active in that org
+-- isn't shown it.
 --
 -- Apply this just before WR_ORG_CONSOLE is turned on in each region: it marks
 -- the members active at that moment. Owners aren't marked: they run the org.

@@ -61,10 +61,9 @@ suite('org console P4 tables against Postgres', () => {
     expect((await q('SELECT user_id FROM org_console_notice')).map((r) => r.user_id)).toEqual(['t-adm']);
   });
 
-  it('a member who has left gets no notice, and their row is cleared', async () => {
+  it('a member who has left gets no notice', async () => {
     await q("DELETE FROM organization_members WHERE user_id = 't-adm'");
     expect(await notice.noticeFor('t-adm')).toBeNull();
-    expect(await q('SELECT 1 FROM org_console_notice')).toEqual([]);
   });
 
   it('agent_setup: saves and replaces one row per agent, both answers empty removes it, bad values are refused', async () => {

@@ -28,7 +28,8 @@ import { RulesOnAgent } from '@/components/agent/RulesOnAgent';
 import { AgentNamePanel } from '@/components/identity/AgentNamePanel';
 import { AgentContactPanel, ContactPanelView, contactNow } from '@/components/identity/AgentContactPanel';
 import { AgentRegisterPanel, RegisterPanelView, type RegisterDeps } from '@/components/identity/AgentRegisterPanel';
-import { AgentSetupPanel, setupAskable } from '@/components/identity/AgentSetupPanel';
+import { AgentSetupPanel, SetupPanelView, setupAskable } from '@/components/identity/AgentSetupPanel';
+import type { saveAgentSetup, SetupView } from '@/lib/agent-setup-actions';
 import { BASE_AREAS } from '@/lib/agent-register';
 import { AgentWherePanel, WherePanelView, type WhereLoad, type WhereNote } from '@/components/identity/AgentWherePanel';
 import { WHERE_PANEL_ID } from '@/lib/where';
@@ -132,6 +133,8 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     where?: WhereLoad; whereSave?: (codes: string[] | null, current: Extract<WhereLoad, { kind: 'ok' }>) => { load: WhereLoad; note: WhereNote | null };
     /** In place of the saves, so the sample changes on screen and nothing is sent. */
     rename?: typeof agentRename; registerDeps?: RegisterDeps;
+    /** Hosting and platform: the owner's answer as the read came to, and a save in place of the real one. Left out: no panel. */
+    setup?: SetupView; setupSave?: typeof saveAgentSetup;
   };
 }) {
   const [agent, setAgent] = useState<AgentInfo | null>(preview?.agent ?? null);
@@ -747,7 +750,9 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
                     {preview
                       ? <RegisterPanelView view={register} agentId={agentId} fleetId={fleetId} onSaved={setRegister} deps={preview.registerDeps} areas={BASE_AREAS} />
                       : <AgentRegisterPanel key={`${fleetId}/${agentId}/register`} fleetId={fleetId} agentId={agentId} onView={setRegister} />}
-                    {!preview && setupAskable(register) && <AgentSetupPanel key={`${fleetId}/${agentId}/setup`} fleetId={fleetId} agentId={agentId} />}
+                    {preview
+                      ? preview.setup && preview.setupSave && <SetupPanelView view={preview.setup} fleetId={fleetId} agentId={agentId} save={preview.setupSave} />
+                      : setupAskable(register) && <AgentSetupPanel key={`${fleetId}/${agentId}/setup`} fleetId={fleetId} agentId={agentId} />}
                   </div>
                 </div>
               </Disclosure>

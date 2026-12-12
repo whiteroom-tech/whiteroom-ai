@@ -56,12 +56,27 @@ describe('agent page layout', () => {
     expect(rows[1].textContent).toMatch(/Waiting for work[^·]* · 3 tasks/);
     expect(rows[2].textContent).toContain('1 rule · 1 Enforce · 0 Watch');
     expect(rows[4].textContent).toContain('Own key 100%');
+    // Hosting and platform: no panel in a preview that doesn't give one.
+    expect(document.getElementById('agent-setup-panel')?.textContent).not.toContain('Hosting and platform');
     // Task type sits in Setup's body.
     expect(document.getElementById('agent-setup-panel')?.textContent).toContain('Task type');
     expect(el.textContent).toContain('blocked');
     expect(el.querySelector('a[href="/controls?rule=r9"]')).not.toBeNull();
     await act(async () => { root.unmount(); });
     el.remove();
+  });
+
+  it('puts Hosting and platform in Setup, beside the register, when the owner has it', () => {
+    const html = renderToStaticMarkup(h(AgentDetail, {
+      fleetId: 'f', agentId: 'lead-agent', from: 'home',
+      preview: {
+        agent: { agentId: 'lead-agent', status: 'idle', govV1: true }, entries: [], rules: [],
+        setup: { ok: true, setup: { runsOn: 'aws', platform: null, note: null }, updatedAt: null }, setupSave: async () => ({ ok: false as const, error: 'preview' }),
+      },
+    }));
+    const setupRow = html.slice(html.indexOf('id="agent-setup-panel"'));
+    expect(setupRow).toContain('Hosting and platform');
+    expect(setupRow).toContain('data-setup="edit"');
   });
 
   it('has one Pause button and a ⋯ menu, with "← Overview" above the title', () => {

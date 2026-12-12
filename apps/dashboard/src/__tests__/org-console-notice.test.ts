@@ -76,6 +76,16 @@ describe('the notice and the invite', () => {
     act(() => root!.unmount());
     await mount(h(OrgConsoleNotice, { read, dismiss }));
     expect(read).toHaveBeenCalledTimes(1);
+    expect(el.textContent).toBe('');
+  });
+
+  it('stays on the next page until Got it, without asking again', async () => {
+    const read = vi.fn(async () => ({ orgName: 'Acme' }));
+    await mount(h(OrgConsoleNotice, { read, dismiss: async () => {} }));
+    act(() => root!.unmount());
+    await mount(h(OrgConsoleNotice, { read, dismiss: async () => {} }));
+    expect(el.textContent).toContain('Acme');
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   it('shows nothing when there is no notice to see', async () => {
