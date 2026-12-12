@@ -61,7 +61,7 @@ describe('controls', () => {
     expect(caughtBy([A, B], row('trim_results'))).toEqual({ blocked: 0, flagged: 0, changed: 40 });
   });
 
-  it('totals cells on and what they caught, and counts fleets that enforce nothing', () => {
+  it('totals cells on and what they caught, skipping fleets the engine doesn’t know', () => {
     const rows = controlRows([A, B, fleet('c')]);
     const t = controlTotals([A, B, fleet('c'), { fleetId: 'gone', exists: false }], rows);
     // A: keyword, trim, agent key, other enforced; data sending watching. B: spend cap enforced.
