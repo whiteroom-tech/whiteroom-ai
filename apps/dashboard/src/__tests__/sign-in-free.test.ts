@@ -12,7 +12,7 @@ vi.mock('next/headers', () => ({
 vi.mock('next-auth/react', () => ({ signIn: vi.fn() }));
 
 const { default: SignInPage } = await import('@/app/sign-in/page');
-const { SignInView } = await import('@/app/sign-in/sign-in-view');
+const { SignInView, emailLinkError } = await import('@/app/sign-in/sign-in-view');
 const { signInDestination } = await import('@/lib/callback-url');
 const { signInviteCookie } = await import('@/lib/free-invite');
 
@@ -81,5 +81,14 @@ describe('where a sign-in lands', () => {
     expect(destination(true)).toBe('https://console.whiteroom.tech/organization');
     at('admin.whiteroom.tech');
     expect(destination(true)).toBe('https://admin.whiteroom.tech/');
+  });
+});
+
+describe('a failed email-link request', () => {
+  it('tells a deactivated account it is not allowed, rather than to retry', () => {
+    expect(emailLinkError('AccessDenied')).toBe('That account is not allowed to sign in.');
+  });
+  it('asks anyone else to try again', () => {
+    expect(emailLinkError('Configuration')).toBe('Could not send the sign-in link. Please try again.');
   });
 });
