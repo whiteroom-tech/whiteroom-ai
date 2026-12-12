@@ -404,7 +404,7 @@ function chip(on: boolean): React.CSSProperties {
   };
 }
 
-const ACTION_LABELS: Record<string, string> = {
+export const ACTION_LABELS: Record<string, string> = {
   create: 'created the organization',
   'member.add': 'added',
   'member.invite': 'invited',

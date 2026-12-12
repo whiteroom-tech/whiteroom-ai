@@ -4,6 +4,9 @@ import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { getMyOrganization } from '@/lib/organizations';
 import { orgConsoleOn, pickTab, pickWindow } from '@/lib/org-console';
+import { fetchOrgSnapshot, readOrgRegister } from '@/lib/org-snapshot';
+import { canManage } from '@/lib/org-roles';
+import { appOrigin } from '@/lib/app-origin';
 import { OrganizationView } from './organization-view';
 import { OrgConsoleView } from './org-console-view';
 
@@ -19,7 +22,7 @@ function requestHost(h: Headers): string {
 export default async function OrganizationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string | string[]; w?: string | string[] }>;
+  searchParams: Promise<{ tab?: string | string[]; w?: string | string[]; fleet?: string | string[] }>;
 }) {
   const session = await auth();
   if (!session?.user?.id) redirect('/sign-in?callbackUrl=%2Forganization');
@@ -35,13 +38,26 @@ export default async function OrganizationPage({
   const mine = await getMyOrganization({ ownedOnly: true });
   const params = await searchParams;
   const role = mine.membership?.role ?? null;
+  const tab = pickTab(params.tab, role);
+  const windowDays = pickWindow(params.w);
+
+  // Overview reads the engine and the register only for an owner or admin, and
+  // only for the fleets getMyOrganization just listed: those active members own.
+  let overview = null;
+  if (tab === 'overview' && role && canManage(role) && mine.org?.fleets) {
+    const ids = mine.org.fleets.map((f) => f.fleetId);
+    const [snapshot, register] = await Promise.all([fetchOrgSnapshot(ids, windowDays), readOrgRegister(ids)]);
+    const fleet = typeof params.fleet === 'string' && ids.includes(params.fleet) ? params.fleet : null;
+    overview = { fleets: [...snapshot.fleets.values()], unavailable: snapshot.unavailable, asOf: snapshot.asOf, register, fleet, appOrigin: appOrigin() };
+  }
   return (
     <OrgConsoleView
       mine={mine}
       viewerId={session.user.id}
       consoleMode={consoleMode}
-      tab={pickTab(params.tab, role)}
-      windowDays={pickWindow(params.w)}
+      tab={tab}
+      windowDays={windowDays}
+      overview={overview}
     />
   );
 }

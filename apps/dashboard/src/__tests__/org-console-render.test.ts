@@ -124,3 +124,45 @@ describe('org console, People and fleets', () => {
     expect(el.querySelector('nav[aria-label="Organization"]')).toBeNull();
   });
 });
+
+describe('org console, Overview', () => {
+  const model = (provider: string, model: string, calls: number) => ({ provider, model, calls, costMicros: calls * 1000, maker: 'Anthropic', servedFrom: 'Anthropic API', servedTag: 'fleet_setting' as const });
+  const overview = (unavailable: string[] = []) => ({
+    asOf: now, unavailable, appOrigin: 'https://app.whiteroom.test', fleet: null,
+    register: [{ fleetId: 'fleet-claims', agentId: 'triage', status: 'in_use', riskRating: 'high' as const, decisionRole: null, lastTestedOn: null, evidenceCount: 0 }],
+    fleets: unavailable.length ? [] : [{
+      fleetId: 'fleet-claims', exists: true as const, truncated: false, controls: [], agentKey: 'off' as const, packs: [],
+      agents: [
+        { agentId: 'triage', lastCallHour: '2026-12-12T09:00:00Z', models: [model('anthropic', 'claude-haiku-5-5', 30), model('openai', 'gpt-5.4', 10)] },
+        { agentId: 'idle-bot', lastCallHour: null, models: [] },
+      ],
+    }],
+  });
+
+  it('shows totals, the map, every agent including idle ones, and the register risk (acceptance 2, 7)', () => {
+    render({ mine: mineFor('owner'), tab: 'overview', overview: overview() });
+    for (const s of ['Agents', 'Model providers', 'Where it runs', '2 not told', 'high-risk agents', 'Where they run, and which models they call', 'All agents', 'triage', 'idle-bot', 'No calls', 'Recent membership activity']) {
+      expect(text()).toContain(s);
+    }
+    expect(text()).not.toContain('Coming next');
+  });
+
+  it('links an agent to its fleet only for the fleet\'s owner (acceptance 9)', () => {
+    render({ mine: mineFor('owner'), tab: 'overview', overview: overview() });
+    const row = [...el.querySelectorAll('[role="row"]')].find((r) => r.textContent?.includes('triage'))! as HTMLElement;
+    act(() => row.click());
+    // u1 doesn't own fleet-claims (u2 does): the panel names the owner instead of a link.
+    expect(text()).toContain('Its owner, ana@acme.test, changes it in their fleet.');
+    expect(hrefs().some((u) => u.includes('/agents/'))).toBe(false);
+    act(() => root?.unmount()); root = null;
+    render({ mine: mineFor('owner'), tab: 'overview', overview: overview(), viewerId: 'u2' });
+    act(() => ([...el.querySelectorAll('[role="row"]')].find((r) => r.textContent?.includes('triage')) as HTMLElement).click());
+    expect(hrefs()).toContain('/agents/triage');
+  });
+
+  it('says when a fleet is not available right now (acceptance 5)', () => {
+    render({ mine: mineFor('admin'), tab: 'overview', overview: overview(['fleet-claims']) });
+    expect(text()).toContain('1 fleet is not available right now');
+  });
+});
+
