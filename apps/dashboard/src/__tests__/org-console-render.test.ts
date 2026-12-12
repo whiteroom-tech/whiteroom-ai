@@ -397,10 +397,10 @@ describe('org console, Controls and Risk', () => {
     expect(rows()).toEqual(['draft']);
     act(() => btn((b) => b.textContent === 'Clear pick').click());
     expect(rows()).toHaveLength(4);
-    act(() => tile('Evidence on file').click());
-    expect(title()).toContain('Agents: high risk');
-    expect(rows()).toEqual(['fraud', 'triage']);
+    // Evidence on file is a figure only: the High risk tile lists those agents.
+    expect([...el.querySelectorAll('button')].some((b) => (b.getAttribute('aria-label') ?? '').startsWith('Evidence on file'))).toBe(false);
     act(() => tile('High risk').click());
+    expect(title()).toContain('Agents: high risk');
     expect(rows()).toEqual(['fraud', 'triage']);
     // A regulation pick, then a filter: the pick stays, the filter narrows it.
     act(() => btn((b) => b.textContent!.startsWith('Colorado')).click());

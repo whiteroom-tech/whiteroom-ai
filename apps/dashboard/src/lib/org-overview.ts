@@ -3,7 +3,7 @@
 // trace and page on the client and every number here is unit-tested.
 import type { ChartToken } from '@whiteroom/ui';
 import type { OrgRegisterRow, SnapshotFleet, ServedTag } from '@/lib/org-snapshot';
-import { offWhereRegulated } from '@/lib/org-controls';
+import { offWhereRegulated, rated } from '@/lib/org-controls';
 import { DECISION_ROLE_LABEL, type DecisionRole } from '@/lib/agent-register';
 
 /** Where a fact comes from (spec D6). */
@@ -181,8 +181,8 @@ export function tiles(agents: readonly OverviewAgent[]): Tiles {
   };
 }
 
-/** The agents Risk and compliance rates: named (unnamed calls have no register entry) and not retired. */
-export const rated = (agents: readonly OverviewAgent[]) => agents.filter((a) => a.agentId !== null && !a.retired);
+/** The agents Risk and compliance rates (defined with the other shared counts in org-controls). */
+export { rated };
 
 export interface RiskStrip { high: number; highStale: number; gaps: number; regulations: number; controlsOff: number }
 

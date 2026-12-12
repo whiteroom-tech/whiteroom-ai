@@ -94,7 +94,7 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
       <section aria-label="Totals" className="wr-org-strip wr-org-strip--4">
         <Tile label="High risk" value={String(t.high)} sub={t.high ? `${t.highStale} not tested in 90 days` : 'none rated high'} onClick={() => { choose({ pick: null, show: 'high' }); toList(); }} />
         <Tile label="Not rated" value={String(t.notRated)} sub="no risk rating yet" alert={t.notRated > 0} onClick={() => { choose({ pick: { kind: 'level', level: 'none' }, show: 'all' }); toList(); }} />
-        <Tile label="Evidence on file" value={t.evidencePct === null ? '—' : `${t.evidencePct}%`} sub="of high-risk agents" onClick={() => { choose({ pick: null, show: 'high' }); toList(); }} />
+        <StatCard variant="card" label="Evidence on file" value={t.evidencePct === null ? '—' : `${t.evidencePct}%`} sub="of high-risk agents" />
         <Tile label="Gaps" value={String(t.gaps)} sub={t.gaps ? `${t.gapsRegulated} where a regulation applies` : 'every agent is on record'} alert={t.gaps > 0} onClick={() => { choose({ pick: null, show: 'gaps' }); toList(); }} />
       </section>
 

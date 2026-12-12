@@ -93,11 +93,14 @@ export function cellOf(fleet: LiveFleet, row: ControlRow): ControlCell {
 }
 
 /**
- * Fleets where a regulation applies to at least one agent in view that
- * Risk and compliance rates: named and not retired (org-overview `rated`).
+ * The agents Risk and compliance rates: named (unnamed calls have no register
+ * entry) and not retired. The one definition: org-overview re-exports it.
  */
+export const rated = (agents: readonly OverviewAgent[]) => agents.filter((a) => a.agentId !== null && !a.retired);
+
+/** Fleets where a regulation applies to at least one agent in view that Risk and compliance rates. */
 export function regulatedFleets(agents: readonly OverviewAgent[]): Set<string> {
-  return new Set(agents.filter((a) => a.agentId !== null && !a.retired && a.regulations.length > 0).map((a) => a.fleetId));
+  return new Set(rated(agents).filter((a) => a.regulations.length > 0).map((a) => a.fleetId));
 }
 
 /** Each core control that is off in a fleet where a regulation applies: the Overview strip's count and the Controls tab's list. */
