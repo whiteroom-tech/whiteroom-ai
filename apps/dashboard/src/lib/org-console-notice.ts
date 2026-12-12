@@ -26,8 +26,9 @@ export async function readOrgConsoleNotice(): Promise<{ orgName: string } | 'non
   return noticeFor(userId).then((n) => n ?? 'none', () => null);
 }
 
-/** Got it: the signed-in member's notice won't show again. Only ever their own row. */
-export async function dismissOrgConsoleNotice(): Promise<void> {
+/** Got it: the signed-in member's notice won't show again. Only ever their own row. True once the server has recorded it. */
+export async function dismissOrgConsoleNotice(): Promise<boolean> {
   const userId = await signedIn();
-  if (userId) await dismissNotice(userId).catch(() => {});
+  if (!userId) return false;
+  return dismissNotice(userId).then(() => true, () => false);
 }

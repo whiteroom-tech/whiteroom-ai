@@ -44,7 +44,7 @@ export function OrgConsoleNotice({ read = readOrgConsoleNotice, dismiss = dismis
     setOrgName(null);
     if (!user) return;
     answer = { user, p: Promise.resolve(null) };
-    dismiss().then(() => rememberNoNotice(user), () => {});
+    dismiss().then((recorded) => { if (recorded) rememberNoNotice(user); }, () => {});
   };
   if (!orgName) return null;
   return (

@@ -57,12 +57,14 @@ describe('the notice actions', () => {
     expect(await readOrgConsoleNotice()).toBeNull();
   });
 
-  it('Got it removes only the signed-in member’s notice; signed out removes nothing', async () => {
-    await dismissOrgConsoleNotice();
+  it('Got it removes only the signed-in member’s notice, and says whether it was recorded', async () => {
+    expect(await dismissOrgConsoleNotice()).toBe(true);
     expect(m.dismissNotice).toHaveBeenCalledWith('u1');
+    m.dismissNotice.mockRejectedValueOnce(new Error('down'));
+    expect(await dismissOrgConsoleNotice()).toBe(false);
     m.session = null;
-    await dismissOrgConsoleNotice();
-    expect(m.dismissNotice).toHaveBeenCalledTimes(1);
+    expect(await dismissOrgConsoleNotice()).toBe(false);
+    expect(m.dismissNotice).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -74,7 +76,7 @@ describe('the notice and the invite', () => {
 
   it('shows what is shared with the Leave link; Got it hides it and tells the server; one ask per page load', async () => {
     const read = vi.fn(async () => ({ orgName: 'Acme' }));
-    const dismiss = vi.fn(async () => {});
+    const dismiss = vi.fn(async () => true);
     await mount(h(OrgConsoleNotice, { read, dismiss }));
     expect(el.textContent).toContain(`Acme's owners and admins can now see ${ORG_SHARES}. To stop sharing, leave the organization.`);
     expect(el.querySelector('a')!.getAttribute('href')).toBe('/organization?tab=people');
@@ -98,7 +100,7 @@ describe('the notice and the invite', () => {
 
   it('a Got it the server didn’t record isn’t remembered: the next page load asks again', async () => {
     const read = vi.fn(async () => ({ orgName: 'Acme' }));
-    await mount(h(OrgConsoleNotice, { read, dismiss: async () => { throw new Error('down'); } }));
+    await mount(h(OrgConsoleNotice, { read, dismiss: async () => false }));
     await act(async () => ([...el.querySelectorAll('button')].find((b) => b.textContent === 'Got it')!).click());
     expect(el.textContent).toBe('');
     expect(noNoticeThisSession('u1')).toBe(false);
@@ -116,9 +118,9 @@ describe('the notice and the invite', () => {
 
   it('stays on the next page until Got it, without asking again', async () => {
     const read = vi.fn(async () => ({ orgName: 'Acme' }));
-    await mount(h(OrgConsoleNotice, { read, dismiss: async () => {} }));
+    await mount(h(OrgConsoleNotice, { read, dismiss: async () => true }));
     act(() => root!.unmount());
-    await mount(h(OrgConsoleNotice, { read, dismiss: async () => {} }));
+    await mount(h(OrgConsoleNotice, { read, dismiss: async () => true }));
     expect(el.textContent).toContain('Acme');
     expect(read).toHaveBeenCalledTimes(1);
   });
