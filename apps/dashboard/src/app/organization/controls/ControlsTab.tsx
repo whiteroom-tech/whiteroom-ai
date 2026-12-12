@@ -9,13 +9,15 @@ import type { OrgWindow } from '@/lib/org-window';
 import type { OrgFleetRow } from '@/lib/organizations';
 import type { GovMode, LiveFleet } from '@/lib/org-snapshot';
 import { AGENT_KEY, caughtBy, cellOf, controlRows, controlTotals, offWhereRegulated, regulatedFleets, type ControlRow } from '@/lib/org-controls';
-import { MODE_LABEL } from '@/lib/vocab';
-import { AlertTile, FleetChips, openInFleet, ScopeBanners, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
+import { MODE_LABEL as RULE_MODE_LABEL, NOTIFY } from '@/lib/vocab';
+import { AlertTile, FleetChips, openInFleet, ScopeBanners, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
 
-/** Enforce really stops calls (filled); Watch only flags; Off is quiet. As the fleet's Controls page tags them. */
-const MODE_TONE: Record<GovMode, TagTone> = { enforce: 'block', watch: 'brand', off: 'muted' };
+/** Enforce really stops calls (filled); Alert only lets them through and alerts; Watch only flags; Off is quiet. As the fleet's Controls page tags them. */
+const MODE_TONE: Record<GovMode, TagTone> = { enforce: 'block', alert: 'warn', watch: 'brand', off: 'muted' };
+const MODE_LABEL: Record<GovMode, string> = { ...RULE_MODE_LABEL, alert: NOTIFY.tag };
 const MODE_TEXT: Record<GovMode, string> = {
   enforce: 'Enforced: matching calls are stopped or changed.',
+  alert: 'Alert only: matching calls go through, and the fleet is alerted.',
   watch: 'Watching: matching calls are flagged, not stopped.',
   off: 'Off in this fleet.',
 };
@@ -23,15 +25,16 @@ const MODE_TEXT: Record<GovMode, string> = {
 type CellPick = { fleetId: string; row: string } | null;
 
 /** The org console's Controls tab (spec §3.3): each control in each fleet, read only. */
-export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode }: {
+export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode, activeFleet }: {
   data: OrgTabData;
   orgFleets: OrgFleetRow[];
   windowDays: OrgWindow;
   viewerId: string;
   consoleMode: boolean;
+  /** The fleet open in this browser (useOpenFleet): undefined until known. */
+  activeFleet: string | null | undefined;
 }) {
   const router = useRouter();
-  const { activeFleet } = useOrgClock(data.asOf);
   const { down, fleetIds, meta, byId, nameOf, all } = useOrgScope(data, orgFleets);
   const [fleet, setFleet] = useState<string | null>(data.fleet);
   const [pick, setPick] = useState<CellPick>(null);
@@ -74,9 +77,9 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
       <ScopeBanners unavailable={data.unavailable.length} capped={[]} nameOf={nameOf} />
 
       <section aria-label="Totals" className="wr-org-strip wr-org-strip--4">
-        <StatCard variant="card" label="Controls on" value={String(t.enforced + t.watching)} sub={`${t.enforced} enforced, ${t.watching} watching`} />
+        <StatCard variant="card" label="Controls on" value={String(t.enforced + t.alerting + t.watching)} sub={[`${t.enforced} enforced`, t.alerting > 0 && `${t.alerting} alert only`, `${t.watching} watching`].filter(Boolean).join(', ')} />
         <StatCard variant="card" label="Calls blocked" value={fmtCount(t.blocked)} sub={`blocked, paused or stopped, ${winLabel}`} />
-        <StatCard variant="card" label="Calls flagged" value={fmtCount(t.flagged)} sub="by controls on Watch or Enforce" />
+        <StatCard variant="card" label="Calls flagged" value={fmtCount(t.flagged)} sub="by controls on Watch, Alert only or Enforce" />
         {gaps.length > 0 ? (
           <AlertTile label="Off where a regulation applies" value={String(gaps.length)} sub="Show them" action="Lists them beside the grid" onClick={() => pickCell(null)} />
         ) : (
@@ -92,7 +95,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
         <Panel
           title="Each control, in each fleet"
           bodyPadding={0}
-          actions={<span className="wr-org-modekey"><Tag tone="block">Enforce</Tag> stops <Tag tone="brand">Watch</Tag> flags only <Tag tone="muted">Off</Tag></span>}
+          actions={<span className="wr-org-modekey"><Tag tone="block">Enforce</Tag> stops <Tag tone="warn">{NOTIFY.tag}</Tag> alerts <Tag tone="brand">Watch</Tag> flags only <Tag tone="muted">Off</Tag></span>}
         >
           <div style={{ overflowX: 'auto' }}>
             <table className="wr-org-grid" style={{ minWidth: 220 + cols.length * 150 }}>
@@ -152,7 +155,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
               <div>
                 <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>{fleet ? `Fleet ${nameOf(fleet)}` : 'Whole organization'}</div>
                 <h2 style={{ margin: '2px 0 0', fontSize: 'var(--fs-xl)', fontWeight: 600 }}>Pick a cell to see it</h2>
-                <p style={{ margin: '4px 0 0', fontSize: 'var(--fs-md)', color: 'var(--tx2)', lineHeight: 1.45 }}>Each cell is one control in one fleet. Enforce stops matching calls; Watch only flags them.</p>
+                <p style={{ margin: '4px 0 0', fontSize: 'var(--fs-md)', color: 'var(--tx2)', lineHeight: 1.45 }}>Each cell is one control in one fleet. Enforce stops matching calls; Alert only lets them through and alerts; Watch only flags them.</p>
               </div>
               {gaps.length > 0 ? (
                 <div style={{ display: 'flex', flexDirection: 'column' }}>

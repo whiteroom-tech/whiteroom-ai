@@ -17,7 +17,7 @@ import { InvitationCard, LeavePanel, permissionsFor } from './organization-view'
 import { OverviewTab } from './overview/OverviewTab';
 import { ControlsTab } from './controls/ControlsTab';
 import { RiskTab } from './risk/RiskTab';
-import type { OrgTabData } from './shared';
+import { useOpenFleet, type OrgTabData } from './shared';
 
 /**
  * The org console (spec §3): four tabs on /organization. On the console host
@@ -48,6 +48,8 @@ export function OrgConsoleView({
   const { membership, org, invitations } = mine;
   // Saves here (members) go round the engine client and can change the compliance status: leaving drops the shared read.
   useEffect(() => clearPackStatus, []);
+  // Asked once here, above the keyed tabs, so a tab or window change doesn't ask again.
+  const activeFleet = useOpenFleet(consoleMode);
   const role = membership?.role ?? null;
   const manager = role ? canManage(role) : false;
   const tabs = org ? tabsFor(role) : [];
@@ -109,11 +111,11 @@ export function OrgConsoleView({
             )}
 
             {org && tab === 'overview' && data && org.fleets && (
-              <OverviewTab key={`${data.fleet}|${agent}`} data={data} agent={agent} orgFleets={org.fleets} members={org.members.filter((m) => m.status === 'active').length} audit={org.audit ?? []} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} />
+              <OverviewTab key={`${data.fleet}|${agent}`} data={data} agent={agent} orgFleets={org.fleets} members={org.members.filter((m) => m.status === 'active').length} audit={org.audit ?? []} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} activeFleet={activeFleet} />
             )}
 
             {org && tab === 'controls' && data && org.fleets && (
-              <ControlsTab key={String(data.fleet)} data={data} orgFleets={org.fleets} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} />
+              <ControlsTab key={String(data.fleet)} data={data} orgFleets={org.fleets} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} activeFleet={activeFleet} />
             )}
 
             {org && tab === 'risk' && data && org.fleets && (

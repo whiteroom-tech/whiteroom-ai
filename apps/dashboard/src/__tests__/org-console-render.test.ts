@@ -4,6 +4,7 @@
 // hosts, every link stays on /organization, and a member sees only members
 // and Leave.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GovMode } from '@/lib/org-snapshot';
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
@@ -12,6 +13,15 @@ import { createRoot, type Root } from 'react-dom/client';
 const nav = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: nav.push, replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/organization', useSearchParams: () => new URLSearchParams('') }));
 vi.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { name: 'Pat' } } }) }));
+// The fleet open in this browser (useOpenFleet, tested on its own in org-open-fleet.test.ts); `idle` records each call's console mode.
+const fa = vi.hoisted(() => ({ open: null as string | null, checking: false, idle: [] as boolean[] }));
+vi.mock('@/app/organization/shared', async (orig) => ({
+  ...(await orig<typeof import('@/app/organization/shared')>()),
+  useOpenFleet: (consoleMode: boolean) => {
+    fa.idle.push(consoleMode);
+    return consoleMode ? null : fa.checking ? undefined : fa.open;
+  },
+}));
 vi.mock('@/lib/organization-actions', () => ({
   acceptOrgInvitation: vi.fn(), declineOrgInvitation: vi.fn(), inviteOrgMember: vi.fn(), leaveOrg: vi.fn(), removeOrgMember: vi.fn(), setOrgMemberRole: vi.fn(),
 }));
@@ -151,6 +161,15 @@ describe('org console, Overview', () => {
     expect(text()).not.toContain('Coming next');
   });
 
+  it('the agent panel counts its fleet’s Alert only controls apart from enforced ones', () => {
+    const d = overview();
+    const ctl = (ruleType: string, mode: GovMode) => ({ ruleType, mode, rules: 1, blocked: 0, flagged: 0, changed: 0 });
+    d.fleets[0] = { ...d.fleets[0], controls: [ctl('spend_cap', 'enforce'), ctl('model_allowlist', 'alert'), ctl('keyword', 'watch')] as never[] };
+    render({ mine: mineFor('owner'), tab: 'overview', data: d });
+    act(() => ([...el.querySelectorAll('[role="row"]')].find((r) => r.textContent?.includes('triage')) as HTMLElement).click());
+    expect(text()).toContain('1 enforced, 1 alert only');
+  });
+
   it('links an agent to its fleet only for the fleet\'s owner (acceptance 9)', () => {
     render({ mine: mineFor('owner'), tab: 'overview', data: overview() });
     const row = [...el.querySelectorAll('[role="row"]')].find((r) => r.textContent?.includes('triage'))! as HTMLElement;
@@ -161,23 +180,35 @@ describe('org console, Overview', () => {
     act(() => root?.unmount()); root = null;
     // u2 owns it, but another fleet is open in this browser: /agents/triage would show that one.
     const openTriage = () => act(() => ([...el.querySelectorAll('[role="row"]')].find((r) => r.textContent?.includes('triage')) as HTMLElement).click());
-    localStorage.setItem('wr_fleet', 'fleet-other');
+    fa.open = 'fleet-other';
     render({ mine: mineFor('owner'), tab: 'overview', data: overview(), viewerId: 'u2' });
     openTriage();
     expect(text()).toContain("It's in your fleet fleet-claims. Switch to that fleet to open it.");
     expect(hrefs().some((u) => u.includes('/agents/'))).toBe(false);
     act(() => root?.unmount()); root = null;
-    localStorage.setItem('wr_fleet', 'fleet-claims');
+    // While the session check runs, which fleet is open isn't known: no link and no "Switch" note yet.
+    fa.checking = true;
+    render({ mine: mineFor('owner'), tab: 'overview', data: overview(), viewerId: 'u2' });
+    openTriage();
+    expect(text()).not.toContain('Switch to that fleet');
+    expect(hrefs().some((u) => u.includes('/agents/'))).toBe(false);
+    act(() => root?.unmount()); root = null;
+    fa.checking = false;
+    fa.open = 'fleet-claims';
     render({ mine: mineFor('owner'), tab: 'overview', data: overview(), viewerId: 'u2' });
     openTriage();
     expect(hrefs()).toContain('/agents/triage');
     // On the console host this browser's open fleet isn't visible (another site's storage): no link, say where.
     act(() => root?.unmount()); root = null;
+    fa.idle = [];
     render({ mine: mineFor('owner'), tab: 'overview', data: overview(), viewerId: 'u2', consoleMode: true });
     openTriage();
     expect(text()).toContain("It's in your fleet fleet-claims. Open it in the WhiteRoom app with that fleet selected.");
     expect(hrefs().some((u) => u.includes('/agents/'))).toBe(false);
-    localStorage.removeItem('wr_fleet');
+    // The console host has no /api/fleet: it isn't asked there.
+    expect(fa.idle.length).toBeGreaterThan(0);
+    expect(fa.idle.every(Boolean)).toBe(true);
+    fa.open = null;
   });
 
   const btn = (match: (b: HTMLButtonElement) => boolean) => [...el.querySelectorAll('button')].find(match)!;
@@ -255,7 +286,7 @@ describe('org console, Overview', () => {
 
 
 describe('org console, Controls and Risk', () => {
-  const ctl = (ruleType: string, mode: 'off' | 'watch' | 'enforce', rules: number, blocked = 0, flagged = 0, changed = 0) => ({ ruleType, mode, rules, blocked, flagged, changed });
+  const ctl = (ruleType: string, mode: GovMode, rules: number, blocked = 0, flagged = 0, changed = 0) => ({ ruleType, mode, rules, blocked, flagged, changed });
   const reg = (agentId: string, r: Partial<{ riskRating: string | null; lastTestedOn: string | null; evidenceCount: number; decisionRole: string | null }> = {}) =>
     ({ fleetId: 'fleet-claims', agentId, status: 'in_use', riskRating: null, decisionRole: null, lastTestedOn: null, evidenceCount: 0, ...r });
   const data = () => ({
@@ -296,7 +327,7 @@ describe('org console, Controls and Risk', () => {
   });
 
   it('links "Change it in the fleet" only for the owner with that fleet open', () => {
-    localStorage.setItem('wr_fleet', 'fleet-claims');
+    fa.open = 'fleet-claims';
     render({ mine: mineFor('owner'), tab: 'controls', data: data(), viewerId: 'u2' });
     act(() => btn((b) => (b.getAttribute('aria-label') ?? '').startsWith('Keywords in fleet-claims')).click());
     expect(hrefs()).toContain('/controls');
@@ -305,7 +336,7 @@ describe('org console, Controls and Risk', () => {
     act(() => btn((b) => (b.getAttribute('aria-label') ?? '').startsWith('Keywords in fleet-claims')).click());
     expect(text()).toContain('Change it in the WhiteRoom app with that fleet selected.');
     expect(hrefs()).not.toContain('/controls');
-    localStorage.removeItem('wr_fleet');
+    fa.open = null;
   });
 
   it('shows risk tiles, the heat grid, regulations and the gap list (acceptance 10, UI side)', () => {
@@ -343,6 +374,22 @@ describe('org console, Controls and Risk', () => {
     return mine;
   };
   const chip = (label: string) => btn((b) => b.classList.contains('wr-org-chip') && b.textContent!.startsWith(label));
+
+  it('Controls: names fleets by id, not a shared label, and shows Alert only apart from Enforce', () => {
+    const mine = orgWith();
+    // Every member's sign-in fleet has the same label: it can't tell fleets apart.
+    mine.org = { ...mine.org!, fleets: mine.org!.fleets!.map((f) => ({ ...f, label: 'Provisioned at sign-in' })) };
+    const d = twoFleets();
+    d.fleets[1] = { ...d.fleets[1], controls: [ctl('spend_cap', 'alert', 1, 0, 30)] } as typeof d.fleets[1];
+    render({ mine, tab: 'controls', data: d });
+    expect([...el.querySelectorAll('thead th')].map((t) => t.textContent)).toEqual(['Control', 'fleet-claims', 'fleet-ops', 'fleet-gone']);
+    expect(chip('fleet-ops')).toBeTruthy();
+    const cell = btn((b) => (b.getAttribute('aria-label') ?? '').startsWith('Spend cap in fleet-ops'));
+    expect(cell.getAttribute('aria-label')).toContain('Alert only');
+    expect(text()).toMatch(/\d+ enforced, 1 alert only, \d+ watching/);
+    act(() => cell.click());
+    expect(el.querySelector('#org-ctl-side')!.textContent).toContain('Alert only: matching calls go through, and the fleet is alerted.');
+  });
 
   it('Controls: switches the window by URL, filters to one fleet, and says when a fleet is not available', () => {
     render({ mine: orgWith(), tab: 'controls', data: twoFleets() });

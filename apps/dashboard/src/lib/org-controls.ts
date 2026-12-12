@@ -84,7 +84,8 @@ export function controlRows(fleets: readonly SnapshotFleet[]): ControlRow[] {
 /** One control in one fleet. Counts are null for One key per agent: its refusals aren't recorded with the others. */
 export interface ControlCell { mode: GovMode; rules: number | null; blocked: number | null; flagged: number | null; changed: number | null }
 
-const strongest = (modes: GovMode[]): GovMode => (modes.includes('enforce') ? 'enforce' : modes.includes('watch') ? 'watch' : 'off');
+const MODE_RANK: Record<GovMode, number> = { off: 0, watch: 1, alert: 2, enforce: 3 };
+const strongest = (modes: GovMode[]): GovMode => modes.reduce<GovMode>((s, m) => (MODE_RANK[m] > MODE_RANK[s] ? m : s), 'off');
 
 export function cellOf(fleet: LiveFleet, row: ControlRow): ControlCell {
   if (row.key === AGENT_KEY) return { mode: fleet.agentKey, rules: null, blocked: null, flagged: null, changed: null };
@@ -109,15 +110,16 @@ export function offWhereRegulated(fleets: readonly SnapshotFleet[], agents: read
   return out;
 }
 
-export interface ControlTotals { enforced: number; watching: number; blocked: number; flagged: number; changed: number }
+export interface ControlTotals { enforced: number; alerting: number; watching: number; blocked: number; flagged: number; changed: number }
 
 /** The tiles: cells on, and what the controls caught, across these fleets and rows. */
 export function controlTotals(fleets: readonly SnapshotFleet[], rows: readonly ControlRow[]): ControlTotals {
-  const t: ControlTotals = { enforced: 0, watching: 0, blocked: 0, flagged: 0, changed: 0 };
+  const t: ControlTotals = { enforced: 0, alerting: 0, watching: 0, blocked: 0, flagged: 0, changed: 0 };
   for (const f of live(fleets)) {
     for (const row of rows) {
       const c = cellOf(f, row);
       if (c.mode === 'enforce') t.enforced++;
+      if (c.mode === 'alert') t.alerting++;
       if (c.mode === 'watch') t.watching++;
       t.blocked += c.blocked ?? 0;
       t.flagged += c.flagged ?? 0;

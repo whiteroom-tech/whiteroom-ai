@@ -66,7 +66,10 @@ export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, f
   let body: React.ReactNode;
   if (agent) {
     const served = agent.models[0];
-    const enforced = controls(agent.fleetId).filter((c) => c.mode === 'enforce').length;
+    const modes = controls(agent.fleetId).map((c) => c.mode);
+    const enforced = modes.filter((m) => m === 'enforce').length;
+    // Alert only stops nothing: said apart, as on the Controls tab.
+    const alerting = modes.filter((m) => m === 'alert').length;
     const gap = agent.regulations.length > 0 && agent.agentId !== null ? gapOf(agent, now) : null;
     const how = open(agent);
     body = (
@@ -83,7 +86,7 @@ export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, f
           {served && <><dt>Model served from</dt><dd>{served.servedFrom} <SourceTag source={served.servedTag} /></dd></>}
           <dt>Risk</dt><dd>{agent.risk ? RISK_LABEL[agent.risk] : 'Not rated'} <SourceTag source={agent.risk ? 'told' : 'none'} /></dd>
           <dt>Last tested</dt><dd>{agent.lastTestedOn ?? 'Never'} {gap && <span style={{ color: 'var(--warn)', fontSize: 'var(--fs-sm)' }}>{gap}</span>}</dd>
-          <dt>Controls in its fleet</dt><dd>{enforced} enforced <SourceTag source="seen" /></dd>
+          <dt>Controls in its fleet</dt><dd>{enforced} enforced{alerting > 0 ? `, ${alerting} alert only` : ''} <SourceTag source="seen" /></dd>
         </dl>
         {agent.models.length > 0 && (
           <Bars title="Models, share of calls" rows={agent.models.map((m) => ({ label: agent.models.filter((x) => x.model === m.model).length > 1 ? `${m.model} (${m.provider})` : m.model, text: `${Math.round(m.share * 100)}%`, value: m.share, max: 1, token: PROVIDER_TOKEN[m.provider] }))} />

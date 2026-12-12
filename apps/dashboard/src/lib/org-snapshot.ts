@@ -12,8 +12,14 @@ import { PROXY_URL } from '@/lib/whiteroom/client';
 import { withEngineReadRetry } from '@/lib/whiteroom/engine-retry';
 import type { OrgWindow } from '@/lib/org-window';
 
-/** The engine's own types for /internal/org-snapshot (engine concepts/org-snapshot.ts). */
-export type GovMode = 'off' | 'watch' | 'enforce';
+// The engine's own types for /internal/org-snapshot (engine concepts/org-snapshot.ts).
+
+/**
+ * A control's mode as it acts now. `alert`: its strongest rule is on Enforce
+ * but only alerts (the notify response), so no call is stopped; the fleet's
+ * Controls page tags it Alert only. An engine that predates it says enforce.
+ */
+export type GovMode = 'off' | 'watch' | 'alert' | 'enforce';
 export type ServedTag = 'seen' | 'fleet_setting';
 export interface SnapshotModel { provider: string; model: string | null; maker: string; servedFrom: string; servedTag: ServedTag; calls: number; costMicros: number }
 /** agentId null: calls that named no agent ("Unnamed agent"). lastCallHour null: known but idle in the window. */
