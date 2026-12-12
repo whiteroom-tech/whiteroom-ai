@@ -9,7 +9,7 @@ vi.mock('@/lib/whiteroom/client', () => ({ PROXY_URL: 'http://engine.test' }));
 vi.mock('@/lib/whiteroom/engine-retry', () => ({ withEngineReadRetry: (f: () => Promise<Response>) => f() }));
 
 type Mod = typeof import('@/lib/org-snapshot');
-let fetchOrgSnapshot: Mod['fetchOrgSnapshot'], readOrgRegister: Mod['readOrgRegister'], SNAPSHOT_TTL_MS: Mod['SNAPSHOT_TTL_MS'];
+let fetchOrgSnapshot: Mod['fetchOrgSnapshot'], readOrgRegister: Mod['readOrgRegister'], SNAPSHOT_TTL_MS: Mod['SNAPSHOT_TTL_MS'], MAX_CACHED: Mod['MAX_CACHED'];
 
 const fleet = (fleetId: string) => ({ fleetId, exists: true, agents: [], truncated: false, controls: [], agentKey: 'off', packs: [] });
 const ids = (n: number, p = 'f') => Array.from({ length: n }, (_, i) => `${p}${i}`);
@@ -19,7 +19,7 @@ const asked = () => fetchMock.mock.calls.map(([, init]) => JSON.parse((init as R
 beforeEach(async () => {
   // A fresh module, so each test starts with an empty cache.
   vi.resetModules();
-  ({ fetchOrgSnapshot, readOrgRegister, SNAPSHOT_TTL_MS } = await import('@/lib/org-snapshot'));
+  ({ fetchOrgSnapshot, readOrgRegister, SNAPSHOT_TTL_MS, MAX_CACHED } = await import('@/lib/org-snapshot'));
   process.env.WR_ENTITLEMENT_SYNC_SECRET = 'test-secret';
   fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
     const { fleetIds } = JSON.parse(init.body as string) as { fleetIds: string[] };
@@ -79,6 +79,16 @@ describe('fetchOrgSnapshot', () => {
     // Past the TTL, asked again.
     await fetchOrgSnapshot(['a'], 7, { now: t + SNAPSHOT_TTL_MS });
     expect(asked().slice(2)).toEqual([{ fleetIds: ['a'], windowDays: 30 }, { fleetIds: ['a'], windowDays: 7 }]);
+  });
+
+  it('keeps at most MAX_CACHED answers, dropping the oldest, even while all are fresh', async () => {
+    const t = 1_000_000;
+    await fetchOrgSnapshot(['oldest'], 7, { now: t });
+    await fetchOrgSnapshot(ids(MAX_CACHED, 'n'), 7, { now: t + 1 });
+    fetchMock.mockClear();
+    // 'oldest' was dropped, so it is asked again; the newest is still cached.
+    await fetchOrgSnapshot(['oldest', `n${MAX_CACHED - 1}`], 7, { now: t + 2 });
+    expect(asked().map((b) => b.fleetIds)).toEqual([['oldest']]);
   });
 
   it('does not cache a failure', async () => {

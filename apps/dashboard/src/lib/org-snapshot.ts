@@ -1,10 +1,10 @@
 // The org console's read of what its fleets' agents do (org console spec §5.2).
 //
 // Server-only and NOT a 'use server' module: it takes arbitrary fleet ids, so
-// as a server action it would let anyone read any fleet. The only caller is
-// app/organization/page.tsx, which passes the `org.fleets` ids that
-// getMyOrganization({ ownedOnly: true }) returned for this request, and only
-// for an owner or admin (canManage): fleets active members own.
+// as a server action it would let anyone read any fleet. Its caller, the
+// Overview tab (next phase, P2b, in app/organization/page.tsx), must pass only
+// the `org.fleets` ids getMyOrganization({ ownedOnly: true }) returned for this
+// request, and only for an owner or admin (canManage): fleets active members own.
 import 'server-only';
 
 import { db } from '@/lib/db';
@@ -36,10 +36,17 @@ export interface OrgSnapshot {
 const ENGINE_BATCH = 200;
 /** Per fleet and window. Only engine numbers are cached; who may see which fleet is read fresh every request. */
 export const SNAPSHOT_TTL_MS = 60_000;
-const MAX_CACHED = 5_000;
+export const MAX_CACHED = 5_000;
 
 const cache = new Map<string, { at: number; asOf: string; fleet: SnapshotFleet }>();
 const key = (w: OrgWindow, fleetId: string) => `${w}:${fleetId}`;
+
+/** Stores an answer, at most MAX_CACHED: a Map keeps insertion order, so the oldest go first. */
+function remember(k: string, v: { at: number; asOf: string; fleet: SnapshotFleet }): void {
+  cache.delete(k);
+  cache.set(k, v);
+  while (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value!);
+}
 
 /**
  * The snapshot for these fleets, from the per-fleet cache where fresh, else
@@ -73,7 +80,6 @@ export async function fetchOrgSnapshot(
   for (let i = 0; i < missing.length; i += ENGINE_BATCH) batches.push(missing.slice(i, i + ENGINE_BATCH));
   const replies = await Promise.all(batches.map((b) => fetchBatch(b, windowDays, secret!, timeoutMs)));
 
-  if (cache.size > MAX_CACHED) for (const [k, v] of cache) if (now - v.at >= SNAPSHOT_TTL_MS) cache.delete(k);
   batches.forEach((batch, i) => {
     const reply = replies[i];
     if (!reply) { unavailable.push(...batch); return; }
@@ -83,7 +89,7 @@ export async function fetchOrgSnapshot(
       // Only what was asked for: a reply can't widen the set.
       if (!asked.has(f.fleetId)) continue;
       fleets.set(f.fleetId, f);
-      cache.set(key(windowDays, f.fleetId), { at: now, asOf: reply.asOf, fleet: f });
+      remember(key(windowDays, f.fleetId), { at: now, asOf: reply.asOf, fleet: f });
     }
     for (const id of batch) if (!fleets.has(id)) unavailable.push(id);
   });
