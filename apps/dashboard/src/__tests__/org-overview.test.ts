@@ -105,6 +105,14 @@ describe('the map', () => {
     expect(buildMap(flowsOf(many, 'calls'), null, new Set(['model'])).nodes.filter((n) => n.col === 'model')).toHaveLength(8);
   });
 
+  it('keeps a real "Other" provider pickable, apart from the fold bucket', () => {
+    const agents = buildAgents([fleet('f', [{ agentId: 'a', models: [m('openai', 'house-model', 5, 1, 'Other', 'Your endpoint')] }])], []);
+    const node = buildMap(flowsOf(agents, 'calls'), null, new Set()).nodes.find((n) => n.col === 'provider')!;
+    expect(node).toMatchObject({ key: 'Other', label: 'Other', other: null, openable: false });
+    const picked = buildMap(flowsOf(agents, 'calls'), { col: 'provider', key: 'Other' }, new Set()).nodes.find((n) => n.col === 'provider')!;
+    expect(picked.picked).toBe(5);
+  });
+
   it('draws nothing for an org with no calls', () => {
     expect(buildMap(flowsOf(buildAgents([fleet('f', [{ agentId: 'idle', models: [] }])], []), 'calls'), null, new Set())).toMatchObject({ nodes: [], links: [], total: 0 });
   });

@@ -49,7 +49,9 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
   consoleMode: boolean;
 }) {
   const router = useRouter();
-  const [now] = useState(() => Date.now());
+  // Server and first client render use the snapshot's time, so they match; after mount, the browser's clock and time zone.
+  const [now, setNow] = useState(() => (data.asOf ? Date.parse(data.asOf) : 0));
+  const [local, setLocal] = useState(false);
   const [metric, setMetric] = useState<Metric>('agents');
   const [view, setView] = useState<View>('map');
   const [fleet, setFleet] = useState<string | null>(data.fleet);
@@ -63,7 +65,7 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
   const [page, setPage] = useState(0);
   // The fleet this browser has open: /agents/<id> shows that fleet's agent.
   const [activeFleet, setActiveFleet] = useState<string | null>(null);
-  useEffect(() => setActiveFleet(getFleetCredentials().fleetId), []);
+  useEffect(() => { setActiveFleet(getFleetCredentials().fleetId); setNow(Date.now()); setLocal(true); }, []);
 
   const all = useMemo(() => buildAgents(data.fleets, data.register, data.unavailable), [data]);
   const scoped = useMemo(() => (fleet ? all.filter((a) => a.fleetId === fleet) : all), [all, fleet]);
@@ -85,7 +87,7 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
   const nameOf = (id: string) => meta.get(id)?.label || id;
   const label = (id: string) => [meta.get(id)?.label, meta.get(id)?.ownerEmail].filter(Boolean).join(' · ');
   const winLabel = WINDOW_LABEL[windowDays];
-  const asOf = data.asOf ? new Date(data.asOf).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : null;
+  const asOf = data.asOf && local ? new Date(data.asOf).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : null;
   const reset = () => { setPick(null); setAgentKey(null); setPage(0); };
   const chooseFleet = (f: string | null) => { setFleet(f); setOpen(new Set()); reset(); };
   const showNotTold = () => { setQuick('none'); reset(); document.getElementById('org-agents')?.scrollIntoView({ behavior: 'smooth' }); };
@@ -197,7 +199,7 @@ export function OverviewTab({ data, orgFleets, members, audit, windowDays, viewe
         page={page} onPage={setPage} selected={agentKey} onOpen={setAgentKey} now={now}
       />
 
-      {audit.length > 0 && <ActivityRow audit={audit} windowDays={windowDays} />}
+      {audit.length > 0 && <ActivityRow audit={audit} windowDays={windowDays} local={local} />}
     </div>
   );
 }

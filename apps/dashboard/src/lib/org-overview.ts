@@ -237,7 +237,8 @@ export const MAP_X = [0, 330, 661, 991] as const;
 const CAP = 6;
 /** An opened column shows at most this many; the rest stay in Other, which then points to the table. */
 const OPEN_CAP = 10;
-export const OTHER = 'Other';
+/** The fold bucket's key: can't clash with a real value (a provider or model may be called "Other"). */
+export const OTHER = '\u0000other';
 
 export interface MapNode {
   col: ColumnKey;
