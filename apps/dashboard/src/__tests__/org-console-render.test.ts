@@ -339,6 +339,72 @@ describe('org console, Overview', () => {
       act(() => radio('Group the table by', 'No grouping').click());
       expect(heads()).toHaveLength(0);
     });
+
+    it('opens the first group again when a search hides every group the viewer opened', () => {
+      render({ mine: mineFor('owner'), tab: 'overview', data: overview(), overviewV2: true });
+      act(() => radio('Group the table by', 'Risk').click());
+      const heads = () => [...el.querySelectorAll<HTMLButtonElement>('.wr-org-grp')];
+      act(() => heads()[1].click()); // open Not rated
+      act(() => heads()[0].click()); // close High risk
+      expect(heads().map((b) => b.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
+      type(el.querySelector<HTMLInputElement>('#org-agents input[type="search"]')!, 'triage');
+      expect(heads().map((b) => b.getAttribute('aria-expanded'))).toEqual(['true']);
+      // Search cleared: the viewer's own choice is back.
+      type(el.querySelector<HTMLInputElement>('#org-agents input[type="search"]')!, '');
+      expect(heads().map((b) => b.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
+      // Closing every group on purpose stays closed.
+      act(() => heads()[1].click());
+      expect(heads().map((b) => b.getAttribute('aria-expanded'))).toEqual(['false', 'false']);
+    });
+
+    it('moves with arrow keys, Home and End inside a group, and Tab goes group by group', () => {
+      const d = overview();
+      const f = d.fleets[0] as Extract<(typeof d.fleets)[number], { exists: true }>;
+      f.agents = [...f.agents, ...['a1', 'a2', 'a3'].map((agentId, i) => ({ agentId, lastCallHour: '2026-12-12T09:00:00Z', models: [model('anthropic', 'claude-haiku-5-5', 9 - i)] }))];
+      render({ mine: mineFor('owner'), tab: 'overview', data: d, overviewV2: true });
+      act(() => radio('Group by', 'Model provider').click());
+      const key = (k: string, shift = false) => act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey: shift, bubbles: true, cancelable: true })); });
+      const at = () => { const a = document.activeElement as HTMLElement; return a.classList.contains('wr-org-tile') ? a.title : a.textContent!.split(/\d/)[0].trim(); };
+      // Anthropic: triage (most spend) then a1, a2, a3; No calls: idle-bot.
+      const first = tiles().find((t) => t.tabIndex === 0 && t.title === 'triage')!;
+      act(() => first.focus());
+      key('ArrowRight'); expect(at()).toBe('a1');
+      key('End'); expect(at()).toBe('a3');
+      key('Home'); expect(at()).toBe('triage');
+      key('ArrowLeft'); expect(at()).toBe('triage');
+      key('ArrowRight');
+      // Tab: the next group's label, then its squares; Shift+Tab back.
+      key('Tab'); expect(at()).toBe('No calls');
+      key('Tab'); expect(at()).toBe('idle-bot');
+      key('Tab', true); key('Tab', true); expect(at()).toBe('a1');
+    });
+
+    it('Escape clears a pick', () => {
+      render({ mine: mineFor('owner'), tab: 'overview', data: overview(), overviewV2: true });
+      const label = btn((b) => b.classList.contains('wr-org-field__label'));
+      act(() => label.click());
+      expect(el.querySelector('.wr-org-detail')!.textContent).toContain('Show in table');
+      act(() => { label.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+      expect(el.querySelector('.wr-org-detail')!.textContent).toContain('Pick a square or a group');
+    });
+
+    it('past 1,500 agents shows 120 a group and a "+N more" square that picks the group and goes to the table', () => {
+      const d = overview();
+      const f = d.fleets[0] as Extract<(typeof d.fleets)[number], { exists: true }>;
+      f.agents = [...f.agents, ...Array.from({ length: 1600 }, (_, i) => ({ agentId: `bulk-${i}`, lastCallHour: '2026-12-12T09:00:00Z', models: [model('anthropic', 'claude-haiku-5-5', 1)] }))];
+      const scroll = vi.fn();
+      Element.prototype.scrollIntoView = scroll;
+      render({ mine: mineFor('owner'), tab: 'overview', data: d, overviewV2: true });
+      expect(tiles().filter((t) => !t.classList.contains('is-more'))).toHaveLength(120);
+      const more = tiles().find((t) => t.classList.contains('is-more'))!;
+      expect(more.textContent).toBe('+1482');
+      act(() => more.click());
+      expect(text()).toContain('Agents: fleet-claims');
+      expect(scroll).toHaveBeenCalled();
+      // Again: keeps the pick rather than clearing it.
+      act(() => tiles().find((t) => t.classList.contains('is-more'))!.click());
+      expect(text()).toContain('Agents: fleet-claims');
+    });
   });
 });
 

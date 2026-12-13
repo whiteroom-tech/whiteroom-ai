@@ -131,8 +131,9 @@ function GroupedRows({ rows, by, now, fleetOrder, nameOf, columns, selected, onO
   const order = groupsOf(rows, by, now, fleetOrder, nameOf);
   const buckets = new Map<string, OverviewAgent[]>(order.map((g) => [g.key, []]));
   for (const a of rows) buckets.get(groupKeyOf(a, by, now))!.push(a);
-  // One group (a pick or a search narrowed it): always open, so Show in table shows it.
-  const open = order.length === 1 ? new Set([order[0].key]) : opened && opened.by === by ? opened.keys : new Set([order[0].key]);
+  // The groups the viewer opened, while one of them is still shown; else the first (so a narrowed table never shows all closed).
+  const saved = opened && opened.by === by && (opened.keys.size === 0 || order.some((g) => opened.keys.has(g.key))) ? opened.keys : null;
+  const open = saved ?? new Set([order[0].key]);
   const totalSpend = rows.reduce((t, a) => t + a.costMicros, 0) || 1;
   const toggle = (k: string) => { const next = new Set(open); if (next.has(k)) next.delete(k); else next.add(k); setOpened({ by, keys: next }); };
   return <>{order.map((g) => {

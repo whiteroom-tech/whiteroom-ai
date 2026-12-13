@@ -194,7 +194,7 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
 
       <AgentsTable
         title={pick ? `Agents: ${pick.col === 'fleet' ? nameOf(pick.key) : pick.col === 'group' && pick.by === 'risk' ? RISK_GROUP_LABEL[pick.key as RiskGroup] : pick.key}` : fleet ? `Agents in ${nameOf(fleet)}` : 'All agents'}
-        rows={rows} quick={quick} onQuick={(v) => { setQuick(v); setPage(0); }} q={q} onSearch={(v) => { setQ(v); setPage(0); }}
+        rows={rows} quick={quick} onQuick={(v) => { setQuick(v); setPage(0); }} q={q} onSearch={search}
         sort={sort} dir={dir} onSort={(k) => { setDir(sort === k ? (dir === 1 ? -1 : 1) : k === 'name' ? 1 : -1); setSort(k); setPage(0); }}
         page={page} onPage={setPage} selected={agentKey} onOpen={setAgentKey} now={now}
         grouping={v2 ? { by: tableGrouped ? groupBy : 'none', onBy: (g) => { if (g === 'none') setTableGrouped(false); else regroup(g); }, fleetOrder: fleetIds, nameOf } : undefined}
