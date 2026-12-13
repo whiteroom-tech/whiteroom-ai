@@ -14,6 +14,7 @@ import { effectivePlan, freePlanMode, type PlanId } from '@/lib/plans';
 import { fetchFleetUsage, type FleetUsage } from '@/lib/fleet-usage';
 import { canManage, isOrgRole, ORG_ROLES, type OrgRole } from '@/lib/org-roles';
 import { fleetOwners } from '@/lib/control-auth';
+import { afterMembershipChange, bumpOrgGen, orgBaselineOn } from '@/lib/org-baseline-sync';
 
 export { ORG_ROLES, isOrgRole, canManage, type OrgRole };
 
@@ -124,7 +125,7 @@ export interface OrgDetail {
  * Invited members are excluded on purpose — see migrations/006. Until they
  * accept, the organization has no business seeing their fleets.
  */
-async function orgFleets(orgId: string, ownedOnly = false): Promise<Array<{ user_id: string; email: string | null; fleet_id: string; label: string | null }>> {
+export async function orgFleets(orgId: string, ownedOnly = false): Promise<Array<{ user_id: string; email: string | null; fleet_id: string; label: string | null }>> {
   const { rows } = await db().query<{ user_id: string; email: string | null; fleet_id: string; label: string | null }>(
     `SELECT DISTINCT ON (f.user_id, f.fleet_id) f.user_id, u.email, f.fleet_id, f.label
      FROM (
@@ -409,7 +410,7 @@ async function withTransaction<T>(fn: (q: Queryable) => Promise<T>): Promise<T> 
  * rows, so a manager demoted a moment ago cannot slip one last change in on
  * the strength of a check made before the transaction began.
  */
-async function mutate<T>(
+export async function mutate<T>(
   ctx: MutationContext,
   fn: (q: Queryable, members: LockedMember[], actorRole: OrgRole | 'staff') => Promise<T>,
 ): Promise<T> {
@@ -436,11 +437,16 @@ async function mutate<T>(
   });
 }
 
+/** Org baseline rules (migration 025): a membership change sets a new baseline_gen in its own transaction. No-op with the flag off. */
+async function membershipChanged(q: Queryable, orgId: string): Promise<void> {
+  if (orgBaselineOn()) await bumpOrgGen(q, orgId);
+}
+
 function activeOwners(members: LockedMember[]): LockedMember[] {
   return members.filter((m) => m.role === 'owner' && m.status === 'active');
 }
 
-async function logOrgAction(
+export async function logOrgAction(
   q: Queryable,
   ctx: { actor: OrgActor; orgId: string; as: 'org' | 'staff' | 'self' },
   action: string,
@@ -542,7 +548,7 @@ export async function addMember(ctx: MutationContext, rawEmail: unknown, role: u
   if (!isOrgRole(role)) throw new OrgError('Choose a role.');
   const email = normaliseEmail(rawEmail);
 
-  await mutate(ctx, async (q, members, actorRole) => {
+  const joined = await mutate(ctx, async (q, members, actorRole) => {
     if (role === 'owner' && actorRole === 'admin') {
       throw new OrgError('Only an owner can make someone an owner.');
     }
@@ -577,13 +583,18 @@ export async function addMember(ctx: MutationContext, rawEmail: unknown, role: u
       [ctx.orgId, user.id, role, status, ctx.actor.id],
     );
     await logOrgAction(q, ctx, status === 'active' ? 'member.add' : 'member.invite', { userId: user.id, email: user.email }, { role });
+    if (status !== 'active') return null;
+    await membershipChanged(q, ctx.orgId);
+    return user.id;
   });
+  // Staff added them as an active member: their fleets get the org's rules, after the commit.
+  if (joined) await afterMembershipChange(ctx.orgId, joined);
 }
 
 export async function removeMember(ctx: MutationContext, userId: unknown): Promise<void> {
   if (typeof userId !== 'string' || !userId) throw new OrgError('No such member.');
 
-  await mutate(ctx, async (q, members, actorRole) => {
+  const wasActive = await mutate(ctx, async (q, members, actorRole) => {
     const target = members.find((m) => m.user_id === userId);
     if (!target) throw new OrgError('No such member.');
 
@@ -602,7 +613,12 @@ export async function removeMember(ctx: MutationContext, userId: unknown): Promi
       { userId: target.user_id, email: target.email },
       { role: target.role },
     );
+    if (target.status !== 'active') return false;
+    await membershipChanged(q, ctx.orgId);
+    return true;
   });
+  // Their fleets lose the org's rules, after the commit (decision O4).
+  if (wasActive) await afterMembershipChange(ctx.orgId, userId);
 }
 
 export async function changeRole(ctx: MutationContext, userId: unknown, role: unknown): Promise<void> {
@@ -662,7 +678,9 @@ export async function acceptInvitation(actor: OrgActor, orgId: unknown): Promise
     await logOrgAction(q, { actor, orgId, as: 'self' }, 'invite.accept', { userId: actor.id, email: actor.email }, {
       role: rows[0].role,
     });
+    await membershipChanged(q, orgId);
   });
+  await afterMembershipChange(orgId, actor.id);
 }
 
 export async function declineInvitation(actor: OrgActor, orgId: unknown): Promise<void> {
@@ -704,7 +722,9 @@ export async function leaveOrganization(actor: OrgActor): Promise<void> {
       userId: actor.id,
       email: actor.email,
     });
+    await membershipChanged(q, membership.orgId);
   });
+  await afterMembershipChange(membership.orgId, actor.id);
 }
 
 // -- Staff only --

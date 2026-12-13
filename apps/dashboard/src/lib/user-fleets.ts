@@ -9,6 +9,7 @@ import { FleetOwnershipUnavailableError, verifyFleetKey, verifyFleetOwnership } 
 import { effectivePlan, hasLiveSubscription, isTrialActive, limitsFor, PLANS, trialStatus } from '@/lib/plans';
 import { plural } from '@/lib/format';
 import { getClosing } from '@/lib/account-closing';
+import { afterFleetLinked } from '@/lib/org-baseline-sync';
 
 /**
  * Links a fleet to the signed-in account. Needs the fleet's current key as
@@ -126,6 +127,8 @@ export async function addUserFleet(
     client.release();
   }
 
+  // Org baseline rules: when the fleet's owner is in an org, the fleet gets its rules. After the commit; never fails the link.
+  await afterFleetLinked(fleetId);
   return { ok: true };
 }
 

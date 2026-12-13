@@ -1,0 +1,398 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Org baseline rules (spec Rev 2, §5.3): syncOrgFleet and its hooks against an
+// in-memory stand-in for the tables they read, routed by SQL shape, and a
+// stubbed engine. Placeholder ids and tokens only.
+
+const query = vi.hoisted(() => vi.fn());
+vi.mock('@/auth', () => ({ auth: async () => null }));
+vi.mock('@/lib/db', () => ({ db: () => ({ query, connect: async () => ({ query, release: vi.fn() }) }) }));
+
+interface State {
+  /** fleet → its holders (provisioned first wins, like fleetOwner). */
+  holders: Record<string, Array<{ userId: string; provisioned: boolean; since: number }>>;
+  members: Array<{ user_id: string; org_id: string }>;
+  orgs: Record<string, { gen: number; excluded: string[]; rules: Array<Record<string, unknown>> }>;
+  users: string[];
+  tokens: Record<string, string>;
+  status: Array<{ org_id: string; fleet_id: string; gen: number; status: string; error: string | null; rules: unknown }>;
+  controlActions: Array<{ fleet_id: string; action: string; rule_id: string | null; user_id: string }>;
+  statements: string[];
+  seq: number;
+  failAll?: boolean;
+}
+let state: State;
+
+const rows = (r: Array<Record<string, unknown>>) => ({ rows: r, rowCount: r.length });
+
+function rule(type: string, over: Record<string, unknown> = {}) {
+  return {
+    id: `or-${type}`, rule_type: type, params: type === 'model_allowlist' ? { allowedModels: ['model-a'] } : { threshold: 5, scope: 'run' },
+    mode: 'watch', response: null, also_notify: false, version: 1, changed_by: 'u-admin', changed_at: '2026-12-01T00:00:00Z', ...over,
+  };
+}
+
+async function fake(sql: string, params: unknown[] = []) {
+  const s = sql.replace(/\s+/g, ' ').trim();
+  state.statements.push(s);
+  if (state.failAll) throw new Error('db down');
+  const p = params as string[];
+  if (/^(BEGIN|COMMIT|ROLLBACK)/.test(s)) return rows([]);
+  if (s.startsWith('SELECT fleet_id AS "fleetId", id AS "userId", true AS provisioned')) {
+    const ids = params[0] as string[];
+    return rows(ids.flatMap((f) => (state.holders[f] ?? []).map((h) => ({ fleetId: f, ...h }))));
+  }
+  if (s.startsWith('SELECT org_id FROM organization_members WHERE user_id = $1')) return rows(state.members.filter((m) => m.user_id === p[0]));
+  if (s.startsWith('SELECT org_id FROM org_rule_status WHERE fleet_id = $1')) {
+    return rows(state.status.filter((x) => x.fleet_id === p[0]).slice(-1).map((x) => ({ org_id: x.org_id })));
+  }
+  if (s.startsWith('SELECT o.baseline_gen::text AS gen')) {
+    const o = state.orgs[p[0]];
+    return rows(o ? [{ gen: String(o.gen), excluded: o.excluded.includes(p[1]) }] : []);
+  }
+  if (s.includes('FROM org_rules r LEFT JOIN users u')) {
+    return rows((state.orgs[p[0]]?.rules ?? []).map((r) => ({ ...r, actor_exists: state.users.includes(r.changed_by as string) })));
+  }
+  if (s.includes('FROM org_rules r WHERE r.org_id = $1')) return rows(state.orgs[p[0]]?.rules ?? []);
+  if (s.startsWith('SELECT 1 FROM org_fleet_exclusions')) return rows(state.orgs[p[0]]?.excluded.includes(p[1]) ? [{}] : []);
+  if (s.startsWith("SELECT nextval('org_baseline_gen')")) return rows([{ gen: String(++state.seq) }]);
+  if (s.startsWith("UPDATE organizations SET baseline_gen = nextval('org_baseline_gen')")) {
+    if (state.orgs[p[0]]) state.orgs[p[0]].gen = ++state.seq;
+    return rows([]);
+  }
+  if (s.startsWith('SELECT t."table", t.plain, t.sealed')) {
+    const t = state.tokens[`${p[0]}:${p[1]}`];
+    return rows(t ? [{ table: 'users', plain: t, sealed: null }] : []);
+  }
+  if (s.startsWith('INSERT INTO org_rule_status')) {
+    const [org_id, fleet_id, gen, status, error, rulesJson] = params as [string, string, number, string, string | null, string];
+    const at = state.status.findIndex((x) => x.org_id === org_id && x.fleet_id === fleet_id);
+    const row = { org_id, fleet_id, gen, status, error, rules: JSON.parse(rulesJson) };
+    if (at < 0) state.status.push(row);
+    else if (state.status[at].gen <= gen) state.status[at] = row;
+    return rows([]);
+  }
+  if (s.startsWith('DELETE FROM org_rule_status')) {
+    state.status = state.status.filter((x) => !(x.org_id === p[0] && x.fleet_id === p[1]));
+    return rows([]);
+  }
+  if (s.startsWith('INSERT INTO control_actions')) {
+    state.controlActions.push({ fleet_id: p[0], action: p[1], rule_id: p[3] ?? null, user_id: p[4] });
+    return rows([]);
+  }
+  if (s.startsWith('DELETE FROM control_actions')) return rows([]);
+  if (s.startsWith('SELECT fleet_id FROM users WHERE id = $1 AND fleet_id IS NOT NULL')) {
+    return rows(Object.entries(state.holders).filter(([, hs]) => hs.some((h) => h.userId === p[0])).map(([f]) => ({ fleet_id: f })));
+  }
+  throw new Error(`fake db: unrouted statement: ${s.slice(0, 120)}`);
+}
+
+const sync = await import('@/lib/org-baseline-sync');
+
+type Reply = { status: number; body: unknown };
+let replies: Reply[];
+const fetchMock = vi.fn(async (..._args: unknown[]) => {
+  void _args;
+  const r = replies.shift() ?? { status: 200, body: { success: true, rules: [] } };
+  return new Response(JSON.stringify(r.body), { status: r.status });
+});
+const sent = () => fetchMock.mock.calls.map(([, init]) => {
+  const i = init as RequestInit;
+  return { headers: i.headers as Record<string, string>, body: JSON.parse(String(i.body)) };
+});
+/** The engine's 200 for whatever was sent: each rule added, as rule id `r-<orgRuleId>`. */
+const okFor = (ids: string[]): Reply => ({ status: 200, body: { success: true, rules: ids.map((id) => ({ orgRuleId: id, ruleType: 'x', ruleId: `r-${id}`, version: 1 })) } });
+
+beforeEach(() => {
+  process.env.WR_ORG_BASELINE = 'on';
+  process.env.WR_DASHBOARD_SERVICE_SECRET = 'test-secret-placeholder';
+  state = {
+    holders: {
+      'fleet-m': [{ userId: 'u-member', provisioned: true, since: 0 }],
+      'fleet-o': [{ userId: 'u-outsider', provisioned: true, since: 0 }],
+      'sandbox-m': [{ userId: 'u-member', provisioned: false, since: 1 }],
+    },
+    members: [{ user_id: 'u-member', org_id: 'org-a' }, { user_id: 'u-admin', org_id: 'org-a' }, { user_id: 'u-other', org_id: 'org-b' }],
+    orgs: {
+      'org-a': { gen: 7, excluded: [], rules: [rule('model_allowlist'), rule('loop_breaker', { changed_by: 'u-admin2', changed_at: '2026-11-01T00:00:00Z' })] },
+      'org-b': { gen: 3, excluded: [], rules: [rule('block_streak', { id: 'or-b', changed_by: 'u-other' })] },
+    },
+    users: ['u-member', 'u-admin', 'u-other', 'u-outsider'],
+    tokens: { 'u-member:fleet-m': 'wr_member_token_placeholder', 'u-outsider:fleet-o': 'wr_outsider_token_placeholder', 'u-other:fleet-m': 'wr_other_token_placeholder' },
+    status: [],
+    controlActions: [],
+    statements: [],
+    seq: 100,
+  };
+  query.mockReset().mockImplementation(fake);
+  replies = [];
+  fetchMock.mockClear();
+  vi.stubGlobal('fetch', fetchMock);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete process.env.WR_ORG_BASELINE;
+});
+
+describe('syncOrgFleet: what is sent', () => {
+  it('a covered fleet gets the full list, with the owner’s token, the secret, the admin who last saved, and x-wr-org-sync = the fleet id', async () => {
+    replies = [okFor(['or-model_allowlist', 'or-loop_breaker'])];
+    const r = await sync.syncOrgFleet('org-a', 'fleet-m');
+    expect(r).toMatchObject({ outcome: 'applied', covered: true, orgId: 'org-a' });
+    const [call] = sent();
+    expect(call.headers).toMatchObject({
+      Authorization: 'Bearer wr_member_token_placeholder',
+      'x-wr-dashboard-secret': 'test-secret-placeholder',
+      'x-wr-dashboard-user': 'u-admin',
+      'x-wr-org-sync': 'fleet-m',
+    });
+    expect(call.body).toEqual({
+      action: 'org_rules_sync', fleet_id: 'fleet-m', gen: 7,
+      rules: [
+        { org_rule_id: 'or-model_allowlist', rule_type: 'model_allowlist', params: { allowedModels: ['model-a'] }, mode: 'watch', also_notify: false },
+        { org_rule_id: 'or-loop_breaker', rule_type: 'loop_breaker', params: { threshold: 5, scope: 'run' }, mode: 'watch', also_notify: false },
+      ],
+    });
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/api\/white-room$/);
+  });
+
+  it('reads in one REPEATABLE READ transaction and sends only after it commits', async () => {
+    await sync.syncOrgFleet('org-a', 'fleet-m');
+    const begin = state.statements.indexOf('BEGIN ISOLATION LEVEL REPEATABLE READ');
+    const commit = state.statements.indexOf('COMMIT');
+    expect(begin).toBeGreaterThanOrEqual(0);
+    expect(commit).toBeGreaterThan(begin);
+    // Every read of the sync's inputs is inside it.
+    for (const read of ['SELECT o.baseline_gen', 'FROM org_rules r LEFT JOIN users u', 'SELECT t."table"']) {
+      const at = state.statements.findIndex((s) => s.includes(read));
+      expect(at).toBeGreaterThan(begin);
+      expect(at).toBeLessThan(commit);
+    }
+  });
+
+  it('the admin who last saved is gone: the fleet’s owner is named', async () => {
+    state.users = state.users.filter((u) => u !== 'u-admin');
+    await sync.syncOrgFleet('org-a', 'fleet-m');
+    expect(sent()[0].headers['x-wr-dashboard-user']).toBe('u-member');
+  });
+
+  it('self-heal names the owner, not the admin', async () => {
+    await sync.syncOrgFleet('org-a', 'fleet-m', { selfHeal: true });
+    expect(sent()[0].headers['x-wr-dashboard-user']).toBe('u-member');
+  });
+
+  it('an excluded fleet gets the empty list', async () => {
+    state.orgs['org-a'].excluded = ['fleet-m'];
+    const r = await sync.syncOrgFleet('org-a', 'fleet-m');
+    expect(r.covered).toBe(false);
+    expect(sent()[0].body).toMatchObject({ gen: 7, rules: [] });
+  });
+
+  it('a removed member’s fleet gets the empty list, under the org it left', async () => {
+    state.members = state.members.filter((m) => m.user_id !== 'u-member');
+    const r = await sync.syncOrgFleet('org-a', 'fleet-m');
+    expect(r).toMatchObject({ covered: false, orgId: 'org-a' });
+    expect(sent()[0].body).toMatchObject({ fleet_id: 'fleet-m', gen: 7, rules: [] });
+    // Still the org's last saving admin: the fleet's history says the org took them off.
+    expect(sent()[0].headers['x-wr-dashboard-user']).toBe('u-admin');
+  });
+
+  it('a fleet whose owner is in another org is synced for that org, never emptied by the old one', async () => {
+    state.holders['fleet-m'] = [{ userId: 'u-other', provisioned: true, since: 0 }];
+    state.status.push({ org_id: 'org-a', fleet_id: 'fleet-m', gen: 7, status: 'failed', error: 'x', rules: [] });
+    const r = await sync.syncOrgFleet('org-a', 'fleet-m');
+    expect(r).toMatchObject({ orgId: 'org-b', covered: true });
+    expect(sent()[0].body).toMatchObject({ gen: 3, rules: [{ org_rule_id: 'or-b' }] });
+    // org-a's old line for it goes; org-b's is written.
+    expect(state.status.map((x) => x.org_id)).toEqual(['org-b']);
+  });
+
+  it('Sandbox fleets are never synced', async () => {
+    expect(await sync.syncOrgFleet('org-a', 'sandbox-m')).toMatchObject({ outcome: 'skipped' });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('flag off: nothing is read, sent or recorded', async () => {
+    delete process.env.WR_ORG_BASELINE;
+    expect(await sync.syncOrgFleet('org-a', 'fleet-m')).toMatchObject({ outcome: 'skipped' });
+    await sync.afterMembershipChange('org-a', 'u-member');
+    await sync.afterFleetLinked('fleet-m');
+    await sync.afterFleetReleased('fleet-m', { userId: 'u-member', orgId: 'org-a', token: 't' });
+    expect(await sync.healOrgFleet('u-member', 'fleet-m', [])).toBe(false);
+    expect(query).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('syncOrgFleet: what is recorded', () => {
+  it('200: applied, each rule with its engine rule id; the fleet’s history names the admin', async () => {
+    replies = [okFor(['or-model_allowlist', 'or-loop_breaker'])];
+    await sync.syncOrgFleet('org-a', 'fleet-m');
+    expect(state.status).toEqual([{
+      org_id: 'org-a', fleet_id: 'fleet-m', gen: 7, status: 'applied', error: null,
+      rules: [
+        { orgRuleId: 'or-model_allowlist', ruleType: 'model_allowlist', version: 1, ruleId: 'r-or-model_allowlist' },
+        { orgRuleId: 'or-loop_breaker', ruleType: 'loop_breaker', version: 1, ruleId: 'r-or-loop_breaker' },
+      ],
+    }]);
+    expect(state.controlActions).toEqual([
+      { fleet_id: 'fleet-m', action: 'org_rules_sync', rule_id: 'r-or-model_allowlist', user_id: 'u-admin' },
+      { fleet_id: 'fleet-m', action: 'org_rules_sync', rule_id: 'r-or-loop_breaker', user_id: 'u-admin' },
+    ]);
+  });
+
+  it('200 with a per-rule refusal: partial, in the engine’s words', async () => {
+    replies = [{ status: 200, body: { success: true, gen: 7, rules: [
+      { orgRuleId: 'or-model_allowlist', ruleType: 'model_allowlist', ruleId: 'r1' },
+      { orgRuleId: 'or-loop_breaker', ruleType: 'loop_breaker', error: 'You can have up to 50 rules for all agents.' },
+    ] } }];
+    expect(await sync.syncOrgFleet('org-a', 'fleet-m')).toMatchObject({ outcome: 'partial', error: 'You can have up to 50 rules for all agents.' });
+    expect(state.status[0]).toMatchObject({ status: 'partial', error: 'You can have up to 50 rules for all agents.' });
+    expect((state.status[0].rules as Array<{ error?: string }>)[1].error).toBe('You can have up to 50 rules for all agents.');
+  });
+
+  it('409 stale: superseded, nothing recorded and no failure', async () => {
+    replies = [{ status: 409, body: { reason: 'stale', gen: 9 } }];
+    expect(await sync.syncOrgFleet('org-a', 'fleet-m')).toMatchObject({ outcome: 'stale' });
+    expect(state.status).toEqual([]);
+    expect(state.controlActions).toEqual([]);
+  });
+
+  it.each([
+    [503, { reason: 'not_stored' }, 'WhiteRoom was busy. Retry in a minute.'],
+    [401, { error: 'Invalid token' }, 'Couldn’t add. The fleet’s owner needs to open it once.'],
+    [403, { error: 'forbidden' }, 'Couldn’t add. Retry in a minute.'],
+    [404, { error: 'not found' }, 'This fleet no longer exists.'],
+    [400, { error: 'Approved models: add at least one.' }, 'Approved models: add at least one.'],
+  ])('%i: failed, with what to do', async (status, body, words) => {
+    replies = [{ status, body }];
+    expect(await sync.syncOrgFleet('org-a', 'fleet-m')).toMatchObject({ outcome: 'failed', error: words });
+    expect(state.status[0]).toMatchObject({ status: 'failed', error: words, gen: 7 });
+    expect(state.controlActions).toEqual([]);
+  });
+
+  it('no stored token: failed with the owner’s step, and nothing sent', async () => {
+    delete state.tokens['u-member:fleet-m'];
+    expect(await sync.syncOrgFleet('org-a', 'fleet-m')).toMatchObject({ outcome: 'failed', error: sync.OWNER_MUST_OPEN });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(state.status[0]).toMatchObject({ status: 'failed', error: sync.OWNER_MUST_OPEN });
+  });
+
+  it('the engine unreachable: failed, never thrown', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('network'));
+    expect(await sync.syncOrgFleet('org-a', 'fleet-m')).toMatchObject({ outcome: 'failed', error: 'Couldn’t reach WhiteRoom. Retry in a minute.' });
+  });
+
+  it('an older sync’s result never replaces a newer one', async () => {
+    state.status.push({ org_id: 'org-a', fleet_id: 'fleet-m', gen: 9, status: 'applied', error: null, rules: [] });
+    replies = [{ status: 503, body: {} }];
+    await sync.syncOrgFleet('org-a', 'fleet-m');
+    expect(state.status[0]).toMatchObject({ gen: 9, status: 'applied' });
+  });
+
+  it('the database down: failed, never thrown', async () => {
+    state.failAll = true;
+    expect(await sync.syncOrgFleet('org-a', 'fleet-m')).toMatchObject({ outcome: 'failed' });
+  });
+});
+
+describe('fan-out and hooks', () => {
+  it('syncs at most 10 fleets at once and counts the outcomes', async () => {
+    const ids = Array.from({ length: 23 }, (_, i) => `fleet-${i}`);
+    for (const id of ids) { state.holders[id] = [{ userId: 'u-member', provisioned: false, since: 1 }]; state.tokens[`u-member:${id}`] = 'wr_member_token_placeholder'; }
+    let inFlight = 0;
+    let most = 0;
+    fetchMock.mockImplementation(async () => {
+      inFlight++; most = Math.max(most, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight--;
+      return new Response(JSON.stringify(okFor(['or-model_allowlist', 'or-loop_breaker']).body), { status: 200 });
+    });
+    const summary = await sync.syncOrgFleets('org-a', [...ids, 'sandbox-m']);
+    expect(summary).toEqual({ fleets: 23, applied: 23, partial: 0, failed: 0 });
+    expect(most).toBe(10);
+  });
+
+  it('a member leaving: their owned fleets are emptied (not Sandbox, not fleets someone else owns)', async () => {
+    state.holders['fleet-o'].push({ userId: 'u-member', provisioned: false, since: 5 });
+    state.members = state.members.filter((m) => m.user_id !== 'u-member');
+    await sync.afterMembershipChange('org-a', 'u-member');
+    expect(sent().map((c) => [c.body.fleet_id, c.body.rules.length])).toEqual([['fleet-m', 0]]);
+  });
+
+  it('hooks never throw into the action they follow', async () => {
+    state.failAll = true;
+    await expect(sync.afterMembershipChange('org-a', 'u-member')).resolves.toBeUndefined();
+    await expect(sync.afterFleetLinked('fleet-m')).resolves.toBeUndefined();
+    await expect(sync.afterFleetReleased('fleet-m', { userId: 'u-member', orgId: 'org-a', token: 't' })).resolves.toBeUndefined();
+  });
+
+  it('a fleet linked by a member: a new gen first, then the rules', async () => {
+    await sync.afterFleetLinked('fleet-m');
+    expect(state.orgs['org-a'].gen).toBe(101);
+    expect(sent()[0].body).toMatchObject({ gen: 101, rules: [{}, {}] });
+  });
+
+  it('a fleet let go that nobody holds: emptied with the token read before the change, naming who let it go', async () => {
+    state.holders['fleet-m'] = [];
+    await sync.afterFleetReleased('fleet-m', { userId: 'u-member', orgId: 'org-a', token: 'wr_old_token_placeholder' });
+    const [call] = sent();
+    expect(call.headers).toMatchObject({ Authorization: 'Bearer wr_old_token_placeholder', 'x-wr-dashboard-user': 'u-member', 'x-wr-org-sync': 'fleet-m' });
+    expect(call.body).toMatchObject({ gen: 101, rules: [] });
+  });
+
+  it('a fleet let go to a holder in another org: that org’s rules, under a new number, with the new owner’s token', async () => {
+    state.holders['fleet-m'] = [{ userId: 'u-other', provisioned: false, since: 3 }];
+    await sync.afterFleetReleased('fleet-m', { userId: 'u-member', orgId: 'org-a', token: 'wr_old_token_placeholder' });
+    const [call] = sent();
+    expect(call.headers.Authorization).toBe('Bearer wr_other_token_placeholder');
+    expect(call.body).toMatchObject({ gen: 101, rules: [{ org_rule_id: 'or-b' }] });
+  });
+});
+
+describe('self-heal', () => {
+  const engineHas = (over: Record<string, unknown> = {}) => [
+    { orgRuleId: 'or-model_allowlist', mode: 'watch', alsoNotify: false, params: { allowedModels: ['model-a'] }, ...over },
+    // The engine adds params of its own (ignoreTools): not a difference.
+    { orgRuleId: 'or-loop_breaker', mode: 'watch', params: { threshold: 5, scope: 'run', ignoreTools: [] } },
+  ];
+
+  it('the same content: no sync', async () => {
+    expect(await sync.healOrgFleet('u-member', 'fleet-m', engineHas())).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a mode', { mode: 'enforce' }],
+    ['params', { params: { allowedModels: ['model-b'] } }],
+    ['also alert', { alsoNotify: true }],
+  ])('a different %s: synced with the owner named', async (_what, over) => {
+    replies = [okFor(['or-model_allowlist', 'or-loop_breaker'])];
+    expect(await sync.healOrgFleet('u-member', 'fleet-m', engineHas(over))).toBe(true);
+    expect(sent()[0].headers['x-wr-dashboard-user']).toBe('u-member');
+  });
+
+  it('a rule missing: synced', async () => {
+    expect(await sync.healOrgFleet('u-member', 'fleet-m', engineHas().slice(0, 1))).toBe(true);
+  });
+
+  it('no longer in an org but still carrying org rules: emptied, under the org last synced', async () => {
+    state.members = state.members.filter((m) => m.user_id !== 'u-member');
+    state.status.push({ org_id: 'org-a', fleet_id: 'fleet-m', gen: 7, status: 'applied', error: null, rules: [] });
+    expect(await sync.healOrgFleet('u-member', 'fleet-m', engineHas())).toBe(true);
+    expect(sent()[0].body).toMatchObject({ gen: 7, rules: [] });
+  });
+
+  it('in no org and no org rules: nothing read beyond the membership', async () => {
+    state.members = [];
+    expect(await sync.healOrgFleet('u-member', 'fleet-m', [])).toBe(false);
+    expect(state.statements).toHaveLength(1);
+  });
+
+  it('excluded and carrying org rules: emptied', async () => {
+    state.orgs['org-a'].excluded = ['fleet-m'];
+    expect(await sync.healOrgFleet('u-member', 'fleet-m', engineHas())).toBe(true);
+    expect(sent()[0].body.rules).toEqual([]);
+  });
+});

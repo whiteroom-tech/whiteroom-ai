@@ -21,14 +21,17 @@ import type { OrgWindow } from '@/lib/org-window';
  */
 export type GovMode = 'off' | 'watch' | 'alert' | 'enforce';
 export type ServedTag = 'seen' | 'fleet_setting';
-export interface SnapshotModel { provider: string; model: string | null; maker: string; servedFrom: string; servedTag: ServedTag; calls: number; costMicros: number }
+/** `tokens`: input + output tokens in the window (engines with org baseline rules; absent from older ones). */
+export interface SnapshotModel { provider: string; model: string | null; maker: string; servedFrom: string; servedTag: ServedTag; calls: number; costMicros: number; tokens?: number }
 /** agentId null: calls that named no agent ("Unnamed agent"). lastCallHour null: known but idle in the window. */
 export interface SnapshotAgent { agentId: string | null; lastCallHour: string | null; models: SnapshotModel[] }
 export interface SnapshotControl { ruleType: string; mode: GovMode; rules: number; blocked: number; flagged: number; changed: number }
 export interface SnapshotPack { packId: string; regulations: Array<{ id: string; name: string }>; notApplying: Record<string, string[]> }
+/** One org baseline rule as it stands in the fleet, with what it did in the window (engines with org rules; absent from older ones). */
+export interface SnapshotOrgRule { orgRuleId: string; ruleId: string; mode: GovMode; version: number; blocked: number; flagged: number }
 export type SnapshotFleet =
   | { fleetId: string; exists: false }
-  | { fleetId: string; exists: true; agents: SnapshotAgent[]; truncated: boolean; controls: SnapshotControl[]; agentKey: GovMode; packs: SnapshotPack[] };
+  | { fleetId: string; exists: true; agents: SnapshotAgent[]; truncated: boolean; controls: SnapshotControl[]; agentKey: GovMode; packs: SnapshotPack[]; orgRules?: SnapshotOrgRule[] };
 /** A fleet the engine answered for. */
 export type LiveFleet = Extract<SnapshotFleet, { exists: true }>;
 
@@ -132,6 +135,56 @@ async function fetchBatch(
     console.error('[org-snapshot] request failed');
     return null;
   }
+}
+
+/**
+ * The models each fleet's agents called in the last 30 days (engine
+ * /internal/org-models), for the org baseline's allowlist starting value.
+ * Same secret, batching and stance as the snapshot: the caller passes only
+ * fleets the viewer may see. Null when the engine couldn't be read; a fleet
+ * the engine didn't answer for is left out.
+ */
+export async function fetchOrgModels(fleetIds: readonly string[], { timeoutMs = 10_000 }: { timeoutMs?: number } = {}): Promise<Map<string, string[]> | null> {
+  const ids = [...new Set(fleetIds)];
+  const out = new Map<string, string[]>();
+  if (ids.length === 0) return out;
+  const secret = process.env.WR_ENTITLEMENT_SYNC_SECRET;
+  if (!secret) return null;
+  const batches: string[][] = [];
+  for (let i = 0; i < ids.length; i += ENGINE_BATCH) batches.push(ids.slice(i, i + ENGINE_BATCH));
+  const replies = await Promise.all(batches.map(async (batch) => {
+    try {
+      const signal = AbortSignal.timeout(timeoutMs);
+      const res = await withEngineReadRetry(() => fetch(`${PROXY_URL}/internal/org-models`, {
+        method: 'POST',
+        signal,
+        redirect: 'error',
+        headers: { 'Content-Type': 'application/json', 'x-wr-sync-secret': secret },
+        body: JSON.stringify({ fleetIds: batch }),
+        cache: 'no-store',
+      }), { deadline: Date.now() + timeoutMs });
+      if (!res.ok) {
+        console.error(`[org-models] HTTP ${res.status}`);
+        return null;
+      }
+      const body = (await res.json()) as { fleets?: unknown };
+      return Array.isArray(body.fleets) ? { batch, fleets: body.fleets as unknown[] } : null;
+    } catch {
+      console.error('[org-models] request failed');
+      return null;
+    }
+  }));
+  if (replies.some((r) => !r)) return null;
+  for (const reply of replies) {
+    const asked = new Set(reply!.batch);
+    for (const f of reply!.fleets) {
+      const { fleetId, models } = (f ?? {}) as { fleetId?: unknown; models?: unknown };
+      // Only what was asked for: a reply can't widen the set.
+      if (typeof fleetId !== 'string' || !asked.has(fleetId) || !Array.isArray(models)) continue;
+      out.set(fleetId, models.filter((m): m is string => typeof m === 'string' && m.length > 0));
+    }
+  }
+  return out;
 }
 
 /** What the org sees of an agent's register entry: no tools, data types or evidence locations (spec §5.2). */

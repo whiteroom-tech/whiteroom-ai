@@ -16,6 +16,8 @@ export const RECORDED_ACTIONS: ReadonlySet<string> = new Set([
   'review_signoff', 'reviewer_add', 'reviewer_remove',
   'role_create', 'role_update', 'role_delete', 'role_assign',
   'agent_jurisdictions_set',
+  // An org admin's baseline rules put on the fleet (lib/org-baseline-sync.ts): no BFF call, recorded there.
+  'org_rules_sync',
 ]);
 
 /** Pages read 30 days back; keep a little longer, then prune. */

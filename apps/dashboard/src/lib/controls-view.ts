@@ -327,6 +327,19 @@ export const routes = (r: { ruleType?: string }) => r.ruleType === 'model_route'
 /** Old tool results and Model routing change the request that goes out. They hold the notify response and never alert or block. */
 const changesRequest = (r: { ruleType?: string }) => trims(r) || routes(r);
 /**
+ * Where the Controls page's "add these models" suggestion puts them: a
+ * fleet-wide allowlist that isn't enforcing. An enforcing one stays as it is,
+ * one for some agents isn't widened, and the org's (orgRuleId) is the org's
+ * to change: with only that one, the suggestion adds the fleet's own.
+ */
+export const suggestedAllowlistTarget = (rules: GovernanceRule[]): GovernanceRule | undefined =>
+  rules.find((r) => r.ruleType === 'model_allowlist' && r.mode !== 'enforce' && r.appliesTo === 'all' && !r.orgRuleId);
+
+/** The fleet's own allowlist for all agents in Enforce: the suggestion opens it in the editor. Never the org's. */
+export const blockingAllowlist = (rules: GovernanceRule[]): GovernanceRule | undefined =>
+  rules.find((r) => r.ruleType === 'model_allowlist' && r.mode === 'enforce' && r.appliesTo === 'all' && !r.orgRuleId);
+
+/**
  * Rules as the page reads them. A Model routing rule set to Enforce on a fleet where Enforce isn't
  * offered changes no call either, so it reads the same as one that suspended itself: acting as Watch.
  */

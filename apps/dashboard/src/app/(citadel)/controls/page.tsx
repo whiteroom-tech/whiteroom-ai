@@ -51,10 +51,11 @@ import {
   stopping, readRules, routes, suspended, SUSPENDED_TAG, trims,
   weakenings,
   averageDailySpend,
-  sameValue,
+  sameValue, suggestedAllowlistTarget, blockingAllowlist,
   blocksWhen, domainRefusal, domainsHidden, duplicateRules, hiddenList, listHidden, keywordGaps, readLookingTools, sendLookingTools, keywordsShort, modesWithoutBlock, leadCounts, modeCount, notSetUp, ruleCondition, ruleConditionShort, ruleListOf, ruleConditionText, ruleGroups, rowCount, rowMeters, ruleStatus, whoFor, type RowCountCtx,
 } from "@/lib/controls-view";
 import { readDraft, removeDraft, writeDraft } from "@/lib/controls-draft";
+import { checkOrgRules } from "@/lib/org-baseline-heal";
 import set from "./_components/settings.module.css";
 
 // The engine caps performance queries at 336h (hours_back check in security.ts).
@@ -285,10 +286,20 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     setError(`Couldn’t ${what}. Your last change may not have been saved — refreshed from the server.`);
   }, [onAuthError]);
 
+  // Org baseline self-heal (spec §5.3): once per fleet opened, the server compares the org rules here with the org's.
+  const orgChecked = useRef<string | null>(null);
+  const reload = useRef<(() => Promise<boolean>) | null>(null);
+
   /** Reloads the rules; resolves false if that failed. */
   const fetchData = useCallback(async (): Promise<boolean> => {
     try {
       const d = await governanceList(fleetId, authKey);
+      if (orgChecked.current !== fleetId) {
+        orgChecked.current = fleetId;
+        const org = d.rules.filter((r) => r.orgRuleId).map(({ orgRuleId, mode, response, alsoNotify, params }) => ({ orgRuleId, mode, response, alsoNotify, params }));
+        // Off the render path: a fleet put right reloads its rules; anything else changes nothing here.
+        void checkOrgRules(fleetId, org).then((changed) => { if (changed) void reload.current?.(); }, () => {});
+      }
       // The Watch rules' counts, in one read per 50. A failed read leaves its rules without a line rather than "hasn't fired".
       const req = ++wouldReq.current;
       void wouldActsFor(fleetId, d.rules.filter((r) => r.mode === "watch"), authKey)
@@ -321,7 +332,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     }
   }, [fleetId, authKey, onAuthError, loadActors]);
 
-  useEffect(() => { void fetchData(); }, [fetchData]);
+  useEffect(() => { reload.current = fetchData; void fetchData(); }, [fetchData]);
 
   // Rule actions over the last 7 days, as Performance counts them. Optional: no card line without them.
   useEffect(() => {
@@ -937,7 +948,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     if (saving) return;
     // An allowlist in Enforce would still refuse the models: a second one in Watch wouldn't help.
     // (The suggestion opens that one in the editor instead; this is for rules that changed meanwhile.)
-    const blocking = rules.find((r) => r.ruleType === "model_allowlist" && r.mode === "enforce" && r.appliesTo === "all");
+    // The org's own allowlist is never the one changed here: suggestions work on the fleet's own rules.
+    const blocking = blockingAllowlist(rules);
     if (blocking) { setDialog(null); openAllowlistWith(blocking, models); return; }
     setDialog(null);
     setSaving(true);
@@ -1014,7 +1026,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const allowlistSuggestion = suggestions.onlyModels && !shown.some((r) => r.ruleType === "model_allowlist" && r.mode !== "off"
     && suggestions.onlyModels!.every((m) => (r.params as ModelAllowlistParams).allowedModels.includes(m))) ? suggestions.onlyModels : null;
   // An allowlist in Enforce that leaves the models out is the one to change (in the editor); else one that isn't blocking.
-  const allowlistBlocking = allowlistSuggestion ? shown.find((r) => r.ruleType === "model_allowlist" && r.mode === "enforce" && r.appliesTo === "all") : undefined;
+  const allowlistBlocking = allowlistSuggestion ? blockingAllowlist(shown) : undefined;
   const allowlistTarget = allowlistSuggestion ? allowlistBlocking ?? suggestedAllowlistTarget(shown) : undefined;
   const allowlistMissing = allowlistTarget ? allowlistSuggestion!.filter((m) => !(allowlistTarget.params as ModelAllowlistParams).allowedModels.includes(m)) : [];
   // Who the allowlist caught since its last change: one agent can have the model just for itself.
@@ -1642,10 +1654,6 @@ const loseCount = (agents: string[], kept: string[]) => {
   return `${n} ${n === 1 ? "agent" : "agents"} will lose this rule`;
 };
 
-// Only a fleet-wide allowlist that isn't enforcing takes suggested models: an enforcing
-// one stays as it is, and one for some agents isn't widened.
-const suggestedAllowlistTarget = (rules: GovernanceRule[]) =>
-  rules.find((r) => r.ruleType === "model_allowlist" && r.mode !== "enforce" && r.appliesTo === "all");
 
 /**
  * What Enforce would have done: the last 7 days, and how long it has been
