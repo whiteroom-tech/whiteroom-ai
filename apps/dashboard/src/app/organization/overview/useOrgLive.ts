@@ -13,7 +13,7 @@ export interface Live {
   lastMinute: number;
   /** Per agent key, its last call in the last 5 minutes (ms). */
   lastSeen: ReadonlyMap<string, number>;
-  /** When the last reply came (ms): the clock Activity's bands fall by. */
+  /** The last reply's `asOf` (ms): the clock Activity's bands fall by. */
   at: number;
 }
 
@@ -67,7 +67,8 @@ export function useOrgLive(on: boolean, inView: (fleetId: string) => boolean, on
         failures = 0;
         play(r.pulses);
         const lastSeen = lastSeenOf(body.recent);
-        setLive({ state: 'live', lastMinute: r.lastMinute, lastSeen, at: Date.now() });
+        // The server's clock, as lastSeen is: a browser clock that is off can't shift the bands.
+        setLive({ state: 'live', lastMinute: r.lastMinute, lastSeen, at: Date.parse(body.asOf) });
       } catch (err) {
         if (stopped || (err as Error).name === 'AbortError') return;
         failures++;

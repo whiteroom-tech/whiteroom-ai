@@ -17,7 +17,7 @@ type OrgActivity = LiveReply;
 const ENGINE_BATCH = 200;
 /** One engine read per org this often, whoever asks (every owner and admin with the tab open). */
 export const ACTIVITY_TTL_MS = 5_000;
-export const MAX_CACHED_ORGS = 1_000;
+const MAX_CACHED_ORGS = 1_000;
 /** Per signed-in account a minute: one open tab polls 4 times a minute. */
 export const ACTIVITY_READS_PER_MINUTE = 10;
 
@@ -57,9 +57,6 @@ export async function fetchOrgActivity(
   while (cache.size > MAX_CACHED_ORGS) cache.delete(cache.keys().next().value!);
   return keep(reply);
 }
-
-/** For tests. */
-export function clearOrgActivityCache(): void { cache.clear(); }
 
 async function fetchBatch(fleetIds: string[], secret: string, timeoutMs: number): Promise<OrgActivity | null> {
   try {
