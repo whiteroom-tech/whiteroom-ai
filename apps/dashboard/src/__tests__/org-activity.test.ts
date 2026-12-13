@@ -4,9 +4,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/whiteroom/client', () => ({ PROXY_URL: 'http://engine.test' }));
-const who = vi.hoisted(() => ({ userId: 'u1' as string | null, mine: null as unknown, taken: { ok: true, retryAfterSeconds: 0 } }));
+const who = vi.hoisted(() => ({ userId: 'u1' as string | null, org: null as null | { orgId: string; fleetIds: string[] }, taken: { ok: true, retryAfterSeconds: 0 } }));
 vi.mock('@/auth', () => ({ auth: async () => (who.userId ? { user: { id: who.userId } } : null) }));
-vi.mock('@/lib/organizations', () => ({ getMyOrganization: vi.fn(async () => who.mine) }));
+vi.mock('@/lib/organizations', () => ({ getManagedOrgFleets: vi.fn(async () => who.org) }));
 vi.mock('@/lib/ip-rate-limit', () => ({ takeAccountRequest: vi.fn(() => who.taken) }));
 
 type Lib = typeof import('@/lib/org-activity');
@@ -15,6 +15,7 @@ let GET: typeof import('@/app/api/organization/activity/route')['GET'];
 let fetchMock: ReturnType<typeof vi.fn>;
 const asked = () => fetchMock.mock.calls.map(([, init]) => (JSON.parse((init as RequestInit).body as string) as { fleetIds: string[] }).fleetIds);
 const row = (fleetId: string, agentId: string | null = 'a') => ({ fleetId, agentId, at: '2026-12-13T12:00:00.000Z', calls: 2, blocked: 1 });
+const rec = (fleetId: string, agentId: string | null = 'a') => ({ fleetId, agentId, last: '2026-12-13T12:00:05.000Z' });
 
 beforeEach(async () => {
   vi.resetModules();
@@ -25,11 +26,11 @@ beforeEach(async () => {
   process.env.WR_ORG_OVERVIEW_V2 = 'on';
   who.userId = 'u1';
   who.taken = { ok: true, retryAfterSeconds: 0 };
-  who.mine = { membership: { orgId: 'o1', orgName: 'Acme', role: 'owner' }, invitations: [], org: { fleets: [{ fleetId: 'f1' }, { fleetId: 'f2' }] } };
+  who.org = { orgId: 'o1', fleetIds: ['f1', 'f2'] };
   fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
     const { fleetIds } = JSON.parse(init.body as string) as { fleetIds: string[] };
     // A misbehaving engine: a fleet nobody asked about, and a stray field.
-    return Response.json({ success: true, asOf: '2026-12-13T12:00:30.000Z', buckets: [...fleetIds.map((f) => ({ ...row(f), model: 'leak' })), row('not-asked')] });
+    return Response.json({ success: true, asOf: '2026-12-13T12:00:30.000Z', buckets: [...fleetIds.map((f) => ({ ...row(f), model: 'leak' })), row('not-asked')], recent: [...fleetIds.map((f) => ({ ...rec(f), tool: 'leak' })), rec('not-asked')] });
   });
   vi.stubGlobal('fetch', fetchMock);
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -46,6 +47,7 @@ describe('fetchOrgActivity', () => {
     expect((fetchMock.mock.calls[0][1] as RequestInit).headers).toMatchObject({ 'x-wr-sync-secret': 'test-secret' });
     expect(asked()).toEqual([['f1', 'f2']]);
     expect(r!.buckets).toEqual([row('f1'), row('f2')]);
+    expect(r!.recent).toEqual([rec('f1'), rec('f2')]);
   });
 
   it('asks once per org every 5 s, and filters the cached answer by the fleets asked now', async () => {
@@ -72,7 +74,7 @@ describe('fetchOrgActivity', () => {
     expect(await fetchOrgActivity('o9', ['f1'])).toBeNull();
     delete process.env.WR_ENTITLEMENT_SYNC_SECRET;
     expect(await fetchOrgActivity('o8', ['f1'])).toBeNull();
-    expect(await fetchOrgActivity('o8', [])).toEqual({ asOf: expect.any(String), buckets: [] });
+    expect(await fetchOrgActivity('o8', [])).toEqual({ asOf: expect.any(String), buckets: [], recent: [] });
   });
 });
 
@@ -94,21 +96,21 @@ describe('GET /api/organization/activity', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('refuses the signed out, a member, and an org with no fleets to see', async () => {
+  it('refuses the signed out, and anyone who is not an owner or admin of an org', async () => {
     who.userId = null;
     expect((await GET()).status).toBe(401);
     who.userId = 'u1';
-    who.mine = { membership: { orgId: 'o1', orgName: 'Acme', role: 'member' }, invitations: [], org: { fleets: null } };
-    expect((await GET()).status).toBe(403);
-    who.mine = { membership: null, invitations: [], org: null };
+    who.org = null;
     expect((await GET()).status).toBe(403);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('reads membership fresh, owned fleets only and no usage', async () => {
-    const { getMyOrganization } = await import('@/lib/organizations');
+  it('reads the signed-in account\'s org fresh on every request', async () => {
+    const { getManagedOrgFleets } = await import('@/lib/organizations');
     await GET();
-    expect(getMyOrganization).toHaveBeenCalledWith({ ownedOnly: true, usage: false });
+    await GET();
+    expect(getManagedOrgFleets).toHaveBeenCalledTimes(2);
+    expect(getManagedOrgFleets).toHaveBeenCalledWith('u1');
   });
 
   it('is rate limited per account, and says when the engine is down', async () => {

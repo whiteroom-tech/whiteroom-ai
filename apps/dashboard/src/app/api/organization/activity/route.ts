@@ -10,8 +10,7 @@
 import { auth } from '@/auth';
 import { takeAccountRequest } from '@/lib/ip-rate-limit';
 import { orgConsoleOn, orgOverviewV2On } from '@/lib/org-console';
-import { getMyOrganization } from '@/lib/organizations';
-import { canManage } from '@/lib/org-roles';
+import { getManagedOrgFleets } from '@/lib/organizations';
 import { ACTIVITY_READS_PER_MINUTE, fetchOrgActivity } from '@/lib/org-activity';
 
 export const runtime = 'nodejs';
@@ -28,11 +27,10 @@ export async function GET() {
   const taken = takeAccountRequest(`org-activity:${userId}`, ACTIVITY_READS_PER_MINUTE);
   if (!taken.ok) return no(429, 'Too many requests.', { 'Retry-After': String(taken.retryAfterSeconds) });
 
-  const mine = await getMyOrganization({ ownedOnly: true, usage: false });
-  const role = mine.membership?.role;
-  if (!role || !canManage(role) || !mine.org?.fleets) return no(403, 'Only owners and admins see live activity.');
+  const org = await getManagedOrgFleets(userId);
+  if (!org) return no(403, 'Only owners and admins see live activity.');
 
-  const reply = await fetchOrgActivity(mine.membership!.orgId, mine.org.fleets.map((f) => f.fleetId));
+  const reply = await fetchOrgActivity(org.orgId, org.fleetIds);
   if (!reply) return no(503, 'Live activity is unavailable right now.', { 'Retry-After': '15' });
   return Response.json(reply, { headers: NO_STORE });
 }

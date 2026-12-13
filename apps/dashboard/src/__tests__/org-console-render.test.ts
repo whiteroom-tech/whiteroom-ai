@@ -410,22 +410,23 @@ describe('org console, Overview', () => {
       vi.setSystemTime(t0);
       const at = (s: number) => new Date(t0 + s * 1000).toISOString();
       const row = (s: number, calls: number, blocked = 0) => ({ fleetId: 'fleet-claims', agentId: 'triage', at: at(s), calls, blocked });
-      // First reply: history, not played. Second: one new full bucket, 2 calls, 1 blocked.
+      const recent = (s: number) => [{ fleetId: 'fleet-claims', agentId: 'triage', last: at(s) }];
+      // First reply (at 15 s): history, not played; the 10 s bucket was filling. Second (30 s): the 20 s bucket, 2 calls, 1 blocked.
       feed.reply = (n) => Response.json(n === 0
-        ? { asOf: at(15), buckets: [row(0, 3)] }
-        : { asOf: at(30), buckets: [row(0, 3), row(10, 2, 1)] });
+        ? { asOf: at(15), buckets: [row(-10, 3)], recent: recent(-5) }
+        : { asOf: at(34), buckets: [row(-10, 3), row(10, 4), row(20, 2, 1)], recent: recent(25) });
       render({ mine: mineFor('owner'), tab: 'overview', data: overview(), overviewV2: true });
       await act(async () => { await vi.advanceTimersByTimeAsync(0); });
       expect(text()).toContain('Live · 3 calls in the last minute');
       const triage = () => tiles().find((t) => t.title === 'triage')!;
-      expect(triage().className).not.toContain('is-ping');
+      expect(triage().dataset.ping).toBeUndefined();
       // The poll at 15 s, then its first pulse just after.
       await act(async () => { await vi.advanceTimersByTimeAsync(15_001); });
-      expect(text()).toContain('Live · 5 calls in the last minute');
-      // Blocked plays first, then the next 7.5 s on.
-      expect(triage().classList.contains('is-ping-bad')).toBe(true);
+      expect(text()).toContain('Live · 9 calls in the last minute');
+      // Only the 20 s bucket plays (the 10 s one was filling at load): blocked first, then the next 7.5 s on.
+      expect(triage().dataset.ping).toBe('blocked');
       await act(async () => { await vi.advanceTimersByTimeAsync(7_500); });
-      expect(triage().classList.contains('is-ping')).toBe(true);
+      expect(triage().dataset.ping).toBe('call');
       // Activity colours by the feed now.
       act(() => radio('Colour by', 'Activity').click());
       expect(text()).toContain('Called in the last 5 minutes');

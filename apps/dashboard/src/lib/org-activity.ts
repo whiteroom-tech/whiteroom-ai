@@ -1,17 +1,17 @@
 // The org Overview's live activity (org overview agent field spec §4.2): the
-// engine's calls per agent in 10 s buckets over the last 3 minutes.
+// engine's calls per agent in 10 s buckets over the last 70 s, and each
+// agent's last call in the last 5 minutes.
 //
 // Server-only and NOT a 'use server' module: it takes fleet ids. Its caller,
-// app/api/organization/activity, passes only the `org.fleets` ids
-// getMyOrganization({ ownedOnly: true }) returned for that request, for an
-// owner or admin, as the Overview page does.
+// app/api/organization/activity, passes only the fleet ids
+// getManagedOrgFleets returned for that request: an owner or admin, fleets
+// active members own, the Overview page's rule.
 import 'server-only';
 
 import { PROXY_URL } from '@/lib/whiteroom/client';
+import type { LiveBucket, LiveRecent, LiveReply } from '@/lib/org-live';
 
-/** The engine's reply row (engine concepts/org-activity.ts). agentId null: calls that named no agent. */
-export interface ActivityBucket { fleetId: string; agentId: string | null; at: string; calls: number; blocked: number }
-export interface OrgActivity { asOf: string; buckets: ActivityBucket[] }
+type OrgActivity = LiveReply;
 
 /** The engine refuses more than this in one request. */
 const ENGINE_BATCH = 200;
@@ -35,8 +35,8 @@ export async function fetchOrgActivity(
 ): Promise<OrgActivity | null> {
   const ids = [...new Set(fleetIds)];
   const asked = new Set(ids);
-  const keep = (r: OrgActivity): OrgActivity => ({ asOf: r.asOf, buckets: r.buckets.filter((b) => asked.has(b.fleetId)) });
-  if (!ids.length) return { asOf: new Date(now).toISOString(), buckets: [] };
+  const keep = (r: OrgActivity): OrgActivity => ({ asOf: r.asOf, buckets: r.buckets.filter((b) => asked.has(b.fleetId)), recent: r.recent.filter((b) => asked.has(b.fleetId)) });
+  if (!ids.length) return { asOf: new Date(now).toISOString(), buckets: [], recent: [] };
 
   const hit = cache.get(orgId);
   if (hit && now - hit.at < ACTIVITY_TTL_MS && ids.every((id) => hit.ids.has(id))) return keep(hit.reply);
@@ -50,6 +50,7 @@ export async function fetchOrgActivity(
   const reply: OrgActivity = {
     asOf: replies.map((r) => r!.asOf).sort()[0],
     buckets: replies.flatMap((r) => r!.buckets),
+    recent: replies.flatMap((r) => r!.recent),
   };
   cache.delete(orgId);
   cache.set(orgId, { at: now, ids: asked, reply });
@@ -75,16 +76,19 @@ async function fetchBatch(fleetIds: string[], secret: string, timeoutMs: number)
       console.error(`[org-activity] HTTP ${res.status}`);
       return null;
     }
-    const body = (await res.json()) as { asOf?: unknown; buckets?: unknown };
-    if (typeof body.asOf !== 'string' || !Array.isArray(body.buckets)) return null;
+    const body = (await res.json()) as { asOf?: unknown; buckets?: unknown; recent?: unknown };
+    if (typeof body.asOf !== 'string' || !Array.isArray(body.buckets) || !Array.isArray(body.recent)) return null;
     const asked = new Set(fleetIds);
     // Only what was asked for, and only the fields the client uses: a reply can't widen either.
-    const buckets = (body.buckets as Array<Record<string, unknown>>).flatMap((b): ActivityBucket[] =>
-      typeof b.fleetId === 'string' && asked.has(b.fleetId) && (b.agentId === null || typeof b.agentId === 'string') && typeof b.at === 'string'
-        && Number.isFinite(b.calls) && Number.isFinite(b.blocked)
-        ? [{ fleetId: b.fleetId, agentId: b.agentId as string | null, at: b.at, calls: Number(b.calls), blocked: Number(b.blocked) }]
+    const ours = (b: Record<string, unknown>): b is Record<string, unknown> & { fleetId: string; agentId: string | null } =>
+      typeof b.fleetId === 'string' && asked.has(b.fleetId) && (b.agentId === null || typeof b.agentId === 'string');
+    const buckets = (body.buckets as Array<Record<string, unknown>>).flatMap((b): LiveBucket[] =>
+      ours(b) && typeof b.at === 'string' && Number.isFinite(b.calls) && Number.isFinite(b.blocked)
+        ? [{ fleetId: b.fleetId, agentId: b.agentId, at: b.at, calls: Number(b.calls), blocked: Number(b.blocked) }]
         : []);
-    return { asOf: body.asOf, buckets };
+    const recent = (body.recent as Array<Record<string, unknown>>).flatMap((b): LiveRecent[] =>
+      ours(b) && typeof b.last === 'string' ? [{ fleetId: b.fleetId, agentId: b.agentId, last: b.last }] : []);
+    return { asOf: body.asOf, buckets, recent };
   } catch {
     console.error('[org-activity] request failed');
     return null;

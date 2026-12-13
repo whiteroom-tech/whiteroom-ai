@@ -226,7 +226,7 @@ const actions = {
   ...(await import('@/lib/organization-actions')),
   ...(await import('@/lib/organization-admin-actions')),
 };
-const { getMyOrganization } = await import('@/lib/organizations');
+const { getManagedOrgFleets, getMyOrganization } = await import('@/lib/organizations');
 
 function signIn(id: string | null) {
   session.current = id ? { user: { id } } : null;
@@ -496,6 +496,22 @@ describe('org console: whose fleets an owner or admin sees', () => {
     // Today's page (flag off) still lists what members hold.
     signIn('u-admin');
     expect((await getMyOrganization()).org?.fleets?.map((f) => f.fleetId)).toContain('fleet-stranger');
+  });
+
+  // The live feed's light read (agent field spec §4.2) must give exactly what the page shows.
+  it('the live feed sees the same fleets as the page, and nothing for a member or once removed', async () => {
+    state.linked.push({ user_id: 'u-member', fleet_id: 'fleet-stranger', since: 500 });
+    for (const who of ['u-owner', 'u-admin']) {
+      const page = await fleetsSeen(who);
+      const live = await getManagedOrgFleets(who);
+      expect(live!.fleetIds.sort()).toEqual([...new Set(page)].sort());
+      expect(live!.orgId).toBe((await getMyOrganization()).membership!.orgId);
+    }
+    expect(await getManagedOrgFleets('u-member')).toBeNull();
+    expect(await getManagedOrgFleets('u-invited')).toBeNull();
+    signIn('u-owner');
+    expect(await actions.removeOrgMember('u-admin')).toEqual({ ok: true });
+    expect(await getManagedOrgFleets('u-admin')).toBeNull();
   });
 });
 
