@@ -377,6 +377,13 @@ describe('org console, Overview', () => {
       key('Tab'); expect(at()).toBe('No calls');
       key('Tab'); expect(at()).toBe('idle-bot');
       key('Tab', true); key('Tab', true); expect(at()).toBe('a1');
+      // Out of the field both ways: Tab past the last stop, Shift+Tab before the first.
+      key('Tab'); key('Tab'); key('Tab');
+      expect(el.querySelector('.wr-org-field__draw')!.contains(document.activeElement)).toBe(false);
+      expect(document.activeElement).not.toBe(document.body);
+      act(() => btn((b) => b.classList.contains('wr-org-field__label')).focus());
+      key('Tab', true);
+      expect((document.activeElement as HTMLInputElement).placeholder).toBe('Find an agent or model');
     });
 
     it('Escape clears a pick', () => {
@@ -400,6 +407,10 @@ describe('org console, Overview', () => {
         expect(tiles().filter((t) => !t.classList.contains('is-more'))).toHaveLength(120);
         const more = tiles().find((t) => t.classList.contains('is-more'))!;
         expect(more.textContent).toBe('+1482');
+      // Reached by Tab: label, its squares' stop, then "+N more".
+      act(() => btn((b) => b.classList.contains('wr-org-field__label')).focus());
+      for (let i = 0; i < 2; i++) act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); });
+      expect(document.activeElement).toBe(more);
         act(() => more.click());
         expect(text()).toContain('Agents: fleet-claims');
         expect(scroll).toHaveBeenCalled();

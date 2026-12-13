@@ -97,10 +97,11 @@ export const AgentField = memo(function AgentField({ agents, groupBy, onGroupBy,
   // Roving focus: one tab stop per group, arrow keys within it.
   const refs = useRef(new Map<string, HTMLButtonElement>());
   const labels = useRef(new Map<string, HTMLButtonElement>());
-  // Tab order on screen, not in the DOM (squares sit in a fixed order so they can slide): each group's label, then its squares' one stop.
+  const mores = useRef(new Map<string, HTMLButtonElement>());
+  // Tab order on screen, not in the DOM (squares sit in a fixed order so they can slide): each group's label, its squares' one stop, then its "+N more".
   const stops = () => layout.groups.flatMap((g) => {
     const k = stop[g.key] && g.tiles.some((t) => t.key === stop[g.key]) ? stop[g.key] : g.tiles[0]?.key;
-    return [labels.current.get(g.key), k ? refs.current.get(k) : undefined];
+    return [labels.current.get(g.key), k ? refs.current.get(k) : undefined, mores.current.get(g.key)];
   }).filter((x): x is HTMLButtonElement => !!x);
   const tab = (e: React.KeyboardEvent) => {
     if (e.key !== 'Tab') return false;
@@ -196,7 +197,7 @@ export const AgentField = memo(function AgentField({ agents, groupBy, onGroupBy,
             );
         })}
         {layout.groups.filter((g) => g.more).map((g) => (
-          <button key={`more|${groupBy}|${g.key}`} type="button" className="wr-org-tile is-more" onClick={() => { if (!isPicked(g.key)) onPick(groupPick(g.key)); onShowTable(); }} onKeyDown={tab}
+          <button key={`more|${groupBy}|${g.key}`} ref={(el) => { if (el) mores.current.set(g.key, el); else mores.current.delete(g.key); }} type="button" className="wr-org-tile is-more" onClick={() => { if (!isPicked(g.key)) onPick(groupPick(g.key)); onShowTable(); }} onKeyDown={tab}
             aria-label={`${g.hidden} more in ${g.label}, show in table`}
             style={{ '--t': `${layout.tile}px`, transform: `translate(${g.more!.x}px, ${g.more!.y}px)` } as React.CSSProperties}>
             +{g.hidden}
