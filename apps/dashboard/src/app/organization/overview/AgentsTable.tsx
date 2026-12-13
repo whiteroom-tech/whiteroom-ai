@@ -1,15 +1,17 @@
 'use client';
 
-import { DataTable, pageOf, Pager, Panel, type Column } from '@whiteroom/ui';
+import { useState } from 'react';
+import { DataTable, MeterBar, pageOf, Pager, Panel, SegmentedControl, type Column } from '@whiteroom/ui';
 import { fmtCost, fmtCount } from '@/lib/format';
-import { lastCallText, type OverviewAgent, type Quick, type SortKey } from '@/lib/org-overview';
+import { groupKeyOf, GROUP_BY_LABEL, lastCallText, riskGroupOf, type GroupBy, type OverviewAgent, type Quick, type SortKey } from '@/lib/org-overview';
+import { groupsOf } from '@/lib/org-field';
 import { ProviderDot, SourceTag } from './bits';
 
 const QUICK: Array<[Quick, string]> = [['all', 'All'], ['none', 'Not told yet'], ['inferred', 'Inferred'], ['multi', 'More than one model'], ['high', 'High risk']];
 const PER = 10;
 
 /** The agent table (spec §3.2.7): every agent, 10 a page, quick filters, search and sort. */
-export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, dir, onSort, page, onPage, selected, onOpen, now }: {
+export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, dir, onSort, page, onPage, selected, onOpen, now, grouping }: {
   title: string;
   rows: OverviewAgent[];
   quick: Quick;
@@ -24,8 +26,12 @@ export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, di
   selected: string | null;
   onOpen: (key: string) => void;
   now: number;
+  /** Group by (agent field spec §3.4), shared with the field; absent: today's flat table. */
+  grouping?: { by: GroupBy | 'none'; onBy: (g: GroupBy | 'none') => void; fleetOrder: readonly string[]; nameOf: (fleetId: string) => string };
 }) {
   const shown = pageOf(rows, page, PER);
+  const [opened, setOpened] = useState<{ by: string; keys: Set<string> } | null>(null);
+  const [pages, setPages] = useState<Record<string, number>>({});
   const head = (k: SortKey, label: string) => (
     <button type="button" onClick={() => onSort(k)} aria-label={`Sort by ${label.toLowerCase()}`} style={{ background: 'none', border: 0, padding: 0, color: 'inherit', font: 'inherit', cursor: 'pointer' }}>
       {label}{sort === k ? (dir > 0 ? ' ↑' : ' ↓') : ''}
@@ -79,21 +85,78 @@ export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, di
         </div>
       }
     >
-      <div style={{ overflowX: 'auto' }}>
-        <div style={{ minWidth: 1080 }}>
-          <DataTable
-            caption="Agents"
-            columns={columns}
-            rows={shown.rows}
-            rowKey={(a) => a.key}
-            onOpen={(a) => onOpen(a.key)}
-            selectedKey={selected ?? undefined}
-            rowHeight={64}
-            empty={<span style={{ color: 'var(--tx2)' }}>No agents match. Clear the search or filters.</span>}
-          />
+      {grouping && (
+        <div style={{ padding: '12px 16px 4px' }}>
+          <SegmentedControl<GroupBy | 'none'> label="Group the table by" size={34} value={grouping.by} onChange={grouping.onBy}
+            options={[{ value: 'none', label: 'No grouping' }, ...(Object.keys(GROUP_BY_LABEL) as GroupBy[]).map((g) => ({ value: g, label: GROUP_BY_LABEL[g] }))]} />
         </div>
-      </div>
-      {rows.length > PER && <Pager page={page} total={rows.length} per={PER} onPage={onPage} label="Agents" one="agent" anchorId="org-agents" />}
+      )}
+      {grouping && grouping.by !== 'none' && rows.length > 0 ? (() => {
+        const by = grouping.by;
+        // The groups in the field's order; within each, the table's own sort.
+        const order = groupsOf(rows, by, now, grouping.fleetOrder, grouping.nameOf);
+        const buckets = new Map<string, OverviewAgent[]>(order.map((g) => [g.key, []]));
+        for (const a of rows) buckets.get(groupKeyOf(a, by, now))!.push(a);
+        const open = opened && opened.by === by ? opened.keys : new Set([order[0].key]);
+        const totalSpend = rows.reduce((t, a) => t + a.costMicros, 0) || 1;
+        const toggle = (k: string) => { const next = new Set(open); if (next.has(k)) next.delete(k); else next.add(k); setOpened({ by, keys: next }); };
+        return order.map((g) => {
+          const list = buckets.get(g.key)!;
+          const isOpen = open.has(g.key);
+          const spend = list.reduce((t, a) => t + a.costMicros, 0);
+          const high = list.filter((a) => riskGroupOf(a, now) === 'high').length;
+          const gaps = list.filter((a) => riskGroupOf(a, now) === 'gap' || riskGroupOf(a, now) === 'unrated').length;
+          const pg = Math.min(pages[`${by}|${g.key}`] ?? 0, Math.max(0, Math.ceil(list.length / PER) - 1));
+          const anchor = `org-agents-${by}-${order.indexOf(g)}`;
+          return (
+            <div key={`${by}|${g.key}`} id={anchor}>
+              <button type="button" className="wr-org-grp" aria-expanded={isOpen} onClick={() => toggle(g.key)}>
+                <span style={{ display: 'flex', gap: 10, alignItems: 'center', minWidth: 0 }}>
+                  <span aria-hidden style={{ color: 'var(--tx3)', width: 12 }}>{isOpen ? '▾' : '▸'}</span>
+                  <span className={by === 'fleet' ? 'wr-org-mono' : undefined} style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{g.label}</span>
+                </span>
+                <span style={{ color: 'var(--tx2)', fontSize: 'var(--fs-sm)' }}>{list.length} {list.length === 1 ? 'agent' : 'agents'}</span>
+                <span style={{ fontVariantNumeric: 'tabular-nums' }}>{fmtCount(list.reduce((t, a) => t + a.calls, 0))} calls</span>
+                <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{fmtCost(spend)}</span>
+                <span><MeterBar value={spend} max={totalSpend} token="chart-1" label={`${g.label}: share of spend`} format={() => `${Math.round((spend / totalSpend) * 100)}%`} interactive={false} /></span>
+                <span style={{ fontSize: 'var(--fs-sm)', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  {high > 0 && <span style={{ color: 'var(--bad)' }}>{high} high risk</span>}
+                  {gaps > 0 && <span style={{ color: 'var(--warn)' }}>{gaps} with a gap</span>}
+                </span>
+              </button>
+              {isOpen && (
+                <>
+                  <div style={{ overflowX: 'auto' }}>
+                    <div style={{ minWidth: 1080 }}>
+                      <DataTable caption={`Agents: ${g.label}`} columns={columns} rows={pageOf(list, pg, PER).rows} rowKey={(a) => a.key}
+                        onOpen={(a) => onOpen(a.key)} selectedKey={selected ?? undefined} rowHeight={64} empty={null} />
+                    </div>
+                  </div>
+                  {list.length > PER && <Pager page={pg} total={list.length} per={PER} onPage={(n) => setPages((p) => ({ ...p, [`${by}|${g.key}`]: n }))} label={`Agents in ${g.label}`} one="agent" anchorId={anchor} />}
+                </>
+              )}
+            </div>
+          );
+        });
+      })() : (
+        <>
+          <div style={{ overflowX: 'auto' }}>
+            <div style={{ minWidth: 1080 }}>
+              <DataTable
+                caption="Agents"
+                columns={columns}
+                rows={shown.rows}
+                rowKey={(a) => a.key}
+                onOpen={(a) => onOpen(a.key)}
+                selectedKey={selected ?? undefined}
+                rowHeight={64}
+                empty={<span style={{ color: 'var(--tx2)' }}>No agents match. Clear the search or filters.</span>}
+              />
+            </div>
+          </div>
+          {rows.length > PER && <Pager page={page} total={rows.length} per={PER} onPage={onPage} label="Agents" one="agent" anchorId="org-agents" />}
+        </>
+      )}
     </Panel>
   );
 }

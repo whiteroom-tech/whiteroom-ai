@@ -230,6 +230,52 @@ export const COLUMNS = [
 export type ColumnKey = (typeof COLUMNS)[number]['key'];
 export interface MapPick { col: ColumnKey; key: string }
 
+// -- Groups (agent field spec §3.2): each agent in exactly one group per grouping --
+
+export type GroupBy = 'fleet' | 'runsOn' | 'provider' | 'risk';
+export const GROUP_BY_LABEL: Record<GroupBy, string> = { fleet: 'Fleet', runsOn: 'Agent runs on', provider: 'Model provider', risk: 'Risk' };
+/** The provider group for an agent with no calls in the window (register only). */
+export const NO_CALLS = 'No calls';
+export type RiskGroup = 'high' | 'unrated' | 'gap' | 'ok' | 'out';
+export const RISK_GROUPS: readonly RiskGroup[] = ['high', 'unrated', 'gap', 'ok', 'out'];
+export const RISK_GROUP_LABEL: Record<RiskGroup, string> = {
+  high: 'High risk', unrated: 'Not rated', gap: 'Compliance gap', ok: 'No issues', out: 'Not in the risk count',
+};
+
+/** Its main provider: the one with the most calls (models are sorted by calls); null with no calls. */
+export const mainProvider = (a: OverviewAgent): Provider | null => a.models[0]?.provider ?? null;
+
+/**
+ * Its risk group, never more than one. Unnamed calls and retired agents are
+ * outside the risk count (as riskStrip and Risk and compliance leave them out).
+ * Not rated comes before Compliance gap, though gapOf calls it a gap too, so
+ * the groups don't overlap.
+ */
+export function riskGroupOf(a: OverviewAgent, now: number): RiskGroup {
+  if (a.agentId === null || a.retired) return 'out';
+  if (a.risk === 'high') return 'high';
+  if (!a.risk) return 'unrated';
+  return gapOf(a, now) ? 'gap' : 'ok';
+}
+
+/** The group an agent falls in under a grouping. */
+export function groupKeyOf(a: OverviewAgent, by: GroupBy, now: number): string {
+  if (by === 'fleet') return a.fleetId;
+  if (by === 'runsOn') return a.runsOn.value;
+  if (by === 'provider') return mainProvider(a) ?? NO_CALLS;
+  return riskGroupOf(a, now);
+}
+
+/** What a map box, a breakdown bar, a fleet or a field group picks. */
+export type Pick = MapPick | { col: 'fleet'; key: string } | { col: 'group'; by: GroupBy; key: string };
+export const isColumnPick = (p: Pick | null): p is MapPick => !!p && p.col !== 'fleet' && p.col !== 'group';
+
+/** One search for the field and the table: name, fleet, platform, models and providers. */
+export function agentSearch(a: OverviewAgent, q: string): boolean {
+  const s = q.trim().toLowerCase();
+  return !s || `${a.name} ${a.fleetId} ${a.platform.value} ${a.models.map((m) => `${m.model} ${m.provider}`).join(' ')}`.toLowerCase().includes(s);
+}
+
 /** One flow per agent per model, weighted by the metric times that model's share of the agent's calls. */
 export interface Flow { agent: OverviewAgent; m: AgentModel; runsOn: string; platform: string; provider: string; model: string; w: number }
 
@@ -281,9 +327,13 @@ export interface MapLink { d: string; width: number; provider: Provider; hi: boo
 export interface FlowMap { nodes: MapNode[]; links: MapLink[]; total: number }
 
 /** A flow matches the pick when its value in that column is the picked one. */
-export const flowMatches = (f: Flow, pick: MapPick | null) => !pick || f[pick.col] === pick.key;
-const agentMatches = (a: OverviewAgent, pick: MapPick | null) =>
-  !pick || (pick.col === 'provider' ? a.models.some((m) => m.provider === pick.key)
+export const flowMatches = (f: Flow, pick: Pick | null, now = 0) =>
+  !pick || (pick.col === 'fleet' ? f.agent.fleetId === pick.key : pick.col === 'group' ? groupKeyOf(f.agent, pick.by, now) === pick.key : f[pick.col] === pick.key);
+/** An agent matches when any of its models (provider, model) or its own value (the rest) is the picked one. */
+export const agentMatches = (a: OverviewAgent, pick: Pick | null, now = 0) =>
+  !pick || (pick.col === 'fleet' ? a.fleetId === pick.key
+    : pick.col === 'group' ? groupKeyOf(a, pick.by, now) === pick.key
+    : pick.col === 'provider' ? a.models.some((m) => m.provider === pick.key)
     : pick.col === 'model' ? a.models.some((m) => m.model === pick.key)
     : a[pick.col].value === pick.key);
 
@@ -369,12 +419,12 @@ export function buildMap(flows: readonly Flow[], pick: MapPick | null, open: Rea
 export type Quick = 'all' | 'none' | 'inferred' | 'multi' | 'high';
 export type SortKey = 'name' | 'calls' | 'spend' | 'last';
 
-export function tableRows(agents: readonly OverviewAgent[], pick: MapPick | null, quick: Quick, q: string, sort: SortKey, dir: 1 | -1): OverviewAgent[] {
-  const s = q.trim().toLowerCase();
+/** `now` decides risk groups only (a group pick by risk). */
+export function tableRows(agents: readonly OverviewAgent[], pick: Pick | null, quick: Quick, q: string, sort: SortKey, dir: 1 | -1, now = 0): OverviewAgent[] {
   const rows = agents
-    .filter((a) => agentMatches(a, pick))
+    .filter((a) => agentMatches(a, pick, now))
     .filter((a) => quick === 'all' || (quick === 'none' ? notTold(a) : quick === 'inferred' ? a.platform.source === 'inferred' : quick === 'high' ? a.risk === 'high' : a.models.length > 1))
-    .filter((a) => !s || `${a.name} ${a.fleetId} ${a.platform.value} ${a.models.map((m) => `${m.model} ${m.provider}`).join(' ')}`.toLowerCase().includes(s));
+    .filter((a) => agentSearch(a, q));
   const val = (a: OverviewAgent): string | number =>
     sort === 'name' ? a.name.toLowerCase() : sort === 'calls' ? a.calls : sort === 'spend' ? a.costMicros : a.lastCallHour ?? '';
   return rows.sort((x, y) => (val(x) > val(y) ? 1 : val(x) < val(y) ? -1 : x.key.localeCompare(y.key)) * dir);
@@ -388,4 +438,56 @@ export function lastCallText(hour: string | null, now: number): string {
   if (hrs < 24) return `${hrs} hr ago`;
   const d = Math.floor(hrs / 24);
   return d === 1 ? 'yesterday' : `${d} days ago`;
+}
+
+// -- Breakdown bars (agent field spec §3.3) --
+
+export type BreakBy = 'fleet' | ColumnKey;
+export const BREAK_BY_LABEL: Record<BreakBy, string> = { fleet: 'Fleet', runsOn: 'Agent runs on', platform: 'Platform', provider: 'Model provider', model: 'Model' };
+export interface Bar {
+  key: string;
+  /** Total under the metric. */
+  v: number;
+  /** Distinct agents in it. */
+  agents: number;
+  /** By provider; 'none' is agents with no calls (sized by Agents only). */
+  parts: Map<Provider | 'none', number>;
+  /** Platform only: agents whose platform is inferred. */
+  inferred: number;
+  /** Fleet only: the engine couldn't answer for it. */
+  down: boolean;
+}
+
+/**
+ * One bar per value, largest first. Agents with no calls in the window still
+ * count when sized by Agents: under their own value (fleet, runs on,
+ * platform) or as "No calls" (provider, model). Fleet bars come from the
+ * fleets in scope, so a fleet with no calls or one that couldn't answer
+ * still has its row, as the Fleets view had.
+ */
+export function barsOf(agents: readonly OverviewAgent[], by: BreakBy, metric: Metric, fleets: readonly string[] = [], down: ReadonlySet<string> = new Set()): Bar[] {
+  const bars = new Map<string, Bar & { ids: Set<string>; inf: Set<string> }>();
+  const bar = (key: string) => bars.get(key) ?? bars.set(key, { key, v: 0, agents: 0, parts: new Map(), inferred: 0, down: false, ids: new Set(), inf: new Set() }).get(key)!;
+  if (by === 'fleet') for (const f of fleets) bar(f).down = down.has(f);
+  const valueOf = (a: OverviewAgent, m: AgentModel | null) =>
+    by === 'fleet' ? a.fleetId : by === 'runsOn' ? a.runsOn.value : by === 'platform' ? a.platform.value : m ? (by === 'provider' ? m.provider : m.model) : NO_CALLS;
+  const add = (a: OverviewAgent, key: string, part: Provider | 'none', w: number) => {
+    const b = bar(key);
+    b.v += w; b.parts.set(part, (b.parts.get(part) ?? 0) + w); b.ids.add(a.key);
+    if (by === 'platform' && a.platform.source === 'inferred') b.inf.add(a.key);
+  };
+  for (const a of agents) {
+    if (a.models.length === 0) { if (metric === 'agents') add(a, valueOf(a, null), 'none', 1); continue; }
+    for (const m of a.models) { const w = weightOf(metric, m); if (w > 0) add(a, valueOf(a, m), m.provider, w); }
+  }
+  return [...bars.values()]
+    .map(({ ids, inf, ...b }) => ({ ...b, agents: ids.size, inferred: inf.size }))
+    .sort((x, y) => Number(x.down) - Number(y.down) || y.v - x.v || (x.key === NOT_TOLD ? 1 : 0) - (y.key === NOT_TOLD ? 1 : 0) || x.key.localeCompare(y.key));
+}
+
+/** What clicking a bar picks: its fleet, its column value, or the No calls group. */
+export function barPick(by: BreakBy, key: string): Pick {
+  if (by === 'fleet') return { col: 'fleet', key };
+  if (key === NO_CALLS && (by === 'provider' || by === 'model')) return { col: 'group', by: 'provider', key: NO_CALLS };
+  return { col: by, key };
 }

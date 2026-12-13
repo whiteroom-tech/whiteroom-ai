@@ -9,8 +9,8 @@ import { tabHref } from '@/lib/org-console';
 import type { OrgWindow } from '@/lib/org-window';
 import type { OrgAuditEntry, OrgFleetRow } from '@/lib/organizations';
 import {
-  buildMap, flowsOf, riskStrip, tableRows, tiles,
-  type ColumnKey, type Metric, type MapPick, type Quick, type SortKey,
+  buildMap, flowsOf, isColumnPick, riskStrip, RISK_GROUP_LABEL, tableRows, tiles,
+  type ColumnKey, type RiskGroup, type GroupBy, type Metric, type Pick, type Quick, type SortKey,
 } from '@/lib/org-overview';
 import { AlertTile, FleetChips, openInFleet, ScopeBanners, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
 import { FlowMapView } from './FlowMapView';
@@ -18,6 +18,10 @@ import { DetailPanel } from './DetailPanel';
 import { AgentsTable } from './AgentsTable';
 import { FleetsView, ProvidersView } from './CardViews';
 import { ActivityRow } from './ActivityRow';
+import { AgentField, type ColourBy } from './AgentField';
+import { BreakdownBars } from './BreakdownBars';
+
+const samePick = (a: Pick | null, b: Pick) => !!a && a.col === b.col && a.key === b.key && (a.col !== 'group' || (b.col === 'group' && a.by === b.by));
 
 type View = 'map' | 'fleets' | 'providers';
 const VIEW_TEXT: Record<View, [string, string]> = {
@@ -27,7 +31,7 @@ const VIEW_TEXT: Record<View, [string, string]> = {
 };
 
 /** The org console's Overview (spec §3.2), from the snapshot the page read for this request. */
-export function OverviewTab({ data, agent: agentParam = null, orgFleets, members, audit, windowDays, viewerId, consoleMode, activeFleet }: {
+export function OverviewTab({ data, agent: agentParam = null, orgFleets, members, audit, windowDays, viewerId, consoleMode, activeFleet, v2 = false }: {
   data: OrgTabData;
   /** `?agent=`: an agent id in the `?fleet=` fleet to open in the side panel. */
   agent?: string | null;
@@ -39,6 +43,8 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
   consoleMode: boolean;
   /** The fleet open in this browser (useOpenFleet): undefined until known. */
   activeFleet: string | null | undefined;
+  /** WR_ORG_OVERVIEW_V2 (agent field spec): the agent field, breakdown bars and grouped table in place of the map. */
+  v2?: boolean;
 }) {
   const router = useRouter();
   const { now, local } = useOrgClock(data.asOf);
@@ -46,7 +52,9 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
   const [metric, setMetric] = useState<Metric>('agents');
   const [view, setView] = useState<View>('map');
   const [fleet, setFleet] = useState<string | null>(data.fleet);
-  const [pick, setPick] = useState<MapPick | null>(null);
+  const [pick, setPick] = useState<Pick | null>(null);
+  const [groupBy, setGroupBy] = useState<GroupBy>('fleet');
+  const [colour, setColour] = useState<ColourBy>('risk');
   const [openCols, setOpen] = useState<Set<ColumnKey>>(new Set());
   const [agentKey, setAgentKey] = useState<string | null>(() => (agentParam ? all.find((a) => a.fleetId === data.fleet && a.agentId === agentParam)?.key ?? null : null));
   const [quick, setQuick] = useState<Quick>('all');
@@ -61,10 +69,13 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
     return c;
   }, [all]);
   const flows = useMemo(() => flowsOf(scoped, metric), [scoped, metric]);
-  const map = useMemo(() => buildMap(flows, pick, openCols), [flows, pick, openCols]);
+  const mapPick = isColumnPick(pick) ? pick : null;
+  const map = useMemo(() => buildMap(flows, mapPick, openCols), [flows, mapPick, openCols]);
+  // The table groups as the field does, unless set to No grouping; grouped from the start with 2 or more fleets.
+  const [tableGrouped, setTableGrouped] = useState(() => !data.fleet && fleetIds.length >= 2);
   const t = tiles(scoped);
   const strip = riskStrip(scoped, fleet ? data.fleets.filter((f) => f.fleetId === fleet) : data.fleets, now);
-  const rows = tableRows(scoped, pick, quick, q, sort, dir);
+  const rows = tableRows(scoped, pick, quick, q, sort, dir, now);
   const agent = agentKey ? all.find((a) => a.key === agentKey) ?? null : null;
   const counted = fleetIds.filter((id) => !down.has(id)).length;
   const controls = new Map(data.fleets.flatMap((f) => (f.exists ? [[f.fleetId, f.controls] as const] : [])));
@@ -80,6 +91,9 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
     return openInFleet({ meta, viewerId, consoleMode, activeFleet, nameOf }, a.fleetId, `/agents/${encodeURIComponent(a.agentId ?? '')}`, 'Open it');
   };
   const extra: Record<string, string> = fleet ? { fleet } : {};
+  const toTable = () => document.getElementById('org-agents')?.scrollIntoView({ behavior: 'smooth' });
+  const pickOrClear = (p: Pick) => { setPick(samePick(pick, p) ? null : p); setAgentKey(null); setPage(0); };
+  const regroup = (g: GroupBy) => { setGroupBy(g); setTableGrouped(true); setPage(0); };
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
@@ -91,9 +105,9 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
           <SegmentedControl<string> label="Time window" size={34} value={String(windowDays)}
             options={[{ value: '1', label: '24 hours' }, { value: '7', label: '7 days' }, { value: '30', label: '30 days' }]}
             onChange={(v) => router.push(tabHref('overview', Number(v) as OrgWindow, fleet ? { fleet } : {}))} />
-          <SegmentedControl<Metric> label="Size the map by" size={34} value={metric}
+          {!v2 && <SegmentedControl<Metric> label="Size the map by" size={34} value={metric}
             options={[{ value: 'agents', label: 'Agents' }, { value: 'calls', label: 'Calls' }, { value: 'spend', label: 'Spend' }]}
-            onChange={(v) => { setMetric(v); setPick(null); setPage(0); }} />
+            onChange={(v) => { setMetric(v); setPick(null); setPage(0); }} />}
         </div>
       </div>
 
@@ -128,6 +142,32 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
 
       <FleetChips fleetIds={fleetIds} fleet={fleet} onFleet={chooseFleet} nameOf={nameOf} down={down} count={(f) => counts.get(f) ?? 0} total={all.length} />
 
+      {v2 ? (
+        <>
+          <div className="wr-org-cols wr-org-cols--top" onKeyDown={(e) => { if (e.key === 'Escape' && (pick || agentKey)) { reset(); setOpen(new Set()); } }}>
+            <Panel title="Every agent, one square each">
+              <p style={{ margin: '-4px 0 14px', fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>{`${winLabel[0].toUpperCase()}${winLabel.slice(1)}. Pick a square for the agent, or a group name for its totals.`}</p>
+              <AgentField agents={scoped} groupBy={groupBy} onGroupBy={regroup} colour={colour} onColour={setColour}
+                q={q} onSearch={(v) => { setQ(v); setPage(0); }} pick={pick} onPick={pickOrClear}
+                agentKey={agentKey} onAgent={setAgentKey} onShowTable={toTable} now={now} fleetOrder={fleetIds} nameOf={nameOf} windowLabel={winLabel} />
+            </Panel>
+            <DetailPanel
+              agent={agent} pick={pick} flows={flows} scoped={scoped} metric={metric} windowLabel={winLabel}
+              fleetLabel={fleet ? `Fleet ${nameOf(fleet)}` : 'Whole organization'}
+              controls={(id) => controls.get(id) ?? []}
+              open={open} now={now}
+              onAgent={setAgentKey} onShowNotTold={showNotTold}
+              onClear={() => { reset(); setOpen(new Set()); }}
+              nameOf={nameOf} onShowTable={toTable}
+              hint={['Pick a square or a group', 'Each square is one agent. Change Group by to watch them move, or Colour by to see risk, providers or what’s busy.']}
+            />
+          </div>
+          <Panel title="Breakdown">
+            <BreakdownBars agents={scoped} fleets={fleet ? [fleet] : fleetIds} down={down} metric={metric}
+              onMetric={(v) => { setMetric(v); setPage(0); }} pick={pick} onPick={pickOrClear} label={label} />
+          </Panel>
+        </>
+      ) : (
       <div className="wr-org-cols">
         <Panel
           title={VIEW_TEXT[view][0]}
@@ -137,7 +177,7 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
           }
         >
           <p style={{ margin: '0 0 14px', fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>{VIEW_TEXT[view][1]}</p>
-          {view === 'map' && <FlowMapView map={map} metric={metric} pick={pick} onPick={(p) => { setPick(p); setAgentKey(null); setPage(0); }} onOpen={(c) => setOpen(new Set([...openCols, c]))} onRest={() => document.getElementById('org-agents')?.scrollIntoView({ behavior: 'smooth' })} />}
+          {view === 'map' && <FlowMapView map={map} metric={metric} pick={mapPick} onPick={(p) => { setPick(p); setAgentKey(null); setPage(0); }} onOpen={(c) => setOpen(new Set([...openCols, c]))} onRest={() => document.getElementById('org-agents')?.scrollIntoView({ behavior: 'smooth' })} />}
           {view === 'fleets' && <FleetsView fleets={fleet ? [fleet] : fleetIds} unavailable={down} agents={scoped} metric={metric} label={label} onFleet={(f) => { setView('map'); chooseFleet(f); }} />}
           {view === 'providers' && <ProvidersView agents={scoped} metric={metric} onProvider={(p) => { setView('map'); setPick({ col: 'provider', key: p }); setAgentKey(null); setPage(0); }} />}
         </Panel>
@@ -150,12 +190,14 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
           onClear={() => { reset(); setOpen(new Set()); }}
         />
       </div>
+      )}
 
       <AgentsTable
-        title={pick ? `Agents: ${pick.key}` : fleet ? `Agents in ${nameOf(fleet)}` : 'All agents'}
+        title={pick ? `Agents: ${pick.col === 'fleet' ? nameOf(pick.key) : pick.col === 'group' && pick.by === 'risk' ? RISK_GROUP_LABEL[pick.key as RiskGroup] : pick.key}` : fleet ? `Agents in ${nameOf(fleet)}` : 'All agents'}
         rows={rows} quick={quick} onQuick={(v) => { setQuick(v); setPage(0); }} q={q} onSearch={(v) => { setQ(v); setPage(0); }}
         sort={sort} dir={dir} onSort={(k) => { setDir(sort === k ? (dir === 1 ? -1 : 1) : k === 'name' ? 1 : -1); setSort(k); setPage(0); }}
         page={page} onPage={setPage} selected={agentKey} onOpen={setAgentKey} now={now}
+        grouping={v2 ? { by: tableGrouped ? groupBy : 'none', onBy: (g) => { if (g === 'none') setTableGrouped(false); else regroup(g); }, fleetOrder: fleetIds, nameOf } : undefined}
       />
 
       {audit.length > 0 && <ActivityRow audit={audit} windowDays={windowDays} local={local} />}

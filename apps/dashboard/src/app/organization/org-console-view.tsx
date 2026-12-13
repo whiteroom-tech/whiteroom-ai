@@ -33,6 +33,7 @@ export function OrgConsoleView({
   data = null,
   agent = null,
   show = null,
+  overviewV2 = false,
 }: {
   mine: MyOrganization;
   viewerId: string;
@@ -44,6 +45,8 @@ export function OrgConsoleView({
   /** `?agent=` (Overview) and `?show=` (Risk and compliance): what opens first. */
   agent?: string | null;
   show?: string | null;
+  /** WR_ORG_OVERVIEW_V2, read by page.tsx: the agent field Overview. */
+  overviewV2?: boolean;
 }) {
   const { membership, org, invitations } = mine;
   // Saves here (members) go round the engine client and can change the compliance status: leaving drops the shared read.
@@ -111,7 +114,7 @@ export function OrgConsoleView({
             )}
 
             {org && tab === 'overview' && data && org.fleets && (
-              <OverviewTab key={`${data.fleet}|${agent}`} data={data} agent={agent} orgFleets={org.fleets} members={org.members.filter((m) => m.status === 'active').length} audit={org.audit ?? []} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} activeFleet={activeFleet} />
+              <OverviewTab key={`${data.fleet}|${agent}`} data={data} agent={agent} orgFleets={org.fleets} members={org.members.filter((m) => m.status === 'active').length} audit={org.audit ?? []} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} activeFleet={activeFleet} v2={overviewV2} />
             )}
 
             {org && tab === 'controls' && data && org.fleets && (

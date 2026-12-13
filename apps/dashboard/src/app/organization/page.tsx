@@ -3,7 +3,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { getMyOrganization } from '@/lib/organizations';
-import { orgConsoleOn, pickTab, pickWindow } from '@/lib/org-console';
+import { orgConsoleOn, orgOverviewV2On, pickTab, pickWindow } from '@/lib/org-console';
 import { fetchOrgSnapshot, readOrgRegister, readOrgSetup } from '@/lib/org-snapshot';
 import { canManage } from '@/lib/org-roles';
 import { OrganizationView } from './organization-view';
@@ -68,6 +68,7 @@ export default async function OrganizationPage({
       data={data}
       agent={one(params.agent)}
       show={one(params.show)}
+      overviewV2={orgOverviewV2On()}
     />
   );
 }

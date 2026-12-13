@@ -3,7 +3,11 @@
 import { Button, MeterBar, Panel, type ChartToken } from '@whiteroom/ui';
 import { fmtCost, fmtTokens } from '@/lib/format';
 import { RISK_LABEL } from '@/lib/agent-register';
-import { COLUMNS, flowMatches, flowsOf, gapOf, lastCallText, notTold, PROVIDER_TOKEN, type Flow, type Metric, type OverviewAgent, type MapPick, type Provider } from '@/lib/org-overview';
+import {
+  agentMatches, COLUMNS, flowMatches, flowsOf, gapOf, GROUP_BY_LABEL, isColumnPick, lastCallText, notTold, PROVIDER_TOKEN, riskGroupOf, RISK_GROUP_LABEL,
+  type Flow, type Metric, type OverviewAgent, type Pick, type Provider, type RiskGroup,
+} from '@/lib/org-overview';
+import { activityOf } from '@/lib/org-field';
 import type { SnapshotControl } from '@/lib/org-snapshot';
 import { metricText, SourceTag } from './bits';
 
@@ -37,14 +41,22 @@ function Stats({ items }: { items: Array<{ v: string; l: string }> }) {
   );
 }
 
+const RISK_NOTE: Record<RiskGroup, string> = {
+  high: 'Rated high risk in their fleet’s register.',
+  unrated: 'No risk rating in their fleet’s register yet. Risk and compliance counts these as gaps too.',
+  gap: 'Rated, not high risk, and short on testing in the last 90 days or evidence on file.',
+  ok: 'Rated, and nothing missing on record.',
+  out: 'Unnamed calls and retired agents: not counted in risk.',
+};
+
 /**
  * The side panel (spec §3.2.6): nothing picked, a box picked, or an agent
  * picked. An agent links to its fleet only when the viewer owns that fleet;
  * otherwise it names the owner, who changes it there (D7).
  */
-export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, fleetLabel, controls, open, now, onAgent, onShowNotTold, onClear }: {
+export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, fleetLabel, controls, open, now, onAgent, onShowNotTold, onClear, nameOf = (f) => f, onShowTable, hint }: {
   agent: OverviewAgent | null;
-  pick: MapPick | null;
+  pick: Pick | null;
   flows: Flow[];
   scoped: OverviewAgent[];
   metric: Metric;
@@ -57,6 +69,12 @@ export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, f
   onAgent: (key: string) => void;
   onShowNotTold: () => void;
   onClear: () => void;
+  /** A fleet's name, for a fleet pick. */
+  nameOf?: (fleetId: string) => string;
+  /** Scrolls to the table, which a pick already filters. */
+  onShowTable?: () => void;
+  /** Title and line with nothing picked. */
+  hint?: [string, string];
 }) {
   const kicker = (t: string) => <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>{t}</div>;
   const title = (t: string, mono = false) => <h2 style={{ margin: '2px 0 0', fontSize: 'var(--fs-xl)', fontWeight: 600, overflowWrap: 'anywhere', ...(mono ? { fontFamily: 'var(--font-mono)' } : {}) }}>{t}</h2>;
@@ -95,6 +113,51 @@ export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, f
           {how && ('href' in how
             ? <a href={how.href} className="wr-btn wr-btn--primary wr-btn--h36" style={{ textDecoration: 'none' }}>Open in its fleet</a>
             : <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{how.note}</span>)}
+          {clear}
+        </div>
+      </>
+    );
+  } else if (pick && !isColumnPick(pick)) {
+    // A fleet or a field group: the agents in it, whole.
+    const members = scoped.filter((a) => agentMatches(a, pick, now));
+    const ids = new Set(members.map((a) => a.key));
+    const spend = members.reduce((t, a) => t + a.costMicros, 0);
+    const high = members.filter((a) => riskGroupOf(a, now) === 'high').length;
+    const active = members.filter((a) => activityOf(a.lastCallHour, now) === 'now').length;
+    const sums = new Map<Provider, number>();
+    for (const f of flows) if (ids.has(f.agent.key)) sums.set(f.m.provider, (sums.get(f.m.provider) ?? 0) + f.w);
+    const rows = [...sums.entries()].sort((a, b) => b[1] - a[1]);
+    const max = rows[0]?.[1] || 1;
+    const top = [...members].sort((a, b) => b.costMicros - a.costMicros || a.name.localeCompare(b.name)).slice(0, 3);
+    const risk = pick.col === 'group' && pick.by === 'risk' ? (pick.key as RiskGroup) : null;
+    body = (
+      <>
+        <div>
+          {kicker(pick.col === 'fleet' ? 'Fleet' : GROUP_BY_LABEL[pick.by])}
+          {title(pick.col === 'fleet' ? nameOf(pick.key) : risk ? RISK_GROUP_LABEL[risk] : pick.key, pick.col === 'fleet')}
+          {pick.col === 'fleet' && nameOf(pick.key) !== pick.key && note(pick.key)}
+          {risk && note(RISK_NOTE[risk])}
+        </div>
+        <Stats items={[
+          { v: String(members.length), l: members.length === 1 ? 'agent' : 'agents' },
+          { v: fmtCost(spend), l: `spend, ${windowLabel}` },
+          { v: String(high), l: 'high risk' },
+          { v: String(active), l: 'called this hour' },
+        ]} />
+        {rows.length > 0 && <Bars title="By model provider" rows={rows.map(([p, v]) => ({ label: p, text: metric === 'agents' ? `${Math.round(v * 10) / 10} of ${members.length}` : metricText(metric, v, 0), value: v, max, token: PROVIDER_TOKEN[p] }))} />}
+        {top.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <div style={{ fontSize: 'var(--fs-md)', fontWeight: 600 }}>Top by spend</div>
+            {top.map((a) => (
+              <button key={a.key} type="button" className="wr-org-row" onClick={() => onAgent(a.key)} style={{ gridTemplateColumns: '1fr auto', minHeight: 40, padding: '9px 0' }}>
+                <span className="wr-org-mono" style={{ fontSize: 'var(--fs-sm)', overflowWrap: 'anywhere' }}>{a.name}</span>
+                <span style={{ color: 'var(--tx2)', fontSize: 'var(--fs-sm)', fontVariantNumeric: 'tabular-nums' }}>{fmtCost(a.costMicros)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          {onShowTable && <Button variant="primary" size={36} onClick={onShowTable}>Show in table</Button>}
           {clear}
         </div>
       </>
@@ -138,8 +201,8 @@ export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, f
       <>
         <div>
           {kicker(fleetLabel)}
-          {title('Pick something to trace')}
-          {note('Choose a box in the map to follow its agents to their models, or an agent in the table to see its setup.')}
+          {title(hint?.[0] ?? 'Pick something to trace')}
+          {note(hint?.[1] ?? 'Choose a box in the map to follow its agents to their models, or an agent in the table to see its setup.')}
         </div>
         {unknown.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
