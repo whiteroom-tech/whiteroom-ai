@@ -291,6 +291,8 @@ describe('the console host', () => {
     expect(verdict(proxy(req(CONSOLE, '/organization', { withSession: true })))).toBe('pass');
     expect(verdict(proxy(req(CONSOLE, '/organization/people', { withSession: true })))).toBe('pass');
     expect(verdict(proxy(req(CONSOLE, '/sign-in')))).toBe('pass');
+    // The Overview's live feed is asked for from the console host too.
+    expect(verdict(proxy(req(CONSOLE, '/api/organization/activity', { withSession: true })))).toBe('pass');
   });
 
   it('sends the bare root to Organization', () => {

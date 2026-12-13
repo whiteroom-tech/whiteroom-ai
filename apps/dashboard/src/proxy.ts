@@ -24,7 +24,8 @@ const AUTH_PATHS = ['/api/auth', '/sign-in', '/auth', '/api/csp-report'];
 const ADMIN_HOST_ALLOWED = ['/admin', ...AUTH_PATHS];
 
 /** Enterprise org console — people, fleets visibility, audit. */
-const CONSOLE_HOST_ALLOWED = [ROUTES.organization, ...AUTH_PATHS];
+// /api/organization: the Overview's live activity read (agent field spec §4.2).
+const CONSOLE_HOST_ALLOWED = [ROUTES.organization, '/api/organization', ...AUTH_PATHS];
 
 const SESSION_PROTECTED = [
   ROUTES.home, ROUTES.runs, ROUTES.performance, ROUTES.controls, ROUTES.compliance, ROUTES.dataRisk, ROUTES.sandbox, ROUTES.fleetKey,

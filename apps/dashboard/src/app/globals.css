@@ -1560,3 +1560,9 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 @media (prefers-reduced-motion: reduce) {
   .wr-org-tile, .wr-org-field__label, .wr-org-field__draw { transition: none; }
 }
+
+/* Org Overview live feed (agent field spec §4.2). Pings are Web Animations (AgentField), so none here. */
+.wr-org-live { display: inline-flex; align-items: center; gap: 8px; color: var(--tx2); font-size: var(--fs-sm); }
+.wr-org-live__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }
+.wr-org-live__new { margin: 8px 0 0; color: var(--tx2); font-size: var(--fs-sm); }
+.wr-org-live__refresh { background: none; border: 0; padding: 0; color: var(--brand); font: inherit; font-weight: 600; cursor: pointer; }

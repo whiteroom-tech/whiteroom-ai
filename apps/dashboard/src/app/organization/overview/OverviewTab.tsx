@@ -90,6 +90,8 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
   };
   const extra: Record<string, string> = fleet ? { fleet } : {};
   // Stable, so the field (memo) skips renders the table's paging and sorting cause.
+  // The live feed counts the fleets the field shows: the one picked, and only those the snapshot could read.
+  const inView = useCallback((f: string) => (!fleet || f === fleet) && !down.has(f), [fleet, down]);
   const toTable = useCallback(() => document.getElementById('org-agents')?.scrollIntoView({ behavior: 'smooth' }), []);
   const pickOrClear = useCallback((p: Pick) => { setPick((cur) => (samePick(cur, p) ? null : p)); setAgentKey(null); setPage(0); }, []);
   const regroup = useCallback((g: GroupBy) => { setGroupBy(g); setTableGrouped(true); setPage(0); }, []);
@@ -149,7 +151,8 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
               <p style={{ margin: '-4px 0 14px', fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>{`${winLabel[0].toUpperCase()}${winLabel.slice(1)}. Pick a square for the agent, or a group name for its totals.`}</p>
               <AgentField agents={scoped} groupBy={groupBy} onGroupBy={regroup} colour={colour} onColour={setColour}
                 q={q} onSearch={search} pick={pick} onPick={pickOrClear}
-                agentKey={agentKey} onAgent={setAgentKey} onShowTable={toTable} now={now} fleetOrder={fleetIds} nameOf={nameOf} windowLabel={winLabel} />
+                agentKey={agentKey} onAgent={setAgentKey} onShowTable={toTable} now={now} fleetOrder={fleetIds} nameOf={nameOf} windowLabel={winLabel}
+                live inView={inView} capped={capped} />
             </Panel>
             <DetailPanel
               agent={agent} pick={pick} flows={flows} scoped={scoped} metric={metric} windowLabel={winLabel}

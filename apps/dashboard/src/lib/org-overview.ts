@@ -70,7 +70,8 @@ export interface OverviewAgent {
   regulations: string[];
 }
 
-const keyOf = (fleetId: string, agentId: string | null) => `${fleetId}\u0000${agentId ?? ''}`;
+/** An agent's key in the Overview: its fleet and id (null: calls that named no agent). */
+export const keyOf = (fleetId: string, agentId: string | null) => `${fleetId}\u0000${agentId ?? ''}`;
 const RISKS = new Set(['low', 'medium', 'high']);
 
 /** A told answer as its label ("Other: Snowflake"), or null when that one wasn't told or isn't a known value. */

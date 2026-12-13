@@ -238,6 +238,20 @@ export interface MyOrganization {
 }
 
 /**
+ * The org console's fleets for a user who may see them, and no more: their
+ * active membership, owner or admin, and the fleets active members own (the
+ * same rule as getMyOrganization({ ownedOnly: true })). Null for anyone else.
+ * Two or three small reads, for a route polled every 15 s (the Overview's
+ * live feed), instead of the whole page's.
+ */
+export async function getManagedOrgFleets(userId: string): Promise<{ orgId: string; fleetIds: string[] } | null> {
+  const membership = await getActiveMembership(userId);
+  if (!membership || !canManage(membership.role)) return null;
+  const rows = await orgFleets(membership.orgId, true);
+  return { orgId: membership.orgId, fleetIds: [...new Set(rows.map((r) => r.fleet_id))] };
+}
+
+/**
  * What the signed-in user's /organization page shows. Read fresh every request,
  * so a removal, a leave or a role change applies on the next one.
  * `ownedOnly`: the org console's consent rule (spec D3), fleets members own.

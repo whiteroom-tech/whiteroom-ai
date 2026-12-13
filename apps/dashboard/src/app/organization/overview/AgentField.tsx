@@ -1,6 +1,7 @@
 'use client';
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { chartColor, SegmentedControl } from '@whiteroom/ui';
 import { fmtCost } from '@/lib/format';
 import { RISK_LABEL } from '@/lib/agent-register';
@@ -9,6 +10,16 @@ import {
   RISK_GROUP_LABEL, samePick, searchText, type GroupBy, type OverviewAgent, type Pick, type RiskGroup,
 } from '@/lib/org-overview';
 import { activityOf, fieldLayout, groupsOf, type Activity } from '@/lib/org-field';
+import { newAgents, type Pulse } from '@/lib/org-live';
+import { useOrgLive } from './useOrgLive';
+
+const NONE: readonly string[] = [];
+const EVERY = () => true;
+/** A ping: an outline that grows and fades. Outline, not box-shadow, so the high-risk ring and glow stay on. */
+const PING = (c: string): Keyframe[] => [
+  { outline: `3px solid color-mix(in srgb, ${c} 90%, transparent)`, outlineOffset: '0px', filter: 'brightness(1.35)' },
+  { outline: `3px solid color-mix(in srgb, ${c} 0%, transparent)`, outlineOffset: '9px', filter: 'none' },
+];
 
 export type ColourBy = 'risk' | 'provider' | 'activity';
 
@@ -41,7 +52,7 @@ function looks(a: OverviewAgent, colour: ColourBy, risk: RiskGroup, act: Activit
  * grouped and coloured by the viewer's choice. Squares slide to their new
  * group when the grouping changes; picking dims the rest and never hides it.
  */
-export const AgentField = memo(function AgentField({ agents, groupBy, onGroupBy, colour, onColour, q, onSearch, pick, onPick, agentKey, onAgent, onShowTable, now, fleetOrder, nameOf, windowLabel }: {
+export const AgentField = memo(function AgentField({ agents, groupBy, onGroupBy, colour, onColour, q, onSearch, pick, onPick, agentKey, onAgent, onShowTable, now, fleetOrder, nameOf, windowLabel, live = false, inView = EVERY, capped = NONE }: {
   agents: OverviewAgent[];
   groupBy: GroupBy;
   onGroupBy: (g: GroupBy) => void;
@@ -58,6 +69,12 @@ export const AgentField = memo(function AgentField({ agents, groupBy, onGroupBy,
   fleetOrder: readonly string[];
   nameOf: (fleetId: string) => string;
   windowLabel: string;
+  /** F2: poll the live feed, pulse squares and colour Activity by the last 5 minutes. */
+  live?: boolean;
+  /** The fleets the field shows (one picked, those the snapshot could read): only their calls count live. */
+  inView?: (fleetId: string) => boolean;
+  /** Fleets the snapshot cut at 500 agents: their other busy agents aren't new. */
+  capped?: readonly string[];
 }) {
   const box = useRef<HTMLDivElement>(null);
   // Nothing drawn until the field is measured, so squares don't slide into place on load.
@@ -78,10 +95,28 @@ export const AgentField = memo(function AgentField({ agents, groupBy, onGroupBy,
     const risk = riskGroupOf(a, now);
     const p = mainProvider(a);
     return [a.key, {
-      a, risk, act: activityOf(a.lastCallHour, now), hay: searchText(a),
+      a, risk, hay: searchText(a),
       label: `${a.name}, ${nameOf(a.fleetId)}, ${a.agentId === null ? 'unnamed calls' : a.retired ? 'retired' : a.risk ? `${RISK_LABEL[a.risk].toLowerCase()} risk` : 'not rated'}${risk === 'gap' ? ', compliance gap' : ''}, ${p ?? 'no calls'}, last call ${lastCallText(a.lastCallHour, now)}`,
     }] as const;
   })), [agents, now, nameOf]);
+  // Live (F2): pulses go straight to the square's element, so they re-render nothing.
+  // Web Animations, not a class: no forced layout, and a re-render can't cut it short. data-ping says which played last.
+  const onPulse = useCallback((p: Pulse) => {
+    const el = refs.current.get(p.key);
+    if (!el) return;
+    el.dataset.ping = p.blocked ? 'blocked' : 'call';
+    el.animate?.(PING(p.blocked ? 'var(--bad)' : 'var(--brand)'), { duration: p.blocked ? 1200 : 900, easing: 'ease-out' });
+  }, []);
+  const feed = useOrgLive(live, inView, onPulse);
+  // Activity by the feed once it has answered (each reply is the clock its bands fall by); until then, by the hour.
+  const fed = feed.state === 'live' || feed.state === 'paused';
+  const acts = useMemo(() => new Map(agents.map((a) => [a.key, activityOf(a.lastCallHour, now, fed ? { lastSeen: feed.lastSeen.get(a.key), nowMs: feed.at } : undefined)])), [agents, now, fed, feed.lastSeen, feed.at]);
+  const fresh = useMemo(() => {
+    const cut = new Set(capped);
+    return newAgents(feed.lastSeen, new Set(agents.map((a) => a.key)), (f) => inView(f) && !cut.has(f));
+  }, [feed.lastSeen, agents, capped, inView]);
+  const router = useRouter();
+
   const [stop, setStop] = useState<Record<string, string>>({});
   const placed = useMemo(() => layout.groups
     .flatMap((g, gi) => {
@@ -143,7 +178,7 @@ export const AgentField = memo(function AgentField({ agents, groupBy, onGroupBy,
   const legend = colour === 'risk'
     ? (['high', 'gap', 'unrated', 'ok', 'out'] as RiskGroup[]).map((r) => ({ label: RISK_GROUP_LABEL[r], fill: RISK_FILL[r], kind: r === 'out' ? 'hatch' : 'fill' }))
     : colour === 'activity'
-      ? (['now', 'today', 'older', 'none'] as Activity[]).map((x) => ({ label: ACTIVITY_LABEL[x], fill: ACTIVITY_FILL[x], kind: x === 'none' ? 'outline' : 'fill' }))
+      ? (['now', 'today', 'older', 'none'] as Activity[]).map((x) => ({ label: x === 'now' && fed ? 'Called in the last 5 minutes' : ACTIVITY_LABEL[x], fill: ACTIVITY_FILL[x], kind: x === 'none' ? 'outline' : 'fill' }))
       : [...PROVIDERS.filter((p) => agents.some((a) => mainProvider(a) === p)).map((p) => ({ label: p, fill: chartColor(PROVIDER_TOKEN[p]), kind: 'fill' })),
          ...(agents.some((a) => !mainProvider(a)) ? [{ label: NO_CALLS, fill: 'var(--tx3)', kind: 'outline' }] : [])];
 
@@ -155,7 +190,21 @@ export const AgentField = memo(function AgentField({ agents, groupBy, onGroupBy,
         <SegmentedControl<ColourBy> label="Colour by" size={34} value={colour} onChange={onColour}
           options={[{ value: 'risk', label: 'Risk' }, { value: 'provider', label: 'Model provider' }, { value: 'activity', label: 'Activity' }]} />
         <input type="search" className="wr-input" aria-label="Find an agent or model" placeholder="Find an agent or model" value={q} onChange={(e) => onSearch(e.target.value)} style={{ width: 210 }} />
+        {fed && (
+          <span className="wr-org-live">
+            {feed.state === 'live'
+              ? <><span aria-hidden className="wr-org-live__dot" />Live · {feed.lastMinute.toLocaleString()}{feed.truncated ? '+' : ''} {feed.lastMinute === 1 && !feed.truncated ? 'call' : 'calls'} in the last minute</>
+              : 'Live paused · reconnecting'}
+          </span>
+        )}
       </div>
+      {/* Announced when the state changes, not on every new count. */}
+      <div role="status" className="wr-sr-only">{feed.state === 'live' ? 'Live activity on' : feed.state === 'paused' ? 'Live activity paused, reconnecting' : ''}</div>
+      {fresh > 0 && (
+        <p className="wr-org-live__new">
+          New agents since you opened this: {fresh} · <button type="button" className="wr-org-live__refresh" onClick={() => router.refresh()}>Refresh</button>
+        </p>
+      )}
 
       <div ref={box} className="wr-org-field__draw" role="group" aria-label={`Agents, grouped by ${GROUP_BY_LABEL[groupBy].toLowerCase()}`} style={{ height: layout.height }}>
         {agents.length === 0 && (
@@ -172,7 +221,8 @@ export const AgentField = memo(function AgentField({ agents, groupBy, onGroupBy,
         ))}
         {/* In a fixed order (by agent): React moving a node would cancel its slide. */}
         {placed.map(({ t, g, gi, i, stopKey }) => {
-            const { a, risk, act, hay, label } = info.get(t.key)!;
+            const { a, risk, hay, label } = info.get(t.key)!;
+            const act = acts.get(t.key)!;
             const lk = looks(a, colour, risk, act);
             const lit = (!s || hay.includes(s)) && agentMatches(a, pick, now);
             const cls = ['wr-org-tile', lk.outline && 'is-outline', a.agentId === null && 'is-unnamed', risk === 'high' && 'is-high', risk === 'gap' && 'is-gap', colour === 'activity' && act === 'now' && 'is-glow', dimming && !lit && 'is-dim'].filter(Boolean).join(' ');

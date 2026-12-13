@@ -285,8 +285,17 @@ describe('org console, Overview', () => {
 
   describe('agent field (WR_ORG_OVERVIEW_V2)', () => {
     const RO = globalThis.ResizeObserver;
-    beforeEach(() => { globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as never; });
-    afterEach(() => { globalThis.ResizeObserver = RO; });
+    // The live feed (F2): no engine here unless a test sets one; a 404 turns it off.
+    const feed = { reply: null as null | ((n: number) => Response), n: 0 };
+    beforeEach(() => {
+      globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as never;
+      feed.reply = null; feed.n = 0;
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        if (url !== '/api/organization/activity') throw new Error(`unexpected fetch ${url}`);
+        return feed.reply ? feed.reply(feed.n++) : new Response('{}', { status: 404 });
+      }));
+    });
+    afterEach(() => { globalThis.ResizeObserver = RO; vi.unstubAllGlobals(); vi.useRealTimers(); });
     const tiles = () => [...el.querySelectorAll<HTMLButtonElement>('.wr-org-tile')];
     const type = (input: HTMLInputElement, value: string) => act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
@@ -393,6 +402,47 @@ describe('org console, Overview', () => {
       expect(el.querySelector('.wr-org-detail')!.textContent).toContain('Show in table');
       act(() => { label.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
       expect(el.querySelector('.wr-org-detail')!.textContent).toContain('Pick a square or a group');
+    });
+
+    it('live: says the calls in the last minute, pings a square on each new call, red when blocked', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'Date'] });
+      const t0 = Date.parse('2026-12-12T10:00:00Z');
+      vi.setSystemTime(t0);
+      const at = (s: number) => new Date(t0 + s * 1000).toISOString();
+      const row = (s: number, calls: number, blocked = 0) => ({ fleetId: 'fleet-claims', agentId: 'triage', at: at(s), calls, blocked });
+      const recent = (s: number) => [{ fleetId: 'fleet-claims', agentId: 'triage', last: at(s) }];
+      // First reply (at 15 s): history, not played; the 10 s bucket was filling. Second (30 s): the 20 s bucket, 2 calls, 1 blocked.
+      feed.reply = (n) => Response.json(n === 0
+        ? { asOf: at(15), buckets: [row(-10, 3)], recent: recent(-5) }
+        : { asOf: at(34), buckets: [row(-10, 3), row(10, 4), row(20, 2, 1)], recent: recent(25) });
+      render({ mine: mineFor('owner'), tab: 'overview', data: overview(), overviewV2: true });
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(text()).toContain('Live · 3 calls in the last minute');
+      const triage = () => tiles().find((t) => t.title === 'triage')!;
+      expect(triage().dataset.ping).toBeUndefined();
+      // The poll at 15 s, then its first pulse just after.
+      await act(async () => { await vi.advanceTimersByTimeAsync(15_001); });
+      expect(text()).toContain('Live · 9 calls in the last minute');
+      // Only the 20 s bucket plays (the 10 s one was filling at load): blocked first, then the next 7.5 s on.
+      expect(triage().dataset.ping).toBe('blocked');
+      await act(async () => { await vi.advanceTimersByTimeAsync(7_500); });
+      expect(triage().dataset.ping).toBe('call');
+      // Activity colours by the feed now.
+      act(() => radio('Colour by', 'Activity').click());
+      expect(text()).toContain('Called in the last 5 minutes');
+      expect(triage().classList.contains('is-glow')).toBe(true);
+    });
+
+    it('live: pauses on errors and stops for good when not allowed', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'Date'] });
+      feed.reply = (n) => (n === 0 ? new Response('busy', { status: 503 }) : new Response('{}', { status: 403 }));
+      render({ mine: mineFor('owner'), tab: 'overview', data: overview(), overviewV2: true });
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(text()).toContain('Live paused · reconnecting');
+      await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+      expect(text()).not.toContain('Live');
+      await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+      expect(feed.n).toBe(2);
     });
 
     it('past 1,500 agents shows 120 a group and a "+N more" square that picks the group and goes to the table', () => {

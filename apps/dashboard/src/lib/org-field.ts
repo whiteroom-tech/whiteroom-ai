@@ -1,5 +1,6 @@
 // The Overview's agent field (agent field spec §3.2): one square per agent,
 // grouped and laid out here as pure functions so every placement is tested.
+import { LIVE_NOW_MS } from '@/lib/org-live';
 import {
   groupKeyOf, NO_CALLS, NOT_TOLD, PROVIDERS, RISK_GROUP_LABEL, RISK_GROUPS,
   type GroupBy, type OverviewAgent, type Provider, type RiskGroup,
@@ -48,8 +49,14 @@ export function groupsOf(agents: readonly OverviewAgent[], by: GroupBy, now: num
  */
 export type Activity = 'now' | 'today' | 'older' | 'none';
 const HOUR = 3_600_000;
-export function activityOf(lastCallHour: string | null, now: number): Activity {
+export function activityOf(lastCallHour: string | null, now: number, live?: { lastSeen: number | undefined; nowMs: number }): Activity {
   const t = lastCallHour ? Date.parse(lastCallHour) : NaN;
+  // Live (F2): the top band is a call in the last 5 minutes, from the feed; the hourly data can't tell that.
+  if (live) {
+    if (live.lastSeen !== undefined && live.nowMs - live.lastSeen <= LIVE_NOW_MS) return 'now';
+    if (Number.isNaN(t)) return live.lastSeen !== undefined ? 'today' : 'none';
+    return now - t <= 24 * HOUR ? 'today' : 'older';
+  }
   if (Number.isNaN(t)) return 'none';
   if (Math.floor(now / HOUR) - Math.floor(t / HOUR) <= 1) return 'now';
   return now - t <= 24 * HOUR ? 'today' : 'older';
