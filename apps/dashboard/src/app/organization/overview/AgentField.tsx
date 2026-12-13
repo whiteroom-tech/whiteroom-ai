@@ -193,7 +193,7 @@ export const AgentField = memo(function AgentField({ agents, groupBy, onGroupBy,
         {fed && (
           <span className="wr-org-live">
             {feed.state === 'live'
-              ? <><span aria-hidden className="wr-org-live__dot" />Live · {feed.lastMinute} {feed.lastMinute === 1 ? 'call' : 'calls'} in the last minute</>
+              ? <><span aria-hidden className="wr-org-live__dot" />Live · {feed.lastMinute.toLocaleString()}{feed.truncated ? '+' : ''} {feed.lastMinute === 1 && !feed.truncated ? 'call' : 'calls'} in the last minute</>
               : 'Live paused · reconnecting'}
           </span>
         )}

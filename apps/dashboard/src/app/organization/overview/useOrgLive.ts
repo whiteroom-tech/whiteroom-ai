@@ -15,9 +15,11 @@ export interface Live {
   lastSeen: ReadonlyMap<string, number>;
   /** The last reply's `asOf` (ms): the clock Activity's bands fall by. */
   at: number;
+  /** The engine left rows out: the count is at least lastMinute. */
+  truncated: boolean;
 }
 
-const OFF: Live = { state: 'off', lastMinute: 0, lastSeen: new Map(), at: 0 };
+const OFF: Live = { state: 'off', lastMinute: 0, lastSeen: new Map(), at: 0, truncated: false };
 
 export function useOrgLive(on: boolean, inView: (fleetId: string) => boolean, onPulse: (p: Pulse) => void): Live {
   const [live, setLive] = useState<Live>(on ? { ...OFF, state: 'starting' } : OFF);
@@ -68,7 +70,7 @@ export function useOrgLive(on: boolean, inView: (fleetId: string) => boolean, on
         play(r.pulses);
         const lastSeen = lastSeenOf(body.recent);
         // The server's clock, as lastSeen is: a browser clock that is off can't shift the bands.
-        setLive({ state: 'live', lastMinute: r.lastMinute, lastSeen, at: Date.parse(body.asOf) });
+        setLive({ state: 'live', lastMinute: r.lastMinute, lastSeen, at: Date.parse(body.asOf), truncated: body.truncated === true });
       } catch (err) {
         if (stopped || (err as Error).name === 'AbortError') return;
         failures++;

@@ -30,7 +30,7 @@ beforeEach(async () => {
   fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
     const { fleetIds } = JSON.parse(init.body as string) as { fleetIds: string[] };
     // A misbehaving engine: a fleet nobody asked about, and a stray field.
-    return Response.json({ success: true, asOf: '2026-12-13T12:00:30.000Z', buckets: [...fleetIds.map((f) => ({ ...row(f), model: 'leak' })), row('not-asked')], recent: [...fleetIds.map((f) => ({ ...rec(f), tool: 'leak' })), rec('not-asked')] });
+    return Response.json({ success: true, asOf: '2026-12-13T12:00:30.000Z', buckets: [...fleetIds.map((f) => ({ ...row(f), model: 'leak' })), row('not-asked'), { ...row(fleetIds[0]), at: 'not a time' }], recent: [...fleetIds.map((f) => ({ ...rec(f), tool: 'leak' })), rec('not-asked'), { ...rec(fleetIds[0]), last: 'soon' }], truncated: false });
   });
   vi.stubGlobal('fetch', fetchMock);
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -76,6 +76,13 @@ describe('fetchOrgActivity', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('refuses a reply whose time does not parse, drops rows whose times do not, and passes truncated on', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ asOf: 'later', buckets: [], recent: [] }));
+    expect(await fetchOrgActivity('o5', ['f1'])).toBeNull();
+    fetchMock.mockResolvedValueOnce(Response.json({ asOf: '2026-12-13T12:00:30.000Z', buckets: [row('f1')], recent: [], truncated: true }));
+    expect(await fetchOrgActivity('o6', ['f1'])).toMatchObject({ truncated: true, buckets: [row('f1')] });
+  });
+
   it('callers that miss together share one engine read', async () => {
     const [a, b2] = await Promise.all([fetchOrgActivity('o1', ['f1', 'f2']), fetchOrgActivity('o1', ['f1'])]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -91,7 +98,7 @@ describe('fetchOrgActivity', () => {
     expect(await fetchOrgActivity('o9', ['f1'])).toBeNull();
     delete process.env.WR_ENTITLEMENT_SYNC_SECRET;
     expect(await fetchOrgActivity('o8', ['f1'])).toBeNull();
-    expect(await fetchOrgActivity('o8', [])).toEqual({ asOf: expect.any(String), buckets: [], recent: [] });
+    expect(await fetchOrgActivity('o8', [])).toEqual({ asOf: expect.any(String), buckets: [], recent: [], truncated: false });
   });
 });
 

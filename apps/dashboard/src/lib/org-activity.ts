@@ -38,8 +38,8 @@ export async function fetchOrgActivity(
 ): Promise<OrgActivity | null> {
   const ids = [...new Set(fleetIds)];
   const asked = new Set(ids);
-  const keep = (r: OrgActivity): OrgActivity => ({ asOf: r.asOf, buckets: r.buckets.filter((b) => asked.has(b.fleetId)), recent: r.recent.filter((b) => asked.has(b.fleetId)) });
-  if (!ids.length) return { asOf: new Date(now).toISOString(), buckets: [], recent: [] };
+  const keep = (r: OrgActivity): OrgActivity => ({ asOf: r.asOf, truncated: r.truncated, buckets: r.buckets.filter((b) => asked.has(b.fleetId)), recent: r.recent.filter((b) => asked.has(b.fleetId)) });
+  if (!ids.length) return { asOf: new Date(now).toISOString(), buckets: [], recent: [], truncated: false };
 
   const hit = cache.get(orgId);
   if (hit && now - hit.at < ACTIVITY_TTL_MS && ids.every((id) => hit.ids.has(id))) return hit.reply && keep(hit.reply);
@@ -73,6 +73,7 @@ async function readEngine(orgId: string, ids: string[], asked: Set<string>, time
     asOf: replies.map((r) => r!.asOf).sort()[0],
     buckets: replies.flatMap((r) => r!.buckets),
     recent: replies.flatMap((r) => r!.recent),
+    truncated: replies.some((r) => r!.truncated),
   };
   remember(orgId, { at: now, ids: asked, reply });
   return reply;
@@ -99,19 +100,21 @@ async function fetchBatch(fleetIds: string[], secret: string, timeoutMs: number)
       console.error(`[org-activity] HTTP ${res.status}`);
       return null;
     }
-    const body = (await res.json()) as { asOf?: unknown; buckets?: unknown; recent?: unknown };
-    if (typeof body.asOf !== 'string' || !Array.isArray(body.buckets) || !Array.isArray(body.recent)) return null;
+    const body = (await res.json()) as { asOf?: unknown; buckets?: unknown; recent?: unknown; truncated?: unknown };
+    // Times must parse: one that doesn't would stall the client's replay without a word.
+    const time = (v: unknown): v is string => typeof v === 'string' && Number.isFinite(Date.parse(v));
+    if (!time(body.asOf) || !Array.isArray(body.buckets) || !Array.isArray(body.recent)) return null;
     const asked = new Set(fleetIds);
     // Only what was asked for, and only the fields the client uses: a reply can't widen either.
     const ours = (b: Record<string, unknown>): b is Record<string, unknown> & { fleetId: string; agentId: string | null } =>
       typeof b.fleetId === 'string' && asked.has(b.fleetId) && (b.agentId === null || typeof b.agentId === 'string');
     const buckets = (body.buckets as Array<Record<string, unknown>>).flatMap((b): LiveBucket[] =>
-      ours(b) && typeof b.at === 'string' && Number.isFinite(b.calls) && Number.isFinite(b.blocked)
+      ours(b) && time(b.at) && Number.isFinite(b.calls) && Number.isFinite(b.blocked)
         ? [{ fleetId: b.fleetId, agentId: b.agentId, at: b.at, calls: Number(b.calls), blocked: Number(b.blocked) }]
         : []);
     const recent = (body.recent as Array<Record<string, unknown>>).flatMap((b): LiveRecent[] =>
-      ours(b) && typeof b.last === 'string' ? [{ fleetId: b.fleetId, agentId: b.agentId, last: b.last }] : []);
-    return { asOf: body.asOf, buckets, recent };
+      ours(b) && time(b.last) ? [{ fleetId: b.fleetId, agentId: b.agentId, last: b.last }] : []);
+    return { asOf: body.asOf, buckets, recent, truncated: body.truncated === true };
   } catch {
     console.error('[org-activity] request failed');
     return null;

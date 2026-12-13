@@ -7,7 +7,8 @@ import { keyOf } from '@/lib/org-overview';
 /** The engine's reply, as /api/organization/activity passes it on (engine concepts/org-activity.ts). agentId null: calls that named no agent. */
 export interface LiveBucket { fleetId: string; agentId: string | null; at: string; calls: number; blocked: number }
 export interface LiveRecent { fleetId: string; agentId: string | null; last: string }
-export interface LiveReply { asOf: string; buckets: LiveBucket[]; recent: LiveRecent[] }
+/** `truncated`: the engine left rows out past its cap, so counts are at least what they say. */
+export interface LiveReply { asOf: string; buckets: LiveBucket[]; recent: LiveRecent[]; truncated: boolean }
 export interface Pulse { key: string; blocked: boolean }
 
 export const BUCKET_MS = 10_000;
