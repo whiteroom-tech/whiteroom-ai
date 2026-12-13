@@ -66,6 +66,13 @@ describe('fetchOrgActivity', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
+  it('callers that miss together share one engine read', async () => {
+    const [a, b2] = await Promise.all([fetchOrgActivity('o1', ['f1', 'f2']), fetchOrgActivity('o1', ['f1'])]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(a!.buckets.map((x) => x.fleetId)).toEqual(['f1', 'f2']);
+    expect(b2!.buckets.map((x) => x.fleetId)).toEqual(['f1']);
+  });
+
   it('asks in batches of 200, and answers null if any batch fails or there is no secret', async () => {
     const ids = Array.from({ length: 250 }, (_, i) => `f${i}`);
     expect((await fetchOrgActivity('o1', ids))!.buckets).toHaveLength(250);

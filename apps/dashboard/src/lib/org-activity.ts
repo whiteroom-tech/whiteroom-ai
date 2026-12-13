@@ -22,6 +22,8 @@ const MAX_CACHED_ORGS = 1_000;
 export const ACTIVITY_READS_PER_MINUTE = 10;
 
 const cache = new Map<string, { at: number; ids: Set<string>; reply: OrgActivity }>();
+/** Reads in progress, per org: callers that miss together share one. */
+const inFlight = new Map<string, { ids: Set<string>; read: Promise<OrgActivity | null> }>();
 
 /**
  * The org's activity, from the per-org cache when fresh and it covers every
@@ -41,6 +43,22 @@ export async function fetchOrgActivity(
   const hit = cache.get(orgId);
   if (hit && now - hit.at < ACTIVITY_TTL_MS && ids.every((id) => hit.ids.has(id))) return keep(hit.reply);
 
+  const pending = inFlight.get(orgId);
+  if (pending && ids.every((id) => pending.ids.has(id))) {
+    const r = await pending.read;
+    return r && keep(r);
+  }
+  const read = readEngine(orgId, ids, asked, timeoutMs, now);
+  inFlight.set(orgId, { ids: asked, read });
+  try {
+    const r = await read;
+    return r && keep(r);
+  } finally {
+    if (inFlight.get(orgId)?.read === read) inFlight.delete(orgId);
+  }
+}
+
+async function readEngine(orgId: string, ids: string[], asked: Set<string>, timeoutMs: number, now: number): Promise<OrgActivity | null> {
   const secret = process.env.WR_ENTITLEMENT_SYNC_SECRET;
   if (!secret) return null;
   const batches: string[][] = [];
@@ -55,7 +73,7 @@ export async function fetchOrgActivity(
   cache.delete(orgId);
   cache.set(orgId, { at: now, ids: asked, reply });
   while (cache.size > MAX_CACHED_ORGS) cache.delete(cache.keys().next().value!);
-  return keep(reply);
+  return reply;
 }
 
 async function fetchBatch(fleetIds: string[], secret: string, timeoutMs: number): Promise<OrgActivity | null> {

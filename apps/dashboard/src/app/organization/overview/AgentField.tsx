@@ -202,7 +202,7 @@ export const AgentField = memo(function AgentField({ agents, groupBy, onGroupBy,
       <div role="status" className="wr-sr-only">{feed.state === 'live' ? 'Live activity on' : feed.state === 'paused' ? 'Live activity paused, reconnecting' : ''}</div>
       {fresh > 0 && (
         <p className="wr-org-live__new">
-          New agents since you opened this: {fresh} · <button type="button" className="wr-link" onClick={() => router.refresh()} style={{ background: 'none', border: 0, padding: 0, color: 'var(--brand)', fontWeight: 600, font: 'inherit', cursor: 'pointer' }}>Refresh</button>
+          New agents since you opened this: {fresh} · <button type="button" className="wr-org-live__refresh" onClick={() => router.refresh()}>Refresh</button>
         </p>
       )}
 
