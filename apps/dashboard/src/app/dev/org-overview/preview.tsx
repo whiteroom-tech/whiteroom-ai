@@ -56,12 +56,51 @@ const row = (fleetId: string, label: string, ownerUserId: string, ownerEmail: st
 const FLEETS = [row('fleet-claims', 'Claims', 'u1', 'you@acme.test'), row('fleet-advice', 'Advice', 'u2', 'ana@acme.test'), row('fleet-ops', 'Operations', 'u3', 'bo@acme.test'), row('fleet-legacy', 'Legacy', 'u3', 'bo@acme.test')];
 const now = AS_OF;
 
-export function OrgOverviewPreview({ theme, tab = 'overview' }: { theme?: 'light' | 'dark'; tab?: 'overview' | 'controls' | 'risk' }) {
+/**
+ * A larger made-up org for the agent field (`?n=67` or `?n=2000`): every
+ * provider, multi-provider agents, unnamed calls, retired and register-only
+ * agents, all risk ratings, and calls spread over the window. Seeded, so
+ * every render is the same.
+ */
+function bigOrg(n: number): { data: OrgTabData; fleets: OrgFleetRow[] } {
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const NAMES = ['claims-ops', 'service-desk', 'it-platform', 'wealth-advice', 'underwriting', 'finance-ops', 'fraud', 'hr-help', 'legal-review', 'marketing'];
+  const WORDS = ['intake', 'triage', 'summary', 'router', 'check', 'notes', 'letters', 'qa', 'search', 'draft', 'review', 'match', 'compare', 'lookup', 'agent'];
+  const MAKERS = [A, H, O, Z, B, L];
+  const fleetN = n > 600 ? 40 : 6;
+  const ids = Array.from({ length: fleetN }, (_, i) => (i < NAMES.length ? NAMES[i] : `fleet-${i + 1}`));
+  const agents: Record<string, Array<[string | null, SnapshotModel[], number | null]>> = Object.fromEntries(ids.map((f) => [f, []]));
+  const register: OrgTabData['register'] = [];
+  for (let i = 0; i < n; i++) {
+    const f = ids[Math.floor(rnd() * fleetN)];
+    const name = `${WORDS[Math.floor(rnd() * WORDS.length)]}-${WORDS[Math.floor(rnd() * WORDS.length)]}-${i}`;
+    const r = rnd();
+    const mk = Math.floor(rnd() * 6);
+    // A second model from another maker, so no agent lists one model twice (the engine groups by model).
+    const models = r < 0.06 ? [] : [MAKERS[mk](Math.floor(50 + rnd() * 4000)), ...(rnd() < 0.2 ? [MAKERS[(mk + 1 + Math.floor(rnd() * 5)) % 6](Math.floor(10 + rnd() * 600))] : [])];
+    const h = models.length === 0 ? null : rnd() < 0.5 ? Math.floor(rnd() * 2) : Math.floor(rnd() * 160);
+    agents[f].push([i % 23 === 0 ? null : name, models, h]);
+    if (i % 23 === 0) continue;
+    const k = rnd();
+    register.push({ fleetId: f, agentId: name, status: rnd() < 0.04 ? 'retired' : 'in_use', riskRating: k < 0.08 ? 'high' : k < 0.38 ? 'medium' : k < 0.78 ? 'low' : null,
+      decisionRole: 'supports', lastTestedOn: rnd() < 0.5 ? '2026-11-30' : '2026-05-01', evidenceCount: rnd() < 0.8 ? 1 : 0 });
+  }
+  return {
+    // Relative to the current hour, so Colour by Activity shows recent calls in the browser.
+    data: { asOf: new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000).toISOString(), unavailable: [], fleet: null, register,
+      fleets: ids.map((f) => ({ ...(fleet(f, []) as Extract<SnapshotFleet, { exists: true }>), agents: agents[f].map(([agentId, models, h]) => ({ agentId, models, lastCallHour: h === null ? null : new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000 - h * 3_600_000).toISOString() })) })) },
+    fleets: ids.map((f, i) => row(f, f.replace(/-/g, ' '), i === 0 ? 'u1' : `u${i + 1}`, `owner${i + 1}@acme.test`)),
+  };
+}
+
+export function OrgOverviewPreview({ theme, tab = 'overview', v2 = true, n = 0 }: { theme?: 'light' | 'dark'; tab?: 'overview' | 'controls' | 'risk'; v2?: boolean; n?: number }) {
+  const big = n > 0 ? bigOrg(n) : null;
   return (
     <div className="wr-shell" data-theme={theme} style={{ minHeight: '100vh', background: 'var(--bg)', color: 'var(--tx)' }}>
     <div style={{ maxWidth: 1440, margin: '0 auto', padding: '24px 24px 80px', background: 'var(--bg)', minHeight: '100vh' }}>
       {tab === 'overview' && (
-        <OverviewTab data={DATA} orgFleets={FLEETS} members={3} windowDays={7} viewerId="u1" consoleMode={false} activeFleet={null}
+        <OverviewTab data={big?.data ?? DATA} orgFleets={big?.fleets ?? FLEETS} members={3} windowDays={7} viewerId="u1" consoleMode={false} activeFleet={null} v2={v2}
           audit={[{ id: '1', actorEmail: 'you@acme.test', action: 'member.invite', targetEmail: 'bo@acme.test', details: null, createdAt: now }]} />
       )}
       {tab === 'controls' && <ControlsTab data={DATA} orgFleets={FLEETS} windowDays={7} viewerId="u1" consoleMode={false} activeFleet={null} />}

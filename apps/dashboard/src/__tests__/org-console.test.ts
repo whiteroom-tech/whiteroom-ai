@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { orgConsoleOn, pickTab, pickWindow, tabHref, tabsFor } from '@/lib/org-console';
+import { orgConsoleOn, orgOverviewV2On, pickTab, pickWindow, tabHref, tabsFor } from '@/lib/org-console';
 
 describe('org console routing', () => {
-  afterEach(() => { delete process.env.WR_ORG_CONSOLE; });
+  afterEach(() => { delete process.env.WR_ORG_CONSOLE; delete process.env.WR_ORG_OVERVIEW_V2; });
 
   it('is on only when the flag says exactly on', () => {
     expect(orgConsoleOn()).toBe(false);
@@ -10,6 +10,14 @@ describe('org console routing', () => {
     expect(orgConsoleOn()).toBe(false);
     process.env.WR_ORG_CONSOLE = 'on';
     expect(orgConsoleOn()).toBe(true);
+  });
+
+  it('shows the agent field Overview only when its flag says exactly on', () => {
+    expect(orgOverviewV2On()).toBe(false);
+    process.env.WR_ORG_OVERVIEW_V2 = '1';
+    expect(orgOverviewV2On()).toBe(false);
+    process.env.WR_ORG_OVERVIEW_V2 = 'on';
+    expect(orgOverviewV2On()).toBe(true);
   });
 
   it('gives owners and admins four tabs and a member only People and fleets', () => {

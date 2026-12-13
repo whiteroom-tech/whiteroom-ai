@@ -8,6 +8,11 @@ export function orgConsoleOn(): boolean {
   return process.env.WR_ORG_CONSOLE === 'on';
 }
 
+/** The agent field Overview (agent field spec): on in staging first, prod on go. Read on the server only. */
+export function orgOverviewV2On(): boolean {
+  return process.env.WR_ORG_OVERVIEW_V2 === 'on';
+}
+
 export const ORG_TABS = ['overview', 'controls', 'risk', 'people'] as const;
 export type OrgTab = (typeof ORG_TABS)[number];
 

@@ -282,6 +282,147 @@ describe('org console, Overview', () => {
     act(() => radio('View', 'Fleets').click());
     expect(el.querySelector('.wr-org-row')!.textContent).toContain('Not available right now');
   });
+
+  describe('agent field (WR_ORG_OVERVIEW_V2)', () => {
+    const RO = globalThis.ResizeObserver;
+    beforeEach(() => { globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as never; });
+    afterEach(() => { globalThis.ResizeObserver = RO; });
+    const tiles = () => [...el.querySelectorAll<HTMLButtonElement>('.wr-org-tile')];
+    const type = (input: HTMLInputElement, value: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    it('replaces the map with the field and the breakdown bars; flag off keeps the map', () => {
+      render({ mine: mineFor('owner'), tab: 'overview', data: overview(), overviewV2: true });
+      for (const s of ['Every agent, one square each', 'Breakdown', 'Pick a square or a group', 'All agents', 'triage', 'idle-bot']) expect(text()).toContain(s);
+      expect(text()).not.toContain('Where they run, and which models they call');
+      expect(tiles().map((t) => t.getAttribute('aria-label')!.split(',')[0]).sort()).toEqual(['idle-bot', 'triage']);
+      expect(tiles().find((t) => t.title === 'triage')!.getAttribute('aria-label')).toContain('high risk');
+      act(() => root?.unmount()); root = null;
+      render({ mine: mineFor('owner'), tab: 'overview', data: overview() });
+      expect(text()).toContain('Where they run, and which models they call');
+      expect(tiles()).toHaveLength(0);
+    });
+
+    it('a group label opens the group in the side panel and filters the table; a square opens the agent', () => {
+      render({ mine: mineFor('owner'), tab: 'overview', data: overview(), overviewV2: true });
+      act(() => radio('Group by', 'Risk').click());
+      act(() => btn((b) => b.classList.contains('wr-org-field__label') && b.textContent!.startsWith('High risk')).click());
+      const panel = el.querySelector('.wr-org-detail')!.textContent!;
+      for (const s of ['Risk', 'High risk', 'Show in table', 'Top by spend', 'triage']) expect(panel).toContain(s);
+      expect(text()).toContain('Agents: High risk');
+      expect(tiles().filter((t) => t.classList.contains('is-dim')).map((t) => t.title)).toEqual(['idle-bot']);
+      act(() => tiles().find((t) => t.title === 'triage')!.click());
+      expect(el.querySelector('.wr-org-detail')!.textContent).toContain('Agent in fleet-claims');
+    });
+
+    it('searches the field and the table together', () => {
+      render({ mine: mineFor('owner'), tab: 'overview', data: overview(), overviewV2: true });
+      type(el.querySelector<HTMLInputElement>('.wr-org-field input[type="search"]')!, 'gpt');
+      expect(tiles().filter((t) => !t.classList.contains('is-dim')).map((t) => t.title)).toEqual(['triage']);
+      expect(el.querySelector<HTMLInputElement>('#org-agents input[type="search"]')!.value).toBe('gpt');
+    });
+
+    it('groups the table with the field, opens the first group, and toggles the rest', () => {
+      render({ mine: mineFor('owner'), tab: 'overview', data: overview(), overviewV2: true });
+      // One fleet: the table starts ungrouped.
+      expect(el.querySelectorAll('.wr-org-grp')).toHaveLength(0);
+      act(() => radio('Group the table by', 'Risk').click());
+      const heads = () => [...el.querySelectorAll<HTMLButtonElement>('.wr-org-grp')];
+      expect(heads().map((b) => [b.textContent!.replace(/[▾▸]/, '').split('1 agent')[0].trim(), b.getAttribute('aria-expanded')])).toEqual([['High risk', 'true'], ['Not rated', 'false']]);
+      expect(heads()[0].textContent).toContain('1 high risk');
+      act(() => heads()[1].click());
+      expect(heads()[1].getAttribute('aria-expanded')).toBe('true');
+      // The field follows the table's grouping.
+      expect(radio('Group by', 'Risk').getAttribute('aria-checked')).toBe('true');
+      act(() => radio('Group the table by', 'No grouping').click());
+      expect(heads()).toHaveLength(0);
+    });
+
+    it('opens the first group again when a search hides every group the viewer opened', () => {
+      render({ mine: mineFor('owner'), tab: 'overview', data: overview(), overviewV2: true });
+      act(() => radio('Group the table by', 'Risk').click());
+      const heads = () => [...el.querySelectorAll<HTMLButtonElement>('.wr-org-grp')];
+      act(() => heads()[1].click()); // open Not rated
+      act(() => heads()[0].click()); // close High risk
+      expect(heads().map((b) => b.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
+      type(el.querySelector<HTMLInputElement>('#org-agents input[type="search"]')!, 'triage');
+      expect(heads().map((b) => b.getAttribute('aria-expanded'))).toEqual(['true']);
+      // Search cleared: the viewer's own choice is back.
+      type(el.querySelector<HTMLInputElement>('#org-agents input[type="search"]')!, '');
+      expect(heads().map((b) => b.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
+      // Closing every group on purpose stays closed.
+      act(() => heads()[1].click());
+      expect(heads().map((b) => b.getAttribute('aria-expanded'))).toEqual(['false', 'false']);
+    });
+
+    it('moves with arrow keys, Home and End inside a group, and Tab goes group by group', () => {
+      const d = overview();
+      const f = d.fleets[0] as Extract<(typeof d.fleets)[number], { exists: true }>;
+      f.agents = [...f.agents, ...['a1', 'a2', 'a3'].map((agentId, i) => ({ agentId, lastCallHour: '2026-12-12T09:00:00Z', models: [model('anthropic', 'claude-haiku-5-5', 9 - i)] }))];
+      render({ mine: mineFor('owner'), tab: 'overview', data: d, overviewV2: true });
+      act(() => radio('Group by', 'Model provider').click());
+      const key = (k: string, shift = false) => act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey: shift, bubbles: true, cancelable: true })); });
+      const at = () => { const a = document.activeElement as HTMLElement; return a.classList.contains('wr-org-tile') ? a.title : a.textContent!.split(/\d/)[0].trim(); };
+      // Anthropic: triage (most spend) then a1, a2, a3; No calls: idle-bot.
+      const first = tiles().find((t) => t.tabIndex === 0 && t.title === 'triage')!;
+      act(() => first.focus());
+      key('ArrowRight'); expect(at()).toBe('a1');
+      key('End'); expect(at()).toBe('a3');
+      key('Home'); expect(at()).toBe('triage');
+      key('ArrowLeft'); expect(at()).toBe('triage');
+      key('ArrowRight');
+      // Tab: the next group's label, then its squares; Shift+Tab back.
+      key('Tab'); expect(at()).toBe('No calls');
+      key('Tab'); expect(at()).toBe('idle-bot');
+      key('Tab', true); key('Tab', true); expect(at()).toBe('a1');
+      // Out of the field both ways: Tab past the last stop, Shift+Tab before the first.
+      key('Tab'); key('Tab'); key('Tab');
+      expect(el.querySelector('.wr-org-field__draw')!.contains(document.activeElement)).toBe(false);
+      expect(document.activeElement).not.toBe(document.body);
+      act(() => btn((b) => b.classList.contains('wr-org-field__label')).focus());
+      key('Tab', true);
+      expect((document.activeElement as HTMLInputElement).placeholder).toBe('Find an agent or model');
+    });
+
+    it('Escape clears a pick', () => {
+      render({ mine: mineFor('owner'), tab: 'overview', data: overview(), overviewV2: true });
+      const label = btn((b) => b.classList.contains('wr-org-field__label'));
+      act(() => label.click());
+      expect(el.querySelector('.wr-org-detail')!.textContent).toContain('Show in table');
+      act(() => { label.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+      expect(el.querySelector('.wr-org-detail')!.textContent).toContain('Pick a square or a group');
+    });
+
+    it('past 1,500 agents shows 120 a group and a "+N more" square that picks the group and goes to the table', () => {
+      const d = overview();
+      const f = d.fleets[0] as Extract<(typeof d.fleets)[number], { exists: true }>;
+      f.agents = [...f.agents, ...Array.from({ length: 1600 }, (_, i) => ({ agentId: `bulk-${i}`, lastCallHour: '2026-12-12T09:00:00Z', models: [model('anthropic', 'claude-haiku-5-5', 1)] }))];
+      const had = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+      const scroll = vi.fn();
+      Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scroll, configurable: true, writable: true });
+      try {
+        render({ mine: mineFor('owner'), tab: 'overview', data: d, overviewV2: true });
+        expect(tiles().filter((t) => !t.classList.contains('is-more'))).toHaveLength(120);
+        const more = tiles().find((t) => t.classList.contains('is-more'))!;
+        expect(more.textContent).toBe('+1482');
+        // Reached by Tab: label, its squares' stop, then "+N more".
+        act(() => btn((b) => b.classList.contains('wr-org-field__label')).focus());
+        for (let i = 0; i < 2; i++) act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); });
+        expect(document.activeElement).toBe(more);
+        act(() => more.click());
+        expect(text()).toContain('Agents: fleet-claims');
+        expect(scroll).toHaveBeenCalled();
+        // Again: keeps the pick rather than clearing it.
+        act(() => tiles().find((t) => t.classList.contains('is-more'))!.click());
+        expect(text()).toContain('Agents: fleet-claims');
+      } finally {
+        if (had) Object.defineProperty(Element.prototype, 'scrollIntoView', had);
+        else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      }
+    });
+  });
 });
 
 
