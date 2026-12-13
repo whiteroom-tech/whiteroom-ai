@@ -110,6 +110,15 @@ suite('org baseline tables against Postgres', () => {
     await expect(base.saveOrgRules({ ...ctx, actor: { id: 't-mem', email: null } }, [{ ruleType: 'keyword', version: null, mode: 'watch', params: { keywords: ['x'] } }])).rejects.toThrow('Not allowed.');
   });
 
+  it('pending: a save marks every target fleet at the org’s gen, never over a newer line', async () => {
+    const gen = Number((await q(`SELECT baseline_gen FROM organizations WHERE id = 't-o'`))[0].baseline_gen);
+    await q(`INSERT INTO org_rule_status (org_id, fleet_id, gen, status) VALUES ('t-o', 'fleet-own', $1, 'applied')`, [gen + 1000]);
+    await base.markPending('t-o', ['fleet-mem', 'fleet-own']);
+    expect(await q(`SELECT fleet_id, status, gen::int FROM org_rule_status WHERE org_id = 't-o' ORDER BY fleet_id`))
+      .toEqual([{ fleet_id: 'fleet-mem', status: 'pending', gen }, { fleet_id: 'fleet-own', status: 'applied', gen: gen + 1000 }]);
+    await q(`DELETE FROM org_rule_status WHERE fleet_id = 'fleet-own'`);
+  });
+
   it('syncing: a member’s fleet is covered, a Sandbox one never, and the result is recorded', async () => {
     const r = await sync.syncOrgFleet('t-o', 'fleet-mem');
     expect(r).toMatchObject({ covered: true, orgId: 't-o' });
@@ -140,5 +149,18 @@ suite('org baseline tables against Postgres', () => {
     expect(after).toBeGreaterThan(gen);
     const bodies = fetchMock.mock.calls.map((c) => JSON.parse(String((c as unknown as [string, RequestInit])[1].body)));
     expect(bodies).toEqual([{ action: 'org_rules_sync', fleet_id: 'fleet-mem', gen: after, rules: [] }]);
+    // Off: the org keeps no line for an ex-member's fleet, so nothing for its admins to retry.
+    expect(await q(`SELECT 1 FROM org_rule_status WHERE org_id = 't-o' AND fleet_id = 'fleet-mem'`)).toEqual([]);
+    expect(await base.orgMayRetry('t-o', 'fleet-mem')).toBe(false);
+  });
+
+  it('notices: with the kind column, the console notice is read and dismissed apart from the baseline one, flag or not', async () => {
+    delete process.env.WR_ORG_BASELINE;
+    await q(`INSERT INTO organization_members (org_id, user_id, role, status) VALUES ('t-o', 't-x', 'member', 'active')`);
+    await q(`INSERT INTO org_console_notice (user_id, org_id, kind) VALUES ('t-x', 't-o', 'baseline')`);
+    expect(await notice.noticeFor('t-x')).toBeNull();
+    await notice.dismissNotice('t-x');
+    expect(await q(`SELECT kind FROM org_console_notice WHERE user_id = 't-x'`)).toEqual([{ kind: 'baseline' }]);
+    process.env.WR_ORG_BASELINE = 'on';
   });
 });

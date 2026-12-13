@@ -47,14 +47,16 @@ CREATE TABLE IF NOT EXISTS org_fleet_exclusions (
 );
 
 -- 4. The last sync of each fleet: what the engine said, rule by rule
---    (rules: [{ orgRuleId, ruleType, version, ruleId?, error? }]), for the
---    Fully applied and Needs attention tiles and Retry. A sync never
---    overwrites one with a higher gen.
+--    (rules: [{ orgRuleId, ruleType, version, ruleId?, engineVersion?, error? }]),
+--    for the Fully applied and Needs attention tiles and Retry. 'pending': a
+--    save marked it and its sync hasn't answered yet. A sync never
+--    overwrites one with a higher gen. A fleet whose owner left the org has
+--    no row once its rules are off.
 CREATE TABLE IF NOT EXISTS org_rule_status (
   org_id     text NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
   fleet_id   text NOT NULL,
   gen        bigint NOT NULL,
-  status     text NOT NULL CHECK (status IN ('applied', 'partial', 'failed')),
+  status     text NOT NULL CHECK (status IN ('pending', 'applied', 'partial', 'failed')),
   error      text,
   rules      jsonb NOT NULL DEFAULT '[]'::jsonb,
   updated_at timestamptz NOT NULL DEFAULT now(),

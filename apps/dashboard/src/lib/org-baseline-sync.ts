@@ -22,6 +22,7 @@ import { db } from '@/lib/db';
 import { isSandboxFleetId } from '@/lib/fleet-helpers';
 import { engineAuthHeaders, PROXY_URL } from '@/lib/whiteroom/client';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
+import { keywordSet } from '@/lib/org-baseline-params';
 
 type Queryable = Pick<ReturnType<typeof db>, 'query'>;
 
@@ -57,6 +58,7 @@ const UNREACHABLE = 'Couldn’t reach WhiteRoom. Retry in a minute.';
 const REFUSED = 'Couldn’t add. Retry in a minute.';
 const GONE = 'This fleet no longer exists.';
 const NOT_CONFIRMED = 'WhiteRoom didn’t confirm this rule. Retry.';
+const STILL_STALE = 'Couldn’t add: the fleet has newer settings from elsewhere. Retry.';
 
 /** Bumps the org's baseline_gen from the global sequence. Call inside the transaction that made the change. */
 export async function bumpOrgGen(q: Queryable, orgId: string): Promise<void> {
@@ -117,6 +119,8 @@ export interface SyncState {
   excluded: boolean;
   rules: Array<OrgRule & { actorExists: boolean }>;
   ownerToken: string | null;
+  /** The org's last recorded result for this fleet, rule by rule: what changed is judged against it. */
+  prevRules: RuleResult[];
 }
 
 /**
@@ -202,8 +206,11 @@ export async function readSyncState(fleetId: string, hintOrgId: string | null): 
       gen = Number((await client.query(`SELECT nextval('org_baseline_gen')::text AS gen`)).rows[0].gen);
     }
     const token = owner ? await ownerToken(client, owner, fleetId) : null;
+    const prev = orgId
+      ? (await client.query(`SELECT rules FROM org_rule_status WHERE org_id = $1 AND fleet_id = $2`, [orgId, fleetId])).rows[0]?.rules
+      : null;
     await client.query('COMMIT');
-    return { fleetId, owner, ownerOrg, orgId, gen, excluded, rules, ownerToken: token };
+    return { fleetId, owner, ownerOrg, orgId, gen, excluded, rules, ownerToken: token, prevRules: Array.isArray(prev) ? prev : [] };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;
@@ -212,8 +219,8 @@ export async function readSyncState(fleetId: string, hintOrgId: string | null): 
   }
 }
 
-/** One rule's result, as kept in org_rule_status.rules. */
-export interface RuleResult { orgRuleId: string; ruleType: string; version: number; ruleId?: string; error?: string }
+/** One rule's result, as kept in org_rule_status.rules. `version`: the org rule's; `engineVersion`: the fleet rule's, as the engine said. */
+export interface RuleResult { orgRuleId: string; ruleType: string; version: number; ruleId?: string; engineVersion?: number; error?: string }
 
 export type SyncOutcome =
   | { outcome: 'applied' | 'partial' | 'failed'; error: string | null; rules: RuleResult[] }
@@ -235,7 +242,11 @@ export function outcomeOf(status: number, json: unknown, sent: OrgRule[]): SyncO
       const got = replied.get(r.id);
       const error = got ? str(got.error) : NOT_CONFIRMED;
       const ruleId = got ? str(got.ruleId) : undefined;
-      return { orgRuleId: r.id, ruleType: r.ruleType, version: r.version, ...(ruleId && { ruleId }), ...(error && { error: error.slice(0, 300) }) };
+      const engineVersion = got && typeof got.version === 'number' ? got.version : undefined;
+      return {
+        orgRuleId: r.id, ruleType: r.ruleType, version: r.version,
+        ...(ruleId && { ruleId }), ...(engineVersion !== undefined && { engineVersion }), ...(error && { error: error.slice(0, 300) }),
+      };
     });
     const firstError = rules.find((r) => r.error)?.error ?? null;
     return { outcome: firstError ? 'partial' : 'applied', error: firstError, rules };
@@ -252,9 +263,11 @@ export function outcomeOf(status: number, json: unknown, sent: OrgRule[]): SyncO
 export interface SyncResult {
   fleetId: string;
   orgId: string | null;
-  outcome: 'applied' | 'partial' | 'failed' | 'stale' | 'skipped';
+  outcome: 'applied' | 'partial' | 'failed' | 'skipped';
   error?: string | null;
   covered?: boolean;
+  /** Something on the fleet changed: a rule added, changed or taken off. */
+  changed?: boolean;
 }
 
 /** Records a sync's result, never over one with a higher gen. Best effort. */
@@ -274,13 +287,28 @@ async function recordStatus(orgId: string, fleetId: string, gen: number, o: Excl
 }
 
 /**
- * The fleet's history names who made the change (spec §5.2): one row per org
- * rule the engine added or changed, so the rule's entries find their person;
- * one with no rule for a removal.
+ * The rules this sync actually changed on the fleet, judged against the
+ * last recorded result: one the engine now holds at another rule or version
+ * than before. Every rule sent when nothing was recorded. A removal changed
+ * the fleet when rules were on it before.
  */
-async function recordWho(actor: string, fleetId: string, rules: RuleResult[]): Promise<void> {
-  const applied = rules.filter((r) => r.ruleId && !r.error);
-  const bodies = applied.length ? applied.map((r) => JSON.stringify({ rule_id: r.ruleId })) : ['{}'];
+export function changedRules(prev: readonly RuleResult[], now: readonly RuleResult[]): RuleResult[] {
+  const had = new Map(prev.filter((r) => r.ruleId).map((r) => [r.orgRuleId, r]));
+  return now.filter((r) => {
+    if (!r.ruleId || r.error) return false;
+    const was = had.get(r.orgRuleId);
+    if (!was || was.ruleId !== r.ruleId) return true;
+    return r.engineVersion !== undefined ? was.engineVersion !== r.engineVersion : was.version !== r.version;
+  });
+}
+
+/**
+ * The fleet's history names who made the change (spec §5.2): one row per org
+ * rule this sync changed, so the rule's entries find their person; one with
+ * no rule for a removal. Nothing when nothing changed.
+ */
+async function recordWho(actor: string, fleetId: string, changed: RuleResult[], removed: boolean): Promise<void> {
+  const bodies = changed.length ? changed.map((r) => JSON.stringify({ rule_id: r.ruleId })) : removed ? ['{}'] : [];
   for (const body of bodies) await recordControlAction(actor, fleetId, ORG_SYNC_ACTION, body, '{}');
 }
 
@@ -323,6 +351,8 @@ export interface SyncOptions {
   token?: string | null;
   actor?: string | null;
   timeoutMs?: number;
+  /** Self-heal: the engine's list showed org rules on the fleet, so emptying it is a change. */
+  hadOrgRules?: boolean;
 }
 
 /**
@@ -335,44 +365,67 @@ export async function syncOrgFleet(hintOrgId: string | null, fleetId: string, op
   if (!orgBaselineOn()) return { fleetId, orgId: hintOrgId, outcome: 'skipped' };
   // Sandbox fleets never carry org rules (spec §5.2): nothing to send.
   if (isSandboxFleetId(fleetId)) return { fleetId, orgId: hintOrgId, outcome: 'skipped' };
+  let state: SyncState;
   let plan: SyncPlan;
+  let o: SyncOutcome;
   try {
-    plan = planSync(await readSyncState(fleetId, hintOrgId), opts);
+    state = await readSyncState(fleetId, hintOrgId);
+    plan = planSync(state, opts);
+    o = await sendSync(plan, opts.timeoutMs);
+    if (o.outcome === 'stale') {
+      // The fleet holds a higher gen, from an org it was in before: a new
+      // number for this org (the global sequence), once, then the same again.
+      if (plan.orgId) await bumpOrgGen(db(), plan.orgId);
+      state = await readSyncState(fleetId, hintOrgId);
+      plan = planSync(state, opts);
+      o = await sendSync(plan, opts.timeoutMs);
+      if (o.outcome === 'stale') o = { outcome: 'failed', error: STILL_STALE, rules: outcomeRules(plan.rules) };
+    }
   } catch {
     console.error('[org-baseline] sync read failed');
     return { fleetId, orgId: hintOrgId, outcome: 'failed', error: REFUSED };
   }
-  const o = await sendSync(plan, opts.timeoutMs);
-  if (o.outcome === 'stale') return { fleetId, orgId: plan.orgId, outcome: 'stale', covered: plan.covered };
+  const ok = o.outcome !== 'failed';
+  // The owner left the org: once the rules are off, the org keeps no line for the fleet.
+  const left = !state.ownerOrg && !!plan.orgId;
   if (plan.orgId) {
-    await recordStatus(plan.orgId, fleetId, plan.gen, o);
+    if (left && ok) await db().query(`DELETE FROM org_rule_status WHERE org_id = $1 AND fleet_id = $2`, [plan.orgId, fleetId]).catch(() => {});
+    else await recordStatus(plan.orgId, fleetId, plan.gen, o);
     // The fleet belongs to another org now: the asking org's old line for it goes.
-    if (hintOrgId && hintOrgId !== plan.orgId && o.outcome !== 'failed') {
+    if (hintOrgId && hintOrgId !== plan.orgId && ok) {
       await db().query(`DELETE FROM org_rule_status WHERE org_id = $1 AND fleet_id = $2`, [hintOrgId, fleetId]).catch(() => {});
     }
   }
-  if (o.outcome !== 'failed' && plan.actor) await recordWho(plan.actor, fleetId, o.rules).catch(() => {});
-  return { fleetId, orgId: plan.orgId, outcome: o.outcome, error: o.error, covered: plan.covered };
+  const changed = ok ? changedRules(state.prevRules, o.rules) : [];
+  const removed = ok && plan.rules.length === 0 && (opts.hadOrgRules === true || state.prevRules.some((r) => r.ruleId && !r.error));
+  if (plan.actor && (changed.length || removed)) await recordWho(plan.actor, fleetId, changed, removed).catch(() => {});
+  return { fleetId, orgId: plan.orgId, outcome: o.outcome, error: o.error, covered: plan.covered, changed: changed.length > 0 || removed };
 }
 
-/** Runs `fn` over every item, at most `size` at once. */
-export async function inBatches<T, R>(items: readonly T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = [];
-  for (let i = 0; i < items.length; i += size) out.push(...(await Promise.all(items.slice(i, i + size).map(fn))));
-  return out;
-}
+export interface FanOutSummary { fleets: number; applied: number; partial: number; failed: number; notReached: number }
 
-export interface FanOutSummary { fleets: number; applied: number; partial: number; failed: number }
+/** Per fleet in a fan-out: one slow fleet can't hold up its batch for long. */
+const FAN_OUT_FLEET_MS = 5_000;
 
-/** Syncs many fleets for one org, 10 at a time (spec §5.3). Never throws. */
-export async function syncOrgFleets(orgId: string, fleetIds: readonly string[]): Promise<FanOutSummary> {
-  const ids = [...new Set(fleetIds)].filter((f) => !isSandboxFleetId(f));
-  const results = await inBatches(ids, 10, (f) => syncOrgFleet(orgId, f));
+/**
+ * Syncs many fleets for one org, 10 at a time (spec §5.3). No batch starts
+ * after `deadline`: those fleets keep the row they have (pending after a
+ * save) for Retry. The caller passes fleets already narrowed (covered,
+ * owned, not Sandbox); syncOrgFleet skips a Sandbox one anyway. Never throws.
+ */
+export async function syncOrgFleets(orgId: string, fleetIds: readonly string[], { deadline = Infinity, timeoutMs = FAN_OUT_FLEET_MS }: { deadline?: number; timeoutMs?: number } = {}): Promise<FanOutSummary> {
+  const results: SyncResult[] = [];
+  let notReached = 0;
+  for (let i = 0; i < fleetIds.length; i += 10) {
+    if (Date.now() >= deadline) { notReached = fleetIds.length - i; break; }
+    results.push(...(await Promise.all(fleetIds.slice(i, i + 10).map((f) => syncOrgFleet(orgId, f, { timeoutMs })))));
+  }
   return {
-    fleets: ids.length,
-    applied: results.filter((r) => r.outcome === 'applied' || r.outcome === 'stale').length,
+    fleets: fleetIds.length,
+    applied: results.filter((r) => r.outcome === 'applied').length,
     partial: results.filter((r) => r.outcome === 'partial').length,
     failed: results.filter((r) => r.outcome === 'failed').length,
+    notReached,
   };
 }
 
@@ -482,6 +535,12 @@ export function engineMatches(engine: readonly EngineOrgRule[], wanted: readonly
     if (e.mode !== w.mode) return false;
     if (w.response && e.response !== w.response) return false;
     if ((e.alsoNotify === true) !== w.alsoNotify) return false;
+    if (w.ruleType === 'keyword') {
+      // Keywords as the engine tells them apart (case, spacing): two lists it holds the same compare equal.
+      const { keywords: wk, ...wRest } = w.params;
+      const { keywords: ek, ...eRest } = (e.params && typeof e.params === 'object' ? e.params : {}) as Record<string, unknown>;
+      return same(keywordSet(wk), keywordSet(ek)) && same(wRest, eRest);
+    }
     return same(w.params, e.params);
   });
 }
@@ -507,8 +566,8 @@ export async function healOrgFleet(userId: string, fleetId: string, engine: read
       wanted = ex.length ? [] : rows.map(orgRuleOf);
     }
     if (engineMatches(engine, wanted)) return false;
-    const r = await syncOrgFleet(orgId, fleetId, { selfHeal: true, timeoutMs });
-    return r.outcome === 'applied' || r.outcome === 'partial';
+    const r = await syncOrgFleet(orgId, fleetId, { selfHeal: true, timeoutMs, hadOrgRules: engine.length > 0 });
+    return r.changed === true;
   } catch {
     console.error('[org-baseline] self-heal failed');
     return false;

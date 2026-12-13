@@ -9,9 +9,10 @@
 // Kept apart from lib/organization-actions.ts, which the sidebar imports: a
 // 'use server' module's exports are named in the bundle of whatever imports it.
 
+import { after } from 'next/server';
 import { NotAdminError } from '@/lib/admin';
-import { coveredFleetIds, orgMayRetry, saveOrgRules, setOrgExclusions } from '@/lib/org-baseline';
-import { orgBaselineOn, syncOrgFleet, syncOrgFleets, type FanOutSummary, type OrgRule } from '@/lib/org-baseline-sync';
+import { coveredFleetIds, markPending, orgMayRetry, saveOrgRules, setOrgExclusions } from '@/lib/org-baseline';
+import { orgBaselineOn, syncOrgFleet, syncOrgFleets, type OrgRule } from '@/lib/org-baseline-sync';
 import { canManage, currentActor, getActiveMembership, OrgAccessError, OrgError, type MutationContext } from '@/lib/organizations';
 
 export type BaselineResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -34,34 +35,55 @@ async function managed(): Promise<MutationContext> {
   return { actor, orgId: membership.orgId, as: 'org' };
 }
 
+/** The longest a fan-out keeps starting batches after the response; fleets not reached stay pending. */
+const FAN_OUT_DEADLINE_MS = 120_000;
+
 /**
- * Saves org rules (each with the version the admin saw), then puts them on
- * every covered fleet, 10 at a time. The save stands even if some fleets
- * couldn't take them: each fleet's result is in org_rule_status.
+ * Marks the fleets pending, then syncs them after the response (Next's
+ * after()), 10 at a time with a per-fleet timeout, so a 200-fleet save can't
+ * outlast the request. Progress is read from org_rule_status.
  */
-export async function saveOrgBaseline(rules: unknown): Promise<BaselineResult<{ rules: OrgRule[]; sync: FanOutSummary }>> {
+async function fanOutLater(orgId: string, fleetIds: string[]): Promise<void> {
+  await markPending(orgId, fleetIds);
+  after(async () => {
+    try {
+      await syncOrgFleets(orgId, fleetIds, { deadline: Date.now() + FAN_OUT_DEADLINE_MS });
+    } catch {
+      console.error('[org-baseline] fan-out failed');
+    }
+  });
+}
+
+/**
+ * Saves org rules (each with the version the admin saw). Every covered fleet
+ * is marked pending and gets them after the response. The save stands even if
+ * some fleets can't take them: each fleet's result is in org_rule_status.
+ */
+export async function saveOrgBaseline(rules: unknown): Promise<BaselineResult<{ rules: OrgRule[]; fleets: number }>> {
   try {
     const ctx = await managed();
     const saved = await saveOrgRules(ctx, rules);
-    const sync = await syncOrgFleets(ctx.orgId, await coveredFleetIds(ctx.orgId));
-    return { ok: true, rules: saved, sync };
+    const fleets = await coveredFleetIds(ctx.orgId);
+    await fanOutLater(ctx.orgId, fleets);
+    return { ok: true, rules: saved, fleets: fleets.length };
   } catch (err) {
     return refused(err);
   }
 }
 
-/** Sets the fleets left out, as a whole list; the fleets that changed are synced. */
-export async function setOrgBaselineExclusions(fleetIds: unknown): Promise<BaselineResult<{ sync: FanOutSummary }>> {
+/** Sets the fleets left out, as a whole list; the fleets that changed are synced after the response. */
+export async function setOrgBaselineExclusions(fleetIds: unknown): Promise<BaselineResult<{ fleets: number }>> {
   try {
     const ctx = await managed();
     const changed = await setOrgExclusions(ctx, fleetIds);
-    return { ok: true, sync: await syncOrgFleets(ctx.orgId, changed) };
+    await fanOutLater(ctx.orgId, changed);
+    return { ok: true, fleets: changed.length };
   } catch (err) {
     return refused(err);
   }
 }
 
-/** Retry: syncs one fleet the console shows, or one that left and still has a line here. */
+/** Retry: syncs one fleet a current member owns (covered or left out), now. */
 export async function retryOrgBaselineFleet(fleetId: unknown): Promise<BaselineResult<{ outcome: string; error: string | null }>> {
   try {
     const ctx = await managed();

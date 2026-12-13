@@ -16,11 +16,15 @@ const m = vi.hoisted(() => ({
   session: { user: { id: 'u-admin' } } as { user: { id: string } } | null,
   role: 'admin' as string | null,
   owner: 'u-admin' as string | null,
-  fanOut: vi.fn(async (_org: string, ids: readonly string[]) => ({ fleets: ids.length, applied: ids.length, partial: 0, failed: 0 })),
+  fanOut: vi.fn(async (_org: string, ids: readonly string[], _opts?: unknown) => { void _opts; return { fleets: ids.length, applied: ids.length, partial: 0, failed: 0, notReached: 0 }; }),
   syncOne: vi.fn(async (org: string, fleetId: string) => ({ fleetId, orgId: org, outcome: 'applied' as const })),
   heal: vi.fn(async () => true),
-  statusRows: [] as string[],
+  pending: [] as string[],
+  /** Work handed to Next's after(): run by the test, as it would run once the response has gone. */
+  later: [] as Array<() => Promise<void>>,
 }));
+
+vi.mock('next/server', () => ({ after: (fn: () => Promise<void>) => { m.later.push(fn); } }));
 
 vi.mock('@/auth', () => ({ auth: async () => m.session }));
 vi.mock('@/lib/admin', () => ({ NotAdminError: class extends Error {}, requireAdmin: vi.fn(), logAdminAction: vi.fn() }));
@@ -87,7 +91,7 @@ async function fake(sql: string, params: unknown[] = []) {
   if (s.startsWith('SELECT fleet_id FROM org_fleet_exclusions')) return { rows: m.exclusions.map((f) => ({ fleet_id: f })) };
   if (s.startsWith('INSERT INTO org_fleet_exclusions')) { m.exclusions.push(...(p[1] as string[])); return { rows: [] }; }
   if (s.startsWith('DELETE FROM org_fleet_exclusions')) { m.exclusions = m.exclusions.filter((f) => !(p[1] as string[]).includes(f)); return { rows: [] }; }
-  if (s.startsWith('SELECT 1 FROM org_rule_status')) return { rows: m.statusRows.includes(p[1] as string) ? [{}] : [] };
+  if (s.startsWith('INSERT INTO org_rule_status')) { m.pending.push(...(p[1] as string[])); m.log.push('pending'); return { rows: [] }; }
   throw new Error(`fake db: unrouted statement: ${s.slice(0, 120)}`);
 }
 
@@ -100,16 +104,21 @@ const allowlist = (over: Record<string, unknown> = {}) => ({ ruleType: 'model_al
 
 beforeEach(() => {
   process.env.WR_ORG_BASELINE = 'on';
-  Object.assign(m, { log: [], rules: [], exclusions: [], notices: [], audit: [], session: { user: { id: 'u-admin' } }, role: 'admin', owner: 'u-admin', statusRows: [] });
+  Object.assign(m, { log: [], rules: [], exclusions: [], notices: [], audit: [], session: { user: { id: 'u-admin' } }, role: 'admin', owner: 'u-admin', pending: [], later: [], shown: ['fleet-1', 'fleet-2', 'sandbox-3'] });
   m.fanOut.mockClear(); m.syncOne.mockClear(); m.heal.mockClear();
   query.mockReset().mockImplementation(fake);
 });
 
 describe('rule input', () => {
-  it('keeps only each type’s params', () => {
+  it('keeps only each type’s params, shaped as the engine stores them', () => {
     expect(orgRuleInput({ ruleType: 'spend_cap', version: 2, mode: 'enforce', response: 'pause', alsoNotify: true, params: { dailyCap: 30, scope: 'day', unit: 'dollars', extra: 1 } }))
       .toEqual({ ruleType: 'spend_cap', version: 2, mode: 'enforce', response: 'pause', alsoNotify: true, params: { dailyCap: 30, scope: 'day', unit: 'dollars' } });
-    expect(orgRuleInput({ ruleType: 'keyword', mode: 'watch', params: { keywords: [' a ', 'a', 'b'], where: 'both' } }).params).toEqual({ keywords: ['a', 'b'], where: 'both' });
+    // Keywords: deduped as the engine tells them apart (case, spacing), first kept as typed; its defaults filled in.
+    expect(orgRuleInput({ ruleType: 'keyword', mode: 'watch', params: { keywords: [' Claim  Number ', 'claim number', 'b'] } }).params)
+      .toEqual({ keywords: ['Claim  Number', 'b'], where: 'incoming', wholeWord: true });
+    expect(orgRuleInput({ ruleType: 'loop_breaker', mode: 'watch', params: { threshold: 1, scope: 'run' } }).params).toEqual({ threshold: 1, scope: 'run', ignoreTools: [] });
+    expect(orgRuleInput({ ruleType: 'spend_cap', mode: 'watch', params: { dailyCap: 1e12, scope: 'day', unit: 'tokens' } }).params).toMatchObject({ dailyCap: 1e12 });
+    expect(orgRuleInput(allowlist({ params: { allowedModels: Array.from({ length: 100 }, (_, i) => `m${i}`) } })).params.allowedModels).toHaveLength(100);
   });
 
   it.each([
@@ -118,7 +127,20 @@ describe('rule input', () => {
     ['a bad mode', allowlist({ mode: 'on' }), 'Choose Off, Watch or Enforce.'],
     ['a bad response', allowlist({ response: 'explode' }), 'Choose what it does when enforced.'],
     ['a zero cap', { ruleType: 'spend_cap', mode: 'watch', params: { dailyCap: 0, scope: 'day', unit: 'dollars' } }, 'Spend cap: enter an amount above 0.'],
-    ['a loop count of 1', { ruleType: 'loop_breaker', mode: 'watch', params: { threshold: 1 } }, 'Loop breaker: a whole number from 2 to 1000.'],
+    ['a dollar cap over the engine’s', { ruleType: 'spend_cap', mode: 'watch', params: { dailyCap: 1e9 + 1, scope: 'day', unit: 'dollars' } }, 'Spend cap: at most $1,000,000,000.'],
+    ['a token cap over the engine’s', { ruleType: 'spend_cap', mode: 'watch', params: { dailyCap: 1e12 + 1, scope: 'day', unit: 'tokens' } }, 'Spend cap: enter an amount above 0.'],
+    ['a loop count of 0', { ruleType: 'loop_breaker', mode: 'watch', params: { threshold: 0, scope: 'run' } }, 'Loop breaker: a whole number from 1 to 10000.'],
+    ['a loop count over 10000', { ruleType: 'loop_breaker', mode: 'watch', params: { threshold: 10_001, scope: 'run' } }, 'Loop breaker: a whole number from 1 to 10000.'],
+    ['a loop breaker with no scope', { ruleType: 'loop_breaker', mode: 'watch', params: { threshold: 5 } }, 'Loop breaker: choose per run or per day.'],
+    ['a block streak of 1', { ruleType: 'block_streak', mode: 'watch', params: { threshold: 1 } }, 'Repeated blocks: a whole number from 2 to 100.'],
+    ['a block streak over 100', { ruleType: 'block_streak', mode: 'watch', params: { threshold: 101 } }, 'Repeated blocks: a whole number from 2 to 100.'],
+    ['Repeated blocks that block', { ruleType: 'block_streak', mode: 'enforce', response: 'block', params: { threshold: 3 } }, 'Choose what it does when enforced.'],
+    ['101 models', allowlist({ params: { allowedModels: Array.from({ length: 101 }, (_, i) => `m${i}`) } }), 'Approved models: at most 100.'],
+    ['a model name over 128 characters', allowlist({ params: { allowedModels: ['m'.repeat(129)] } }), 'Approved models: each 1 to 128 characters.'],
+    ['51 keywords', { ruleType: 'keyword', mode: 'watch', params: { keywords: Array.from({ length: 51 }, (_, i) => `k${i}`) } }, 'Keywords: at most 50.'],
+    ['a keyword over 50 characters', { ruleType: 'keyword', mode: 'watch', params: { keywords: ['k'.repeat(51)] } }, 'Keywords: each 1 to 50 characters.'],
+    ['a key as a keyword', { ruleType: 'keyword', mode: 'watch', params: { keywords: ['sk-placeholderplaceholder1234'] } }, 'That looks like a key or password.'],
+    ['a password as a keyword', { ruleType: 'keyword', mode: 'watch', params: { keywords: ['password=hunter2'] } }, 'That looks like a key or password.'],
   ])('refuses %s', (_what, raw, words) => {
     expect(() => orgRuleInput(raw)).toThrow(words);
   });
@@ -200,12 +222,24 @@ describe('actions', () => {
     expect(query).not.toHaveBeenCalled();
   });
 
-  it('save: after the commit, every covered fleet is synced', async () => {
+  it('save: after the commit every covered fleet is marked pending; the sync runs after the response, with a deadline', async () => {
     m.exclusions = ['fleet-2'];
     const r = await actions.saveOrgBaseline([allowlist()]);
-    expect(r).toMatchObject({ ok: true, sync: { fleets: 1, applied: 1 } });
-    expect(m.fanOut).toHaveBeenCalledWith('org-a', ['fleet-1']);
-    expect(m.log.indexOf('COMMIT')).toBeGreaterThan(-1);
+    expect(r).toMatchObject({ ok: true, fleets: 1 });
+    expect(m.log.indexOf('pending')).toBeGreaterThan(m.log.indexOf('COMMIT'));
+    expect(m.pending).toEqual(['fleet-1']);
+    // Nothing sent before the response went.
+    expect(m.fanOut).not.toHaveBeenCalled();
+    expect(m.later).toHaveLength(1);
+    await m.later[0]();
+    expect(m.fanOut).toHaveBeenCalledWith('org-a', ['fleet-1'], { deadline: expect.any(Number) });
+    expect((m.fanOut.mock.calls[0][2] as { deadline: number }).deadline).toBeGreaterThan(Date.now());
+  });
+
+  it('a fan-out that throws after the response is caught', async () => {
+    m.fanOut.mockRejectedValueOnce(new Error('boom'));
+    await actions.saveOrgBaseline([allowlist()]);
+    await expect(m.later[0]()).resolves.toBeUndefined();
   });
 
   it('a stale save reports the reload line', async () => {
@@ -214,16 +248,22 @@ describe('actions', () => {
   });
 
   it('exclusions: the changed fleets are synced (the one left out gets its rules taken off)', async () => {
-    expect(await actions.setOrgBaselineExclusions(['fleet-2'])).toMatchObject({ ok: true });
-    expect(m.fanOut).toHaveBeenCalledWith('org-a', ['fleet-2']);
+    expect(await actions.setOrgBaselineExclusions(['fleet-2'])).toMatchObject({ ok: true, fleets: 1 });
+    expect(m.pending).toEqual(['fleet-2']);
+    await m.later[0]();
+    expect(m.fanOut).toHaveBeenCalledWith('org-a', ['fleet-2'], { deadline: expect.any(Number) });
   });
 
-  it('retry: only a fleet of this org', async () => {
+  it('retry: only a fleet a current member owns (covered or left out); never an ex-member’s, never Sandbox', async () => {
     expect(await actions.retryOrgBaselineFleet('fleet-elsewhere')).toEqual({ ok: false, error: 'That fleet isn’t in this organization.' });
     expect(await actions.retryOrgBaselineFleet('fleet-1')).toEqual({ ok: true, outcome: 'applied', error: null });
-    m.statusRows = ['fleet-gone'];
-    expect(await actions.retryOrgBaselineFleet('fleet-gone')).toMatchObject({ ok: true });
-    expect(m.syncOne.mock.calls.map((c) => c[1])).toEqual(['fleet-1', 'fleet-gone']);
+    m.exclusions = ['fleet-2'];
+    expect(await actions.retryOrgBaselineFleet('fleet-2')).toMatchObject({ ok: true });
+    // A fleet whose owner left: no longer among the org's fleets, whatever line it had.
+    m.shown = ['fleet-1'];
+    expect(await actions.retryOrgBaselineFleet('fleet-2')).toMatchObject({ ok: false });
+    expect(await actions.retryOrgBaselineFleet('sandbox-3')).toMatchObject({ ok: false });
+    expect(m.syncOne.mock.calls.map((c) => c[1])).toEqual(['fleet-1', 'fleet-2']);
   });
 });
 

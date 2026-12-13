@@ -5,18 +5,37 @@ import 'server-only';
 // (org-console-notice); this file only reads and deletes.
 
 import { db } from '@/lib/db';
-import { orgBaselineOn } from '@/lib/org-baseline-flag';
 
 export type NoticeKind = 'console' | 'baseline';
 
 /**
- * Which rows a kind is. The kind column comes with migration 025, applied
- * before WR_ORG_BASELINE goes on: until then there are only console rows,
- * and none is named, so a dashboard deployed ahead of 025 still works.
+ * Whether org_console_notice has its kind column (migration 025). Once seen
+ * it stays; until then it's asked again at most once a minute. Not tied to
+ * WR_ORG_BASELINE: with the column there, a console read or Got it touches
+ * console rows only, whatever the flag.
  */
-function kindFilter(kind: NoticeKind): { sql: string; params: string[] } | null {
-  if (kind === 'baseline' && !orgBaselineOn()) return null;
-  return orgBaselineOn() ? { sql: ' AND n.kind = $2', params: [kind] } : { sql: '', params: [] };
+let hasKind: boolean | null = null;
+let askedAt = 0;
+async function kindColumn(): Promise<boolean> {
+  if (hasKind) return true;
+  if (hasKind === false && Date.now() - askedAt < 60_000) return false;
+  const { rows } = await db().query(
+    `SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'org_console_notice' AND column_name = 'kind'`,
+  );
+  hasKind = rows.length > 0;
+  askedAt = Date.now();
+  return hasKind;
+}
+
+/** For tests: forget what was seen. */
+export async function forgetKindColumn(): Promise<void> {
+  hasKind = null;
+}
+
+/** Which rows a kind is; null: there are none of that kind (baseline rows before 025). */
+async function kindFilter(kind: NoticeKind): Promise<{ sql: string; params: string[] } | null> {
+  if (await kindColumn()) return { sql: ' AND n.kind = $2', params: [kind] };
+  return kind === 'console' ? { sql: '', params: [] } : null;
 }
 
 /**
@@ -25,7 +44,7 @@ function kindFilter(kind: NoticeKind): { sql: string; params: string[] } | null 
  * isn’t shown it; their row stays, unused.
  */
 export async function noticeFor(userId: string, kind: NoticeKind = 'console'): Promise<{ orgName: string } | null> {
-  const k = kindFilter(kind);
+  const k = await kindFilter(kind);
   if (!k) return null;
   const { rows } = await db().query(
     `SELECT o.name FROM org_console_notice n
@@ -39,7 +58,7 @@ export async function noticeFor(userId: string, kind: NoticeKind = 'console'): P
 
 /** The member has seen it: it won't show again. */
 export async function dismissNotice(userId: string, kind: NoticeKind = 'console'): Promise<void> {
-  const k = kindFilter(kind);
+  const k = await kindFilter(kind);
   if (!k) return;
   await db().query(`DELETE FROM org_console_notice n WHERE n.user_id = $1${k.sql}`, [userId, ...k.params]);
 }

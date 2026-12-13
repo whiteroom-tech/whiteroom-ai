@@ -22,6 +22,7 @@ import {
   type OrgRuleType,
 } from '@/lib/org-baseline-sync';
 import { logOrgAction, mutate, orgFleets, OrgError, type MutationContext } from '@/lib/organizations';
+import { orgRuleParams } from '@/lib/org-baseline-params';
 
 type Queryable = Pick<ReturnType<typeof db>, 'query'>;
 
@@ -41,63 +42,22 @@ export interface OrgRuleInput {
 
 const MODES: readonly string[] = ['off', 'watch', 'enforce'];
 const RESPONSES: readonly string[] = ['notify', 'block', 'pause', 'stop'];
-const MAX_LIST = 200;
-const MAX_ITEM = 200;
 
 const bad = (what: string): never => { throw new OrgError(what); };
-
-function list(v: unknown, what: string, min: number): string[] {
-  if (!Array.isArray(v) || v.some((x) => typeof x !== 'string')) return bad(`${what}: enter a list.`);
-  const items = [...new Set((v as string[]).map((x) => x.trim()).filter(Boolean))];
-  if (items.length < min) bad(min === 1 ? `${what}: add at least one.` : `${what}: add some.`);
-  if (items.length > MAX_LIST) bad(`${what}: at most ${MAX_LIST}.`);
-  if (items.some((x) => x.length > MAX_ITEM)) bad(`${what}: each at most ${MAX_ITEM} characters.`);
-  return items;
-}
-
-function count(v: unknown, what: string, min: number, max: number): number {
-  if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) bad(`${what}: a whole number from ${min} to ${max}.`);
-  return v as number;
-}
 
 function oneOf<T extends string>(v: unknown, allowed: readonly T[], what: string): T {
   if (typeof v !== 'string' || !allowed.includes(v as T)) bad(`Choose ${what}.`);
   return v as T;
 }
 
-/**
- * Only the params each type takes, of the right shape (the engine's shapes,
- * spec §5.1). The engine checks them again and has the last word.
- */
-export function orgRuleParams(type: OrgRuleType, raw: unknown): Record<string, unknown> {
-  const p = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : bad('Enter the rule’s values.');
-  switch (type) {
-    // The engine reads an empty allowlist as "allow everything" (model-id.ts): never saved.
-    case 'model_allowlist':
-      return { allowedModels: list(p.allowedModels, 'Approved models', 1) };
-    case 'spend_cap': {
-      const cap = p.dailyCap;
-      if (typeof cap !== 'number' || !Number.isFinite(cap) || cap <= 0 || cap > 1e12) bad('Spend cap: enter an amount above 0.');
-      return { dailyCap: cap, scope: oneOf(p.scope, ['run', 'day'] as const, 'per run or per day'), unit: oneOf(p.unit, ['tokens', 'dollars'] as const, 'tokens or dollars') };
-    }
-    case 'keyword':
-      return {
-        keywords: list(p.keywords, 'Keywords', 0),
-        ...(p.where !== undefined && { where: oneOf(p.where, ['incoming', 'replies', 'both'] as const, 'where to look') }),
-        ...(p.wholeWord !== undefined && { wholeWord: p.wholeWord === true }),
-      };
-    case 'loop_breaker':
-      return { threshold: count(p.threshold, 'Loop breaker', 2, 1000), scope: oneOf(p.scope ?? 'run', ['run', 'day'] as const, 'per run or per day') };
-    case 'block_streak':
-      return { threshold: count(p.threshold, 'Repeated blocks', 1, 1000) };
-  }
-}
+const checked = (p: Record<string, unknown> | string): Record<string, unknown> => (typeof p === 'string' ? bad(p) : p);
 
 /** One rule from the browser, checked; throws OrgError with what to fix. */
 export function orgRuleInput(raw: unknown): OrgRuleInput {
   const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : bad('Choose a rule.');
   const ruleType = oneOf(r.ruleType, ORG_RULE_TYPES, 'a rule');
-  const version = r.version === null || r.version === undefined ? null : count(r.version, 'Version', 1, 2 ** 31 - 1);
+  const version = r.version === null || r.version === undefined ? null
+    : typeof r.version === 'number' && Number.isInteger(r.version) && r.version >= 1 ? r.version : bad(SOMEONE_CHANGED);
   if (r.remove === true) {
     if (version === null) bad(SOMEONE_CHANGED);
     return { ruleType, version, remove: true, mode: 'off', response: null, alsoNotify: false, params: {} };
@@ -106,9 +66,11 @@ export function orgRuleInput(raw: unknown): OrgRuleInput {
     ruleType,
     version,
     mode: oneOf(r.mode, MODES as readonly OrgRuleMode[], 'Off, Watch or Enforce'),
-    response: r.response === null || r.response === undefined ? null : oneOf(r.response, RESPONSES as readonly OrgRuleResponse[], 'what it does when enforced'),
+    // Repeated blocks can't block (the calls it counts already are): the engine's own choices for it.
+    response: r.response === null || r.response === undefined ? null
+      : oneOf(r.response, (ruleType === 'block_streak' ? RESPONSES.filter((x) => x !== 'block') : RESPONSES) as readonly OrgRuleResponse[], 'what it does when enforced'),
     alsoNotify: r.alsoNotify === true,
-    params: orgRuleParams(ruleType, r.params),
+    params: checked(orgRuleParams(ruleType, r.params)),
   };
 }
 
@@ -122,26 +84,6 @@ export async function readOrgRules(orgId: string, q: Queryable = db()): Promise<
 export async function readOrgExclusions(orgId: string, q: Queryable = db()): Promise<string[]> {
   const { rows } = await q.query(`SELECT fleet_id FROM org_fleet_exclusions WHERE org_id = $1 ORDER BY fleet_id`, [orgId]);
   return rows.map((r) => r.fleet_id as string);
-}
-
-export interface OrgFleetStatus {
-  fleetId: string;
-  gen: number;
-  status: 'applied' | 'partial' | 'failed';
-  error: string | null;
-  rules: Array<{ orgRuleId: string; ruleType: string; version: number; ruleId?: string; error?: string }>;
-  updatedAt: string;
-}
-
-export async function readOrgRuleStatus(orgId: string, q: Queryable = db()): Promise<OrgFleetStatus[]> {
-  const { rows } = await q.query(
-    `SELECT fleet_id, gen::text, status, error, rules, updated_at FROM org_rule_status WHERE org_id = $1 ORDER BY fleet_id`,
-    [orgId],
-  );
-  return rows.map((r) => ({
-    fleetId: r.fleet_id, gen: Number(r.gen), status: r.status, error: r.error ?? null,
-    rules: Array.isArray(r.rules) ? r.rules : [], updatedAt: new Date(r.updated_at).toISOString(),
-  }));
 }
 
 /**
@@ -250,10 +192,28 @@ export async function setOrgExclusions(ctx: MutationContext, raw: unknown): Prom
   });
 }
 
-/** Whether Retry may name this fleet: the console shows it, or it has a sync line for this org (one it left that still needs its rules off). */
+/**
+ * Whether Retry may name this fleet: one a current member owns (the console
+ * shows it, covered or left out). Never a fleet whose owner has left: their
+ * token isn't the org's to use; their own visit to Controls clears it.
+ */
 export async function orgMayRetry(orgId: string, fleetId: string): Promise<boolean> {
-  if (typeof fleetId !== 'string' || !fleetId || fleetId.length > FLEET_ID_MAX) return false;
-  const { rows } = await db().query(`SELECT 1 FROM org_rule_status WHERE org_id = $1 AND fleet_id = $2`, [orgId, fleetId]);
-  if (rows.length) return true;
+  if (typeof fleetId !== 'string' || !fleetId || fleetId.length > FLEET_ID_MAX || isSandboxFleetId(fleetId)) return false;
   return (await orgFleets(orgId, true)).some((f) => f.fleet_id === fleetId);
+}
+
+/**
+ * Marks these fleets `pending` at the org's current gen, right after a save
+ * commits, before they are synced after the response. A fleet the sync
+ * doesn't reach stays pending (Needs attention, Retry). Never over a newer gen.
+ */
+export async function markPending(orgId: string, fleetIds: readonly string[]): Promise<void> {
+  if (fleetIds.length === 0) return;
+  await db().query(
+    `INSERT INTO org_rule_status (org_id, fleet_id, gen, status, error, rules, updated_at)
+     SELECT o.id, f, o.baseline_gen, 'pending', NULL, '[]'::jsonb, now() FROM organizations o, unnest($2::text[]) AS f WHERE o.id = $1
+     ON CONFLICT (org_id, fleet_id) DO UPDATE SET gen = EXCLUDED.gen, status = 'pending', error = NULL, updated_at = now()
+       WHERE org_rule_status.gen <= EXCLUDED.gen`,
+    [orgId, [...fleetIds]],
+  );
 }
