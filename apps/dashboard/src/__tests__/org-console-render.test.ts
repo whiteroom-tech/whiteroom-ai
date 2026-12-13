@@ -407,10 +407,10 @@ describe('org console, Overview', () => {
         expect(tiles().filter((t) => !t.classList.contains('is-more'))).toHaveLength(120);
         const more = tiles().find((t) => t.classList.contains('is-more'))!;
         expect(more.textContent).toBe('+1482');
-      // Reached by Tab: label, its squares' stop, then "+N more".
-      act(() => btn((b) => b.classList.contains('wr-org-field__label')).focus());
-      for (let i = 0; i < 2; i++) act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); });
-      expect(document.activeElement).toBe(more);
+        // Reached by Tab: label, its squares' stop, then "+N more".
+        act(() => btn((b) => b.classList.contains('wr-org-field__label')).focus());
+        for (let i = 0; i < 2; i++) act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); });
+        expect(document.activeElement).toBe(more);
         act(() => more.click());
         expect(text()).toContain('Agents: fleet-claims');
         expect(scroll).toHaveBeenCalled();
