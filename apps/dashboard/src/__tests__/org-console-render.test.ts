@@ -282,6 +282,64 @@ describe('org console, Overview', () => {
     act(() => radio('View', 'Fleets').click());
     expect(el.querySelector('.wr-org-row')!.textContent).toContain('Not available right now');
   });
+
+  describe('agent field (WR_ORG_OVERVIEW_V2)', () => {
+    const RO = globalThis.ResizeObserver;
+    beforeEach(() => { globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as never; });
+    afterEach(() => { globalThis.ResizeObserver = RO; });
+    const tiles = () => [...el.querySelectorAll<HTMLButtonElement>('.wr-org-tile')];
+    const type = (input: HTMLInputElement, value: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    it('replaces the map with the field and the breakdown bars; flag off keeps the map', () => {
+      render({ mine: mineFor('owner'), tab: 'overview', data: overview(), overviewV2: true });
+      for (const s of ['Every agent, one square each', 'Breakdown', 'Pick a square or a group', 'All agents', 'triage', 'idle-bot']) expect(text()).toContain(s);
+      expect(text()).not.toContain('Where they run, and which models they call');
+      expect(tiles().map((t) => t.getAttribute('aria-label')!.split(',')[0]).sort()).toEqual(['idle-bot', 'triage']);
+      expect(tiles().find((t) => t.title === 'triage')!.getAttribute('aria-label')).toContain('high risk');
+      act(() => root?.unmount()); root = null;
+      render({ mine: mineFor('owner'), tab: 'overview', data: overview() });
+      expect(text()).toContain('Where they run, and which models they call');
+      expect(tiles()).toHaveLength(0);
+    });
+
+    it('a group label opens the group in the side panel and filters the table; a square opens the agent', () => {
+      render({ mine: mineFor('owner'), tab: 'overview', data: overview(), overviewV2: true });
+      act(() => radio('Group by', 'Risk').click());
+      act(() => btn((b) => b.classList.contains('wr-org-field__label') && b.textContent!.startsWith('High risk')).click());
+      const panel = el.querySelector('.wr-org-detail')!.textContent!;
+      for (const s of ['Risk', 'High risk', 'Show in table', 'Top by spend', 'triage']) expect(panel).toContain(s);
+      expect(text()).toContain('Agents: High risk');
+      expect(tiles().filter((t) => t.classList.contains('is-dim')).map((t) => t.title)).toEqual(['idle-bot']);
+      act(() => tiles().find((t) => t.title === 'triage')!.click());
+      expect(el.querySelector('.wr-org-detail')!.textContent).toContain('Agent in fleet-claims');
+    });
+
+    it('searches the field and the table together', () => {
+      render({ mine: mineFor('owner'), tab: 'overview', data: overview(), overviewV2: true });
+      type(el.querySelector<HTMLInputElement>('.wr-org-field input[type="search"]')!, 'gpt');
+      expect(tiles().filter((t) => !t.classList.contains('is-dim')).map((t) => t.title)).toEqual(['triage']);
+      expect(el.querySelector<HTMLInputElement>('#org-agents input[type="search"]')!.value).toBe('gpt');
+    });
+
+    it('groups the table with the field, opens the first group, and toggles the rest', () => {
+      render({ mine: mineFor('owner'), tab: 'overview', data: overview(), overviewV2: true });
+      // One fleet: the table starts ungrouped.
+      expect(el.querySelectorAll('.wr-org-grp')).toHaveLength(0);
+      act(() => radio('Group the table by', 'Risk').click());
+      const heads = () => [...el.querySelectorAll<HTMLButtonElement>('.wr-org-grp')];
+      expect(heads().map((b) => [b.textContent!.replace(/[▾▸]/, '').split('1 agent')[0].trim(), b.getAttribute('aria-expanded')])).toEqual([['High risk', 'true'], ['Not rated', 'false']]);
+      expect(heads()[0].textContent).toContain('1 high risk');
+      act(() => heads()[1].click());
+      expect(heads()[1].getAttribute('aria-expanded')).toBe('true');
+      // The field follows the table's grouping.
+      expect(radio('Group by', 'Risk').getAttribute('aria-checked')).toBe('true');
+      act(() => radio('Group the table by', 'No grouping').click());
+      expect(heads()).toHaveLength(0);
+    });
+  });
 });
 
 

@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { SegmentedControl, SplitBar, Tag } from '@whiteroom/ui';
 import {
-  barPick, barsOf, BREAK_BY_LABEL, PROVIDERS, PROVIDER_TOKEN,
+  barPick, barsOf, BREAK_BY_LABEL, PROVIDERS, PROVIDER_TOKEN, samePick,
   type BreakBy, type Metric, type OverviewAgent, type Pick,
 } from '@/lib/org-overview';
 import { metricText } from './bits';
@@ -34,10 +34,6 @@ export function BreakdownBars({ agents, fleets, down, metric, onMetric, pick, on
   const max = Math.max(1e-9, ...bars.map((b) => b.v));
   const shown = all || bars.length <= SHOWN ? bars : bars.slice(0, SHOWN - 1);
   const rest = bars.length - shown.length;
-  const picked = (key: string) => {
-    const p = barPick(by, key);
-    return !!pick && pick.col === p.col && pick.key === p.key && (p.col !== 'group' || (pick.col === 'group' && pick.by === p.by));
-  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -50,7 +46,7 @@ export function BreakdownBars({ agents, fleets, down, metric, onMetric, pick, on
       {bars.length === 0 ? <p style={{ margin: 0, color: 'var(--tx2)' }}>Nothing to show for this window.</p> : (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           {shown.map((b) => (
-            <button key={b.key} type="button" className="wr-org-bar" aria-pressed={picked(b.key)} disabled={b.down} onClick={() => onPick(barPick(by, b.key))}>
+            <button key={b.key} type="button" className="wr-org-bar" aria-pressed={samePick(pick, barPick(by, b.key))} disabled={b.down} onClick={() => onPick(barPick(by, b.key))}>
               <span style={{ minWidth: 0 }}>
                 <span className={by === 'fleet' || by === 'model' ? 'wr-org-mono' : undefined} style={{ display: 'block', fontWeight: 600, overflowWrap: 'anywhere' }}>{b.key}</span>
                 <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>

@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { chartColor, SegmentedControl } from '@whiteroom/ui';
 import { fmtCost } from '@/lib/format';
 import { RISK_LABEL } from '@/lib/agent-register';
 import {
-  agentMatches, agentSearch, GROUP_BY_LABEL, lastCallText, mainProvider, NO_CALLS, PROVIDER_TOKEN, PROVIDERS, riskGroupOf,
-  RISK_GROUP_LABEL, type GroupBy, type OverviewAgent, type Pick, type RiskGroup,
+  agentMatches, GROUP_BY_LABEL, lastCallText, mainProvider, NO_CALLS, PROVIDER_TOKEN, PROVIDERS, riskGroupOf,
+  RISK_GROUP_LABEL, samePick, searchText, type GroupBy, type OverviewAgent, type Pick, type RiskGroup,
 } from '@/lib/org-overview';
 import { activityOf, fieldLayout, groupsOf, type Activity } from '@/lib/org-field';
 
@@ -41,7 +41,7 @@ function looks(a: OverviewAgent, colour: ColourBy, risk: RiskGroup, act: Activit
  * grouped and coloured by the viewer's choice. Squares slide to their new
  * group when the grouping changes; picking dims the rest and never hides it.
  */
-export function AgentField({ agents, groupBy, onGroupBy, colour, onColour, q, onSearch, pick, onPick, agentKey, onAgent, onShowTable, now, fleetOrder, nameOf, windowLabel }: {
+export const AgentField = memo(function AgentField({ agents, groupBy, onGroupBy, colour, onColour, q, onSearch, pick, onPick, agentKey, onAgent, onShowTable, now, fleetOrder, nameOf, windowLabel }: {
   agents: OverviewAgent[];
   groupBy: GroupBy;
   onGroupBy: (g: GroupBy) => void;
@@ -60,7 +60,8 @@ export function AgentField({ agents, groupBy, onGroupBy, colour, onColour, q, on
   windowLabel: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(900);
+  // Nothing drawn until the field is measured, so squares don't slide into place on load.
+  const [width, setWidth] = useState<number | null>(null);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -71,8 +72,16 @@ export function AgentField({ agents, groupBy, onGroupBy, colour, onColour, q, on
   }, []);
 
   const groups = useMemo(() => groupsOf(agents, groupBy, now, fleetOrder, nameOf), [agents, groupBy, now, fleetOrder, nameOf]);
-  const layout = useMemo(() => fieldLayout(groups, width), [groups, width]);
-  const byKey = useMemo(() => new Map(agents.map((a) => [a.key, a])), [agents]);
+  const layout = useMemo(() => (width === null ? { groups: [], height: 0, tile: 30, gap: 8 } : fieldLayout(groups, width)), [groups, width]);
+  // Per agent, once per data change: not per render (2,000 squares re-render on every keystroke).
+  const info = useMemo(() => new Map(agents.map((a) => {
+    const risk = riskGroupOf(a, now);
+    const p = mainProvider(a);
+    return [a.key, {
+      a, risk, act: activityOf(a.lastCallHour, now), hay: searchText(a),
+      label: `${a.name}, ${nameOf(a.fleetId)}, ${a.agentId === null ? 'unnamed calls' : a.retired ? 'retired' : a.risk ? `${RISK_LABEL[a.risk].toLowerCase()} risk` : 'not rated'}${risk === 'gap' ? ', compliance gap' : ''}, ${p ?? 'no calls'}, last call ${lastCallText(a.lastCallHour, now)}`,
+    }] as const;
+  })), [agents, now, nameOf]);
   const [stop, setStop] = useState<Record<string, string>>({});
   const placed = useMemo(() => layout.groups
     .flatMap((g, gi) => {
@@ -80,14 +89,36 @@ export function AgentField({ agents, groupBy, onGroupBy, colour, onColour, q, on
       return g.tiles.map((t, i) => ({ t, g, gi, i, stopKey }));
     })
     .sort((x, y) => (x.t.key < y.t.key ? -1 : x.t.key > y.t.key ? 1 : 0)), [layout, stop]);
-  const lit = (a: OverviewAgent) => agentSearch(a, q) && agentMatches(a, pick, now);
-  const dimming = Boolean(q.trim()) || pick !== null;
+  const s = q.trim().toLowerCase();
+  const dimming = Boolean(s) || pick !== null;
   const groupPick = (key: string): Pick => (groupBy === 'fleet' ? { col: 'fleet', key } : { col: 'group', by: groupBy, key });
-  const isPicked = (key: string) => !!pick && (groupBy === 'fleet' ? pick.col === 'fleet' : pick.col === 'group' && pick.by === groupBy) && pick.key === key;
+  const isPicked = (key: string) => samePick(pick, groupPick(key));
 
   // Roving focus: one tab stop per group, arrow keys within it.
   const refs = useRef(new Map<string, HTMLButtonElement>());
+  const labels = useRef(new Map<string, HTMLButtonElement>());
+  // Tab order on screen, not in the DOM (squares sit in a fixed order so they can slide): each group's label, then its squares' one stop.
+  const stops = () => layout.groups.flatMap((g) => {
+    const k = stop[g.key] && g.tiles.some((t) => t.key === stop[g.key]) ? stop[g.key] : g.tiles[0]?.key;
+    return [labels.current.get(g.key), k ? refs.current.get(k) : undefined];
+  }).filter((x): x is HTMLButtonElement => !!x);
+  const tab = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Tab') return false;
+    const list = stops();
+    const at = list.indexOf(e.currentTarget as HTMLButtonElement);
+    const to = at + (e.shiftKey ? -1 : 1);
+    if (at < 0) return false;
+    e.preventDefault();
+    if (to >= 0 && to < list.length) { list[to].focus(); return true; }
+    // Out of the field: the next or previous tab stop on the page.
+    const all = [...document.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]')]
+      .filter((el) => el.tabIndex >= 0 && !box.current?.contains(el) && el.offsetParent !== null);
+    const after = (el: HTMLElement) => !!(box.current!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+    (e.shiftKey ? all.filter((el) => !after(el)).at(-1) : all.find(after))?.focus();
+    return true;
+  };
   const move = (e: React.KeyboardEvent, gi: number, i: number) => {
+    if (tab(e)) return;
     const g = layout.groups[gi];
     const n = g.tiles.length;
     const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'ArrowDown' ? i + g.cols : e.key === 'ArrowUp' ? i - g.cols : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null;
@@ -100,13 +131,14 @@ export function AgentField({ agents, groupBy, onGroupBy, colour, onColour, q, on
 
   // Said once per regroup, for screen readers.
   const [said, setSaid] = useState('');
-  const first = useRef(true);
+  const shown = useRef(groupBy);
   useEffect(() => {
-    if (first.current) { first.current = false; return; }
+    if (shown.current === groupBy) return;
+    shown.current = groupBy;
     setSaid(`Grouped by ${GROUP_BY_LABEL[groupBy].toLowerCase()}: ${groups.length} ${groups.length === 1 ? 'group' : 'groups'}`);
-  }, [groupBy]); // eslint-disable-line react-hooks/exhaustive-deps -- only a regroup is announced
+  }, [groupBy, groups.length]);
 
-  const W = Math.max(width, 1), H = Math.max(layout.height, 1);
+  const W = Math.max(width ?? 1, 1), H = Math.max(layout.height, 1);
   const legend = colour === 'risk'
     ? (['high', 'gap', 'unrated', 'ok', 'out'] as RiskGroup[]).map((r) => ({ label: RISK_GROUP_LABEL[r], fill: RISK_FILL[r], kind: r === 'out' ? 'hatch' : 'fill' }))
     : colour === 'activity'
@@ -130,7 +162,8 @@ export function AgentField({ agents, groupBy, onGroupBy, colour, onColour, q, on
         )}
         {/* Labels by group; squares in one flat list keyed by agent, so a square keeps its element and slides when it changes group. */}
         {layout.groups.map((g, gi) => (
-          <button key={`${groupBy}|${g.key}`} type="button" className="wr-org-field__label" aria-pressed={isPicked(g.key)} onClick={() => onPick(groupPick(g.key))}
+          <button key={`${groupBy}|${g.key}`} ref={(el) => { if (el) labels.current.set(g.key, el); else labels.current.delete(g.key); }}
+            type="button" className="wr-org-field__label" aria-pressed={isPicked(g.key)} onClick={() => onPick(groupPick(g.key))} onKeyDown={tab}
             style={{ transform: `translate(${g.x}px, ${g.y}px)`, width: g.w }}>
             <span className={groupBy === 'fleet' ? 'wr-org-mono' : undefined} style={{ fontWeight: 600, color: 'var(--tx)', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.label}</span>
             <span style={{ color: 'var(--tx3)' }}>{groups[gi].agents.length} {groups[gi].agents.length === 1 ? 'agent' : 'agents'} · {fmtCost(groups[gi].costMicros)}</span>
@@ -138,12 +171,10 @@ export function AgentField({ agents, groupBy, onGroupBy, colour, onColour, q, on
         ))}
         {/* In a fixed order (by agent): React moving a node would cancel its slide. */}
         {placed.map(({ t, g, gi, i, stopKey }) => {
-            const a = byKey.get(t.key)!;
-            const risk = riskGroupOf(a, now);
-            const act = activityOf(a.lastCallHour, now);
+            const { a, risk, act, hay, label } = info.get(t.key)!;
             const lk = looks(a, colour, risk, act);
-            const cls = ['wr-org-tile', lk.outline && 'is-outline', a.agentId === null && 'is-unnamed', risk === 'high' && 'is-high', risk === 'gap' && 'is-gap', colour === 'activity' && act === 'now' && 'is-glow', dimming && !lit(a) && 'is-dim'].filter(Boolean).join(' ');
-            const p = mainProvider(a);
+            const lit = (!s || hay.includes(s)) && agentMatches(a, pick, now);
+            const cls = ['wr-org-tile', lk.outline && 'is-outline', a.agentId === null && 'is-unnamed', risk === 'high' && 'is-high', risk === 'gap' && 'is-gap', colour === 'activity' && act === 'now' && 'is-glow', dimming && !lit && 'is-dim'].filter(Boolean).join(' ');
             return (
               <button
                 key={t.key}
@@ -152,7 +183,7 @@ export function AgentField({ agents, groupBy, onGroupBy, colour, onColour, q, on
                 className={cls}
                 tabIndex={t.key === stopKey ? 0 : -1}
                 aria-pressed={agentKey === t.key}
-                aria-label={`${a.name}, ${a.fleetId}, ${a.agentId === null ? 'unnamed calls' : a.retired ? 'retired' : a.risk ? `${RISK_LABEL[a.risk].toLowerCase()} risk` : 'not rated'}${risk === 'gap' ? ', compliance gap' : ''}, ${p ?? 'no calls'}, last call ${lastCallText(a.lastCallHour, now)}`}
+                aria-label={label}
                 title={a.name}
                 onClick={() => { setStop((s) => ({ ...s, [g.key]: t.key })); onAgent(t.key); }}
                 onKeyDown={(e) => move(e, gi, i)}
@@ -165,7 +196,7 @@ export function AgentField({ agents, groupBy, onGroupBy, colour, onColour, q, on
             );
         })}
         {layout.groups.filter((g) => g.more).map((g) => (
-          <button key={`more|${groupBy}|${g.key}`} type="button" className="wr-org-tile is-more" onClick={() => { onPick(groupPick(g.key)); onShowTable(); }}
+          <button key={`more|${groupBy}|${g.key}`} type="button" className="wr-org-tile is-more" onClick={() => { if (!isPicked(g.key)) onPick(groupPick(g.key)); onShowTable(); }} onKeyDown={tab}
             aria-label={`${g.hidden} more in ${g.label}, show in table`}
             style={{ '--t': `${layout.tile}px`, transform: `translate(${g.more!.x}px, ${g.more!.y}px)` } as React.CSSProperties}>
             +{g.hidden}
@@ -184,5 +215,4 @@ export function AgentField({ agents, groupBy, onGroupBy, colour, onColour, q, on
       </div>
     </div>
   );
-}
-
+});

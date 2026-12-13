@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Panel, SegmentedControl, StatCard } from '@whiteroom/ui';
@@ -9,7 +9,7 @@ import { tabHref } from '@/lib/org-console';
 import type { OrgWindow } from '@/lib/org-window';
 import type { OrgAuditEntry, OrgFleetRow } from '@/lib/organizations';
 import {
-  buildMap, flowsOf, isColumnPick, riskStrip, RISK_GROUP_LABEL, tableRows, tiles,
+  buildMap, flowsOf, isColumnPick, riskStrip, RISK_GROUP_LABEL, samePick, tableRows, tiles,
   type ColumnKey, type RiskGroup, type GroupBy, type Metric, type Pick, type Quick, type SortKey,
 } from '@/lib/org-overview';
 import { AlertTile, FleetChips, openInFleet, ScopeBanners, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
@@ -20,8 +20,6 @@ import { FleetsView, ProvidersView } from './CardViews';
 import { ActivityRow } from './ActivityRow';
 import { AgentField, type ColourBy } from './AgentField';
 import { BreakdownBars } from './BreakdownBars';
-
-const samePick = (a: Pick | null, b: Pick) => !!a && a.col === b.col && a.key === b.key && (a.col !== 'group' || (b.col === 'group' && a.by === b.by));
 
 type View = 'map' | 'fleets' | 'providers';
 const VIEW_TEXT: Record<View, [string, string]> = {
@@ -91,9 +89,11 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
     return openInFleet({ meta, viewerId, consoleMode, activeFleet, nameOf }, a.fleetId, `/agents/${encodeURIComponent(a.agentId ?? '')}`, 'Open it');
   };
   const extra: Record<string, string> = fleet ? { fleet } : {};
-  const toTable = () => document.getElementById('org-agents')?.scrollIntoView({ behavior: 'smooth' });
-  const pickOrClear = (p: Pick) => { setPick(samePick(pick, p) ? null : p); setAgentKey(null); setPage(0); };
-  const regroup = (g: GroupBy) => { setGroupBy(g); setTableGrouped(true); setPage(0); };
+  // Stable, so the field (memo) skips renders the table's paging and sorting cause.
+  const toTable = useCallback(() => document.getElementById('org-agents')?.scrollIntoView({ behavior: 'smooth' }), []);
+  const pickOrClear = useCallback((p: Pick) => { setPick((cur) => (samePick(cur, p) ? null : p)); setAgentKey(null); setPage(0); }, []);
+  const regroup = useCallback((g: GroupBy) => { setGroupBy(g); setTableGrouped(true); setPage(0); }, []);
+  const search = useCallback((v: string) => { setQ(v); setPage(0); }, []);
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
@@ -148,7 +148,7 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
             <Panel title="Every agent, one square each">
               <p style={{ margin: '-4px 0 14px', fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>{`${winLabel[0].toUpperCase()}${winLabel.slice(1)}. Pick a square for the agent, or a group name for its totals.`}</p>
               <AgentField agents={scoped} groupBy={groupBy} onGroupBy={regroup} colour={colour} onColour={setColour}
-                q={q} onSearch={(v) => { setQ(v); setPage(0); }} pick={pick} onPick={pickOrClear}
+                q={q} onSearch={search} pick={pick} onPick={pickOrClear}
                 agentKey={agentKey} onAgent={setAgentKey} onShowTable={toTable} now={now} fleetOrder={fleetIds} nameOf={nameOf} windowLabel={winLabel} />
             </Panel>
             <DetailPanel

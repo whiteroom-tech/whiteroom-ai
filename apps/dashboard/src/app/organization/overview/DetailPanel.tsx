@@ -142,7 +142,7 @@ export function DetailPanel({ agent, pick, flows, scoped, metric, windowLabel, f
           { v: String(members.length), l: members.length === 1 ? 'agent' : 'agents' },
           { v: fmtCost(spend), l: `spend, ${windowLabel}` },
           { v: String(high), l: 'high risk' },
-          { v: String(active), l: 'called this hour' },
+          { v: String(active), l: 'called this hour or last' },
         ]} />
         {rows.length > 0 && <Bars title="By model provider" rows={rows.map(([p, v]) => ({ label: p, text: metric === 'agents' ? `${Math.round(v * 10) / 10} of ${members.length}` : metricText(metric, v, 0), value: v, max, token: PROVIDER_TOKEN[p] }))} />}
         {top.length > 0 && (

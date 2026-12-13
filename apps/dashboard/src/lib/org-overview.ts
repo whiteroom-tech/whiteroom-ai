@@ -270,10 +270,15 @@ export function groupKeyOf(a: OverviewAgent, by: GroupBy, now: number): string {
 export type Pick = MapPick | { col: 'fleet'; key: string } | { col: 'group'; by: GroupBy; key: string };
 export const isColumnPick = (p: Pick | null): p is MapPick => !!p && p.col !== 'fleet' && p.col !== 'group';
 
-/** One search for the field and the table: name, fleet, platform, models and providers. */
+export const samePick = (a: Pick | null, b: Pick) => !!a && a.col === b.col && a.key === b.key && (a.col !== 'group' || (b.col === 'group' && a.by === b.by));
+
+/** What the search looks in: name, fleet, platform, models and providers, lower case. */
+export const searchText = (a: OverviewAgent) => `${a.name} ${a.fleetId} ${a.platform.value} ${a.models.map((m) => `${m.model} ${m.provider}`).join(' ')}`.toLowerCase();
+
+/** One search for the field and the table. */
 export function agentSearch(a: OverviewAgent, q: string): boolean {
   const s = q.trim().toLowerCase();
-  return !s || `${a.name} ${a.fleetId} ${a.platform.value} ${a.models.map((m) => `${m.model} ${m.provider}`).join(' ')}`.toLowerCase().includes(s);
+  return !s || searchText(a).includes(s);
 }
 
 /** One flow per agent per model, weighted by the metric times that model's share of the agent's calls. */
@@ -327,8 +332,7 @@ export interface MapLink { d: string; width: number; provider: Provider; hi: boo
 export interface FlowMap { nodes: MapNode[]; links: MapLink[]; total: number }
 
 /** A flow matches the pick when its value in that column is the picked one. */
-export const flowMatches = (f: Flow, pick: Pick | null, now = 0) =>
-  !pick || (pick.col === 'fleet' ? f.agent.fleetId === pick.key : pick.col === 'group' ? groupKeyOf(f.agent, pick.by, now) === pick.key : f[pick.col] === pick.key);
+export const flowMatches = (f: Flow, pick: MapPick | null) => !pick || f[pick.col] === pick.key;
 /** An agent matches when any of its models (provider, model) or its own value (the rest) is the picked one. */
 export const agentMatches = (a: OverviewAgent, pick: Pick | null, now = 0) =>
   !pick || (pick.col === 'fleet' ? a.fleetId === pick.key
@@ -423,7 +427,7 @@ export type SortKey = 'name' | 'calls' | 'spend' | 'last';
 export function tableRows(agents: readonly OverviewAgent[], pick: Pick | null, quick: Quick, q: string, sort: SortKey, dir: 1 | -1, now = 0): OverviewAgent[] {
   const rows = agents
     .filter((a) => agentMatches(a, pick, now))
-    .filter((a) => quick === 'all' || (quick === 'none' ? notTold(a) : quick === 'inferred' ? a.platform.source === 'inferred' : quick === 'high' ? a.risk === 'high' : a.models.length > 1))
+    .filter((a) => quick === 'all' || (quick === 'none' ? notTold(a) : quick === 'inferred' ? a.platform.source === 'inferred' : quick === 'high' ? riskGroupOf(a, now) === 'high' : a.models.length > 1))
     .filter((a) => agentSearch(a, q));
   const val = (a: OverviewAgent): string | number =>
     sort === 'name' ? a.name.toLowerCase() : sort === 'calls' ? a.calls : sort === 'spend' ? a.costMicros : a.lastCallHour ?? '';

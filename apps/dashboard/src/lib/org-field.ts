@@ -56,7 +56,7 @@ export function activityOf(lastCallHour: string | null, now: number): Activity {
 }
 
 /** Square size and gap by how many agents are in view and the field's width (small on a phone); past BIG each group shows its first CAP_PER_GROUP. */
-export const SMALL = 600, BIG = 1500, CAP_PER_GROUP = 120, NARROW = 560;
+export const SMALL = 600, BIG = 1500, CAP_PER_GROUP = 120, NARROW = 660;
 export function tileSize(n: number, width = Infinity): { tile: number; gap: number } {
   return n <= SMALL && width >= NARROW ? { tile: 30, gap: 8 } : { tile: 18, gap: 4 };
 }

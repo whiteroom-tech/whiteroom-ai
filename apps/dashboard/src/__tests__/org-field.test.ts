@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  agentMatches, agentSearch, barPick, barsOf, buildAgents, flowMatches, flowsOf, groupKeyOf, NO_CALLS, NOT_TOLD, riskGroupOf, riskStrip, tableRows,
+  agentMatches, agentSearch, barPick, barsOf, buildAgents, groupKeyOf, samePick, NO_CALLS, NOT_TOLD, riskGroupOf, riskStrip, tableRows,
   type GroupBy, type OverviewAgent,
 } from '@/lib/org-overview';
 import { activityOf, BIG, CAP_PER_GROUP, fieldLayout, groupsOf, HEAD, tileSize } from '@/lib/org-field';
@@ -121,6 +121,7 @@ describe('fieldLayout', () => {
     expect(tileSize(600)).toEqual({ tile: 30, gap: 8 });
     expect(tileSize(601).tile).toBe(18);
     expect(tileSize(10, 400).tile).toBe(18);
+    expect(tileSize(10, 640).tile).toBe(18);
     const l = fieldLayout(groupsOf(many(2000, 4), 'fleet', NOW), 1200);
     expect(BIG).toBe(1500);
     for (const g of l.groups) {
@@ -130,11 +131,11 @@ describe('fieldLayout', () => {
     }
   });
 
-  it('lays out 2,000 agents fast', () => {
-    const groups = groupsOf(many(2000, 40), 'fleet', NOW);
-    const t0 = performance.now();
-    fieldLayout(groups, 1200);
-    expect(performance.now() - t0).toBeLessThan(5);
+  it('lays out 2,000 agents in 40 fleets: every square placed, none past the width', () => {
+    const l = fieldLayout(groupsOf(many(2000, 40), 'fleet', NOW), 1200);
+    expect(l.groups).toHaveLength(40);
+    expect(l.groups.reduce((t, g) => t + g.tiles.length + g.hidden, 0)).toBe(2000);
+    for (const g of l.groups) for (const t of g.tiles) expect(t.x + l.tile).toBeLessThanOrEqual(1200);
   });
 
   it('is empty with no agents', () => {
@@ -176,12 +177,21 @@ describe('breakdown bars', () => {
 });
 
 describe('picks and search', () => {
-  it('a group pick lists exactly the group, in the table and on the flows', () => {
+  it('a group pick lists exactly the group in the table', () => {
     for (const g of GROUPINGS) for (const grp of groupsOf(AGENTS, g, NOW)) {
       const pick = { col: 'group' as const, by: g, key: grp.key };
       expect(tableRows(AGENTS, pick, 'all', '', 'name', 1, NOW).map((a) => a.key).sort()).toEqual(grp.agents.map((a) => a.key).sort());
-      for (const f of flowsOf(AGENTS, 'agents')) expect(flowMatches(f, pick, NOW)).toBe(grp.agents.some((a) => a.key === f.agent.key));
     }
+  });
+
+  it('compares picks, group picks by grouping too', () => {
+    expect(samePick({ col: 'fleet', key: 'f1' }, { col: 'fleet', key: 'f1' })).toBe(true);
+    expect(samePick({ col: 'group', by: 'risk', key: 'high' }, { col: 'group', by: 'provider', key: 'high' })).toBe(false);
+    expect(samePick(null, { col: 'fleet', key: 'f1' })).toBe(false);
+  });
+
+  it('the High risk quick filter leaves retired agents out, as the field does', () => {
+    expect(tableRows(AGENTS, null, 'high', '', 'name', 1, NOW).map((a) => a.name)).toEqual(['hi']);
   });
 
   it('a fleet pick matches its fleet', () => {

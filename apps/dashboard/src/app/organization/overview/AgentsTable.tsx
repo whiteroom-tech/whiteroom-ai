@@ -30,8 +30,6 @@ export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, di
   grouping?: { by: GroupBy | 'none'; onBy: (g: GroupBy | 'none') => void; fleetOrder: readonly string[]; nameOf: (fleetId: string) => string };
 }) {
   const shown = pageOf(rows, page, PER);
-  const [opened, setOpened] = useState<{ by: string; keys: Set<string> } | null>(null);
-  const [pages, setPages] = useState<Record<string, number>>({});
   const head = (k: SortKey, label: string) => (
     <button type="button" onClick={() => onSort(k)} aria-label={`Sort by ${label.toLowerCase()}`} style={{ background: 'none', border: 0, padding: 0, color: 'inherit', font: 'inherit', cursor: 'pointer' }}>
       {label}{sort === k ? (dir > 0 ? ' ↑' : ' ↓') : ''}
@@ -91,54 +89,9 @@ export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, di
             options={[{ value: 'none', label: 'No grouping' }, ...(Object.keys(GROUP_BY_LABEL) as GroupBy[]).map((g) => ({ value: g, label: GROUP_BY_LABEL[g] }))]} />
         </div>
       )}
-      {grouping && grouping.by !== 'none' && rows.length > 0 ? (() => {
-        const by = grouping.by;
-        // The groups in the field's order; within each, the table's own sort.
-        const order = groupsOf(rows, by, now, grouping.fleetOrder, grouping.nameOf);
-        const buckets = new Map<string, OverviewAgent[]>(order.map((g) => [g.key, []]));
-        for (const a of rows) buckets.get(groupKeyOf(a, by, now))!.push(a);
-        const open = opened && opened.by === by ? opened.keys : new Set([order[0].key]);
-        const totalSpend = rows.reduce((t, a) => t + a.costMicros, 0) || 1;
-        const toggle = (k: string) => { const next = new Set(open); if (next.has(k)) next.delete(k); else next.add(k); setOpened({ by, keys: next }); };
-        return order.map((g) => {
-          const list = buckets.get(g.key)!;
-          const isOpen = open.has(g.key);
-          const spend = list.reduce((t, a) => t + a.costMicros, 0);
-          const high = list.filter((a) => riskGroupOf(a, now) === 'high').length;
-          const gaps = list.filter((a) => riskGroupOf(a, now) === 'gap' || riskGroupOf(a, now) === 'unrated').length;
-          const pg = Math.min(pages[`${by}|${g.key}`] ?? 0, Math.max(0, Math.ceil(list.length / PER) - 1));
-          const anchor = `org-agents-${by}-${order.indexOf(g)}`;
-          return (
-            <div key={`${by}|${g.key}`} id={anchor}>
-              <button type="button" className="wr-org-grp" aria-expanded={isOpen} onClick={() => toggle(g.key)}>
-                <span style={{ display: 'flex', gap: 10, alignItems: 'center', minWidth: 0 }}>
-                  <span aria-hidden style={{ color: 'var(--tx3)', width: 12 }}>{isOpen ? '▾' : '▸'}</span>
-                  <span className={by === 'fleet' ? 'wr-org-mono' : undefined} style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{g.label}</span>
-                </span>
-                <span style={{ color: 'var(--tx2)', fontSize: 'var(--fs-sm)' }}>{list.length} {list.length === 1 ? 'agent' : 'agents'}</span>
-                <span style={{ fontVariantNumeric: 'tabular-nums' }}>{fmtCount(list.reduce((t, a) => t + a.calls, 0))} calls</span>
-                <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{fmtCost(spend)}</span>
-                <span><MeterBar value={spend} max={totalSpend} token="chart-1" label={`${g.label}: share of spend`} format={() => `${Math.round((spend / totalSpend) * 100)}%`} interactive={false} /></span>
-                <span style={{ fontSize: 'var(--fs-sm)', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  {high > 0 && <span style={{ color: 'var(--bad)' }}>{high} high risk</span>}
-                  {gaps > 0 && <span style={{ color: 'var(--warn)' }}>{gaps} with a gap</span>}
-                </span>
-              </button>
-              {isOpen && (
-                <>
-                  <div style={{ overflowX: 'auto' }}>
-                    <div style={{ minWidth: 1080 }}>
-                      <DataTable caption={`Agents: ${g.label}`} columns={columns} rows={pageOf(list, pg, PER).rows} rowKey={(a) => a.key}
-                        onOpen={(a) => onOpen(a.key)} selectedKey={selected ?? undefined} rowHeight={64} empty={null} />
-                    </div>
-                  </div>
-                  {list.length > PER && <Pager page={pg} total={list.length} per={PER} onPage={(n) => setPages((p) => ({ ...p, [`${by}|${g.key}`]: n }))} label={`Agents in ${g.label}`} one="agent" anchorId={anchor} />}
-                </>
-              )}
-            </div>
-          );
-        });
-      })() : (
+      {grouping && grouping.by !== 'none' && rows.length > 0 ? (
+        <GroupedRows rows={rows} by={grouping.by} now={now} fleetOrder={grouping.fleetOrder} nameOf={grouping.nameOf} columns={columns} selected={selected} onOpen={onOpen} />
+      ) : (
         <>
           <div style={{ overflowX: 'auto' }}>
             <div style={{ minWidth: 1080 }}>
@@ -159,4 +112,65 @@ export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, di
       )}
     </Panel>
   );
+}
+
+/** The table grouped (agent field spec §3.4): a header row per group, the first open, each group paged on its own. */
+function GroupedRows({ rows, by, now, fleetOrder, nameOf, columns, selected, onOpen }: {
+  rows: OverviewAgent[];
+  by: GroupBy;
+  now: number;
+  fleetOrder: readonly string[];
+  nameOf: (fleetId: string) => string;
+  columns: Column<OverviewAgent>[];
+  selected: string | null;
+  onOpen: (key: string) => void;
+}) {
+  const [opened, setOpened] = useState<{ by: string; keys: Set<string> } | null>(null);
+  const [pages, setPages] = useState<Record<string, number>>({});
+  // The groups in the field's order; within each, the table's own sort.
+  const order = groupsOf(rows, by, now, fleetOrder, nameOf);
+  const buckets = new Map<string, OverviewAgent[]>(order.map((g) => [g.key, []]));
+  for (const a of rows) buckets.get(groupKeyOf(a, by, now))!.push(a);
+  // One group (a pick or a search narrowed it): always open, so Show in table shows it.
+  const open = order.length === 1 ? new Set([order[0].key]) : opened && opened.by === by ? opened.keys : new Set([order[0].key]);
+  const totalSpend = rows.reduce((t, a) => t + a.costMicros, 0) || 1;
+  const toggle = (k: string) => { const next = new Set(open); if (next.has(k)) next.delete(k); else next.add(k); setOpened({ by, keys: next }); };
+  return <>{order.map((g) => {
+    const list = buckets.get(g.key)!;
+    const isOpen = open.has(g.key);
+    const spend = list.reduce((t, a) => t + a.costMicros, 0);
+    const high = list.filter((a) => riskGroupOf(a, now) === 'high').length;
+    const gaps = list.filter((a) => riskGroupOf(a, now) === 'gap' || riskGroupOf(a, now) === 'unrated').length;
+    const pg = Math.min(pages[`${by}|${g.key}`] ?? 0, Math.max(0, Math.ceil(list.length / PER) - 1));
+    const anchor = `org-agents-${by}-${order.indexOf(g)}`;
+    return (
+      <div key={`${by}|${g.key}`} id={anchor}>
+        <button type="button" className="wr-org-grp" aria-expanded={isOpen} onClick={() => toggle(g.key)}>
+          <span style={{ display: 'flex', gap: 10, alignItems: 'center', minWidth: 0 }}>
+            <span aria-hidden style={{ color: 'var(--tx3)', width: 12 }}>{isOpen ? '▾' : '▸'}</span>
+            <span className={by === 'fleet' ? 'wr-org-mono' : undefined} style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{g.label}</span>
+          </span>
+          <span style={{ color: 'var(--tx2)', fontSize: 'var(--fs-sm)' }}>{list.length} {list.length === 1 ? 'agent' : 'agents'}</span>
+          <span style={{ fontVariantNumeric: 'tabular-nums' }}>{fmtCount(list.reduce((t, a) => t + a.calls, 0))} calls</span>
+          <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{fmtCost(spend)}</span>
+          <span><MeterBar value={spend} max={totalSpend} token="chart-1" label={`${g.label}: share of spend`} format={() => `${Math.round((spend / totalSpend) * 100)}%`} interactive={false} /></span>
+          <span style={{ fontSize: 'var(--fs-sm)', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            {high > 0 && <span style={{ color: 'var(--bad)' }}>{high} high risk</span>}
+            {gaps > 0 && <span style={{ color: 'var(--warn)' }}>{gaps} with a gap</span>}
+          </span>
+        </button>
+        {isOpen && (
+          <>
+            <div style={{ overflowX: 'auto' }}>
+              <div style={{ minWidth: 1080 }}>
+                <DataTable caption={`Agents: ${g.label}`} columns={columns} rows={pageOf(list, pg, PER).rows} rowKey={(a) => a.key}
+                  onOpen={(a) => onOpen(a.key)} selectedKey={selected ?? undefined} rowHeight={64} empty={null} />
+              </div>
+            </div>
+            {list.length > PER && <Pager page={pg} total={list.length} per={PER} onPage={(n) => setPages((p) => ({ ...p, [`${by}|${g.key}`]: n }))} label={`Agents in ${g.label}`} one="agent" anchorId={anchor} />}
+          </>
+        )}
+      </div>
+    );
+  })}</>;
 }
