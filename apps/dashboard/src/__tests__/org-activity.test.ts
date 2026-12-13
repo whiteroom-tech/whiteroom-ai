@@ -83,6 +83,19 @@ describe('fetchOrgActivity', () => {
     expect(await fetchOrgActivity('o6', ['f1'])).toMatchObject({ truncated: true, buckets: [row('f1')] });
   });
 
+  it('a slower read that started earlier does not replace a newer one in the cache', async () => {
+    let release!: (r: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => { release = r; }));
+    // Started first, for a fleet set the next read doesn't share, so the two don't wait on each other.
+    const slow = fetchOrgActivity('o7', ['f1', 'f2'], { now: 3_000_000 });
+    await fetchOrgActivity('o7', ['f3'], { now: 3_001_000 });
+    release(new Response('busy', { status: 503 }));
+    expect(await slow).toBeNull();
+    // The newer, good reply is still served from the cache.
+    expect(await fetchOrgActivity('o7', ['f3'], { now: 3_002_000 })).not.toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('callers that miss together share one engine read', async () => {
     const [a, b2] = await Promise.all([fetchOrgActivity('o1', ['f1', 'f2']), fetchOrgActivity('o1', ['f1'])]);
     expect(fetchMock).toHaveBeenCalledTimes(1);

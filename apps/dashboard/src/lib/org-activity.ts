@@ -79,7 +79,10 @@ async function readEngine(orgId: string, ids: string[], asked: Set<string>, time
   return reply;
 }
 
+/** Keeps a read's reply unless a read started later has already landed: a slow older read never replaces newer data. */
 function remember(orgId: string, v: { at: number; ids: Set<string>; reply: OrgActivity | null }): void {
+  const cur = cache.get(orgId);
+  if (cur && cur.at > v.at) return;
   cache.delete(orgId);
   cache.set(orgId, v);
   while (cache.size > MAX_CACHED_ORGS) cache.delete(cache.keys().next().value!);
