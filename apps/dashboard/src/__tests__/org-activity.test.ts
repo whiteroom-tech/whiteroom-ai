@@ -66,6 +66,16 @@ describe('fetchOrgActivity', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
+  it('keeps a failed read 5 s too, so an outage gets one engine read per org, not one per poll', async () => {
+    const now = 2_000_000;
+    fetchMock.mockResolvedValueOnce(new Response('busy', { status: 503 }));
+    expect(await fetchOrgActivity('o1', ['f1'], { now })).toBeNull();
+    expect(await fetchOrgActivity('o1', ['f1'], { now: now + 1_000 })).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await fetchOrgActivity('o1', ['f1'], { now: now + ACTIVITY_TTL_MS })).not.toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('callers that miss together share one engine read', async () => {
     const [a, b2] = await Promise.all([fetchOrgActivity('o1', ['f1', 'f2']), fetchOrgActivity('o1', ['f1'])]);
     expect(fetchMock).toHaveBeenCalledTimes(1);

@@ -21,7 +21,8 @@ const MAX_CACHED_ORGS = 1_000;
 /** Per signed-in account a minute: one open tab polls 4 times a minute. */
 export const ACTIVITY_READS_PER_MINUTE = 10;
 
-const cache = new Map<string, { at: number; ids: Set<string>; reply: OrgActivity }>();
+/** `reply` null: the engine couldn't answer; that's kept as long, so an outage gets one read per org, not one per poll. */
+const cache = new Map<string, { at: number; ids: Set<string>; reply: OrgActivity | null }>();
 /** Reads in progress, per org: callers that miss together share one. */
 const inFlight = new Map<string, { ids: Set<string>; read: Promise<OrgActivity | null> }>();
 
@@ -41,7 +42,7 @@ export async function fetchOrgActivity(
   if (!ids.length) return { asOf: new Date(now).toISOString(), buckets: [], recent: [] };
 
   const hit = cache.get(orgId);
-  if (hit && now - hit.at < ACTIVITY_TTL_MS && ids.every((id) => hit.ids.has(id))) return keep(hit.reply);
+  if (hit && now - hit.at < ACTIVITY_TTL_MS && ids.every((id) => hit.ids.has(id))) return hit.reply && keep(hit.reply);
 
   const pending = inFlight.get(orgId);
   if (pending && ids.every((id) => pending.ids.has(id))) {
@@ -64,16 +65,23 @@ async function readEngine(orgId: string, ids: string[], asked: Set<string>, time
   const batches: string[][] = [];
   for (let i = 0; i < ids.length; i += ENGINE_BATCH) batches.push(ids.slice(i, i + ENGINE_BATCH));
   const replies = await Promise.all(batches.map((b) => fetchBatch(b, secret, timeoutMs)));
-  if (replies.some((r) => !r)) return null;
+  if (replies.some((r) => !r)) {
+    remember(orgId, { at: now, ids: asked, reply: null });
+    return null;
+  }
   const reply: OrgActivity = {
     asOf: replies.map((r) => r!.asOf).sort()[0],
     buckets: replies.flatMap((r) => r!.buckets),
     recent: replies.flatMap((r) => r!.recent),
   };
-  cache.delete(orgId);
-  cache.set(orgId, { at: now, ids: asked, reply });
-  while (cache.size > MAX_CACHED_ORGS) cache.delete(cache.keys().next().value!);
+  remember(orgId, { at: now, ids: asked, reply });
   return reply;
+}
+
+function remember(orgId: string, v: { at: number; ids: Set<string>; reply: OrgActivity | null }): void {
+  cache.delete(orgId);
+  cache.set(orgId, v);
+  while (cache.size > MAX_CACHED_ORGS) cache.delete(cache.keys().next().value!);
 }
 
 async function fetchBatch(fleetIds: string[], secret: string, timeoutMs: number): Promise<OrgActivity | null> {
