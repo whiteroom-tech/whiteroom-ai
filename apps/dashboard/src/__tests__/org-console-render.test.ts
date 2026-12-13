@@ -392,18 +392,20 @@ describe('org console, Overview', () => {
       const d = overview();
       const f = d.fleets[0] as Extract<(typeof d.fleets)[number], { exists: true }>;
       f.agents = [...f.agents, ...Array.from({ length: 1600 }, (_, i) => ({ agentId: `bulk-${i}`, lastCallHour: '2026-12-12T09:00:00Z', models: [model('anthropic', 'claude-haiku-5-5', 1)] }))];
-      const scroll = vi.fn();
-      Element.prototype.scrollIntoView = scroll;
-      render({ mine: mineFor('owner'), tab: 'overview', data: d, overviewV2: true });
-      expect(tiles().filter((t) => !t.classList.contains('is-more'))).toHaveLength(120);
-      const more = tiles().find((t) => t.classList.contains('is-more'))!;
-      expect(more.textContent).toBe('+1482');
-      act(() => more.click());
-      expect(text()).toContain('Agents: fleet-claims');
-      expect(scroll).toHaveBeenCalled();
-      // Again: keeps the pick rather than clearing it.
-      act(() => tiles().find((t) => t.classList.contains('is-more'))!.click());
-      expect(text()).toContain('Agents: fleet-claims');
+      if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
+      const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+      try {
+        render({ mine: mineFor('owner'), tab: 'overview', data: d, overviewV2: true });
+        expect(tiles().filter((t) => !t.classList.contains('is-more'))).toHaveLength(120);
+        const more = tiles().find((t) => t.classList.contains('is-more'))!;
+        expect(more.textContent).toBe('+1482');
+        act(() => more.click());
+        expect(text()).toContain('Agents: fleet-claims');
+        expect(scroll).toHaveBeenCalled();
+        // Again: keeps the pick rather than clearing it.
+        act(() => tiles().find((t) => t.classList.contains('is-more'))!.click());
+        expect(text()).toContain('Agents: fleet-claims');
+      } finally { scroll.mockRestore(); }
     });
   });
 });

@@ -423,7 +423,12 @@ export function buildMap(flows: readonly Flow[], pick: MapPick | null, open: Rea
 export type Quick = 'all' | 'none' | 'inferred' | 'multi' | 'high';
 export type SortKey = 'name' | 'calls' | 'spend' | 'last';
 
-/** `now` decides risk groups only (a group pick by risk). */
+/**
+ * `now` decides risk groups (a group pick by risk). High risk lists the
+ * agents the "high-risk agents" count above counts: rated high, named and
+ * not retired (riskGroupOf), on both Overviews; it used to list retired
+ * agents rated high too, so the list and the count could disagree.
+ */
 export function tableRows(agents: readonly OverviewAgent[], pick: Pick | null, quick: Quick, q: string, sort: SortKey, dir: 1 | -1, now = 0): OverviewAgent[] {
   const rows = agents
     .filter((a) => agentMatches(a, pick, now))
