@@ -392,8 +392,9 @@ describe('org console, Overview', () => {
       const d = overview();
       const f = d.fleets[0] as Extract<(typeof d.fleets)[number], { exists: true }>;
       f.agents = [...f.agents, ...Array.from({ length: 1600 }, (_, i) => ({ agentId: `bulk-${i}`, lastCallHour: '2026-12-12T09:00:00Z', models: [model('anthropic', 'claude-haiku-5-5', 1)] }))];
-      if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
-      const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+      const had = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+      const scroll = vi.fn();
+      Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scroll, configurable: true, writable: true });
       try {
         render({ mine: mineFor('owner'), tab: 'overview', data: d, overviewV2: true });
         expect(tiles().filter((t) => !t.classList.contains('is-more'))).toHaveLength(120);
@@ -405,7 +406,10 @@ describe('org console, Overview', () => {
         // Again: keeps the pick rather than clearing it.
         act(() => tiles().find((t) => t.classList.contains('is-more'))!.click());
         expect(text()).toContain('Agents: fleet-claims');
-      } finally { scroll.mockRestore(); }
+      } finally {
+        if (had) Object.defineProperty(Element.prototype, 'scrollIntoView', had);
+        else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      }
     });
   });
 });
