@@ -149,7 +149,8 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
               <p style={{ margin: '-4px 0 14px', fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>{`${winLabel[0].toUpperCase()}${winLabel.slice(1)}. Pick a square for the agent, or a group name for its totals.`}</p>
               <AgentField agents={scoped} groupBy={groupBy} onGroupBy={regroup} colour={colour} onColour={setColour}
                 q={q} onSearch={search} pick={pick} onPick={pickOrClear}
-                agentKey={agentKey} onAgent={setAgentKey} onShowTable={toTable} now={now} fleetOrder={fleetIds} nameOf={nameOf} windowLabel={winLabel} />
+                agentKey={agentKey} onAgent={setAgentKey} onShowTable={toTable} now={now} fleetOrder={fleetIds} nameOf={nameOf} windowLabel={winLabel}
+                live capped={capped} />
             </Panel>
             <DetailPanel
               agent={agent} pick={pick} flows={flows} scoped={scoped} metric={metric} windowLabel={winLabel}

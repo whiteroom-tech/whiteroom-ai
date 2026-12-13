@@ -1,0 +1,92 @@
+// The org Overview's live activity (org overview agent field spec §4.2): the
+// engine's calls per agent in 10 s buckets over the last 3 minutes.
+//
+// Server-only and NOT a 'use server' module: it takes fleet ids. Its caller,
+// app/api/organization/activity, passes only the `org.fleets` ids
+// getMyOrganization({ ownedOnly: true }) returned for that request, for an
+// owner or admin, as the Overview page does.
+import 'server-only';
+
+import { PROXY_URL } from '@/lib/whiteroom/client';
+
+/** The engine's reply row (engine concepts/org-activity.ts). agentId null: calls that named no agent. */
+export interface ActivityBucket { fleetId: string; agentId: string | null; at: string; calls: number; blocked: number }
+export interface OrgActivity { asOf: string; buckets: ActivityBucket[] }
+
+/** The engine refuses more than this in one request. */
+const ENGINE_BATCH = 200;
+/** One engine read per org this often, whoever asks (every owner and admin with the tab open). */
+export const ACTIVITY_TTL_MS = 5_000;
+export const MAX_CACHED_ORGS = 1_000;
+/** Per signed-in account a minute: one open tab polls 4 times a minute. */
+export const ACTIVITY_READS_PER_MINUTE = 10;
+
+const cache = new Map<string, { at: number; ids: Set<string>; reply: OrgActivity }>();
+
+/**
+ * The org's activity, from the per-org cache when fresh and it covers every
+ * fleet asked about. Only the fleets asked about come back, whatever the
+ * cached reply held. Null when the engine couldn't answer.
+ */
+export async function fetchOrgActivity(
+  orgId: string,
+  fleetIds: readonly string[],
+  { timeoutMs = 5_000, now = Date.now() }: { timeoutMs?: number; now?: number } = {},
+): Promise<OrgActivity | null> {
+  const ids = [...new Set(fleetIds)];
+  const asked = new Set(ids);
+  const keep = (r: OrgActivity): OrgActivity => ({ asOf: r.asOf, buckets: r.buckets.filter((b) => asked.has(b.fleetId)) });
+  if (!ids.length) return { asOf: new Date(now).toISOString(), buckets: [] };
+
+  const hit = cache.get(orgId);
+  if (hit && now - hit.at < ACTIVITY_TTL_MS && ids.every((id) => hit.ids.has(id))) return keep(hit.reply);
+
+  const secret = process.env.WR_ENTITLEMENT_SYNC_SECRET;
+  if (!secret) return null;
+  const batches: string[][] = [];
+  for (let i = 0; i < ids.length; i += ENGINE_BATCH) batches.push(ids.slice(i, i + ENGINE_BATCH));
+  const replies = await Promise.all(batches.map((b) => fetchBatch(b, secret, timeoutMs)));
+  if (replies.some((r) => !r)) return null;
+  const reply: OrgActivity = {
+    asOf: replies.map((r) => r!.asOf).sort()[0],
+    buckets: replies.flatMap((r) => r!.buckets),
+  };
+  cache.delete(orgId);
+  cache.set(orgId, { at: now, ids: asked, reply });
+  while (cache.size > MAX_CACHED_ORGS) cache.delete(cache.keys().next().value!);
+  return keep(reply);
+}
+
+/** For tests. */
+export function clearOrgActivityCache(): void { cache.clear(); }
+
+async function fetchBatch(fleetIds: string[], secret: string, timeoutMs: number): Promise<OrgActivity | null> {
+  try {
+    // No retry: the next poll is the retry.
+    const res = await fetch(`${PROXY_URL}/internal/org-activity`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: 'error',
+      headers: { 'Content-Type': 'application/json', 'x-wr-sync-secret': secret },
+      body: JSON.stringify({ fleetIds }),
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      console.error(`[org-activity] HTTP ${res.status}`);
+      return null;
+    }
+    const body = (await res.json()) as { asOf?: unknown; buckets?: unknown };
+    if (typeof body.asOf !== 'string' || !Array.isArray(body.buckets)) return null;
+    const asked = new Set(fleetIds);
+    // Only what was asked for, and only the fields the client uses: a reply can't widen either.
+    const buckets = (body.buckets as Array<Record<string, unknown>>).flatMap((b): ActivityBucket[] =>
+      typeof b.fleetId === 'string' && asked.has(b.fleetId) && (b.agentId === null || typeof b.agentId === 'string') && typeof b.at === 'string'
+        && Number.isFinite(b.calls) && Number.isFinite(b.blocked)
+        ? [{ fleetId: b.fleetId, agentId: b.agentId as string | null, at: b.at, calls: Number(b.calls), blocked: Number(b.blocked) }]
+        : []);
+    return { asOf: body.asOf, buckets };
+  } catch {
+    console.error('[org-activity] request failed');
+    return null;
+  }
+}
