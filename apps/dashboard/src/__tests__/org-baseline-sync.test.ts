@@ -239,7 +239,7 @@ describe('syncOrgFleet: what is sent', () => {
   it('flag off: nothing is read, sent or recorded', async () => {
     delete process.env.WR_ORG_BASELINE;
     expect(await sync.syncOrgFleet('org-a', 'fleet-m')).toMatchObject({ outcome: 'skipped' });
-    await sync.afterMembershipChange('org-a', 'u-member');
+    await sync.afterMembershipChange('org-a', 'u-member', 'u-member');
     await sync.afterFleetLinked('fleet-m');
     await sync.afterFleetReleased('fleet-m', { userId: 'u-member', orgId: 'org-a', token: 't' });
     expect(await sync.healOrgFleet('u-member', 'fleet-m', [])).toBe(false);
@@ -408,13 +408,27 @@ describe('fan-out and hooks', () => {
   it('a member leaving: their owned fleets are emptied (not Sandbox, not fleets someone else owns)', async () => {
     state.holders['fleet-o'].push({ userId: 'u-member', provisioned: false, since: 5 });
     state.members = state.members.filter((m) => m.user_id !== 'u-member');
-    await sync.afterMembershipChange('org-a', 'u-member');
+    await sync.afterMembershipChange('org-a', 'u-member', 'u-member');
     expect(sent().map((c) => [c.body.fleet_id, c.body.rules.length])).toEqual([['fleet-m', 0]]);
+  });
+
+  it('a member removed by an admin: the fleet’s history names that admin, not whoever last saved', async () => {
+    state.members = state.members.filter((m) => m.user_id !== 'u-member');
+    await sync.afterMembershipChange('org-a', 'u-member', 'u-remover');
+    expect(sent()[0].headers['x-wr-dashboard-user']).toBe('u-remover');
+  });
+
+  it('a failed sync keeps what the fleet last confirmed, so only the really missing rule shows', async () => {
+    const held = [{ orgRuleId: 'or-model_allowlist', ruleType: 'model_allowlist', version: 1, ruleId: 'r1', engineVersion: 1 }];
+    state.status.push({ org_id: 'org-a', fleet_id: 'fleet-m', gen: 6, status: 'applied', error: null, rules: held });
+    replies = [{ status: 401, body: { error: 'Invalid token' } }];
+    await sync.syncOrgFleet('org-a', 'fleet-m');
+    expect(state.status[0]).toMatchObject({ status: 'failed', gen: 7, rules: held });
   });
 
   it('hooks never throw into the action they follow', async () => {
     state.failAll = true;
-    await expect(sync.afterMembershipChange('org-a', 'u-member')).resolves.toBeUndefined();
+    await expect(sync.afterMembershipChange('org-a', 'u-member', 'u-member')).resolves.toBeUndefined();
     await expect(sync.afterFleetLinked('fleet-m')).resolves.toBeUndefined();
     await expect(sync.afterFleetReleased('fleet-m', { userId: 'u-member', orgId: 'org-a', token: 't' })).resolves.toBeUndefined();
   });

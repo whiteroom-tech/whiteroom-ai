@@ -593,7 +593,7 @@ export async function addMember(ctx: MutationContext, rawEmail: unknown, role: u
     return user.id;
   });
   // Staff added them as an active member: their fleets get the org's rules, after the commit.
-  if (joined) await afterMembershipChange(ctx.orgId, joined);
+  if (joined) await afterMembershipChange(ctx.orgId, joined, ctx.actor.id);
 }
 
 export async function removeMember(ctx: MutationContext, userId: unknown): Promise<void> {
@@ -623,7 +623,7 @@ export async function removeMember(ctx: MutationContext, userId: unknown): Promi
     return true;
   });
   // Their fleets lose the org's rules, after the commit (decision O4).
-  if (wasActive) await afterMembershipChange(ctx.orgId, userId);
+  if (wasActive) await afterMembershipChange(ctx.orgId, userId, ctx.actor.id);
 }
 
 export async function changeRole(ctx: MutationContext, userId: unknown, role: unknown): Promise<void> {
@@ -685,7 +685,7 @@ export async function acceptInvitation(actor: OrgActor, orgId: unknown): Promise
     });
     await membershipChanged(q, orgId);
   });
-  await afterMembershipChange(orgId, actor.id);
+  await afterMembershipChange(orgId, actor.id, actor.id);
 }
 
 export async function declineInvitation(actor: OrgActor, orgId: unknown): Promise<void> {
@@ -729,7 +729,7 @@ export async function leaveOrganization(actor: OrgActor): Promise<void> {
     });
     await membershipChanged(q, membership.orgId);
   });
-  await afterMembershipChange(membership.orgId, actor.id);
+  await afterMembershipChange(membership.orgId, actor.id, actor.id);
 }
 
 // -- Staff only --

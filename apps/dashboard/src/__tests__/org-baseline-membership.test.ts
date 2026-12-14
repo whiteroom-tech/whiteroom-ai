@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // turns the change into an error. Placeholder ids only.
 
 const log = vi.hoisted(() => [] as string[]);
-const hook = vi.hoisted(() => vi.fn(async (orgId: string, userId: string) => { log.push(`hook:${orgId}:${userId}`); }));
+const hook = vi.hoisted(() => vi.fn(async (orgId: string, userId: string, by: string) => { log.push(`hook:${orgId}:${userId}:by:${by}`); }));
 
 vi.mock('@/auth', () => ({ auth: async () => null }));
 vi.mock('@/lib/admin', () => ({ NotAdminError: class extends Error {}, requireAdmin: vi.fn(), logAdminAction: vi.fn() }));
@@ -57,7 +57,8 @@ beforeEach(() => {
 describe('membership changes', () => {
   it('removing an active member: the gen inside the transaction, their fleets synced after COMMIT', async () => {
     await orgs.removeMember({ actor: admin, orgId: 'org-a', as: 'org' }, 'u-member');
-    expect(log).toEqual(['BEGIN', 'write', 'bump:org-a', 'COMMIT', 'hook:org-a:u-member']);
+    // Named in the fleet's history: the admin who removed them (O4), not whoever last saved a rule.
+    expect(log).toEqual(['BEGIN', 'write', 'bump:org-a', 'COMMIT', 'hook:org-a:u-member:by:u-admin']);
   });
 
   it('revoking an invitation: no fleets change, so neither', async () => {
@@ -68,12 +69,12 @@ describe('membership changes', () => {
   it('accepting an invitation', async () => {
     members.rows = members.rows.filter((r) => r.user_id !== 'u-invited');
     await orgs.acceptInvitation({ id: 'u-invited', email: null }, 'org-a');
-    expect(log).toEqual(['BEGIN', 'write', 'bump:org-a', 'COMMIT', 'hook:org-a:u-invited']);
+    expect(log).toEqual(['BEGIN', 'write', 'bump:org-a', 'COMMIT', 'hook:org-a:u-invited:by:u-invited']);
   });
 
   it('staff adding someone (active at once); an org invite (not yet) changes nothing', async () => {
     await orgs.addMember({ actor: admin, orgId: 'org-a', as: 'staff' }, 'new@example.com', 'member');
-    expect(log).toEqual(['BEGIN', 'write', 'bump:org-a', 'COMMIT', 'hook:org-a:u-new']);
+    expect(log).toEqual(['BEGIN', 'write', 'bump:org-a', 'COMMIT', 'hook:org-a:u-new:by:u-admin']);
     log.length = 0;
     await orgs.addMember({ actor: admin, orgId: 'org-a', as: 'org' }, 'new@example.com', 'member');
     expect(log).toEqual(['BEGIN', 'write', 'COMMIT']);
@@ -81,7 +82,7 @@ describe('membership changes', () => {
 
   it('leaving', async () => {
     await orgs.leaveOrganization({ id: 'u-member', email: null });
-    expect(log).toEqual(['BEGIN', 'write', 'bump:org-a', 'COMMIT', 'hook:org-a:u-member']);
+    expect(log).toEqual(['BEGIN', 'write', 'bump:org-a', 'COMMIT', 'hook:org-a:u-member:by:u-member']);
   });
 
   it('a refused change (last owner) runs no hook', async () => {

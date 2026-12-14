@@ -126,15 +126,17 @@ export interface SyncState {
 /**
  * Covered (spec B4): the owner is an active member of the org the sync is
  * for, the fleet isn't a Sandbox one, and the admin hasn't left it out. Who
- * is named: the admin who last saved, unless their account is gone or this is
- * the owner's own self-heal; then the owner. A fleet nobody holds any more
+ * is named: the account that made a membership change; else the admin who last
+ * saved, unless their account is gone or this is the owner's own self-heal;
+ * then the owner. A fleet nobody holds any more
  * goes with the token and actor the caller had (the account that let it go).
  */
-export function planSync(s: SyncState, opts: { selfHeal?: boolean; token?: string | null; actor?: string | null } = {}): SyncPlan {
+export function planSync(s: SyncState, opts: { selfHeal?: boolean; token?: string | null; actor?: string | null; by?: string | null } = {}): SyncPlan {
   const covered = !!s.owner && !!s.orgId && s.ownerOrg === s.orgId && !s.excluded && !isSandboxFleetId(s.fleetId);
   const rules = covered ? s.rules : [];
   const lastSaved = [...s.rules].sort((a, b) => b.changedAt.localeCompare(a.changedAt)).find((r) => r.changedBy && r.actorExists)?.changedBy ?? null;
-  const actor = s.owner ? (opts.selfHeal ? s.owner : lastSaved ?? s.owner) : opts.actor ?? null;
+  // A membership change names whoever made it, not whoever last saved a rule (spec O4).
+  const actor = s.owner ? (opts.selfHeal ? s.owner : opts.by ?? lastSaved ?? s.owner) : opts.actor ?? null;
   const token = s.owner ? s.ownerToken : opts.token ?? null;
   return { fleetId: s.fleetId, orgId: s.orgId, gen: s.gen, covered, rules: rules.map(stripActor), actor, owner: s.owner, token };
 }
@@ -363,6 +365,8 @@ export interface SyncOptions {
   /** For a fleet nobody holds any more: the token and account that let it go. */
   token?: string | null;
   actor?: string | null;
+  /** A membership change: the account that made it (the admin who removed them, the member who left or joined, staff). */
+  by?: string | null;
   timeoutMs?: number;
   /** Self-heal: the engine's list showed org rules on the fleet, so emptying it is a change. */
   hadOrgRules?: boolean;
@@ -407,7 +411,8 @@ export async function syncOrgFleet(hintOrgId: string | null, fleetId: string, op
   const left = !state.ownerOrg && !!plan.orgId;
   if (plan.orgId) {
     if (left && ok) await db().query(`DELETE FROM org_rule_status WHERE org_id = $1 AND fleet_id = $2`, [plan.orgId, fleetId]).catch(() => {});
-    else await recordStatus(plan.orgId, fleetId, plan.gen, o);
+    // A failed sync changed nothing on the fleet: keep what it last confirmed, so only what's really missing shows.
+    else await recordStatus(plan.orgId, fleetId, plan.gen, ok || !state.prevRules.length ? o : { ...o, rules: state.prevRules });
     // The fleet belongs to another org now: the asking org's old line for it goes.
     if (hintOrgId && hintOrgId !== plan.orgId && ok) {
       await db().query(`DELETE FROM org_rule_status WHERE org_id = $1 AND fleet_id = $2`, [hintOrgId, fleetId]).catch(() => {});
@@ -433,12 +438,12 @@ const FAN_OUT_FLEET_MS = 5_000;
  * save) for Retry. The caller passes fleets already narrowed (covered,
  * owned, not Sandbox); syncOrgFleet skips a Sandbox one anyway. Never throws.
  */
-export async function syncOrgFleets(orgId: string, fleetIds: readonly string[], { deadline = Infinity, timeoutMs = FAN_OUT_FLEET_MS }: { deadline?: number; timeoutMs?: number } = {}): Promise<FanOutSummary> {
+export async function syncOrgFleets(orgId: string, fleetIds: readonly string[], { deadline = Infinity, timeoutMs = FAN_OUT_FLEET_MS, by }: { deadline?: number; timeoutMs?: number; by?: string | null } = {}): Promise<FanOutSummary> {
   const results: SyncResult[] = [];
   let notReached = 0;
   for (let i = 0; i < fleetIds.length; i += 10) {
     if (Date.now() >= deadline) { notReached = fleetIds.length - i; break; }
-    results.push(...(await Promise.all(fleetIds.slice(i, i + 10).map((f) => syncOrgFleet(orgId, f, { timeoutMs })))));
+    results.push(...(await Promise.all(fleetIds.slice(i, i + 10).map((f) => syncOrgFleet(orgId, f, { timeoutMs, by })))));
   }
   return {
     fleets: fleetIds.length,
@@ -503,9 +508,9 @@ const MEMBERSHIP_SYNC_MS = 20_000;
  * fleets get the org's rules, or lose them. The membership change already
  * set a new baseline_gen in its own transaction.
  */
-export function afterMembershipChange(orgId: string, userId: string): Promise<void> {
+export function afterMembershipChange(orgId: string, userId: string, by: string): Promise<void> {
   return quietly('membership', async () => {
-    await syncOrgFleets(orgId, await ownedFleetIds(userId), { deadline: Date.now() + MEMBERSHIP_SYNC_MS });
+    await syncOrgFleets(orgId, await ownedFleetIds(userId), { deadline: Date.now() + MEMBERSHIP_SYNC_MS, by });
   });
 }
 
