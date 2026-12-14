@@ -478,6 +478,16 @@ describe('self-heal', () => {
     expect(await sync.healOrgFleet('u-member', 'fleet-m', other)).toBe(true);
   });
 
+  it('a response the org didn’t set: the engine’s default matches, Pause or Stop left behind doesn’t', async () => {
+    const want = (ruleType: string) => [{ id: 'or-x', ruleType, params: { threshold: 3 }, mode: 'watch', response: null, alsoNotify: false, version: 1 }] as never;
+    const eng = (response: string) => [{ orgRuleId: 'or-x', mode: 'watch', response, params: { threshold: 3 } }] as never;
+    expect(sync.engineMatches(eng('block'), want('loop_breaker'))).toBe(true);
+    expect(sync.engineMatches(eng('pause'), want('loop_breaker'))).toBe(false);
+    expect(sync.engineMatches(eng('pause'), want('block_streak'))).toBe(true);
+    expect(sync.engineMatches(eng('notify'), want('block_streak'))).toBe(true);
+    expect(sync.engineMatches(eng('stop'), want('block_streak'))).toBe(false);
+  });
+
   it('no params and empty params are the same: no endless syncs', async () => {
     const wanted = [{ id: 'or-x', ruleType: 'block_streak', params: {}, mode: 'watch', response: null, alsoNotify: false, version: 1 }];
     expect(sync.engineMatches([{ orgRuleId: 'or-x', mode: 'watch' }] as never, wanted as never)).toBe(true);

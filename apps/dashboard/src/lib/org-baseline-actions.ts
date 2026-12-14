@@ -12,7 +12,8 @@
 import { after } from 'next/server';
 import { NotAdminError } from '@/lib/admin';
 import { coveredFleetIds, markPending, orgMayRetry, saveOrgRules, setOrgExclusions } from '@/lib/org-baseline';
-import { orgBaselineOn, syncOrgFleet, syncOrgFleets, type OrgRule } from '@/lib/org-baseline-sync';
+import { syncOrgFleet, syncOrgFleets, type OrgRule } from '@/lib/org-baseline-sync';
+import { orgBaselineOn } from '@/lib/org-baseline-flag';
 import { canManage, currentActor, getActiveMembership, OrgAccessError, OrgError, type MutationContext } from '@/lib/organizations';
 
 export type BaselineResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };

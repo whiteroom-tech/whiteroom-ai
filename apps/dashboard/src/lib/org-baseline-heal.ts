@@ -8,7 +8,8 @@
 
 import { auth } from '@/auth';
 import { fleetOwners } from '@/lib/control-auth';
-import { healOrgFleet, orgBaselineOn, type EngineOrgRule } from '@/lib/org-baseline-sync';
+import { healOrgFleet, type EngineOrgRule } from '@/lib/org-baseline-sync';
+import { orgBaselineOn } from '@/lib/org-baseline-flag';
 
 const MAX_RULES = 20;
 

@@ -13,7 +13,8 @@ import { entitlementsV2Enabled } from '@/lib/entitlement-snapshot';
 import { enqueueEntitlementSync, releaseFleet, syncEntitlementsToEngine } from '@/lib/entitlements';
 import { FleetOwnershipUnavailableError, verifyFleetKey, verifyFleetOwnership } from '@/lib/fleet-ownership';
 import { newTrialEndsAt } from '@/lib/plans';
-import { afterFleetLinked, afterFleetReleased, orgBaselineOn } from '@/lib/org-baseline-sync';
+import { afterFleetLinked, afterFleetReleased } from '@/lib/org-baseline-sync';
+import { orgBaselineOn } from '@/lib/org-baseline-flag';
 
 export interface UserProvisioning {
   apiKey: string | null;

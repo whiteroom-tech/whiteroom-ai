@@ -2,7 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, onTestFinished, vi } from 
 
 const mocks = vi.hoisted(() => ({ query: vi.fn(), auth: vi.fn(), sync: vi.fn(), revoke: vi.fn(), activate: vi.fn(), linked: vi.fn() }));
 vi.mock('@/auth', () => ({ auth: mocks.auth }));
-vi.mock('@/lib/org-baseline-sync', () => ({ afterFleetLinked: mocks.linked, afterFleetReleased: vi.fn(), orgBaselineOn: () => false }));
+vi.mock('@/lib/org-baseline-sync', () => ({ afterFleetLinked: mocks.linked, afterFleetReleased: vi.fn() }));
 vi.mock('@/lib/db', () => ({
   db: () => ({
     query: mocks.query,

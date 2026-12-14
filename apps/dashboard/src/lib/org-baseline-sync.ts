@@ -1,4 +1,5 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 
 // Org baseline rules (spec Rev 2, §5.3): putting the org's rules on a fleet.
 //
@@ -26,7 +27,6 @@ import { keywordSet } from '@/lib/org-baseline-params';
 
 type Queryable = Pick<ReturnType<typeof db>, 'query'>;
 
-export { orgBaselineOn };
 
 export const ORG_RULE_TYPES = ['model_allowlist', 'spend_cap', 'keyword', 'loop_breaker', 'block_streak'] as const;
 export type OrgRuleType = (typeof ORG_RULE_TYPES)[number];
@@ -534,6 +534,11 @@ function same(a: unknown, b: unknown): boolean {
  * also alert and params. A param the engine adds of its own (a default) isn't
  * a difference; one of ours it lacks or holds differently is.
  */
+/** The engine's default response for each org rule type (governance.ts DEFAULT_RESPONSE). */
+const DEFAULT_RESPONSES: Record<string, readonly string[]> = {
+  model_allowlist: ['block'], spend_cap: ['block'], keyword: ['block'], loop_breaker: ['block'], block_streak: ['pause', 'notify'],
+};
+
 export function engineMatches(engine: readonly EngineOrgRule[], wanted: readonly OrgRule[]): boolean {
   if (engine.length !== wanted.length) return false;
   const byId = new Map(engine.map((r) => [r.orgRuleId, r]));
@@ -541,7 +546,8 @@ export function engineMatches(engine: readonly EngineOrgRule[], wanted: readonly
     const e = byId.get(w.id);
     if (!e) return false;
     if (e.mode !== w.mode) return false;
-    if (w.response && e.response !== w.response) return false;
+    // No response from the org means the engine's default for the rule type (block_streak's depends on the fleet).
+    if (w.response ? e.response !== w.response : e.response != null && !(DEFAULT_RESPONSES[w.ruleType] ?? []).includes(String(e.response))) return false;
     if ((e.alsoNotify === true) !== w.alsoNotify) return false;
     if (w.ruleType === 'keyword') {
       // Keywords as the engine tells them apart (case, spacing): two lists it holds the same compare equal.
@@ -553,13 +559,6 @@ export function engineMatches(engine: readonly EngineOrgRule[], wanted: readonly
   });
 }
 
-/**
- * The owner opened the fleet's Controls (spec §5.3, self-heal): when the
- * engine's org rules differ from what the org wants there, or the fleet is no
- * longer covered and still carries some, sync it with the owner's own
- * credential. The caller has checked that `userId` owns the fleet. True when
- * a sync changed the fleet. Never throws; bounded by `timeoutMs`.
- */
 /** How long a self-heal attempt that didn't settle the fleet waits before the same mismatch is tried again. */
 const HEAL_RETRY_MS = 15 * 60_000;
 const HEAL_MEMO_MAX = 2_000;
@@ -571,6 +570,13 @@ export function _resetHealMemo(): void {
   healTried.clear();
 }
 
+/**
+ * The owner opened the fleet's Controls (spec §5.3, self-heal): when the
+ * engine's org rules differ from what the org wants there, or the fleet is no
+ * longer covered and still carries some, sync it with the owner's own
+ * credential. The caller has checked that `userId` owns the fleet. True when
+ * a sync changed the fleet. Never throws; bounded by `timeoutMs`.
+ */
 export async function healOrgFleet(userId: string, fleetId: string, engine: readonly EngineOrgRule[], timeoutMs = 8_000): Promise<boolean> {
   if (!orgBaselineOn() || isSandboxFleetId(fleetId)) return false;
   try {
@@ -589,7 +595,7 @@ export async function healOrgFleet(userId: string, fleetId: string, engine: read
       return false;
     }
     // The engine can refuse a rule, and then it never matches: try the same mismatch once per HEAL_RETRY_MS.
-    const sig = JSON.stringify([orgId, wanted.map((w) => [w.id, w.version]), engine]);
+    const sig = createHash('sha256').update(JSON.stringify([orgId, wanted.map((w) => [w.id, w.version]), engine])).digest('base64');
     const last = healTried.get(fleetId);
     if (last && last.sig === sig && Date.now() - last.at < HEAL_RETRY_MS) return false;
     if (healTried.size >= HEAL_MEMO_MAX) healTried.clear();

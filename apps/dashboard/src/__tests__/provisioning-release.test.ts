@@ -7,7 +7,8 @@ const mocks = vi.hoisted(() => ({ query: vi.fn(), releaseFleet: vi.fn(), linked:
 vi.mock('@/auth', () => ({ auth: async () => ({ user: { id: 'u1', email: 'u1@example.com' } }) }));
 vi.mock('@/lib/fleet-ownership', () => ({ verifyFleetOwnership: async () => {}, verifyFleetKey: async () => {} }));
 vi.mock('@/lib/entitlements', () => ({ enqueueEntitlementSync: vi.fn(), releaseFleet: mocks.releaseFleet }));
-vi.mock('@/lib/org-baseline-sync', () => ({ afterFleetLinked: mocks.linked, afterFleetReleased: mocks.released, orgBaselineOn: () => mocks.baselineOn }));
+vi.mock('@/lib/org-baseline-sync', () => ({ afterFleetLinked: mocks.linked, afterFleetReleased: mocks.released }));
+vi.mock('@/lib/org-baseline-flag', () => ({ orgBaselineOn: () => mocks.baselineOn }));
 vi.mock('@/lib/db', () => ({
   db: () => ({
     connect: async () => ({
