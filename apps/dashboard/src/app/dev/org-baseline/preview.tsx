@@ -5,7 +5,7 @@ import type { BaselineActions } from '@/app/organization/controls/OrgBaseline';
 import type { OrgTabData } from '@/app/organization/shared';
 import type { OrgFleetRow } from '@/lib/organizations';
 import type { SnapshotControl, SnapshotFleet } from '@/lib/org-snapshot';
-import type { BaselineData, BaselineRule, BaselineStatus } from '@/lib/org-baseline-view';
+import type { BaselineData, BaselineRule, BaselineStatus } from '@/lib/org-baseline-card-view';
 
 // The mockup's sample: 14 member fleets, 2 left out, one Sandbox fleet; renewals is full.
 const FLEETS = ['claims-intake', 'lead-gen', 'ria-chat', 'client-service', 'underwriting', 'ops-copilot', 'fraud-triage', 'policy-qa', 'broker-desk', 'hr-helper', 'doc-extract', 'renewals'];

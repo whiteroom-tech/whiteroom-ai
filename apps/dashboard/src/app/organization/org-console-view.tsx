@@ -18,7 +18,7 @@ import { OverviewTab } from './overview/OverviewTab';
 import { ControlsTab } from './controls/ControlsTab';
 import { RiskTab } from './risk/RiskTab';
 import { useOpenFleet, type OrgTabData } from './shared';
-import type { BaselineData } from '@/lib/org-baseline-view';
+import type { BaselineData } from '@/lib/org-baseline-card-view';
 
 /**
  * The org console (spec §3): four tabs on /organization. On the console host

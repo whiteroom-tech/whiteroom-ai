@@ -7,7 +7,7 @@ import { orgConsoleOn, orgOverviewV2On, pickTab, pickWindow } from '@/lib/org-co
 import { fetchOrgModels, fetchOrgSnapshot, readOrgRegister, readOrgSetup, type SnapshotFleet } from '@/lib/org-snapshot';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
 import { readBaselineData } from '@/lib/org-baseline';
-import { busiestAgentDayUsd, coverage, type BaselineData } from '@/lib/org-baseline-view';
+import { busiestAgentDayUsd, coverage, type BaselineData } from '@/lib/org-baseline-card-view';
 import { canManage } from '@/lib/org-roles';
 import { OrganizationView } from './organization-view';
 import { OrgConsoleView } from './org-console-view';

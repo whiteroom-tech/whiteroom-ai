@@ -10,7 +10,7 @@ import type { OrgFleetRow } from '@/lib/organizations';
 import type { GovMode, LiveFleet } from '@/lib/org-snapshot';
 import { AGENT_KEY, caughtBy, cellOf, controlRows, controlTotals, offWhereRegulated, regulatedFleets, type ControlRow } from '@/lib/org-controls';
 import { MODE_LABEL as RULE_MODE_LABEL, NOTIFY } from '@/lib/vocab';
-import { orgTypesIn, type BaselineData } from '@/lib/org-baseline-view';
+import { orgTypesIn, type BaselineData } from '@/lib/org-baseline-card-view';
 import { OrgBaselineCard, type BaselineActions } from './OrgBaseline';
 import { AlertTile, FleetChips, openInFleet, ScopeBanners, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
 

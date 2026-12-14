@@ -143,7 +143,7 @@ async function fetchBatch(
 
 /**
  * The models each fleet's agents asked for lately (engine /internal/org-models,
- * the last 7 days: org-baseline-view ORG_MODELS_DAYS), for the org baseline's allowlist starting value. Same
+ * the last 7 days: org-baseline-card-view ORG_MODELS_DAYS), for the org baseline's allowlist starting value. Same
  * secret, batching and stance as the snapshot: the caller passes only fleets
  * the viewer may see. Null when the engine couldn't be read; a fleet the
  * engine didn't answer for is left out.

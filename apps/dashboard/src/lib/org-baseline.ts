@@ -23,7 +23,7 @@ import {
 } from '@/lib/org-baseline-sync';
 import { logOrgAction, mutate, orgFleets, OrgError, type MutationContext } from '@/lib/organizations';
 import { orgRuleParams } from '@/lib/org-baseline-params';
-import { parseChange, type BaselineChange, type BaselineData, type BaselineStatus } from '@/lib/org-baseline-view';
+import { parseChange, type BaselineChange, type BaselineData, type BaselineStatus } from '@/lib/org-baseline-card-view';
 
 type Queryable = Pick<ReturnType<typeof db>, 'query'>;
 

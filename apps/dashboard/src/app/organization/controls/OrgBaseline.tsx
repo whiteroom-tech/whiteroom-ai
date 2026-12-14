@@ -20,7 +20,7 @@ import {
   BASELINE_TYPES, BLENDED_USD_PER_M, caughtByFleet, caughtLine, caughtVerb, changeLines, coverage, enforceConfirm, isWeaker, needsAttention,
   ORG_MODELS_DAYS, RESPONSE_TEXT, RESPONSES_FOR, responseOf, RULE_CAT, RULE_NAME, starterParams, startingCap, summarize, valueLine, weakerConfirm, wouldHaveActed,
   type BaselineData, type BaselineMode, type BaselineResponse, type BaselineRule, type BaselineType, type ChangeLine, type RuleSnap,
-} from '@/lib/org-baseline-view';
+} from '@/lib/org-baseline-card-view';
 import { AlertTile, WINDOW_LABEL } from '../shared';
 import type { OrgWindow } from '@/lib/org-window';
 

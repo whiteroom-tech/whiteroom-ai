@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { BaselineData, BaselineRule, BaselineStatus } from '@/lib/org-baseline-view';
+import type { BaselineData, BaselineRule, BaselineStatus } from '@/lib/org-baseline-card-view';
 import type { SnapshotFleet } from '@/lib/org-snapshot';
 import type { OrgTabData } from '@/app/organization/shared';
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   busiestAgentDayUsd, caughtByFleet, caughtLine, changeLines, coverage, enforceConfirm, entryText, fleetState, isWeaker, needsAttention,
   orgTypesIn, parseChange, startingCap, summarize, valueLine, weakerConfirm, type BaselineRule, type BaselineStatus,
-} from '@/lib/org-baseline-view';
+} from '@/lib/org-baseline-card-view';
 import type { SnapshotFleet } from '@/lib/org-snapshot';
 
 // Org baseline card (spec Rev 2, §3.2, §11): every count from the current
