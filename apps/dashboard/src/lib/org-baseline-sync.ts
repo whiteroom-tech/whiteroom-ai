@@ -459,11 +459,6 @@ async function quietly(what: string, fn: () => Promise<unknown>): Promise<void> 
 }
 
 /**
- * A member joined or left (accepted, added by staff, removed, left): their
- * fleets get the org's rules, or lose them. The membership change already
- * set a new baseline_gen in its own transaction.
- */
-/**
  * Marks these fleets `pending` at the org's current gen, right after a save
  * commits, before they are synced after the response. A fleet the sync
  * doesn't reach stays pending (Needs attention, Retry). Never over a newer gen.
@@ -487,6 +482,11 @@ export async function markPending(orgId: string, fleetIds: readonly string[]): P
  */
 const MEMBERSHIP_SYNC_MS = 20_000;
 
+/**
+ * A member joined or left (accepted, added by staff, removed, left): their
+ * fleets get the org's rules, or lose them. The membership change already
+ * set a new baseline_gen in its own transaction.
+ */
 export function afterMembershipChange(orgId: string, userId: string): Promise<void> {
   return quietly('membership', async () => {
     await syncOrgFleets(orgId, await ownedFleetIds(userId), { deadline: Date.now() + MEMBERSHIP_SYNC_MS });
@@ -563,7 +563,6 @@ const DEFAULT_RESPONSES: Record<string, readonly string[]> = {
  * also alert and params. A param the engine adds of its own (a default) isn't
  * a difference; one of ours it lacks or holds differently is.
  */
-
 export function engineMatches(engine: readonly EngineOrgRule[], wanted: readonly OrgRule[]): boolean {
   if (engine.length !== wanted.length) return false;
   const byId = new Map(engine.map((r) => [r.orgRuleId, r]));
