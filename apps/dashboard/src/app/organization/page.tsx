@@ -4,7 +4,10 @@ import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { getMyOrganization } from '@/lib/organizations';
 import { orgConsoleOn, orgOverviewV2On, pickTab, pickWindow } from '@/lib/org-console';
-import { fetchOrgSnapshot, readOrgRegister, readOrgSetup } from '@/lib/org-snapshot';
+import { fetchOrgModels, fetchOrgSnapshot, readOrgRegister, readOrgSetup, type SnapshotFleet } from '@/lib/org-snapshot';
+import { orgBaselineOn } from '@/lib/org-baseline-flag';
+import { readBaselineData } from '@/lib/org-baseline';
+import { busiestAgentDayUsd, coverage, type BaselineData } from '@/lib/org-baseline-view';
 import { canManage } from '@/lib/org-roles';
 import { OrganizationView } from './organization-view';
 import { OrgConsoleView } from './org-console-view';
@@ -48,6 +51,7 @@ export default async function OrganizationPage({
   // register entry is in it only if it called in the window, so the tab names the window. It
   // reads the same window as the tab the viewer came from, reusing that cached answer (60 s per fleet).
   let data = null;
+  let baseline: BaselineData | null = null;
   if (tab !== 'people' && role && canManage(role) && mine.org?.fleets) {
     const ids = mine.org.fleets.map((f) => f.fleetId);
     const [snapshot, register, setup] = await Promise.all([fetchOrgSnapshot(ids, windowDays), readOrgRegister(ids), readOrgSetup(ids)]);
@@ -55,6 +59,8 @@ export default async function OrganizationPage({
     const f = typeof params.fleet === 'string' ? params.fleet : null;
     const fleet = f && ids.includes(f) && (snapshot.fleets.get(f)?.exists || snapshot.unavailable.includes(f)) ? f : null;
     data = { fleets: [...snapshot.fleets.values()], unavailable: snapshot.unavailable, asOf: snapshot.asOf, register, setup, fleet };
+    // Org baseline (B-P3): the card above Controls, for owners and admins only, behind WR_ORG_BASELINE.
+    if (tab === 'controls' && orgBaselineOn() && mine.membership) baseline = await readBaseline(mine.membership.orgId, ids, snapshot.fleets, windowDays);
   }
   // Both only pick what the client shows first: `agent` is matched against the agents above, `show` against fixed values.
   const one = (v: string | string[] | undefined) => (typeof v === 'string' ? v.slice(0, 200) : null);
@@ -69,6 +75,31 @@ export default async function OrganizationPage({
       agent={one(params.agent)}
       show={one(params.show)}
       overviewV2={orgOverviewV2On()}
+      baseline={baseline}
     />
   );
+}
+
+/**
+ * The Org baseline card's data. With no org rules yet, also the setup sheet's
+ * starting values: the models the covered fleets' agents asked for, and the
+ * busiest agent's day over 30 days (the snapshot's tokens, at the blended rate).
+ * A failed read never takes the tab down: the card says it couldn't load.
+ */
+async function readBaseline(orgId: string, ids: string[], fleets: Map<string, SnapshotFleet>, windowDays: number): Promise<BaselineData | null> {
+  try {
+    const base = await readBaselineData(orgId);
+    if (base.rules.length > 0) return base;
+    const { covered } = coverage(ids, base.excluded);
+    const [models, month] = await Promise.all([
+      fetchOrgModels(covered),
+      windowDays === 30 ? fleets : fetchOrgSnapshot(covered, 30).then((s) => s.fleets),
+    ]);
+    const all = models ? [...new Set([...models.values()].flat())].sort() : null;
+    const snap = [...month.values()];
+    return { ...base, setup: { models: all, busiestDayUsd: busiestAgentDayUsd(snap, 30, covered) } };
+  } catch {
+    console.error('[org-baseline] card read failed');
+    return null;
+  }
 }
