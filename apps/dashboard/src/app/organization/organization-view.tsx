@@ -122,6 +122,9 @@ export function OrganizationView({
   return <AppShell>{inner}</AppShell>;
 }
 
+/** Org baseline rules (spec §3.5): what joining does to the member's fleets. */
+export const joiningApplies = (n: number) => `Joining applies ${n} ${n === 1 ? 'rule' : 'rules'} to your fleets.`;
+
 /** `shares`: what joining lets the org's owners and admins see; today's wording unless the org console is on. */
 export function InvitationCard({ invitation, alreadyMember, shares = 'your agent fleets and their usage' }: { invitation: PendingInvitation; alreadyMember: boolean; shares?: string }) {
   const { pending, message, run } = useAction();
@@ -139,6 +142,7 @@ export function InvitationCard({ invitation, alreadyMember, shares = 'your agent
         <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', margin: '5px 0 0' }}>
           {invitation.invitedBy ? `${invitation.invitedBy} invited you. ` : ''}
           Joining lets the organization&apos;s owners and admins see {shares}.
+          {invitation.orgRules ? ` ${joiningApplies(invitation.orgRules)}` : ''}
           {alreadyMember && ' You’ll need to leave your current organization first.'}
         </p>
         <StatusLine message={message} />

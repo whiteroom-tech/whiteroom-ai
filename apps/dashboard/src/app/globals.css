@@ -439,6 +439,8 @@
 .wr-tag--warn { color: var(--warn); }
 .wr-tag--brand { color: var(--brand); }
 .wr-tag--muted { color: var(--tx2); }
+/* A rule set by the fleet's organization (org baseline rules): the chart purple, in both themes. */
+.wr-tag--org { color: var(--chart-3); }
 /* A rule in Enforce: the one filled tag, so rules that really act stand out. */
 .wr-tag--block { color: var(--bad); background: var(--bad-bg); border-color: var(--bad-line); }
 
@@ -1042,6 +1044,10 @@ button.ctl-row.is-on, button.ctl-row.is-on:hover { background: var(--brand-dim);
 .ctl-row__main { flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .ctl-row__side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin-left: auto; }
 .ctl-row__chev { display: inline-flex; color: var(--tx3); transform: rotate(-90deg); }
+/* An org rule (org baseline rules): a lock where the arrow is, and the note on the fleet's own rule saying which cap applies. */
+.ctl-row__lock { display: inline-flex; color: var(--tx3); }
+.ctl-row__note { font-size: var(--fs-sm); color: var(--chart-3); }
+.ctl-org-name { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ctl-phone-hint { display: none; margin: 0; }
 .ctl-row__state { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; }
 .ctl-row__count { font-size: var(--fs-sm); color: var(--tx2); }

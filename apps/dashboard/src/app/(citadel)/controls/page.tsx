@@ -11,10 +11,10 @@ import { RecentChanges } from "./_components/RecentChanges";
 import { Disclosure } from "@/components/agent/Disclosure";
 import { undoFor, type Undo } from "@/lib/rule-history";
 import { MODE_LABEL, modeTagText } from '@/lib/vocab';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Banner, Button, FONT_MONO, Icon, Toast } from "@whiteroom/ui";
+import { Banner, Button, FONT_MONO, Icon, Tag, Toast } from "@whiteroom/ui";
 import { LiveStatus, PageHeader } from "@/components/citadel/PageChrome";
 import { SuggestionDraft } from "./_components/SuggestionDraft";
 import { RuleEditor, type SeenState } from "./_components/RuleEditor";
@@ -39,7 +39,7 @@ import type {
 import { computeSuggestions, RESPONSE_EFFECT, RESPONSE_LABEL, RULE_LABELS, isKnownRuleType, tallyFromRuleActions, UNKNOWN_RULE, type GovernanceSuggestions } from "@/lib/governance";
 import { FleetLogin } from "@/components/citadel/FleetLogin";
 import { ConfirmDialog } from "@/components/citadel/ConfirmDialog";
-import { fetchControlActors, oldestTime, type ControlActor } from "@/lib/control-actors";
+import { fetchControlActors, isOrgChange, oldestTime, type ControlActor } from "@/lib/control-actors";
 import { canAct, keywordBlockCheck, keywordPhrase, keywordVerb, stopCheck, stopPhrase } from "@/lib/controls-guard";
 import { fmtDay, HOUR_MS } from "@/lib/format";
 import { localDay } from "@/lib/runs";
@@ -51,12 +51,18 @@ import {
   stopping, readRules, routes, suspended, SUSPENDED_TAG, trims,
   weakenings,
   averageDailySpend,
-  sameValue, suggestedAllowlistTarget, blockingAllowlist,
+  sameValue, suggestedAllowlistTarget, blockingAllowlist, ownRules, orgCapNote,
   blocksWhen, domainRefusal, domainsHidden, duplicateRules, hiddenList, listHidden, keywordGaps, readLookingTools, sendLookingTools, keywordsShort, modesWithoutBlock, leadCounts, modeCount, notSetUp, ruleCondition, ruleConditionShort, ruleListOf, ruleConditionText, ruleGroups, rowCount, rowMeters, ruleStatus, whoFor, type RowCountCtx,
 } from "@/lib/controls-view";
 import { readDraft, removeDraft, writeDraft } from "@/lib/controls-draft";
 import { checkOrgRules } from "@/lib/org-baseline-heal";
+import { OrgBaselineSourceCtx, OrgBaselineViewCtx, type OrgBaselineShown, type OrgBaselineView } from "@/lib/org-baseline-source";
+import { OrgBaselineNoticeFor } from "@/lib/org-notice-context";
+import { OrgRulePanel } from "./_components/OrgRulePanel";
 import set from "./_components/settings.module.css";
+
+/** The org view when it couldn't be read: on, no org named, nobody labelled. */
+const ORG_UNKNOWN: OrgBaselineView = { on: true, orgName: null, labels: {} };
 
 // The engine caps performance queries at 336h (hours_back check in security.ts).
 const SUGGESTION_HOURS = 14 * 24;
@@ -208,6 +214,39 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   /** The rule whose unsaved edit was just brought back: its editor opens with When expanded, as it was left. */
   const [restoredEdit, setRestoredEdit] = useState<string | null>(null);
 
+  // Org baseline rules (spec §3.3). A rule the org set (orgRuleId) is locked whatever the flag says: only the
+  // org console changes it, so a flag rolled back can't make it look editable. Normally there are none with it off.
+  /** A rule set by the fleet's organization: locked here, changed only in the org console. */
+  const isOrg = (r: Pick<GovernanceRule, "orgRuleId">) => !!r.orgRuleId;
+  const orgRuleIds = useMemo(() => new Set(rules.filter((r) => r.orgRuleId).map((r) => r.id)), [rules]);
+  // Which org sets them and how to name who changed them: asked only with WR_ORG_BASELINE on (the root layout
+  // sets this context only then), once the rules are in, and again when the history names someone new.
+  const orgSource = useContext(OrgBaselineSourceCtx);
+  const orgFlagOn = useContext(OrgBaselineNoticeFor) !== null;
+  const historyActors = useMemo(() => [...new Set(history.map((h) => h.by).filter((b) => b.startsWith("user:")).map((b) => b.slice(5)))].sort().join("\n"), [history]);
+  const [orgRead, setOrgRead] = useState<{ fleetId: string; view: OrgBaselineView; failed?: boolean } | null>(null);
+  const [orgRetry, setOrgRetry] = useState(0);
+  useEffect(() => {
+    if (!orgFlagOn || !listed) return;
+    let live = true;
+    orgSource.view(fleetId, historyActors ? historyActors.split("\n") : []).then(
+      (view) => { if (live) setOrgRead({ fleetId, view }); },
+      // Unreachable: the rules stay locked with no org named; asked again on the next focus or fleet.
+      () => { if (live) setOrgRead({ fleetId, view: ORG_UNKNOWN, failed: true }); },
+    );
+    return () => { live = false; };
+  }, [fleetId, historyActors, orgFlagOn, orgSource, listed, orgRetry]);
+  const orgFailed = !!orgRead?.failed && orgRead.fleetId === fleetId;
+  useEffect(() => {
+    if (!orgFailed) return;
+    const again = () => setOrgRetry((n) => n + 1);
+    window.addEventListener("focus", again);
+    return () => window.removeEventListener("focus", again);
+  }, [orgFailed]);
+  const orgView = orgRead?.fleetId === fleetId ? orgRead.view : null;
+  const orgOn = orgFlagOn && (orgView ? orgView.on : true);
+  const orgShown: OrgBaselineShown | null = orgOn ? { on: true, orgName: orgView?.orgName ?? null, labels: orgView?.labels ?? {}, orgRuleIds } : null;
+
   // Trusted from the URL until the agents load, then only if it names one.
   const agentFilter = agentParam && (!loaded || agents.includes(agentParam)) ? agentParam : null;
   const selected = selectedId ? rules.find((r) => r.id === selectedId) ?? null : null;
@@ -294,7 +333,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const fetchData = useCallback(async (): Promise<boolean> => {
     try {
       const d = await governanceList(fleetId, authKey);
-      if (orgChecked.current !== fleetId) {
+      // Only with WR_ORG_BASELINE on: off, it costs no request.
+      if (orgFlagOn && orgChecked.current !== fleetId) {
         orgChecked.current = fleetId;
         const org = d.rules.filter((r) => r.orgRuleId).map(({ orgRuleId, mode, response, alsoNotify, params }) => ({ orgRuleId, mode, response, alsoNotify, params }));
         // Off the render path: a fleet put right reloads its rules; anything else changes nothing here.
@@ -330,7 +370,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       setLoaded(true);
       return false;
     }
-  }, [fleetId, authKey, onAuthError, loadActors]);
+  }, [fleetId, authKey, onAuthError, loadActors, orgFlagOn]);
 
   useEffect(() => { reload.current = fetchData; void fetchData(); }, [fetchData]);
 
@@ -541,7 +581,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   // ── Save ────────────────────────────────────────────────────────
   /** Saves the draft, or asks first. */
   const save = (weakenChecked = false) => {
-    if (!selected || !draft || !dirty) return;
+    if (!selected || !draft || !dirty || isOrg(selected)) return;
     // A rule already enforcing keeps Enforce where it isn't offered: the engine takes it.
     const problem = draftProblem(draft, { routeEnforce, procedureEnforce: procedureEnforce || selected.mode === "enforce" });
     if (problem) { setError(problem); return; }
@@ -666,7 +706,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const [restored, setRestored] = useState<Set<string>>(() => new Set());
   const undoOf = (h: GovernanceHistoryEntry) => {
     // A job role's rule follows its role: an Undo would send agents the engine refuses for it, and a move onto or off a role is undone in Who.
-    const u = restored.has(h.id) || roleHistory(h, rules) ? null : undoFor(h, rules, history);
+    // Nor a change the org made: its rules are the org's to change (and to add back).
+    const u = restored.has(h.id) || roleHistory(h, rules) || isOrgChange(h, actors, orgRuleIds) ? null : undoFor(h, rules, history);
     return u?.kind === "restore" && listHidden(u.rule) ? null : u;
   };
   const undo = (u: Undo, entryId?: string) => {
@@ -1011,7 +1052,9 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   /** Every rule on each job role, whatever its mode, for the role panel. */
   const roleRules = useMemo(() => rulesByRole(rules), [rules]);
   const canStop = stopping(shown);
-  const overlap = spendOverlap(shown);
+  // The page's suggestions act on the fleet's own rules only: never Remove an org rule.
+  const fleetOwnShown = useMemo(() => ownRules(shown), [shown]);
+  const overlap = spendOverlap(fleetOwnShown);
   const neverFirst = (r: GovernanceRule) => (overlap?.never.id === r.id ? money(overlap.first.params as SpendCapParams) : null);
   // Viewing one agent: that agent's rule actions, to match the rules shown.
   const counts = actions ? tallyFromRuleActions(agentFilter ? actions.byAgent[agentFilter] ?? NO_ACTIONS : actions.totals) : null;
@@ -1031,7 +1074,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const allowlistMissing = allowlistTarget ? allowlistSuggestion!.filter((m) => !(allowlistTarget.params as ModelAllowlistParams).allowedModels.includes(m)) : [];
   // Who the allowlist caught since its last change: one agent can have the model just for itself.
   const allowCaught = allowlistTarget && allowlistTarget.mode === "watch" ? Object.entries(wouldOf(allowlistTarget)?.byAgent ?? {}).filter(([, n]) => n > 0) : [];
-  const dups = duplicateRules(shown);
+  const dups = duplicateRules(fleetOwnShown);
   const kwGaps = keywordGaps(shown, agents);
   const suggestionCount = kwGaps.length + dups.length + (overlap ? 1 : 0) + (allowlistSuggestion ? 1 : 0) + (suggestions.noCaching ? 1 : 0);
 
@@ -1087,13 +1130,17 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     const cond = (x: { pre: string; val: string; post: string }) => <>{x.pre}{x.val && <span style={{ fontFamily: FONT_MONO }}>{x.val}</span>}{x.post}</>;
     const count = rowCount(r, countCtx(r));
     const bar = meters?.byId[r.id];
+    const org = isOrg(r);
+    // The fleet's own cap beside the org's: which one applies.
+    const note = orgOn ? orgCapNote(r, rules) : null;
     return (
       <button key={key} type="button" className={`ctl-row${r.id === selectedId ? " is-on" : ""}${r.mode === "enforce" ? " is-block" : ""}`} onClick={() => openRule(r.id)} disabled={saving} aria-pressed={r.id === selectedId}>
         <span className="ctl-row__main">
-          <span className="ctl-cap">{RULE_LABELS[r.ruleType]}</span>
+          {org ? <span className="ctl-cap ctl-org-name">{RULE_LABELS[r.ruleType]} <Tag tone="org">Org</Tag></span> : <span className="ctl-cap">{RULE_LABELS[r.ruleType]}</span>}
           {short
             ? <span title={c.pre + c.val + c.post}><span aria-hidden="true">{cond(short)}</span><span className="wr-sr-only">{c.pre + c.val + c.post}</span></span>
             : <span>{cond(c)}</span>}
+          {note && <span className="ctl-row__note">{note}</span>}
         </span>
         {showScope && <span className="ctl-cap">{r.appliesTo === "all" ? "All agents" : r.appliesTo.join(", ")}</span>}
         <span className="ctl-row__side">
@@ -1104,7 +1151,9 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
               ? <span className={`ctl-row__count is-${count.tone}`} title={count.label}><span aria-hidden="true">{count.text}</span><span className="wr-sr-only">{count.label}</span></span>
               : <span className={`ctl-row__count is-${count.tone}`}>{count.text}</span>)}
             {modeTag(r)}
-            <span className="ctl-row__chev" aria-hidden="true"><Icon name="chevronDown" size={12} strokeWidth={2.5} /></span>
+            {org
+              ? <span className="ctl-row__lock" title={`Set by ${orgShown?.orgName ?? "your organization"}`}><Icon name="lock" size={13} /><span className="wr-sr-only">Set by {orgShown?.orgName ?? "your organization"}</span></span>
+              : <span className="ctl-row__chev" aria-hidden="true"><Icon name="chevronDown" size={12} strokeWidth={2.5} /></span>}
           </span>
         </span>
       </button>
@@ -1177,10 +1226,11 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     const theirs = agentFilter ? (mine ? [mine] : []) : roles;
     return theirs.length > 0 ? <RolesByRoleCard roles={theirs} rules={groups.byRole} row={(r, key) => row(r, false, key)} onManage={(id) => showRoles({ kind: "role", roleId: id })} /> : null;
   })();
+  const orgAllCount = groups.all.filter(isOrg).length;
   // The rules that are on, open: for all agents, or the picked agent's own with the rules for all agents folded under them.
   const openLists = !agentFilter ? (
     <>
-      {card("Rules for all agents", groups.all.length ? "New agents get these too." : "No rules cover every agent.", <MeterColumn signature={meterKey(groups.all, allMeters)}>{groups.all.map((r) => row(r, false, r.id, allMeters))}</MeterColumn>, undefined, undefined,
+      {card("Rules for all agents", groups.all.length ? `New agents get these too.${orgAllCount ? ` ${orgAllCount} set by ${orgShown?.orgName ?? "your organization"}, marked Org.` : ""}` : "No rules cover every agent.", <MeterColumn signature={meterKey(groups.all, allMeters)}>{groups.all.map((r) => row(r, false, r.id, allMeters))}</MeterColumn>, undefined, undefined,
         groups.all.length ? { id: "ctl-rules-all", open: allOpen, toggle: () => setAllOpen((v) => !v), closed: modeCount(groups.all) } : undefined)}
       {rolesCard}
     </>
@@ -1261,6 +1311,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const edited = selected && draft ? selected : null;
 
   return (
+    <OrgBaselineViewCtx.Provider value={orgShown}>
     <div style={{ display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0, flex: 1 }}>
       <div className="wr-page-body ctl-body">
         <div className="ctl-layout">
@@ -1375,6 +1426,21 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                 onCancel={(maybeCreated) => { router.replace(withParams({ rec: null })); if (maybeCreated) void fetchData(); }}
               />
             </aside>
+          ) : edited && draft && isOrg(edited) ? (
+            <>
+              <div className="gov-scrim" aria-hidden="true" onClick={() => openRule(null)} />
+              <aside aria-label="Rule set by your organization" className="wr-panel ctl-editor is-sheet">
+                <OrgRulePanel
+                  key={edited.id}
+                  rule={edited}
+                  orgName={orgShown?.orgName ?? null}
+                  status={ruleStatus(edited, { week: weekOf(edited), wouldAct: wouldOf(edited), neverFirst: neverFirst(edited) })}
+                  history={history.filter((h) => h.ruleId === edited.id)}
+                  actors={actors}
+                  onClose={() => openRule(null)}
+                />
+              </aside>
+            </>
           ) : edited && draft ? (
             <>
               {/* Phones only (globals.css): the dimmed list above the sheet; tapping it goes back, as ‹ Controls does. */}
@@ -1405,6 +1471,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                   fleetDailySpend={dailySpend}
                   agentSpend={spendAgents.flatMap((a) => (agentSpend[a] ? [{ agent: a, ...agentSpend[a]! }] : []))}
                   status={ruleStatus(edited, { week: weekOf(edited), wouldAct: wouldOf(edited), neverFirst: neverFirst(edited) })}
+                  orgNote={orgOn ? orgCapNote(edited, rules) : null}
                   ruleHistory={history}
                   startOpen={justAdded === edited.id || restoredEdit === edited.id}
                   onUndo={undo}
@@ -1599,6 +1666,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
         onCancel={cancelDialog}
       />
     </div>
+    </OrgBaselineViewCtx.Provider>
   );
 }
 

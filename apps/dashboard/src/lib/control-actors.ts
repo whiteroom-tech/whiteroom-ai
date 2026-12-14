@@ -5,6 +5,7 @@
 // "dashboard" record is matched to a row by target and time.
 
 import type { AgentHold } from '@/lib/whiteroom/types';
+import { ORG_RULE_TYPES } from '@/lib/org-baseline-params';
 
 export interface ControlActor {
   action: string;
@@ -57,6 +58,45 @@ export function historyWho(entry: { ruleId: string; time: string; by: string }, 
   if (named) return named;
   if (entry.by !== 'dashboard') return entry.by;
   return closest(actions.filter((a) => a.ruleId === entry.ruleId), entry.time)?.by ?? 'from the dashboard';
+}
+
+/** The dashboard's record of an org baseline sync (lib/org-baseline-sync.ts whoBodies). */
+const ORG_SYNC = 'org_rules_sync';
+/** The rule types an organization can set (org baseline spec §1). */
+const ORG_TYPES: ReadonlySet<string> = new Set(ORG_RULE_TYPES);
+
+/**
+ * A rule change the organization made (org baseline rules): to a rule the org
+ * sets now, one the engine says came from the org, or one the dashboard
+ * recorded as an org sync of that very rule by the same account. A sync row
+ * that names no rule counts only for the removal of a rule of a kind the org
+ * sets, by that account, within the same-change window: never for an add or
+ * an edit, or another kind of rule.
+ */
+export function isOrgChange(
+  entry: { ruleId: string; ruleType?: string; time: string; by: string; description: string; after?: unknown },
+  actions: ControlActor[],
+  orgRuleIds: ReadonlySet<string>,
+): boolean {
+  if (orgRuleIds.has(entry.ruleId) || /set by the organization/i.test(entry.description)) return true;
+  if (!entry.by.startsWith(USER)) return false;
+  const id = entry.by.slice(USER.length);
+  const syncs = actions.filter((a) => a.action === ORG_SYNC && a.userId === id);
+  if (syncs.some((a) => a.ruleId === entry.ruleId)) return true;
+  const removal = entry.after === null || (entry.after === undefined && /^(Removed|Deleted)\b/i.test(entry.description));
+  return removal && !!entry.ruleType && ORG_TYPES.has(entry.ruleType) && !!closest(syncs.filter((a) => a.ruleId === null), entry.time);
+}
+
+/**
+ * Who made an org change, for "Priya Shah (org admin) added Model allowlist.":
+ * the server's label for that account (lib/org-baseline-view), else the
+ * person's name when it is known, else "An org admin". Never another org's name.
+ */
+export function orgChangeWho(by: string, actions: ControlActor[], labels: Readonly<Record<string, string>>): string {
+  const id = by.startsWith(USER) ? by.slice(USER.length) : null;
+  if (id && labels[id]) return labels[id];
+  const name = userName(by, actions);
+  return name && name !== 'a teammate' ? name : 'An org admin';
 }
 
 /**

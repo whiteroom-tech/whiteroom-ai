@@ -28,8 +28,8 @@ import { keywordSet } from '@/lib/org-baseline-params';
 type Queryable = Pick<ReturnType<typeof db>, 'query'>;
 
 
-export const ORG_RULE_TYPES = ['model_allowlist', 'spend_cap', 'keyword', 'loop_breaker', 'block_streak'] as const;
-export type OrgRuleType = (typeof ORG_RULE_TYPES)[number];
+export { ORG_RULE_TYPES, type OrgRuleType } from '@/lib/org-baseline-params';
+import type { OrgRuleType } from '@/lib/org-baseline-params';
 export type OrgRuleMode = 'off' | 'watch' | 'enforce';
 export type OrgRuleResponse = 'notify' | 'block' | 'pause' | 'stop';
 
@@ -303,12 +303,25 @@ export function changedRules(prev: readonly RuleResult[], now: readonly RuleResu
 }
 
 /**
- * The fleet's history names who made the change (spec §5.2): one row per org
- * rule this sync changed, so the rule's entries find their person; one with
- * no rule for a removal. Nothing when nothing changed.
+ * The org rules the engine held after the last recorded sync that this one
+ * took off: not in the new result. Each keeps the fleet rule id it had.
  */
-async function recordWho(actor: string, fleetId: string, changed: RuleResult[], removed: boolean): Promise<void> {
-  const bodies = changed.length ? changed.map((r) => JSON.stringify({ rule_id: r.ruleId })) : removed ? ['{}'] : [];
+export function removedRules(prev: readonly RuleResult[], now: readonly RuleResult[]): RuleResult[] {
+  return prev.filter((r) => r.ruleId && !r.error && !now.some((n) => n.orgRuleId === r.orgRuleId));
+}
+
+/**
+ * The fleet's history names who made the change (spec §5.2): one row per org
+ * rule this sync added, changed or took off, so the rule's entries find their
+ * person (and the Controls page knows them as the org's: no Undo); plus one
+ * with no rule whenever rules came off, for a removal whose fleet rule isn't
+ * known. Nothing when nothing changed.
+ */
+export function whoBodies(changed: readonly RuleResult[], gone: readonly RuleResult[], removed: boolean): string[] {
+  const ids = [...changed, ...gone].map((r) => JSON.stringify({ rule_id: r.ruleId }));
+  return removed || gone.length ? [...ids, '{}'] : ids;
+}
+async function recordWho(actor: string, fleetId: string, bodies: string[]): Promise<void> {
   for (const body of bodies) await recordControlAction(actor, fleetId, ORG_SYNC_ACTION, body, '{}');
 }
 
@@ -401,9 +414,12 @@ export async function syncOrgFleet(hintOrgId: string | null, fleetId: string, op
     }
   }
   const changed = ok ? changedRules(state.prevRules, o.rules) : [];
+  // Rules taken off in a save that keeps others (a type removed from the baseline) as well as all of them.
+  const gone = ok ? removedRules(state.prevRules, o.rules) : [];
   const removed = ok && plan.rules.length === 0 && (opts.hadOrgRules === true || state.prevRules.some((r) => r.ruleId && !r.error));
-  if (plan.actor && (changed.length || removed)) await recordWho(plan.actor, fleetId, changed, removed).catch(() => {});
-  return { fleetId, orgId: plan.orgId, outcome: o.outcome, error: o.error, covered: plan.covered, changed: changed.length > 0 || removed };
+  const bodies = whoBodies(changed, gone, removed);
+  if (plan.actor && bodies.length) await recordWho(plan.actor, fleetId, bodies).catch(() => {});
+  return { fleetId, orgId: plan.orgId, outcome: o.outcome, error: o.error, covered: plan.covered, changed: changed.length > 0 || gone.length > 0 || removed };
 }
 
 export interface FanOutSummary { fleets: number; applied: number; partial: number; failed: number; notReached: number }

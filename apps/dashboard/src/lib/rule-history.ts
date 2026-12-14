@@ -32,6 +32,21 @@ export function historyText(entry: Pick<GovernanceHistoryEntry, 'description' | 
   return m ? m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() : text;
 }
 
+/**
+ * An org change in one sentence (org baseline spec §3.3): "Priya Shah (org
+ * admin) added Model allowlist." An add or a removal by its snapshots (or the
+ * engine's words when an older entry has none); anything else says what changed.
+ */
+export function orgHistoryText(entry: Pick<GovernanceHistoryEntry, 'description' | 'ruleType' | 'before' | 'after'>, who: string): string {
+  const label = RULE_LABELS[entry.ruleType] ?? 'a rule';
+  const added = entry.before === null || (entry.before === undefined && /^(Added|Created)\b/i.test(entry.description));
+  const removed = entry.after === null || (entry.after === undefined && /^(Removed|Deleted)\b/i.test(entry.description));
+  if (added) return `${who} added ${label}.`;
+  if (removed) return `${who} removed ${label}.`;
+  const what = modeWords(entry.description).replace(/[.\s]+$/, '');
+  return what ? `${who} changed ${label}: ${what}.` : `${who} changed ${label}.`;
+}
+
 /** "Was …" / "Now …" sentences for a settings change; the description already says mode, Then and scope changes. */
 export function changeDetail(entry: GovernanceHistoryEntry): { was: string; now: string } | null {
   const { before, after } = entry;

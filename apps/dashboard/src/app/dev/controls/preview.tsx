@@ -5,6 +5,8 @@ import { FleetAuthProvider } from '@/hooks/useFleetAuth';
 import ControlsPage from '@/app/(citadel)/controls/page';
 import type { GovernanceRule } from '@/lib/whiteroom/types';
 import { newMarker } from '@/lib/controls-view';
+import { OrgBaselineSourceCtx, type OrgBaselineSource, type OrgBaselineView } from '@/lib/org-baseline-source';
+import { OrgBaselineNoticeFor } from '@/lib/org-notice-context';
 
 // The engine and session, stood in for in the browser (installed before the
 // page's first request). Shaped like the demo fleet in the mockup: one rule
@@ -45,10 +47,15 @@ import { newMarker } from '@/lib/controls-view';
 // Watch with an agent still to add, ?route=noplan sends no plan and ?route=none
 // is an engine without routing. ?state=long adds rules with long lists, and
 // Recent changes always has three changes in a row to one rule.
+// Org baseline rules (spec §3.3): ?org=on adds the five rules an organization
+// (Northwind Mutual) sets, locked, with its one-time notice; the fleet's own
+// $80 cap sits beside the org's $60 one (?org=lower: its own is $40), and
+// ?org=off is the flag off with the same rules: still locked, nothing asked, no org named.
 const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
 const state = query?.get('state') ?? null;
 const keyState = query?.get('key') ?? null;
 const routeState = query?.get('route') ?? null;
+const orgState = query?.get('org') ?? null;
 const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
 const base = { fleetId: 'acme-claims-prod', changedBy: 'preview', changedAt: day(2) };
 let version = 1;
@@ -73,8 +80,20 @@ let rules: GovernanceRule[] = state === 'empty' ? [] : [
   ...(state === 'held' ? [{ ...base, id: 'h1', version: 1, ruleType: 'tool_list', mode: 'enforce', response: 'pause', appliesTo: 'all', params: { blockedTools: ['approve_payment'], resumeApproves: true } } as GovernanceRule] : []),
   ...(state === 'long' ? longRules() : []),
   ...(routeState === 'mixed' || routeState === 'watch' ? routeRules() : []),
+  ...(orgState ? orgRules() : []),
   ...(state === 'unknown' ? [{ ...base, id: 'r12', version: 1, ruleType: 'made_up_type', mode: 'enforce', response: 'block', appliesTo: 'all', params: {} } as unknown as GovernanceRule] : []),
 ];
+function orgRules(): GovernanceRule[] {
+  const org = { ...base, changedBy: 'user:admin1', changedAt: day(0) };
+  return [
+    { ...org, id: 'o1', orgRuleId: 'or-allow', version: 1, ruleType: 'model_allowlist', mode: 'watch', response: 'block', appliesTo: 'all', params: { allowedModels: ['claude-sonnet-4-5', 'claude-haiku-4-5', 'gpt-5-mini', 'gpt-4.1', 'prod-gpt4o', 'llama-3.3-70b'] } },
+    { ...org, id: 'o2', orgRuleId: 'or-cap', version: 2, ruleType: 'spend_cap', mode: 'enforce', response: 'block', appliesTo: 'all', params: { dailyCap: 60, scope: 'day', unit: 'dollars' } },
+    { ...org, id: 'o3', orgRuleId: 'or-kw', version: 1, ruleType: 'keyword', mode: 'watch', response: 'block', alsoNotify: true, appliesTo: 'all', params: { keywords: ['Project Falcon', 'Harbor deal', 'wrmk3fa9c1e07d2b84aa'], where: 'incoming', wholeWord: true } },
+    { ...org, id: 'o4', orgRuleId: 'or-loop', version: 1, ruleType: 'loop_breaker', mode: 'watch', response: 'block', appliesTo: 'all', params: { threshold: 5, scope: 'run', ignoreTools: [] } },
+    { ...org, id: 'o5', orgRuleId: 'or-streak', version: 1, ruleType: 'block_streak', mode: 'watch', response: 'pause', appliesTo: 'all', params: { threshold: 3 } },
+    { ...base, id: 'c1', version: 1, ruleType: 'spend_cap', mode: 'enforce', response: 'block', appliesTo: 'all', params: { dailyCap: orgState === 'lower' ? 40 : 80, scope: 'day', unit: 'dollars' } },
+  ];
+}
 function longRules(): GovernanceRule[] {
   return [
     { ...base, id: 'l1', version: 1, ruleType: 'model_allowlist', mode: 'enforce', response: 'block', appliesTo: ['code-reviewer'], params: { allowedModels: ['claude-haiku-4-5', 'claude-sonnet-4-5', 'claude-sonnet-4-6', 'claude-opus-4-5', 'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.4-nano'] } },
@@ -136,7 +155,13 @@ const SEEN: Record<string, { tool: string; domain: string; agentId: string; firs
 const RULE_TYPES = ['spend_cap', 'loop_breaker', 'model_allowlist', 'tool_list', 'call_rate', 'keyword', ...(state === 'send-old' ? [] : ['send_limit']), ...(state === 'flow-old' ? [] : ['outside_then_send']), 'block_streak', 'trim_results', 'model_route', ...(state === 'deletion-old' ? [] : ['data_deletion']), ...(state === 'procedure-old' ? [] : ['step_order', 'arg_limit'])];
 const AGENTS = ['code-reviewer', 'contract-summarizer', 'invoice-reconciler', 'lead-agent', 'market-researcher', 'ops-scheduler', 'support-triage'];
 const capSnap = (dailyCap: number, mode = 'watch') => ({ mode, response: 'block', alsoNotify: false, appliesTo: 'all', params: { dailyCap, scope: 'day', unit: 'dollars' } });
+const orgHistory = orgState ? [
+  { id: 'oh2', ruleId: 'o2', ruleType: 'spend_cap', description: 'Watch → Enforce', by: 'user:admin1', time: new Date(Date.now() - 5 * 60_000).toISOString(),
+    before: { ...capSnap(60), appliesTo: 'all' }, after: { ...capSnap(60, 'enforce'), appliesTo: 'all' } },
+  ...['o1', 'o2', 'o3', 'o4', 'o5'].map((id, i) => ({ id: `oa${i}`, ruleId: id, ruleType: ['model_allowlist', 'spend_cap', 'keyword', 'loop_breaker', 'block_streak'][i], description: `Added ${['Model allowlist', 'Spend cap', 'Keywords', 'Loop breaker', 'Repeated blocks'][i]} rule set by the organization`, by: 'user:admin1', time: new Date(Date.now() - (8 + i) * 60_000).toISOString(), before: null, after: { mode: 'watch', response: 'block', alsoNotify: false, appliesTo: 'all', params: {} } })),
+] : [];
 const history = state === 'empty' ? [] : [
+  ...orgHistory,
   // Three changes in a row to one rule: Recent changes shows the newest, then "2 earlier changes to Spend cap".
   { id: 'h8', ruleId: 'r4', ruleType: 'spend_cap', description: 'Settings updated', by: 'user:u1', time: new Date(Date.now() - 10 * 60_000).toISOString(), before: capSnap(180), after: capSnap(190) },
   { id: 'h7', ruleId: 'r4', ruleType: 'spend_cap', description: 'Settings updated', by: 'user:u1', time: new Date(Date.now() - 20 * 60_000).toISOString(), before: capSnap(150), after: capSnap(180) },
@@ -247,7 +272,8 @@ if (typeof window !== 'undefined' && !(window as { __controlsPreview?: boolean }
   window.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     if (url.includes('/api/fleet/session')) return json({ fleetId: base.fleetId });
-    if (url.includes('/api/fleet/control-actions')) return json({ actions: [{ userId: 'u1', by: 'R Haque', action: 'rule', ruleId: null, agentId: null, at: day(0) }] });
+    if (url.includes('/api/fleet/control-actions')) return json({ actions: [{ userId: 'u1', by: 'R Haque', action: 'rule', ruleId: null, agentId: null, at: day(0) },
+      ...(orgState ? ['o1', 'o2', 'o3', 'o4', 'o5'].map((ruleId) => ({ userId: 'admin1', by: 'Priya Shah', action: 'org_rules_sync', ruleId, agentId: null, at: day(0) })) : [])] });
     if (url.includes('/api/fleet/engine')) {
       await new Promise((r) => setTimeout(r, state === 'loading' ? 600_000 : 150));
       try { return json(engine(JSON.parse(String(init?.body ?? '{}')))); } catch { return json({ error: 'down' }, 500); }
@@ -256,6 +282,20 @@ if (typeof window !== 'undefined' && !(window as { __controlsPreview?: boolean }
   };
 }
 
+// The org baseline's server reads, stood in: on with ?org=on or ?org=lower, the flag off with ?org=off.
+let noticeShown = true;
+const ORG_SOURCE: OrgBaselineSource = {
+  view: async (): Promise<OrgBaselineView> => (orgState && orgState !== 'off' ? { on: true, orgName: 'Northwind Mutual', labels: { admin1: 'Priya Shah (org admin)' } } : { on: false, orgName: null, labels: {} }),
+  readNotice: async () => (orgState && orgState !== 'off' && noticeShown ? { orgName: 'Northwind Mutual', rules: 5 } : 'none'),
+  dismissNotice: async () => { noticeShown = false; return true; },
+};
+
 export function ControlsPreview() {
-  return <FleetAuthProvider><AppShell><ControlsPage /></AppShell></FleetAuthProvider>;
+  return (
+    <OrgBaselineSourceCtx.Provider value={ORG_SOURCE}>
+      <OrgBaselineNoticeFor.Provider value={orgState && orgState !== 'off' ? 'preview-user' : null}>
+        <FleetAuthProvider><AppShell><ControlsPage /></AppShell></FleetAuthProvider>
+      </OrgBaselineNoticeFor.Provider>
+    </OrgBaselineSourceCtx.Provider>
+  );
 }

@@ -3,10 +3,12 @@
 // One line of a rule's change log: what changed, when and by whom, the old and
 // new sentence for a settings change, and Undo when it can be undone safely.
 
+import { useContext } from 'react';
 import { fmtWhen, timeAgo } from '@/lib/format';
-import { historyWho, type ControlActor } from '@/lib/control-actors';
+import { historyWho, isOrgChange, orgChangeWho, type ControlActor } from '@/lib/control-actors';
 import { RULE_LABELS } from '@/lib/governance';
-import { changeDetail, historyText, type Undo } from '@/lib/rule-history';
+import { OrgBaselineViewCtx } from '@/lib/org-baseline-shown';
+import { changeDetail, historyText, orgHistoryText, type Undo } from '@/lib/rule-history';
 import type { GovernanceHistoryEntry } from '@/lib/whiteroom/types';
 
 export function HistoryLine({ entry, actors, withRule, compact, undo, onUndo, busy }: {
@@ -21,11 +23,14 @@ export function HistoryLine({ entry, actors, withRule, compact, undo, onUndo, bu
   busy?: boolean;
 }) {
   const detail = changeDetail(entry);
+  // A change the organization made says who in one sentence: "Priya Shah (org admin) added Model allowlist."
+  const org = useContext(OrgBaselineViewCtx);
+  const byOrg = org?.on && isOrgChange(entry, actors ?? [], org.orgRuleIds) ? orgHistoryText(entry, orgChangeWho(entry.by, actors ?? [], org.labels)) : null;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--fs-sm)' }}>
       {/* One layout for every change: what changed and who on the left, when always on the right. */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
-        <span style={{ minWidth: 0, flex: 1, overflowWrap: 'anywhere' }}>{what(entry, withRule)} · {historyWho(entry, actors ?? [])}</span>
+        <span style={{ minWidth: 0, flex: 1, overflowWrap: 'anywhere' }}>{byOrg ?? <>{what(entry, withRule)} · {historyWho(entry, actors ?? [])}</>}</span>
         <time dateTime={entry.time} title={timeAgo(entry.time)} style={{ color: 'var(--tx2)', flex: 'none', whiteSpace: 'nowrap' }}>{fmtWhen(entry.time)}</time>
       </div>
       {detail && !compact && (

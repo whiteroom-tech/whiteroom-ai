@@ -5,7 +5,9 @@
 // still checks again and has the last word. Returns the params, or the
 // refusal in plain words.
 
-export type OrgRuleType = 'model_allowlist' | 'spend_cap' | 'keyword' | 'loop_breaker' | 'block_streak';
+/** The rule types an org can set (spec §1). One list for the console, the sync and the fleet page. */
+export const ORG_RULE_TYPES = ['model_allowlist', 'spend_cap', 'keyword', 'loop_breaker', 'block_streak'] as const;
+export type OrgRuleType = (typeof ORG_RULE_TYPES)[number];
 
 /** The engine's limits (governance.ts). */
 const MAX_LIST = 100;
