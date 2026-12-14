@@ -62,3 +62,23 @@ export async function dismissNotice(userId: string, kind: NoticeKind = 'console'
   if (!k) return;
   await db().query(`DELETE FROM org_console_notice n WHERE n.user_id = $1${k.sql}`, [userId, ...k.params]);
 }
+
+/**
+ * The org baseline notice (decision O1): the org's name and how many rules it
+ * sets, when this member still has it to see. Null when there's no notice,
+ * or the org has no rules any more (nothing to tell). One read; writes nothing.
+ */
+export async function baselineNoticeFor(userId: string): Promise<{ orgName: string; rules: number } | null> {
+  const k = await kindFilter('baseline');
+  if (!k) return null;
+  const { rows } = await db().query(
+    `SELECT o.name, (SELECT count(*)::int FROM org_rules r WHERE r.org_id = n.org_id) AS rules
+       FROM org_console_notice n
+       JOIN organization_members m ON m.org_id = n.org_id AND m.user_id = n.user_id AND m.status = 'active'
+       JOIN organizations o ON o.id = n.org_id
+     WHERE n.user_id = $1${k.sql}`,
+    [userId, ...k.params],
+  );
+  const r = rows[0];
+  return r && Number(r.rules) > 0 ? { orgName: r.name as string, rules: Number(r.rules) } : null;
+}

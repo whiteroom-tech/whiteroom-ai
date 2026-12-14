@@ -340,6 +340,37 @@ export const blockingAllowlist = (rules: GovernanceRule[]): GovernanceRule | und
   rules.find((r) => r.ruleType === 'model_allowlist' && r.mode === 'enforce' && r.appliesTo === 'all' && !r.orgRuleId);
 
 /**
+ * The fleet's own rules: what the page's suggestions (Remove one, Remove a
+ * cap) may act on. With org baseline rules on, a rule set by the org
+ * (orgRuleId) is the org's to change, so it's left out. Off: every rule, as before.
+ */
+export const ownRules = <R extends Pick<GovernanceRule, 'orgRuleId'>>(rules: readonly R[], orgOn: boolean): R[] =>
+  orgOn ? rules.filter((r) => !r.orgRuleId) : [...rules];
+
+/**
+ * Which of two spend caps applies (org baseline spec §3.3), said on the
+ * fleet's own cap: the org's cap of the same unit and period, in the same
+ * mode, is lower or higher. Null when there's no such org cap, the caps are
+ * equal, or either is off. Caps in different modes aren't compared: the one
+ * in Watch only records.
+ */
+export function orgCapNote(rule: GovernanceRule, rules: readonly GovernanceRule[]): string | null {
+  if (rule.orgRuleId || rule.ruleType !== 'spend_cap' || rule.mode === 'off') return null;
+  const own = rule.params as SpendCapParams;
+  const org = rules.find((o) => {
+    if (!o.orgRuleId || o.ruleType !== 'spend_cap' || o.mode !== rule.mode) return false;
+    const p = o.params as SpendCapParams;
+    return p.unit === own.unit && p.scope === own.scope;
+  });
+  if (!org) return null;
+  const theirs = org.params as SpendCapParams;
+  if (theirs.dailyCap === own.dailyCap) return null;
+  return theirs.dailyCap < own.dailyCap
+    ? `The org’s ${money(theirs)} cap is lower, so it applies.`
+    : `Your ${money(own)} cap is lower, so it applies.`;
+}
+
+/**
  * Rules as the page reads them. A Model routing rule set to Enforce on a fleet where Enforce isn't
  * offered changes no call either, so it reads the same as one that suspended itself: acting as Watch.
  */

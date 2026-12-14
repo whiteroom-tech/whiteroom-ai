@@ -21,6 +21,8 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authenticated', fleetId: 'fleet-made-up', authKey: undefined, resetSession: vi.fn() }) }));
 // The org baseline self-heal is a server action: the page calls it once per fleet, and it changes nothing here.
 vi.mock('@/lib/org-baseline-heal', () => ({ checkOrgRules: vi.fn(async () => false) }));
+// Org baseline rules' reads are server actions; with WR_ORG_BASELINE unset they answer "off" before asking who's signed in.
+vi.mock('@/auth', () => ({ auth: async () => null }));
 
 const base = { fleetId: 'fleet-made-up', version: 1, changedBy: 'test', changedAt: '2026-10-20T00:00:00Z' };
 const MODELS = ['model-a-large', 'model-b-large', 'model-c-medium', 'model-d-medium', 'model-e-small', 'model-f-small', 'model-g-tiny'];

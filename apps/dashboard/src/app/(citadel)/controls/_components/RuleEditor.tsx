@@ -101,7 +101,7 @@ export function toolEstimateBlocker(p: ToolListParams & { targets?: unknown }): 
   return p.blockedTools.length === 0 ? 'Add a tool first.' : null;
 }
 
-export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, roles, fleetTools, onToolPicker, govV1, heldReplies = false, routeEnforce = false, procedureEnforce = false, onResume, onTryAgain, alertChannel, history, ruleHistory, actors, undoOf, onUndo, fleetDailySpend = null, agentSpend = [], status, startOpen = false, dirty, error, saving, onSave, onDiscard, onClose, onRemove, seen, onSeenRetry, onStaged }: {
+export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, roles, fleetTools, onToolPicker, govV1, heldReplies = false, routeEnforce = false, procedureEnforce = false, onResume, onTryAgain, alertChannel, history, ruleHistory, actors, undoOf, onUndo, fleetDailySpend = null, agentSpend = [], status, orgNote = null, startOpen = false, dirty, error, saving, onSave, onDiscard, onClose, onRemove, seen, onSeenRetry, onStaged }: {
   /** The fleet, for the Estimate under the rule's settings; without it there is none. */
   fleetId?: string;
   authKey?: string;
@@ -148,6 +148,8 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, rol
   agentSpend?: { agent: string; perDay: number; days: number }[];
   /** What the rule is doing now, in a sentence (controls-view ruleStatus). */
   status: string;
+  /** Which spend cap applies, beside the org's (controls-view orgCapNote); null when there's nothing to say. */
+  orgNote?: string | null;
   dirty: boolean;
   error: string | null;
   saving: boolean;
@@ -285,6 +287,7 @@ export function RuleEditor({ fleetId, authKey, rule, draft, onDraft, agents, rol
       {/* Phone only: the header cuts the name short and has no room for the category. */}
       <p className="gov-edhead__full"><RuleCategory type={rule.ruleType} /><span aria-hidden="true">{RULE_LABELS[rule.ruleType]}</span></p>
       <p className="ctl-status">{status}</p>
+      {orgNote && <p className="ctl-row__note" style={{ margin: '-12px 0 0' }}>{orgNote}</p>}
       {/* A rule that stopped itself: said where its status is, with the one way back. */}
       {suspended(rule) && routeEnforce && onResume && (
         <div className="ctl-warnbox">

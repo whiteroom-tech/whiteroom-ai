@@ -59,6 +59,39 @@ export function historyWho(entry: { ruleId: string; time: string; by: string }, 
   return closest(actions.filter((a) => a.ruleId === entry.ruleId), entry.time)?.by ?? 'from the dashboard';
 }
 
+/** The dashboard's record of an org baseline sync (lib/org-baseline-sync.ts recordWho). */
+const ORG_SYNC = 'org_rules_sync';
+
+/**
+ * A rule change the organization made (org baseline rules): to a rule the org
+ * sets now, one the engine says came from the org, or one the dashboard
+ * recorded as an org sync by the same account (a removal names no rule, so it
+ * is matched by time).
+ */
+export function isOrgChange(
+  entry: { ruleId: string; time: string; by: string; description: string },
+  actions: ControlActor[],
+  orgRuleIds: ReadonlySet<string>,
+): boolean {
+  if (orgRuleIds.has(entry.ruleId) || /set by the organization/i.test(entry.description)) return true;
+  if (!entry.by.startsWith(USER)) return false;
+  const id = entry.by.slice(USER.length);
+  const syncs = actions.filter((a) => a.action === ORG_SYNC && a.userId === id);
+  return syncs.some((a) => a.ruleId === entry.ruleId) || !!closest(syncs.filter((a) => a.ruleId === null), entry.time);
+}
+
+/**
+ * Who made an org change, for "Priya Shah (org admin) added Model allowlist.":
+ * an org owner or admin by name; anyone else (the fleet's owner, when the
+ * Controls page put the org's rules right) as the organization itself.
+ */
+export function orgChangeWho(by: string, actions: ControlActor[], org: { orgName: string | null; admins: readonly string[] }): string {
+  const id = by.startsWith(USER) ? by.slice(USER.length) : null;
+  const name = userName(by, actions);
+  if (id && org.admins.includes(id)) return name && name !== 'a teammate' ? `${name} (org admin)` : 'An org admin';
+  return org.orgName ?? 'Your organization';
+}
+
 /**
  * The person behind an agent change (pause, stop, removal): a "user:<id>" by
  * name, else, for a "dashboard" record or none, the dashboard row for that

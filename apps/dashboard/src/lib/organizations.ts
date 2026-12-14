@@ -231,6 +231,8 @@ export interface PendingInvitation {
   role: OrgRole;
   invitedBy: string | null;
   invitedAt: string;
+  /** How many rules the org sets on its members' fleets (org baseline rules); absent with WR_ORG_BASELINE off. */
+  orgRules?: number;
 }
 
 export interface MyOrganization {
@@ -266,7 +268,8 @@ export async function getMyOrganization({ ownedOnly = false, usage = true }: { o
   const [membership, invitesRes] = await Promise.all([
     getActiveMembership(actor.id),
     db().query(
-      `SELECT m.org_id, o.name, m.role, m.created_at::text, inviter.email AS invited_by
+      `SELECT m.org_id, o.name, m.role, m.created_at::text, inviter.email AS invited_by${orgBaselineOn() ? `,
+              (SELECT count(*)::int FROM org_rules r WHERE r.org_id = m.org_id) AS org_rules` : ''}
        FROM organization_members m
        JOIN organizations o ON o.id = m.org_id
        LEFT JOIN users inviter ON inviter.id = m.added_by
@@ -287,6 +290,7 @@ export async function getMyOrganization({ ownedOnly = false, usage = true }: { o
       role: r.role,
       invitedBy: r.invited_by ?? null,
       invitedAt: r.created_at,
+      ...(typeof r.org_rules === 'number' && { orgRules: r.org_rules }),
     })),
   };
 }
