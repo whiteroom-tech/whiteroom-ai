@@ -184,7 +184,7 @@ export function OrgBaselineCard({ data, fleets, fleetIds, windowDays, actions = 
             <AlertTile label="Needs attention" value={String(sum.attention)} sub={attention.length === 1 ? `${attention[0].fleetId} · ${attentionWhat(attention[0])}` : `${sum.attention} fleets to check`}
               action="Lists them beside the card" onClick={() => setPick('attention')} />
           ) : (
-            <StatCard variant="card" label="Needs attention" value="None" sub="Every org rule is on" />
+            <StatCard variant="card" label="Needs attention" value="None" sub="Every fleet is up to date" />
           )}
         </section>
 
@@ -265,8 +265,8 @@ function AttentionPanel({ attention, covered, actions, onRetried }: { attention:
   };
   return (
     <div className="wr-orgb-side">
-      <SideHead kick="Org baseline" title={attention.length ? 'Needs attention' : 'Every org rule is on'} />
-      {attention.length === 0 && <p className="wr-orgb-hint">All {fleetsWord(covered)} have every org rule.</p>}
+      <SideHead kick="Org baseline" title={attention.length ? 'Needs attention' : 'Every fleet is up to date'} />
+      {attention.length === 0 && <p className="wr-orgb-hint">{covered === 0 ? 'No fleet gets org rules right now.' : covered === 1 ? 'Your 1 fleet has every org rule.' : `All ${covered} fleets have every org rule.`}</p>}
       {attention.map((a) => (
         <div key={a.fleetId} className="wr-orgb-attn">
           <div><b className="wr-org-mono">{a.fleetId}</b> · {attentionWhat(a)}</div>
