@@ -80,7 +80,7 @@ describe('coverage and Fully applied', () => {
       // f5: no row, never had org rules.
     ];
     expect(needsAttention(cov, RULES, statuses, NOW)).toEqual([
-      { fleetId: 'f2', kind: 'remove', rules: [], reason: 'Couldn’t reach this fleet. Try again in a minute.', next: 'Retry.', retry: true },
+      { fleetId: 'f2', kind: 'remove', rules: [], reason: 'Couldn’t reach this fleet. Try again in a minute.', next: '', retry: true },
     ]);
     expect(summarize(cov, RULES, statuses, NOW).attention).toBe(1);
     // Still pending after the fan-out's window: it never answered.
@@ -103,6 +103,9 @@ describe('coverage and Fully applied', () => {
     expect(firstSetup([later, setup])).toBe(false);
     expect(firstSetup([{ id: '9', kind: 'unreadable', actor: null, createdAt: '' }, setup])).toBe(false);
     expect(firstSetup([])).toBe(false);
+    // A full window may not reach the setup save: a later add of an unset type isn't mistaken for setup.
+    const full = Array.from({ length: 10 }, (_, i): BaselineChange => ({ ...out, id: `x${i}` }));
+    expect(firstSetup([later, ...full.slice(1)])).toBe(false);
   });
 });
 

@@ -103,6 +103,15 @@ describe('/organization flag', () => {
       expect(m.fetchOrgModels).not.toHaveBeenCalled();
     });
 
+    it('a failed model read leaves the starting allowlist empty (null), and the card still shows', async () => {
+      process.env.WR_ORG_BASELINE = 'on';
+      m.getMyOrganization.mockResolvedValue(withFleets('admin'));
+      m.fetchOrgModels.mockResolvedValue(null);
+      const el = await page({ tab: 'controls', w: '30' });
+      expect(el.props.baseline.setup.models).toBeNull();
+      expect(el.props.baseline.rules).toBeDefined();
+    });
+
     it('with it on, an owner or admin on Controls gets the card, for the console’s fleets; setup values only while a rule type is unset', async () => {
       process.env.WR_ORG_BASELINE = 'on';
       m.getMyOrganization.mockResolvedValue(withFleets('admin'));

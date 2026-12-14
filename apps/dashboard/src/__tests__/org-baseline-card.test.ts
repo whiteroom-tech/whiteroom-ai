@@ -196,6 +196,25 @@ describe('Org baseline card', () => {
     click(btn('Retry'));
     await flush();
     expect(acts.retry).toHaveBeenCalledWith('qa-bench');
+    // No bare "Retry." line above the button.
+    expect(text()).not.toContain('Retry.');
+  });
+
+  it('a rejected Retry says so and leaves Retry usable', async () => {
+    acts.retry.mockRejectedValue(new Error('network'));
+    tab({ ...LIVE, statuses: [st('claims-intake'), st('lead-gen'), st('renewals'), { fleetId: 'qa-bench', status: 'failed', error: 'Couldn’t reach this fleet. Try again in a minute.', rules: [], updatedAt: AT }] });
+    click(btn('Retry'));
+    await flush();
+    expect(text()).toContain('Couldn’t reach WhiteRoom. Try again.');
+    expect(btn('Retry')).toBeDefined();
+    expect((btn('Retry') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('a token spend cap is edited as tokens, not dollars', () => {
+    tab({ ...LIVE, rules: LIVE.rules.map((r) => (r.ruleType === 'spend_cap' ? { ...r, params: { dailyCap: 200000, scope: 'day', unit: 'tokens' } } : r)) });
+    click(row('Spend cap'));
+    expect((document.querySelector('input[aria-label="Tokens per agent per day"]') as HTMLInputElement).value).toBe('200000');
+    expect(document.querySelector('input[aria-label="Dollars per agent per day"]')).toBeNull();
   });
 
   it('a fleet that no longer exists has no Retry', () => {

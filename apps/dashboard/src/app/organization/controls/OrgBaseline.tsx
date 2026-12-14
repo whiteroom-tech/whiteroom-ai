@@ -257,7 +257,8 @@ function AttentionPanel({ attention, covered, actions, onRetried }: { attention:
   const [err, setErr] = useState<Record<string, string>>({});
   const retry = async (fleetId: string) => {
     setBusy(fleetId);
-    const r = await actions.retry(fleetId);
+    // A rejected action (network drop, a deploy) must not leave every Retry disabled.
+    const r = await actions.retry(fleetId).catch(() => ({ ok: false as const, error: 'Couldn’t reach WhiteRoom. Try again.' }));
     setBusy(null);
     if (!r.ok) setErr((e) => ({ ...e, [fleetId]: r.error }));
     else { setErr((e) => { const { [fleetId]: _, ...rest } = e; void _; return rest; }); onRetried(); }
@@ -270,7 +271,7 @@ function AttentionPanel({ attention, covered, actions, onRetried }: { attention:
         <div key={a.fleetId} className="wr-orgb-attn">
           <div><b className="wr-org-mono">{a.fleetId}</b> · {attentionWhat(a)}</div>
           <div style={{ color: 'var(--tx2)' }}>{a.reason}</div>
-          <div className="wr-orgb-hint">{a.next}</div>
+          {a.next && <div className="wr-orgb-hint">{a.next}</div>}
           {err[a.fleetId] && <div style={{ color: 'var(--warn)', fontSize: 'var(--fs-sm)' }}>{err[a.fleetId]}</div>}
           {a.retry && (
             <div>
@@ -474,8 +475,10 @@ function RuleFields({ type, params, onChange, setup = false }: { type: BaselineT
     return (
       <div className="wr-orgb-field">
         {!setup && <span>Per agent, per day (UTC)</span>}
-        <div className="wr-orgb-addrow" style={{ alignItems: 'center' }}>$ {numberInput('dailyCap', 'Dollars per agent per day', 110)} {setup && <span>per agent per day</span>}</div>
-        {!setup && <p className="wr-orgb-hint" style={{ margin: 0 }}>Counted at ${BLENDED_USD_PER_M} per million tokens. A fleet can set a lower cap, not a higher one.</p>}
+        {params.unit === 'tokens'
+          ? <div className="wr-orgb-addrow" style={{ alignItems: 'center' }}>{numberInput('dailyCap', 'Tokens per agent per day', 130)} <span>tokens</span></div>
+          : <div className="wr-orgb-addrow" style={{ alignItems: 'center' }}>$ {numberInput('dailyCap', 'Dollars per agent per day', 110)} {setup && <span>per agent per day</span>}</div>}
+        {!setup && params.unit !== 'tokens' && <p className="wr-orgb-hint" style={{ margin: 0 }}>Counted at ${BLENDED_USD_PER_M} per million tokens. A fleet can set a lower cap, not a higher one.</p>}
       </div>
     );
   }

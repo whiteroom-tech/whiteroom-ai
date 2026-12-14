@@ -136,7 +136,7 @@ export function nextStep(reason: string): { next: string; retry: boolean } {
   if (GONE.test(reason)) return { next: 'It drops off this list when the fleet is unlinked from its owner.', retry: false };
   if (FULL.test(reason)) return { next: 'Ask its owner to remove one, then Retry.', retry: true };
   if (OWNER_OPEN.test(reason)) return { next: 'Ask its owner to open it once, then Retry.', retry: true };
-  return { next: 'Retry.', retry: true };
+  return { next: '', retry: true }; // the Retry button says it
 }
 
 /**
@@ -197,6 +197,8 @@ export function summarize(cov: Coverage, rules: readonly BaselineRule[], statuse
  */
 export function firstSetup(changes: readonly BaselineChange[]): boolean {
   if (changes.some((c) => c.kind === 'unreadable')) return false;
+  // A full window may not reach back to the setup save, so it can't prove this is the first.
+  if (changes.length >= CHANGES_SHOWN) return false;
   const saves = changes.filter((c): c is Extract<BaselineChange, { kind: 'save' }> => c.kind === 'save');
   return saves.length === 1 && saves[0].changes.every((c) => !c.before && c.after);
 }
