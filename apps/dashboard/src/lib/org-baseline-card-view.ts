@@ -320,7 +320,9 @@ const RESP_RANK: Record<BaselineResponse, number> = { notify: 0, block: 1, pause
  * Whether a change makes the rule weaker: a lower mode, a softer response,
  * dropping Also alert while blocking, a higher cap or count (a cap in another
  * unit or period can't be compared, so it asks too), more models allowed or
- * fewer keywords. Turning a rule on from Off never is.
+ * fewer keywords. Turning a rule on from Off never is. A blank or unreadable
+ * number, or a change to any other setting (scope, whole-word matching,
+ * ignored tools…), can't be judged, so it asks too.
  */
 export function isWeaker(ruleType: BaselineType, before: RuleSnap, after: RuleSnap): boolean {
   if (before.mode === 'off') return false;
@@ -333,10 +335,17 @@ export function isWeaker(ruleType: BaselineType, before: RuleSnap, after: RuleSn
   }
   const b = before.params;
   const a = after.params;
+  // Higher is looser; an unreadable new value is unknown, so it counts as looser.
+  const looser = (k: string) => { const x = num(a[k]); return x === null || x > (num(b[k]) ?? Infinity); };
+  const compared: Record<BaselineType, string[]> = {
+    spend_cap: ['dailyCap'], loop_breaker: ['threshold'], block_streak: ['threshold'], model_allowlist: ['allowedModels'], keyword: ['keywords'],
+  };
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const k of keys) if (!compared[ruleType].includes(k) && JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null)) return true;
   switch (ruleType) {
-    case 'spend_cap': return a.unit !== b.unit || a.scope !== b.scope || (num(a.dailyCap) ?? 0) > (num(b.dailyCap) ?? 0);
+    case 'spend_cap': return looser('dailyCap');
     case 'loop_breaker':
-    case 'block_streak': return (num(a.threshold) ?? 0) > (num(b.threshold) ?? 0);
+    case 'block_streak': return looser('threshold');
     case 'model_allowlist': { const was = new Set(list(b.allowedModels)); return list(a.allowedModels).some((m) => !was.has(m)); }
     case 'keyword': { const now = new Set(list(a.keywords).map((k) => k.toLowerCase())); return list(b.keywords).some((k) => !now.has(k.toLowerCase())); }
   }

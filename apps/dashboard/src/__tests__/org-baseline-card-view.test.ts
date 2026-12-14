@@ -180,6 +180,18 @@ describe('confirms', () => {
     expect(isWeaker('loop_breaker', s('watch', { threshold: 5 }), s('enforce', { threshold: 5 }))).toBe(false);
   });
 
+  it('weaker: any other setting changed, or a blank number, asks', () => {
+    const s = (params: Record<string, unknown>) => ({ mode: 'watch' as const, response: null, alsoNotify: false, params });
+    expect(isWeaker('keyword', s({ keywords: ['x'], wholeWord: true }), s({ keywords: ['x'], wholeWord: false }))).toBe(true);
+    expect(isWeaker('loop_breaker', s({ threshold: 5, scope: 'run' }), s({ threshold: 5, scope: 'agent' }))).toBe(true);
+    expect(isWeaker('loop_breaker', s({ threshold: 5 }), s({ threshold: 5, ignoreTools: ['search'] }))).toBe(true);
+    expect(isWeaker('loop_breaker', s({ threshold: 5 }), s({ threshold: NaN }))).toBe(true);
+    expect(isWeaker('spend_cap', s({ dailyCap: 60, scope: 'day', unit: 'dollars' }), s({ dailyCap: NaN, scope: 'day', unit: 'dollars' }))).toBe(true);
+    // Unchanged extra settings, and a missing key vs null, don't ask.
+    expect(isWeaker('loop_breaker', s({ threshold: 5, scope: 'run' }), s({ threshold: 4, scope: 'run' }))).toBe(false);
+    expect(isWeaker('keyword', s({ keywords: ['x'], where: null }), s({ keywords: ['x', 'y'] }))).toBe(false);
+  });
+
   it('weaker: dropping Also alert while blocking; any cap unit or period change; never from Off', () => {
     const cap = { dailyCap: 60, scope: 'day', unit: 'dollars' };
     const blocking = (alsoNotify: boolean, params = cap) => ({ mode: 'enforce' as const, response: 'block' as const, alsoNotify, params });
