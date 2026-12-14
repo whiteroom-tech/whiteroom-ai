@@ -20,6 +20,8 @@ vi.mock('next/navigation', () => ({
 }));
 const session = vi.hoisted(() => ({ key: 'k' }));
 vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authenticated', fleetId: 'f1', authKey: session.key, resetSession: vi.fn() }) }));
+// The org baseline self-heal is a server action: the page calls it once per fleet, and it changes nothing here.
+vi.mock('@/lib/org-baseline-heal', () => ({ checkOrgRules: vi.fn(async () => false) }));
 // The Diagnosis suggestion draft, stood in for: it finishes by calling onDone, as the real one does.
 vi.mock('@/app/(citadel)/controls/_components/SuggestionDraft', async () => {
   const { createElement } = await import('react');

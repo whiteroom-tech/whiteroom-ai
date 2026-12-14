@@ -20,6 +20,8 @@ vi.mock('next/navigation', () => ({
 }));
 // No key in the browser: every read goes through the same-origin route, where it can be counted.
 vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authenticated', fleetId: 'fleet-made-up', authKey: undefined, resetSession: vi.fn() }) }));
+// The org baseline self-heal is a server action: the page calls it once per fleet, and it changes nothing here.
+vi.mock('@/lib/org-baseline-heal', () => ({ checkOrgRules: vi.fn(async () => false) }));
 
 const base = { fleetId: 'fleet-made-up', version: 1, changedBy: 'test', changedAt: '2026-10-20T00:00:00Z' };
 const RULES = [

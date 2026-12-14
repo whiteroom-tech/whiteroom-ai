@@ -850,6 +850,8 @@ export interface GovernanceRule {
   held?: Array<{ agentId: string; since: string; until: string }>;
   /** The job role the rule follows: its agents are the role's agents, kept in step by the engine. Absent for every other rule. */
   roleId?: string;
+  /** Set by the fleet's organization (org baseline rules): the org rule it follows. Only the org console changes it. */
+  orgRuleId?: string;
 }
 
 /** A job role (job roles spec 3.2): agents doing the same work, covered by the same rules. */

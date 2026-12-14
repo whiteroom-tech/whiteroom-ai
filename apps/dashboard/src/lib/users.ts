@@ -13,6 +13,8 @@ import { entitlementsV2Enabled } from '@/lib/entitlement-snapshot';
 import { enqueueEntitlementSync, releaseFleet, syncEntitlementsToEngine } from '@/lib/entitlements';
 import { FleetOwnershipUnavailableError, verifyFleetKey, verifyFleetOwnership } from '@/lib/fleet-ownership';
 import { newTrialEndsAt } from '@/lib/plans';
+import { afterFleetLinked, afterFleetReleased } from '@/lib/org-baseline-sync';
+import { orgBaselineOn } from '@/lib/org-baseline-flag';
 
 export interface UserProvisioning {
   apiKey: string | null;
@@ -33,6 +35,24 @@ export type ProvisioningResult =
 
 const ENGINE_UNAVAILABLE = 'WhiteRoom was briefly unavailable. Try again in a moment.';
 const KEY_REFUSED = 'This key doesn’t open that fleet. Use the key the fleet was set up with.';
+
+/**
+ * Org baseline rules: the fleet this account holds now, its token and the
+ * account's org, read before a re-provisioning overwrites the token. If the
+ * fleet is let go and nobody else holds it, its org rules come off with this
+ * token (spec §5.3). Null with WR_ORG_BASELINE off, or when it can't be read.
+ */
+async function fleetBeforeChange(userId: string): Promise<{ fleetId: string; token: string | null; orgId: string | null } | null> {
+  if (!orgBaselineOn()) return null;
+  try {
+    const { rows: [u] } = await db().query('SELECT fleet_id, fleet_token, fleet_token_enc FROM users WHERE id = $1', [userId]);
+    if (!u?.fleet_id) return null;
+    const { rows: [m] } = await db().query(`SELECT org_id FROM organization_members WHERE user_id = $1 AND status = 'active'`, [userId]);
+    return { fleetId: u.fleet_id, token: readCred('users.fleet_token', userId, u.fleet_token ?? null, u.fleet_token_enc ?? null), orgId: m?.org_id ?? null };
+  } catch {
+    return null;
+  }
+}
 
 async function requireUserId(): Promise<string> {
   const session = await auth();
@@ -95,6 +115,7 @@ export async function upsertUserProvisioning(input: {
     }
   }
   const session = await auth();
+  const heldBefore = needsKeyProof ? await fleetBeforeChange(userId) : null;
 
   let oldFleetId: string | null = null;
   const v2 = entitlementsV2Enabled();
@@ -225,6 +246,15 @@ export async function upsertUserProvisioning(input: {
     }
   } else if (oldFleetId && oldFleetId !== input.fleetId) {
     await releaseFleet(oldFleetId);
+  }
+  // Org baseline rules, after the commit (each never fails the change): the
+  // fleet let go loses this account's org rules and gets its next owner's,
+  // then the fleet taken on gets this account's org's.
+  if (oldFleetId !== input.fleetId) {
+    if (oldFleetId && heldBefore?.fleetId === oldFleetId) {
+      await afterFleetReleased(oldFleetId, { userId, orgId: heldBefore.orgId, token: heldBefore.token });
+    }
+    await afterFleetLinked(input.fleetId);
   }
   return { ok: true };
 }

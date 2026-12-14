@@ -229,3 +229,21 @@ describe('GET /api/fleet/control-actions', () => {
     expect(await (await get('?fleet_id=f1')).json()).toEqual({ actions: [] });
   });
 });
+
+// Org baseline rules (spec §5.1): the engine takes org_rules_sync only with
+// x-wr-org-sync, which the dashboard's server sets itself. The BFF builds its
+// outgoing headers, so a browser's never reaches the engine.
+describe('engine route never forwards x-wr-org-sync', () => {
+  it('drops it from an owner’s control change and from a read', async () => {
+    vi.stubEnv('WR_DASHBOARD_SERVICE_SECRET', 'svc-secret');
+    mocks.auth.mockResolvedValue({ user: { id: 'u1' } });
+    for (const body of [{ action: 'governance_update_rule', fleet_id: 'f1', rule_id: 'r1' }, { action: 'org_rules_sync', fleet_id: 'f1', gen: 1, rules: [] }, { action: 'fleet_report', fleet_id: 'f1' }]) {
+      const f = vi.fn().mockResolvedValue(new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }));
+      vi.stubGlobal('fetch', f);
+      await POST(new Request('http://localhost/api/fleet/engine', { method: 'POST', headers: { 'x-wr-org-sync': 'f1' }, body: JSON.stringify(body) }));
+      const sent = (f.mock.calls[0]?.[1] as RequestInit & { headers: Record<string, string> } | undefined)?.headers ?? {};
+      expect(Object.keys(sent).map((k) => k.toLowerCase())).not.toContain('x-wr-org-sync');
+    }
+    vi.unstubAllEnvs();
+  });
+});
