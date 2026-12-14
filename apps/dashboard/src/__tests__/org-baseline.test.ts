@@ -13,6 +13,8 @@ const m = vi.hoisted(() => ({
   notices: [] as Array<{ user_id: string; kind: string }>,
   audit: [] as Array<{ action: string; details: unknown }>,
   shown: ['fleet-1', 'fleet-2', 'sandbox-3'],
+  departed: [] as string[],
+  departedFleets: [] as string[],
   session: { user: { id: 'u-admin' } } as { user: { id: string } } | null,
   role: 'admin' as string | null,
   owner: 'u-admin' as string | null,
@@ -54,12 +56,12 @@ vi.mock('@/lib/organizations', async (orig) => {
       return { id: m.session.user.id, email: null };
     },
     getActiveMembership: async () => (m.role ? { orgId: 'org-a', orgName: 'Acme', role: m.role } : null),
-    orgFleets: async () => m.shown.map((f) => ({ user_id: 'u-x', email: null, fleet_id: f, label: null })),
+    orgFleets: async () => [...m.shown.map((f) => ({ user_id: 'u-x', email: null, fleet_id: f, label: null })), ...m.departedFleets.map((f: string) => ({ user_id: 'u-gone', email: null, fleet_id: f, label: null }))],
     // The organization lock: a transaction around the write, as organizations.ts runs it.
     mutate: async (_ctx: unknown, fn: (q: unknown, members: unknown[], role: string) => Promise<unknown>) => {
       m.log.push('BEGIN');
       try {
-        const out = await fn({ query }, [], 'admin');
+        const out = await fn({ query }, [{ user_id: 'u-x', status: 'active', role: 'member' }, ...m.departed.map((u: string) => ({ user_id: u, status: 'removed', role: 'member' }))], 'admin');
         m.log.push('COMMIT');
         return out;
       } catch (e) {
@@ -104,7 +106,7 @@ const allowlist = (over: Record<string, unknown> = {}) => ({ ruleType: 'model_al
 
 beforeEach(() => {
   process.env.WR_ORG_BASELINE = 'on';
-  Object.assign(m, { log: [], rules: [], exclusions: [], notices: [], audit: [], session: { user: { id: 'u-admin' } }, role: 'admin', owner: 'u-admin', pending: [], later: [], shown: ['fleet-1', 'fleet-2', 'sandbox-3'] });
+  Object.assign(m, { log: [], rules: [], exclusions: [], notices: [], audit: [], session: { user: { id: 'u-admin' } }, role: 'admin', owner: 'u-admin', pending: [], later: [], shown: ['fleet-1', 'fleet-2', 'sandbox-3'], departed: [], departedFleets: [] });
   m.fanOut.mockClear(); m.syncOne.mockClear(); m.heal.mockClear();
   query.mockReset().mockImplementation(fake);
 });
@@ -195,6 +197,15 @@ describe('exclusions', () => {
     expect(await setOrgExclusions(ctx, ['fleet-1'])).toEqual([]);
     expect(await setOrgExclusions(ctx, ['fleet-2'])).toEqual(['fleet-2', 'fleet-1']);
     expect(m.audit.at(-1)).toEqual({ action: 'baseline.exclusions', details: { leftOut: ['fleet-2'], putBack: ['fleet-1'] } });
+  });
+
+  it('a member who has left: their fleet can’t be left out, and putting it back only drops the row (nothing synced under the org)', async () => {
+    m.departed = ['u-gone'];
+    m.departedFleets = ['fleet-gone'];
+    await expect(setOrgExclusions(ctx, ['fleet-gone'])).rejects.toThrow('That fleet isn’t in this organization.');
+    m.exclusions = ['fleet-gone'];
+    expect(await setOrgExclusions(ctx, [])).toEqual([]);
+    expect(m.audit.at(-1)).toEqual({ action: 'baseline.exclusions', details: { leftOut: [], putBack: ['fleet-gone'] } });
   });
 
   it('covered = the console’s fleets, minus Sandbox and the ones left out', async () => {

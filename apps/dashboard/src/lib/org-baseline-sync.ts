@@ -514,7 +514,11 @@ export interface EngineOrgRule {
   params?: unknown;
 }
 
+const emptyish = (v: unknown) => v == null || (typeof v === 'object' && !Array.isArray(v) && Object.keys(v as object).length === 0);
+
 function same(a: unknown, b: unknown): boolean {
+  // No params and empty params are the same thing.
+  if (emptyish(a) && emptyish(b)) return true;
   if (Array.isArray(a) || Array.isArray(b)) {
     return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => same(v, b[i]));
   }

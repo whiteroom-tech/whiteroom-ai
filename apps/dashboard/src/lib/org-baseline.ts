@@ -171,9 +171,11 @@ export async function setOrgExclusions(ctx: MutationContext, raw: unknown): Prom
     throw new OrgError('Choose fleets to leave out.');
   }
   const wanted = new Set(raw as string[]);
-  const shown = new Set((await orgFleets(ctx.orgId, true)).map((f) => f.fleet_id));
 
-  return mutate(ctx, async (q) => {
+  return mutate(ctx, async (q, members) => {
+    // Read under the org lock, so a member leaving now can't slip a fleet past this check.
+    const active = new Set(members.filter((m) => m.status === 'active').map((m) => m.user_id));
+    const shown = new Set((await orgFleets(ctx.orgId, true)).filter((f) => active.has(f.user_id)).map((f) => f.fleet_id));
     const current = new Set(await readOrgExclusions(ctx.orgId, q));
     const added = [...wanted].filter((f) => !current.has(f));
     const removed = [...current].filter((f) => !wanted.has(f));
@@ -188,7 +190,8 @@ export async function setOrgExclusions(ctx: MutationContext, raw: unknown): Prom
     if (removed.length) await q.query(`DELETE FROM org_fleet_exclusions WHERE org_id = $1 AND fleet_id = ANY($2::text[])`, [ctx.orgId, removed]);
     await bumpOrgGen(q, ctx.orgId);
     await logOrgAction(q, ctx, 'baseline.exclusions', null, { leftOut: added, putBack: removed });
-    return [...added, ...removed];
+    // Only fleets still in the org are synced: a departed owner's fleet just loses its stale exclusion row.
+    return [...added, ...removed].filter((f) => shown.has(f));
   });
 }
 

@@ -478,6 +478,13 @@ describe('self-heal', () => {
     expect(await sync.healOrgFleet('u-member', 'fleet-m', other)).toBe(true);
   });
 
+  it('no params and empty params are the same: no endless syncs', async () => {
+    const wanted = [{ id: 'or-x', ruleType: 'block_streak', params: {}, mode: 'watch', response: null, alsoNotify: false, version: 1 }];
+    expect(sync.engineMatches([{ orgRuleId: 'or-x', mode: 'watch' }] as never, wanted as never)).toBe(true);
+    expect(sync.engineMatches([{ orgRuleId: 'or-x', mode: 'watch', params: {} }] as never, wanted as never)).toBe(true);
+    expect(sync.engineMatches([{ orgRuleId: 'or-x', mode: 'watch', params: { threshold: 3 } }] as never, [{ ...wanted[0], params: { threshold: 4 } }] as never)).toBe(false);
+  });
+
   it('in no org and no org rules: nothing read beyond the membership', async () => {
     state.members = [];
     expect(await sync.healOrgFleet('u-member', 'fleet-m', [])).toBe(false);
