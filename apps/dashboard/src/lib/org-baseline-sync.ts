@@ -28,8 +28,8 @@ import { keywordSet } from '@/lib/org-baseline-params';
 type Queryable = Pick<ReturnType<typeof db>, 'query'>;
 
 
-export const ORG_RULE_TYPES = ['model_allowlist', 'spend_cap', 'keyword', 'loop_breaker', 'block_streak'] as const;
-export type OrgRuleType = (typeof ORG_RULE_TYPES)[number];
+export { ORG_RULE_TYPES, type OrgRuleType } from '@/lib/org-baseline-params';
+import type { OrgRuleType } from '@/lib/org-baseline-params';
 export type OrgRuleMode = 'off' | 'watch' | 'enforce';
 export type OrgRuleResponse = 'notify' | 'block' | 'pause' | 'stop';
 

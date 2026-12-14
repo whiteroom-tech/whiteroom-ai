@@ -25,6 +25,8 @@ export async function readOrgBaselineNotice(): Promise<{ orgName: string; rules:
 
 /** Got it: the signed-in member's baseline notice won't show again. Only ever their own row. True once recorded. */
 export async function dismissOrgBaselineNotice(): Promise<boolean> {
+  // As the read: with the flag off there's no notice to dismiss, so turning it on later still shows it.
+  if (!orgBaselineOn()) return false;
   const userId = await signedIn();
   if (!userId) return false;
   return dismissNotice(userId, 'baseline').then(() => true, () => false);

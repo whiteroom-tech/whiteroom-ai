@@ -143,6 +143,15 @@ suite('org baseline, the fleet owner’s side, against Postgres', () => {
       expect(await store.baselineNoticeFor('t-x')).toBeNull();
     });
 
+    it('nothing for a member who only holds a linked fleet someone else owns', async () => {
+      // t-link holds fleet-own through user_fleets; t-own owns it.
+      await q(`INSERT INTO organization_members (org_id, user_id, role, status) VALUES ('t-o', 't-link', 'member', 'active')`);
+      await q(`INSERT INTO org_console_notice (user_id, org_id, kind) VALUES ('t-link', 't-o', 'baseline')`);
+      expect(await store.baselineNoticeFor('t-link')).toBeNull();
+      await q(`DELETE FROM org_console_notice WHERE user_id = 't-link'`);
+      await q(`DELETE FROM organization_members WHERE user_id = 't-link'`);
+    });
+
     it('nothing for a member who left, or once the org is deleted', async () => {
       await q(`DELETE FROM organization_members WHERE user_id = 't-own'`);
       expect(await store.baselineNoticeFor('t-own')).toBeNull();
@@ -169,6 +178,14 @@ suite('org baseline, the fleet owner’s side, against Postgres', () => {
       expect(await notice.readOrgBaselineNotice()).toBe('none');
       as('t-own');
       expect(await notice.readOrgBaselineNotice()).toEqual({ orgName: 'Acme', rules: 2 });
+    });
+
+    it('dismissOrgBaselineNotice with the flag off: nothing removed, so it still shows once the flag is on', async () => {
+      process.env.WR_ORG_BASELINE = 'off';
+      as('t-own');
+      expect(await notice.dismissOrgBaselineNotice()).toBe(false);
+      process.env.WR_ORG_BASELINE = 'on';
+      expect(await q(`SELECT kind FROM org_console_notice WHERE user_id = 't-own' AND kind = 'baseline'`)).toHaveLength(1);
     });
 
     it('dismissOrgBaselineNotice: only the signed-in member’s own baseline row goes', async () => {
