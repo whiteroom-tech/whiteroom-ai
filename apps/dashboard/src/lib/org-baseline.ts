@@ -23,6 +23,7 @@ import {
 } from '@/lib/org-baseline-sync';
 import { logOrgAction, mutate, orgFleets, OrgError, type MutationContext } from '@/lib/organizations';
 import { orgRuleParams } from '@/lib/org-baseline-params';
+import { CHANGES_SHOWN, parseChange, type BaselineChange, type BaselineData, type BaselineStatus } from '@/lib/org-baseline-card-view';
 
 type Queryable = Pick<ReturnType<typeof db>, 'query'>;
 
@@ -207,3 +208,44 @@ export async function orgMayRetry(orgId: string, fleetId: string): Promise<boole
   return (await orgFleets(orgId, true)).some((f) => f.fleet_id === fleetId);
 }
 
+
+// -- The org console's card (B-P3) --
+
+/** Each of these fleets' last sync for this org (org_rule_status): only the fleets the console shows reach the browser. */
+export async function readOrgRuleStatus(orgId: string, fleetIds: readonly string[], q: Queryable = db()): Promise<BaselineStatus[]> {
+  if (fleetIds.length === 0) return [];
+  const { rows } = await q.query(
+    `SELECT fleet_id, status, error, rules, updated_at FROM org_rule_status WHERE org_id = $1 AND fleet_id = ANY($2::text[]) ORDER BY fleet_id`,
+    [orgId, [...fleetIds]],
+  );
+  return rows.map((r) => ({
+    fleetId: r.fleet_id as string,
+    status: r.status as BaselineStatus['status'],
+    error: (r.error as string | null) ?? null,
+    rules: Array.isArray(r.rules) ? (r.rules as BaselineStatus['rules']) : [],
+    updatedAt: new Date(r.updated_at as string).toISOString(),
+  }));
+}
+
+/**
+ * The org's latest baseline entries (rule saves, fleets left out or put
+ * back), newest first, as many as the Changes list shows, each with who made
+ * it (their name, else their email).
+ */
+export async function readBaselineChanges(orgId: string, limit = CHANGES_SHOWN, q: Queryable = db()): Promise<BaselineChange[]> {
+  const { rows } = await q.query(
+    `SELECT l.id::text AS id, COALESCE(NULLIF(u.name, ''), l.actor_email) AS actor, l.action, l.created_at, l.details
+       FROM organization_audit_log l LEFT JOIN users u ON u.id = l.actor_user_id
+      WHERE l.org_id = $1 AND l.action IN ('baseline.save', 'baseline.exclusions')
+      ORDER BY l.created_at DESC, l.id DESC LIMIT $2`,
+    [orgId, limit],
+  );
+  return rows.map((r) => parseChange({ id: r.id as string, actor: (r.actor as string | null) ?? null, action: r.action as string, createdAt: new Date(r.created_at as string).toISOString(), details: r.details }));
+}
+
+/** Everything the Org baseline card reads from the dashboard's own database, for the console's fleets only. */
+export async function readBaselineData(orgId: string, fleetIds: readonly string[]): Promise<BaselineData> {
+  const shown = new Set(fleetIds);
+  const [rules, excluded, statuses, changes] = await Promise.all([readOrgRules(orgId), readOrgExclusions(orgId), readOrgRuleStatus(orgId, fleetIds), readBaselineChanges(orgId)]);
+  return { rules, excluded: excluded.filter((f) => shown.has(f)), statuses, changes, readAt: new Date().toISOString() };
+}

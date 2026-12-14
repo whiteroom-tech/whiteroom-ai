@@ -163,4 +163,57 @@ suite('org baseline tables against Postgres', () => {
     expect(await q(`SELECT kind FROM org_console_notice WHERE user_id = 't-x'`)).toEqual([{ kind: 'baseline' }]);
     process.env.WR_ORG_BASELINE = 'on';
   });
+
+  describe('the card’s reads (B-P3)', () => {
+    beforeAll(async () => {
+      await q(`INSERT INTO organizations (id, name) VALUES ('t-o3', 'Card')`);
+      await q(`INSERT INTO users (id, email, name) VALUES ('t-named', 'named@example.test', 'Priya Shah'), ('t-blank', 'blank@example.test', '')`);
+      await q(`INSERT INTO org_rule_status (org_id, fleet_id, gen, status, error, rules, updated_at) VALUES
+        ('t-o3', 'f-a', 1, 'applied', NULL, '[{"orgRuleId":"r1","ruleType":"spend_cap","version":2,"ruleId":"g1"}]', '2026-12-13T14:00:00Z'),
+        ('t-o3', 'f-b', 1, 'failed', 'Couldn’t reach this fleet.', '[]', '2026-12-13T14:01:00Z'),
+        ('t-o3', 'f-gone', 1, 'applied', NULL, '[]', '2026-12-13T14:02:00Z'),
+        ('t-o', 'f-a', 1, 'pending', NULL, '[]', '2026-12-13T14:03:00Z')`);
+      await q(`INSERT INTO org_fleet_exclusions (org_id, fleet_id, created_by) VALUES ('t-o3', 'f-b', 't-named'), ('t-o3', 'f-gone', 't-named')`);
+      const log = (actor: string, email: string | null, action: string, details: unknown, at: string) =>
+        q(`INSERT INTO organization_audit_log (org_id, actor_user_id, actor_email, action, details, created_at) VALUES ('t-o3', $1, $2, $3, $4, $5)`, [actor, email, action, JSON.stringify(details), at]);
+      const snap = (dailyCap: number) => ({ mode: 'watch', response: null, alsoNotify: false, params: { dailyCap, scope: 'day', unit: 'dollars' } });
+      await log('t-named', 'named@example.test', 'baseline.save', { changes: [{ ruleType: 'spend_cap', before: null, after: snap(50) }] }, '2026-12-13T09:00:00Z');
+      await log('t-blank', 'blank@example.test', 'baseline.exclusions', { leftOut: ['f-b'], putBack: [] }, '2026-12-13T10:00:00Z');
+      await log('t-deleted', 'left@example.test', 'baseline.save', { changes: [{ ruleType: 'spend_cap', before: snap(50), after: snap(40) }] }, '2026-12-13T11:00:00Z');
+      await log('t-named', null, 'member.remove', {}, '2026-12-13T12:00:00Z');
+      for (let i = 0; i < 12; i++) await log('t-named', null, 'baseline.exclusions', { leftOut: [], putBack: [`f-${i}`] }, `2026-12-12T0${Math.floor(i / 10)}:${String(i % 10).padStart(2, '0')}:00Z`);
+    });
+
+    it('readOrgRuleStatus: this org’s rows for the fleets named, nothing else', async () => {
+      const rows = await base.readOrgRuleStatus('t-o3', ['f-a', 'f-b', 'f-other']);
+      expect(rows).toEqual([
+        { fleetId: 'f-a', status: 'applied', error: null, rules: [{ orgRuleId: 'r1', ruleType: 'spend_cap', version: 2, ruleId: 'g1' }], updatedAt: '2026-12-13T14:00:00.000Z' },
+        { fleetId: 'f-b', status: 'failed', error: 'Couldn’t reach this fleet.', rules: [], updatedAt: '2026-12-13T14:01:00.000Z' },
+      ]);
+      expect(await base.readOrgRuleStatus('t-o3', [])).toEqual([]);
+    });
+
+    it('readBaselineChanges: saves and exclusions only, newest first, as many as shown; name, else email', async () => {
+      const all = await base.readBaselineChanges('t-o3', 50);
+      expect(all.slice(0, 3).map((c) => [c.kind, c.actor, c.createdAt])).toEqual([
+        // The admin's user row is gone: their email.
+        ['save', 'left@example.test', '2026-12-13T11:00:00.000Z'],
+        // An empty name: the email.
+        ['exclusions', 'blank@example.test', '2026-12-13T10:00:00.000Z'],
+        ['save', 'Priya Shah', '2026-12-13T09:00:00.000Z'],
+      ]);
+      expect(all).toHaveLength(15);
+      expect(all[1]).toMatchObject({ leftOut: ['f-b'], putBack: [] });
+      expect(await base.readBaselineChanges('t-o3')).toHaveLength(10);
+    });
+
+    it('readBaselineData: rules, and statuses and exclusions for the console’s fleets only', async () => {
+      const d = await base.readBaselineData('t-o3', ['f-a', 'f-b']);
+      expect(d.statuses.map((x) => x.fleetId)).toEqual(['f-a', 'f-b']);
+      expect(d.excluded).toEqual(['f-b']);
+      expect(d.rules).toEqual([]);
+      expect(d.changes).toHaveLength(10);
+      expect(Number.isNaN(Date.parse(d.readAt))).toBe(false);
+    });
+  });
 });

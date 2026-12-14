@@ -10,6 +10,8 @@ import type { OrgFleetRow } from '@/lib/organizations';
 import type { GovMode, LiveFleet } from '@/lib/org-snapshot';
 import { AGENT_KEY, caughtBy, cellOf, controlRows, controlTotals, offWhereRegulated, regulatedFleets, type ControlRow } from '@/lib/org-controls';
 import { MODE_LABEL as RULE_MODE_LABEL, NOTIFY } from '@/lib/vocab';
+import { orgTypesIn, type BaselineData } from '@/lib/org-baseline-card-view';
+import { OrgBaselineCard, type BaselineActions } from './OrgBaseline';
 import { AlertTile, FleetChips, openInFleet, ScopeBanners, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
 
 /** Enforce really stops calls (filled); Alert only lets them through and alerts; Watch only flags; Off is quiet. As the fleet's Controls page tags them. */
@@ -25,7 +27,7 @@ const MODE_TEXT: Record<GovMode, string> = {
 type CellPick = { fleetId: string; row: string } | null;
 
 /** The org console's Controls tab (spec §3.3): each control in each fleet, read only. */
-export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode, activeFleet }: {
+export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode, activeFleet, baseline = null, baselineActions }: {
   data: OrgTabData;
   orgFleets: OrgFleetRow[];
   windowDays: OrgWindow;
@@ -33,6 +35,10 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
   consoleMode: boolean;
   /** The fleet open in this browser (useOpenFleet): undefined until known. */
   activeFleet: string | null | undefined;
+  /** WR_ORG_BASELINE on, an owner or admin: the Org baseline card above the tab, and Org tags in the grid. Null: the tab as before. */
+  baseline?: BaselineData | null;
+  /** Previews and tests only: stand-ins for the server actions. */
+  baselineActions?: BaselineActions;
 }) {
   const router = useRouter();
   const { down, fleetIds, meta, byId, nameOf, all } = useOrgScope(data, orgFleets);
@@ -59,12 +65,20 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
     sideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
 
+  // Grid cells holding an org rule (the engine's orgRules), by fleet: their Org tag.
+  // A failed read has no rules: no Org tags, never a guess.
+  const orgIn = useMemo(() => new Map(baseline && !baseline.failed ? data.fleets.map((f) => [f.fleetId, orgTypesIn(f, baseline.rules)]) : []), [baseline, data.fleets]);
+  const hasOrg = (fleetId: string, row: ControlRow) => row.types.some((t) => orgIn.get(fleetId)?.has(t));
+
   const caught = rows.filter((r) => r.key !== AGENT_KEY).map((r) => ({ r, c: caughtBy(liveCols, r) }));
   // Bars are blocked and flagged only: trimmed and routed calls aren't caught, and would swamp the scale.
   const caughtMax = Math.max(1, ...caught.map(({ c }) => (c.blocked ?? 0) + (c.flagged ?? 0)));
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
+      {baseline && (
+        <OrgBaselineCard data={baseline} fleets={data.fleets} fleetIds={orgFleets.map((f) => f.fleetId)} windowDays={windowDays} actions={baselineActions} />
+      )}
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: '12px 24px' }}>
         <p style={{ margin: 0, color: 'var(--tx2)', fontSize: 'var(--fs-md)' }}>
           {counted(answered, 'fleet')} · {counted(rows.length, 'control')} · {winLabel}
@@ -95,7 +109,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
         <Panel
           title="Each control, in each fleet"
           bodyPadding={0}
-          actions={<span className="wr-org-modekey"><Tag tone="block">Enforce</Tag> stops <Tag tone="warn">{NOTIFY.tag}</Tag> alerts <Tag tone="brand">Watch</Tag> flags only <Tag tone="muted">Off</Tag></span>}
+          actions={<span className="wr-org-modekey"><Tag tone="block">Enforce</Tag> stops <Tag tone="warn">{NOTIFY.tag}</Tag> alerts <Tag tone="brand">Watch</Tag> flags only <Tag tone="muted">Off</Tag>{[...orgIn.values()].some((t) => t.size > 0) && <> <Tag tone="org">Org</Tag> includes an org rule</>}</span>}
         >
           <div style={{ overflowX: 'auto' }}>
             <table className="wr-org-grid" style={{ minWidth: 220 + cols.length * 150 }}>
@@ -122,13 +136,14 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
                         if (!f?.exists) return <td key={id}><span style={{ color: 'var(--tx3)', fontSize: 'var(--fs-sm)' }}>Not available</span></td>;
                         const c = cellOf(f, r);
                         const on = pick?.fleetId === id && pick.row === r.key;
+                        const org = hasOrg(id, r);
                         const note = c.mode === 'off' ? (r.core && regulated.has(id) ? 'regulated' : '') : c.rules === null ? '' : counted(c.rules, 'rule');
                         return (
                           <td key={id}>
                             <button type="button" className="wr-org-cell" aria-pressed={on}
-                              aria-label={`${r.label} in ${nameOf(id)}: ${MODE_LABEL[c.mode]}${note ? `, ${note}` : ''}`}
+                              aria-label={`${r.label} in ${nameOf(id)}: ${MODE_LABEL[c.mode]}${org ? ', includes an org rule' : ''}${note ? `, ${note}` : ''}`}
                               onClick={() => pickCell(on ? null : { fleetId: id, row: r.key })}>
-                              <Tag tone={MODE_TONE[c.mode]}>{MODE_LABEL[c.mode]}</Tag>
+                              {org ? <span className="wr-orgb-celltags"><Tag tone={MODE_TONE[c.mode]}>{MODE_LABEL[c.mode]}</Tag><Tag tone="org">Org</Tag></span> : <Tag tone={MODE_TONE[c.mode]}>{MODE_LABEL[c.mode]}</Tag>}
                               {note && <span style={{ fontSize: 'var(--fs-sm)', color: note === 'regulated' ? 'var(--warn)' : 'var(--tx3)' }}>{note}</span>}
                             </button>
                           </td>
@@ -148,7 +163,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
             <CellDetail
               fleet={picked} row={pickedRow} label={nameOf(picked.fleetId)} owner={meta.get(picked.fleetId)?.ownerEmail ?? null} winLabel={winLabel}
               open={openInFleet({ meta, viewerId, consoleMode, activeFleet, nameOf }, picked.fleetId, '/controls', 'Change it')}
-              onClear={() => setPick(null)}
+              onClear={() => setPick(null)} org={hasOrg(picked.fleetId, pickedRow)}
             />
           ) : (
             <>
@@ -205,13 +220,15 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
       </Panel>
 
       <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx3)', maxWidth: '80ch' }}>
-        Read only. Each fleet&apos;s owner sets its controls on that fleet&apos;s Controls page.
+        {baseline
+          ? <>Org rules are changed in Org baseline above. Each fleet&apos;s own rules are changed on that fleet&apos;s Controls page.</>
+          : <>Read only. Each fleet&apos;s owner sets its controls on that fleet&apos;s Controls page.</>}
       </p>
     </div>
   );
 }
 
-function CellDetail({ fleet, row, label, owner, winLabel, open, onClear }: {
+function CellDetail({ fleet, row, label, owner, winLabel, open, onClear, org = false }: {
   fleet: LiveFleet;
   row: ControlRow;
   label: string;
@@ -219,6 +236,8 @@ function CellDetail({ fleet, row, label, owner, winLabel, open, onClear }: {
   winLabel: string;
   open: ReturnType<typeof openInFleet>;
   onClear: () => void;
+  /** The cell includes an org baseline rule. */
+  org?: boolean;
 }) {
   const c = cellOf(fleet, row);
   const stats: Array<[string, string]> = c.rules === null
@@ -239,6 +258,7 @@ function CellDetail({ fleet, row, label, owner, winLabel, open, onClear }: {
           {row.key === AGENT_KEY && c.mode !== 'off' ? ' The calls it refuses aren’t counted with the other controls.' : ''}
         </p>
       </div>
+      {org && <p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--chart-3)' }}>Set by the org. Change it in Org baseline.</p>}
       {stats.length > 0 && (
         <div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(5.5em, 1fr))', gap: 10 }}>

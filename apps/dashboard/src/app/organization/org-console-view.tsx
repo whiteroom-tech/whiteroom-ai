@@ -18,6 +18,7 @@ import { OverviewTab } from './overview/OverviewTab';
 import { ControlsTab } from './controls/ControlsTab';
 import { RiskTab } from './risk/RiskTab';
 import { useOpenFleet, type OrgTabData } from './shared';
+import type { BaselineData } from '@/lib/org-baseline-card-view';
 
 /**
  * The org console (spec §3): four tabs on /organization. On the console host
@@ -34,6 +35,7 @@ export function OrgConsoleView({
   agent = null,
   show = null,
   overviewV2 = false,
+  baseline = null,
 }: {
   mine: MyOrganization;
   viewerId: string;
@@ -47,6 +49,8 @@ export function OrgConsoleView({
   show?: string | null;
   /** WR_ORG_OVERVIEW_V2, read by page.tsx: the agent field Overview. */
   overviewV2?: boolean;
+  /** WR_ORG_BASELINE on, an owner or admin on Controls: the Org baseline card's data. Null: the tab as before. */
+  baseline?: BaselineData | null;
 }) {
   const { membership, org, invitations } = mine;
   // Saves here (members) go round the engine client and can change the compliance status: leaving drops the shared read.
@@ -118,7 +122,8 @@ export function OrgConsoleView({
             )}
 
             {org && tab === 'controls' && data && org.fleets && (
-              <ControlsTab key={String(data.fleet)} data={data} orgFleets={org.fleets} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} activeFleet={activeFleet} />
+              <ControlsTab key={String(data.fleet)} data={data} orgFleets={org.fleets} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} activeFleet={activeFleet}
+                baseline={baseline && manager ? baseline : null} />
             )}
 
             {org && tab === 'risk' && data && org.fleets && (

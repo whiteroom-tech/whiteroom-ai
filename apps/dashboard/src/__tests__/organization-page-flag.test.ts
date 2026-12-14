@@ -2,12 +2,13 @@
 // (spec §6.0): with the flag off nothing changes, including which fleets show.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const m = vi.hoisted(() => ({ getMyOrganization: vi.fn(), fetchOrgSnapshot: vi.fn(), readOrgRegister: vi.fn(), readOrgSetup: vi.fn() }));
+const m = vi.hoisted(() => ({ getMyOrganization: vi.fn(), fetchOrgSnapshot: vi.fn(), readOrgRegister: vi.fn(), readOrgSetup: vi.fn(), fetchOrgModels: vi.fn(), readBaselineData: vi.fn() }));
 vi.mock('@/auth', () => ({ auth: async () => ({ user: { id: 'u1' } }) }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ host: 'app.test' }) }));
 vi.mock('next/navigation', () => ({ redirect: vi.fn() }));
 vi.mock('@/lib/organizations', () => ({ getMyOrganization: m.getMyOrganization }));
-vi.mock('@/lib/org-snapshot', () => ({ fetchOrgSnapshot: m.fetchOrgSnapshot, readOrgRegister: m.readOrgRegister, readOrgSetup: m.readOrgSetup }));
+vi.mock('@/lib/org-snapshot', () => ({ fetchOrgSnapshot: m.fetchOrgSnapshot, readOrgRegister: m.readOrgRegister, readOrgSetup: m.readOrgSetup, fetchOrgModels: m.fetchOrgModels }));
+vi.mock('@/lib/org-baseline', () => ({ readBaselineData: m.readBaselineData }));
 vi.mock('@/app/organization/organization-view', () => ({ OrganizationView: () => null }));
 vi.mock('@/app/organization/org-console-view', () => ({ OrgConsoleView: () => null }));
 
@@ -23,8 +24,10 @@ beforeEach(() => {
   m.fetchOrgSnapshot.mockReset().mockResolvedValue({ fleets: new Map([['f1', { fleetId: 'f1', exists: true }]]), unavailable: [], asOf: 'now' });
   m.readOrgRegister.mockReset().mockResolvedValue([]);
   m.readOrgSetup.mockReset().mockResolvedValue([]);
+  m.fetchOrgModels.mockReset().mockResolvedValue(new Map([['f1', ['model-b', 'model-a']], ['f2', ['model-a']]]));
+  m.readBaselineData.mockReset().mockResolvedValue({ rules: [], excluded: [], statuses: [], changes: [], readAt: 'now' });
 });
-afterEach(() => { delete process.env.WR_ORG_CONSOLE; });
+afterEach(() => { delete process.env.WR_ORG_CONSOLE; delete process.env.WR_ORG_BASELINE; });
 
 describe('/organization flag', () => {
   it('renders today\'s page, with every fleet members hold, when the flag is off', async () => {
@@ -85,6 +88,66 @@ describe('/organization flag', () => {
       expect(m.fetchOrgSnapshot).not.toHaveBeenCalled();
       expect(m.readOrgRegister).not.toHaveBeenCalled();
       expect(m.readOrgSetup).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Org baseline card (WR_ORG_BASELINE)', () => {
+    const withFleets = (role: string) => ({ ...mine, membership: { ...mine.membership, role }, org: { fleets: role === 'member' ? null : [{ fleetId: 'f1' }, { fleetId: 'f2' }, { fleetId: 'sandbox-x' }] } });
+    beforeEach(() => { process.env.WR_ORG_CONSOLE = 'on'; });
+
+    it('reads nothing with the flag off: the tab as before', async () => {
+      m.getMyOrganization.mockResolvedValue(withFleets('owner'));
+      const el = await page({ tab: 'controls' });
+      expect(el.props.baseline).toBeNull();
+      expect(m.readBaselineData).not.toHaveBeenCalled();
+      expect(m.fetchOrgModels).not.toHaveBeenCalled();
+    });
+
+    it('a failed model read leaves the starting allowlist empty (null), and the card still shows', async () => {
+      process.env.WR_ORG_BASELINE = 'on';
+      m.getMyOrganization.mockResolvedValue(withFleets('admin'));
+      m.fetchOrgModels.mockResolvedValue(null);
+      const el = await page({ tab: 'controls', w: '30' });
+      expect(el.props.baseline.setup.models).toBeNull();
+      expect(el.props.baseline.rules).toBeDefined();
+    });
+
+    it('with it on, an owner or admin on Controls gets the card, for the console’s fleets; setup values only while a rule type is unset', async () => {
+      process.env.WR_ORG_BASELINE = 'on';
+      m.getMyOrganization.mockResolvedValue(withFleets('admin'));
+      const el = await page({ tab: 'controls', w: '30' });
+      expect(m.readBaselineData).toHaveBeenCalledWith('o1', ['f1', 'f2', 'sandbox-x']);
+      // Never a Sandbox fleet's models; the 30-day snapshot already read is reused.
+      expect(m.fetchOrgModels).toHaveBeenCalledWith(['f1', 'f2']);
+      expect(m.fetchOrgSnapshot).toHaveBeenCalledTimes(1);
+      expect(el.props.baseline.setup).toEqual({ models: ['model-a', 'model-b'], busiestDayUsd: null });
+      // Some types set, some not: the unset ones still start from these values.
+      m.readBaselineData.mockResolvedValue({ rules: [{ id: 'r', ruleType: 'spend_cap' }], excluded: [], statuses: [], changes: [], readAt: 'now' });
+      m.fetchOrgModels.mockClear();
+      expect((await page({ tab: 'controls', w: '30' })).props.baseline.setup).toEqual({ models: ['model-a', 'model-b'], busiestDayUsd: null });
+      expect(m.fetchOrgModels).toHaveBeenCalledTimes(1);
+      // Every type set: nothing more is read.
+      m.readBaselineData.mockResolvedValue({ rules: ['model_allowlist', 'spend_cap', 'keyword', 'loop_breaker', 'block_streak'].map((t) => ({ id: t, ruleType: t })), excluded: [], statuses: [], changes: [], readAt: 'now' });
+      m.fetchOrgModels.mockClear();
+      expect((await page({ tab: 'controls' })).props.baseline.setup).toBeUndefined();
+      expect(m.fetchOrgModels).not.toHaveBeenCalled();
+    });
+
+    it('not on other tabs, and never for a member', async () => {
+      process.env.WR_ORG_BASELINE = 'on';
+      m.getMyOrganization.mockResolvedValue(withFleets('owner'));
+      expect((await page({ tab: 'overview' })).props.baseline).toBeNull();
+      m.getMyOrganization.mockResolvedValue(withFleets('member'));
+      expect((await page({ tab: 'controls' })).props.baseline).toBeNull();
+      expect(m.readBaselineData).not.toHaveBeenCalled();
+    });
+
+    it('a failed read is marked, for the card to say so (never hidden)', async () => {
+      process.env.WR_ORG_BASELINE = 'on';
+      m.getMyOrganization.mockResolvedValue(withFleets('owner'));
+      m.readBaselineData.mockRejectedValue(new Error('down'));
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      expect((await page({ tab: 'controls' })).props.baseline).toMatchObject({ failed: true, rules: [] });
     });
   });
 });

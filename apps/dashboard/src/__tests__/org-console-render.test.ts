@@ -25,6 +25,8 @@ vi.mock('@/app/organization/shared', async (orig) => ({
 vi.mock('@/lib/organization-actions', () => ({
   acceptOrgInvitation: vi.fn(), declineOrgInvitation: vi.fn(), inviteOrgMember: vi.fn(), leaveOrg: vi.fn(), removeOrgMember: vi.fn(), setOrgMemberRole: vi.fn(),
 }));
+// The Controls tab's Org baseline card imports these server actions; nothing here calls them.
+vi.mock('@/lib/org-baseline-actions', () => ({ saveOrgBaseline: vi.fn(), setOrgBaselineExclusions: vi.fn(), retryOrgBaselineFleet: vi.fn(), readOrgBaselineStatus: vi.fn() }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: React.ReactNode }) => h('div', { 'data-shell': 'app' }, children) }));
 vi.mock('@/components/SidebarPreferences', () => ({ SidebarPreferences: () => h('div', { 'data-prefs': 'theme and text size' }) }));
 vi.mock('@/components/AccountClosingBanner', () => ({ AccountClosingBanner: () => null }));
