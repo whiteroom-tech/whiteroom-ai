@@ -208,6 +208,8 @@ export async function orgMayRetry(orgId: string, fleetId: string): Promise<boole
  * doesn't reach stays pending (Needs attention, Retry). Never over a newer gen.
  */
 export async function markPending(orgId: string, fleetIds: readonly string[]): Promise<void> {
+  // A Sandbox fleet is never synced, so a pending row for it would never clear.
+  fleetIds = fleetIds.filter((f) => !isSandboxFleetId(f));
   if (fleetIds.length === 0) return;
   await db().query(
     `INSERT INTO org_rule_status (org_id, fleet_id, gen, status, error, rules, updated_at)

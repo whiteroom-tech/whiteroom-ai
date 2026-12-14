@@ -113,7 +113,7 @@ suite('org baseline tables against Postgres', () => {
   it('pending: a save marks every target fleet at the org’s gen, never over a newer line', async () => {
     const gen = Number((await q(`SELECT baseline_gen FROM organizations WHERE id = 't-o'`))[0].baseline_gen);
     await q(`INSERT INTO org_rule_status (org_id, fleet_id, gen, status) VALUES ('t-o', 'fleet-own', $1, 'applied')`, [gen + 1000]);
-    await base.markPending('t-o', ['fleet-mem', 'fleet-own']);
+    await base.markPending('t-o', ['fleet-mem', 'fleet-own', 'sandbox-mem']);
     expect(await q(`SELECT fleet_id, status, gen::int FROM org_rule_status WHERE org_id = 't-o' ORDER BY fleet_id`))
       .toEqual([{ fleet_id: 'fleet-mem', status: 'pending', gen }, { fleet_id: 'fleet-own', status: 'applied', gen: gen + 1000 }]);
     await q(`DELETE FROM org_rule_status WHERE fleet_id = 'fleet-own'`);

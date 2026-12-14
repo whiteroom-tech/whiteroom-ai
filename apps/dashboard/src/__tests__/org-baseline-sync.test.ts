@@ -109,6 +109,7 @@ const okFor = (ids: string[], version = 1): Reply => ({ status: 200, body: { suc
 const BOTH = ['or-model_allowlist', 'or-loop_breaker'];
 
 beforeEach(() => {
+  sync._resetHealMemo();
   process.env.WR_ORG_BASELINE = 'on';
   process.env.WR_DASHBOARD_SERVICE_SECRET = 'test-secret-placeholder';
   state = {
@@ -465,6 +466,18 @@ describe('self-heal', () => {
     state.members = [];
     expect(await sync.healOrgFleet('u-member', 'fleet-m', [])).toBe(false);
     expect(state.statements).toHaveLength(1);
+  });
+
+  it('a mismatch the engine keeps (a refused rule): synced once, not again on the next open', async () => {
+    replies = [okFor(BOTH)];
+    expect(await sync.healOrgFleet('u-member', 'fleet-m', engineHas().slice(0, 1))).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await sync.healOrgFleet('u-member', 'fleet-m', engineHas().slice(0, 1))).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // A different mismatch is tried at once.
+    replies = [okFor(BOTH)];
+    await sync.healOrgFleet('u-member', 'fleet-m', engineHas({ mode: 'enforce' }));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('excluded and carrying org rules: emptied', async () => {

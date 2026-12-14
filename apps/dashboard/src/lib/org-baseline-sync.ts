@@ -552,6 +552,17 @@ export function engineMatches(engine: readonly EngineOrgRule[], wanted: readonly
  * credential. The caller has checked that `userId` owns the fleet. True when
  * a sync changed the fleet. Never throws; bounded by `timeoutMs`.
  */
+/** How long a self-heal attempt that didn't settle the fleet waits before the same mismatch is tried again. */
+const HEAL_RETRY_MS = 15 * 60_000;
+const HEAL_MEMO_MAX = 2_000;
+/** Mismatches already tried, by fleet: the same one isn't re-synced on every Controls open (per instance). */
+const healTried = new Map<string, { sig: string; at: number }>();
+
+/** Test hook: forget the self-heal attempts. */
+export function _resetHealMemo(): void {
+  healTried.clear();
+}
+
 export async function healOrgFleet(userId: string, fleetId: string, engine: readonly EngineOrgRule[], timeoutMs = 8_000): Promise<boolean> {
   if (!orgBaselineOn() || isSandboxFleetId(fleetId)) return false;
   try {
@@ -565,7 +576,16 @@ export async function healOrgFleet(userId: string, fleetId: string, engine: read
       ]);
       wanted = ex.length ? [] : rows.map(orgRuleOf);
     }
-    if (engineMatches(engine, wanted)) return false;
+    if (engineMatches(engine, wanted)) {
+      healTried.delete(fleetId);
+      return false;
+    }
+    // The engine can refuse a rule, and then it never matches: try the same mismatch once per HEAL_RETRY_MS.
+    const sig = JSON.stringify([orgId, wanted.map((w) => [w.id, w.version]), engine]);
+    const last = healTried.get(fleetId);
+    if (last && last.sig === sig && Date.now() - last.at < HEAL_RETRY_MS) return false;
+    if (healTried.size >= HEAL_MEMO_MAX) healTried.clear();
+    healTried.set(fleetId, { sig, at: Date.now() });
     const r = await syncOrgFleet(orgId, fleetId, { selfHeal: true, timeoutMs, hadOrgRules: engine.length > 0 });
     return r.changed === true;
   } catch {
