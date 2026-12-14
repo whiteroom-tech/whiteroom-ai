@@ -1,7 +1,8 @@
 import { beforeEach, afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ query: vi.fn(), auth: vi.fn(), sync: vi.fn(), revoke: vi.fn(), activate: vi.fn() }));
+const mocks = vi.hoisted(() => ({ query: vi.fn(), auth: vi.fn(), sync: vi.fn(), revoke: vi.fn(), activate: vi.fn(), linked: vi.fn() }));
 vi.mock('@/auth', () => ({ auth: mocks.auth }));
+vi.mock('@/lib/org-baseline-sync', () => ({ afterFleetLinked: mocks.linked, afterFleetReleased: vi.fn(), orgBaselineOn: () => false }));
 vi.mock('@/lib/db', () => ({
   db: () => ({
     query: mocks.query,
@@ -179,6 +180,8 @@ describe('server-side fleet ownership', () => {
     // No WR_CRED_ENCRYPTION_KEY under test, so no encrypted copy (null).
     expect(insertCall?.[1]).toEqual(['user-1', 'test-token', 'owned', 'Fleet', null]);
     expect(mocks.sync).not.toHaveBeenCalled();
+    // Org baseline rules: the linked fleet gets its owner's org's, after the commit.
+    expect(mocks.linked).toHaveBeenCalledWith('owned');
   });
 
   it('saves an encrypted copy of the linked token when a key is set', async () => {
@@ -211,6 +214,7 @@ describe('server-side fleet ownership', () => {
     });
     expect(await addUserFleet('test-token', 'owned', 'Fleet', PLACEHOLDER_KEY)).toEqual({ ok: false, error: 'Fleet already linked' });
     expect(mocks.query.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO user_fleets'))).toBe(false);
+    expect(mocks.linked).not.toHaveBeenCalled();
     expect(await addUserFleet('other-token', 'owned', 'Fleet', PLACEHOLDER_KEY)).toEqual({ ok: true });
     vi.unstubAllEnvs();
   });

@@ -383,6 +383,10 @@ export async function syncOrgFleet(hintOrgId: string | null, fleetId: string, op
     }
   } catch {
     console.error('[org-baseline] sync read failed');
+    // A fleet a save marked pending gets the error, so it shows as failed with Retry, not waiting forever.
+    if (hintOrgId) {
+      await db().query(`UPDATE org_rule_status SET status = 'failed', error = $3, updated_at = now() WHERE org_id = $1 AND fleet_id = $2 AND status = 'pending'`, [hintOrgId, fleetId, REFUSED]).catch(() => {});
+    }
     return { fleetId, orgId: hintOrgId, outcome: 'failed', error: REFUSED };
   }
   const ok = o.outcome !== 'failed';

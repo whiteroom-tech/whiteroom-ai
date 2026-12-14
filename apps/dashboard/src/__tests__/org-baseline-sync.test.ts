@@ -20,6 +20,8 @@ interface State {
   statements: string[];
   seq: number;
   failAll?: boolean;
+  /** Reads fail, writes work. */
+  failReads?: boolean;
 }
 let state: State;
 
@@ -36,6 +38,12 @@ async function fake(sql: string, params: unknown[] = []) {
   const s = sql.replace(/\s+/g, ' ').trim();
   state.statements.push(s);
   if (state.failAll) throw new Error('db down');
+  if (state.failReads && s.startsWith('SELECT')) throw new Error('read failed');
+  if (s.startsWith("UPDATE org_rule_status SET status = 'failed'")) {
+    const [o, f, e] = params as string[];
+    for (const x of state.status) if (x.org_id === o && x.fleet_id === f && x.status === 'pending') Object.assign(x, { status: 'failed', error: e });
+    return rows([]);
+  }
   const p = params as string[];
   if (/^(BEGIN|COMMIT|ROLLBACK)/.test(s)) return rows([]);
   if (s.startsWith('SELECT fleet_id AS "fleetId", id AS "userId", true AS provisioned')) {
@@ -336,6 +344,14 @@ describe('syncOrgFleet: what is recorded', () => {
     replies = [{ status: 503, body: {} }];
     await sync.syncOrgFleet('org-a', 'fleet-m');
     expect(state.status[0]).toMatchObject({ gen: 9, status: 'applied' });
+  });
+
+  it('a read that fails: a pending fleet shows as failed (with Retry), not waiting forever', async () => {
+    state.status.push({ org_id: 'org-a', fleet_id: 'fleet-m', gen: 9, status: 'pending', error: null, rules: [] });
+    state.failReads = true;
+    expect(await sync.syncOrgFleet('org-a', 'fleet-m')).toMatchObject({ outcome: 'failed' });
+    expect(state.status[0]).toMatchObject({ status: 'failed' });
+    expect(state.status[0].error).toBeTruthy();
   });
 
   it('the database down: failed, never thrown', async () => {
