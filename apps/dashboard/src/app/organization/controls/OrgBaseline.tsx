@@ -2,9 +2,10 @@
 
 // The Org baseline card (org baseline rules spec Rev 2, §3.1, §3.2): above
 // the Controls tab, for owners and admins, behind WR_ORG_BASELINE. Empty
-// state and the Set up baseline sheet; then progress; then four tiles, a row
-// per rule, Fleets and Changes, with the editor, Needs attention, Fleets and
-// Changes in the panel beside it. Writes go through the B-P2 server actions.
+// state and the Set up baseline sheet; then progress (first setup only); then
+// four tiles, a row per rule, Fleets and Changes, with the editor, Needs
+// attention, Fleets and Changes in the panel beside it. Writes go through the
+// B-P2 server actions; progress is polled through a status-only action.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -14,12 +15,14 @@ import { Chip, MarkerChip } from '@/app/(citadel)/controls/_components/pickers';
 import { isMarker, KEYWORD_MAX, KEYWORD_MAX_CHARS, keywordFits, newMarker } from '@/lib/controls-view';
 import { fmtCount } from '@/lib/format';
 import { NOTIFY } from '@/lib/vocab';
-import { retryOrgBaselineFleet, saveOrgBaseline, setOrgBaselineExclusions } from '@/lib/org-baseline-actions';
+import { readOrgBaselineStatus, retryOrgBaselineFleet, saveOrgBaseline, setOrgBaselineExclusions } from '@/lib/org-baseline-actions';
 import type { SnapshotFleet } from '@/lib/org-snapshot';
 import {
-  BASELINE_TYPES, BLENDED_USD_PER_M, caughtByFleet, caughtLine, caughtVerb, changeLines, coverage, enforceConfirm, isWeaker, needsAttention,
-  ORG_MODELS_DAYS, RESPONSE_TEXT, RESPONSES_FOR, responseOf, RULE_CAT, RULE_NAME, starterParams, startingCap, summarize, valueLine, weakerConfirm, wouldHaveActed,
-  type BaselineData, type BaselineMode, type BaselineResponse, type BaselineRule, type BaselineType, type ChangeLine, type RuleSnap,
+  BASELINE_TYPES, BLENDED_USD_PER_M, capHint, caughtByFleet, caughtLine, caughtVerb, changeLines, CHANGES_SHOWN, coverage, enforceConfirm, firstSetup, isWeaker,
+  needsAttention, ORG_MODELS_DAYS, paramsProblem, PENDING_MS, RESPONSE_TEXT, responsesFor, responseOf, RULE_CAT, RULE_NAME, starterParams, startingCap, summarize, valueLine,
+  weakerConfirm, wouldHaveActed,
+  type Attention, type BaselineData, type BaselineMode, type BaselineResponse, type BaselineRule, type BaselineStart, type BaselineStatus, type BaselineType,
+  type ChangeLine, type RuleSnap,
 } from '@/lib/org-baseline-card-view';
 import { AlertTile, WINDOW_LABEL } from '../shared';
 import type { OrgWindow } from '@/lib/org-window';
@@ -29,8 +32,42 @@ export interface BaselineActions {
   save: typeof saveOrgBaseline;
   exclude: typeof setOrgBaselineExclusions;
   retry: typeof retryOrgBaselineFleet;
+  status: typeof readOrgBaselineStatus;
 }
-const ACTIONS: BaselineActions = { save: saveOrgBaseline, exclude: setOrgBaselineExclusions, retry: retryOrgBaselineFleet };
+const ACTIONS: BaselineActions = { save: saveOrgBaseline, exclude: setOrgBaselineExclusions, retry: retryOrgBaselineFleet, status: readOrgBaselineStatus };
+
+/** The progress poll's waits: 2 s, then 4, 8, and every 15 s after. */
+export const POLL_MS = [2000, 4000, 8000, 15000] as const;
+
+/**
+ * While a fleet is pending, reads org_rule_status again (only that, not the
+ * page), backing off, and not while the tab is hidden. Starts over with each
+ * page read.
+ */
+function useLiveStatuses(data: BaselineData, isPending: (statuses: readonly BaselineStatus[], now: number) => boolean, status: BaselineActions['status']): { statuses: BaselineStatus[]; readAt: string } {
+  const [live, setLive] = useState<{ statuses: BaselineStatus[]; readAt: string; of: string } | null>(null);
+  const cur = live && live.of === data.readAt ? live : { statuses: data.statuses, readAt: data.readAt, of: data.readAt };
+  const [polls, setPolls] = useState({ n: 0, of: data.readAt });
+  const n = polls.of === data.readAt ? polls.n : 0;
+  const pending = data.rules.length > 0 && isPending(cur.statuses, Date.parse(cur.readAt));
+  useEffect(() => {
+    if (!pending) return;
+    let gone = false;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      if (document.hidden) return; // the visibility listener starts it again
+      const r = await status().catch(() => null);
+      if (gone) return;
+      if (r?.ok) setLive({ statuses: r.statuses, readAt: r.readAt, of: data.readAt });
+      setPolls({ n: n + 1, of: data.readAt });
+    };
+    t = setTimeout(tick, POLL_MS[Math.min(n, POLL_MS.length - 1)]);
+    const onVis = () => { if (!document.hidden) { clearTimeout(t); t = setTimeout(tick, 0); } };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { gone = true; clearTimeout(t); document.removeEventListener('visibilitychange', onVis); };
+  }, [pending, n, data.readAt, status]);
+  return cur;
+}
 
 type Sel = BaselineType | 'attention' | 'fleets' | 'changes' | null;
 
@@ -69,20 +106,23 @@ export function OrgBaselineCard({ data, fleets, fleetIds, windowDays, actions = 
   actions?: BaselineActions;
 }) {
   const router = useRouter();
-  const now = Date.parse(data.readAt);
   const cov = useMemo(() => coverage(fleetIds, data.excluded), [fleetIds, data.excluded]);
-  const sum = summarize(cov, data.rules, data.statuses, now);
-  const attention = needsAttention(cov, data.rules, data.statuses, now);
   const [sheet, setSheet] = useState(false);
   const [pick, setPick] = useState<Sel>(null);
+  // A pending fleet (covered and taking rules, or left out and losing them) keeps the poll going.
+  const live = useLiveStatuses(data, (st, at) => summarize(cov, data.rules, st, at).pending > 0 || leftOutPending(cov.leftOut, st, at), actions.status);
+  const statuses = live.statuses;
+  const now = Date.parse(live.readAt);
+  const sum = summarize(cov, data.rules, statuses, now);
+  const attention = needsAttention(cov, data.rules, statuses, now);
 
-  // While a save's sync is on its way, read again every 2 s (for at most the pending window).
-  const inProgress = data.rules.length > 0 && sum.pending > 0;
-  useEffect(() => {
-    if (!inProgress) return;
-    const t = setTimeout(() => router.refresh(), 2000);
-    return () => clearTimeout(t);
-  }, [inProgress, data.readAt, router]);
+  if (data.failed) {
+    return (
+      <Panel title="Org baseline" actions={<span className="wr-orgb-cap">Rules every fleet in the org starts with</span>}>
+        <p role="alert" className="wr-orgb-hint" style={{ margin: 0 }}>Couldn’t load org rules. Reload.</p>
+      </Panel>
+    );
+  }
 
   if (data.rules.length === 0) {
     return (
@@ -95,12 +135,13 @@ export function OrgBaselineCard({ data, fleets, fleetIds, windowDays, actions = 
             {cov.eligible.length === 0 && <p className="wr-orgb-hint" style={{ margin: 0 }}>Your members have no fleets to set rules on yet. Sandbox fleets never get org rules.</p>}
           </div>
         </Panel>
-        <SetupSheet open={sheet} onClose={() => setSheet(false)} data={data} eligible={cov.eligible} excluded={cov.leftOut} actions={actions} onDone={() => router.refresh()} />
+        <SetupSheet open={sheet} onClose={() => setSheet(false)} start={data.setup} eligible={cov.eligible} excluded={cov.leftOut} actions={actions} onDone={() => router.refresh()} />
       </>
     );
   }
 
-  if (inProgress) {
+  // The progress view is for first-time setup only; later saves show a line on the live card.
+  if (sum.pending > 0 && firstSetup(data.changes)) {
     const done = sum.full;
     return (
       <Panel title="Org baseline" actions={<span className="wr-orgb-cap">Adding rules to fleets…</span>}>
@@ -118,13 +159,14 @@ export function OrgBaselineCard({ data, fleets, fleetIds, windowDays, actions = 
   const acted = watch.reduce((t, x) => t + x.n, 0);
   const notOn = new Map<string, number>();
   for (const a of attention) for (const t of a.rules) notOn.set(t, (notOn.get(t) ?? 0) + 1);
-  const lines = changeLines(data.changes, data.rules, data.statuses, cov.covered);
+  const lines = changeLines(data.changes, data.rules, statuses, cov.covered);
   const winLabel = WINDOW_LABEL[windowDays];
   const SPARK: ChartToken[] = ['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5'];
 
   return (
     <div className="wr-org-cols wr-org-cols--top">
       <Panel title="Org baseline" actions={<span className="wr-orgb-cap">Fleets can add stricter rules, not looser ones</span>} bodyPadding={0}>
+        {sum.pending > 0 && <div role="status" className="wr-orgb-hint wr-orgb-adding">Adding to {fleetsWord(sum.pending)}…</div>}
         <section aria-label="Org baseline totals" className="wr-org-strip wr-org-strip--4 wr-orgb-tiles">
           <StatCard variant="card" label="Org rules" value={String(sum.rulesOn)} sub={[`${sum.enforce} enforce`, `${sum.watch} watch`, sum.off > 0 && `${sum.off} off`].filter(Boolean).join(' · ')} />
           <StatCard variant="card" label="Fully applied" value={`${sum.full} of ${sum.covered}`}
@@ -139,7 +181,7 @@ export function OrgBaselineCard({ data, fleets, fleetIds, windowDays, actions = 
             )}
           </div>
           {sum.attention > 0 ? (
-            <AlertTile label="Needs attention" value={String(sum.attention)} sub={attention.length === 1 ? `${attention[0].fleetId} · ${attention[0].rules.map((t) => RULE_NAME[t]).join(', ')}` : `${sum.attention} fleets missing a rule`}
+            <AlertTile label="Needs attention" value={String(sum.attention)} sub={attention.length === 1 ? `${attention[0].fleetId} · ${attentionWhat(attention[0])}` : `${sum.attention} fleets to check`}
               action="Lists them beside the card" onClick={() => setPick('attention')} />
           ) : (
             <StatCard variant="card" label="Needs attention" value="None" sub="Every org rule is on" />
@@ -175,7 +217,7 @@ export function OrgBaselineCard({ data, fleets, fleetIds, windowDays, actions = 
       <Panel id="org-baseline-side">
         {pick && pick !== 'attention' && pick !== 'fleets' && pick !== 'changes' ? (
           <RuleEditor key={`${pick}|${byType.get(pick)?.version ?? 0}`} type={pick} rule={byType.get(pick) ?? null} covered={cov.covered} fleets={fleets}
-            windowDays={windowDays} models={data.setup?.models ?? []} actions={actions} onClose={() => setPick(null)} onSaved={() => { setPick(null); router.refresh(); }} />
+            windowDays={windowDays} start={data.setup} actions={actions} onClose={() => setPick(null)} onSaved={() => { setPick(null); router.refresh(); }} />
         ) : pick === 'fleets' ? (
           <FleetsPanel eligible={cov.eligible} leftOut={cov.leftOut} actions={actions} onSaved={() => router.refresh()} />
         ) : pick === 'changes' ? (
@@ -187,6 +229,14 @@ export function OrgBaselineCard({ data, fleets, fleetIds, windowDays, actions = 
     </div>
   );
 }
+
+/** A left-out fleet still waiting (within the pending window) for its org rules to come off. */
+function leftOutPending(leftOut: readonly string[], statuses: readonly BaselineStatus[], now: number): boolean {
+  const out = new Set(leftOut);
+  return statuses.some((s) => out.has(s.fleetId) && s.status === 'pending' && now - Date.parse(s.updatedAt) < PENDING_MS);
+}
+
+const attentionWhat = (a: Attention) => (a.kind === 'remove' ? 'Couldn’t take org rules off' : a.rules.map((t) => RULE_NAME[t]).join(', '));
 
 function ChangeOneLine({ line }: { line: ChangeLine }) {
   const mounted = useMounted();
@@ -202,7 +252,7 @@ function SideHead({ kick, title }: { kick: string; title: string }) {
   );
 }
 
-function AttentionPanel({ attention, covered, actions, onRetried }: { attention: ReturnType<typeof needsAttention>; covered: number; actions: BaselineActions; onRetried: () => void }) {
+function AttentionPanel({ attention, covered, actions, onRetried }: { attention: Attention[]; covered: number; actions: BaselineActions; onRetried: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<Record<string, string>>({});
   const retry = async (fleetId: string) => {
@@ -218,15 +268,17 @@ function AttentionPanel({ attention, covered, actions, onRetried }: { attention:
       {attention.length === 0 && <p className="wr-orgb-hint">All {fleetsWord(covered)} have every org rule.</p>}
       {attention.map((a) => (
         <div key={a.fleetId} className="wr-orgb-attn">
-          <div><b className="wr-org-mono">{a.fleetId}</b> · {a.rules.map((t) => RULE_NAME[t]).join(', ')}</div>
+          <div><b className="wr-org-mono">{a.fleetId}</b> · {attentionWhat(a)}</div>
           <div style={{ color: 'var(--tx2)' }}>{a.reason}</div>
           <div className="wr-orgb-hint">{a.next}</div>
           {err[a.fleetId] && <div style={{ color: 'var(--warn)', fontSize: 'var(--fs-sm)' }}>{err[a.fleetId]}</div>}
-          <div>
-            {busy === a.fleetId
-              ? <span role="status" className="wr-orgb-hint">Checking {a.fleetId}…</span>
-              : <Button size={32} onClick={() => retry(a.fleetId)} disabled={busy !== null}>Retry</Button>}
-          </div>
+          {a.retry && (
+            <div>
+              {busy === a.fleetId
+                ? <span role="status" className="wr-orgb-hint">Checking {a.fleetId}…</span>
+                : <Button size={32} onClick={() => retry(a.fleetId)} disabled={busy !== null}>Retry</Button>}
+            </div>
+          )}
         </div>
       ))}
       <p className="wr-orgb-hint">Pick a rule to change it. Before you choose Enforce, you’ll see what it would have done.</p>
@@ -241,7 +293,7 @@ function ChangesPanel({ lines }: { lines: ChangeLine[] }) {
       <SideHead kick="Org baseline" title="Changes" />
       {lines.length === 0 && <p className="wr-orgb-hint">No changes yet.</p>}
       <div>
-        {lines.slice(0, 10).map((l) => (
+        {lines.slice(0, CHANGES_SHOWN).map((l) => (
           <div key={l.id} className="wr-orgb-change">
             <div style={{ fontWeight: 500 }}>{l.text}</div>
             <div className="wr-orgb-hint">{[l.actor, when(l.createdAt, mounted, true), l.applied !== null && `applied to ${l.applied} of ${fleetsWord(l.of)}`].filter(Boolean).join(' · ')}</div>
@@ -296,31 +348,20 @@ function FleetChecklist({ eligible, out, onChange }: { eligible: string[]; out: 
 
 interface Draft { mode: BaselineMode; response: BaselineResponse | null; alsoNotify: boolean; params: Record<string, unknown> }
 
-/** What's wrong with these values, in words, or null. */
-export function paramsProblem(type: BaselineType, p: Record<string, unknown>): string | null {
-  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
-  switch (type) {
-    case 'model_allowlist': return Array.isArray(p.allowedModels) && p.allowedModels.length > 0 ? null : 'Add at least one model.';
-    case 'spend_cap': return n(p.dailyCap) > 0 ? null : 'Enter an amount above $0.';
-    case 'keyword': return null;
-    case 'loop_breaker': return Number.isInteger(n(p.threshold)) && n(p.threshold) >= 1 && n(p.threshold) <= 10_000 ? null : 'Enter a whole number from 1 to 10000.';
-    case 'block_streak': return Number.isInteger(n(p.threshold)) && n(p.threshold) >= 2 && n(p.threshold) <= 100 ? null : 'Enter a whole number from 2 to 100.';
-  }
-}
-
-function RuleEditor({ type, rule, covered, fleets, windowDays, models, actions, onClose, onSaved }: {
+function RuleEditor({ type, rule, covered, fleets, windowDays, start, actions, onClose, onSaved }: {
   type: BaselineType;
   rule: BaselineRule | null;
   covered: string[];
   fleets: readonly SnapshotFleet[];
   windowDays: OrgWindow;
-  models: string[];
+  /** Starting values for a rule not set yet. */
+  start?: BaselineStart;
   actions: BaselineActions;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const start: Draft = rule ? snapOf(rule) : { mode: 'watch', response: null, alsoNotify: false, params: starterParams(models, startingCap(null))[type] };
-  const [d, setD] = useState<Draft>(start);
+  const [d, setD] = useState<Draft>(() => (rule ? snapOf(rule)
+    : { mode: 'watch', response: null, alsoNotify: false, params: starterParams(start?.models ?? [], startingCap(start?.busiestDayUsd ?? null))[type] }));
   const [confirm, setConfirm] = useState<'enforce' | 'weaker' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -334,7 +375,10 @@ function RuleEditor({ type, rule, covered, fleets, windowDays, models, actions, 
   const max = Math.max(1, ...byFleet.map((x) => x.n));
   const verb = rule ? caughtVerb(rule) : caughtVerb({ mode: 'watch', ruleType: type, response: d.response });
   const name = RULE_NAME[type];
-  const enf = confirm === 'enforce' ? enforceConfirm(name, resp, covered.length, byFleet, windowDays) : null;
+  const weaker = !!rule && isWeaker(type, snapOf(rule), d);
+  const enf = confirm === 'enforce'
+    ? enforceConfirm(name, resp, covered.length, byFleet, windowDays, { wasOff: !rule || rule.mode === 'off', paramsEdited: !!rule && !same(d.params, rule.params), weaker })
+    : null;
   const weak = confirm === 'weaker' ? weakerConfirm(name, covered.length) : null;
 
   const commit = async () => {
@@ -344,8 +388,9 @@ function RuleEditor({ type, rule, covered, fleets, windowDays, models, actions, 
     if (r.ok) onSaved(); else setError(r.error);
   };
   const save = () => {
+    // Watch → Enforce asks first; a change that's also looser says so in the same dialog.
     if (d.mode === 'enforce' && rule?.mode !== 'enforce') return setConfirm('enforce');
-    if (rule && isWeaker(type, snapOf(rule), d)) return setConfirm('weaker');
+    if (weaker) return setConfirm('weaker');
     void commit();
   };
 
@@ -358,7 +403,7 @@ function RuleEditor({ type, rule, covered, fleets, windowDays, models, actions, 
         <label className="wr-orgb-field">
           <span>When enforced</span>
           <select className="wr-orgb-input" value={resp} onChange={(e) => setD({ ...d, response: e.target.value as BaselineResponse })}>
-            {RESPONSES_FOR[type].map((v) => <option key={v} value={v}>{RESPONSE_TEXT[v]}</option>)}
+            {responsesFor(type).map((v) => <option key={v} value={v}>{RESPONSE_TEXT[v]}</option>)}
           </select>
         </label>
       )}
@@ -368,6 +413,8 @@ function RuleEditor({ type, rule, covered, fleets, windowDays, models, actions, 
         </label>
       )}
       <RuleFields type={type} params={d.params} onChange={(params) => setD({ ...d, params })} />
+      {!rule && type === 'spend_cap' && <p className="wr-orgb-hint" style={{ margin: 0 }}>{capHint(start?.busiestDayUsd ?? null)}</p>}
+      {!rule && type === 'model_allowlist' && <p className="wr-orgb-hint" style={{ margin: 0 }}>{modelsHint(start?.models ?? null)}</p>}
       {problem && <p className="wr-orgb-hint" style={{ color: 'var(--warn)' }}>{problem}</p>}
 
       <div>
@@ -466,26 +513,32 @@ function RuleFields({ type, params, onChange, setup = false }: { type: BaselineT
 
 // ── Set up baseline ─────────────────────────────────────────────────
 
-const usd = (v: number) => (v >= 1 ? `$${fmtCount(Math.round(v))}` : `$${v.toFixed(2)}`);
+function modelsHint(models: string[] | null): string {
+  return models === null ? 'Couldn’t read the models your agents used. Add the ones you approve.'
+    : models.length === 0 ? `Your agents haven’t called a model in the last ${ORG_MODELS_DAYS} days. Add the ones you approve.`
+    : `Models used in the last ${ORG_MODELS_DAYS} days. Remove any you don’t approve.`;
+}
 
-export function SetupSheet({ open, onClose, data, eligible, excluded, actions, onDone }: {
+export function SetupSheet({ open, onClose, start: initial, eligible, excluded, actions, onDone }: {
   open: boolean;
   onClose: () => void;
-  data: BaselineData;
+  start?: BaselineStart;
   eligible: string[];
   excluded: string[];
   actions: BaselineActions;
   onDone: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const models = data.setup?.models ?? null;
-  const busiest = data.setup?.busiestDayUsd ?? null;
+  const models = initial?.models ?? null;
+  const busiest = initial?.busiestDayUsd ?? null;
   const [params, setParams] = useState(() => starterParams(models ?? [], startingCap(busiest)));
   const [on, setOn] = useState<Record<BaselineType, boolean>>({ model_allowlist: true, spend_cap: true, keyword: true, loop_breaker: true, block_streak: true });
   const [out, setOut] = useState<Set<string>>(() => new Set(excluded));
   const [change, setChange] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The rules saved, the fleets to leave out not yet: Start only retries the second step.
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     const d = ref.current;
@@ -497,21 +550,27 @@ export function SetupSheet({ open, onClose, data, eligible, excluded, actions, o
   const covered = eligible.length - out.size;
   const chosen = BASELINE_TYPES.filter((t) => on[t]);
   const problem = chosen.map((t) => paramsProblem(t, params[t])).find(Boolean) ?? null;
+  const leaveOut = !same([...out].sort(), [...excluded].sort());
+  // Rules first, then the fleets left out: a failed second step is said, never left half done in silence.
   const start = async () => {
     setBusy(true); setError(null);
-    if (!same([...out].sort(), [...excluded].sort())) {
-      const r = await actions.exclude([...out]);
+    if (!saved) {
+      const r = await actions.save(chosen.map((t) => ({ ruleType: t, version: null, mode: 'watch', response: null, alsoNotify: false, params: params[t] })));
       if (!r.ok) { setBusy(false); setError(r.error); return; }
+      setSaved(true);
     }
-    const r = await actions.save(chosen.map((t) => ({ ruleType: t, version: null, mode: 'watch', response: null, alsoNotify: false, params: params[t] })));
+    if (leaveOut) {
+      const r = await actions.exclude([...out]);
+      if (!r.ok) { setBusy(false); setError(`Rules saved, but the fleets you chose aren’t left out yet: ${r.error}`); return; }
+    }
     setBusy(false);
-    if (!r.ok) { setError(r.error); return; }
     onClose(); onDone();
   };
+  const close = () => { onClose(); if (saved) onDone(); };
   const row = (t: BaselineType, body: React.ReactNode) => (
     <div className="wr-orgb-srow" key={t}>
       <label className="wr-orgb-srow__top">
-        <input type="checkbox" checked={on[t]} onChange={(e) => setOn({ ...on, [t]: e.target.checked })} />
+        <input type="checkbox" checked={on[t]} disabled={saved} onChange={(e) => setOn({ ...on, [t]: e.target.checked })} />
         <b>{RULE_NAME[t]}</b>
       </label>
       {on[t] && body}
@@ -520,8 +579,8 @@ export function SetupSheet({ open, onClose, data, eligible, excluded, actions, o
   const fields = (t: BaselineType) => <RuleFields type={t} setup params={params[t]} onChange={(p) => setParams({ ...params, [t]: p })} />;
 
   return (
-    <dialog ref={ref} className="wr-orgb-sheet" aria-labelledby="orgb-sheet-title" onCancel={(e) => { e.preventDefault(); if (!busy) onClose(); }}
-      onClick={(e) => { if (e.target === ref.current && !busy) onClose(); }}>
+    <dialog ref={ref} className="wr-orgb-sheet" aria-labelledby="orgb-sheet-title" onCancel={(e) => { e.preventDefault(); if (!busy) close(); }}
+      onClick={(e) => { if (e.target === ref.current && !busy) close(); }}>
       <div className="wr-orgb-sheet__body">
         <div>
           <div className="wr-orgb-kick">Org baseline</div>
@@ -530,17 +589,11 @@ export function SetupSheet({ open, onClose, data, eligible, excluded, actions, o
         </div>
         {row('model_allowlist', <>
           {fields('model_allowlist')}
-          <p className="wr-orgb-hint" style={{ margin: 0 }}>
-            {models === null ? 'Couldn’t read the models your agents used. Add the ones you approve.'
-              : models.length === 0 ? `Your agents haven’t called a model in the last ${ORG_MODELS_DAYS} days. Add the ones you approve.`
-              : `Models used in the last ${ORG_MODELS_DAYS} days. Remove any you don’t approve.`}
-          </p>
+          <p className="wr-orgb-hint" style={{ margin: 0 }}>{modelsHint(models)}</p>
         </>)}
         {row('spend_cap', <>
           {fields('spend_cap')}
-          <p className="wr-orgb-hint" style={{ margin: 0 }}>
-            {busiest ? `About twice your busiest agent’s day (${usd(busiest)}). ` : 'No spend in the last 30 days to go by. '}Counted at ${BLENDED_USD_PER_M} per million tokens.
-          </p>
+          <p className="wr-orgb-hint" style={{ margin: 0 }}>{capHint(busiest)}</p>
         </>)}
         {row('keyword', fields('keyword'))}
         {row('loop_breaker', fields('loop_breaker'))}
@@ -559,9 +612,9 @@ export function SetupSheet({ open, onClose, data, eligible, excluded, actions, o
       </div>
       <div className="wr-orgb-sheet__foot">
         <Button variant="primary" size={44} onClick={start} disabled={chosen.length === 0 || covered === 0 || !!problem} busy={busy} busyLabel="Starting…">
-          Start watching in {fleetsWord(covered)}
+          {saved ? `Leave out ${fleetsWord(out.size)}` : `Start watching in ${fleetsWord(covered)}`}
         </Button>
-        <Button size={44} onClick={onClose} disabled={busy}>Cancel</Button>
+        <Button size={44} onClick={close} disabled={busy}>{saved ? 'Close' : 'Cancel'}</Button>
       </div>
     </dialog>
   );

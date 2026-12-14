@@ -13,8 +13,8 @@ import type { OrgTabData } from '@/app/organization/shared';
 
 const nav = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: nav.refresh }), usePathname: () => '/organization', useSearchParams: () => new URLSearchParams('') }));
-const acts = vi.hoisted(() => ({ save: vi.fn(), exclude: vi.fn(), retry: vi.fn() }));
-vi.mock('@/lib/org-baseline-actions', () => ({ saveOrgBaseline: acts.save, setOrgBaselineExclusions: acts.exclude, retryOrgBaselineFleet: acts.retry }));
+const acts = vi.hoisted(() => ({ save: vi.fn(), exclude: vi.fn(), retry: vi.fn(), status: vi.fn() }));
+vi.mock('@/lib/org-baseline-actions', () => ({ saveOrgBaseline: acts.save, setOrgBaselineExclusions: acts.exclude, retryOrgBaselineFleet: acts.retry, readOrgBaselineStatus: acts.status }));
 vi.mock('@/lib/organization-actions', () => ({
   acceptOrgInvitation: vi.fn(), declineOrgInvitation: vi.fn(), inviteOrgMember: vi.fn(), leaveOrg: vi.fn(), removeOrgMember: vi.fn(), setOrgMemberRole: vi.fn(),
 }));
@@ -46,7 +46,7 @@ const FULL_ERR = 'You can have up to 50 rules for all agents.';
 const LIVE: BaselineData = {
   rules: RULES, excluded: ['qa-bench'], readAt: AT,
   statuses: [st('claims-intake'), st('lead-gen'), { ...st('renewals', [RULES[0]]), status: 'partial', rules: [...st('renewals', [RULES[0]]).rules, { orgRuleId: 'or-c', ruleType: 'spend_cap', version: 1, error: FULL_ERR }] }],
-  changes: [{ id: '1', actor: 'Priya Shah', createdAt: AT, changes: [{ ruleType: 'spend_cap', before: { mode: 'watch', response: null, alsoNotify: false, params: RULES[1].params }, after: { mode: 'enforce', response: 'block', alsoNotify: false, params: RULES[1].params } }] }],
+  changes: [{ id: '1', kind: 'save', actor: 'Priya Shah', createdAt: AT, changes: [{ ruleType: 'spend_cap', before: { mode: 'watch', response: null, alsoNotify: false, params: RULES[1].params }, after: { mode: 'enforce', response: 'block', alsoNotify: false, params: RULES[1].params } }] }],
 };
 const EMPTY: BaselineData = { rules: [], excluded: [], statuses: [], changes: [], readAt: AT, setup: { models: ['model-a', 'model-b'], busiestDayUsd: 30 } };
 
@@ -60,7 +60,7 @@ const ORG = FLEETS.map((fleetId, i) => ({ fleetId, label: null, ownerUserId: `u$
 
 let root: Root | null = null;
 let el: HTMLElement;
-beforeEach(() => { el = document.createElement('div'); document.body.append(el); acts.save.mockReset().mockResolvedValue({ ok: true, rules: [], fleets: 3 }); acts.exclude.mockReset().mockResolvedValue({ ok: true, fleets: 1 }); acts.retry.mockReset().mockResolvedValue({ ok: true, outcome: 'applied', error: null }); nav.refresh.mockReset(); });
+beforeEach(() => { el = document.createElement('div'); document.body.append(el); acts.save.mockReset().mockResolvedValue({ ok: true, rules: [], fleets: 3 }); acts.exclude.mockReset().mockResolvedValue({ ok: true, fleets: 1 }); acts.retry.mockReset().mockResolvedValue({ ok: true, outcome: 'applied', error: null }); acts.status.mockReset().mockResolvedValue({ ok: false, error: 'x' }); nav.refresh.mockReset(); });
 afterEach(() => { act(() => root?.unmount()); root = null; el.remove(); document.body.innerHTML = ''; });
 
 const tab = (baseline: BaselineData | null | undefined) => {
@@ -82,7 +82,7 @@ describe('Org baseline card', () => {
     expect(sheet.hasAttribute('open')).toBe(true);
     expect(sheet.querySelectorAll('.wr-orgb-srow__top input:checked')).toHaveLength(5);
     expect(sheet.textContent).toContain('Models used in the last 7 days. Remove any you don’t approve.');
-    expect(sheet.textContent).toContain('About twice your busiest agent’s day ($30). Counted at $3 per million tokens.');
+    expect(sheet.textContent).toContain('About twice your busiest agent’s average day ($30). Counted at $3 per million tokens.');
     expect(sheet.textContent).toContain('+ Add a marker');
     // 4 member fleets (no Sandbox), none left out.
     expect(sheet.textContent).toContain('4 of 4 fleets. 0 left out.');
@@ -93,6 +93,8 @@ describe('Org baseline card', () => {
     click(start);
     await flush();
     expect(acts.exclude).toHaveBeenCalledWith(['claims-intake']);
+    // Rules first, then the fleets left out.
+    expect(acts.save.mock.invocationCallOrder[0]).toBeLessThan(acts.exclude.mock.invocationCallOrder[0]);
     const saved = acts.save.mock.calls[0][0] as Array<Record<string, unknown>>;
     expect(saved.map((r) => [r.ruleType, r.mode, r.version])).toEqual([
       ['model_allowlist', 'watch', null], ['spend_cap', 'watch', null], ['keyword', 'watch', null], ['loop_breaker', 'watch', null], ['block_streak', 'watch', null],
@@ -104,13 +106,109 @@ describe('Org baseline card', () => {
   it('the setup can’t start with an empty allowlist', () => {
     tab({ ...EMPTY, setup: { models: [], busiestDayUsd: null } });
     click(btn('Set up baseline'));
-    expect(text()).toContain('Add at least one model.');
+    expect(text()).toContain('Approved models: add at least one.');
     expect((btn(/Start watching/) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('progress while fleets are pending', () => {
-    tab({ ...LIVE, statuses: [st('claims-intake'), { ...st('lead-gen'), status: 'pending' }, { ...st('renewals'), status: 'pending' }] });
+  const SETUP_ONLY: BaselineData['changes'] = [{ id: '1', kind: 'save', actor: 'Priya Shah', createdAt: AT, changes: RULES.map((r) => ({ ruleType: r.ruleType, before: null, after: { mode: r.mode, response: r.response, alsoNotify: false, params: r.params } })) }];
+  const PENDING2: BaselineStatus[] = [st('claims-intake'), { ...st('lead-gen'), status: 'pending' }, { ...st('renewals'), status: 'pending' }];
+
+  it('progress while fleets are pending, on first setup only', () => {
+    tab({ ...LIVE, changes: SETUP_ONLY, statuses: PENDING2 });
     expect(text()).toContain('Added to 1 of 3 fleets');
+    expect(document.querySelector('[aria-label="Org baseline totals"]')).toBeNull();
+  });
+
+  it('after a later save: the live card, with a line saying it’s adding', () => {
+    tab({ ...LIVE, statuses: PENDING2 });
+    expect(document.querySelector('[aria-label="Org baseline totals"]')).not.toBeNull();
+    expect(document.querySelector('.wr-orgb-adding')!.textContent).toBe('Adding to 2 fleets…');
+    expect(text()).not.toContain('Added to 1 of 3 fleets');
+  });
+
+  it('polls only the status action, backing off 2, 4, 8, 15 s; never while the tab is hidden; never refreshes the page', async () => {
+    vi.useFakeTimers();
+    try {
+      tab({ ...LIVE, statuses: PENDING2 });
+      const after = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+      await after(1999); expect(acts.status).toHaveBeenCalledTimes(0);
+      await after(1); expect(acts.status).toHaveBeenCalledTimes(1);
+      await after(3999); expect(acts.status).toHaveBeenCalledTimes(1);
+      await after(1); expect(acts.status).toHaveBeenCalledTimes(2);
+      await after(8000); expect(acts.status).toHaveBeenCalledTimes(3);
+      await after(15000); expect(acts.status).toHaveBeenCalledTimes(4);
+      await after(15000); expect(acts.status).toHaveBeenCalledTimes(5);
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      await after(60000); expect(acts.status).toHaveBeenCalledTimes(5);
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(0); });
+      expect(acts.status).toHaveBeenCalledTimes(6);
+      // The poll's answer replaces the statuses: all done, the line goes and the poll stops.
+      acts.status.mockResolvedValue({ ok: true, statuses: [st('claims-intake'), st('lead-gen'), st('renewals')], readAt: AT });
+      await after(15000);
+      expect(document.querySelector('.wr-orgb-adding')).toBeNull();
+      const n = acts.status.mock.calls.length;
+      await after(60000); expect(acts.status).toHaveBeenCalledTimes(n);
+      expect(nav.refresh).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+      vi.useRealTimers();
+    }
+  });
+
+  it('a failed read says so under the Org baseline header, and the grid shows no Org tags', () => {
+    tab({ rules: [], excluded: [], statuses: [], changes: [], readAt: AT, failed: true });
+    expect(text()).toContain('Org baseline');
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe('Couldn’t load org rules. Reload.');
+    expect(text()).not.toContain('Set up baseline');
+    expect(document.querySelector('.wr-orgb-celltags')).toBeNull();
+  });
+
+  it('setup: when leaving fleets out fails after the save, it says so and Start only retries that step', async () => {
+    acts.exclude.mockResolvedValueOnce({ ok: false, error: 'Something went wrong. Please try again.' });
+    tab(EMPTY);
+    click(btn('Set up baseline'));
+    click(btn('Change'));
+    click(document.querySelector('.wr-orgb-fleetlist input'));
+    click(btn('Start watching in 3 fleets'));
+    await flush();
+    expect(text()).toContain('Rules saved, but the fleets you chose aren’t left out yet: Something went wrong. Please try again.');
+    expect(document.querySelector('dialog.wr-orgb-sheet')!.hasAttribute('open')).toBe(true);
+    click(btn('Leave out 1 fleet'));
+    await flush();
+    expect(acts.save).toHaveBeenCalledTimes(1);
+    expect(acts.exclude).toHaveBeenCalledTimes(2);
+    expect(nav.refresh).toHaveBeenCalled();
+  });
+
+  it('a rule not set yet starts from the setup’s values', () => {
+    tab({ ...LIVE, rules: [RULES[0]], setup: { models: ['model-a'], busiestDayUsd: 30 } });
+    click(row('Spend cap'));
+    expect((document.querySelector('input[aria-label="Dollars per agent per day"]') as HTMLInputElement).value).toBe('60');
+    expect(text()).toContain('About twice your busiest agent’s average day ($30).');
+  });
+
+  it('a left-out fleet whose rules couldn’t come off is under Needs attention with Retry, and counted', async () => {
+    const REACH = 'Couldn’t reach this fleet. Try again in a minute.';
+    tab({ ...LIVE, statuses: [st('claims-intake'), st('lead-gen'), st('renewals'), { fleetId: 'qa-bench', status: 'failed', error: REACH, rules: [], updatedAt: AT }] });
+    expect(document.querySelector('[aria-label="Org baseline totals"]')!.textContent).toContain('qa-bench · Couldn’t take org rules off');
+    expect(text()).toContain(REACH);
+    click(btn('Retry'));
+    await flush();
+    expect(acts.retry).toHaveBeenCalledWith('qa-bench');
+  });
+
+  it('a fleet that no longer exists has no Retry', () => {
+    tab({ ...LIVE, statuses: [st('claims-intake'), st('lead-gen'), { ...st('renewals', []), status: 'failed', error: 'This fleet no longer exists.' }] });
+    expect(text()).toContain('It drops off this list when the fleet is unlinked from its owner.');
+    expect(btn('Retry')).toBeUndefined();
+  });
+
+  it('Changes lists fleets left out and put back', () => {
+    tab({ ...LIVE, changes: [{ id: '2', kind: 'exclusions', actor: 'Bo', createdAt: AT, leftOut: ['qa-bench'], putBack: [] }, ...LIVE.changes] });
+    expect(row('Changes')!.textContent).toContain('Bo · Left out qa-bench · Dec 13');
+    click(row('Changes'));
+    expect(document.querySelector('#org-baseline-side')!.textContent).toContain('Left out qa-bench');
   });
 
   it('live: four tiles from the current fleet list, a row per rule, Fleets and Changes', () => {
@@ -164,6 +262,42 @@ describe('Org baseline card', () => {
     click([...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === 'Enforce'));
     await flush();
     expect(acts.save).toHaveBeenCalledWith([{ ruleType: 'model_allowlist', version: 1, mode: 'enforce', response: 'block', alsoNotify: false, params: { allowedModels: ['model-a', 'model-b'] } }]);
+  });
+
+  const setValue = (sel: string, v: string) => act(() => {
+    const i = document.querySelector(sel) as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(i, v);
+    i.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const radio = (name: string) => click([...document.querySelectorAll('[role="radio"]')].find((r) => r.textContent === name));
+  const dialogs = () => [...document.querySelectorAll('dialog[open]')].map((d) => d.textContent).join(' ');
+
+  it('Watch → Enforce with looser values: one dialog says both', () => {
+    tab(LIVE);
+    click(row('Model allowlist'));
+    setValue('input[aria-label="Add a model"]', 'model-z');
+    click(btn('Add'));
+    radio('Enforce');
+    click(btn('Save for 3 fleets'));
+    expect(dialogs()).toContain('Enforce the Model allowlist in 3 fleets?');
+    expect(dialogs()).toContain('These are for the current settings.');
+    expect(dialogs()).toContain('This change also loosens its settings');
+  });
+
+  it('Enforce on a rule that was Off: nothing to go by', () => {
+    tab({ ...LIVE, rules: [{ ...RULES[0], mode: 'off' }, RULES[1]] });
+    click(row('Model allowlist'));
+    radio('Enforce');
+    click(btn('Save for 3 fleets'));
+    expect(dialogs()).toContain('It was off, so there’s nothing to go by.');
+  });
+
+  it('turning Also alert off while blocking asks first', () => {
+    tab({ ...LIVE, rules: [RULES[0], { ...RULES[1], alsoNotify: true }] });
+    click(row('Spend cap'));
+    click(document.querySelector('.wr-orgb-check input'));
+    click(btn('Save for 3 fleets'));
+    expect(dialogs()).toContain('Make the org’s Spend cap weaker in 3 fleets?');
   });
 
   it('weakening asks first; editing values says the bars are for the current settings', () => {

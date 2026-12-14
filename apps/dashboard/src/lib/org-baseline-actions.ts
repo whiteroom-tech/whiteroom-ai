@@ -11,10 +11,11 @@
 
 import { after } from 'next/server';
 import { NotAdminError } from '@/lib/admin';
-import { coveredFleetIds, orgMayRetry, saveOrgRules, setOrgExclusions } from '@/lib/org-baseline';
+import { coveredFleetIds, orgMayRetry, readOrgRuleStatus, saveOrgRules, setOrgExclusions } from '@/lib/org-baseline';
+import type { BaselineStatus } from '@/lib/org-baseline-card-view';
 import { markPending, syncOrgFleet, syncOrgFleets, type OrgRule } from '@/lib/org-baseline-sync';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
-import { canManage, currentActor, getActiveMembership, OrgAccessError, OrgError, type MutationContext } from '@/lib/organizations';
+import { canManage, currentActor, getActiveMembership, orgFleets, OrgAccessError, OrgError, type MutationContext } from '@/lib/organizations';
 
 export type BaselineResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -92,6 +93,20 @@ export async function retryOrgBaselineFleet(fleetId: unknown): Promise<BaselineR
     if (typeof fleetId !== 'string' || !(await orgMayRetry(ctx.orgId, fleetId))) throw new OrgError('That fleet isn’t in this organization.');
     const r = await syncOrgFleet(ctx.orgId, fleetId);
     return { ok: true, outcome: r.outcome, error: r.error ?? null };
+  } catch (err) {
+    return refused(err);
+  }
+}
+
+/**
+ * The card's progress poll: each fleet's last sync, for the fleets the
+ * console shows (fleets current members own). Read-only; no router refresh.
+ */
+export async function readOrgBaselineStatus(): Promise<BaselineResult<{ statuses: BaselineStatus[]; readAt: string }>> {
+  try {
+    const ctx = await managed();
+    const ids = (await orgFleets(ctx.orgId, true)).map((f) => f.fleet_id);
+    return { ok: true, statuses: await readOrgRuleStatus(ctx.orgId, ids), readAt: new Date().toISOString() };
   } catch (err) {
     return refused(err);
   }

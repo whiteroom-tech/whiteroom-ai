@@ -95,6 +95,9 @@ async function fake(sql: string, params: unknown[] = []) {
   if (s.startsWith('SELECT fleet_id FROM org_fleet_exclusions')) return { rows: m.exclusions.map((f) => ({ fleet_id: f })) };
   if (s.startsWith('INSERT INTO org_fleet_exclusions')) { m.exclusions.push(...(p[1] as string[])); return { rows: [] }; }
   if (s.startsWith('DELETE FROM org_fleet_exclusions')) { m.exclusions = m.exclusions.filter((f) => !(p[1] as string[]).includes(f)); return { rows: [] }; }
+  if (s.startsWith('SELECT fleet_id, status, error, rules, updated_at FROM org_rule_status')) {
+    return { rows: (p[1] as string[]).map((f) => ({ fleet_id: f, status: 'pending', error: null, rules: [], updated_at: '2026-12-13T14:00:00Z' })) };
+  }
   if (s.startsWith('INSERT INTO org_rule_status') && m.failPending) throw new Error('db blip');
   if (s.startsWith('INSERT INTO org_rule_status')) { m.pending.push(...(p[1] as string[])); m.log.push('pending'); return { rows: [] }; }
   throw new Error(`fake db: unrouted statement: ${s.slice(0, 120)}`);
@@ -292,6 +295,17 @@ describe('actions', () => {
     expect(await actions.retryOrgBaselineFleet('fleet-2')).toMatchObject({ ok: false });
     expect(await actions.retryOrgBaselineFleet('sandbox-3')).toMatchObject({ ok: false });
     expect(m.syncOne.mock.calls.map((c) => c[1])).toEqual(['fleet-1', 'fleet-2']);
+  });
+
+  it('status poll: owners and admins only, for the console’s fleets only, read-only', async () => {
+    const r = await actions.readOrgBaselineStatus();
+    expect(r).toMatchObject({ ok: true });
+    const sql = query.mock.calls.map((c) => [String(c[0]).replace(/\s+/g, ' '), c[1]]).find(([q]) => (q as string).includes('FROM org_rule_status'))!;
+    expect(sql[1]).toEqual(['org-a', ['fleet-1', 'fleet-2', 'sandbox-3']]);
+    expect(r.ok && r.statuses.map((x) => x.fleetId)).toEqual(['fleet-1', 'fleet-2', 'sandbox-3']);
+    expect(m.fanOut).not.toHaveBeenCalled();
+    m.role = 'member';
+    expect(await actions.readOrgBaselineStatus()).toEqual({ ok: false, error: 'Not allowed.' });
   });
 });
 

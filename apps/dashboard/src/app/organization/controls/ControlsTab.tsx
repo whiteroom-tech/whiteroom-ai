@@ -66,7 +66,8 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
   };
 
   // Grid cells holding an org rule (the engine's orgRules), by fleet: their Org tag.
-  const orgIn = useMemo(() => new Map(baseline ? data.fleets.map((f) => [f.fleetId, orgTypesIn(f, baseline.rules)]) : []), [baseline, data.fleets]);
+  // A failed read has no rules: no Org tags, never a guess.
+  const orgIn = useMemo(() => new Map(baseline && !baseline.failed ? data.fleets.map((f) => [f.fleetId, orgTypesIn(f, baseline.rules)]) : []), [baseline, data.fleets]);
   const hasOrg = (fleetId: string, row: ControlRow) => row.types.some((t) => orgIn.get(fleetId)?.has(t));
 
   const caught = rows.filter((r) => r.key !== AGENT_KEY).map((r) => ({ r, c: caughtBy(liveCols, r) }));
@@ -108,7 +109,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
         <Panel
           title="Each control, in each fleet"
           bodyPadding={0}
-          actions={<span className="wr-org-modekey"><Tag tone="block">Enforce</Tag> stops <Tag tone="warn">{NOTIFY.tag}</Tag> alerts <Tag tone="brand">Watch</Tag> flags only <Tag tone="muted">Off</Tag>{[...orgIn.values()].some((t) => t.size > 0) && <> <Tag tone="ho">Org</Tag> includes an org rule</>}</span>}
+          actions={<span className="wr-org-modekey"><Tag tone="block">Enforce</Tag> stops <Tag tone="warn">{NOTIFY.tag}</Tag> alerts <Tag tone="brand">Watch</Tag> flags only <Tag tone="muted">Off</Tag>{[...orgIn.values()].some((t) => t.size > 0) && <> <Tag tone="org">Org</Tag> includes an org rule</>}</span>}
         >
           <div style={{ overflowX: 'auto' }}>
             <table className="wr-org-grid" style={{ minWidth: 220 + cols.length * 150 }}>
@@ -142,7 +143,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
                             <button type="button" className="wr-org-cell" aria-pressed={on}
                               aria-label={`${r.label} in ${nameOf(id)}: ${MODE_LABEL[c.mode]}${org ? ', includes an org rule' : ''}${note ? `, ${note}` : ''}`}
                               onClick={() => pickCell(on ? null : { fleetId: id, row: r.key })}>
-                              {org ? <span className="wr-orgb-celltags"><Tag tone={MODE_TONE[c.mode]}>{MODE_LABEL[c.mode]}</Tag><Tag tone="ho">Org</Tag></span> : <Tag tone={MODE_TONE[c.mode]}>{MODE_LABEL[c.mode]}</Tag>}
+                              {org ? <span className="wr-orgb-celltags"><Tag tone={MODE_TONE[c.mode]}>{MODE_LABEL[c.mode]}</Tag><Tag tone="org">Org</Tag></span> : <Tag tone={MODE_TONE[c.mode]}>{MODE_LABEL[c.mode]}</Tag>}
                               {note && <span style={{ fontSize: 'var(--fs-sm)', color: note === 'regulated' ? 'var(--warn)' : 'var(--tx3)' }}>{note}</span>}
                             </button>
                           </td>
@@ -257,7 +258,7 @@ function CellDetail({ fleet, row, label, owner, winLabel, open, onClear, org = f
           {row.key === AGENT_KEY && c.mode !== 'off' ? ' The calls it refuses aren’t counted with the other controls.' : ''}
         </p>
       </div>
-      {org && <p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--ho)' }}>Set by the org. Change it in Org baseline.</p>}
+      {org && <p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--chart-3)' }}>Set by the org. Change it in Org baseline.</p>}
       {stats.length > 0 && (
         <div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(5.5em, 1fr))', gap: 10 }}>

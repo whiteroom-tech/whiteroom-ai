@@ -7,7 +7,7 @@ import { orgConsoleOn, orgOverviewV2On, pickTab, pickWindow } from '@/lib/org-co
 import { fetchOrgModels, fetchOrgSnapshot, readOrgRegister, readOrgSetup, type SnapshotFleet } from '@/lib/org-snapshot';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
 import { readBaselineData } from '@/lib/org-baseline';
-import { busiestAgentDayUsd, coverage, type BaselineData } from '@/lib/org-baseline-card-view';
+import { BASELINE_TYPES, busiestAgentDayUsd, coverage, type BaselineData } from '@/lib/org-baseline-card-view';
 import { canManage } from '@/lib/org-roles';
 import { OrganizationView } from './organization-view';
 import { OrgConsoleView } from './org-console-view';
@@ -81,25 +81,25 @@ export default async function OrganizationPage({
 }
 
 /**
- * The Org baseline card's data. With no org rules yet, also the setup sheet's
- * starting values: the models the covered fleets' agents asked for, and the
- * busiest agent's day over 30 days (the snapshot's tokens, at the blended rate).
- * A failed read never takes the tab down: the card says it couldn't load.
+ * The Org baseline card's data, for the console's fleets. While any rule type
+ * is unset, also its starting values: the models the covered fleets' agents
+ * asked for, and the busiest agent's average day over 30 days (the snapshot's
+ * tokens, at the blended rate). A failed read never takes the tab down: the
+ * card says it couldn't load, and the grid shows no Org tags.
  */
-async function readBaseline(orgId: string, ids: string[], fleets: Map<string, SnapshotFleet>, windowDays: number): Promise<BaselineData | null> {
+async function readBaseline(orgId: string, ids: string[], fleets: Map<string, SnapshotFleet>, windowDays: number): Promise<BaselineData> {
   try {
-    const base = await readBaselineData(orgId);
-    if (base.rules.length > 0) return base;
+    const base = await readBaselineData(orgId, ids);
+    if (base.rules.length >= BASELINE_TYPES.length) return base;
     const { covered } = coverage(ids, base.excluded);
     const [models, month] = await Promise.all([
       fetchOrgModels(covered),
       windowDays === 30 ? fleets : fetchOrgSnapshot(covered, 30).then((s) => s.fleets),
     ]);
     const all = models ? [...new Set([...models.values()].flat())].sort() : null;
-    const snap = [...month.values()];
-    return { ...base, setup: { models: all, busiestDayUsd: busiestAgentDayUsd(snap, 30, covered) } };
+    return { ...base, setup: { models: all, busiestDayUsd: busiestAgentDayUsd([...month.values()], 30, covered) } };
   } catch {
     console.error('[org-baseline] card read failed');
-    return null;
+    return { rules: [], excluded: [], statuses: [], changes: [], readAt: new Date().toISOString(), failed: true };
   }
 }

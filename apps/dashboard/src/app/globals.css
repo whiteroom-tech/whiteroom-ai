@@ -1583,6 +1583,7 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-orgb-prog { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
 .wr-orgb-prog > i { display: block; height: 100%; background: var(--brand); transition: width .25s; }
 .wr-orgb-tiles { padding: 0 18px 16px; }
+.wr-orgb-adding { padding: 12px 18px 4px; margin: 0; }
 .wr-orgb-tiles .wr-stat-card { background: var(--sunk) !important; }
 .wr-orgb-acted { position: relative; display: flex; flex-direction: column; min-width: 0; }
 .wr-orgb-acted > .wr-stat-card { flex: 1; padding-bottom: 26px !important; }

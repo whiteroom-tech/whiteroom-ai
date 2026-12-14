@@ -57,9 +57,10 @@ const STATUSES: BaselineStatus[] = FLEETS.map((f) => (f === 'renewals'
 
 const snap = (mode: string, params: Record<string, unknown>) => ({ mode, response: null, alsoNotify: false, params });
 const CHANGES: BaselineData['changes'] = [
-  { id: '3', actor: 'Priya Shah', createdAt: '2026-12-13T14:05:00Z', changes: [{ ruleType: 'spend_cap', before: snap('watch', RULES[1].params) as never, after: { ...snap('enforce', RULES[1].params), response: 'block' } as never }] },
-  { id: '2', actor: 'Priya Shah', createdAt: '2026-12-13T13:40:00Z', changes: [{ ruleType: 'keyword', before: snap('watch', { ...RULES[2].params, keywords: ['Project Falcon', 'wrmk3fa9c1e07d2b84aa'] }) as never, after: snap('watch', RULES[2].params) as never }] },
-  { id: '1', actor: 'Priya Shah', createdAt: '2026-12-13T09:12:00Z', changes: RULES.map((r) => ({ ruleType: r.ruleType, before: null, after: snap('watch', r.params) as never })) },
+  { id: '4', kind: 'exclusions', actor: 'Priya Shah', createdAt: '2026-12-13T14:20:00Z', leftOut: ['demo-fleet'], putBack: [] },
+  { id: '3', kind: 'save', actor: 'Priya Shah', createdAt: '2026-12-13T14:05:00Z', changes: [{ ruleType: 'spend_cap', before: snap('watch', RULES[1].params) as never, after: { ...snap('enforce', RULES[1].params), response: 'block' } as never }] },
+  { id: '2', kind: 'save', actor: 'Priya Shah', createdAt: '2026-12-13T13:40:00Z', changes: [{ ruleType: 'keyword', before: snap('watch', { ...RULES[2].params, keywords: ['Project Falcon', 'wrmk3fa9c1e07d2b84aa'] }) as never, after: snap('watch', RULES[2].params) as never }] },
+  { id: '1', kind: 'save', actor: 'Priya Shah', createdAt: '2026-12-13T09:12:00Z', changes: RULES.map((r) => ({ ruleType: r.ruleType, before: null, after: snap('watch', r.params) as never })) },
 ];
 
 const LIVE: BaselineData = { rules: RULES, excluded: LEFT_OUT, statuses: STATUSES, changes: CHANGES, readAt: AS_OF };
@@ -67,22 +68,34 @@ const EMPTY: BaselineData = {
   rules: [], excluded: LEFT_OUT, statuses: [], changes: [], readAt: AS_OF,
   setup: { models: ['claude-haiku-4-5', 'claude-sonnet-4-5', 'gpt-4.1', 'gpt-5-mini', 'llama-3.3-70b', 'prod-gpt4o'], busiestDayUsd: 30 },
 };
+// First setup on its way: 9 of 12 fleets done.
 const PROGRESS: BaselineData = {
-  ...LIVE, readAt: AS_OF,
+  ...LIVE, readAt: AS_OF, changes: CHANGES.slice(-1),
   statuses: FLEETS.map((f, i) => (i < 9 ? status(f) : { ...status(f, 'pending'), rules: [] })),
 };
+// A later save on its way: the live card, with a line. qa-bench, left out, couldn't lose its rules.
+const ADDING: BaselineData = {
+  ...LIVE,
+  statuses: [...STATUSES.map((s, i) => (i >= 9 ? { ...s, status: 'pending' as const } : s)),
+    { fleetId: 'qa-bench', status: 'failed', error: 'Couldn’t reach this fleet. Try again in a minute.', rules: [], updatedAt: AS_OF }],
+};
+const FAILED: BaselineData = { rules: [], excluded: [], statuses: [], changes: [], readAt: AS_OF, failed: true };
 
 const wait = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 600));
 const ACTIONS: BaselineActions = {
   save: async () => wait({ ok: true as const, rules: [], fleets: FLEETS.length }),
   exclude: async () => wait({ ok: true as const, fleets: 0 }),
   retry: async () => wait({ ok: true as const, outcome: 'applied', error: null }),
+  // The sample never finishes: the poll keeps reading the same pending rows.
+  status: async () => ({ ok: false as const, error: 'preview' }),
 };
 
-export function OrgBaselinePreview({ theme, state }: { theme?: 'light' | 'dark'; state: 'empty' | 'progress' | 'live' | 'off' }) {
-  const withOrg = state === 'live' || state === 'progress';
+export type PreviewState = 'empty' | 'progress' | 'adding' | 'failed' | 'live' | 'off';
+
+export function OrgBaselinePreview({ theme, state }: { theme?: 'light' | 'dark'; state: PreviewState }) {
+  const withOrg = state === 'live' || state === 'progress' || state === 'adding';
   const data: OrgTabData = { asOf: AS_OF, unavailable: ['broker-desk'], fleet: null, register: [], fleets: [...FLEETS, ...LEFT_OUT].filter((f) => f !== 'broker-desk').map((f, i) => snapFleet(f, FLEETS.includes(f) ? i : -1, withOrg && FLEETS.includes(f))) };
-  const baseline = state === 'off' ? null : state === 'empty' ? EMPTY : state === 'progress' ? PROGRESS : LIVE;
+  const baseline = { off: null, empty: EMPTY, progress: PROGRESS, adding: ADDING, failed: FAILED, live: LIVE }[state];
   return (
     <div className="wr-shell" data-theme={theme} style={{ minHeight: '100vh', background: 'var(--bg)', color: 'var(--tx)' }}>
       <div style={{ maxWidth: 1440, margin: '0 auto', padding: '24px 24px 80px' }}>

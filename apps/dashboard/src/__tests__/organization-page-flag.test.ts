@@ -103,16 +103,22 @@ describe('/organization flag', () => {
       expect(m.fetchOrgModels).not.toHaveBeenCalled();
     });
 
-    it('with it on, an owner or admin on Controls gets the card; setup values only while there are no rules', async () => {
+    it('with it on, an owner or admin on Controls gets the card, for the console’s fleets; setup values only while a rule type is unset', async () => {
       process.env.WR_ORG_BASELINE = 'on';
       m.getMyOrganization.mockResolvedValue(withFleets('admin'));
       const el = await page({ tab: 'controls', w: '30' });
-      expect(m.readBaselineData).toHaveBeenCalledWith('o1');
+      expect(m.readBaselineData).toHaveBeenCalledWith('o1', ['f1', 'f2', 'sandbox-x']);
       // Never a Sandbox fleet's models; the 30-day snapshot already read is reused.
       expect(m.fetchOrgModels).toHaveBeenCalledWith(['f1', 'f2']);
       expect(m.fetchOrgSnapshot).toHaveBeenCalledTimes(1);
       expect(el.props.baseline.setup).toEqual({ models: ['model-a', 'model-b'], busiestDayUsd: null });
-      m.readBaselineData.mockResolvedValue({ rules: [{ id: 'r' }], excluded: [], statuses: [], changes: [], readAt: 'now' });
+      // Some types set, some not: the unset ones still start from these values.
+      m.readBaselineData.mockResolvedValue({ rules: [{ id: 'r', ruleType: 'spend_cap' }], excluded: [], statuses: [], changes: [], readAt: 'now' });
+      m.fetchOrgModels.mockClear();
+      expect((await page({ tab: 'controls', w: '30' })).props.baseline.setup).toEqual({ models: ['model-a', 'model-b'], busiestDayUsd: null });
+      expect(m.fetchOrgModels).toHaveBeenCalledTimes(1);
+      // Every type set: nothing more is read.
+      m.readBaselineData.mockResolvedValue({ rules: ['model_allowlist', 'spend_cap', 'keyword', 'loop_breaker', 'block_streak'].map((t) => ({ id: t, ruleType: t })), excluded: [], statuses: [], changes: [], readAt: 'now' });
       m.fetchOrgModels.mockClear();
       expect((await page({ tab: 'controls' })).props.baseline.setup).toBeUndefined();
       expect(m.fetchOrgModels).not.toHaveBeenCalled();
@@ -127,12 +133,12 @@ describe('/organization flag', () => {
       expect(m.readBaselineData).not.toHaveBeenCalled();
     });
 
-    it('a failed read leaves the tab as before', async () => {
+    it('a failed read is marked, for the card to say so (never hidden)', async () => {
       process.env.WR_ORG_BASELINE = 'on';
       m.getMyOrganization.mockResolvedValue(withFleets('owner'));
       m.readBaselineData.mockRejectedValue(new Error('down'));
       vi.spyOn(console, 'error').mockImplementation(() => {});
-      expect((await page({ tab: 'controls' })).props.baseline).toBeNull();
+      expect((await page({ tab: 'controls' })).props.baseline).toMatchObject({ failed: true, rules: [] });
     });
   });
 });
