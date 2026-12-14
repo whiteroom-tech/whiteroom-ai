@@ -14,6 +14,7 @@ const m = vi.hoisted(() => ({
   audit: [] as Array<{ action: string; details: unknown }>,
   shown: ['fleet-1', 'fleet-2', 'sandbox-3'],
   departed: [] as string[],
+  failPending: false,
   departedFleets: [] as string[],
   session: { user: { id: 'u-admin' } } as { user: { id: string } } | null,
   role: 'admin' as string | null,
@@ -89,10 +90,12 @@ async function fake(sql: string, params: unknown[] = []) {
     m.log.push('insert');
     return { rows: [] };
   }
+  if (s.startsWith('SELECT 1 FROM organization_audit_log')) return { rows: m.audit.some((a: { action: string }) => a.action === 'baseline.save') ? [{}] : [] };
   if (s.startsWith('INSERT INTO org_console_notice')) { m.notices.push({ user_id: 'u-member', kind: 'baseline' }); m.log.push('notices'); return { rows: [] }; }
   if (s.startsWith('SELECT fleet_id FROM org_fleet_exclusions')) return { rows: m.exclusions.map((f) => ({ fleet_id: f })) };
   if (s.startsWith('INSERT INTO org_fleet_exclusions')) { m.exclusions.push(...(p[1] as string[])); return { rows: [] }; }
   if (s.startsWith('DELETE FROM org_fleet_exclusions')) { m.exclusions = m.exclusions.filter((f) => !(p[1] as string[]).includes(f)); return { rows: [] }; }
+  if (s.startsWith('INSERT INTO org_rule_status') && m.failPending) throw new Error('db blip');
   if (s.startsWith('INSERT INTO org_rule_status')) { m.pending.push(...(p[1] as string[])); m.log.push('pending'); return { rows: [] }; }
   throw new Error(`fake db: unrouted statement: ${s.slice(0, 120)}`);
 }
@@ -106,7 +109,7 @@ const allowlist = (over: Record<string, unknown> = {}) => ({ ruleType: 'model_al
 
 beforeEach(() => {
   process.env.WR_ORG_BASELINE = 'on';
-  Object.assign(m, { log: [], rules: [], exclusions: [], notices: [], audit: [], session: { user: { id: 'u-admin' } }, role: 'admin', owner: 'u-admin', pending: [], later: [], shown: ['fleet-1', 'fleet-2', 'sandbox-3'], departed: [], departedFleets: [] });
+  Object.assign(m, { log: [], rules: [], exclusions: [], notices: [], audit: [], session: { user: { id: 'u-admin' } }, role: 'admin', owner: 'u-admin', pending: [], later: [], shown: ['fleet-1', 'fleet-2', 'sandbox-3'], departed: [], departedFleets: [], failPending: false });
   m.fanOut.mockClear(); m.syncOne.mockClear(); m.heal.mockClear();
   query.mockReset().mockImplementation(fake);
 });
@@ -165,6 +168,14 @@ describe('saving rules', () => {
     const [r] = await saveOrgRules(ctx, [allowlist({ version: 1, mode: 'enforce' })]);
     expect(r).toMatchObject({ version: 2, mode: 'enforce' });
     expect(m.log).toEqual(['BEGIN', 'update', 'bump', 'audit:baseline.save', 'COMMIT']);
+  });
+
+  it('every rule removed, then a new save: the notice isn’t sent again (one-time)', async () => {
+    await saveOrgRules(ctx, [allowlist()]);
+    await saveOrgRules(ctx, [{ ...allowlist({ version: 1 }), remove: true } as never]);
+    m.log = [];
+    await saveOrgRules(ctx, [allowlist()]);
+    expect(m.log).not.toContain('notices');
   });
 
   it('two admins at once: the second is told to reload, and nothing of theirs is written', async () => {
@@ -245,6 +256,12 @@ describe('actions', () => {
     await m.later[0]();
     expect(m.fanOut).toHaveBeenCalledWith('org-a', ['fleet-1'], { deadline: expect.any(Number) });
     expect((m.fanOut.mock.calls[0][2] as { deadline: number }).deadline).toBeGreaterThan(Date.now());
+  });
+
+  it('marking pending fails after the save committed: still ok, and the sync still runs', async () => {
+    m.failPending = true;
+    expect(await actions.saveOrgBaseline([allowlist()])).toMatchObject({ ok: true });
+    expect(m.later).toHaveLength(1);
   });
 
   it('a fan-out that throws after the response is caught', async () => {

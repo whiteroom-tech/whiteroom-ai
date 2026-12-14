@@ -463,9 +463,33 @@ async function quietly(what: string, fn: () => Promise<unknown>): Promise<void> 
  * fleets get the org's rules, or lose them. The membership change already
  * set a new baseline_gen in its own transaction.
  */
+/**
+ * Marks these fleets `pending` at the org's current gen, right after a save
+ * commits, before they are synced after the response. A fleet the sync
+ * doesn't reach stays pending (Needs attention, Retry). Never over a newer gen.
+ */
+export async function markPending(orgId: string, fleetIds: readonly string[]): Promise<void> {
+  // A Sandbox fleet is never synced, so a pending row for it would never clear.
+  fleetIds = fleetIds.filter((f) => !isSandboxFleetId(f));
+  if (fleetIds.length === 0) return;
+  await db().query(
+    `INSERT INTO org_rule_status (org_id, fleet_id, gen, status, error, rules, updated_at)
+     SELECT o.id, f, o.baseline_gen, 'pending', NULL, '[]'::jsonb, now() FROM organizations o, unnest($2::text[]) AS f WHERE o.id = $1
+     ON CONFLICT (org_id, fleet_id) DO UPDATE SET gen = EXCLUDED.gen, status = 'pending', error = NULL, updated_at = now()
+       WHERE org_rule_status.gen <= EXCLUDED.gen`,
+    [orgId, [...fleetIds]],
+  );
+}
+
+/**
+ * How long a membership change's own sync may hold its request. A fleet not
+ * reached is put right by self-heal on its owner's next Controls visit.
+ */
+const MEMBERSHIP_SYNC_MS = 20_000;
+
 export function afterMembershipChange(orgId: string, userId: string): Promise<void> {
   return quietly('membership', async () => {
-    await syncOrgFleets(orgId, await ownedFleetIds(userId));
+    await syncOrgFleets(orgId, await ownedFleetIds(userId), { deadline: Date.now() + MEMBERSHIP_SYNC_MS });
   });
 }
 
@@ -528,16 +552,17 @@ function same(a: unknown, b: unknown): boolean {
   return a === b;
 }
 
+/** The engine's default response for each org rule type (governance.ts DEFAULT_RESPONSE). */
+const DEFAULT_RESPONSES: Record<string, readonly string[]> = {
+  model_allowlist: ['block'], spend_cap: ['block'], keyword: ['block'], loop_breaker: ['block'], block_streak: ['pause', 'notify'],
+};
+
 /**
  * Whether the engine's org rules match what the org wants on this fleet, by
  * content (spec §5.3): the same org rule ids, and each one's mode, response,
  * also alert and params. A param the engine adds of its own (a default) isn't
  * a difference; one of ours it lacks or holds differently is.
  */
-/** The engine's default response for each org rule type (governance.ts DEFAULT_RESPONSE). */
-const DEFAULT_RESPONSES: Record<string, readonly string[]> = {
-  model_allowlist: ['block'], spend_cap: ['block'], keyword: ['block'], loop_breaker: ['block'], block_streak: ['pause', 'notify'],
-};
 
 export function engineMatches(engine: readonly EngineOrgRule[], wanted: readonly OrgRule[]): boolean {
   if (engine.length !== wanted.length) return false;

@@ -11,8 +11,8 @@
 
 import { after } from 'next/server';
 import { NotAdminError } from '@/lib/admin';
-import { coveredFleetIds, markPending, orgMayRetry, saveOrgRules, setOrgExclusions } from '@/lib/org-baseline';
-import { syncOrgFleet, syncOrgFleets, type OrgRule } from '@/lib/org-baseline-sync';
+import { coveredFleetIds, orgMayRetry, saveOrgRules, setOrgExclusions } from '@/lib/org-baseline';
+import { markPending, syncOrgFleet, syncOrgFleets, type OrgRule } from '@/lib/org-baseline-sync';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
 import { canManage, currentActor, getActiveMembership, OrgAccessError, OrgError, type MutationContext } from '@/lib/organizations';
 
@@ -45,7 +45,8 @@ const FAN_OUT_DEADLINE_MS = 120_000;
  * outlast the request. Progress is read from org_rule_status.
  */
 async function fanOutLater(orgId: string, fleetIds: string[]): Promise<void> {
-  await markPending(orgId, fleetIds);
+  // The save has committed: a failed mark mustn't turn it into an error, and the sync still runs.
+  await markPending(orgId, fleetIds).catch(() => console.error('[org-baseline] mark pending failed'));
   after(async () => {
     try {
       await syncOrgFleets(orgId, fleetIds, { deadline: Date.now() + FAN_OUT_DEADLINE_MS });

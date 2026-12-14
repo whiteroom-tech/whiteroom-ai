@@ -116,7 +116,9 @@ export async function saveOrgRules(ctx: MutationContext, raw: unknown): Promise<
   return mutate(ctx, async (q) => {
     const { rows } = await q.query(`SELECT ${ORG_RULE_COLUMNS} FROM org_rules r WHERE r.org_id = $1 FOR UPDATE`, [ctx.orgId]);
     const existing = new Map(rows.map(orgRuleOf).map((r) => [r.ruleType, r]));
-    const firstSave = existing.size === 0;
+    // The notice is one-time (O1): only the org's first save ever, not a save after every rule was removed.
+    const firstSave = existing.size === 0
+      && (await q.query(`SELECT 1 FROM organization_audit_log WHERE org_id = $1 AND action = 'baseline.save' LIMIT 1`, [ctx.orgId])).rows.length === 0;
     const changes: Array<{ ruleType: string; before: unknown; after: unknown }> = [];
 
     for (const input of inputs) {
@@ -205,20 +207,3 @@ export async function orgMayRetry(orgId: string, fleetId: string): Promise<boole
   return (await orgFleets(orgId, true)).some((f) => f.fleet_id === fleetId);
 }
 
-/**
- * Marks these fleets `pending` at the org's current gen, right after a save
- * commits, before they are synced after the response. A fleet the sync
- * doesn't reach stays pending (Needs attention, Retry). Never over a newer gen.
- */
-export async function markPending(orgId: string, fleetIds: readonly string[]): Promise<void> {
-  // A Sandbox fleet is never synced, so a pending row for it would never clear.
-  fleetIds = fleetIds.filter((f) => !isSandboxFleetId(f));
-  if (fleetIds.length === 0) return;
-  await db().query(
-    `INSERT INTO org_rule_status (org_id, fleet_id, gen, status, error, rules, updated_at)
-     SELECT o.id, f, o.baseline_gen, 'pending', NULL, '[]'::jsonb, now() FROM organizations o, unnest($2::text[]) AS f WHERE o.id = $1
-     ON CONFLICT (org_id, fleet_id) DO UPDATE SET gen = EXCLUDED.gen, status = 'pending', error = NULL, updated_at = now()
-       WHERE org_rule_status.gen <= EXCLUDED.gen`,
-    [orgId, [...fleetIds]],
-  );
-}
