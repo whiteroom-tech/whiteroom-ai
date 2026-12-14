@@ -14,7 +14,9 @@ import type { ControlActor } from '@/lib/control-actors';
 import './support/dialog';
 
 const m = vi.hoisted(() => ({
-  view: { on: true, orgName: 'Northwind Mutual', admins: ['admin1'] } as { on: boolean; orgName: string | null; admins: string[] },
+  view: { on: true, orgName: 'Northwind Mutual', labels: { admin1: 'Priya Shah (org admin)' } } as { on: boolean; orgName: string | null; labels: Record<string, string> },
+  viewCalls: [] as unknown[][],
+  viewFails: false,
   rules: [] as GovernanceRule[],
   history: [] as GovernanceHistoryEntry[],
   actors: [] as ControlActor[],
@@ -32,7 +34,7 @@ vi.mock('@/auth', () => ({ auth: async () => null }));
 vi.mock('@/lib/organization-actions', () => ({ acceptOrgInvitation: vi.fn(), declineOrgInvitation: vi.fn() }));
 vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authenticated', fleetId: 'f1', authKey: 'k', resetSession: vi.fn() }) }));
 vi.mock('@/lib/org-baseline-heal', () => ({ checkOrgRules: vi.fn(async () => false) }));
-vi.mock('@/lib/org-baseline-view', () => ({ readOrgBaselineView: vi.fn(async () => m.view) }));
+vi.mock('@/lib/org-baseline-view', () => ({ readOrgBaselineView: vi.fn(async (...a: unknown[]) => { m.viewCalls.push(a); if (m.viewFails) throw new Error('unreachable'); return m.view; }) }));
 vi.mock('@/lib/control-actors', async (orig) => ({ ...(await orig<typeof import('@/lib/control-actors')>()), fetchControlActors: async () => m.actors }));
 vi.mock('@/lib/whiteroom/client', async (orig) => ({
   ...(await orig<typeof import('@/lib/whiteroom/client')>()),
@@ -54,6 +56,7 @@ const { isOrgChange, orgChangeWho } = await import('@/lib/control-actors');
 const { orgHistoryText } = await import('@/lib/rule-history');
 const { OrgBaselineNotice, baselineNoticeText, resetOrgBaselineNoticeForTest } = await import('@/components/OrgBaselineNotice');
 const { OrgBaselineNoticeFor } = await import('@/lib/org-notice-context');
+const { checkOrgRules } = await import('@/lib/org-baseline-heal');
 const { InvitationCard, joiningApplies } = await import('@/app/organization/organization-view');
 
 const base = { fleetId: 'f1', version: 1, changedBy: 'user:admin1', changedAt: '2026-12-13T00:00:00Z', appliesTo: 'all' as const, response: 'block' as const };
@@ -79,6 +82,10 @@ describe('which cap applies', () => {
     expect(orgCapNote(cap('c1', 80, { mode: 'watch' }), [org])).toBeNull();
     expect(orgCapNote(cap('c1', 60), [org])).toBeNull();
     expect(orgCapNote(cap('c1', 80, { mode: 'off' }), [org])).toBeNull();
+    // B-P4 review: caps that don't both block the same way aren't compared.
+    expect(orgCapNote(cap('c1', 80), [{ ...org, mode: 'watch' }])).toBeNull();
+    expect(orgCapNote(cap('c1', 80, { response: 'pause' }), [org])).toBeNull();
+    expect(orgCapNote(cap('c1', 40, { response: 'pause' }), [{ ...org, response: 'pause' }])).toBe('Your $40 cap is lower, so it applies.');
     expect(orgCapNote(org, [org, cap('c1', 80)])).toBeNull();
     expect(orgCapNote(cap('c1', 80), [cap('c2', 60)])).toBeNull();
   });
@@ -89,11 +96,11 @@ describe('suggestions work on the fleet’s own rules', () => {
     const org = cap('o2', 60, { orgRuleId: 'or-cap' });
     // The org's $60 is the one that "never triggers" beside the fleet's $40: not offered for removal.
     expect(spendOverlap([org, cap('c1', 40)])?.never.id).toBe('o2');
-    expect(spendOverlap(ownRules([org, cap('c1', 40)], true))).toBeNull();
+    expect(spendOverlap(ownRules([org, cap('c1', 40)]))).toBeNull();
     const twin = cap('c2', 60);
-    expect(duplicateRules(ownRules([org, twin], true))).toEqual([]);
-    // Off: every rule, as before.
-    expect(ownRules([org, twin], false)).toHaveLength(2);
+    expect(duplicateRules(ownRules([org, twin]))).toEqual([]);
+    // No org rules (the flag off): every rule, as before.
+    expect(ownRules([cap('c1', 40), twin])).toHaveLength(2);
   });
   it('an org Keywords rule for all agents still counts as covering the fleet’s own', () => {
     const kw = (id: string, appliesTo: GovernanceRule['appliesTo'], orgRuleId?: string): GovernanceRule => ({ ...base, id, ruleType: 'keyword', mode: 'watch', appliesTo, params: { keywords: ['falcon'], where: 'incoming', wholeWord: true }, ...(orgRuleId && { orgRuleId }) });
@@ -105,7 +112,7 @@ describe('history names the org admin', () => {
   const actors: ControlActor[] = [{ action: 'org_rules_sync', agentId: null, ruleId: 'o1', userId: 'admin1', by: 'Priya Shah', at: '2026-12-13T00:00:00Z' }];
   const add = { id: 'h1', ruleId: 'o1', ruleType: 'model_allowlist' as const, description: 'Added Model allowlist rule set by the organization', by: 'user:admin1', time: '2026-12-13T00:00:00Z', before: null, after: null };
   it('“Priya Shah (org admin) added Model allowlist.”', () => {
-    expect(orgHistoryText({ ...add, after: { mode: 'watch', response: 'block', alsoNotify: false, appliesTo: 'all', params: { allowedModels: ['model-a'] } } }, orgChangeWho(add.by, actors, { orgName: 'Northwind Mutual', admins: ['admin1'] })))
+    expect(orgHistoryText({ ...add, after: { mode: 'watch', response: 'block', alsoNotify: false, appliesTo: 'all', params: { allowedModels: ['model-a'] } } }, orgChangeWho(add.by, actors, { admin1: 'Priya Shah (org admin)' })))
       .toBe('Priya Shah (org admin) added Model allowlist.');
   });
   it('a change, a removal, and the owner’s own put-right named as the org', () => {
@@ -113,30 +120,46 @@ describe('history names the org admin', () => {
     expect(orgHistoryText({ ...add, description: 'Watch → Enforce', before: { ...snap, mode: 'watch' }, after: { ...snap, mode: 'enforce' } }, 'Priya Shah (org admin)'))
       .toBe('Priya Shah (org admin) changed Model allowlist: Watch → Enforce.');
     expect(orgHistoryText({ ...add, description: 'Removed Model allowlist rule', before: { ...snap, mode: 'watch' }, after: null }, 'X')).toBe('X removed Model allowlist.');
-    expect(orgChangeWho('user:owner1', [], { orgName: 'Northwind Mutual', admins: ['admin1'] })).toBe('Northwind Mutual');
+  });
+  it('who: the server’s label, else the person’s name, else “An org admin”; never an org name it wasn’t given', () => {
+    expect(orgChangeWho('user:owner1', [], { owner1: 'Your organization' })).toBe('Your organization');
+    expect(orgChangeWho('user:admin1', actors, {})).toBe('Priya Shah');
+    expect(orgChangeWho('user:gone', [], {})).toBe('An org admin');
+    expect(orgChangeWho('system', [], {})).toBe('An org admin');
   });
   it('knows an org change by the rule, the engine’s words or the dashboard’s sync record', () => {
     const plain = { ruleId: 'r9', time: '2026-12-13T00:00:00Z', by: 'user:u1', description: 'Settings updated' };
     expect(isOrgChange(plain, [], new Set())).toBe(false);
     expect(isOrgChange(plain, [], new Set(['r9']))).toBe(true);
     expect(isOrgChange({ ...plain, description: 'Added Spend cap rule set by the organization' }, [], new Set())).toBe(true);
-    expect(isOrgChange({ ...plain, by: 'user:admin1' }, [{ ...actors[0], ruleId: null }], new Set())).toBe(true);
+    expect(isOrgChange({ ...plain, by: 'user:admin1', ruleId: 'o1' }, actors, new Set())).toBe(true);
+  });
+  it('a sync row with no rule marks only a removal of an org kind of rule, by that account, at that time (B-P4 review)', () => {
+    const noRule = [{ ...actors[0], ruleId: null }];
+    const gone = { ruleId: 'r9', ruleType: 'spend_cap', time: '2026-12-13T00:00:30Z', by: 'user:admin1', description: 'Removed Spend cap rule', after: null };
+    expect(isOrgChange(gone, noRule, new Set())).toBe(true);
+    // The owner's own deletion within the window, of a kind the org doesn't set, or an edit: theirs, with Undo.
+    expect(isOrgChange({ ...gone, ruleType: 'tool_list' }, noRule, new Set())).toBe(false);
+    expect(isOrgChange({ ...gone, description: 'Settings updated', after: { mode: 'watch' } }, noRule, new Set())).toBe(false);
+    expect(isOrgChange({ ...gone, by: 'user:u1' }, noRule, new Set())).toBe(false);
+    expect(isOrgChange({ ...gone, time: '2026-12-13T00:10:00Z' }, noRule, new Set())).toBe(false);
   });
 });
 
 describe('the Controls page', () => {
-  let el: HTMLDivElement; let root: Root;
+  let el: HTMLDivElement; let root: Root; let flagUser: string | null = 'u1';
   const flush = () => act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); });
   const mount = async () => {
     el = document.createElement('div'); document.body.appendChild(el); root = createRoot(el);
-    await act(async () => { root.render(h(ControlsPage)); });
+    await act(async () => { root.render(h(OrgBaselineNoticeFor.Provider, { value: flagUser }, h(ControlsPage))); });
     await flush();
   };
   const row = (needle: string, org: boolean) => [...el.querySelectorAll('button.ctl-row')].find((b) => b.textContent?.includes(needle) && !!b.querySelector('.wr-tag--org') === org) as HTMLButtonElement;
   const buttons = () => [...el.querySelectorAll('button')].map((b) => b.textContent?.trim());
   beforeEach(() => {
     sessionStorage.clear();
-    m.view = { on: true, orgName: 'Northwind Mutual', admins: ['admin1'] };
+    m.view = { on: true, orgName: 'Northwind Mutual', labels: { admin1: 'Priya Shah (org admin)' } };
+    m.viewCalls = []; m.viewFails = false; flagUser = 'u1'; vi.mocked(checkOrgRules).mockClear();
     m.rules = [...ORG_RULES, cap('c1', 80, { changedBy: 'user:u1' })];
     m.history = [{ id: 'h1', ruleId: 'o1', ruleType: 'model_allowlist', description: 'Added Model allowlist rule set by the organization', by: 'user:admin1', time: '2026-12-13T00:00:00Z', before: null, after: { mode: 'watch', response: 'block', alsoNotify: false, appliesTo: 'all', params: { allowedModels: ['model-a'] } } }];
     m.actors = [{ action: 'org_rules_sync', agentId: null, ruleId: 'o1', userId: 'admin1', by: 'Priya Shah', at: '2026-12-13T00:00:00Z' }];
@@ -183,18 +206,44 @@ describe('the Controls page', () => {
     expect(recent.textContent).not.toContain('Undo this change');
   });
 
-  it('with the flag off, the same rules show as today: no Org tag, no lock, no note, the editor opens', async () => {
-    m.view = { on: false, orgName: null, admins: [] };
+  it('the view is asked once, with the accounts the history names; no member ids come back', async () => {
     await mount();
-    expect(el.querySelector('.wr-tag--org')).toBeNull();
-    expect(el.querySelector('.ctl-row__lock')).toBeNull();
-    expect(el.textContent).not.toContain('cap is lower');
+    expect(m.viewCalls).toEqual([['f1', ['admin1']]]);
+    expect(checkOrgRules).toHaveBeenCalledTimes(1);
+  });
+
+  it('with the flag off: nothing extra asked, org rules still locked (a rollback can’t make them editable), no org named, history as today', async () => {
+    flagUser = null;
+    m.view = { on: false, orgName: null, labels: {} };
+    await mount();
+    expect(m.viewCalls).toEqual([]);
+    expect(checkOrgRules).not.toHaveBeenCalled();
+    const allow = row('Model allowlist', true);
+    expect(allow.querySelector('.ctl-row__lock')).toBeTruthy();
     expect(el.textContent).not.toContain('Northwind');
+    expect(el.textContent).not.toContain('cap is lower');
     expect(el.textContent).toContain('Model allowlist · Added Model allowlist rule set by the organization · Priya Shah');
-    // Today's suggestion, org rule or not.
-    expect(el.textContent).toContain('$80 cap never triggers. The $60 cap catches it first.');
-    await act(async () => { row('Model allowlist', false).click(); }); await flush();
-    expect(el.querySelector('aside[aria-label="Edit rule"]')).toBeTruthy();
+    // No suggestion offers to remove the org's cap.
+    expect(buttons()).not.toContain('Remove $80 cap');
+    await act(async () => { allow.click(); }); await flush();
+    expect(el.querySelector('aside[aria-label="Edit rule"]')).toBeNull();
+    expect(el.querySelector('aside[aria-label="Rule set by your organization"]')?.textContent).toContain('Set by your organization.');
+    expect(m.update).not.toHaveBeenCalled();
+  });
+
+  it('a failed view read still locks org rules, names no org, and asks again on focus', async () => {
+    m.viewFails = true;
+    await mount();
+    expect(m.viewCalls).toHaveLength(1);
+    expect(row('Model allowlist', true).querySelector('.ctl-row__lock')).toBeTruthy();
+    expect(el.textContent).toContain('3 set by your organization, marked Org.');
+    m.viewFails = false;
+    await act(async () => { window.dispatchEvent(new Event('focus')); }); await flush();
+    expect(m.viewCalls).toHaveLength(2);
+    expect(el.textContent).toContain('3 set by Northwind Mutual, marked Org.');
+    // Read once it worked: a later focus asks nothing.
+    await act(async () => { window.dispatchEvent(new Event('focus')); }); await flush();
+    expect(m.viewCalls).toHaveLength(2);
   });
 });
 

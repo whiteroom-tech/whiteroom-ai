@@ -5,7 +5,7 @@ import { FleetAuthProvider } from '@/hooks/useFleetAuth';
 import ControlsPage from '@/app/(citadel)/controls/page';
 import type { GovernanceRule } from '@/lib/whiteroom/types';
 import { newMarker } from '@/lib/controls-view';
-import { OrgBaselineSourceCtx, type OrgBaselineSource } from '@/lib/org-baseline-source';
+import { OrgBaselineSourceCtx, type OrgBaselineSource, type OrgBaselineView } from '@/lib/org-baseline-source';
 import { OrgBaselineNoticeFor } from '@/lib/org-notice-context';
 
 // The engine and session, stood in for in the browser (installed before the
@@ -50,7 +50,7 @@ import { OrgBaselineNoticeFor } from '@/lib/org-notice-context';
 // Org baseline rules (spec §3.3): ?org=on adds the five rules an organization
 // (Northwind Mutual) sets, locked, with its one-time notice; the fleet's own
 // $80 cap sits beside the org's $60 one (?org=lower: its own is $40), and
-// ?org=off is the flag off with the same rules: they show as today.
+// ?org=off is the flag off with the same rules: still locked, nothing asked, no org named.
 const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
 const state = query?.get('state') ?? null;
 const keyState = query?.get('key') ?? null;
@@ -285,7 +285,7 @@ if (typeof window !== 'undefined' && !(window as { __controlsPreview?: boolean }
 // The org baseline's server reads, stood in: on with ?org=on or ?org=lower, the flag off with ?org=off.
 let noticeShown = true;
 const ORG_SOURCE: OrgBaselineSource = {
-  view: async () => (orgState && orgState !== 'off' ? { on: true, orgName: 'Northwind Mutual', admins: ['admin1'] } : { on: false, orgName: null, admins: [] }),
+  view: async (): Promise<OrgBaselineView> => (orgState && orgState !== 'off' ? { on: true, orgName: 'Northwind Mutual', labels: { admin1: 'Priya Shah (org admin)' } } : { on: false, orgName: null, labels: {} }),
   readNotice: async () => (orgState && orgState !== 'off' && noticeShown ? { orgName: 'Northwind Mutual', rules: 5 } : 'none'),
   dismissNotice: async () => { noticeShown = false; return true; },
 };

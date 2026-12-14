@@ -11,7 +11,8 @@ import { readOrgBaselineView, type OrgBaselineView } from '@/lib/org-baseline-vi
 import { dismissOrgBaselineNotice, readOrgBaselineNotice } from '@/lib/org-baseline-notice';
 
 export interface OrgBaselineSource {
-  view: (fleetId: string) => Promise<OrgBaselineView>;
+  /** `actorIds`: the accounts the fleet's history names, to label its org changes. */
+  view: (fleetId: string, actorIds: string[]) => Promise<OrgBaselineView>;
   readNotice: typeof readOrgBaselineNotice;
   dismissNotice: typeof dismissOrgBaselineNotice;
 }

@@ -341,24 +341,23 @@ export const blockingAllowlist = (rules: GovernanceRule[]): GovernanceRule | und
 
 /**
  * The fleet's own rules: what the page's suggestions (Remove one, Remove a
- * cap) may act on. With org baseline rules on, a rule set by the org
- * (orgRuleId) is the org's to change, so it's left out. Off: every rule, as before.
+ * cap) may act on. A rule set by the org (orgRuleId) is the org's to change,
+ * so it's left out. With no org rules (the flag off), every rule, as before.
  */
-export const ownRules = <R extends Pick<GovernanceRule, 'orgRuleId'>>(rules: readonly R[], orgOn: boolean): R[] =>
-  orgOn ? rules.filter((r) => !r.orgRuleId) : [...rules];
+export const ownRules = <R extends Pick<GovernanceRule, 'orgRuleId'>>(rules: readonly R[]): R[] => rules.filter((r) => !r.orgRuleId);
 
 /**
  * Which of two spend caps applies (org baseline spec §3.3), said on the
- * fleet's own cap: the org's cap of the same unit and period, in the same
- * mode, is lower or higher. Null when there's no such org cap, the caps are
- * equal, or either is off. Caps in different modes aren't compared: the one
- * in Watch only records.
+ * fleet's own cap: the org's cap of the same unit and period, both in
+ * Enforce with the same response, is lower or higher. Null when there's no
+ * such org cap, the caps are equal, or either only watches.
  */
 export function orgCapNote(rule: GovernanceRule, rules: readonly GovernanceRule[]): string | null {
-  if (rule.orgRuleId || rule.ruleType !== 'spend_cap' || rule.mode === 'off') return null;
+  // Only caps that both act, the same way: in Watch neither applies, and an alert beside a block isn't the same cap.
+  if (rule.orgRuleId || rule.ruleType !== 'spend_cap' || rule.mode !== 'enforce') return null;
   const own = rule.params as SpendCapParams;
   const org = rules.find((o) => {
-    if (!o.orgRuleId || o.ruleType !== 'spend_cap' || o.mode !== rule.mode) return false;
+    if (!o.orgRuleId || o.ruleType !== 'spend_cap' || o.mode !== 'enforce' || (o.response ?? 'block') !== (rule.response ?? 'block')) return false;
     const p = o.params as SpendCapParams;
     return p.unit === own.unit && p.scope === own.scope;
   });

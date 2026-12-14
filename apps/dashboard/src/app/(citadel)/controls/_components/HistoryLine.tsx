@@ -25,7 +25,7 @@ export function HistoryLine({ entry, actors, withRule, compact, undo, onUndo, bu
   const detail = changeDetail(entry);
   // A change the organization made says who in one sentence: "Priya Shah (org admin) added Model allowlist."
   const org = useContext(OrgBaselineViewCtx);
-  const byOrg = org?.on && isOrgChange(entry, actors ?? [], org.orgRuleIds) ? orgHistoryText(entry, orgChangeWho(entry.by, actors ?? [], org)) : null;
+  const byOrg = org?.on && isOrgChange(entry, actors ?? [], org.orgRuleIds) ? orgHistoryText(entry, orgChangeWho(entry.by, actors ?? [], org.labels)) : null;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--fs-sm)' }}>
       {/* One layout for every change: what changed and who on the left, when always on the right. */}

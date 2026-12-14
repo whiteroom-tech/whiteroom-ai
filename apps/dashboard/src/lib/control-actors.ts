@@ -59,17 +59,21 @@ export function historyWho(entry: { ruleId: string; time: string; by: string }, 
   return closest(actions.filter((a) => a.ruleId === entry.ruleId), entry.time)?.by ?? 'from the dashboard';
 }
 
-/** The dashboard's record of an org baseline sync (lib/org-baseline-sync.ts recordWho). */
+/** The dashboard's record of an org baseline sync (lib/org-baseline-sync.ts whoBodies). */
 const ORG_SYNC = 'org_rules_sync';
+/** The rule types an organization can set (org baseline spec §1). */
+const ORG_RULE_TYPES: ReadonlySet<string> = new Set(['model_allowlist', 'spend_cap', 'keyword', 'loop_breaker', 'block_streak']);
 
 /**
  * A rule change the organization made (org baseline rules): to a rule the org
  * sets now, one the engine says came from the org, or one the dashboard
- * recorded as an org sync by the same account (a removal names no rule, so it
- * is matched by time).
+ * recorded as an org sync of that very rule by the same account. A sync row
+ * that names no rule counts only for the removal of a rule of a kind the org
+ * sets, by that account, within the same-change window: never for an add or
+ * an edit, or another kind of rule.
  */
 export function isOrgChange(
-  entry: { ruleId: string; time: string; by: string; description: string },
+  entry: { ruleId: string; ruleType?: string; time: string; by: string; description: string; after?: unknown },
   actions: ControlActor[],
   orgRuleIds: ReadonlySet<string>,
 ): boolean {
@@ -77,19 +81,21 @@ export function isOrgChange(
   if (!entry.by.startsWith(USER)) return false;
   const id = entry.by.slice(USER.length);
   const syncs = actions.filter((a) => a.action === ORG_SYNC && a.userId === id);
-  return syncs.some((a) => a.ruleId === entry.ruleId) || !!closest(syncs.filter((a) => a.ruleId === null), entry.time);
+  if (syncs.some((a) => a.ruleId === entry.ruleId)) return true;
+  const removal = entry.after === null || (entry.after === undefined && /^(Removed|Deleted)\b/i.test(entry.description));
+  return removal && !!entry.ruleType && ORG_RULE_TYPES.has(entry.ruleType) && !!closest(syncs.filter((a) => a.ruleId === null), entry.time);
 }
 
 /**
  * Who made an org change, for "Priya Shah (org admin) added Model allowlist.":
- * an org owner or admin by name; anyone else (the fleet's owner, when the
- * Controls page put the org's rules right) as the organization itself.
+ * the server's label for that account (lib/org-baseline-view), else the
+ * person's name when it is known, else "An org admin". Never another org's name.
  */
-export function orgChangeWho(by: string, actions: ControlActor[], org: { orgName: string | null; admins: readonly string[] }): string {
+export function orgChangeWho(by: string, actions: ControlActor[], labels: Readonly<Record<string, string>>): string {
   const id = by.startsWith(USER) ? by.slice(USER.length) : null;
+  if (id && labels[id]) return labels[id];
   const name = userName(by, actions);
-  if (id && org.admins.includes(id)) return name && name !== 'a teammate' ? `${name} (org admin)` : 'An org admin';
-  return org.orgName ?? 'Your organization';
+  return name && name !== 'a teammate' ? name : 'An org admin';
 }
 
 /**

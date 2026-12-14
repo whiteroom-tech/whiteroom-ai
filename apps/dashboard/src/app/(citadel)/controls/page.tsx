@@ -57,8 +57,12 @@ import {
 import { readDraft, removeDraft, writeDraft } from "@/lib/controls-draft";
 import { checkOrgRules } from "@/lib/org-baseline-heal";
 import { OrgBaselineSourceCtx, OrgBaselineViewCtx, type OrgBaselineShown, type OrgBaselineView } from "@/lib/org-baseline-source";
+import { OrgBaselineNoticeFor } from "@/lib/org-notice-context";
 import { OrgRulePanel } from "./_components/OrgRulePanel";
 import set from "./_components/settings.module.css";
+
+/** The org view when it couldn't be read: on, no org named, nobody labelled. */
+const ORG_UNKNOWN: OrgBaselineView = { on: true, orgName: null, labels: {} };
 
 // The engine caps performance queries at 336h (hours_back check in security.ts).
 const SUGGESTION_HOURS = 14 * 24;
@@ -210,21 +214,38 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   /** The rule whose unsaved edit was just brought back: its editor opens with When expanded, as it was left. */
   const [restoredEdit, setRestoredEdit] = useState<string | null>(null);
 
-  // Org baseline rules (spec §3.3): whether they're on, and which org sets them, read once per fleet.
-  // Until the answer comes, a rule the org set (orgRuleId) is shown locked: the engine refuses its edits anyway.
-  const orgSource = useContext(OrgBaselineSourceCtx);
-  const [orgRead, setOrgRead] = useState<{ fleetId: string; view: OrgBaselineView } | null>(null);
-  useEffect(() => {
-    let live = true;
-    orgSource.view(fleetId).then((view) => { if (live) setOrgRead({ fleetId, view }); }, () => {});
-    return () => { live = false; };
-  }, [fleetId, orgSource]);
-  const orgView = orgRead?.fleetId === fleetId ? orgRead.view : null;
-  const orgOn = orgView ? orgView.on : true;
+  // Org baseline rules (spec §3.3). A rule the org set (orgRuleId) is locked whatever the flag says: only the
+  // org console changes it, so a flag rolled back can't make it look editable. Normally there are none with it off.
   /** A rule set by the fleet's organization: locked here, changed only in the org console. */
-  const isOrg = (r: Pick<GovernanceRule, "orgRuleId">) => orgOn && !!r.orgRuleId;
-  const orgRuleIds = useMemo(() => new Set(orgOn ? rules.filter((r) => r.orgRuleId).map((r) => r.id) : []), [rules, orgOn]);
-  const orgShown: OrgBaselineShown | null = orgOn ? { on: true, orgName: orgView?.orgName ?? null, admins: orgView?.admins ?? [], orgRuleIds } : null;
+  const isOrg = (r: Pick<GovernanceRule, "orgRuleId">) => !!r.orgRuleId;
+  const orgRuleIds = useMemo(() => new Set(rules.filter((r) => r.orgRuleId).map((r) => r.id)), [rules]);
+  // Which org sets them and how to name who changed them: asked only with WR_ORG_BASELINE on (the root layout
+  // sets this context only then), once the rules are in, and again when the history names someone new.
+  const orgSource = useContext(OrgBaselineSourceCtx);
+  const orgFlagOn = useContext(OrgBaselineNoticeFor) !== null;
+  const historyActors = useMemo(() => [...new Set(history.map((h) => h.by).filter((b) => b.startsWith("user:")).map((b) => b.slice(5)))].sort().join("\n"), [history]);
+  const [orgRead, setOrgRead] = useState<{ fleetId: string; view: OrgBaselineView; failed?: boolean } | null>(null);
+  const [orgRetry, setOrgRetry] = useState(0);
+  useEffect(() => {
+    if (!orgFlagOn || !listed) return;
+    let live = true;
+    orgSource.view(fleetId, historyActors ? historyActors.split("\n") : []).then(
+      (view) => { if (live) setOrgRead({ fleetId, view }); },
+      // Unreachable: the rules stay locked with no org named; asked again on the next focus or fleet.
+      () => { if (live) setOrgRead({ fleetId, view: ORG_UNKNOWN, failed: true }); },
+    );
+    return () => { live = false; };
+  }, [fleetId, historyActors, orgFlagOn, orgSource, listed, orgRetry]);
+  const orgFailed = !!orgRead?.failed && orgRead.fleetId === fleetId;
+  useEffect(() => {
+    if (!orgFailed) return;
+    const again = () => setOrgRetry((n) => n + 1);
+    window.addEventListener("focus", again);
+    return () => window.removeEventListener("focus", again);
+  }, [orgFailed]);
+  const orgView = orgRead?.fleetId === fleetId ? orgRead.view : null;
+  const orgOn = orgFlagOn && (orgView ? orgView.on : true);
+  const orgShown: OrgBaselineShown | null = orgOn ? { on: true, orgName: orgView?.orgName ?? null, labels: orgView?.labels ?? {}, orgRuleIds } : null;
 
   // Trusted from the URL until the agents load, then only if it names one.
   const agentFilter = agentParam && (!loaded || agents.includes(agentParam)) ? agentParam : null;
@@ -312,7 +333,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const fetchData = useCallback(async (): Promise<boolean> => {
     try {
       const d = await governanceList(fleetId, authKey);
-      if (orgChecked.current !== fleetId) {
+      // Only with WR_ORG_BASELINE on: off, it costs no request.
+      if (orgFlagOn && orgChecked.current !== fleetId) {
         orgChecked.current = fleetId;
         const org = d.rules.filter((r) => r.orgRuleId).map(({ orgRuleId, mode, response, alsoNotify, params }) => ({ orgRuleId, mode, response, alsoNotify, params }));
         // Off the render path: a fleet put right reloads its rules; anything else changes nothing here.
@@ -348,7 +370,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       setLoaded(true);
       return false;
     }
-  }, [fleetId, authKey, onAuthError, loadActors]);
+  }, [fleetId, authKey, onAuthError, loadActors, orgFlagOn]);
 
   useEffect(() => { reload.current = fetchData; void fetchData(); }, [fetchData]);
 
@@ -685,7 +707,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const undoOf = (h: GovernanceHistoryEntry) => {
     // A job role's rule follows its role: an Undo would send agents the engine refuses for it, and a move onto or off a role is undone in Who.
     // Nor a change the org made: its rules are the org's to change (and to add back).
-    const u = restored.has(h.id) || roleHistory(h, rules) || (orgOn && isOrgChange(h, actors, orgRuleIds)) ? null : undoFor(h, rules, history);
+    const u = restored.has(h.id) || roleHistory(h, rules) || isOrgChange(h, actors, orgRuleIds) ? null : undoFor(h, rules, history);
     return u?.kind === "restore" && listHidden(u.rule) ? null : u;
   };
   const undo = (u: Undo, entryId?: string) => {
@@ -1031,7 +1053,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const roleRules = useMemo(() => rulesByRole(rules), [rules]);
   const canStop = stopping(shown);
   // The page's suggestions act on the fleet's own rules only: never Remove an org rule.
-  const fleetOwnShown = useMemo(() => ownRules(shown, orgOn), [shown, orgOn]);
+  const fleetOwnShown = useMemo(() => ownRules(shown), [shown]);
   const overlap = spendOverlap(fleetOwnShown);
   const neverFirst = (r: GovernanceRule) => (overlap?.never.id === r.id ? money(overlap.first.params as SpendCapParams) : null);
   // Viewing one agent: that agent's rule actions, to match the rules shown.
@@ -1053,7 +1075,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   // Who the allowlist caught since its last change: one agent can have the model just for itself.
   const allowCaught = allowlistTarget && allowlistTarget.mode === "watch" ? Object.entries(wouldOf(allowlistTarget)?.byAgent ?? {}).filter(([, n]) => n > 0) : [];
   const dups = duplicateRules(fleetOwnShown);
-  const kwGaps = keywordGaps(shown, agents).filter((r) => !isOrg(r));
+  const kwGaps = keywordGaps(shown, agents);
   const suggestionCount = kwGaps.length + dups.length + (overlap ? 1 : 0) + (allowlistSuggestion ? 1 : 0) + (suggestions.noCaching ? 1 : 0);
 
   // Each covered agent's own daily spend, beside a dollars-a-day cap for specific agents.

@@ -5,6 +5,7 @@ import 'server-only';
 // (org-console-notice); this file only reads and deletes.
 
 import { db } from '@/lib/db';
+import { isSandboxFleetId } from '@/lib/fleet-helpers';
 
 export type NoticeKind = 'console' | 'baseline';
 
@@ -66,13 +67,15 @@ export async function dismissNotice(userId: string, kind: NoticeKind = 'console'
 /**
  * The org baseline notice (decision O1): the org's name and how many rules it
  * sets, when this member still has it to see. Null when there's no notice,
- * or the org has no rules any more (nothing to tell). One read; writes nothing.
+ * the org has no rules any more, or none of the member's fleets takes them
+ * (no fleet they own outside Sandbox that an admin hasn't left out): the
+ * notice would claim rules that don't apply. Reads only; writes nothing.
  */
 export async function baselineNoticeFor(userId: string): Promise<{ orgName: string; rules: number } | null> {
   const k = await kindFilter('baseline');
   if (!k) return null;
   const { rows } = await db().query(
-    `SELECT o.name, (SELECT count(*)::int FROM org_rules r WHERE r.org_id = n.org_id) AS rules
+    `SELECT o.id, o.name, (SELECT count(*)::int FROM org_rules r WHERE r.org_id = n.org_id) AS rules
        FROM org_console_notice n
        JOIN organization_members m ON m.org_id = n.org_id AND m.user_id = n.user_id AND m.status = 'active'
        JOIN organizations o ON o.id = n.org_id
@@ -80,5 +83,25 @@ export async function baselineNoticeFor(userId: string): Promise<{ orgName: stri
     [userId, ...k.params],
   );
   const r = rows[0];
-  return r && Number(r.rules) > 0 ? { orgName: r.name as string, rules: Number(r.rules) } : null;
+  if (!r || !(Number(r.rules) > 0)) return null;
+  return (await hasCoveredFleet(userId, String(r.id))) ? { orgName: r.name as string, rules: Number(r.rules) } : null;
+}
+
+/** Whether the org's rules reach any fleet this member owns: not Sandbox, not left out (spec B4). */
+async function hasCoveredFleet(userId: string, orgId: string): Promise<boolean> {
+  const { rows } = await db().query(
+    `SELECT fleet_id FROM user_fleets WHERE user_id = $1 AND fleet_id IS NOT NULL
+     UNION SELECT fleet_id FROM users WHERE id = $1 AND fleet_id IS NOT NULL`,
+    [userId],
+  );
+  const held = rows.map((x) => String(x.fleet_id)).filter((f) => !isSandboxFleetId(f));
+  if (!held.length) return false;
+  const { rows: out } = await db().query(`SELECT fleet_id FROM org_fleet_exclusions WHERE org_id = $1 AND fleet_id = ANY($2::text[])`, [orgId, held]);
+  const left = new Set(out.map((x) => String(x.fleet_id)));
+  const candidates = held.filter((f) => !left.has(f));
+  if (!candidates.length) return false;
+  // Loaded here: the console notice's reads don't need the sign-in code it brings.
+  const { fleetOwners } = await import('@/lib/control-auth');
+  const owners = await fleetOwners(candidates);
+  return candidates.some((f) => owners.get(f) === userId);
 }

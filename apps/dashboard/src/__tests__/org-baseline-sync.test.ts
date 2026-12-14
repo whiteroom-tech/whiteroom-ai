@@ -280,14 +280,32 @@ describe('syncOrgFleet: what is recorded', () => {
     expect(state.controlActions.slice(2).map((a) => a.rule_id)).toEqual(['r-or-model_allowlist']);
   });
 
-  it('a removal is one row with no rule, only when rules were on the fleet', async () => {
+  it('a removal names each rule taken off, plus one row with no rule, only when rules were on the fleet', async () => {
     replies = [okFor(BOTH)];
     await sync.syncOrgFleet('org-a', 'fleet-m');
     state.orgs['org-a'].excluded = ['fleet-m'];
     expect((await sync.syncOrgFleet('org-a', 'fleet-m')).changed).toBe(true);
+    expect(state.controlActions.slice(2).map((a) => a.rule_id)).toEqual(['r-or-model_allowlist', 'r-or-loop_breaker', null]);
     expect(state.controlActions.at(-1)).toEqual({ fleet_id: 'fleet-m', action: 'org_rules_sync', rule_id: null, user_id: 'u-admin' });
     expect((await sync.syncOrgFleet('org-a', 'fleet-m')).changed).toBe(false);
-    expect(state.controlActions).toHaveLength(3);
+    expect(state.controlActions).toHaveLength(5);
+  });
+
+  it('a save that takes one rule off and keeps another names the one taken off (B-P4 review: Undo never copies it)', async () => {
+    replies = [okFor(BOTH), okFor(['or-loop_breaker'])];
+    await sync.syncOrgFleet('org-a', 'fleet-m');
+    state.orgs['org-a'].rules = state.orgs['org-a'].rules.filter((r) => r.rule_type !== 'model_allowlist');
+    expect((await sync.syncOrgFleet('org-a', 'fleet-m')).changed).toBe(true);
+    expect(state.controlActions.slice(2).map((a) => a.rule_id)).toEqual(['r-or-model_allowlist', null]);
+  });
+
+  it('whoBodies and removedRules', () => {
+    const r = (orgRuleId: string, ruleId?: string, error?: string) => ({ orgRuleId, ruleType: 'spend_cap', version: 1, ...(ruleId && { ruleId }), ...(error && { error }) });
+    expect(sync.removedRules([r('a', 'r1'), r('b', 'r2'), r('c', undefined, 'full')], [r('b', 'r2')])).toEqual([r('a', 'r1')]);
+    expect(sync.whoBodies([r('b', 'r2')], [], false)).toEqual(['{"rule_id":"r2"}']);
+    expect(sync.whoBodies([r('b', 'r2')], [r('a', 'r1')], false)).toEqual(['{"rule_id":"r2"}', '{"rule_id":"r1"}', '{}']);
+    expect(sync.whoBodies([], [], true)).toEqual(['{}']);
+    expect(sync.whoBodies([], [], false)).toEqual([]);
   });
 
   it('200 with a per-rule refusal: partial, in the engine’s words', async () => {
