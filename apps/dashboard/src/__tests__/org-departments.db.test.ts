@@ -99,6 +99,8 @@ suite('departments against Postgres', () => {
     await dept.placeMember(admin, 't-mem', sales);
     const now = await dept.readDepartments('t-o');
     expect(now.find((d) => d.id === sales)!.people).toEqual([{ userId: 't-mem', isManager: false }]);
+    const moved = await q(`SELECT details FROM organization_audit_log WHERE org_id = 't-o' AND action = 'department.member' ORDER BY id DESC LIMIT 1`);
+    expect(moved[0].details).toMatchObject({ from: claims, to: sales, wasManager: true });
     expect(now.find((d) => d.id === claims)!.people).toEqual([]);
     await dept.placeMember(admin, 't-mem', null);
     expect((await dept.readDepartments('t-o')).every((d) => d.people.length === 0)).toBe(true);
@@ -140,6 +142,17 @@ suite('departments against Postgres', () => {
     }
     expect((await q(`SELECT baseline_gen FROM organizations WHERE id = 't-o'`))[0].baseline_gen).toBe(gen);
     expect(syncOrgFleets).not.toHaveBeenCalled();
+  });
+
+  it('a failed re-sync doesn’t undo the move: it stays saved, and the fleet catches up on its next sync', async () => {
+    const claims = await dept.createDepartment(admin, 'Claims');
+    await q(`INSERT INTO department_rules (org_id, department_id, rule_type, params, mode) VALUES ('t-o', $1, 'spend_cap', '{"dailyCap":5}', 'watch')`, [claims]);
+    syncOrgFleets.mockRejectedValueOnce(new Error('engine down'));
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(dept.placeMember(admin, 't-mem', claims)).resolves.toBeUndefined();
+    expect(err).toHaveBeenCalledWith(expect.stringContaining('[org-departments] re-sync failed'));
+    err.mockRestore();
+    expect((await dept.readDepartments('t-o'))[0].people).toEqual([{ userId: 't-mem', isManager: false }]);
   });
 
   it('with rules: a move or delete sets a new number and re-syncs the people moved', async () => {
