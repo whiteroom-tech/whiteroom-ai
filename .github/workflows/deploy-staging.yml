@@ -93,6 +93,8 @@ jobs:
       # DB_POOL_MAX=5: the staging database has few connection slots, shared with the engine.
       # At most 2 instances x (5 pool + 3 entitlement-lock) = 16. Prod keeps the default 10.
       # WR_CRED_ENCRYPTION_KEY encrypts stored credentials; pinned to version 1 so a new version can't silently replace it.
+      # WR_ROI_*: business cases. Their dashboard migrations are applied by hand before the flag is on here:
+      # 028_roi_plans (planner) and 029_roi_actuals (WR_ROI_ACTUALS), both applied on staging Dec 15 2026.
       - name: Deploy to staging
         if: steps.fresh.outputs.stale != 'true'
         run: |

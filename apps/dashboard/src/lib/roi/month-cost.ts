@@ -44,8 +44,12 @@ async function readWindow(fleetId: string, token: string, agentIds: string[], fr
   let costMicros = BigInt(0);
   // Per-agent completeness (engine PR 646): unpriced attempts, and a bound on spend not in costMicros.
   let perAgent = true, unpriced = false;
-  for (const [i, a] of totals.agents.entries()) {
-    if (a.agentId !== agentIds[i] || a.error || !a.totals || !num(a.totals.costMicros)) return null;
+  // Matched by id, not position: every agent asked must be answered exactly once.
+  const byId = new Map(totals.agents.map((a) => [a.agentId, a]));
+  if (byId.size !== agentIds.length) return null;
+  for (const id of agentIds) {
+    const a = byId.get(id);
+    if (!a || a.error || !a.totals || !num(a.totals.costMicros)) return null;
     costMicros += BigInt(a.totals.costMicros);
     const t = a.totals as { unpricedAttempts?: unknown; missingSpendBoundMicros?: unknown };
     if (num(t.unpricedAttempts) || num(t.missingSpendBoundMicros)) {

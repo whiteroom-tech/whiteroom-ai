@@ -39,6 +39,14 @@ describe('readMonthCost', () => {
     api.totals.mockResolvedValue(totals([agent('a1', 5), agent('a2', 5)], '2026-12-14T13:00:00.000Z', '2026-12-15T13:00:00.000Z'));
     expect(await read()).toEqual({ kind: 'unavailable' });
   });
+  it('agents are matched by id, in any order; a duplicate or a stranger in place of one asked is unavailable', async () => {
+    api.totals.mockResolvedValue(totals([agent('a2', 21_200_000, { unpricedAttempts: 0 }), agent('a1', 40_000_000, { unpricedAttempts: 0 })]));
+    expect(await read()).toEqual({ kind: 'ok', costMicros: BigInt(61_200_000), partial: null });
+    api.totals.mockResolvedValue(totals([agent('a1', 5), agent('a1', 5)]));
+    expect(await read()).toEqual({ kind: 'unavailable' });
+    api.totals.mockResolvedValue(totals([agent('a1', 5), agent('zz', 5)]));
+    expect(await read()).toEqual({ kind: 'unavailable' });
+  });
   it('a failed agent, a missing agent or a failed read is unavailable', async () => {
     api.totals.mockResolvedValue(totals([agent('a1', 5), { agentId: 'a2', error: 'bad id' }]));
     expect(await read()).toEqual({ kind: 'unavailable' });

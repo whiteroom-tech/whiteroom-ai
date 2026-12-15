@@ -82,7 +82,8 @@ export function Actuals({ planId, view, preview = false }: { planId: string; vie
   );
 }
 
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+// UTC, as the months are: the same date on the server and in the browser, whatever the zone.
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
 function LinkPicker({ planId, view, relink, preview, onCancel, onLinked }: {
   planId: string; view: ActualsView; relink: boolean; preview: boolean; onCancel?: () => void; onLinked: () => void;
