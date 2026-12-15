@@ -274,7 +274,7 @@ describe('org console, People and fleets', () => {
 
   it('shows a member the members list and Leave only, and no other tab', () => {
     render({ mine: mineFor('member') });
-    expect(text()).toContain('Members');
+    expect(text()).toContain('People');
     expect(text()).toContain('Leave organization');
     expect([...el.querySelectorAll('#org-people [role="columnheader"]')].map((c) => c.textContent)).toEqual(['Person', 'Role', 'Status']);
     expect(el.querySelector('section[aria-label="Totals"]')).toBeNull();

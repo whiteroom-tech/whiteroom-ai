@@ -51,12 +51,12 @@ export function PeopleList({ members, viewerId, department = null }: {
   return (
     <Panel
       id="org-people"
-      title={<>{department ? `People in ${department}` : 'Members'}<Hint text={department ? MANAGER_HINT : READ_HINT} /></>}
+      title={<>{department ? `People in ${department}` : 'People'}<Hint text={department ? MANAGER_HINT : READ_HINT} /></>}
       count={members.length}
       bodyPadding={0}
     >
       <div className={css.table}>
-        <DataTable<OrgMemberRow> caption={department ? `People in ${department}` : 'Members'} columns={columns} rows={members} rowKey={(m) => m.userId} rowHeight={44} />
+        <DataTable<OrgMemberRow> caption={department ? `People in ${department}` : 'People'} columns={columns} rows={members} rowKey={(m) => m.userId} rowHeight={44} />
       </div>
     </Panel>
   );
