@@ -41,4 +41,17 @@ describe('department actions', () => {
     expect(await createOrgDepartment('Claims')).toEqual({ ok: true });
     expect(dept.create).toHaveBeenCalledWith({ actor: { id: 'u1', email: null }, orgId: 'o1', as: 'org' }, 'Claims');
   });
+
+  it('each action passes the caller’s own org on with the flag on', async () => {
+    vi.stubEnv('WR_ORG_DEPARTMENTS', 'on');
+    const ctx = { actor: { id: 'u1', email: null }, orgId: 'o1', as: 'org' };
+    expect(await actions.renameOrgDepartment('d1', 'Sales')).toEqual({ ok: true });
+    expect(await actions.deleteOrgDepartment('d1')).toEqual({ ok: true });
+    expect(await actions.setOrgMemberDepartment('u2', null)).toEqual({ ok: true });
+    expect(await actions.setOrgDepartmentManager('u2', true)).toEqual({ ok: true });
+    expect(dept.rename).toHaveBeenCalledWith(ctx, 'd1', 'Sales');
+    expect(dept.remove).toHaveBeenCalledWith(ctx, 'd1');
+    expect(dept.place).toHaveBeenCalledWith(ctx, 'u2', null);
+    expect(dept.manager).toHaveBeenCalledWith(ctx, 'u2', true);
+  });
 });

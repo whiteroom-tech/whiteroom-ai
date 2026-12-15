@@ -31,6 +31,9 @@ export function departmentFleets(d: Department, fleets: readonly OrgFleetRow[]):
   return new Set(fleets.filter((f) => people.has(f.ownerUserId)).map((f) => f.fleetId)).size;
 }
 
+/** A name as the server stores it: trimmed, inner spaces collapsed. */
+const clean = (name: string) => name.trim().replace(/\s+/g, ' ');
+
 export function DepartmentsPanel({ departments, members, fleets, actions }: {
   departments: Department[];
   members: OrgMemberRow[];
@@ -54,7 +57,7 @@ export function DepartmentsPanel({ departments, members, fleets, actions }: {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => actions.create(name), `${name.trim()} added.`, () => { setName(''); setAdding(false); });
+            run(() => actions.create(name), `${clean(name)} added.`, () => { setName(''); setAdding(false); });
           }}
           style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}
         >
@@ -120,11 +123,11 @@ function DepartmentDetail({ d, byId, pending, run, actions, onDelete }: {
   onDelete: () => void;
 }) {
   const [name, setName] = useState(d.name);
-  const changed = name.trim().replace(/\s+/g, ' ') !== d.name;
+  const changed = clean(name) !== d.name;
   return (
     <div style={{ padding: '12px 18px 16px', borderTop: '1px solid var(--line)', background: 'var(--sunk)', display: 'grid', gap: 12 }}>
       <form
-        onSubmit={(e) => { e.preventDefault(); run(() => actions.rename(d.id, name), `Renamed to ${name.trim()}.`); }}
+        onSubmit={(e) => { e.preventDefault(); run(() => actions.rename(d.id, name), `Renamed to ${clean(name)}.`); }}
         style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}
       >
         <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} aria-label={`Name of ${d.name}`} style={{ ...field, flex: '1 1 220px', background: 'var(--card)' }} />
