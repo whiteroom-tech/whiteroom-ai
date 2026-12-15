@@ -169,7 +169,7 @@ export function OrgConsoleView({
 
   if (consoleMode) {
     return (
-      <ConsoleShell orgName={org?.name ?? membership?.orgName ?? null} role={role} invitations={invitations.length} nav={org ? nav : undefined}>
+      <ConsoleShell orgName={org?.name ?? membership?.orgName ?? null} role={role} department={deptManager?.name ?? null} invitations={invitations.length} nav={org ? nav : undefined}>
         {inner}
       </ConsoleShell>
     );

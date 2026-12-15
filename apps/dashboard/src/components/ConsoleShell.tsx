@@ -22,12 +22,15 @@ export function ConsoleShell({
   children,
   orgName,
   role,
+  department,
   invitations = 0,
   nav,
 }: {
   children: React.ReactNode;
   orgName: string | null;
   role: OrgRole | null;
+  /** The department this member manages: the account line names that instead of their org role. */
+  department?: string | null;
   invitations?: number;
   /** The org console's tabs (spec §3.1). Without it, the one Overview link. */
   nav?: Array<{ href: string; label: string; active: boolean }>;
@@ -39,7 +42,7 @@ export function ConsoleShell({
   useEffect(() => { applyTheme(storedTheme(), shell.current); }, []);
 
   const person = session?.user?.name || session?.user?.email || 'Signed in';
-  const roleLabel = role ? ROLE_LABELS[role] : null;
+  const roleLabel = department ? `${department} manager` : role ? ROLE_LABELS[role] : null;
   const active = isNavActive(pathname, ROUTES.organization);
 
   return (
