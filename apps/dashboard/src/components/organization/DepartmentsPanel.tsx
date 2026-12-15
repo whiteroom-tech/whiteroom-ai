@@ -1,10 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Button, Hint, Toggle } from '@whiteroom/ui';
+import { Disclosure } from '@/components/agent/Disclosure';
 import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
 import type { OrgFleetRow, OrgMemberRow } from '@/lib/organizations';
 import type { Department } from '@/lib/org-departments';
-import { Panel, SelectChevron, StatusLine, button, field, useAction, type ActionMessage } from './OrgPanels';
+import { SelectChevron, StatusLine, useAction, type ActionMessage } from './OrgPanels';
+import css from './rows.module.css';
 
 // Departments on the org console's People and fleets tab (department managers
 // MVP §3.1): owners and admins group people and mark managers. Nothing here
@@ -34,6 +37,16 @@ export function departmentFleets(d: Department, fleets: readonly OrgFleetRow[]):
 /** A name as the server stores it: trimmed, inner spaces collapsed. */
 const clean = (name: string) => name.trim().replace(/\s+/g, ' ');
 
+/** "Underwriting has no manager", "Claims and Sales have no manager", "3 have no manager". */
+function noManager(names: string[]): string {
+  if (names.length === 1) return `${names[0]} has no manager`;
+  if (names.length === 2) return `${names[0]} and ${names[1]} have no manager`;
+  return `${names.length} have no manager`;
+}
+
+const HINT = "Group people so a manager can set rules for their team. A department's fleets are the fleets its people own.";
+
+/** Departments: one closed row ("2 departments · Underwriting has no manager"), a row per department inside. */
 export function DepartmentsPanel({ departments, members, fleets, actions }: {
   departments: Department[];
   members: OrgMemberRow[];
@@ -41,49 +54,65 @@ export function DepartmentsPanel({ departments, members, fleets, actions }: {
   actions: DepartmentActions;
 }) {
   const { pending, message, run } = useAction();
+  const [shown, setShown] = useState(false);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Department | null>(null);
   const byId = new Map(members.map((m) => [m.userId, m]));
+  const unmanaged = departments.filter((d) => !d.people.some((p) => p.isManager)).map((d) => d.name);
+  const summary = departments.length === 0 ? 'No departments yet.' : (
+    <>
+      {departments.length} {departments.length === 1 ? 'department' : 'departments'}
+      {unmanaged.length > 0 && <> · <span className={css.warn}>{noManager(unmanaged)}</span></>}
+    </>
+  );
 
   return (
-    <Panel
+    <Disclosure
+      id="org-departments"
       title="Departments"
-      subtitle="Group people so a manager can set rules for their team. A department's fleets are the fleets its people own."
-      action={!adding && <button type="button" onClick={() => setAdding(true)} style={button('primary')}>Add department</button>}
+      summary={summary}
+      open={shown}
+      onToggle={() => setShown((v) => !v)}
+      flush
+      actions={<>
+        <Hint text={HINT} />
+        {!adding && <Button onClick={() => { setAdding(true); setShown(true); }}>Add department</Button>}
+      </>}
     >
       {adding && (
         <form
+          className={css.addForm}
+          aria-label="Add a department"
           onSubmit={(e) => {
             e.preventDefault();
             run(() => actions.create(name), `${clean(name)} added.`, () => { setName(''); setAdding(false); });
           }}
-          style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}
         >
-          <input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Claims" aria-label="Department name" style={{ ...field, flex: '1 1 220px' }} />
-          <button type="submit" disabled={pending || !name.trim()} style={button('primary', pending || !name.trim())}>{pending ? 'Saving…' : 'Add'}</button>
-          <button type="button" onClick={() => { setAdding(false); setName(''); }} style={button('ghost')}>Cancel</button>
+          <input className="wr-input" autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Claims" aria-label="Department name" />
+          <Button type="submit" variant="primary" disabled={!name.trim()} busy={pending} busyLabel="Saving…">Add</Button>
+          <Button variant="ghost" onClick={() => { setAdding(false); setName(''); }}>Cancel</Button>
         </form>
       )}
 
       {departments.length === 0 ? (
-        <p style={{ fontSize: 'var(--fs-md)', color: 'var(--tx2)', margin: 0 }}>No departments yet. Group people so a manager can set rules for their team.</p>
+        <p className={`${css.empty} ${css.pad}`}>No departments yet. Group people so a manager can set rules for their team.</p>
       ) : (
-        <div style={{ border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden', borderTop: 0 }}>
+        <div className={css.depts}>
           {departments.map((d) => {
             const managers = d.people.filter((p) => p.isManager).map((p) => nameOf(byId.get(p.userId)));
             const isOpen = open === d.id;
             return (
               <div key={d.id}>
-                <button type="button" className="wr-orgb-row" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : d.id)}>
-                  <span className="wr-orgb-row__name">{d.name}</span>
-                  <span className="wr-orgb-row__val">
+                <button type="button" className={css.subrow} aria-expanded={isOpen} aria-controls={isOpen ? `org-dept-${d.id}` : undefined} onClick={() => setOpen(isOpen ? null : d.id)}>
+                  <span className={css.chev} aria-hidden="true">›</span>
+                  <span className={css.subName}>{d.name}</span>
+                  <span className={css.subSum}>
                     {d.people.length} {d.people.length === 1 ? 'person' : 'people'} · {managers.length
                       ? `Manager: ${managers.join(', ')}`
-                      : <span style={{ color: 'var(--warn)' }}>No manager</span>} · {fleetsWord(departmentFleets(d, fleets))}
+                      : <span className={css.warn}>No manager</span>} · {fleetsWord(departmentFleets(d, fleets))}
                   </span>
-                  <span className="wr-orgb-row__chev" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
                 </button>
                 {isOpen && (
                   <DepartmentDetail d={d} byId={byId} pending={pending} run={run} actions={actions} onDelete={() => setDeleting(d)} />
@@ -93,7 +122,7 @@ export function DepartmentsPanel({ departments, members, fleets, actions }: {
           })}
         </div>
       )}
-      <StatusLine message={message} />
+      {message && <div className={css.foot}><StatusLine message={message} /></div>}
       <ConfirmDialog
         open={!!deleting}
         title={deleting ? `Delete ${deleting.name}?` : ''}
@@ -110,7 +139,7 @@ export function DepartmentsPanel({ departments, members, fleets, actions }: {
             () => { setDeleting(null); setOpen(null); });
         }}
       />
-    </Panel>
+    </Disclosure>
   );
 }
 
@@ -125,43 +154,30 @@ function DepartmentDetail({ d, byId, pending, run, actions, onDelete }: {
   const [name, setName] = useState(d.name);
   const changed = clean(name) !== d.name;
   return (
-    <div style={{ padding: '12px 18px 16px', borderTop: '1px solid var(--line)', background: 'var(--sunk)', display: 'grid', gap: 12 }}>
-      <form
-        onSubmit={(e) => { e.preventDefault(); run(() => actions.rename(d.id, name), `Renamed to ${clean(name)}.`); }}
-        style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}
-      >
-        <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} aria-label={`Name of ${d.name}`} style={{ ...field, flex: '1 1 220px', background: 'var(--card)' }} />
-        <button type="submit" disabled={pending || !changed || !name.trim()} style={button('ghost', pending || !changed || !name.trim())}>Rename</button>
+    <div id={`org-dept-${d.id}`} className={css.dept}>
+      <form className={css.nameForm} onSubmit={(e) => { e.preventDefault(); run(() => actions.rename(d.id, name), `Renamed to ${clean(name)}.`); }}>
+        <input className="wr-input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} aria-label={`Name of ${d.name}`} />
+        <Button type="submit" disabled={pending || !changed || !name.trim()}>Rename</Button>
       </form>
       {d.people.length === 0 ? (
-        <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', margin: 0 }}>No one here yet. Pick {d.name} in the People list above.</p>
-      ) : (
-        <div>
-          {d.people.map((p) => {
-            const who = nameOf(byId.get(p.userId));
-            return (
-              <label key={p.userId} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 44, borderTop: '1px solid var(--line)', fontSize: 'var(--fs-md)' }}>
-                <span style={{ flex: 1, minWidth: 0 }}>{who}</span>
-                <span aria-hidden="true" style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Manager</span>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  aria-label={`Manager: ${who}`}
-                  checked={p.isManager}
-                  disabled={pending}
-                  onChange={(e) => {
-                    const on = e.target.checked;
-                    run(() => actions.setManager(p.userId, on), on ? `${who} now manages ${d.name}.` : `${who} no longer manages ${d.name}.`);
-                  }}
-                  style={{ width: 20, height: 20, accentColor: 'var(--brand)' }}
-                />
-              </label>
-            );
-          })}
-        </div>
-      )}
-      <div>
-        <button type="button" onClick={onDelete} disabled={pending} style={button('danger', pending)}>Delete department</button>
+        <p className={css.deptNote}>No one here yet. Pick {d.name} in the People list above.</p>
+      ) : d.people.map((p) => {
+        const who = nameOf(byId.get(p.userId));
+        return (
+          <div key={p.userId} className={css.person}>
+            <span>{who}</span>
+            <span aria-hidden="true">Manager</span>
+            <Toggle
+              label={`Manager: ${who}`}
+              checked={p.isManager}
+              disabled={pending}
+              onChange={(on) => run(() => actions.setManager(p.userId, on), on ? `${who} now manages ${d.name}.` : `${who} no longer manages ${d.name}.`)}
+            />
+          </div>
+        );
+      })}
+      <div className={css.last}>
+        <Button variant="danger" onClick={onDelete} disabled={pending}>Delete department</Button>
       </div>
     </div>
   );

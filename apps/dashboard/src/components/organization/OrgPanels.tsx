@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { FONT_DISPLAY, FONT_MONO, Icon } from '@whiteroom/ui';
@@ -70,9 +69,9 @@ export function OrgSummary({ org }: { org: OrgDetail }) {
   const invited = org.members.length - active;
   const fleets = org.fleets ?? [];
   const live = org.usageWindowDays !== null;
-  const agents = fleets.reduce((n, f) => n + (f.agentCount ?? 0), 0);
-  const calls = fleets.reduce((n, f) => n + (f.spend?.calls ?? 0), 0);
-  const cost = fleets.reduce((n, f) => n + (f.spend?.costMicros ?? 0), 0);
+  const agents = uniqueFleets(fleets).reduce((n, f) => n + (f.agentCount ?? 0), 0);
+  const calls = uniqueFleets(fleets).reduce((n, f) => n + (f.spend?.calls ?? 0), 0);
+  const cost = uniqueFleets(fleets).reduce((n, f) => n + (f.spend?.costMicros ?? 0), 0);
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
@@ -139,6 +138,9 @@ export const field: React.CSSProperties = {
   background: 'var(--sunk)', border: '1px solid var(--line)', borderRadius: 7,
   padding: '8px 10px', color: 'var(--tx)', fontSize: 'var(--fs-md)', fontFamily: 'inherit',
 };
+
+/** One row per fleet: a fleet listed under two owners counts once in totals. */
+export const uniqueFleets = (fleets: OrgFleetRow[]): OrgFleetRow[] => [...new Map(fleets.map((f) => [f.fleetId, f])).values()];
 
 /** What a server action said: shown by StatusLine. */
 export type ActionMessage = { tone: 'ok' | 'bad'; text: string } | null;
@@ -318,7 +320,8 @@ export function MembersPanel({
   );
 }
 
-function ago(iso: string | null | undefined): string {
+/** "5 min ago", "never" for no heartbeat, "—" for an unreadable or future time. */
+export function ago(iso: string | null | undefined): string {
   if (!iso) return 'never';
   const ms = Date.now() - new Date(iso).getTime();
   if (!Number.isFinite(ms) || ms < 0) return '—';
@@ -328,15 +331,9 @@ function ago(iso: string | null | undefined): string {
 export function FleetsPanel({
   fleets,
   windowDays,
-  fleetHref,
-  ownedOnly = false,
 }: {
   fleets: OrgFleetRow[];
   windowDays: number | null;
-  /** Org console: each fleet id links here (Overview filtered to it). */
-  fleetHref?: (fleetId: string) => string;
-  /** Org console: the list is fleets members own (spec D3), not every fleet they hold. */
-  ownedOnly?: boolean;
 }) {
   const [owner, setOwner] = useState('');
   const owners = [...new Set(fleets.map((f) => f.ownerEmail ?? f.ownerUserId))].sort();
@@ -348,7 +345,7 @@ export function FleetsPanel({
       subtitle={
         windowDays === null
           ? 'Live state is unavailable right now — the engine could not be reached. Fleet ownership below is still current.'
-          : `${ownedOnly ? 'Fleets owned by active members' : 'Every fleet belonging to an active member'}. Calls and spend cover the last ${windowDays} days.`
+          : `Every fleet belonging to an active member. Calls and spend cover the last ${windowDays} days.`
       }
       action={
         owners.length > 1 ? (
@@ -367,7 +364,7 @@ export function FleetsPanel({
             <tr key={`${f.ownerUserId}:${f.fleetId}`}>
               <td style={td}>
                 <div style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', fontWeight: 600 }}>
-                  {fleetHref ? <Link href={fleetHref(f.fleetId)} style={{ color: 'var(--brand)' }}>{f.fleetId}</Link> : f.fleetId}
+                  {f.fleetId}
                 </div>
                 {f.label && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)', marginTop: 2 }}>{f.label}</div>}
               </td>
@@ -406,14 +403,6 @@ export function FleetsPanel({
   );
 }
 
-function chip(on: boolean): React.CSSProperties {
-  return {
-    font: 'inherit', fontSize: 'var(--fs-sm)', padding: '4px 10px', borderRadius: 999, cursor: 'pointer',
-    border: `1px solid ${on ? 'var(--brand)' : 'var(--line)'}`, background: on ? 'var(--sunk)' : 'transparent',
-    color: on ? 'var(--tx)' : 'var(--tx2)', fontWeight: on ? 600 : 400,
-  };
-}
-
 export const ACTION_LABELS: Record<string, string> = {
   create: 'created the organization',
   'member.add': 'added',
@@ -432,7 +421,7 @@ export const ACTION_LABELS: Record<string, string> = {
 };
 
 /** What a department entry adds after its verb and person: the department's name, or where someone went. */
-function departmentText(e: OrgAuditEntry): string {
+export function departmentText(e: OrgAuditEntry): string {
   const d = e.details ?? {};
   const s = (v: unknown) => (typeof v === 'string' ? v : '');
   switch (e.action) {
@@ -445,61 +434,49 @@ function departmentText(e: OrgAuditEntry): string {
 }
 
 /** The org console's filter chips on Membership activity (spec D2); `create` shows under All only. */
-const AUDIT_FILTERS = {
+export const AUDIT_FILTERS = {
   all: { label: 'All', actions: null },
   joined: { label: 'Joined and left', actions: ['member.add', 'invite.accept', 'member.remove', 'member.leave'] },
   roles: { label: 'Role changes', actions: ['member.role'] },
   invitations: { label: 'Invitations', actions: ['member.invite', 'invite.revoke', 'invite.decline'] },
   departments: { label: 'Departments', actions: ['department.create', 'department.rename', 'department.delete', 'department.member', 'department.manager'] },
 } as const satisfies Record<string, { label: string; actions: readonly string[] | null }>;
-type AuditFilter = keyof typeof AUDIT_FILTERS;
+export type AuditFilter = keyof typeof AUDIT_FILTERS;
 
-export function AuditPanel({ audit, filters = false }: { audit: OrgAuditEntry[]; /** Org console: filter chips and copy that says what this log covers. */ filters?: boolean }) {
-  const [filter, setFilter] = useState<AuditFilter>('all');
-  const actions: readonly string[] | null = AUDIT_FILTERS[filter].actions;
-  const shown = actions ? audit.filter((e) => actions.includes(e.action)) : audit;
-  // Only an org that uses departments sees them named here: without any, the panel is as before.
-  const departments = audit.some((e) => e.action.startsWith('department.'));
-  const chips = (Object.keys(AUDIT_FILTERS) as AuditFilter[]).filter((k) => k !== 'departments' || departments);
+/** One log entry's parts: who, what they did, to whom (with a new role), and what a department change adds. `name` turns an email into a name where known. */
+export function describeAudit(e: OrgAuditEntry, name: (email: string) => string = (x) => x) {
+  const self = e.action === 'member.leave' || e.action.startsWith('invite.a') || e.action === 'invite.decline';
+  const dept = e.action.startsWith('department.') ? departmentText(e) : '';
+  const role = !dept && e.details && typeof e.details.to === 'string' ? ` → ${e.details.to}` : '';
+  return {
+    actor: e.actorEmail ? name(e.actorEmail) : 'someone',
+    verb: ACTION_LABELS[e.action] ?? e.action,
+    target: !self && e.targetEmail ? `${name(e.targetEmail)}${role}` : '',
+    dept,
+    staff: e.details?.by === 'whiteroom_admin',
+  };
+}
+
+/** The admin panel's and the flag-off page's log; the org console's is ActivityRow (OrgRows.tsx). */
+export function AuditPanel({ audit }: { audit: OrgAuditEntry[] }) {
   return (
-    <Panel
-      title="Membership activity"
-      subtitle={
-        filters
-          ? `Membership changes only: who joined, left, was invited or changed role${departments ? ' or department' : ''}, newest first. What agents did stays in each fleet’s own audit log.`
-          : 'Who joined, left, or changed roles, most recent first.'
-      }
-      action={
-        filters ? (
-          <div role="group" aria-label="Show" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {chips.map((k) => (
-              <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} style={chip(filter === k)}>
-                {AUDIT_FILTERS[k].label}
-              </button>
-            ))}
-          </div>
-        ) : undefined
-      }
-    >
-      {shown.length === 0 ? (
-        <p style={{ fontSize: 'var(--fs-md)', color: 'var(--tx3)', margin: 0 }}>{audit.length === 0 ? 'Nothing yet.' : 'Nothing of this kind in the latest 30.'}</p>
+    <Panel title="Membership activity" subtitle="Who joined, left, or changed roles, most recent first.">
+      {audit.length === 0 ? (
+        <p style={{ fontSize: 'var(--fs-md)', color: 'var(--tx3)', margin: 0 }}>Nothing yet.</p>
       ) : (
         <div style={{ display: 'grid', gap: 1, background: 'var(--line)', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
-          {shown.map((e) => {
-            const self = e.action === 'member.leave' || e.action.startsWith('invite.a') || e.action === 'invite.decline';
-            const dept = e.action.startsWith('department.') ? departmentText(e) : '';
-            const role = !dept && e.details && typeof e.details.to === 'string' ? ` → ${e.details.to}` : '';
-            const staff = e.details?.by === 'whiteroom_admin';
+          {audit.map((e) => {
+            const d = describeAudit(e);
             return (
               <div key={e.id} style={{ background: 'var(--sunk)', padding: '10px 14px', fontSize: 'var(--fs-sm)', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'baseline' }}>
                 <span style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx3)', whiteSpace: 'nowrap' }}>
                   {e.createdAt.slice(0, 16).replace('T', ' ')}
                 </span>
-                <span style={{ color: 'var(--tx)' }}>{e.actorEmail ?? 'someone'}</span>
-                {staff && <Pill tone="ho">WhiteRoom support</Pill>}
-                <span style={{ color: 'var(--tx2)' }}>{ACTION_LABELS[e.action] ?? e.action}</span>
-                {!self && e.targetEmail && <span style={{ color: 'var(--tx)' }}>{e.targetEmail}{role}</span>}
-                {dept && <span style={{ color: 'var(--tx)' }}>{dept}</span>}
+                <span style={{ color: 'var(--tx)' }}>{d.actor}</span>
+                {d.staff && <Pill tone="ho">WhiteRoom support</Pill>}
+                <span style={{ color: 'var(--tx2)' }}>{d.verb}</span>
+                {d.target && <span style={{ color: 'var(--tx)' }}>{d.target}</span>}
+                {d.dept && <span style={{ color: 'var(--tx)' }}>{d.dept}</span>}
               </div>
             );
           })}
