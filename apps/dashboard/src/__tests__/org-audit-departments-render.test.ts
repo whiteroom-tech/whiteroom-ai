@@ -1,0 +1,59 @@
+// @vitest-environment happy-dom
+// Membership activity names department changes (department managers MVP §3.1):
+// the Departments chip and wording show only when the log has department entries.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement as h } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import type { OrgAuditEntry } from '@/lib/organizations';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+
+const { AuditPanel } = await import('@/components/organization/OrgPanels');
+
+let root: Root | null = null;
+let el: HTMLElement;
+afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); });
+
+function render(audit: OrgAuditEntry[]) {
+  el = document.createElement('div');
+  document.body.appendChild(el);
+  root = createRoot(el);
+  act(() => root!.render(h(AuditPanel, { audit, filters: true })));
+}
+const entry = (id: string, action: string, details: Record<string, unknown> | null, targetEmail: string | null = null): OrgAuditEntry =>
+  ({ id, actorEmail: 'adm@acme.test', action, targetEmail, details, createdAt: '2026-12-14T10:00:00.000Z' });
+const chips = () => [...el.querySelectorAll('[role="group"] button')].map((b) => b.textContent);
+
+describe('Membership activity, departments', () => {
+  it('reads each department change in words, filters them, and keeps role changes apart', () => {
+    render([
+      entry('1', 'department.create', { name: 'Claims' }),
+      entry('2', 'department.rename', { from: 'Claims', to: 'Claims West' }),
+      entry('3', 'department.member', { toName: 'Claims West' }, 'ana@acme.test'),
+      entry('4', 'department.member', { toName: null }, 'bo@acme.test'),
+      entry('5', 'department.manager', { isManager: true }, 'ana@acme.test'),
+      entry('6', 'department.delete', { name: 'Sales' }),
+      entry('7', 'member.role', { to: 'admin' }, 'cy@acme.test'),
+    ]);
+    const t = el.textContent!;
+    expect(t).toContain('created department‘Claims’');
+    expect(t).toContain('renamed department‘Claims’ → ‘Claims West’');
+    expect(t).toContain('movedana@acme.testto ‘Claims West’');
+    expect(t).toContain('movedbo@acme.testout of their department');
+    expect(t).toContain('changed manager status ofana@acme.test→ manager');
+    expect(t).toContain('deleted department‘Sales’');
+    expect(t).toContain('cy@acme.test → admin');
+    expect(t).toContain('changed role or department');
+    expect(chips()).toContain('Departments');
+    act(() => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Departments')!.click());
+    expect(el.textContent).not.toContain('cy@acme.test');
+    expect(el.textContent).toContain('deleted department');
+  });
+
+  it('without department entries: no Departments chip and no mention of departments', () => {
+    render([entry('7', 'member.role', { to: 'admin' }, 'cy@acme.test')]);
+    expect(chips()).not.toContain('Departments');
+    expect(el.textContent).not.toMatch(/department/i);
+  });
+});

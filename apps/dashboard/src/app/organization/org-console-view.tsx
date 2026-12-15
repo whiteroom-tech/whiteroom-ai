@@ -122,7 +122,7 @@ export function OrgConsoleView({
                       extra={departments && index ? {
                         head: 'Department',
                         cell: (m) => (
-                          <DepartmentPicker key={index.departmentOf(m.userId)?.id ?? ''} member={m} current={index.departmentOf(m.userId)} owned={index.ownedBy(m.userId)}
+                          <DepartmentPicker key={m.userId} member={m} current={index.departmentOf(m.userId)} owned={index.ownedBy(m.userId)}
                             departments={departments} place={DEPARTMENT_ACTIONS.place} />
                         ),
                       } : undefined}

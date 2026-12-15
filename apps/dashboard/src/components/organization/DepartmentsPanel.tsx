@@ -175,7 +175,11 @@ export function DepartmentPicker({ member, current, owned, departments, place }:
 }) {
   const { pending, message, run } = useAction();
   // Shown at once, so the picker doesn't snap back while the move saves; put back if it's refused.
-  const [value, setValue] = useState(current?.id ?? '');
+  // Once the page reloads with a new department, that one shows, and the message stays.
+  const now = current?.id ?? '';
+  const [picked, setPicked] = useState({ of: now, value: now });
+  const value = picked.of === now ? picked.value : now;
+  const setValue = (v: string) => setPicked({ of: now, value: v });
   if (member.status !== 'active') return <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>Can be placed once they join.</span>;
   const who = nameOf(member);
   return (

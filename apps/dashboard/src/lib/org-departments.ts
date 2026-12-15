@@ -21,7 +21,7 @@ import { logOrgAction, mutate, OrgError, type MutationContext } from '@/lib/orga
 
 type Queryable = Pick<ReturnType<typeof db>, 'query'>;
 
-/** Behind WR_ORG_DEPARTMENTS: on in staging first, prod on Rashad's go. Read on the server only. */
+/** Behind WR_ORG_DEPARTMENTS. Read on the server only. */
 export function orgDepartmentsOn(): boolean {
   return process.env.WR_ORG_DEPARTMENTS === 'on';
 }

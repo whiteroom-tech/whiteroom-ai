@@ -5,10 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/admin', () => ({ NotAdminError: class extends Error {} }));
-const dept = vi.hoisted(() => ({ create: vi.fn(async () => 'd1') }));
+const dept = vi.hoisted(() => ({
+  create: vi.fn(async () => 'd1'), rename: vi.fn(), remove: vi.fn(), place: vi.fn(), manager: vi.fn(),
+}));
 vi.mock('@/lib/org-departments', () => ({
   orgDepartmentsOn: () => process.env.WR_ORG_DEPARTMENTS === 'on',
-  createDepartment: dept.create, renameDepartment: vi.fn(), deleteDepartment: vi.fn(), placeMember: vi.fn(), setManager: vi.fn(),
+  createDepartment: dept.create, renameDepartment: dept.rename, deleteDepartment: dept.remove, placeMember: dept.place, setManager: dept.manager,
 }));
 vi.mock('@/lib/organizations', async () => {
   class OrgAccessError extends Error {}
@@ -20,13 +22,18 @@ vi.mock('@/lib/organizations', async () => {
   };
 });
 
-const { createOrgDepartment } = await import('@/lib/organization-actions');
-afterEach(() => { vi.unstubAllEnvs(); dept.create.mockClear(); });
+const actions = await import('@/lib/organization-actions');
+const { createOrgDepartment } = actions;
+afterEach(() => { vi.unstubAllEnvs(); Object.values(dept).forEach((f) => f.mockClear()); });
 
 describe('department actions', () => {
   it('are refused with the flag off, and nothing is written', async () => {
     expect(await createOrgDepartment('Claims')).toEqual({ ok: false, error: 'Not allowed.' });
-    expect(dept.create).not.toHaveBeenCalled();
+    expect(await actions.renameOrgDepartment('d1', 'Sales')).toEqual({ ok: false, error: 'Not allowed.' });
+    expect(await actions.deleteOrgDepartment('d1')).toEqual({ ok: false, error: 'Not allowed.' });
+    expect(await actions.setOrgMemberDepartment('u2', 'd1')).toEqual({ ok: false, error: 'Not allowed.' });
+    expect(await actions.setOrgDepartmentManager('u2', true)).toEqual({ ok: false, error: 'Not allowed.' });
+    for (const f of Object.values(dept)) expect(f).not.toHaveBeenCalled();
   });
 
   it('act on the caller’s own org with the flag on', async () => {

@@ -104,6 +104,20 @@ suite('departments against Postgres', () => {
     expect((await dept.readDepartments('t-o')).every((d) => d.people.length === 0)).toBe(true);
   });
 
+  it('logs a manager change once: setting the same value again writes nothing', async () => {
+    const claims = await dept.createDepartment(admin, 'Claims');
+    await dept.placeMember(admin, 't-mem', claims);
+    await q(`DELETE FROM organization_audit_log`);
+    await dept.setManager(admin, 't-mem', true);
+    await dept.setManager(admin, 't-mem', true);
+    await dept.setManager(admin, 't-mem', false);
+    const log = await q(`SELECT action, details FROM organization_audit_log WHERE org_id = 't-o' ORDER BY id`);
+    expect(log.map((r) => [r.action, r.details.departmentId, r.details.isManager])).toEqual([
+      ['department.manager', claims, true],
+      ['department.manager', claims, false],
+    ]);
+  });
+
   it('a department with no rules changes no fleet: no new number, no sync', async () => {
     const claims = await dept.createDepartment(admin, 'Claims');
     const gen = (await q(`SELECT baseline_gen FROM organizations WHERE id = 't-o'`))[0].baseline_gen;
