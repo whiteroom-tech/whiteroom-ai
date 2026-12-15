@@ -8,6 +8,7 @@ import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
 import { leaveOrg } from '@/lib/organization-actions';
 import type { OrgAuditEntry, OrgFleetRow, OrgMemberRow } from '@/lib/organizations';
 import { fmtCost, fmtCount, fmtDay, fmtTime, fmtTokens, plural } from '@/lib/format';
+import { useViewerZone } from '@/hooks/useViewerZone';
 import { AUDIT_FILTERS, StatusLine, ago, describeAudit, uniqueFleets, useAction, type AuditFilter } from './OrgPanels';
 import css from './rows.module.css';
 
@@ -60,6 +61,8 @@ export function FleetsRow({ fleets, members, windowDays, fleetHref, defaultOpen 
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const [picked, setOwner] = useState('');
+  // Last seen is relative to now: it waits for the client (null while server-rendering), so hydration matches.
+  const zone = useViewerZone();
   const names = namesOf(members);
   const owners = [...new Map(fleets.map((f) => [f.ownerUserId, names.owner(f)]))].sort((a, b) => a[1].localeCompare(b[1]));
   // A pick whose owner no longer has a fleet (after a refresh) falls back to everyone, never an empty table.
@@ -114,7 +117,7 @@ export function FleetsRow({ fleets, members, windowDays, fleetHref, defaultOpen 
                         <span role="cell" className="is-right is-num">{fmtCount(f.agentCount ?? 0)}</span>
                         <span role="cell" className={css.wrap}><ActiveNow f={f} /></span>
                         <span role="cell" className="is-right is-num">{fmtCost(f.spend?.costMicros ?? 0)}</span>
-                        <span role="cell" className={css.mute}>{ago(f.lastHeartbeat)}</span>
+                        <span role="cell" className={css.mute}>{zone === null ? '' : ago(f.lastHeartbeat)}</span>
                       </>
                     ) : (
                       <span role="cell" aria-colspan={4} className={`${css.mute} ${css.span4}`}>
@@ -150,9 +153,11 @@ export function ActivityRow({ audit, members }: { audit: OrgAuditEntry[]; member
   const filter = chips.includes(picked) ? picked : 'all';
   const actions: readonly string[] | null = AUDIT_FILTERS[filter].actions;
   const shown = actions ? audit.filter((e) => actions.includes(e.action)) : audit;
+  // Dates wait for the viewer's zone (null while server-rendering), so hydration matches.
+  const zone = useViewerZone();
   const latest = audit[0] ? describeAudit(audit[0], names.email) : null;
   const summary = latest
-    ? `Latest: ${[[latest.actor, latest.verb, latest.target, latest.dept].filter(Boolean).join(' '), fmtDay(audit[0].createdAt)].filter(Boolean).join(' · ')}`
+    ? `Latest: ${[[latest.actor, latest.verb, latest.target, latest.dept].filter(Boolean).join(' '), zone === null ? '' : fmtDay(audit[0].createdAt)].filter(Boolean).join(' · ')}`
     : 'Nothing yet.';
 
   return (
@@ -171,7 +176,7 @@ export function ActivityRow({ audit, members }: { audit: OrgAuditEntry[]; member
         const d = describeAudit(e, names.email);
         return (
           <div key={e.id} className={css.entry}>
-            <time dateTime={e.createdAt}>{when(e.createdAt)}</time>
+            <time dateTime={e.createdAt}>{zone === null ? null : when(e.createdAt)}</time>
             <div>
               <b>{d.actor}</b>{d.staff && <> <Tag tone="ho">WhiteRoom support</Tag></>} <span>{d.verb}</span>
               {d.target && <> <b>{d.target}</b></>}{d.dept && <> <b>{d.dept}</b></>}

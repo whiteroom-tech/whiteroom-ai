@@ -69,3 +69,20 @@ describe('Membership activity, departments', () => {
     expect(el.textContent).toContain('cy@acme.test');
   });
 });
+
+describe('Membership activity, hydration', () => {
+  it('the server leaves the date out and hydration matches; the date appears once the zone is known', async () => {
+    const { renderToString } = await import('react-dom/server');
+    const { hydrateRoot } = await import('react-dom/client');
+    const audit = [entry('1', 'member.role', { to: 'admin' }, 'cy@acme.test')];
+    const html = renderToString(h(ActivityRow, { audit, members: [] }));
+    expect(html).not.toContain('Dec');
+    el = document.createElement('div');
+    el.innerHTML = html;
+    document.body.appendChild(el);
+    const recoverable = vi.fn();
+    await act(async () => { root = hydrateRoot(el, h(ActivityRow, { audit, members: [] }), { onRecoverableError: recoverable }); });
+    expect(recoverable).not.toHaveBeenCalled();
+    expect(el.querySelector('#org-activity-button')!.textContent).toContain('· Dec 14');
+  });
+});
