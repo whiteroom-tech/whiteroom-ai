@@ -366,13 +366,16 @@ export function orgCapNote(rule: GovernanceRule, rules: readonly GovernanceRule[
   if (caps.some(deptOf)) {
     const who = (r: GovernanceRule, start = false) => { const d = deptOf(r); return d ? possessive(d) : r.orgRuleId ? `${start ? 'The' : 'the'} org’s` : start ? 'Your' : 'your'; };
     const amount = (r: GovernanceRule) => money(r.params as SpendCapParams);
-    const lowest = (xs: GovernanceRule[]) => xs.sort((a, b) => (a.params as SpendCapParams).dailyCap - (b.params as SpendCapParams).dailyCap)[0];
+    const capOf = (r: GovernanceRule) => (r.params as SpendCapParams).dailyCap;
+    // Sorts in place: `stops` is lowest first after this.
+    const lowest = (xs: GovernanceRule[]) => xs.sort((a, b) => capOf(a) - capOf(b))[0];
     const stops = caps.filter((r) => r.mode === 'enforce' && r.response !== 'notify');
     const stop = lowest(stops);
     const alert = lowest(caps.filter((r) => r.mode === 'enforce' && r.response === 'notify'));
-    const said = stop && alert && (alert.params as SpendCapParams).dailyCap < (stop.params as SpendCapParams).dailyCap
+    const said = stop && alert && capOf(alert) < capOf(stop)
       ? [`Alerts at ${amount(alert)} (${who(alert)} cap). Stops calls at ${amount(stop)} (${who(stop)} cap).`]
-      : stops.length > 1 ? [`${who(stop, true)} ${amount(stop)} cap is lower, so it applies.`] : [];
+      // Equal caps: neither is lower, so nothing to say.
+      : stops.length > 1 && capOf(stops[0]) < capOf(stops[1]) ? [`${who(stop, true)} ${amount(stop)} cap is lower, so it applies.`] : [];
     for (const w of caps.filter((r) => r.mode === 'watch' && deptOf(r))) said.push(`${possessive(deptOf(w)!)} ${amount(w)} cap is on Watch, so it only records.`);
     return said.join(' ') || null;
   }

@@ -43,8 +43,9 @@ export type BaselineChange =
   /**
    * `ruleId`: the rule's id, kept by saves since departments (M2); older entries have none.
    * `department`: its name then, for a save of a department's rules; none for the org's.
+   * `departmentId`: that department's id (it outlives a rename).
    */
-  | (EntryBase & { kind: 'save'; department?: string; changes: Array<{ ruleType: string; ruleId?: string; before: RuleSnap | null; after: RuleSnap | null }> })
+  | (EntryBase & { kind: 'save'; department?: string; departmentId?: string; changes: Array<{ ruleType: string; ruleId?: string; before: RuleSnap | null; after: RuleSnap | null }> })
   | (EntryBase & { kind: 'exclusions'; leftOut: string[]; putBack: string[] })
   | (EntryBase & { kind: 'unreadable' });
 
@@ -623,7 +624,8 @@ export function parseChange(row: { id: string; actor: string | null; createdAt: 
   if (row.action === 'baseline.exclusions' && d) return { ...base, kind: 'exclusions', leftOut: strings(d.leftOut), putBack: strings(d.putBack) };
   // A department's save never changes an org rule's version, so one this page can't read leaves the org's counts alone.
   const department = row.action === 'department_rules.save' ? (typeof d?.department === 'string' ? d.department : 'A department') : undefined;
-  if (department !== undefined && (!d || !Array.isArray(d.changes))) return { ...base, kind: 'save', department, changes: [] };
+  const departmentId = department !== undefined && typeof d?.departmentId === 'string' ? { departmentId: d.departmentId } : {};
+  if (department !== undefined && (!d || !Array.isArray(d.changes))) return { ...base, kind: 'save', department, ...departmentId, changes: [] };
   if ((row.action !== 'baseline.save' && department === undefined) || !d || !Array.isArray(d.changes)) return { ...base, kind: 'unreadable' };
   const snap = (v: unknown): RuleSnap | null => {
     if (!v || typeof v !== 'object') return null;
@@ -633,11 +635,11 @@ export function parseChange(row: { id: string; actor: string | null; createdAt: 
   };
   const changes: SaveChange[] = [];
   for (const c of d.changes) {
-    if (!c || typeof c !== 'object' || typeof (c as Record<string, unknown>).ruleType !== 'string') return department !== undefined ? { ...base, kind: 'save', department, changes: [] } : { ...base, kind: 'unreadable' };
+    if (!c || typeof c !== 'object' || typeof (c as Record<string, unknown>).ruleType !== 'string') return department !== undefined ? { ...base, kind: 'save', department, ...departmentId, changes: [] } : { ...base, kind: 'unreadable' };
     const o = c as Record<string, unknown>;
     changes.push({ ruleType: o.ruleType as string, ...(typeof o.ruleId === 'string' && { ruleId: o.ruleId }), before: snap(o.before), after: snap(o.after) });
   }
-  if (department !== undefined) return { ...base, kind: 'save', department, changes };
+  if (department !== undefined) return { ...base, kind: 'save', department, ...departmentId, changes };
   return changes.length ? { ...base, kind: 'save', changes } : { ...base, kind: 'unreadable' };
 }
 

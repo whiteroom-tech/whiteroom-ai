@@ -21,7 +21,8 @@ import { orgDepartmentsOn } from '@/lib/org-departments-flag';
 import { getActiveMembership } from '@/lib/org-membership';
 
 /** Who set an org-managed rule: the org, or the owner's department (its name and who manages it, or null when no one does). */
-export interface RuleSource { kind: 'org' | 'department'; name: string; manager: string | null }
+/** Who set an org-managed rule. `manager`: the department's managers, the viewer left out; `you`: the viewer manages it. */
+export interface RuleSource { kind: 'org' | 'department'; name: string; manager: string | null; you?: true }
 
 export interface OrgBaselineView {
   /** WR_ORG_BASELINE. */
@@ -82,26 +83,30 @@ export async function readOrgBaselineView(fleetId: unknown, actorIds: unknown = 
       }
     }
     const orgName = org ? String(org.orgName) : null;
-    return { on: true, orgName, labels, ...(departments && await departmentView(org.orgId, orgName!, owner!, fleetId)) };
+    return { on: true, orgName, labels, ...(departments && await departmentView(org.orgId, orgName!, owner!, fleetId, userId)) };
   } catch {
     return UNKNOWN;
   }
 }
 
-/** Who set each of the fleet's org-managed rules, and whether its department's change is still on its way. Two reads, never one per rule. */
-async function departmentView(orgId: string, orgName: string, owner: string, fleetId: string): Promise<Pick<OrgBaselineView, 'sources' | 'updating'>> {
+/**
+ * Who set each of the fleet's org-managed rules, and whether its department's change is still on its way. Two reads, never one per rule.
+ * Every department's rules, not only the owner's: after a move, the old department's rules stay on the fleet until its next sync, and still name it.
+ */
+async function departmentView(orgId: string, orgName: string, owner: string, fleetId: string, viewer: string): Promise<Pick<OrgBaselineView, 'sources' | 'updating'>> {
   const [{ rows }, { rows: pending }] = await Promise.all([
     db().query(
-      `SELECT r.id, 'org' AS kind, NULL::text AS name, NULL::text[] AS managers FROM org_rules r WHERE r.org_id = $1
+      `SELECT r.id, 'org' AS kind, NULL::text AS name, NULL::text[] AS managers, false AS you FROM org_rules r WHERE r.org_id = $1
        UNION ALL
        SELECT r.id, 'department', d.name,
               ARRAY(SELECT COALESCE(NULLIF(u.name, ''), u.email) FROM org_department_members x JOIN users u ON u.id = x.user_id
-                     WHERE x.org_id = d.org_id AND x.department_id = d.id AND x.is_manager ORDER BY 1)
-         FROM org_department_members m
-         JOIN org_departments d ON d.org_id = m.org_id AND d.id = m.department_id
-         JOIN department_rules r ON r.org_id = d.org_id AND r.department_id = d.id
-        WHERE m.org_id = $1 AND m.user_id = $2`,
-      [orgId, owner],
+                     WHERE x.org_id = d.org_id AND x.department_id = d.id AND x.is_manager AND x.user_id <> $2 ORDER BY 1),
+              EXISTS (SELECT 1 FROM org_department_members x
+                       WHERE x.org_id = d.org_id AND x.department_id = d.id AND x.is_manager AND x.user_id = $2)
+         FROM department_rules r
+         JOIN org_departments d ON d.org_id = r.org_id AND d.id = r.department_id
+        WHERE r.org_id = $1`,
+      [orgId, viewer],
     ),
     // Pending since a save of the department's rules: its own fan-out marks the fleet right after the save.
     db().query(
@@ -118,7 +123,7 @@ async function departmentView(orgId: string, orgName: string, owner: string, fle
   for (const r of rows) {
     const managers = ((r.managers ?? []) as Array<string | null>).filter(Boolean);
     sources[String(r.id)] = r.kind === 'department'
-      ? { kind: 'department', name: String(r.name), manager: managers.length ? managers.join(', ') : null }
+      ? { kind: 'department', name: String(r.name), manager: managers.length ? managers.join(', ') : null, ...(r.you && { you: true as const }) }
       : { kind: 'org', name: orgName, manager: null };
   }
   return { sources, updating: pending[0] ? String(pending[0].name) : null };

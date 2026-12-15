@@ -1389,6 +1389,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                   </section>
                 )}
 
+                {orgShown?.updating && <p className="ctl-cap" role="status" style={{ margin: 0 }}>{orgShown.updating} is updating a rule; this page shows what is on the fleet now.</p>}
                 {!hasLists ? (
                   <section className="wr-panel ctl-card ctl-state">
                     <h2 className="wr-panel__title ctl-card__title">No rules yet</h2>
@@ -1441,7 +1442,6 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                   orgName={orgShown?.orgName ?? null}
                   source={sourceOf(edited)}
                   note={orgCapNote(edited, rules, orgShown?.sources)}
-                  updating={orgShown?.updating ?? null}
                   status={ruleStatus(edited, { week: weekOf(edited), wouldAct: wouldOf(edited), neverFirst: neverFirst(edited) })}
                   history={history.filter((h) => h.ruleId === edited.id)}
                   actors={actors}

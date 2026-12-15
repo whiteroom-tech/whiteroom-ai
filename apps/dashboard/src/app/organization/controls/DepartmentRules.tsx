@@ -83,7 +83,8 @@ export function DepartmentRules({ data, departmentId, viewer, fleets, fleetIds, 
   const n = covered.length;
 
   // The department's removed rules, by id (its saves keep each rule's id): a fleet whose engine still has one shows Removal failed.
-  const removed = new Map(data.changes.flatMap((e) => (e.kind === 'save' && e.department === dept.name
+  // Matched on the department's id, so its saves still count after a rename.
+  const removed = new Map(data.changes.flatMap((e) => (e.kind === 'save' && e.departmentId === dept.id
     ? e.changes.flatMap((c) => (!c.after && c.ruleId && isOrgRuleType(c.ruleType) ? [[c.ruleId, c.ruleType] as const] : []))
     : [])));
   const statusOf = new Map(live.statuses.map((s) => [s.fleetId, s]));

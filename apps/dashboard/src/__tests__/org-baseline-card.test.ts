@@ -492,16 +492,29 @@ describe('departments on the card (department managers MVP §3.1, §3.2)', () =>
       expect(document.querySelector('[role="alert"]')!.textContent).toBe('You no longer manage Claims. Reload.');
       await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
       expect(acts.status).toHaveBeenCalledTimes(1);
+      // A fresh page read (the mark given back) clears it, and the poll runs again.
+      acts.status.mockResolvedValue({ ok: true, statuses: [full('claims-intake'), full('renewals')], readAt: AT });
+      act(() => { root!.render(h(DepartmentRules, { data: { ...MINE, readAt: '2026-12-13T14:06:00Z', statuses: [full('claims-intake'), { ...full('renewals'), status: 'pending', updatedAt: '2026-12-13T14:06:00Z' }] }, departmentId: 'd-claims', viewer: 'manager', fleets: DATA.fleets, fleetIds: FLEETS, windowDays: 7, actions: { save: acts.dept, status: acts.status, retry: acts.retry } })); });
+      expect(document.querySelector('[role="alert"]')).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+      expect(acts.status).toHaveBeenCalledTimes(2);
     } finally { vi.useRealTimers(); }
   });
 
   it('a removed Claims rule still on a fleet: Not set · still on renewals, and Removal failed with why', () => {
-    const removedAt = { id: '9', kind: 'save' as const, actor: 'Dana Lee', createdAt: AT, department: 'Claims', changes: [{ ruleType: 'spend_cap', ruleId: 'dr-cap', before: { mode: 'watch' as const, response: null, alsoNotify: false, params: CLAIMS_CAP.params }, after: null }] };
+    const removedAt = { id: '9', kind: 'save' as const, actor: 'Dana Lee', createdAt: AT, department: 'Claims', departmentId: 'd-claims', changes: [{ ruleType: 'spend_cap', ruleId: 'dr-cap', before: { mode: 'watch' as const, response: null, alsoNotify: false, params: CLAIMS_CAP.params }, after: null }] };
     const data: BaselineData = { ...MINE, departments: [{ ...MINE.departments![0], rules: [] }, MINE.departments![1]], changes: [removedAt], statuses: [st('claims-intake'), { ...st('renewals'), on: ['or-a', 'or-c', 'dr-cap'] }] };
     asManager(data);
     expect(row('Spend cap')!.textContent).toContain('Not set · still on renewals');
     expect(text()).toContain('Removal failed');
     expect(text()).toContain('The old Claims rule is still on this fleet.');
+    // Renamed since: the save still counts (matched on the id); another department's save with the old name doesn't.
+    act(() => root?.unmount()); root = null;
+    asManager({ ...data, departments: [{ ...data.departments![0], name: 'Claims Ops' }, data.departments![1]] });
+    expect(row('Spend cap')!.textContent).toContain('Not set · still on renewals');
+    act(() => root?.unmount()); root = null;
+    asManager({ ...data, changes: [{ ...removedAt, departmentId: 'd-sales' }] });
+    expect(row('Spend cap')!.textContent).not.toContain('still on');
   });
 
   it('turning a department rule Off asks first, then takes it away', async () => {

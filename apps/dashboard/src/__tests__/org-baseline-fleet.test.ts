@@ -105,6 +105,9 @@ describe('which cap applies, with a department’s cap (department managers MVP 
     expect(orgCapNote(org, [org, claims(5)], src)).toBe('Claims’ $5 cap is lower, so it applies.');
     expect(orgCapNote(org, [org, claims(5), cap('c1', 3)], src)).toBe('Your $3 cap is lower, so it applies.');
     expect(orgCapNote(org, [org, claims(12, { response: 'notify' })], src)).toBeNull();
+    // Equal caps: neither is lower.
+    expect(orgCapNote(org, [org, claims(10)], src)).toBeNull();
+    expect(orgCapNote(org, [org, claims(10), cap('c1', 10)], src)).toBeNull();
     expect(orgCapNote(org, [org, claims(5, { mode: 'watch' })], src)).toBe('Claims’ $5 cap is on Watch, so it only records.');
     // A token cap, or a cap per run, isn't compared with dollars a day.
     expect(orgCapNote(org, [org, claims(5, { params: { dailyCap: 5, unit: 'tokens', scope: 'day' } })], src)).toBeNull();
@@ -119,6 +122,9 @@ describe('who set a rule (department managers MVP §3.3)', () => {
     expect(setByLine('Northwind Mutual')).toBe('Set by Northwind Mutual. Ask an org admin to change it.');
     expect(setByLine('Northwind Mutual', { kind: 'department', name: 'Claims', manager: 'Dana Lee' })).toBe('Set by Claims (Dana Lee). Ask them to change it.');
     expect(setByLine('Northwind Mutual', { kind: 'department', name: 'Sales', manager: null })).toBe('Set by Sales. Sales has no manager, so ask your org admin.');
+    // Claims' manager on their own fleet: not told to ask themselves.
+    expect(setByLine('Northwind Mutual', { kind: 'department', name: 'Claims', manager: null, you: true })).toBe('Set by Claims (you).');
+    expect(setByLine('Northwind Mutual', { kind: 'department', name: 'Claims', manager: 'Sam Ortiz', you: true })).toBe('Set by Claims (you).');
   });
 });
 
@@ -237,13 +243,17 @@ describe('the Controls page', () => {
     expect(recent.textContent).not.toContain('Undo this change');
   });
 
-  it('a department’s rule: its name as the tag, the same lock, “Set by Claims (Dana Lee)”, and the updating note', async () => {
+  it('a department’s rule: its name as the tag, the same lock, “Set by Claims (Dana Lee)”; the updating note once, above the rules', async () => {
     m.rules = [...ORG_RULES, { ...base, id: 'd1', orgRuleId: 'dr-tools', ruleType: 'tool_list', mode: 'watch', params: { blockedTools: ['send_email'] } }];
     m.view = {
       on: true, orgName: 'Northwind Mutual', labels: { admin1: 'Dana Lee (Claims manager)' }, updating: 'Claims',
       sources: { 'or-allow': { kind: 'org', name: 'Northwind Mutual', manager: null }, 'dr-tools': { kind: 'department', name: 'Claims', manager: 'Dana Lee' } },
     };
     await mount();
+    // Above the list, even before the new rule has a row to open.
+    const note = el.querySelector('p[role="status"]')!;
+    expect(note.textContent).toBe('Claims is updating a rule; this page shows what is on the fleet now.');
+    expect(note.compareDocumentPosition(el.querySelector('button.ctl-row')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const tools = [...el.querySelectorAll('button.ctl-row')].find((b) => b.querySelector('.wr-tag')?.textContent === 'Claims') as HTMLButtonElement;
     expect(tools).toBeTruthy();
     expect(tools.querySelector('.ctl-row__lock')?.getAttribute('title')).toBe('Set by Claims (Dana Lee)');
@@ -251,7 +261,8 @@ describe('the Controls page', () => {
     await act(async () => { tools.click(); }); await flush();
     const panel = el.querySelector('aside[aria-label="Rule set by your organization"]')!;
     expect(panel.textContent).toContain('Set by Claims (Dana Lee). Ask them to change it.');
-    expect(panel.textContent).toContain('Claims is updating a rule; this page shows what is on the fleet now.');
+    expect(panel.textContent).not.toContain('is updating a rule');
+    expect(el.textContent!.split('is updating a rule')).toHaveLength(2);
   });
 
   it('the view is asked once, with the accounts the history names; no member ids come back', async () => {

@@ -56,7 +56,9 @@ export const POLL_MS = [2000, 4000, 8000, 15000] as const;
  */
 export function useLiveStatuses(data: BaselineData, isPending: (statuses: readonly BaselineStatus[], now: number) => boolean, status: BaselineActions['status']): { statuses: BaselineStatus[]; readAt: string; denied?: string } {
   const [live, setLive] = useState<{ statuses: BaselineStatus[]; readAt: string; of: string } | null>(null);
-  const [denied, setDenied] = useState<string | null>(null);
+  // A refused poll, until the page reads again (a fresh read may find the mark back).
+  const [refused, setDenied] = useState<{ error: string; of: string } | null>(null);
+  const denied = refused && refused.of === data.readAt ? refused.error : null;
   const cur = live && live.of === data.readAt ? live : { statuses: data.statuses, readAt: data.readAt, of: data.readAt };
   const [polls, setPolls] = useState({ n: 0, of: data.readAt });
   const n = polls.of === data.readAt ? polls.n : 0;
@@ -71,7 +73,7 @@ export function useLiveStatuses(data: BaselineData, isPending: (statuses: readon
       const r = await status().catch(() => null);
       if (gone) return;
       if (r?.ok) setLive({ statuses: r.statuses, readAt: r.readAt, of: data.readAt });
-      else if (r?.denied) setDenied(r.error);
+      else if (r?.denied) setDenied({ error: r.error, of: data.readAt });
       setPolls({ n: n + 1, of: data.readAt });
     };
     t = setTimeout(tick, POLL_MS[Math.min(n, POLL_MS.length - 1)]);

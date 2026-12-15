@@ -15,13 +15,14 @@ import type { GovernanceHistoryEntry, GovernanceRule, KeywordParams, ModelAllowl
 import { HistoryLine } from './HistoryLine';
 import { RuleCategory } from './RuleCategory';
 
-/** Who set it, for the lock: "Set by Northwind Mutual", "Set by Claims (Dana Lee)". */
+/** Who set it, for the lock: "Set by Northwind Mutual", "Set by Claims (Dana Lee)", "Set by Claims (you)". */
 export const setBy = (orgName: string | null, source?: RuleSource) =>
-  `Set by ${source?.kind === 'department' ? `${source.name}${source.manager ? ` (${source.manager})` : ''}` : orgName ?? 'your organization'}`;
+  `Set by ${source?.kind === 'department' ? `${source.name}${source.you ? ' (you)' : source.manager ? ` (${source.manager})` : ''}` : orgName ?? 'your organization'}`;
 
-/** "Set by Northwind Mutual. Ask an org admin to change it.", "Set by Claims (Dana Lee). Ask them to change it." */
+/** "Set by Northwind Mutual. Ask an org admin to change it.", "Set by Claims (Dana Lee). Ask them to change it.", "Set by Claims (you)." */
 export function setByLine(orgName: string | null, source?: RuleSource): string {
   if (source?.kind !== 'department') return `${setBy(orgName)}. Ask an org admin to change it.`;
+  if (source.you) return `${setBy(orgName, source)}.`;
   return source.manager ? `${setBy(orgName, source)}. Ask them to change it.` : `${setBy(orgName, source)}. ${source.name} has no manager, so ask your org admin.`;
 }
 
@@ -35,15 +36,13 @@ export function orgRuleValues(rule: Pick<GovernanceRule, 'ruleType' | 'params'>)
   return [];
 }
 
-export function OrgRulePanel({ rule, orgName, source, note = null, updating = null, status, history, actors, onClose }: {
+export function OrgRulePanel({ rule, orgName, source, note = null, status, history, actors, onClose }: {
   rule: GovernanceRule;
   orgName: string | null;
   /** Departments on: who set it, when it isn't the org. */
   source?: RuleSource;
   /** Which spend cap applies (controls-view orgCapNote). */
   note?: string | null;
-  /** The owner's department while a change of its is still being applied. */
-  updating?: string | null;
   /** The rule's status line, as the editor shows it. */
   status: string;
   /** This rule's changes, newest first. */
@@ -78,7 +77,6 @@ export function OrgRulePanel({ rule, orgName, source, note = null, updating = nu
         <span>{setByLine(orgName, source)}</span>
       </p>
       {note && <p className="ctl-row__note" style={{ margin: 0 }}>{note}</p>}
-      {updating && <p style={{ margin: 0, color: 'var(--tx2)' }}>{updating} is updating a rule; this page shows what is on the fleet now.</p>}
       {history.length > 0 && (
         <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <p className="gov-eyebrow">Changes</p>

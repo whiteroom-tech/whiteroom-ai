@@ -155,6 +155,7 @@ suite('department managers’ access against Postgres', () => {
     const data = await base.readBaselineData('t-o', [{ fleetId: 'claims-intake', ownerUserId: 't-cleo' }], claims);
     expect(data.rules).toHaveLength(1);
     expect(data.departments!.map((d) => d.name)).toEqual(['Claims']);
+    expect(new Set(data.changes.map((c) => c.kind === 'save' && c.departmentId))).toEqual(new Set([claims]));
     expect(new Set(data.changes.map((c) => c.kind === 'save' && c.department))).toEqual(new Set(['Claims']));
     expect(data.fleetDepartment).toEqual({ 'claims-intake': claims });
   });
@@ -169,10 +170,19 @@ suite('department managers’ access against Postgres', () => {
     expect(v.sources).toEqual({
       [orgCap]: { kind: 'org', name: 'Northwind Mutual', manager: null },
       [claimsCap.id]: { kind: 'department', name: 'Claims', manager: 'Dana Lee, Sam Ortiz' },
+      // Every department's rules are named, so a rule left from an old department still says whose it is.
+      [salesCap.id]: { kind: 'department', name: 'Sales', manager: null },
     });
     expect(v.labels).toEqual({ 't-dana': 'Dana Lee (Claims manager)', 't-adm': 'Ada Admin (org admin)' });
+    // Dana on her own fleet: she is the manager, left out of the names.
+    who.id = 't-dana';
+    expect((await view.readOrgBaselineView('fleet-dana')).sources![claimsCap.id]).toEqual({ kind: 'department', name: 'Claims', manager: 'Sam Ortiz', you: true });
     who.id = 't-sol';
     expect((await view.readOrgBaselineView('sales-desk')).sources![salesCap.id]).toEqual({ kind: 'department', name: 'Sales', manager: null });
+    // Sol moved to Claims: Sales' rule is still on his fleet until it syncs, and still names Sales.
+    await dept.placeMember(admin, 't-sol', claims);
+    expect((await view.readOrgBaselineView('sales-desk')).sources![salesCap.id]).toEqual({ kind: 'department', name: 'Sales', manager: null });
+    await dept.placeMember(admin, 't-sol', sales);
     // With the flag off, today's view: no sources, nobody named as a manager.
     process.env.WR_ORG_DEPARTMENTS = 'off';
     who.id = 't-cleo';
