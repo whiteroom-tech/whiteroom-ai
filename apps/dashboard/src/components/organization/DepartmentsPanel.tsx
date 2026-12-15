@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
 import type { OrgFleetRow, OrgMemberRow } from '@/lib/organizations';
 import type { Department } from '@/lib/org-departments';
-import { Panel, StatusLine, button, useAction } from './OrgPanels';
+import { Panel, StatusLine, button, field, useAction } from './OrgPanels';
 
 // Departments on the org console's People and fleets tab (department managers
 // MVP §3.1): owners and admins group people and mark managers. Nothing here
@@ -22,17 +22,14 @@ export interface DepartmentActions {
 
 const nameOf = (m: Pick<OrgMemberRow, 'name' | 'email'> | undefined) => m?.name || m?.email || 'Someone';
 const fleetsWord = (n: number) => `${n} ${n === 1 ? 'fleet' : 'fleets'}`;
+/** "1 fleet gets", "2 fleets get". */
+const fleetsGet = (n: number) => `${fleetsWord(n)} ${n === 1 ? 'gets' : 'get'}`;
 
 /** A department's fleets: the fleets its people own (the console lists owned fleets only). */
 export function departmentFleets(d: Department, fleets: readonly OrgFleetRow[]): number {
   const people = new Set(d.people.map((p) => p.userId));
   return new Set(fleets.filter((f) => people.has(f.ownerUserId)).map((f) => f.fleetId)).size;
 }
-
-const field: React.CSSProperties = {
-  background: 'var(--sunk)', border: '1px solid var(--line)', borderRadius: 7,
-  padding: '8px 10px', color: 'var(--tx)', fontSize: 'var(--fs-md)', fontFamily: 'inherit',
-};
 
 export function DepartmentsPanel({ departments, members, fleets, actions }: {
   departments: Department[];
@@ -97,7 +94,7 @@ export function DepartmentsPanel({ departments, members, fleets, actions }: {
       <ConfirmDialog
         open={!!deleting}
         title={deleting ? `Delete ${deleting.name}?` : ''}
-        body={deleting ? `Its rules come off its ${fleetsWord(departmentFleets(deleting, fleets))}. The org's rules stay. Its ${deleting.people.length} ${deleting.people.length === 1 ? 'person stays' : 'people stay'} in the org with no department.` : ''}
+        body={deleting ? `${deleting.rules ? `Its rules come off its ${fleetsWord(departmentFleets(deleting, fleets))}. The org's rules stay. ` : ''}Its ${deleting.people.length} ${deleting.people.length === 1 ? 'person stays' : 'people stay'} in the org with no department.` : ''}
         confirmLabel="Delete"
         busy={pending}
         onCancel={() => setDeleting(null)}
@@ -105,7 +102,8 @@ export function DepartmentsPanel({ departments, members, fleets, actions }: {
           const d = deleting!;
           const n = d.people.length;
           run(() => actions.remove(d.id),
-            n ? `${d.name} deleted. ${n} ${n === 1 ? 'person has' : 'people have'} no department now; their ${fleetsWord(departmentFleets(d, fleets))} get only the org's rules.` : `${d.name} deleted.`,
+            n && d.rules ? `${d.name} deleted. ${n} ${n === 1 ? 'person has' : 'people have'} no department now; their ${fleetsGet(departmentFleets(d, fleets))} only the org's rules.`
+              : n ? `${d.name} deleted. ${n} ${n === 1 ? 'person has' : 'people have'} no department now.` : `${d.name} deleted.`,
             () => { setDeleting(null); setOpen(null); });
         }}
       />
@@ -167,27 +165,38 @@ function DepartmentDetail({ d, byId, pending, run, actions, onDelete }: {
 }
 
 /** The Members table's Department column: a picker for active members; invited ones can't be placed yet. */
-export function DepartmentPicker({ member, departments, fleets, place }: {
+export function DepartmentPicker({ member, current, owned, departments, place }: {
   member: OrgMemberRow;
+  /** Their department now, and the fleets they own: worked out once for the whole table (departmentIndex). */
+  current: Department | null;
+  owned: number;
   departments: Department[];
-  fleets: OrgFleetRow[];
   place: DepartmentActions['place'];
 }) {
   const { pending, message, run } = useAction();
+  // Shown at once, so the picker doesn't snap back while the move saves; put back if it's refused.
+  const [value, setValue] = useState(current?.id ?? '');
   if (member.status !== 'active') return <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>Can be placed once they join.</span>;
-  const current = departments.find((d) => d.people.some((p) => p.userId === member.userId)) ?? null;
   const who = nameOf(member);
-  const owned = new Set(fleets.filter((f) => f.ownerUserId === member.userId).map((f) => f.fleetId)).size;
   return (
     <div style={{ display: 'grid', gap: 4 }}>
       <select
         aria-label={`Department for ${who}`}
-        value={current?.id ?? ''}
+        value={value}
         disabled={pending}
         onChange={(e) => {
           const to = departments.find((d) => d.id === e.target.value) ?? null;
           const managed = current?.people.find((p) => p.userId === member.userId)?.isManager ? ` ${who} no longer manages ${current!.name}.` : '';
-          run(() => place(member.userId, to?.id ?? null), `${who}'s ${fleetsWord(owned)} now get ${to ? `${to.name} rules` : "only the org's rules"}.${managed}`);
+          // A department's rules reach the fleets only when one of the two sets any.
+          const what = (to?.rules ?? 0) + (current?.rules ?? 0) > 0
+            ? `${who}'s ${fleetsGet(owned)} ${to ? `${to.name} rules` : "only the org's rules"} now.`
+            : to ? `${who} is in ${to.name} now.` : `${who} has no department now.`;
+          setValue(to?.id ?? '');
+          run(async () => {
+            const res = await place(member.userId, to?.id ?? null);
+            if (!res.ok) setValue(current?.id ?? '');
+            return res;
+          }, `${what}${managed}`);
         }}
         style={{ ...field, padding: '5px 8px' }}
       >
@@ -197,4 +206,13 @@ export function DepartmentPicker({ member, departments, fleets, place }: {
       <StatusLine message={message} />
     </div>
   );
+}
+
+/** Each member's department and owned-fleet count, built once per render of the table, not per row. */
+export function departmentIndex(departments: readonly Department[], fleets: readonly OrgFleetRow[]) {
+  const dept = new Map<string, Department>();
+  for (const d of departments) for (const p of d.people) dept.set(p.userId, d);
+  const owned = new Map<string, Set<string>>();
+  for (const f of fleets) owned.set(f.ownerUserId, (owned.get(f.ownerUserId) ?? new Set()).add(f.fleetId));
+  return { departmentOf: (userId: string) => dept.get(userId) ?? null, ownedBy: (userId: string) => owned.get(userId)?.size ?? 0 };
 }

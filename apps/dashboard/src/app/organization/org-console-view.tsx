@@ -11,7 +11,7 @@ import {
   createOrgDepartment, deleteOrgDepartment, inviteOrgMember, removeOrgMember, renameOrgDepartment, setOrgDepartmentManager, setOrgMemberDepartment, setOrgMemberRole,
 } from '@/lib/organization-actions';
 import type { Department } from '@/lib/org-departments';
-import { DepartmentPicker, DepartmentsPanel, type DepartmentActions } from '@/components/organization/DepartmentsPanel';
+import { DepartmentPicker, DepartmentsPanel, departmentIndex, type DepartmentActions } from '@/components/organization/DepartmentsPanel';
 import type { MyOrganization } from '@/lib/organizations';
 import { canManage, ROLE_LABELS } from '@/lib/org-roles';
 import { ORG_SHARES, ORG_TAB_LABELS, tabHref, tabsFor, type OrgTab } from '@/lib/org-console';
@@ -68,6 +68,7 @@ export function OrgConsoleView({
   const manager = role ? canManage(role) : false;
   const tabs = org ? tabsFor(role) : [];
   const nav = tabs.map((t) => ({ href: tabHref(t, windowDays), label: ORG_TAB_LABELS[t], active: t === tab }));
+  const index = departments ? departmentIndex(departments, org?.fleets ?? []) : null;
 
   const Body = consoleMode ? 'main' : 'div';
   const inner = (
@@ -118,9 +119,12 @@ export function OrgConsoleView({
                       viewerId={viewerId}
                       permissions={permissionsFor(membership!.role)}
                       actions={{ add: inviteOrgMember, remove: removeOrgMember, setRole: setOrgMemberRole }}
-                      extra={departments ? {
+                      extra={departments && index ? {
                         head: 'Department',
-                        cell: (m) => <DepartmentPicker member={m} departments={departments} fleets={org.fleets ?? []} place={DEPARTMENT_ACTIONS.place} />,
+                        cell: (m) => (
+                          <DepartmentPicker key={index.departmentOf(m.userId)?.id ?? ''} member={m} current={index.departmentOf(m.userId)} owned={index.ownedBy(m.userId)}
+                            departments={departments} place={DEPARTMENT_ACTIONS.place} />
+                        ),
                       } : undefined}
                     />
                     {org.audit && <AuditPanel audit={org.audit} filters />}

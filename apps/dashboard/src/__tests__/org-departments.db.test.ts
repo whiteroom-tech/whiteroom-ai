@@ -16,8 +16,8 @@ vi.mock('server-only', () => ({}));
 vi.mock('@/auth', () => ({ auth: async () => null }));
 vi.mock('@/lib/admin', () => ({ NotAdminError: class extends Error {}, requireAdmin: vi.fn(), logAdminAction: vi.fn() }));
 vi.mock('@/lib/entitlements', () => ({ fleetCountSql: () => '0', resolvePlan: vi.fn() }));
-const afterMembershipChange = vi.fn(async () => {});
-vi.mock('@/lib/org-baseline-sync', async (orig) => ({ ...(await orig<typeof import('@/lib/org-baseline-sync')>()), afterMembershipChange }));
+const syncOrgFleets = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('@/lib/org-baseline-sync', async (orig) => ({ ...(await orig<typeof import('@/lib/org-baseline-sync')>()), syncOrgFleets }));
 
 const migration = (f: string) => fileURLToPath(new URL(`../../migrations/${f}`, import.meta.url));
 const psql = (args: string[]) => execFileSync('psql', ['-h', HOST, '-p', PORT, '-d', DB!, '-v', 'ON_ERROR_STOP=1', '-qAt', ...args], { encoding: 'utf8' });
@@ -42,8 +42,8 @@ suite('departments against Postgres', () => {
       CREATE TABLE user_fleets (id bigserial PRIMARY KEY, user_id text NOT NULL REFERENCES users (id), fleet_id text, fleet_token text, fleet_token_enc text,
         label text, created_at timestamptz NOT NULL DEFAULT now());`]);
     psql(['-f', migration('006_organizations.sql')]);
-    psql(['-c', `INSERT INTO users (id, email) VALUES ('t-own', 'own@example.test'), ('t-adm', 'adm@example.test'), ('t-mem', 'mem@example.test'),
-        ('t-inv', 'inv@example.test'), ('t-x', 'x@example.test');
+    psql(['-c', `INSERT INTO users (id, email, fleet_id) VALUES ('t-own', 'own@example.test', NULL), ('t-adm', 'adm@example.test', NULL), ('t-mem', 'mem@example.test', 'fleet-mem'),
+        ('t-inv', 'inv@example.test', NULL), ('t-x', 'x@example.test', NULL);
       INSERT INTO organizations (id, name) VALUES ('t-o', 'Acme'), ('t-o2', 'Other');
       INSERT INTO organization_members (org_id, user_id, role, status) VALUES
         ('t-o', 't-own', 'owner', 'active'), ('t-o', 't-adm', 'admin', 'active'), ('t-o', 't-mem', 'member', 'active'),
@@ -60,7 +60,7 @@ suite('departments against Postgres', () => {
   afterAll(async () => { await db().end(); });
 
   beforeEach(async () => {
-    afterMembershipChange.mockClear();
+    syncOrgFleets.mockClear();
     await q(`DELETE FROM org_departments`);
     await q(`DELETE FROM organization_audit_log`);
   });
@@ -72,7 +72,7 @@ suite('departments against Postgres', () => {
     // Another org may use the same name.
     await dept.createDepartment({ ...admin, actor: { id: 't-x', email: null }, orgId: 't-o2' }, 'Claims');
     await dept.renameDepartment(admin, id, 'Claims West');
-    expect((await dept.readDepartments('t-o')).map((d) => d.name)).toEqual(['Claims West']);
+    expect((await dept.readDepartments('t-o')).map((d) => [d.name, d.rules])).toEqual([['Claims West', 0]]);
     expect((await q(`SELECT action FROM organization_audit_log WHERE org_id = 't-o' ORDER BY id`)).map((r) => r.action)).toEqual(['department.create', 'department.rename']);
   });
 
@@ -110,7 +110,7 @@ suite('departments against Postgres', () => {
     await dept.placeMember(admin, 't-mem', claims);
     await dept.deleteDepartment(admin, claims);
     expect((await q(`SELECT baseline_gen FROM organizations WHERE id = 't-o'`))[0].baseline_gen).toBe(gen);
-    expect(afterMembershipChange).not.toHaveBeenCalled();
+    expect(syncOrgFleets).not.toHaveBeenCalled();
   });
 
   it('with rules: a move or delete sets a new number and re-syncs the people moved', async () => {
@@ -120,17 +120,17 @@ suite('departments against Postgres', () => {
     await dept.placeMember(admin, 't-mem', claims);
     const gen1 = Number((await q(`SELECT baseline_gen FROM organizations WHERE id = 't-o'`))[0].baseline_gen);
     expect(gen1).toBeGreaterThan(gen0);
-    expect(afterMembershipChange).toHaveBeenCalledWith('t-o', 't-mem', 't-adm');
-    afterMembershipChange.mockClear();
+    expect(syncOrgFleets).toHaveBeenCalledWith('t-o', ['fleet-mem'], expect.objectContaining({ by: 't-adm' }));
+    syncOrgFleets.mockClear();
     await dept.deleteDepartment(admin, claims);
     expect(Number((await q(`SELECT baseline_gen FROM organizations WHERE id = 't-o'`))[0].baseline_gen)).toBeGreaterThan(gen1);
-    expect(afterMembershipChange).toHaveBeenCalledWith('t-o', 't-mem', 't-adm');
+    expect(syncOrgFleets).toHaveBeenCalledWith('t-o', ['fleet-mem'], expect.objectContaining({ by: 't-adm' }));
     // Delete takes its rules and member rows with it.
     expect(await q(`SELECT 1 FROM department_rules`)).toEqual([]);
     expect(await q(`SELECT 1 FROM org_department_members`)).toEqual([]);
   });
 
-  it('a member leaving the org takes their department place with them', async () => {
+  it('the database drops a department place with the membership row (the cascade leaving the org relies on)', async () => {
     const claims = await dept.createDepartment(admin, 'Claims');
     await dept.placeMember(admin, 't-mem', claims);
     await q(`DELETE FROM organization_members WHERE org_id = 't-o' AND user_id = 't-mem'`);

@@ -14,7 +14,7 @@ import 'server-only';
 // department involved has rules: otherwise no fleet's list changes.
 
 import { db } from '@/lib/db';
-import { afterMembershipChange, bumpOrgGen } from '@/lib/org-baseline-sync';
+import { bumpOrgGen, ownedFleetIds, syncOrgFleets } from '@/lib/org-baseline-sync';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
 import { logOrgAction, mutate, OrgError, type MutationContext } from '@/lib/organizations';
 
@@ -28,18 +28,24 @@ export function orgDepartmentsOn(): boolean {
 export const NAME_MAX = 80;
 
 export interface DepartmentPerson { userId: string; isManager: boolean }
-export interface Department { id: string; name: string; people: DepartmentPerson[] }
+/** `rules`: how many rules it sets (department_rules); the page words a move or delete by it. */
+export interface Department { id: string; name: string; people: DepartmentPerson[]; rules: number }
 
 /** The org's departments, by name, each with its people. */
 export async function readDepartments(orgId: string, q: Queryable = db()): Promise<Department[]> {
   const [{ rows: depts }, { rows: people }] = await Promise.all([
-    q.query(`SELECT id, name FROM org_departments WHERE org_id = $1 ORDER BY lower(name), id`, [orgId]),
+    q.query(
+      `SELECT d.id, d.name, (SELECT count(*)::int FROM department_rules r WHERE r.department_id = d.id) AS rules
+         FROM org_departments d WHERE d.org_id = $1 ORDER BY lower(d.name), d.id`,
+      [orgId],
+    ),
     q.query(`SELECT user_id, department_id, is_manager FROM org_department_members WHERE org_id = $1`, [orgId]),
   ]);
   return depts.map((d) => ({
     id: d.id as string,
     name: d.name as string,
     people: people.filter((p) => p.department_id === d.id).map((p) => ({ userId: p.user_id as string, isManager: p.is_manager === true })),
+    rules: Number(d.rules),
   }));
 }
 
@@ -80,9 +86,18 @@ async function anyRules(q: Queryable, departmentIds: ReadonlyArray<string | null
   return rows.length > 0;
 }
 
-/** After the commit: the moved members' fleets get their new list. Never throws (afterMembershipChange). */
+/** How long a department change's own sync may hold its request; a fleet not reached is put right by self-heal. */
+const RESYNC_MS = 20_000;
+
+/** After the commit: the moved people's fleets get their new list, in one fan-out under one deadline. Never throws. */
 async function resync(orgId: string, userIds: readonly string[], by: string): Promise<void> {
-  for (const u of userIds) await afterMembershipChange(orgId, u, by);
+  if (!orgBaselineOn()) return;
+  try {
+    const fleets = (await Promise.all(userIds.map((u) => ownedFleetIds(u)))).flat();
+    await syncOrgFleets(orgId, fleets, { deadline: Date.now() + RESYNC_MS, by });
+  } catch (err) {
+    console.error(`[org-departments] re-sync failed: ${(err as Error).message}`);
+  }
 }
 
 export async function createDepartment(ctx: MutationContext, rawName: unknown): Promise<string> {

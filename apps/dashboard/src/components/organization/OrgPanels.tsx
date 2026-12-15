@@ -135,7 +135,7 @@ export function button(variant: 'primary' | 'ghost' | 'danger', disabled = false
   return { ...base, background: 'transparent', color: 'var(--tx2)', border: '1px solid var(--line2)' };
 }
 
-const field: React.CSSProperties = {
+export const field: React.CSSProperties = {
   background: 'var(--sunk)', border: '1px solid var(--line)', borderRadius: 7,
   padding: '8px 10px', color: 'var(--tx)', fontSize: 'var(--fs-md)', fontFamily: 'inherit',
 };
@@ -418,11 +418,11 @@ export const ACTION_LABELS: Record<string, string> = {
   'invite.revoke': 'cancelled the invitation for',
   'invite.accept': 'accepted the invitation',
   'invite.decline': 'declined the invitation',
-  'department.create': 'created a department',
-  'department.rename': 'renamed a department',
-  'department.delete': 'deleted a department',
+  'department.create': 'created department',
+  'department.rename': 'renamed department',
+  'department.delete': 'deleted department',
   'department.member': 'moved',
-  'department.manager': 'changed whether this person manages their department:',
+  'department.manager': 'changed manager status of',
 };
 
 /** What a department entry adds after its verb and person: the department's name, or where someone went. */
@@ -430,10 +430,10 @@ function departmentText(e: OrgAuditEntry): string {
   const d = e.details ?? {};
   const s = (v: unknown) => (typeof v === 'string' ? v : '');
   switch (e.action) {
-    case 'department.create': case 'department.delete': return s(d.name);
-    case 'department.rename': return `${s(d.from)} → ${s(d.to)}`;
-    case 'department.member': return d.toName ? `to ${s(d.toName)}` : 'out of their department';
-    case 'department.manager': return d.isManager === true ? 'now a manager' : 'no longer a manager';
+    case 'department.create': case 'department.delete': return `‘${s(d.name)}’`;
+    case 'department.rename': return `‘${s(d.from)}’ → ‘${s(d.to)}’`;
+    case 'department.member': return d.toName ? `to ‘${s(d.toName)}’` : 'out of their department';
+    case 'department.manager': return d.isManager === true ? '→ manager' : '→ not a manager';
     default: return '';
   }
 }

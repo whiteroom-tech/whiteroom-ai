@@ -110,7 +110,7 @@ describe('org console, People and fleets', () => {
     expect(text()).not.toContain('Departments');
     act(() => root!.unmount());
     root = null;
-    render({ mine, departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: true }] }, { id: 'd2', name: 'Sales', people: [] }] });
+    render({ mine, departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: true }], rules: 0 }, { id: 'd2', name: 'Sales', people: [], rules: 2 }] });
     const rows = [...el.querySelectorAll('button[aria-expanded]')].map((b) => b.textContent);
     expect(rows[0]).toContain('Claims1 person · Manager: ana@acme.test · 1 fleet');
     expect(rows[1]).toContain('Sales0 people · No manager · 0 fleets');
@@ -122,7 +122,16 @@ describe('org console, People and fleets', () => {
       picker.dispatchEvent(new Event('change', { bubbles: true }));
     });
     expect(acts.setOrgMemberDepartment).toHaveBeenCalledWith('u2', 'd2');
-    expect(text()).toContain("ana@acme.test's 1 fleet now get Sales rules. ana@acme.test no longer manages Claims.");
+    expect(text()).toContain("ana@acme.test's 1 fleet gets Sales rules now. ana@acme.test no longer manages Claims.");
+    // The picker shows the new department while it saves, and goes back if the move is refused.
+    expect(picker.value).toBe('d2');
+    vi.mocked(acts.setOrgMemberDepartment).mockResolvedValueOnce({ ok: false, error: 'No such member.' });
+    await act(async () => {
+      picker.value = '';
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(picker.value).toBe('d1');
+    expect(text()).toContain('No such member.');
     // Opened: a Manager switch named for each person, and Delete.
     act(() => (el.querySelector('button[aria-expanded]') as HTMLButtonElement).click());
     expect(el.querySelector('input[role="switch"][aria-label="Manager: ana@acme.test"]')).not.toBeNull();
