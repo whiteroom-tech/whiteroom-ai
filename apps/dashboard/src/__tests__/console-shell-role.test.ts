@@ -22,7 +22,7 @@ const account = (props: { role: 'member' | 'admin'; department?: string | null }
   el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
-  act(() => root!.render(h(ConsoleShell, { orgName: 'Acme', ...props }, 'page')));
+  act(() => root!.render(h(ConsoleShell, { orgName: 'Acme', ...props, children: 'page' })));
   return el.querySelector('.wr-sidebar__account')!.textContent;
 };
 
