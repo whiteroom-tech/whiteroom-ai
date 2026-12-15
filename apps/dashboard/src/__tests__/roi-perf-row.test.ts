@@ -98,6 +98,16 @@ describe('the marker, read on the server', () => {
     expect(m).toEqual({ kind: 'plan', id: ID, title: 'Claims business case', line: '+$18,000 year one · pays back month 6', tag: null });
     expect(JSON.stringify(m)).not.toMatch(/private note|monthlyCases|rateCents|estimate/);
   });
+  it('reads every plan the person can keep, so an older readable one is found', async () => {
+    const broken = Array.from({ length: 7 }, (_, i) => stored(`b${i}`, `Broken ${i}`, [], true));
+    store.listPlans.mockResolvedValue({ plans: [...broken, stored(ID, 'Older case', [scen()])], next: null });
+    expect(await businessCaseMarker()).toMatchObject({ kind: 'plan', id: ID, title: 'Older case' });
+    expect(store.listPlans.mock.calls[0][1]).toEqual({ limit: 20 });
+  });
+  it('plans exist but none can be read: no row, never the invitation', async () => {
+    store.listPlans.mockResolvedValue({ plans: [stored('a', 'Broken', [], true), stored('b', 'Also broken', [], true)], next: null });
+    expect(await businessCaseMarker()).toBeNull();
+  });
   it('a failed read: no row, nothing about the plan logged', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     store.listPlans.mockRejectedValue(new Error('db down'));

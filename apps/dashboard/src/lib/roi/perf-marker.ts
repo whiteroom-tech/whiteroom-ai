@@ -3,10 +3,8 @@ import { auth } from '@/auth';
 import { roiPerfLineOn } from './flag';
 import { planHeadline } from './headline';
 import type { BusinessCaseMarker } from './marker';
+import { MAX_PLANS_PER_USER } from './plan';
 import { listPlans } from './store';
-
-/** How many of the newest plans to look through for one that can be read. */
-const LOOK_AT = 5;
 
 /**
  * The marker behind Performance → Cost's business case row (MVP §6), read once by the page's
@@ -19,10 +17,13 @@ export async function businessCaseMarker(): Promise<BusinessCaseMarker | null> {
   try {
     const userId = (await auth())?.user?.id;
     if (!userId) return null;
-    const { plans } = await listPlans(userId, { limit: LOOK_AT });
-    // Newest first; one whose stored inputs no longer pass the checks has no headline, so it is skipped.
+    // Every plan the person can keep (at most 20), so an older readable one is still found.
+    const { plans } = await listPlans(userId, { limit: MAX_PLANS_PER_USER });
+    if (plans.length === 0) return { kind: 'none' };
+    // Newest first; one whose stored inputs no longer pass the checks has no headline, so it is
+    // skipped. If none can be read, no row: never invite someone who has business cases to start one.
     const plan = plans.find((p) => !p.unreadable && p.scenarios.length > 0);
-    if (!plan) return { kind: 'none' };
+    if (!plan) return null;
     return { kind: 'plan', id: plan.id, title: plan.title, ...planHeadline(plan.scenarios[0]) };
   } catch {
     console.warn('[roi] the Performance business case row could not be read; left out');
