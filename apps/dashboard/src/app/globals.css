@@ -775,7 +775,6 @@ a.wr-btn { text-decoration: none; }
 @media (max-width: 720px) { .wr-timeline > li { grid-template-columns: 52px 16px minmax(0, 1fr); } .wr-timeline > li > :last-child { grid-column: 3; } }
 
 /* ── Mockup parity: Performance ── (app/(citadel)/performance, components/performance) */
-.wr-perf-rule { border: 0; border-top: 1px solid var(--line); margin: 48px 0 32px; }
 .wr-perf-strip { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 16px; }
 @media (max-width: 1100px) { .wr-perf-strip { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); } }
 .wr-pcard { background: var(--card); border: 1px solid var(--line); border-radius: 14px; min-width: 0; }
