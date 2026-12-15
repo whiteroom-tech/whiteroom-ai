@@ -105,7 +105,7 @@ export function DepartmentsPanel({ departments, members, fleets, actions }: {
             const isOpen = open === d.id;
             return (
               <div key={d.id}>
-                <button type="button" className={css.subrow} aria-expanded={isOpen} aria-controls={`org-dept-${d.id}`} onClick={() => setOpen(isOpen ? null : d.id)}>
+                <button type="button" className={css.subrow} aria-expanded={isOpen} aria-controls={isOpen ? `org-dept-${d.id}` : undefined} onClick={() => setOpen(isOpen ? null : d.id)}>
                   <span className={css.chev} aria-hidden="true">›</span>
                   <span className={css.subName}>{d.name}</span>
                   <span className={css.subSum}>

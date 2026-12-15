@@ -353,6 +353,8 @@ describe('org console, People and fleets', () => {
     // The Fleets row says so in amber; ownership is still listed inside.
     const fleets = el.querySelector('#org-fleets-button')!;
     expect(fleets.textContent).toBe('›Fleets1 fleet · usage couldn’t load, ownership is current');
+    // No window to name: the spend column says just Spend.
+    expect([...fleets.closest('section')!.querySelectorAll('[role="columnheader"]')].map((c) => c.textContent)).toContain('Spend');
     expect(fleets.closest('section')!.getAttribute('data-tone')).toBe('warn');
     expect(fleets.closest('section')!.querySelector('[aria-label*="the engine could not be reached"]')).not.toBeNull();
     expect(text()).toContain('Usage unavailable');
@@ -390,7 +392,7 @@ describe('org console, People and fleets', () => {
     const rows = () => [...row.querySelectorAll('[role="row"]')].slice(1);
     const cells = (r: Element) => [...r.querySelectorAll('[role="cell"]')].map((c) => c.textContent);
     expect(cells(rows()[0])).toEqual(['fleet-claims', 'Ana Diaz', '3', '2 working1 paused', '$2.00', '5 min ago']);
-    expect(rows()[0].querySelector('[role="cell"]')!.getAttribute('title')).toBe('fleet-claims · Claims bots · up to 500 agents');
+    expect(rows()[0].querySelector('a')!.getAttribute('title')).toBe('fleet-claims · Claims bots · up to 500 agents');
     expect(rows()[0].querySelector('a')!.getAttribute('href')).toBe('/organization?tab=overview&w=30&fleet=fleet-claims');
     expect(rows()[0].querySelectorAll('[role="cell"]')[1].getAttribute('title')).toBe('ana@acme.test');
     expect(cells(rows()[1])).toEqual(['fleet-ops', 'Olu Ade', '2', 'All idle', '$0.500', 'never']);
@@ -400,6 +402,16 @@ describe('org console, People and fleets', () => {
     // Closed again: no filter.
     act(() => head.click());
     expect(row.querySelector('select')).toBeNull();
+  });
+
+  it('Fleets: Active now names every status but idle, each with its dot', () => {
+    const mine = mineFor('owner');
+    mine.org!.fleets = [{ ...mine.org!.fleets![0], agentCount: 4, byStatus: { idle: 1, handover_out: 2, resting: 1 } }];
+    render({ mine });
+    act(() => (el.querySelector('#org-fleets-button') as HTMLButtonElement).click());
+    const cell = el.querySelectorAll('#org-fleets-panel [role="row"]')[1].querySelectorAll('[role="cell"]')[3];
+    expect(cell.textContent).toBe('1 resting2 handover out');
+    expect([...cell.querySelectorAll('i')].map((i) => i.style.background)).toEqual(['var(--warn)', 'var(--chart-neutral)']);
   });
 
   it('Fleets: an org with none says so', () => {

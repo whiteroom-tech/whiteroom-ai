@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Membership activity names department changes (department managers MVP §3.1):
+// The org console's Membership activity names department changes (department managers MVP §3.1):
 // the Departments chip and wording show only when the log has department entries.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement as h } from 'react';
@@ -8,8 +8,9 @@ import type { OrgAuditEntry } from '@/lib/organizations';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock('@/lib/organization-actions', () => ({ leaveOrg: vi.fn() }));
 
-const { AuditPanel } = await import('@/components/organization/OrgPanels');
+const { ActivityRow } = await import('@/components/organization/OrgRows');
 
 let root: Root | null = null;
 let el: HTMLElement;
@@ -19,7 +20,8 @@ function render(audit: OrgAuditEntry[]) {
   el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
-  act(() => root!.render(h(AuditPanel, { audit, filters: true })));
+  act(() => root!.render(h(ActivityRow, { audit, members: [] })));
+  act(() => (el.querySelector('#org-activity-button') as HTMLButtonElement).click());
 }
 const entry = (id: string, action: string, details: Record<string, unknown> | null, targetEmail: string | null = null): OrgAuditEntry =>
   ({ id, actorEmail: 'adm@acme.test', action, targetEmail, details, createdAt: '2026-12-14T10:00:00.000Z' });
@@ -37,14 +39,14 @@ describe('Membership activity, departments', () => {
       entry('7', 'member.role', { to: 'admin' }, 'cy@acme.test'),
     ]);
     const t = el.textContent!;
-    expect(t).toContain('created department‘Claims’');
-    expect(t).toContain('renamed department‘Claims’ → ‘Claims West’');
-    expect(t).toContain('movedana@acme.testto ‘Claims West’');
-    expect(t).toContain('movedbo@acme.testout of their department');
-    expect(t).toContain('changed manager status ofana@acme.test→ manager');
-    expect(t).toContain('deleted department‘Sales’');
+    expect(t).toContain('created department ‘Claims’');
+    expect(t).toContain('renamed department ‘Claims’ → ‘Claims West’');
+    expect(t).toContain('moved ana@acme.test to ‘Claims West’');
+    expect(t).toContain('moved bo@acme.test out of their department');
+    expect(t).toContain('changed manager status of ana@acme.test → manager');
+    expect(t).toContain('deleted department ‘Sales’');
     expect(t).toContain('cy@acme.test → admin');
-    expect(t).toContain('changed role or department');
+    expect(el.querySelector('[aria-label*="changed role or department"]')).not.toBeNull();
     expect(chips()).toContain('Departments');
     act(() => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Departments')!.click());
     expect(el.textContent).not.toContain('cy@acme.test');
@@ -55,5 +57,6 @@ describe('Membership activity, departments', () => {
     render([entry('7', 'member.role', { to: 'admin' }, 'cy@acme.test')]);
     expect(chips()).not.toContain('Departments');
     expect(el.textContent).not.toMatch(/department/i);
+    expect(el.querySelector('[aria-label*="department"]')).toBeNull();
   });
 });

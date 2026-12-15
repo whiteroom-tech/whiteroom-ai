@@ -7,8 +7,8 @@ import { Disclosure } from '@/components/agent/Disclosure';
 import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
 import { leaveOrg } from '@/lib/organization-actions';
 import type { OrgAuditEntry, OrgFleetRow, OrgMemberRow } from '@/lib/organizations';
-import { fmtCost, fmtCount, fmtDay, fmtTime, fmtTokens, plural, timeAgo } from '@/lib/format';
-import { ACTION_LABELS, AUDIT_FILTERS, StatusLine, departmentText, useAction, type AuditFilter } from './OrgPanels';
+import { fmtCost, fmtCount, fmtDay, fmtTime, fmtTokens, plural } from '@/lib/format';
+import { AUDIT_FILTERS, StatusLine, ago, describeAudit, useAction, type AuditFilter } from './OrgPanels';
 import css from './rows.module.css';
 
 // The org console's closed rows under the People card (People and fleets
@@ -22,25 +22,24 @@ function namesOf(members: readonly OrgMemberRow[]) {
   const byEmail = new Map(members.filter((m) => m.email).map((m) => [m.email!.toLowerCase(), m]));
   return {
     owner: (f: OrgFleetRow) => byId.get(f.ownerUserId)?.name || f.ownerEmail || f.ownerUserId,
-    email: (email: string | null) => (email ? byEmail.get(email.toLowerCase())?.name || email : null),
+    email: (email: string) => byEmail.get(email.toLowerCase())?.name || email,
   };
 }
 
-const lastSeen = (iso: string | null | undefined) => {
-  if (!iso) return 'never';
-  const ms = Date.now() - new Date(iso).getTime();
-  return !Number.isFinite(ms) || ms < 0 ? '—' : timeAgo(iso);
-};
+/** A status's dot: working green, paused or resting amber, anything else (a handover) neutral. */
+const DOT = (s: string) => (s === 'working' ? 'var(--ok)' : s === 'paused' || s === 'resting' ? 'var(--warn)' : 'var(--chart-neutral)');
+/** Working first, then paused and resting, then the rest in the engine's order. */
+const RANK = (s: string) => (s === 'working' ? 0 : s === 'paused' || s === 'resting' ? 1 : 2);
 
-/** Working and paused, each a dot and a word; "All idle" when a fleet has agents and neither. */
+/** Every status but idle, each a dot and a word ("2 handover out"); "All idle" when a fleet's agents are all idle. */
 function ActiveNow({ f }: { f: OrgFleetRow }) {
   const by = f.byStatus ?? {};
-  const busy = (['working', 'paused'] as const).filter((s) => (by[s] ?? 0) > 0);
+  const busy = Object.keys(by).filter((s) => s !== 'idle' && by[s] > 0).sort((a, b) => RANK(a) - RANK(b));
   if (busy.length === 0) return <span className={css.mute}>{(f.agentCount ?? 0) > 0 || Object.keys(by).length ? 'All idle' : '—'}</span>;
   return (
     <span className={css.active}>
       {busy.map((s) => (
-        <span key={s} className={css.sw}><i aria-hidden="true" style={{ background: `var(--${s === 'working' ? 'ok' : 'warn'})` }} />{by[s]} {s}</span>
+        <span key={s} className={css.sw}><i aria-hidden="true" style={{ background: DOT(s) }} />{by[s]} {s.replace(/_/g, ' ')}</span>
       ))}
     </span>
   );
@@ -97,7 +96,7 @@ export function FleetsRow({ fleets, members, windowDays, fleetHref, defaultOpen 
                 <span role="columnheader">Owner</span>
                 <span role="columnheader" className="is-right">Agents</span>
                 <span role="columnheader">Active now</span>
-                <span role="columnheader" className="is-right">Spend, {windowDays ?? 7} days</span>
+                <span role="columnheader" className="is-right">{down ? 'Spend' : `Spend, ${windowDays} days`}</span>
                 <span role="columnheader">Last seen</span>
               </div>
             </div>
@@ -106,14 +105,14 @@ export function FleetsRow({ fleets, members, windowDays, fleetHref, defaultOpen 
                 const about = [f.fleetId, f.label, f.entitlement ? `up to ${fmtCount(f.entitlement.maxAgents)} agents` : null].filter(Boolean).join(' · ');
                 return (
                   <div role="row" key={`${f.ownerUserId}:${f.fleetId}`} className="wr-table__row">
-                    <span role="cell" title={about}><Link href={fleetHref(f.fleetId)} className={css.fleetId}>{f.fleetId}</Link></span>
+                    <span role="cell"><Link href={fleetHref(f.fleetId)} className={css.fleetId} title={about}>{f.fleetId}</Link></span>
                     <span role="cell" className={css.sub} title={f.ownerEmail ?? undefined}>{names.owner(f)}</span>
                     {f.exists ? (
                       <>
                         <span role="cell" className="is-right is-num">{fmtCount(f.agentCount ?? 0)}</span>
                         <span role="cell" className={css.wrap}><ActiveNow f={f} /></span>
                         <span role="cell" className="is-right is-num">{fmtCost(f.spend?.costMicros ?? 0)}</span>
-                        <span role="cell" className={css.mute}>{lastSeen(f.lastHeartbeat)}</span>
+                        <span role="cell" className={css.mute}>{ago(f.lastHeartbeat)}</span>
                       </>
                     ) : (
                       <span role="cell" aria-colspan={4} className={`${css.mute} ${css.span4}`}>
@@ -137,20 +136,6 @@ const ACTIVITY_HINT = (departments: boolean) =>
 /** "Dec 14, 9:05 pm". */
 const when = (iso: string) => [fmtDay(iso), fmtTime(iso)].filter(Boolean).join(', ');
 
-/** One log entry's parts: who, what they did, to whom, and what it added. */
-function describe(e: OrgAuditEntry, name: (email: string | null) => string | null) {
-  const self = e.action === 'member.leave' || e.action.startsWith('invite.a') || e.action === 'invite.decline';
-  const dept = e.action.startsWith('department.') ? departmentText(e) : '';
-  const role = !dept && e.details && typeof e.details.to === 'string' ? ` → ${e.details.to}` : '';
-  return {
-    actor: name(e.actorEmail) ?? 'someone',
-    verb: ACTION_LABELS[e.action] ?? e.action,
-    target: !self && e.targetEmail ? `${name(e.targetEmail)}${role}` : '',
-    dept,
-    staff: e.details?.by === 'whiteroom_admin',
-  };
-}
-
 /** Membership activity: a closed row that says the newest entry; filter chips and the log inside. */
 export function ActivityRow({ audit, members }: { audit: OrgAuditEntry[]; members: OrgMemberRow[] }) {
   const [open, setOpen] = useState(false);
@@ -161,7 +146,7 @@ export function ActivityRow({ audit, members }: { audit: OrgAuditEntry[]; member
   // Only an org that uses departments sees them named here.
   const departments = audit.some((e) => e.action.startsWith('department.'));
   const chips = (Object.keys(AUDIT_FILTERS) as AuditFilter[]).filter((k) => k !== 'departments' || departments);
-  const latest = audit[0] ? describe(audit[0], names.email) : null;
+  const latest = audit[0] ? describeAudit(audit[0], names.email) : null;
   const summary = latest
     ? `Latest: ${[latest.actor, latest.verb, latest.target, latest.dept].filter(Boolean).join(' ')} · ${fmtDay(audit[0].createdAt)}`
     : 'Nothing yet.';
@@ -179,7 +164,7 @@ export function ActivityRow({ audit, members }: { audit: OrgAuditEntry[]; member
       {shown.length === 0 ? (
         <p className={css.empty}>{audit.length === 0 ? 'Nothing yet.' : 'Nothing of this kind in the latest 30.'}</p>
       ) : shown.map((e) => {
-        const d = describe(e, names.email);
+        const d = describeAudit(e, names.email);
         return (
           <div key={e.id} className={css.entry}>
             <time dateTime={e.createdAt}>{when(e.createdAt)}</time>
@@ -202,10 +187,11 @@ export function LeaveRow() {
     <section className="wr-panel">
       <div className={css.leaveHead}>
         <h2><span>Leave organization</span><span className={css.leaveSum}>Your fleets stay yours and keep running.</span></h2>
-        <Button variant="danger" className="wr-btn--outline-bad" disabled={pending} onClick={() => setAsking(true)}>Leave</Button>
+        {/* Never disabled, so the keyboard can come back to it from the dialog; a press while leaving does nothing. */}
+        <Button variant="danger" className="wr-btn--outline-bad" aria-disabled={pending || undefined} onClick={() => { if (!pending) setAsking(true); }}>Leave</Button>
       </div>
       {message && <div className={css.leaveFoot}><StatusLine message={message} /></div>}
-      {/* Kept mounted and toggled, so closing it puts the keyboard back on Leave. */}
+      {/* Kept mounted and toggled: closing it (Cancel, or Leave while it saves) puts the keyboard back on the Leave button. */}
       <ConfirmDialog
         open={asking}
         title="Leave this organization?"
