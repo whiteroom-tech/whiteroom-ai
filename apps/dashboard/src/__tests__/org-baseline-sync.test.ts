@@ -549,6 +549,11 @@ describe('self-heal', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('a Sandbox fleet: never synced, whatever the engine holds', async () => {
+    expect(await sync.healOrgFleet('u-member', 'sandbox-m', engineHas({ mode: 'enforce' }))).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['a mode', { mode: 'enforce' }],
     ['params', { params: { allowedModels: ['model-b'] } }],

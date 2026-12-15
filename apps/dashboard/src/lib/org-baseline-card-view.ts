@@ -9,7 +9,7 @@ import { isSandboxFleetId } from '@/lib/fleet-helpers';
 import { isMarker } from '@/lib/controls-view';
 import { fmtCount } from '@/lib/format';
 import { MODE_LABEL } from '@/lib/vocab';
-import { isCovered, isOrgRuleType, ORG_RULE_TYPES, orgRuleParams, type OrgRuleType } from '@/lib/org-baseline-params';
+import { isOrgRuleType, ORG_RULE_TYPES, orgRuleParams, type OrgRuleType } from '@/lib/org-baseline-params';
 import { defaultResponse } from '@/lib/org-rule-responses';
 // Types only: erased from the browser bundle.
 import type { OrgRule, OrgRuleMode, OrgRuleResponse, RuleResult } from '@/lib/org-rules-model';
@@ -88,7 +88,7 @@ export interface Coverage { eligible: string[]; covered: string[]; leftOut: stri
 export function coverage(fleetIds: readonly string[], excluded: readonly string[]): Coverage {
   const eligible = [...new Set(fleetIds)].filter((f) => !isSandboxFleetId(f));
   const out = new Set(excluded);
-  return { eligible, covered: eligible.filter((f) => isCovered(f, true, out.has(f))), leftOut: eligible.filter((f) => out.has(f)) };
+  return { eligible, covered: eligible.filter((f) => !out.has(f)), leftOut: eligible.filter((f) => out.has(f)) };
 }
 
 export type FleetState = 'full' | 'partial' | 'none' | 'pending';
