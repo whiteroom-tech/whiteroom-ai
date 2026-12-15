@@ -71,7 +71,7 @@ beforeEach(() => {
   rows.clear();
   who.userId = 'u1';
   who.origin = null;
-  vi.stubEnv('WR_ROI_PLANNER', 'on');
+  vi.stubEnv('WR_ROI_PLANNER', 'on'); vi.stubEnv('FREE_PLAN', 'public');
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -167,7 +167,7 @@ describe('one plan', () => {
   });
   it('PUT needs an integer revision', async () => {
     const p = await made();
-    for (const revision of [undefined, '1', 1.5, 0]) {
+    for (const revision of [undefined, '1', 1.5, 0, 2_147_483_648]) {
       const res = await one.PUT(req('PUT', { ...DOC, revision }), ctx(p.id));
       expect(res.status).toBe(422);
       expect((await res.json()).field).toBe('revision');

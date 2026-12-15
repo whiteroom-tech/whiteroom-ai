@@ -5,6 +5,7 @@ import { PATH_HEADER, isAdminPath } from '@/lib/callback-url';
 import { NONCE_HEADER, scriptPolicy } from '@/lib/csp';
 import { FREE_INVITE_COOKIE, FREE_INVITE_TTL_MS, inviteCodeMatches, signInviteCookie } from '@/lib/free-invite';
 import { freePlanMode } from '@/lib/plans';
+import { roiPlannerOn } from '@/lib/roi/flag';
 import { LEGACY_REDIRECTS, ROUTES, isUnder } from '@/lib/routes';
 import { staffInternalPath, staffPublicPath } from '@/lib/staff-paths';
 import { clientIp } from '@/lib/client-ip';
@@ -209,6 +210,9 @@ export function proxy(request: NextRequest) {
     url.search = request.nextUrl.search;
     return movedPermanently(url);
   }
+
+  // The planner off: its pages are absent, before any sign-in redirect could hint they exist.
+  if (isUnder(pathname, ROUTES.businessCase) && !roiPlannerOn()) return notFound(request);
 
   if (!SESSION_PUBLIC_UNDER_SETTINGS.has(pathname) &&
       SESSION_PROTECTED.some((p) => isUnder(pathname, p))) {

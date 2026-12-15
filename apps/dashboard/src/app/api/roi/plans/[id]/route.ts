@@ -23,7 +23,7 @@ export async function PUT(req: Request, { params }: Ctx) {
   if ('error' in read) return read.error;
   const body = read.body as Record<string, unknown> | null;
   const revision = body && typeof body === 'object' ? body.revision : undefined;
-  if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1) return fail(422, 'invalid', 'revision');
+  if (typeof revision !== 'number' || !Number.isInteger(revision) || revision < 1 || revision > 2_147_483_647) return fail(422, 'invalid', 'revision');
   const doc = checkPlanDoc(body, ['revision']);
   if (!doc.ok) return fail(422, 'invalid', doc.field);
   const saved = await savePlan(who.userId, (await params).id, revision, doc.value);

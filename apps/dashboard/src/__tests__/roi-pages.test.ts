@@ -46,7 +46,7 @@ function importProps(el: ReactElement): { signedIn: boolean; signUpOpen: boolean
   return found!;
 }
 
-beforeEach(() => { who.userId = 'u1'; vi.stubEnv('WR_ROI_PLANNER', 'on'); });
+beforeEach(() => { who.userId = 'u1'; vi.stubEnv('WR_ROI_PLANNER', 'on'); vi.stubEnv('FREE_PLAN', 'public'); });
 afterEach(() => vi.unstubAllEnvs());
 
 describe('planner pages', () => {
@@ -67,14 +67,14 @@ describe('planner pages', () => {
   it("another person's plan, or no plan, is 404", async () => {
     await expect(PlanPage(params('00000000-0000-4000-8000-000000000001'))).rejects.toThrow('NEXT_NOT_FOUND');
   });
-  it('import opens without a session; sign-up is offered only where it is public Free', async () => {
+  it('import opens without a session; the planner is off where sign-up is not public Free (T5)', async () => {
     who.userId = null;
-    vi.stubEnv('FREE_PLAN', 'public');
     expect(importProps(await ImportPage())).toEqual({ signedIn: false, signUpOpen: true });
     for (const mode of ['invite', 'off', '']) {
       vi.stubEnv('FREE_PLAN', mode);
-      expect(importProps(await ImportPage()).signUpOpen).toBe(false);
+      await expect(ImportPage()).rejects.toThrow('NEXT_NOT_FOUND');
     }
+    vi.stubEnv('FREE_PLAN', 'public');
     who.userId = 'u1';
     expect(importProps(await ImportPage()).signedIn).toBe(true);
   });
@@ -90,10 +90,12 @@ describe('sign-in subtitle for the import (§4.5)', () => {
     expect(await page('/home')).toContain(FREE);
     expect(await page()).toContain(FREE);
   });
-  it('with FREE_PLAN off too, and only with the planner on', async () => {
-    expect(await page('/business-case/import')).toContain(BUSINESS_CASE_SUBHEADING);
-    vi.stubEnv('WR_ROI_PLANNER', '');
+  it('only with the planner on: with FREE_PLAN off the planner is off, so the usual line stays', async () => {
+    vi.stubEnv('FREE_PLAN', 'off');
     expect(await page('/business-case/import')).toContain(TODAY);
+    vi.stubEnv('FREE_PLAN', 'public');
+    vi.stubEnv('WR_ROI_PLANNER', '');
+    expect(await page('/business-case/import')).not.toContain(BUSINESS_CASE_SUBHEADING);
   });
   it('an encoded or look-alike callback keeps the usual line', async () => {
     vi.stubEnv('FREE_PLAN', 'public');

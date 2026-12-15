@@ -93,7 +93,7 @@ export function ImportView({ signedIn, signUpOpen, preview }: { signedIn: boolea
 
       {shown.kind === 'signed_out' && <>
         {shown.bad && <Banner variant="warn">{badLine}</Banner>}
-        <p className={css.lead}>{EXISTING_ACCOUNTS_ONLY}</p>
+        {!signUpOpen && <p className={css.lead}>{EXISTING_ACCOUNTS_ONLY}</p>}
         {shown.estimate && <EstimateFacts e={shown.estimate} />}
         <div className={css.actions}>
           <Link href={SIGN_IN_FOR_IMPORT} className="wr-btn wr-btn--primary wr-btn--h36">Sign in</Link>
