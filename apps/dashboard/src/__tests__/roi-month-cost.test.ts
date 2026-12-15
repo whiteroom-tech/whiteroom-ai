@@ -57,6 +57,17 @@ describe('readMonthCost', () => {
     api.hourly.mockResolvedValue({ hourly: [hour({ unpricedAttempts: 9 })] });
     expect(await read()).toMatchObject({ partial: null });
   });
+  it('T9: a missing-spend bound on these agents marks it partial too (engine PR 646 per-agent totals)', async () => {
+    api.totals.mockResolvedValue(totals([
+      agent('a1', 5, { unpricedAttempts: 0, missingSpendBoundMicros: 0 }), agent('a2', 5, { unpricedAttempts: 0, missingSpendBoundMicros: 250 }),
+    ]));
+    expect(await read()).toMatchObject({ partial: { unpriced: true } });
+    api.totals.mockResolvedValue(totals([
+      agent('a1', 5, { unpricedAttempts: 0, missingSpendBoundMicros: 0 }), agent('a2', 5, { unpricedAttempts: 0, missingSpendBoundMicros: 0 }),
+    ]));
+    api.hourly.mockResolvedValue({ hourly: [hour({ missingSpendBoundMicros: 900 })] });
+    expect(await read()).toMatchObject({ partial: null });
+  });
   it('T9: without per-agent counts, the fleet’s unpriced hours mark it partial (errs towards partial)', async () => {
     api.totals.mockResolvedValue(totals([agent('a1', 5), agent('a2', 5)]));
     api.hourly.mockResolvedValue({ hourly: [hour({ missingSpendBoundMicros: 100 })] });
@@ -73,6 +84,11 @@ describe('readMonthCost', () => {
     api.totals.mockResolvedValueOnce(totals([agent('a1', 5, { unpricedAttempts: 0 }), agent('a2', 5, { unpricedAttempts: 0 })], kept.toISOString()));
     expect(await read()).toEqual({ kind: 'ok', costMicros: BigInt(10), partial: { unpriced: false, dropped: false, retention: true } });
     expect(api.totals.mock.calls[1][2]).toEqual({ from: kept, to: new Date(TO) });
+
+    // Read mid-hour, the retried start is still on the hour (the engine takes no other).
+    api.totals.mockReset().mockRejectedValueOnce(tooOld).mockResolvedValueOnce(totals([agent('a1', 5, { unpricedAttempts: 0 })], kept.toISOString()));
+    await readMonthCost('fleet-a', 't', ['a1'], '2026-11', NOW - 17 * 60_000 - 3_000);
+    expect((api.totals.mock.calls[1][2] as { from: Date }).from.getTime() % 3_600_000).toBe(0);
 
     api.totals.mockReset().mockRejectedValue(tooOld);
     expect(await readMonthCost('fleet-a', 't', ['a1'], '2026-09', NOW)).toEqual({ kind: 'out_of_history' });

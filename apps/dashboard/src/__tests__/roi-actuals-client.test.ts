@@ -1,0 +1,179 @@
+// @vitest-environment happy-dom
+// The Actuals section in the browser (Agent ROI MVP spec Rev 2.0 §6): Record a month reads no
+// cost while closed; inputs are parsed as typed; other running costs are required (no default);
+// another month resets the form; a save's notice survives the refresh that follows; re-linking.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement as h } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: router.refresh }), usePathname: () => '/business-case' }));
+const api = vi.hoisted(() => ({ monthCost: vi.fn(), saveMonth: vi.fn(), fleetAgents: vi.fn(), linkFleet: vi.fn() }));
+vi.mock('@/lib/roi/client', async (orig) => ({
+  ...(await orig<typeof import('@/lib/roi/client')>()),
+  monthCostApi: api.monthCost, saveMonthApi: api.saveMonth, fleetAgentsApi: api.fleetAgents, linkFleetApi: api.linkFleet,
+}));
+
+const { Actuals } = await import('@/components/business-case/Actuals');
+
+const ID = '00000000-0000-4000-8000-000000000001';
+const EST = { version: 1, preset: 'claims', monthlyCases: 3000, beforeMin100: 1200, afterMin100: 600, rateCents: 5000, monthlyCents: 450000, setupCents: 1800000 } as const;
+const EXPECTED = { key: 'expected', estimate: { ...EST }, monthlyLaborReductionCents: 750000, acceptanceBeforeBps: 9400, acceptanceAfterBps: 9400, notes: '' } as const;
+const LINK = { fleetId: 'fleet-a', fleetLabel: 'Claims fleet', agentIds: ['claims-intake'], forecast: EXPECTED, linkedAt: '2026-11-02T00:00:00.000Z' };
+const OCT = { month: '2026-10', agentCostMicros: '50000000', costPartial: null, cases: 2000, accepted: null, humanSeconds: 900_000, otherCostCents: 100_000, spendReductionCents: null };
+const view = (o: object = {}) => ({ link: LINK, access: 'ok', months: [OCT], fleets: [{ id: 'fleet-a', label: 'Claims fleet' }], recordable: ['2026-11', '2026-10'], ...o }) as never;
+
+let root: Root | null = null;
+let el: HTMLElement;
+async function mount(v: unknown) {
+  el = document.createElement('div');
+  document.body.appendChild(el);
+  await act(async () => { root = createRoot(el); root.render(h(Actuals, { planId: ID, view: v as never })); });
+}
+const rerender = (v: unknown) => act(async () => { root!.render(h(Actuals, { planId: ID, view: v as never })); });
+const $ = <T extends Element>(sel: string) => el.querySelector(sel) as T;
+const input = (k: string) => $<HTMLInputElement>(`#bc-m-${k}`);
+const button = (label: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === label)!;
+async function type(target: HTMLInputElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(target, value);
+    target.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+async function choose(target: HTMLSelectElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(target, value);
+    target.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+const click = (b: HTMLElement) => act(async () => { b.click(); });
+const openRecord = () => click($<HTMLButtonElement>('#bc-record-button'));
+
+beforeEach(() => {
+  router.refresh.mockReset();
+  api.monthCost.mockReset().mockImplementation(async (_id: string, month: string) => ({ ok: true, value: { month, agentCostMicros: '61200000', costPartial: null } }));
+  api.saveMonth.mockReset().mockResolvedValue({ ok: true, value: {} });
+  api.fleetAgents.mockReset().mockResolvedValue({ ok: true, value: { agents: ['claims-intake', 'claims-review'] } });
+  api.linkFleet.mockReset().mockResolvedValue({ ok: true, value: {} });
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  document.body.innerHTML = '';
+});
+
+describe('Record a month', () => {
+  it('reads no cost while closed; opened, reads the newest month once', async () => {
+    await mount(view());
+    expect(api.monthCost).not.toHaveBeenCalled();
+    expect(input('cases')).toBeNull();
+    await openRecord();
+    expect(api.monthCost.mock.calls).toEqual([[ID, '2026-11']]);
+    expect(el.textContent).toContain('$61.20');
+  });
+
+  it('other running costs start blank and are required; the hint gives the plan’s monthly cost', async () => {
+    await mount(view());
+    await openRecord();
+    expect(input('other').value).toBe('');
+    expect(el.textContent).toContain('Other running costs ($)');
+    expect($('#bc-m-other-src').textContent).toBe('You entered · Plan: $4,500 a month, model cost included');
+    await type(input('cases'), '3000');
+    await type(input('hours'), '300');
+    await click(button('Save month'));
+    expect(api.saveMonth).not.toHaveBeenCalled();
+    expect($('[role="alert"]').textContent).toMatch(/other running costs/i);
+  });
+
+  it('parses the inputs as typed: separators, decimals, a negative reduction, blanks as unknown', async () => {
+    await mount(view());
+    await openRecord();
+    await type(input('cases'), '3,000');
+    await type(input('accepted'), '2,820');
+    await type(input('hours'), '410.5');
+    await type(input('other'), '4,438.80');
+    await type(input('reduction'), '-7,000');
+    await click(button('Save month'));
+    expect(api.saveMonth).toHaveBeenCalledWith(ID, '2026-11', {
+      cases: 3000, accepted: 2820, humanSeconds: 1_477_800, otherCostCents: 443_880, spendReductionCents: -700_000,
+    });
+    await type(input('accepted'), '');
+    await type(input('reduction'), '');
+    await click(button('Save month'));
+    expect(api.saveMonth.mock.calls[1][2]).toMatchObject({ accepted: null, spendReductionCents: null });
+    // More accepted than handled: refused before anything is sent.
+    await type(input('accepted'), '3001');
+    await click(button('Save month'));
+    expect(api.saveMonth).toHaveBeenCalledTimes(2);
+  });
+
+  it('another month resets the inputs and notice to that month’s, and reads its cost', async () => {
+    await mount(view());
+    await openRecord();
+    await type(input('cases'), '123');
+    await choose($<HTMLSelectElement>('#bc-month'), '2026-10');
+    expect(input('cases').value).toBe('2,000');
+    expect(input('other').value).toBe('1,000');
+    expect(input('accepted').value).toBe('');
+    expect(api.monthCost.mock.calls.map((c) => c[1])).toEqual(['2026-11', '2026-10']);
+    await choose($<HTMLSelectElement>('#bc-month'), '2026-11');
+    expect(input('cases').value).toBe('');
+  });
+
+  it('a save refreshes the page; the notice and inputs survive the refreshed months', async () => {
+    await mount(view());
+    await openRecord();
+    await type(input('cases'), '3000');
+    await type(input('hours'), '300');
+    await type(input('other'), '4438.80');
+    await click(button('Save month'));
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(el.textContent).toContain('Nov 2026 saved.');
+    // The refresh brings a new months array (new identity) with the saved month in it.
+    const NOV = { ...OCT, month: '2026-11', cases: 3000, humanSeconds: 1_080_000, otherCostCents: 443_880 };
+    await rerender(view({ months: [NOV, OCT] }));
+    expect(el.textContent).toContain('Nov 2026 saved.');
+    expect(input('cases').value).toBe('3000');
+    expect(api.monthCost).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refused save says why and keeps the inputs', async () => {
+    api.saveMonth.mockResolvedValue({ ok: false, status: 409, code: 'not_linked', field: null });
+    await mount(view());
+    await openRecord();
+    await type(input('cases'), '3000');
+    await type(input('hours'), '300');
+    await type(input('other'), '0');
+    await click(button('Save month'));
+    expect($('[role="alert"]').textContent).not.toBe('');
+    expect(router.refresh).not.toHaveBeenCalled();
+    expect(input('cases').value).toBe('3000');
+  });
+});
+
+describe('re-linking', () => {
+  it('Change fleet or agents: the fleet’s agents, chosen ones sent, then the page refreshes', async () => {
+    await mount(view());
+    await click($<HTMLButtonElement>('#bc-track-button'));
+    await click(button('Change fleet or agents'));
+    expect(api.fleetAgents).toHaveBeenCalledWith(ID, 'fleet-a');
+    const boxes = [...el.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+    expect(boxes.map((b) => b.checked)).toEqual([true, false]);
+    await click(boxes[1]);
+    await click(button('Track actuals'));
+    expect(api.linkFleet).toHaveBeenCalledWith(ID, 'fleet-a', ['claims-intake', 'claims-review']);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(button('Change fleet or agents')).toBeDefined();
+  });
+
+  it('Cancel goes back without sending anything', async () => {
+    await mount(view());
+    await click($<HTMLButtonElement>('#bc-track-button'));
+    await click(button('Change fleet or agents'));
+    await click(button('Cancel'));
+    expect(api.linkFleet).not.toHaveBeenCalled();
+    expect(el.textContent).toContain('Agents: claims-intake');
+  });
+});

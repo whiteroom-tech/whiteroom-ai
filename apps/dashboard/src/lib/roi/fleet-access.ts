@@ -58,17 +58,31 @@ export async function linkableFleets(userId: string, q: Queryable = db()): Promi
 }
 
 /**
- * Whether this person may read `fleetId` for a business case now, with the token to read it
- * with. A failed lookup is `unavailable`, never access.
+ * Whether this person may read `fleetId` now, and its owner, without reading any token: the
+ * Performance row's check. A failed lookup is `unavailable`, never access.
  */
-export async function fleetAccess(userId: string, fleetId: string, q: Queryable = db()): Promise<FleetAccess> {
+export async function fleetAllowed(userId: string, fleetId: string, q: Queryable = db()): Promise<{ kind: 'ok'; owner: string } | { kind: 'denied' } | { kind: 'unavailable' }> {
   if (!fleetId || fleetId.length > 256 || isSandboxFleetId(fleetId)) return { kind: 'denied' };
   try {
     const owner = (await fleetOwners([fleetId], q)).get(fleetId);
     if (!owner) return { kind: 'denied' };
     if (owner !== userId && !(await managedFleetIds(userId)).includes(fleetId)) return { kind: 'denied' };
+    return { kind: 'ok', owner };
+  } catch {
+    return { kind: 'unavailable' };
+  }
+}
+
+/**
+ * Whether this person may read `fleetId` for a business case now, with the token to read it
+ * with. A failed lookup is `unavailable`, never access.
+ */
+export async function fleetAccess(userId: string, fleetId: string, q: Queryable = db()): Promise<FleetAccess> {
+  const allowed = await fleetAllowed(userId, fleetId, q);
+  if (allowed.kind !== 'ok') return allowed;
+  try {
     // The owner's stored token for the fleet: the person's own, or for a manager the owner's.
-    const token = (await credentialRows([owner], q, fleetId)).map(tokenOf).find(Boolean);
+    const token = (await credentialRows([allowed.owner], q, fleetId)).map(tokenOf).find(Boolean);
     return token ? { kind: 'ok', token } : { kind: 'unavailable' };
   } catch {
     return { kind: 'unavailable' };

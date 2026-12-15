@@ -8,7 +8,7 @@ import { isEngineAgentId } from '@/lib/engine-agent-id';
 import { MAX_LINKED_AGENTS } from '@/lib/roi/actuals';
 import { linkPlan } from '@/lib/roi/actuals-store';
 import { fleetAccess, linkableFleets } from '@/lib/roi/fleet-access';
-import { actualsUser, fail, ok, readJson } from '@/lib/roi/http';
+import { actualsUser, engineReadLimit, fail, ok, readJson } from '@/lib/roi/http';
 import { fleetAgentIds } from '@/lib/roi/month-cost';
 import { getPlan } from '@/lib/roi/store';
 
@@ -30,6 +30,8 @@ export async function GET(req: Request, { params }: Ctx) {
   const access = await fleetAccess(who.userId, fleetId);
   if (access.kind === 'denied') return fail(403, 'fleet_access', 'fleetId');
   if (access.kind === 'unavailable') return fail(503, 'access_unavailable');
+  const limited = engineReadLimit(who.userId);
+  if (limited) return limited;
   const agents = await fleetAgentIds(fleetId, access.token);
   if (!agents) return fail(503, 'access_unavailable');
   // Only ids the engine's API takes can be read back each month.

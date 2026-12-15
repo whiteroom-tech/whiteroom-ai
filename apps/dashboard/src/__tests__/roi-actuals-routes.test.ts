@@ -43,8 +43,9 @@ vi.mock('@/lib/roi/actuals-store', () => ({
     db.links.set(id, link);
     return link;
   }),
-  saveMonth: vi.fn(async (_owner: string, id: string, fleetId: string, month: string, entry: MonthEntry, cost: { costMicros: bigint; partial: unknown }) => {
-    if (db.links.get(id)?.fleetId !== fleetId) return null;
+  saveMonth: vi.fn(async (_owner: string, id: string, readFor: { fleetId: string; agentIds: string[] }, month: string, entry: MonthEntry, cost: { costMicros: bigint; partial: unknown }) => {
+    const now = db.links.get(id);
+    if (!now || now.fleetId !== readFor.fleetId || now.agentIds.join() !== readFor.agentIds.join()) return null;
     const row = { month, ...entry, agentCostMicros: cost.costMicros, costPartial: cost.partial };
     db.months.set(`${id}|${month}`, row);
     return row as MonthRecord;
@@ -69,6 +70,7 @@ const link = await import('@/app/api/roi/plans/[id]/link/route');
 const cost = await import('@/app/api/roi/plans/[id]/months/[month]/cost/route');
 const month = await import('@/app/api/roi/plans/[id]/months/[month]/route');
 const { readMonthCost } = await import('@/lib/roi/month-cost');
+const { _resetIpRateLimit } = await import('@/lib/ip-rate-limit');
 
 const ENTRY = { cases: 3000, accepted: 2820, humanSeconds: 1_080_000, otherCostCents: 443_880, spendReductionCents: 700_000 };
 const req = (method: string, body?: unknown, url = `http://app.test/api/roi/plans/${PLAN_ID}/link`) =>
@@ -89,6 +91,7 @@ beforeEach(() => {
   who.userId = 'u1'; who.origin = null;
   vi.stubEnv('WR_ROI_PLANNER', 'on'); vi.stubEnv('FREE_PLAN', 'public'); vi.stubEnv('WR_ROI_ACTUALS', 'on');
   vi.mocked(readMonthCost).mockClear();
+  _resetIpRateLimit();
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); });
 
@@ -191,7 +194,7 @@ describe('a month’s cost and record', () => {
     const res = await cost.GET(req('GET'), mctx());
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(await json(res)).toEqual({ month: '2026-11', agentCostMicros: '61200000', costPartial: null, defaultOtherCents: 443_880 });
+    expect(await json(res)).toEqual({ month: '2026-11', agentCostMicros: '61200000', costPartial: null });
     expect(vi.mocked(readMonthCost).mock.calls[0]).toEqual(['fleet-a', 'tok-placeholder', ['claims-intake'], '2026-11']);
   });
   it('T9: a partial month says so; a month the engine can’t read is 503, never $0', async () => {
@@ -268,6 +271,35 @@ describe('a month’s cost and record', () => {
     });
     expect((await month.PUT(req('PUT', ENTRY), mctx())).status).toBe(409);
     expect(db.months.size).toBe(0);
+  });
+  it('relinked to other agents of the same fleet while reading: 409 too', async () => {
+    linked();
+    vi.mocked(readMonthCost).mockImplementationOnce(async () => {
+      db.links.set(PLAN_ID, { ...db.links.get(PLAN_ID)!, agentIds: ['claims-intake', 'claims-review'] });
+      return { kind: 'ok', costMicros: BigInt(5), partial: null };
+    });
+    const res = await month.PUT(req('PUT', ENTRY), mctx());
+    expect(res.status).toBe(409);
+    expect(await json(res)).toMatchObject({ code: 'not_linked' });
+    expect(db.months.size).toBe(0);
+  });
+});
+
+describe('engine-backed reads are limited per account', () => {
+  it('a month’s cost and a fleet’s agents: 429 with a code and Retry-After past the limit, no engine read', async () => {
+    linked();
+    const agents = () => link.GET(req('GET', undefined, `http://app.test/api/roi/plans/${PLAN_ID}/link?fleetId=fleet-a`), ctx());
+    for (let i = 0; i < 15; i++) expect((await cost.GET(req('GET'), mctx())).status).toBe(200);
+    for (let i = 0; i < 15; i++) expect((await agents()).status).toBe(200);
+    vi.mocked(readMonthCost).mockClear();
+    for (const res of [await cost.GET(req('GET'), mctx()), await agents()]) {
+      expect(res.status).toBe(429);
+      expect(res.headers.get('retry-after')).toMatch(/^\d+$/);
+      expect(await json(res)).toMatchObject({ code: 'rate_limited' });
+    }
+    expect(readMonthCost).not.toHaveBeenCalled();
+    // The fleet list (no engine read) isn't counted.
+    expect((await link.GET(req('GET'), ctx())).status).toBe(200);
   });
 });
 

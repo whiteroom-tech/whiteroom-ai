@@ -1,6 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { auth } from '@/auth';
+import { takeAccountRequest } from '@/lib/ip-rate-limit';
 import { checkSameOrigin } from '@/lib/origin-check';
 import { readCapped } from '@/lib/read-capped';
 import { roiActualsOn, roiPlannerOn } from './flag';
@@ -18,7 +19,9 @@ export type ErrorCode = 'not_found' | 'unauthenticated' | 'bad_origin' | 'invali
   // Monthly actuals: the fleet can't be read by this person now; the plan has no fleet; the
   // engine couldn't give the month's cost; the month is older than the fleet's history; the
   // access check itself couldn't run.
-  | 'fleet_access' | 'not_linked' | 'cost_unavailable' | 'out_of_history' | 'access_unavailable';
+  | 'fleet_access' | 'not_linked' | 'cost_unavailable' | 'out_of_history' | 'access_unavailable'
+  // Too many engine-backed reads from this account this minute.
+  | 'rate_limited';
 
 export function fail(status: number, code: ErrorCode, field: string | null = null, extra: Record<string, unknown> = {}): Response {
   return Response.json({ code, field, requestId: randomUUID(), ...extra }, { status, headers: NO_STORE });
@@ -38,6 +41,21 @@ export async function plannerUser(write: boolean): Promise<{ userId: string } | 
   if (!userId) return { error: fail(401, 'unauthenticated') };
   if (write && (await checkSameOrigin())) return { error: fail(403, 'bad_origin') };
   return { userId };
+}
+
+/**
+ * Engine-backed reads (a month's cost, a fleet's agents) per signed-in account a minute, as
+ * Home's readiness reads are counted: a person picking months and fleets uses a handful.
+ */
+export const ROI_ENGINE_READS_PER_MINUTE = 30;
+
+/** Counts one engine-backed read for this account; the 429 to send once it is over the limit. */
+export function engineReadLimit(userId: string): Response | null {
+  const taken = takeAccountRequest(`roi-engine:${userId}`, ROI_ENGINE_READS_PER_MINUTE);
+  if (taken.ok) return null;
+  return Response.json({ code: 'rate_limited', field: null, requestId: randomUUID() }, {
+    status: 429, headers: { ...NO_STORE, 'Retry-After': String(taken.retryAfterSeconds) },
+  });
 }
 
 /** plannerUser for the monthly actuals routes: 404 unless WR_ROI_ACTUALS is on as well. */

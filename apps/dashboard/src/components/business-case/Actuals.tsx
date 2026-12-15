@@ -19,7 +19,8 @@ import css from './business-case.module.css';
 // anything missing reads as unknown or not entered, never $0.
 
 const dash = '—';
-const signedHours = (tenths: bigint) => `${tenths < BigInt(0) ? '−' : ''}${hours(tenths)}`;
+// A minus only when the hours shown aren't zero: -0.4 h shows as "0 h", never "−0 h".
+const signedHours = (tenths: bigint) => `${tenths <= BigInt(-5) ? '−' : ''}${hours(tenths)}`;
 const minutes = (h100: bigint | null) => (h100 === null ? dash : `${(Number(h100) / 100).toFixed(1)} min`);
 
 export function Actuals({ planId, view, preview = false }: { planId: string; view: ActualsView; preview?: boolean }) {
@@ -69,11 +70,11 @@ export function Actuals({ planId, view, preview = false }: { planId: string; vie
       )}
 
       {link && (
-        <Disclosure id="bc-record" title="Record a month" open={open.record} onToggle={() => setOpen((o) => ({ ...o, record: !o.record }))}
+        // Closed, the form isn't mounted, so it reads no month's cost until it is opened.
+        <Disclosure id="bc-record" title="Record a month" open={open.record} onToggle={() => setOpen((o) => ({ ...o, record: !o.record }))} keepMounted={false}
           summary={lost ? 'Not available' : latest ? `${monthLabel(latest, true)} ${latestRecorded ? 'recorded' : 'not recorded yet'}` : dash}>
-          {lost ? <p className={css.note} style={{ marginTop: 0 }}>{ACCESS_LOST}.</p> : (
-            <RecordForm planId={planId} view={view} preview={preview} onSaved={done} />
-          )}
+          {/* Access lost: the banner above says so; nothing to record here. */}
+          {!lost && <RecordForm planId={planId} view={view} preview={preview} onSaved={done} />}
         </Disclosure>
       )}
       <p className={css.note}>{ACTUALS_FOOTER}</p>
@@ -105,7 +106,7 @@ function LinkPicker({ planId, view, relink, preview, onCancel, onLinked }: {
     return () => { live = false; };
   }, [planId, fleetId, preview]);
 
-  if (view.fleets.length === 0) return <p className={css.note} style={{ marginTop: 0 }}>You don&rsquo;t own or manage a fleet yet. Once you do, you can track this business case against it.</p>;
+  if (view.fleets.length === 0) return <p className={css.note} style={{ marginTop: 0 }}>You don&rsquo;t own or manage a fleet yet.</p>;
 
   const toggle = (a: string) => setChosen((s) => { const next = new Set(s); if (next.has(a)) next.delete(a); else next.add(a); return next; });
   const picked = agents ? agents.filter((a) => chosen.has(a)) : [];
@@ -173,23 +174,25 @@ function entryText(m: MonthWire | undefined): Record<FieldKey, string> {
 
 function RecordForm({ planId, view, preview, onSaved }: { planId: string; view: ActualsView; preview: boolean; onSaved: () => void }) {
   const [month, setMonth] = useState(view.recordable[0] ?? '');
-  const recorded = view.months.find((m) => m.month === month);
-  const [text, setText] = useState<Record<FieldKey, string>>(() => entryText(recorded));
-  // Other running costs start as the plan's figure; once typed in, they're the person's.
-  const [otherEdited, setOtherEdited] = useState(!!recorded);
+  const [text, setText] = useState<Record<FieldKey, string>>(() => entryText(view.months.find((m) => m.month === month)));
   const [cost, setCost] = useState<MonthCostWire | null>(null);
   const [costError, setCostError] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // Another month picked: its saved entry (or blanks), no notice. Only here, so a refresh after
+  // a save (new view.months) keeps what is on screen and the "saved" notice.
+  const pick = (m: string) => {
+    setMonth(m); setText(entryText(view.months.find((x) => x.month === m))); setNotice(''); setError('');
+  };
+
+  // The month's agent cost, read once per month picked.
   useEffect(() => {
-    const m = view.months.find((x) => x.month === month);
-    setText(entryText(m)); setOtherEdited(!!m); setNotice(''); setError('');
     if (!month) return;
     setCost(null); setCostError('');
     if (preview) {
-      setCost({ month, agentCostMicros: '61200000', costPartial: null, defaultOtherCents: 443880 });
+      setCost({ month, agentCostMicros: '61200000', costPartial: null });
       return;
     }
     let live = true;
@@ -198,23 +201,22 @@ function RecordForm({ planId, view, preview, onSaved }: { planId: string; view: 
       if (r.ok) setCost(r.value); else setCostError(actualsFailureText(r));
     });
     return () => { live = false; };
-  }, [planId, month, view.months, preview]);
+  }, [planId, month, preview]);
 
-  // The plan's figure fills Other running costs until the person types their own.
-  const otherText = !otherEdited && cost ? wireText(cost.defaultOtherCents, 2, true) : text.other;
-  const set = (k: FieldKey, v: string) => { setText((t) => ({ ...t, [k]: v })); if (k === 'other') setOtherEdited(true); };
+  const set = (k: FieldKey, v: string) => setText((t) => ({ ...t, [k]: v }));
+  const planMonthly = view.link ? money(BigInt(view.link.forecast.estimate.monthlyCents)) : null;
 
   const read = () => {
     const cases = parseNumber(text.cases, 0);
     const accepted = text.accepted.trim() === '' ? null : parseNumber(text.accepted, 0);
     const h100 = parseNumber(text.hours, 2);
-    const other = parseNumber(otherText, 2, true);
+    const other = text.other.trim() === '' ? null : parseNumber(text.other, 2, true);
     const reduction = text.reduction.trim() === '' ? null : parseSignedMoney(text.reduction);
     const errors: Partial<Record<FieldKey, string>> = {};
     if (cases === null) errors.cases = 'Enter a whole number of cases.';
     if (text.accepted.trim() !== '' && (accepted === null || (cases !== null && accepted > cases))) errors.accepted = 'A whole number, no more than the cases handled.';
     if (h100 === null) errors.hours = 'Enter hours, like 410 or 410.5.';
-    if (other === null) errors.other = 'Enter an amount, like 4,500.';
+    if (other === null) errors.other = 'Enter other running costs, like 4,500 (0 if none).';
     if (text.reduction.trim() !== '' && reduction === null) errors.reduction = 'Enter an amount, or leave blank if unknown.';
     const first = Object.values(errors)[0];
     if (first) return { error: first, entry: null };
@@ -248,7 +250,7 @@ function RecordForm({ planId, view, preview, onSaved }: { planId: string; view: 
       <div className={css.picker}>
         <label className={css.fieldLabel} htmlFor="bc-month">Month</label>
         <span className="wr-select" style={{ height: '2.5rem' }}>
-          <select id="bc-month" value={month} onChange={(e) => setMonth(e.target.value)}>
+          <select id="bc-month" value={month} onChange={(e) => pick(e.target.value)}>
             {view.recordable.map((m) => <option key={m} value={m}>{monthLabel(m, true)}{view.months.some((x) => x.month === m) ? ' (recorded)' : ''}</option>)}
           </select>
         </span>
@@ -269,7 +271,7 @@ function RecordForm({ planId, view, preview, onSaved }: { planId: string; view: 
         {field('cases', 'Cases handled by the agent workflow', 'You entered')}
         {field('accepted', 'Cases accepted', 'You entered', 'same definition as the plan, optional')}
         {field('hours', 'Human hours on those cases', 'You entered', 'incl. review and rework')}
-        {field('other', 'Other running costs ($)', otherEdited ? 'You entered' : 'Plan assumption', 'the plan’s monthly cost less model cost', otherText)}
+        {field('other', 'Other running costs ($)', 'You entered', planMonthly ? `Plan: ${planMonthly} a month, model cost included` : undefined)}
         {field('reduction', 'Actual spending reduction ($)', 'You entered', 'optional; blank means unknown')}
       </div>
       {error && <p className={css.err} role="alert">{error}</p>}
@@ -281,7 +283,7 @@ function RecordForm({ planId, view, preview, onSaved }: { planId: string; view: 
   );
 }
 
-function measureCells(m: Measures, opts: { partial: boolean; acceptedEntered: boolean; reductionEntered: boolean }) {
+function measureCells(m: Measures, opts: { partial: boolean; acceptedEntered: boolean }) {
   const p = opts.partial ? ' (partial)' : '';
   return [
     m.cases.toLocaleString('en-US'),
@@ -303,9 +305,7 @@ function ReportTables({ rows, ytd }: { rows: ReportRow[]; ytd: NonNullable<Retur
     m.netCashCents === null ? 'Unknown' : money(m.netCashCents, true),
   ];
   const anyPartial = rows.some((r) => r.partial);
-  // Year to date: the newest recorded month's calendar year (rows are newest first).
-  const inYear = rows.filter((r) => r.month.slice(0, 4) === rows[0].month.slice(0, 4));
-  const ytdActual = measureCells(ytd.actual, { partial: inYear.some((r) => r.partial), acceptedEntered: inYear.every((r) => r.acceptedEntered), reductionEntered: inYear.every((r) => r.reductionEntered) });
+  const ytdActual = measureCells(ytd.actual, { partial: ytd.partialMonths.length > 0, acceptedEntered: ytd.acceptedEntered });
   const ytdPlan = planCells(ytd.forecast);
   return <>
     <h3 className={css.sectionTitle} style={{ marginTop: 0 }}>Year to date · {ytd.label}</h3>
@@ -328,7 +328,7 @@ function ReportTables({ rows, ytd }: { rows: ReportRow[]; ytd: NonNullable<Retur
           {rows.map((r) => (
             <tr key={r.month}>
               <th scope="row">{monthLabel(r.month, true)}{r.partial && <> <Tag tone="warn">Partial</Tag></>}</th>
-              {measureCells(r.actual, { partial: !!r.partial, acceptedEntered: r.acceptedEntered, reductionEntered: r.reductionEntered }).map((c, i) => <td key={i}>{c}</td>)}
+              {measureCells(r.actual, { partial: !!r.partial, acceptedEntered: r.acceptedEntered }).map((c, i) => <td key={i}>{c}</td>)}
             </tr>
           ))}
         </tbody>

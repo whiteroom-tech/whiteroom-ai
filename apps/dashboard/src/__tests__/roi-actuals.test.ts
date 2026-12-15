@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  actualsReport, checkMonthEntry, coveredLabel, defaultOtherCents, isCompletedMonth, lastCompletedMonth, linkedLine,
+  actualsReport, checkMonthEntry, coveredLabel, isCompletedMonth, lastCompletedMonth, linkedLine,
   monthLabel, monthWindow, parseMonth, partialText, recordableMonths, type MonthRecord,
 } from '@/lib/roi/actuals';
 import { scenarioFrom, type Scenario } from '@/lib/roi/plan';
@@ -121,6 +121,13 @@ describe('the lead line, first that applies', () => {
   it('2. partial agent cost', () => {
     expect(lead([{ ...NOV, accepted: 2850, costPartial: { unpriced: false, dropped: true, retention: false }, spendReductionCents: null }]))
       .toEqual({ kind: 'partial', text: 'Agent cost is partial for Nov.' });
+    // An older partial month in the year-to-date figure leads too, named.
+    const part = { unpriced: true, dropped: false, retention: false };
+    const r = actualsReport(PLAN, [NOV, { ...NOV, month: '2026-10', costPartial: part }, { ...NOV, month: '2026-09', costPartial: part }]);
+    expect(r.lead).toEqual({ kind: 'partial', text: 'Agent cost is partial for Sep and Oct.' });
+    expect(r.ytd).toMatchObject({ partialMonths: ['2026-09', '2026-10'], acceptedEntered: true });
+    // Last year's partial month isn't in this year's figure.
+    expect(lead([NOV, { ...NOV, month: '2025-12', costPartial: part }])!.kind).toBe('behind');
   });
   it('3. cash unknown', () => {
     expect(lead([{ ...NOV, accepted: 2850, spendReductionCents: null }]))
@@ -137,10 +144,6 @@ describe('completeness and defaults', () => {
   it('says what a partial cost leaves out', () => {
     expect(partialText({ unpriced: true, dropped: true, retention: true }))
       .toBe('Partial: some calls had no price, some calls were dropped before they were recorded, part of the month is older than the fleet’s history');
-  });
-  it('other running costs start at the plan’s monthly cost less the measured model cost, never below zero', () => {
-    expect(defaultOtherCents(PLAN, BigInt(61_200_000))).toBe(443_880);
-    expect(defaultOtherCents(PLAN, BigInt(9_000_000_000))).toBe(0);
   });
 });
 

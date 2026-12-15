@@ -50,7 +50,7 @@ export const fleetAgentsApi = (id: string, fleetId: string) =>
   call<{ agents: string[] }>(`${planUrl(id)}/link?fleetId=${encodeURIComponent(fleetId)}`, { method: 'GET' });
 export const linkFleetApi = (id: string, fleetId: string, agentIds: string[]) =>
   call<{ fleetId: string; agentIds: string[]; linkedAt: string }>(`${planUrl(id)}/link`, { method: 'POST', body: JSON.stringify({ fleetId, agentIds }) });
-export interface MonthCostWire { month: string; agentCostMicros: string; costPartial: CostPartial | null; defaultOtherCents: number }
+export interface MonthCostWire { month: string; agentCostMicros: string; costPartial: CostPartial | null }
 export const monthCostApi = (id: string, month: string) =>
   call<MonthCostWire>(`${planUrl(id)}/months/${encodeURIComponent(month)}/cost`, { method: 'GET' });
 export const saveMonthApi = (id: string, month: string, entry: MonthEntry) =>
@@ -62,6 +62,7 @@ export function actualsFailureText(r: { status: number; code: string; field: str
   if (r.code === 'access_unavailable') return 'Couldn’t check your access to this fleet. Try again.';
   if (r.code === 'cost_unavailable') return 'WhiteRoom couldn’t read the agent cost for this month. Try again later.';
   if (r.code === 'out_of_history') return 'This month is older than the history the fleet keeps, so its agent cost can’t be read.';
+  if (r.code === 'rate_limited') return 'Too many reads in a minute. Wait a moment, then try again.';
   if (r.code === 'not_linked') return 'This business case isn’t tracking a fleet any more. Reload the page.';
   if (r.code === 'invalid' && r.field?.startsWith('agentIds')) return 'One of these agents isn’t in this fleet any more. Pick again.';
   return failureText(r);

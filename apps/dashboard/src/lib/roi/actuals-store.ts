@@ -81,11 +81,11 @@ export async function listMonths(ownerId: string, planId: string): Promise<Month
 
 /**
  * Saves a month (a second save of the same month replaces it), with the agent cost the server
- * just read. Only while the plan is still linked to `fleetId`, the fleet that cost was read
- * from. False when that isn't so.
+ * just read. Only while the plan is still linked as it was when that cost was read: the same
+ * fleet and agents. Null when that isn't so (linked again in between, or deleted).
  */
 export async function saveMonth(
-  ownerId: string, planId: string, fleetId: string, month: string, entry: MonthEntry,
+  ownerId: string, planId: string, readFor: { fleetId: string; agentIds: string[] }, month: string, entry: MonthEntry,
   cost: { costMicros: bigint; partial: CostPartial | null }, recordedBy: string,
 ): Promise<MonthRecord | null> {
   if (!isPlanId(planId)) return null;
@@ -93,7 +93,7 @@ export async function saveMonth(
     `WITH saved AS (
        INSERT INTO roi_months AS m (plan_id, month, agent_cost_micros, cost_partial, cases, accepted, human_seconds, other_cost_cents, spend_reduction_cents, recorded_by)
        SELECT p.id, $4::date, $5::bigint, $6::jsonb, $7, $8, $9::bigint, $10::bigint, $11::bigint, $12
-         FROM roi_plans p WHERE p.id = $1 AND p.owner_user_id = $2 AND p.fleet_id = $3
+         FROM roi_plans p WHERE p.id = $1 AND p.owner_user_id = $2 AND p.fleet_id = $3 AND p.agent_ids = $13::text[]
        ON CONFLICT (plan_id, month) DO UPDATE SET
          agent_cost_micros = EXCLUDED.agent_cost_micros, cost_partial = EXCLUDED.cost_partial, cases = EXCLUDED.cases,
          accepted = EXCLUDED.accepted, human_seconds = EXCLUDED.human_seconds, other_cost_cents = EXCLUDED.other_cost_cents,
@@ -101,9 +101,9 @@ export async function saveMonth(
        RETURNING m.*
      )
      SELECT ${MONTH_COLUMNS} FROM saved m`,
-    [planId, ownerId, fleetId, monthDate(month), cost.costMicros.toString(), cost.partial ? JSON.stringify(cost.partial) : null,
+    [planId, ownerId, readFor.fleetId, monthDate(month), cost.costMicros.toString(), cost.partial ? JSON.stringify(cost.partial) : null,
       entry.cases, entry.accepted, String(entry.humanSeconds), String(entry.otherCostCents),
-      entry.spendReductionCents === null ? null : String(entry.spendReductionCents), recordedBy],
+      entry.spendReductionCents === null ? null : String(entry.spendReductionCents), recordedBy, readFor.agentIds],
   );
   return rows[0] ? toMonth(rows[0]) : null;
 }

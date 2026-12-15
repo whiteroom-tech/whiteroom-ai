@@ -16,7 +16,7 @@ export const LINK_SENTENCE = 'Agent model cost for these agents, read from White
 /** Under the report, on screen and in print (§6). */
 export const ACTUALS_FOOTER = 'Actuals compare with your own baseline estimate. This is not a controlled test.';
 export const ACCESS_LOST = 'No longer have access to this fleet';
-/** Most agents one business case tracks: the engine's batched read takes at most this many in one call. */
+/** Most agents one business case tracks: a picker's worth, well under the engine's batched-read cap of 500. */
 export const MAX_LINKED_AGENTS = 100;
 
 // ---------------------------------------------------------------------------
@@ -235,7 +235,7 @@ export function forecastMeasures(f: Scenario, months: number, r: ScenarioResult 
   };
 }
 
-export interface ReportRow { month: string; forecast: Measures; actual: Measures; partial: CostPartial | null; acceptedEntered: boolean; reductionEntered: boolean }
+export interface ReportRow { month: string; forecast: Measures; actual: Measures; partial: CostPartial | null; acceptedEntered: boolean }
 
 export type Lead =
   | { kind: 'quality'; text: string }
@@ -246,7 +246,13 @@ export type Lead =
 export interface Report {
   rows: ReportRow[];
   /** The calendar year of the newest recorded month, never annualized. Null with nothing recorded. */
-  ytd: { label: string; months: number; forecast: Measures; actual: Measures } | null;
+  ytd: {
+    label: string; months: number; forecast: Measures; actual: Measures;
+    /** Its months whose agent cost is partial, oldest first. */
+    partialMonths: string[];
+    /** Every one of its months has accepted cases entered. */
+    acceptedEntered: boolean;
+  } | null;
   lead: Lead | null;
 }
 
@@ -272,7 +278,6 @@ export function actualsReport(forecast: Scenario, months: MonthRecord[]): Report
     actual: actualMeasures([m], forecast),
     partial: m.costPartial,
     acceptedEntered: m.accepted !== null,
-    reductionEntered: m.spendReductionCents !== null,
   }));
   if (sorted.length === 0) return { rows, ytd: null, lead: null };
 
@@ -284,6 +289,8 @@ export function actualsReport(forecast: Scenario, months: MonthRecord[]): Report
     months: thisYear.length,
     forecast: forecastMeasures(forecast, thisYear.length, r),
     actual: actualMeasures(thisYear, forecast),
+    partialMonths: thisYear.filter((m) => m.costPartial).map((m) => m.month).sort(),
+    acceptedEntered: thisYear.every((m) => m.accepted !== null),
   };
   return { rows, ytd, lead: leadLine(forecast, rows[0], ytd) };
 }
@@ -297,7 +304,12 @@ export function qualityFell(f: Scenario, acceptanceBps: bigint | null): boolean 
 
 function leadLine(f: Scenario, latest: ReportRow, ytd: NonNullable<Report['ytd']>): Lead {
   if (qualityFell(f, latest.actual.acceptanceBps)) return { kind: 'quality', text: 'Quality fell. Review before expanding.' };
-  if (latest.partial) return { kind: 'partial', text: `Agent cost is partial for ${monthLabel(latest.month)}.` };
+  // Any partial month in the year-to-date figure, named: "Oct and Nov", "Sep, Oct and Nov".
+  if (ytd.partialMonths.length) {
+    const names = ytd.partialMonths.map((m) => monthLabel(m));
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    return { kind: 'partial', text: `Agent cost is partial for ${list}.` };
+  }
   const actual = ytd.actual.netCashCents, plan = ytd.forecast.netCashCents;
   if (actual === null) return { kind: 'cash_unknown', text: 'Operational result only. Enter the spending change to see cash ROI.' };
   if (plan === null) return { kind: 'no_forecast', text: `Net cash ${money(actual, true)}, ${ytd.label}. The plan has no cash estimate to compare with.` };
@@ -306,15 +318,6 @@ function leadLine(f: Scenario, latest: ReportRow, ytd: NonNullable<Report['ytd']
   return diff > ZERO
     ? { kind: 'ahead', text: `Ahead of plan by ${money(diff)}, ${ytd.label}.` }
     : { kind: 'behind', text: `Behind plan by ${money(-diff)}, ${ytd.label}.` };
-}
-
-/**
- * Other running costs' starting value for a month (§6): the plan's monthly cost less the model
- * cost WhiteRoom measured (the plan's model share), never below zero. Editable.
- */
-export function defaultOtherCents(f: Scenario, agentCostMicros: bigint): number {
-  const left = n(f.estimate.monthlyCents) - div(agentCostMicros, n(10_000));
-  return Number(left > ZERO ? left : ZERO);
 }
 
 /**

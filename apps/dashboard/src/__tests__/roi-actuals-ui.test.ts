@@ -69,6 +69,15 @@ describe('the plan page reads actuals on the server', () => {
     const a = actualsProp(await PlanPage({ params: Promise.resolve({ id: ID }) })) as Record<string, unknown>;
     expect(a).toMatchObject({ link: { fleetId: 'fleet-a', fleetLabel: 'Claims fleet', agentIds: ['claims-intake'] }, access: 'lost', months: [NOV], fleets: [{ id: 'fleet-a', label: 'Claims fleet' }] });
   });
+  it('a failed read: the page still opens, without Actuals; the warning carries no values', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(getLink).mockRejectedValueOnce(new Error(`db down for ${ID} fleet-a`));
+    const page = await PlanPage({ params: Promise.resolve({ id: ID }) });
+    expect(actualsProp(page)).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls.flat().map(String).join(' ')).not.toMatch(new RegExp(`${ID}|fleet-a|u1|db down`));
+    warn.mockRestore();
+  });
 });
 
 describe('the Actuals section', () => {
@@ -82,18 +91,16 @@ describe('the Actuals section', () => {
     expect(t).toContain(LINK_SENTENCE);
     expect(t).toContain(ACTUALS_FOOTER);
   });
-  it('tracking: the lead line, the report against the plan, and the record form’s labels', () => {
+  it('tracking: the lead line, the report against the plan; the record form only once opened', () => {
     const t = text(render(linkedView({ months: [NOV] })));
     expect(t).toContain('Tracking Claims fleet · 1 agent');
     expect(t).toContain('Behind plan by $500, Nov 2026.');
     expect(t).toContain('Year to date · Nov 2026');
     expect(t).toContain('Cost per accepted case $7.45 $7.45');
     expect(t).toContain('Net cash +$1,500 +$1,000');
-    for (const label of ['WhiteRoom measured', 'You entered', 'Cases handled by the agent workflow', 'Human hours on those cases', 'Actual spending reduction']) expect(t).toContain(label);
     expect(t).toContain('Record a month Nov 2026 recorded');
-    // A recorded month's other costs are the person's; a new month's start as the plan's.
-    expect(t).toContain('Other running costs ($) You entered');
-    expect(text(render(linkedView()))).toContain('Other running costs ($) Plan assumption');
+    // Closed, the form isn't there (so nothing reads a month's cost); roi-actuals-client opens it.
+    expect(t).not.toContain('Save month');
     expect(t).toContain(ACTUALS_FOOTER);
   });
   it('partial cost and blanks: labelled, never $0', () => {
@@ -105,6 +112,12 @@ describe('the Actuals section', () => {
     expect(t).toContain('Unknown');
     expect(t).not.toMatch(/\$0(?![.,\d])|\$0\.00/);
   });
+  it('hours released never show as −0 h', () => {
+    // 3000 cases at 12 min before = 600 h; 600.4 h now is -0.4 h released, which rounds to 0.
+    const t = text(render(linkedView({ months: [{ ...NOV, humanSeconds: (600 * 3600) + 1_440 }] })));
+    expect(t).not.toContain('−0 h');
+    expect(t).toContain('0 h');
+  });
   it('quality fell leads', () => {
     expect(text(render(linkedView({ months: [{ ...NOV, accepted: 2700 }] })))).toContain('Quality fell. Review before expanding.');
   });
@@ -114,6 +127,8 @@ describe('the Actuals section', () => {
     expect(t).toContain('Year to date · Nov 2026');
     expect(t).toContain('Record a month Not available');
     expect(t).not.toContain('Save month');
+    // Said once, in the banner.
+    expect(t.split(ACCESS_LOST).length - 1).toBe(1);
   });
   it('nothing recorded: a plain prompt, no lead', () => {
     const t = text(render(linkedView()));

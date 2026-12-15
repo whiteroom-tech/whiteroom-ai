@@ -12,6 +12,16 @@ import { roiActualsOn } from './flag';
  */
 export async function actualsView(userId: string, planId: string): Promise<ActualsView | null> {
   if (!roiActualsOn()) return null;
+  try {
+    return await readView(userId, planId);
+  } catch {
+    // The plan page still opens, without Actuals. Nothing about the plan or fleet in the log.
+    console.warn('[roi] the business case actuals could not be read; left out');
+    return null;
+  }
+}
+
+async function readView(userId: string, planId: string): Promise<ActualsView> {
   const [link, months, fleets] = await Promise.all([
     getLink(userId, planId),
     listMonths(userId, planId),

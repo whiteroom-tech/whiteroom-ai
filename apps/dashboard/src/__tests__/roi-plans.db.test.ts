@@ -144,6 +144,7 @@ suite('business cases against Postgres', () => {
 
   const ENTRY = { cases: 3000, accepted: 2820, humanSeconds: 1_080_000, otherCostCents: 443_880, spendReductionCents: -700_000 };
   const COST = { costMicros: BigInt(61_200_000), partial: null };
+  const A = { fleetId: 'fleet-a', agentIds: ['a1'] };
 
   it('links a plan for its owner only, freezing the forecast; linking again replaces it', async () => {
     const p = await make('t-a');
@@ -159,17 +160,19 @@ suite('business cases against Postgres', () => {
     expect(await actuals.getLink('t-a', p.id)).toMatchObject({ fleetId: 'fleet-b', agentIds: ['b1'], forecast: again });
   });
 
-  it('saves a month only for the owner and the linked fleet; a second save replaces it; bigints and nulls round-trip', async () => {
+  it('saves a month only for the owner and the link the cost was read for; a second save replaces it; bigints and nulls round-trip', async () => {
     const p = await make('t-a');
-    expect(await actuals.saveMonth('t-a', p.id, 'fleet-a', '2026-11', ENTRY, COST, 't-a')).toBeNull(); // not linked
+    expect(await actuals.saveMonth('t-a', p.id, A, '2026-11', ENTRY, COST, 't-a')).toBeNull(); // not linked
     await actuals.linkPlan('t-a', p.id, 'fleet-a', ['a1'], DOC.scenarios[0]);
-    expect(await actuals.saveMonth('t-b', p.id, 'fleet-a', '2026-11', ENTRY, COST, 't-b')).toBeNull();
-    expect(await actuals.saveMonth('t-a', p.id, 'fleet-x', '2026-11', ENTRY, COST, 't-a')).toBeNull();
-    const saved = await actuals.saveMonth('t-a', p.id, 'fleet-a', '2026-11', ENTRY, COST, 't-a');
+    expect(await actuals.saveMonth('t-b', p.id, A, '2026-11', ENTRY, COST, 't-b')).toBeNull();
+    expect(await actuals.saveMonth('t-a', p.id, { ...A, fleetId: 'fleet-x' }, '2026-11', ENTRY, COST, 't-a')).toBeNull();
+    // Linked again to other agents of the same fleet while the cost was read: refused.
+    expect(await actuals.saveMonth('t-a', p.id, { ...A, agentIds: ['a1', 'a2'] }, '2026-11', ENTRY, COST, 't-a')).toBeNull();
+    const saved = await actuals.saveMonth('t-a', p.id, A, '2026-11', ENTRY, COST, 't-a');
     expect(saved).toEqual({ month: '2026-11', ...ENTRY, agentCostMicros: BigInt(61_200_000), costPartial: null });
     const partial = { unpriced: true, dropped: false, retention: true };
-    await actuals.saveMonth('t-a', p.id, 'fleet-a', '2026-11', { ...ENTRY, accepted: null, spendReductionCents: null }, { costMicros: BigInt(5), partial }, 't-a');
-    await actuals.saveMonth('t-a', p.id, 'fleet-a', '2026-10', ENTRY, COST, 't-a');
+    await actuals.saveMonth('t-a', p.id, A, '2026-11', { ...ENTRY, accepted: null, spendReductionCents: null }, { costMicros: BigInt(5), partial }, 't-a');
+    await actuals.saveMonth('t-a', p.id, A, '2026-10', ENTRY, COST, 't-a');
     const months = await actuals.listMonths('t-a', p.id);
     expect(months.map((m) => m.month)).toEqual(['2026-11', '2026-10']);
     expect(months[0]).toMatchObject({ accepted: null, spendReductionCents: null, agentCostMicros: BigInt(5), costPartial: partial });
@@ -197,11 +200,11 @@ suite('business cases against Postgres', () => {
     const other = await make('t-b');
     for (const [owner, plan] of [['t-a', p], ['t-b', other]] as const) {
       await actuals.linkPlan(owner, plan.id, 'fleet-a', ['a1'], DOC.scenarios[0]);
-      await actuals.saveMonth(owner, plan.id, 'fleet-a', '2026-11', ENTRY, COST, owner);
+      await actuals.saveMonth(owner, plan.id, A, '2026-11', ENTRY, COST, owner);
     }
     const second = await make('t-a', 'Second');
     await actuals.linkPlan('t-a', second.id, 'fleet-a', ['a1'], DOC.scenarios[0]);
-    await actuals.saveMonth('t-a', second.id, 'fleet-a', '2026-11', ENTRY, COST, 't-a');
+    await actuals.saveMonth('t-a', second.id, A, '2026-11', ENTRY, COST, 't-a');
     await store.deletePlan('t-a', second.id);
     expect((await q(`SELECT count(*)::int AS n FROM roi_months WHERE plan_id = $1`, [second.id]))[0].n).toBe(0);
     await closing.deleteAccountRows(db(), 't-a');

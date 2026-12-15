@@ -13,7 +13,8 @@ import { monthWindow, type CostPartial } from './actuals';
 // whole fleet, so it can't say what these agents cost. An engine that reads
 // performance_agents_totals only by hours_back answers for its own window; the returned
 // period shows it, and the month is then "unavailable", never that window's figure.
-// Completeness: unpriced calls per agent where the engine sends them, else the fleet's hours
+// Completeness: unpriced calls or a missing-spend bound per agent where the engine sends them
+// (engine PR 646), else the fleet's hours
 // (performance_fleet_hourly, the same window), so the label errs towards "partial". Dropped
 // calls are only known per fleet hour.
 
@@ -41,20 +42,24 @@ async function readWindow(fleetId: string, token: string, agentIds: string[], fr
   if (!Array.isArray(totals.agents) || totals.agents.length !== agentIds.length) return null;
   if (!hourly || hourly.error || !Array.isArray(hourly.hourly)) return null;
   let costMicros = BigInt(0);
-  let unpricedKnown = true, unpriced = false;
+  // Per-agent completeness (engine PR 646): unpriced attempts, and a bound on spend not in costMicros.
+  let perAgent = true, unpriced = false;
   for (const [i, a] of totals.agents.entries()) {
     if (a.agentId !== agentIds[i] || a.error || !a.totals || !num(a.totals.costMicros)) return null;
     costMicros += BigInt(a.totals.costMicros);
-    const u = (a.totals as { unpricedAttempts?: unknown }).unpricedAttempts;
-    if (num(u)) unpriced ||= u > 0;
-    else unpricedKnown = false;
+    const t = a.totals as { unpricedAttempts?: unknown; missingSpendBoundMicros?: unknown };
+    if (num(t.unpricedAttempts) || num(t.missingSpendBoundMicros)) {
+      unpriced ||= (num(t.unpricedAttempts) && t.unpricedAttempts > 0) || (num(t.missingSpendBoundMicros) && t.missingSpendBoundMicros > 0);
+    } else {
+      perAgent = false;
+    }
   }
   let fleetUnpriced = false, dropped = false;
   for (const h of hourly.hourly) {
     if ((h.unpricedAttempts ?? 0) > 0 || (h.missingSpendBoundMicros ?? 0) > 0 || (h.unboundedAttempts ?? 0) > 0) fleetUnpriced = true;
     if ((h.droppedAttempts ?? 0) > 0) dropped = true;
   }
-  return { costMicros, unpriced: unpricedKnown ? unpriced : fleetUnpriced, dropped };
+  return { costMicros, unpriced: perAgent ? unpriced : fleetUnpriced, dropped };
 }
 
 /** The month's agent cost for these agents. `agentIds` are the plan's stored, checked ids. */
@@ -71,7 +76,8 @@ export async function readMonthCost(fleetId: string, token: string, agentIds: st
       // The month starts before the fleet's history: read the part it still holds, labelled partial.
       const days = e instanceof WhiteRoomApiError && e.status === 400 ? OLDER_THAN_HISTORY.exec(e.reason ?? '')?.[1] : undefined;
       if (attempt > 0 || !days) return { kind: 'unavailable' };
-      // An hour inside the history, on an hour boundary, so the engine's own clock agrees.
+      // An hour inside the history, on an hour boundary: the engine takes from/to on the hour only
+      // (the month's own bounds are midnights UTC, so on the hour too).
       const earliest = Math.ceil((now - Number(days) * DAY) / HOUR) * HOUR + HOUR;
       if (earliest >= to.getTime()) return { kind: 'out_of_history' };
       start = new Date(Math.max(earliest, from.getTime()));

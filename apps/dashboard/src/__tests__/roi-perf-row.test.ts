@@ -12,9 +12,9 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, replace:
 const store = vi.hoisted(() => ({ listPlans: vi.fn() }));
 vi.mock('@/lib/roi/store', () => ({ listPlans: store.listPlans }));
 // Monthly actuals: the owner's linked plans and their fleet access now.
-const actuals = vi.hoisted(() => ({ linkedPlans: vi.fn(), fleetAccess: vi.fn() }));
+const actuals = vi.hoisted(() => ({ linkedPlans: vi.fn(), fleetAllowed: vi.fn() }));
 vi.mock('@/lib/roi/actuals-store', () => ({ linkedPlans: actuals.linkedPlans }));
-vi.mock('@/lib/roi/fleet-access', () => ({ fleetAccess: actuals.fleetAccess }));
+vi.mock('@/lib/roi/fleet-access', () => ({ fleetAllowed: actuals.fleetAllowed }));
 vi.mock('@/lib/plan-retention', () => ({ planRetentionDays: async () => 30 }));
 // Every Link's props, to check that none of the row's links prefetch.
 const links = vi.hoisted(() => ({ seen: [] as Array<Record<string, unknown>> }));
@@ -47,7 +47,7 @@ beforeEach(() => {
   vi.stubEnv('WR_ROI_PLANNER', 'on'); vi.stubEnv('FREE_PLAN', 'public'); vi.stubEnv('WR_ROI_PERF_LINE', 'on');
   store.listPlans.mockReset().mockResolvedValue({ plans: [], next: null });
   actuals.linkedPlans.mockReset().mockResolvedValue([]);
-  actuals.fleetAccess.mockReset().mockResolvedValue({ kind: 'ok', token: 'tok-placeholder' });
+  actuals.fleetAllowed.mockReset().mockResolvedValue({ kind: 'ok', owner: 'u1' });
   links.seen = [];
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -168,9 +168,22 @@ describe('linked business cases, read on the server (monthly actuals)', () => {
   });
   it('§7: access rechecked per fleet; lost or uncheckable leaves that fleet out', async () => {
     actuals.linkedPlans.mockResolvedValue([linkedPlan('f1', null), linkedPlan('f2', null, { id: 'p2' }), linkedPlan('f3', null, { id: 'p3' })]);
-    actuals.fleetAccess.mockImplementation(async (_u: string, f: string) => (f === 'f1' ? { kind: 'ok', token: 't' } : f === 'f2' ? { kind: 'denied' } : { kind: 'unavailable' }));
+    actuals.fleetAllowed.mockImplementation(async (_u: string, f: string) => (f === 'f1' ? { kind: 'ok', owner: 'u1' } : f === 'f2' ? { kind: 'denied' } : { kind: 'unavailable' }));
     expect(Object.keys((await linkedCaseMarkers())!)).toEqual(['f1']);
-    expect(actuals.fleetAccess.mock.calls.every((c) => c[0] === 'u1')).toBe(true);
+    expect(actuals.fleetAllowed.mock.calls.every((c) => c[0] === 'u1')).toBe(true);
+  });
+  it('each fleet checked once, all at once, whatever the number of plans on it', async () => {
+    actuals.linkedPlans.mockResolvedValue([linkedPlan('f1', null), linkedPlan('f1', null, { id: 'p2' }), linkedPlan('f2', null, { id: 'p3' })]);
+    let inFlight = 0, most = 0;
+    actuals.fleetAllowed.mockImplementation(async () => {
+      inFlight++; most = Math.max(most, inFlight);
+      await Promise.resolve();
+      inFlight--;
+      return { kind: 'ok', owner: 'u1' };
+    });
+    expect(Object.keys((await linkedCaseMarkers())!)).toEqual(['f1', 'f2']);
+    expect(actuals.fleetAllowed.mock.calls.map((c) => c[1])).toEqual(['f1', 'f2']);
+    expect(most).toBe(2);
   });
   it('two plans on one fleet: the most recently saved; a failed read: null, nothing logged about it', async () => {
     actuals.linkedPlans.mockResolvedValue([linkedPlan('f1', null, { title: 'Newer' }), linkedPlan('f1', NOV, { id: 'p2', title: 'Older' })]);

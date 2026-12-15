@@ -2,7 +2,7 @@ import 'server-only';
 import { auth } from '@/auth';
 import { lastCompletedMonth, linkedLine } from './actuals';
 import { linkedPlans } from './actuals-store';
-import { fleetAccess } from './fleet-access';
+import { fleetAllowed } from './fleet-access';
 import { roiActualsOn, roiPerfLineOn } from './flag';
 import { planHeadline } from './headline';
 import type { BusinessCaseMarker } from './marker';
@@ -40,7 +40,7 @@ export async function businessCaseMarker(): Promise<BusinessCaseMarker | null> {
  * plan's headline. Null while the row's flag or WR_ROI_ACTUALS is off, without a session, or if
  * the read fails. The person's own plans only, and only for a fleet they can still read now
  * (§7): access lost, or not checkable, leaves that fleet out. Several on one fleet: the most
- * recently saved. Lines only: no inputs, months or costs beyond the line leave the server.
+ * recently saved (access is checked for that one only). Lines only: no inputs, months or costs beyond the line leave the server.
  */
 export async function linkedCaseMarkers(): Promise<Record<string, BusinessCaseMarker> | null> {
   if (!roiPerfLineOn() || !roiActualsOn()) return null;
@@ -48,12 +48,15 @@ export async function linkedCaseMarkers(): Promise<Record<string, BusinessCaseMa
     const userId = (await auth())?.user?.id;
     if (!userId) return null;
     const month = lastCompletedMonth();
+    // Newest first, so the first plan seen for a fleet is the one shown.
+    const byFleet = new Map<string, (Awaited<ReturnType<typeof linkedPlans>>)[number]>();
+    for (const p of await linkedPlans(userId, month)) if (p.link.forecast && !byFleet.has(p.link.fleetId)) byFleet.set(p.link.fleetId, p);
+    // Each fleet checked once, all at once, without reading any token.
+    const allowed = await Promise.all([...byFleet.keys()].map(async (f) => (await fleetAllowed(userId, f)).kind === 'ok'));
     const out: Record<string, BusinessCaseMarker> = {};
-    for (const p of await linkedPlans(userId, month)) {
-      if (!p.link.forecast || out[p.link.fleetId]) continue;
-      if ((await fleetAccess(userId, p.link.fleetId)).kind !== 'ok') continue;
-      out[p.link.fleetId] = { kind: 'linked', id: p.id, title: p.title, ...linkedLine(p.link.forecast, month, p.month) };
-    }
+    [...byFleet.values()].forEach((p, i) => {
+      if (allowed[i]) out[p.link.fleetId] = { kind: 'linked', id: p.id, title: p.title, ...linkedLine(p.link.forecast!, month, p.month) };
+    });
     return out;
   } catch {
     console.warn('[roi] the Performance linked business case rows could not be read; left out');
