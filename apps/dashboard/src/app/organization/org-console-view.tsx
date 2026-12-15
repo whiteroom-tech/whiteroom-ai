@@ -7,7 +7,11 @@ import { PageHeader } from '@/components/citadel/PageChrome';
 import { AppShell } from '@/components/AppShell';
 import { ConsoleShell } from '@/components/ConsoleShell';
 import { FONT_DISPLAY } from '@whiteroom/ui';
-import { inviteOrgMember, removeOrgMember, setOrgMemberRole } from '@/lib/organization-actions';
+import {
+  createOrgDepartment, deleteOrgDepartment, inviteOrgMember, removeOrgMember, renameOrgDepartment, setOrgDepartmentManager, setOrgMemberDepartment, setOrgMemberRole,
+} from '@/lib/organization-actions';
+import type { Department } from '@/lib/org-departments';
+import { DepartmentPicker, DepartmentsPanel, departmentIndex, type DepartmentActions } from '@/components/organization/DepartmentsPanel';
 import type { MyOrganization } from '@/lib/organizations';
 import { canManage, ROLE_LABELS } from '@/lib/org-roles';
 import { ORG_SHARES, ORG_TAB_LABELS, tabHref, tabsFor, type OrgTab } from '@/lib/org-console';
@@ -36,6 +40,7 @@ export function OrgConsoleView({
   show = null,
   overviewV2 = false,
   baseline = null,
+  departments = null,
 }: {
   mine: MyOrganization;
   viewerId: string;
@@ -51,6 +56,8 @@ export function OrgConsoleView({
   overviewV2?: boolean;
   /** WR_ORG_BASELINE on, an owner or admin on Controls: the Org baseline card's data. Null: the tab as before. */
   baseline?: BaselineData | null;
+  /** WR_ORG_DEPARTMENTS on, an owner or admin on People and fleets: the org's departments. Null: the tab as before. */
+  departments?: Department[] | null;
 }) {
   const { membership, org, invitations } = mine;
   // Saves here (members) go round the engine client and can change the compliance status: leaving drops the shared read.
@@ -61,6 +68,7 @@ export function OrgConsoleView({
   const manager = role ? canManage(role) : false;
   const tabs = org ? tabsFor(role) : [];
   const nav = tabs.map((t) => ({ href: tabHref(t, windowDays), label: ORG_TAB_LABELS[t], active: t === tab }));
+  const index = departments ? departmentIndex(departments, org?.fleets ?? []) : null;
 
   const Body = consoleMode ? 'main' : 'div';
   const inner = (
@@ -103,11 +111,21 @@ export function OrgConsoleView({
                         ownedOnly
                       />
                     )}
+                    {departments && (
+                      <DepartmentsPanel departments={departments} members={org.members} fleets={org.fleets ?? []} actions={DEPARTMENT_ACTIONS} />
+                    )}
                     <MembersPanel
                       members={org.members}
                       viewerId={viewerId}
                       permissions={permissionsFor(membership!.role)}
                       actions={{ add: inviteOrgMember, remove: removeOrgMember, setRole: setOrgMemberRole }}
+                      extra={departments && index ? {
+                        head: 'Department',
+                        cell: (m) => (
+                          <DepartmentPicker key={m.userId} member={m} current={index.departmentOf(m.userId)} owned={index.ownedBy(m.userId)}
+                            departments={departments} place={DEPARTMENT_ACTIONS.place} />
+                        ),
+                      } : undefined}
                     />
                     {org.audit && <AuditPanel audit={org.audit} filters />}
                   </>
@@ -144,6 +162,10 @@ export function OrgConsoleView({
   }
   return <AppShell>{inner}</AppShell>;
 }
+
+const DEPARTMENT_ACTIONS: DepartmentActions = {
+  create: createOrgDepartment, rename: renameOrgDepartment, remove: deleteOrgDepartment, place: setOrgMemberDepartment, setManager: setOrgDepartmentManager,
+};
 
 function TabBar({ items }: { items: Array<{ href: string; label: string; active: boolean }> }) {
   return (

@@ -135,7 +135,7 @@ export function button(variant: 'primary' | 'ghost' | 'danger', disabled = false
   return { ...base, background: 'transparent', color: 'var(--tx2)', border: '1px solid var(--line2)' };
 }
 
-const field: React.CSSProperties = {
+export const field: React.CSSProperties = {
   background: 'var(--sunk)', border: '1px solid var(--line)', borderRadius: 7,
   padding: '8px 10px', color: 'var(--tx)', fontSize: 'var(--fs-md)', fontFamily: 'inherit',
 };
@@ -182,6 +182,7 @@ export function MembersPanel({
   permissions,
   actions,
   addHint,
+  extra,
 }: {
   members: OrgMemberRow[];
   viewerId?: string;
@@ -189,6 +190,8 @@ export function MembersPanel({
   permissions?: RosterPermissions;
   actions?: RosterActions;
   addHint?: string;
+  /** Org console with departments: a Department column (DepartmentsPanel). */
+  extra?: { head: string; cell: (m: OrgMemberRow) => React.ReactNode };
 }) {
   const { pending, message, run } = useAction();
   const [email, setEmail] = useState('');
@@ -196,7 +199,7 @@ export function MembersPanel({
   const showFleets = members.some((m) => m.fleetCount !== null);
   const editable = Boolean(permissions && actions);
 
-  const head = ['Member', 'Role', 'Status', ...(showFleets ? ['Fleets'] : []), ...(editable ? [''] : [])];
+  const head = ['Member', 'Role', 'Status', ...(showFleets ? ['Fleets'] : []), ...(extra ? [extra.head] : []), ...(editable ? [''] : [])];
 
   return (
     <Panel
@@ -207,7 +210,7 @@ export function MembersPanel({
           : 'Everyone in your organization. Owners and admins can see members’ fleets.'
       }
     >
-      <Table head={head} minWidth={editable ? 720 : 520}>
+      <Table head={head} minWidth={(editable ? 720 : 520) + (extra ? 180 : 0)}>
         {members.map((m) => {
           const canEdit = editable && permissions!.canEdit(m);
           return (
@@ -251,6 +254,7 @@ export function MembersPanel({
               {showFleets && (
                 <td style={{ ...td, fontFamily: FONT_MONO }}>{m.status === 'active' ? m.fleetCount : '—'}</td>
               )}
+              {extra && <td style={td}>{extra.cell(m)}</td>}
               {editable && (
                 <td style={{ ...td, textAlign: 'right' }}>
                   {canEdit && (
@@ -414,7 +418,25 @@ export const ACTION_LABELS: Record<string, string> = {
   'invite.revoke': 'cancelled the invitation for',
   'invite.accept': 'accepted the invitation',
   'invite.decline': 'declined the invitation',
+  'department.create': 'created department',
+  'department.rename': 'renamed department',
+  'department.delete': 'deleted department',
+  'department.member': 'moved',
+  'department.manager': 'changed manager status of',
 };
+
+/** What a department entry adds after its verb and person: the department's name, or where someone went. */
+function departmentText(e: OrgAuditEntry): string {
+  const d = e.details ?? {};
+  const s = (v: unknown) => (typeof v === 'string' ? v : '');
+  switch (e.action) {
+    case 'department.create': case 'department.delete': return `‘${s(d.name)}’`;
+    case 'department.rename': return `‘${s(d.from)}’ → ‘${s(d.to)}’`;
+    case 'department.member': return d.toName ? `to ‘${s(d.toName)}’` : 'out of their department';
+    case 'department.manager': return d.isManager === true ? '→ manager' : '→ not a manager';
+    default: return '';
+  }
+}
 
 /** The org console's filter chips on Membership activity (spec D2); `create` shows under All only. */
 const AUDIT_FILTERS = {
@@ -422,6 +444,7 @@ const AUDIT_FILTERS = {
   joined: { label: 'Joined and left', actions: ['member.add', 'invite.accept', 'member.remove', 'member.leave'] },
   roles: { label: 'Role changes', actions: ['member.role'] },
   invitations: { label: 'Invitations', actions: ['member.invite', 'invite.revoke', 'invite.decline'] },
+  departments: { label: 'Departments', actions: ['department.create', 'department.rename', 'department.delete', 'department.member', 'department.manager'] },
 } as const satisfies Record<string, { label: string; actions: readonly string[] | null }>;
 type AuditFilter = keyof typeof AUDIT_FILTERS;
 
@@ -429,18 +452,21 @@ export function AuditPanel({ audit, filters = false }: { audit: OrgAuditEntry[];
   const [filter, setFilter] = useState<AuditFilter>('all');
   const actions: readonly string[] | null = AUDIT_FILTERS[filter].actions;
   const shown = actions ? audit.filter((e) => actions.includes(e.action)) : audit;
+  // Only an org that uses departments sees them named here: without any, the panel is as before.
+  const departments = audit.some((e) => e.action.startsWith('department.'));
+  const chips = (Object.keys(AUDIT_FILTERS) as AuditFilter[]).filter((k) => k !== 'departments' || departments);
   return (
     <Panel
       title="Membership activity"
       subtitle={
         filters
-          ? 'Membership changes only: who joined, left, was invited or changed role, newest first. What agents did stays in each fleet’s own audit log.'
+          ? `Membership changes only: who joined, left, was invited or changed role${departments ? ' or department' : ''}, newest first. What agents did stays in each fleet’s own audit log.`
           : 'Who joined, left, or changed roles, most recent first.'
       }
       action={
         filters ? (
           <div role="group" aria-label="Show" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {(Object.keys(AUDIT_FILTERS) as AuditFilter[]).map((k) => (
+            {chips.map((k) => (
               <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} style={chip(filter === k)}>
                 {AUDIT_FILTERS[k].label}
               </button>
@@ -455,7 +481,8 @@ export function AuditPanel({ audit, filters = false }: { audit: OrgAuditEntry[];
         <div style={{ display: 'grid', gap: 1, background: 'var(--line)', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
           {shown.map((e) => {
             const self = e.action === 'member.leave' || e.action.startsWith('invite.a') || e.action === 'invite.decline';
-            const role = e.details && typeof e.details.to === 'string' ? ` → ${e.details.to}` : '';
+            const dept = e.action.startsWith('department.') ? departmentText(e) : '';
+            const role = !dept && e.details && typeof e.details.to === 'string' ? ` → ${e.details.to}` : '';
             const staff = e.details?.by === 'whiteroom_admin';
             return (
               <div key={e.id} style={{ background: 'var(--sunk)', padding: '10px 14px', fontSize: 'var(--fs-sm)', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'baseline' }}>
@@ -466,6 +493,7 @@ export function AuditPanel({ audit, filters = false }: { audit: OrgAuditEntry[];
                 {staff && <Pill tone="ho">WhiteRoom support</Pill>}
                 <span style={{ color: 'var(--tx2)' }}>{ACTION_LABELS[e.action] ?? e.action}</span>
                 {!self && e.targetEmail && <span style={{ color: 'var(--tx)' }}>{e.targetEmail}{role}</span>}
+                {dept && <span style={{ color: 'var(--tx)' }}>{dept}</span>}
               </div>
             );
           })}

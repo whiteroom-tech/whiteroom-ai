@@ -10,6 +10,7 @@ import { readBaselineData } from '@/lib/org-baseline';
 import { busiestAgentDayUsd, coverage, type BaselineData } from '@/lib/org-baseline-card-view';
 import { ORG_RULE_TYPES } from '@/lib/org-baseline-params';
 import { canManage } from '@/lib/org-roles';
+import { orgDepartmentsOn, readDepartments, type Department } from '@/lib/org-departments';
 import { OrganizationView } from './organization-view';
 import { OrgConsoleView } from './org-console-view';
 
@@ -63,6 +64,10 @@ export default async function OrganizationPage({
     // Org baseline (B-P3): the card above Controls, for owners and admins only, behind WR_ORG_BASELINE.
     if (tab === 'controls' && orgBaselineOn() && mine.membership) baseline = await readBaseline(mine.membership.orgId, ids, snapshot.fleets, windowDays);
   }
+  // Departments (department managers MVP §3.1): on People and fleets, for owners and admins, behind WR_ORG_DEPARTMENTS.
+  const departments: Department[] | null = tab === 'people' && role && canManage(role) && orgDepartmentsOn() && mine.membership
+    ? await readDepartments(mine.membership.orgId)
+    : null;
   // Both only pick what the client shows first: `agent` is matched against the agents above, `show` against fixed values.
   const one = (v: string | string[] | undefined) => (typeof v === 'string' ? v.slice(0, 200) : null);
   return (
@@ -77,6 +82,7 @@ export default async function OrganizationPage({
       show={one(params.show)}
       overviewV2={orgOverviewV2On()}
       baseline={baseline}
+      departments={departments}
     />
   );
 }

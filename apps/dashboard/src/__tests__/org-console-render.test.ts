@@ -24,6 +24,7 @@ vi.mock('@/app/organization/shared', async (orig) => ({
 }));
 vi.mock('@/lib/organization-actions', () => ({
   acceptOrgInvitation: vi.fn(), declineOrgInvitation: vi.fn(), inviteOrgMember: vi.fn(), leaveOrg: vi.fn(), removeOrgMember: vi.fn(), setOrgMemberRole: vi.fn(),
+  createOrgDepartment: vi.fn(), renameOrgDepartment: vi.fn(), deleteOrgDepartment: vi.fn(), setOrgMemberDepartment: vi.fn(), setOrgDepartmentManager: vi.fn(),
 }));
 // The Controls tab's Org baseline card imports these server actions; nothing here calls them.
 vi.mock('@/lib/org-baseline-actions', () => ({ saveOrgBaseline: vi.fn(), setOrgBaselineExclusions: vi.fn(), retryOrgBaselineFleet: vi.fn(), readOrgBaselineStatus: vi.fn() }));
@@ -98,6 +99,68 @@ describe('org console, People and fleets', () => {
     act(() => chip('Joined and left').click());
     expect(activity()).toContain('accepted the invitation');
     expect(activity()).not.toContain('changed the role of');
+  });
+
+  it('departments (department managers MVP §3.1): a card above the members, a Department column, and nothing without the flag', async () => {
+    const acts = await import('@/lib/organization-actions');
+    vi.mocked(acts.setOrgMemberDepartment).mockResolvedValue({ ok: true });
+    const mine = mineFor('owner');
+    mine.org!.members.push({ userId: 'u3', email: 'bo@acme.test', name: null, role: 'member', status: 'invited', invitedAt: now, acceptedAt: null, fleetCount: 0 });
+    render({ mine });
+    expect(text()).not.toContain('Departments');
+    act(() => root!.unmount());
+    root = null;
+    render({ mine, departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: true }], rules: 0 }, { id: 'd2', name: 'Sales', people: [], rules: 2 }] });
+    const rows = [...el.querySelectorAll('button[aria-expanded]')].map((b) => b.textContent);
+    expect(rows[0]).toContain('Claims1 person · Manager: ana@acme.test · 1 fleet');
+    expect(rows[1]).toContain('Sales0 people · No manager · 0 fleets');
+    expect(text()).toContain('Can be placed once they join.');
+    const picker = el.querySelector('select[aria-label="Department for ana@acme.test"]') as HTMLSelectElement;
+    expect(picker.value).toBe('d1');
+    await act(async () => {
+      picker.value = 'd2';
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(acts.setOrgMemberDepartment).toHaveBeenCalledWith('u2', 'd2');
+    expect(text()).toContain("ana@acme.test's 1 fleet gets Sales rules now. ana@acme.test no longer manages Claims.");
+    // The picker shows the new department while it saves, and goes back if the move is refused.
+    expect(picker.value).toBe('d2');
+    vi.mocked(acts.setOrgMemberDepartment).mockResolvedValueOnce({ ok: false, error: 'No such member.' });
+    await act(async () => {
+      picker.value = '';
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(picker.value).toBe('d1');
+    expect(text()).toContain('No such member.');
+    // Opened: a Manager switch named for each person, and Delete.
+    act(() => (el.querySelector('button[aria-expanded]') as HTMLButtonElement).click());
+    expect(el.querySelector('input[role="switch"][aria-label="Manager: ana@acme.test"]')).not.toBeNull();
+    expect(text()).toContain('Delete department');
+  });
+
+  it('departments: rename, the Manager switch and delete each call their action and say what happened', async () => {
+    const acts = await import('@/lib/organization-actions');
+    for (const f of [acts.renameOrgDepartment, acts.setOrgDepartmentManager, acts.deleteOrgDepartment]) vi.mocked(f).mockResolvedValue({ ok: true });
+    render({ mine: mineFor('owner'), departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: true }], rules: 1 }] });
+    act(() => (el.querySelector('button[aria-expanded]') as HTMLButtonElement).click());
+    const name = el.querySelector('input[aria-label="Name of Claims"]') as HTMLInputElement;
+    const renameBtn = () => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Rename')!;
+    expect(renameBtn().disabled).toBe(true);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, '  Claims   West ');
+      name.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => renameBtn().click());
+    expect(acts.renameOrgDepartment).toHaveBeenCalledWith('d1', '  Claims   West ');
+    expect(text()).toContain('Renamed to Claims West.');
+    await act(async () => (el.querySelector('input[role="switch"]') as HTMLInputElement).click());
+    expect(acts.setOrgDepartmentManager).toHaveBeenCalledWith('u2', false);
+    expect(text()).toContain('ana@acme.test no longer manages Claims.');
+    act(() => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Delete department')!.click());
+    expect(text()).toContain("Its rules come off its 1 fleet. The org's rules stay. Its 1 person stays in the org with no department.");
+    await act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Delete')!.click());
+    expect(acts.deleteOrgDepartment).toHaveBeenCalledWith('d1');
+    expect(text()).toContain("Claims deleted. 1 person has no department now; their 1 fleet gets only the org's rules.");
   });
 
   it('shows a member the members list and Leave only, and no other tab', () => {
