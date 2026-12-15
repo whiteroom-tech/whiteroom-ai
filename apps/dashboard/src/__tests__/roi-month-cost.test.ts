@@ -7,10 +7,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // agent, or from a failed read.
 
 vi.mock('server-only', () => ({}));
-const api = vi.hoisted(() => ({ totals: vi.fn(), hourly: vi.fn(), report: vi.fn() }));
+const api = vi.hoisted(() => ({ totals: vi.fn(), hourly: vi.fn(), report: vi.fn(), recent: vi.fn() }));
 vi.mock('@/lib/whiteroom/client', async (orig) => ({
   ...(await orig<typeof import('@/lib/whiteroom/client')>()),
-  performanceAgentsTotalsWindow: api.totals, performanceFleetHourly: api.hourly, fleetReport: api.report,
+  performanceAgentsTotalsWindow: api.totals, performanceFleetHourly: api.hourly, fleetReport: api.report, performanceAgentsRecent: api.recent,
 }));
 
 const { readMonthCost, fleetAgentIds } = await import('@/lib/roi/month-cost');
@@ -27,6 +27,7 @@ beforeEach(() => {
   api.totals.mockReset().mockResolvedValue(totals([agent('a1', 40_000_000, { unpricedAttempts: 0 }), agent('a2', 21_200_000, { unpricedAttempts: 0 })]));
   api.hourly.mockReset().mockResolvedValue({ fleetId: 'f', period: { start: FROM, end: TO }, hourly: [hour()] });
   api.report.mockReset();
+  api.recent.mockReset().mockResolvedValue({ agents: [] });
 });
 
 describe('readMonthCost', () => {
@@ -111,6 +112,15 @@ describe('fleetAgentIds', () => {
   it('every agent the engine lists for the fleet, once', async () => {
     api.report.mockResolvedValue({ status: { working: ['a1'], resting: ['a2'], idle: ['a3', 'a1'], handover_out: [] } });
     expect(await fleetAgentIds('fleet-a', 't')).toEqual(['a1', 'a2', 'a3']);
+  });
+  it('an agent the status lists leave out (mid-handover) still counts when it had calls in the last 14 days', async () => {
+    api.report.mockResolvedValue({ status: { working: ['a1'], resting: [], idle: [], handover_out: [] } });
+    api.recent.mockResolvedValue({ agents: [{ agentId: 'a1', totals: {} }, { agentId: 'a4', totals: {} }] });
+    expect(await fleetAgentIds('fleet-a', 't')).toEqual(['a1', 'a4']);
+    expect(api.recent).toHaveBeenCalledWith('fleet-a', 't');
+    // A failed recent read still gives the status lists.
+    api.recent.mockRejectedValue(new Error('down'));
+    expect(await fleetAgentIds('fleet-a', 't')).toEqual(['a1']);
   });
   it('null when the engine can’t say', async () => {
     api.report.mockRejectedValue(new Error('down'));

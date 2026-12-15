@@ -876,6 +876,11 @@ export function performanceAgentsTotals(fleetId: string, agentIds: string[], hou
   return batchRead<AgentsTotalsResult>({ action: 'performance_agents_totals', fleet_id: fleetId, agent_ids: agentIds, hours_back: hoursBack ?? 24 }, key);
 }
 
+/** Every agent with calls in the fleet over the last 14 days (first 500, by id), for a business case's agent check. */
+export function performanceAgentsRecent(fleetId: string, key: string): Promise<AgentsTotalsResult> {
+  return apiCall<AgentsTotalsResult>({ action: 'performance_agents_totals', fleet_id: fleetId, hours_back: 336 }, key);
+}
+
 /**
  * performance_agents_totals over an explicit from/to window (a business case's month, server side). An engine that
  * reads only hours_back answers for its own window instead: the caller checks the returned period before using it.

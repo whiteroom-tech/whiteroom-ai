@@ -1,5 +1,5 @@
 import 'server-only';
-import { fleetReport, performanceAgentsTotalsWindow, performanceFleetHourly, WhiteRoomApiError } from '@/lib/whiteroom/client';
+import { fleetReport, performanceAgentsRecent, performanceAgentsTotalsWindow, performanceFleetHourly, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { monthWindow, type CostPartial } from './actuals';
 
 // A linked business case's agent model cost for one month (Agent ROI MVP spec Rev 2.0 §6, §9),
@@ -92,15 +92,17 @@ export async function readMonthCost(fleetId: string, token: string, agentIds: st
 }
 
 /**
- * The fleet's agent ids, from the engine (fleet_report's agent statuses), for checking a link.
- * Null when the engine couldn't say.
+ * The fleet's agent ids, for checking a link: those fleet_report lists by status (it leaves out an agent
+ * mid-handover, `handover_in`), plus every agent with calls in the last 14 days, so a working agent is never
+ * left out. Null when the engine couldn't say.
  */
 export async function fleetAgentIds(fleetId: string, token: string): Promise<string[] | null> {
   try {
-    const report = await fleetReport(fleetId, token);
+    const [report, recent] = await Promise.all([fleetReport(fleetId, token), performanceAgentsRecent(fleetId, token).catch(() => null)]);
     if (report.error || !report.status) return null;
     const s = report.status;
-    return [...new Set([...(s.working ?? []), ...(s.resting ?? []), ...(s.idle ?? []), ...(s.handover_out ?? [])])].filter((id) => typeof id === 'string');
+    const active = Array.isArray(recent?.agents) ? recent.agents.map((a) => a.agentId) : [];
+    return [...new Set([...(s.working ?? []), ...(s.resting ?? []), ...(s.idle ?? []), ...(s.handover_out ?? []), ...active])].filter((id) => typeof id === 'string');
   } catch {
     return null;
   }
