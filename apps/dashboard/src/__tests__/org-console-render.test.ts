@@ -3,7 +3,7 @@
 // §3.5, acceptance 8 and 9): everything on today's page is there on both
 // hosts, every link stays on /organization, and a member sees only members
 // and Leave.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { GovMode } from '@/lib/org-snapshot';
 import type { OrgFleetRow } from '@/lib/organizations';
 import { act, createElement as h } from 'react';
@@ -332,7 +332,7 @@ describe('org console, People and fleets', () => {
     expect(rows[2].querySelector('[role="cell"]')!.textContent).toBe('bo@acme.testInvited');
     expect(rows[2].querySelector('.wr-tag--warn')!.textContent).toBe('Invited');
     // The dates live on as tooltips: on the name for a member, on the tag for an invite.
-    expect(rows[1].querySelector('[title^="Joined "]')!.getAttribute('title')).toMatch(/^Joined [A-Z][a-z]{2} \d+$/);
+    expect(rows[1].querySelector('[title*="Joined "]')!.getAttribute('title')).toMatch(/^Ana Diaz · ana@acme.test · Joined [A-Z][a-z]{2} \d+$/);
     expect(rows[2].querySelector('.wr-tag--warn')!.parentElement!.getAttribute('title')).toMatch(/^Invited [A-Z][a-z]{2} \d+$/);
     act(() => button('Remove')!.click());
     expect(confirm).not.toHaveBeenCalled();
@@ -929,7 +929,7 @@ describe('org console, a department’s manager (department managers MVP §3.2, 
     expect(card.querySelectorAll('[role="row"]')[1].textContent).toBe('ana@acme.test (you)Manager');
     // The tiles carry the count; the join date is the name's tooltip.
     expect(card.querySelector('.wr-panel__count')).toBeNull();
-    expect(card.querySelectorAll('[role="row"]')[1].querySelector('[title^="Joined "]')).not.toBeNull();
+    expect(card.querySelectorAll('[role="row"]')[1].querySelector('[title*="Joined "]')).not.toBeNull();
   });
 
   it('Controls: the Department rules page for Claims, as its manager, with no way to the org’s Controls', () => {
@@ -1079,8 +1079,13 @@ describe('org console, Controls and Risk', () => {
     // The grid is closed; the amber tile opens it on the list of gaps.
     const grid = el.querySelector('#org-controls-grid-button')!;
     expect(grid.getAttribute('aria-expanded')).toBe('false');
+    const had = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
     const scroll = vi.fn();
-    Element.prototype.scrollIntoView = scroll;
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scroll, configurable: true, writable: true });
+    onTestFinished(() => {
+      if (had) Object.defineProperty(Element.prototype, 'scrollIntoView', had);
+      else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    });
     act(() => btn((b) => b.classList.contains('wr-org-alert')).click());
     expect(grid.getAttribute('aria-expanded')).toBe('true');
     expect(el.querySelector('#org-ctl-side')!.textContent).toContain('Off where a regulation applies');

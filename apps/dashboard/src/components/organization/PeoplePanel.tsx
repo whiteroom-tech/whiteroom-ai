@@ -32,7 +32,7 @@ function Person({ m, you }: { m: OrgMemberRow; you: boolean }) {
   const joined = m.status === 'active';
   const day = zone === null ? '' : fmtDay(joined ? m.acceptedAt ?? m.invitedAt : m.invitedAt);
   return (
-    <span className={css.who} title={joined && day ? `Joined ${day}` : undefined}>
+    <span className={css.who} title={[[m.name, m.email].filter(Boolean).join(' · '), joined && day ? `Joined ${day}` : ''].filter(Boolean).join(' · ') || undefined}>
       {m.name ?? m.email ?? <em>no email</em>}
       {you && <em> (you)</em>}
       {m.name && m.email && <small>{m.email}</small>}
