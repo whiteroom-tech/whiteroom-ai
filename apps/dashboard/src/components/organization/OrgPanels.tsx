@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { FONT_DISPLAY, FONT_MONO } from '@whiteroom/ui';
+import { FONT_DISPLAY, FONT_MONO, Icon } from '@whiteroom/ui';
 import type { OrgAuditEntry, OrgDetail, OrgFleetRow, OrgMemberRow } from '@/lib/organizations';
 import { ORG_ROLES, ROLE_LABELS, type OrgRole } from '@/lib/org-roles';
 import { fmtCost, fmtTokens, timeAgo } from '@/lib/format';
@@ -140,11 +140,17 @@ export const field: React.CSSProperties = {
   padding: '8px 10px', color: 'var(--tx)', fontSize: 'var(--fs-md)', fontFamily: 'inherit',
 };
 
+/** What a server action said: shown by StatusLine. */
+export type ActionMessage = { tone: 'ok' | 'bad'; text: string } | null;
+
+/** The ▾ inside a .wr-select. */
+export const SelectChevron = () => <Icon name="chevronDown" size={10} strokeWidth={2.5} />;
+
 /** Runs a server action, refreshes the page on success, and reports the outcome. */
 export function useAction() {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [message, setMessage] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
+  const [message, setMessage] = useState<ActionMessage>(null);
 
   function run(action: () => Promise<Result>, success: string, onOk?: () => void) {
     setMessage(null);
@@ -167,7 +173,7 @@ export function useAction() {
   return { pending, message, run };
 }
 
-export function StatusLine({ message }: { message: { tone: 'ok' | 'bad'; text: string } | null }) {
+export function StatusLine({ message }: { message: ActionMessage }) {
   if (!message) return null;
   return (
     <p role="status" style={{ fontSize: 'var(--fs-sm)', margin: '12px 0 0', color: message.tone === 'ok' ? 'var(--ok)' : 'var(--bad)' }}>

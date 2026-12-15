@@ -74,7 +74,7 @@ describe('org console, People and fleets', () => {
   for (const consoleMode of [false, true]) {
     it(`keeps today's page on the ${consoleMode ? 'console' : 'app'} host (§3.5)`, () => {
       render({ mine: mineFor('owner'), consoleMode });
-      for (const s of ['Acme', 'Owner', 'Members', 'Fleets', 'Agent fleets', 'fleet-claims', 'ana@acme.test', 'Membership activity', 'Leave organization', 'Invite']) {
+      for (const s of ['Acme', 'Owner', 'People', 'Fleets', 'Agent fleets', 'fleet-claims', 'ana@acme.test', 'Membership activity', 'Leave organization', 'Invite']) {
         expect(text()).toContain(s);
       }
       // The four tabs, as the console nav or a tab bar.
@@ -114,7 +114,7 @@ describe('org console, People and fleets', () => {
     const rows = [...el.querySelectorAll('button[aria-expanded]')].map((b) => b.textContent);
     expect(rows[0]).toContain('Claims1 person · Manager: ana@acme.test · 1 fleet');
     expect(rows[1]).toContain('Sales0 people · No manager · 0 fleets');
-    expect(text()).toContain('Can be placed once they join.');
+    expect(text()).toContain('Once they join');
     const picker = el.querySelector('select[aria-label="Department for ana@acme.test"]') as HTMLSelectElement;
     expect(picker.value).toBe('d1');
     await act(async () => {
@@ -132,6 +132,17 @@ describe('org console, People and fleets', () => {
     });
     expect(picker.value).toBe('d1');
     expect(text()).toContain('No such member.');
+    // The People card says it once, above its table, not in the picker's cell; the next action replaces it.
+    const people = el.querySelector('#org-people')!;
+    expect(people.textContent!.split('No such member.').length).toBe(2);
+    expect(picker.closest('[role="row"]')!.textContent).not.toContain('No such member.');
+    vi.mocked(acts.setOrgMemberRole).mockResolvedValueOnce({ ok: true });
+    const role = el.querySelector('select[aria-label="Role for ana@acme.test"]') as HTMLSelectElement;
+    await act(async () => {
+      role.value = 'admin';
+      role.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(text()).not.toContain('No such member.');
     // Opened: a Manager switch named for each person, and Delete.
     act(() => (el.querySelector('button[aria-expanded]') as HTMLButtonElement).click());
     expect(el.querySelector('input[role="switch"][aria-label="Manager: ana@acme.test"]')).not.toBeNull();
@@ -163,10 +174,141 @@ describe('org console, People and fleets', () => {
     expect(text()).toContain("Claims deleted. 1 person has no department now; their 1 fleet gets only the org's rules.");
   });
 
+  const tiles = () => [...el.querySelectorAll('section[aria-label="Totals"] > section')];
+  const tileText = (t: string) => tiles().find((x) => x.querySelector('h2')!.textContent === t)!.textContent!;
+  const button = (label: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === label);
+  const peopleCard = () => el.querySelector('#org-people')!;
+  const heads = () => [...peopleCard().querySelectorAll('[role="columnheader"]')].map((c) => c.textContent);
+
+  it('runs the page body full width, like the other tabs', () => {
+    render({ mine: mineFor('owner') });
+    const body = [...el.querySelectorAll('div')].find((d) => d.style.padding === '24px 24px 80px')!;
+    expect(body.style.maxWidth).toBe('1440px');
+  });
+
+  it('five tiles over the data the tab already has, with bars and a Table view', () => {
+    const mine = mineFor('owner');
+    mine.org!.members.push({ userId: 'u3', email: 'bo@acme.test', name: null, role: 'member', status: 'invited', invitedAt: now, acceptedAt: null, fleetCount: 0 });
+    mine.org!.fleets = [
+      { ...mine.org!.fleets![0], byStatus: { working: 2, idle: 1 } },
+      { fleetId: 'fleet-ops', label: null, ownerUserId: 'u1', ownerEmail: 'owner@acme.test', exists: true, agentCount: 1, byStatus: { paused: 1 }, spend: { calls: 1500, inputTokens: 1, outputTokens: 1, costMicros: 500_000 } },
+    ];
+    render({ mine, departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: true }], rules: 0 }] });
+    expect(tiles().map((t) => t.querySelector('h2')!.textContent)).toEqual(['People', 'Fleets', 'Agents, now', 'Calls, last 7 days', 'Spend, last 7 days']);
+    expect(tileText('People')).toBe('People21 invited · 1 department');
+    expect(tileText('Fleets')).toBe('Fleets2owned by 2 people');
+    expect(tileText('Agents, now')).toBe('Agents, now42 working · 1 paused · 1 idle');
+    expect(tileText('Calls, last 7 days')).toBe('Calls, last 7 days1.5KMost: fleet-ops · 1.5K');
+    expect(tileText('Spend, last 7 days')).toBe('Spend, last 7 days$2.50at list prices, est.');
+    expect(el.querySelector('[aria-label^="People by department: Claims 1"]')).not.toBeNull();
+    // Table view: the same counts as rows, and back.
+    const people = tiles()[0];
+    act(() => (people.querySelector('button[aria-label="Table view: People"]') as HTMLButtonElement).click());
+    expect([...people.querySelectorAll('[role="row"]')].map((r) => r.textContent)).toEqual(['DepartmentPeople', 'Claims1', 'No department1']);
+    act(() => (people.querySelector('button[aria-label="Chart view: People"]') as HTMLButtonElement).click());
+    expect(people.querySelector('[role="row"]')).toBeNull();
+  });
+
+  it('tiles: the top four fleets in colour, the rest as one "N more fleets" part; fleets with no department dashed', () => {
+    const mine = mineFor('owner');
+    const base = mine.org!.fleets![0];
+    const fleet = (id: string, calls: number) => ({ ...base, fleetId: id, label: null, spend: { ...base.spend!, calls } });
+    const calls = () => [...tiles()[3].querySelectorAll('[role="row"]')].map((r) => r.textContent);
+    mine.org!.fleets = [fleet('f1', 600), fleet('f2', 500), fleet('f3', 400), fleet('f4', 300), { ...fleet('f5', 200), ownerUserId: 'u1', ownerEmail: 'owner@acme.test' }];
+    render({ mine, departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: false }], rules: 0 }] });
+    act(() => (tiles()[3].querySelector('button[aria-label="Table view: Calls, last 7 days"]') as HTMLButtonElement).click());
+    expect(calls().slice(1)).toEqual(['f1600', 'f2500', 'f3400', 'f4300', '1 more fleet200']);
+    const fleets = tiles()[1];
+    act(() => (fleets.querySelector('button[aria-label="Table view: Fleets"]') as HTMLButtonElement).click());
+    expect([...fleets.querySelectorAll('[role="row"]')].map((r) => r.textContent).at(-1)).toMatch(/^No department\d+$/);
+    act(() => root!.unmount());
+    root = null;
+    mine.org!.fleets = [...mine.org!.fleets, fleet('f6', 100)];
+    render({ mine });
+    act(() => (tiles()[3].querySelector('button[aria-label="Table view: Calls, last 7 days"]') as HTMLButtonElement).click());
+    expect(calls().at(-1)).toBe('2 more fleets300');
+  });
+
+  it('People: Invite opens a strip at the top of the table, sends the invitation, and Cancel closes it', async () => {
+    const acts = await import('@/lib/organization-actions');
+    vi.mocked(acts.inviteOrgMember).mockResolvedValue({ ok: true });
+    render({ mine: mineFor('owner') });
+    const email = () => el.querySelector('input[aria-label="Email of the person to add"]') as HTMLInputElement | null;
+    expect(email()).toBeNull();
+    act(() => button('Invite')!.click());
+    expect(email()).not.toBeNull();
+    expect(button('Invite')).toBeUndefined();
+    expect(peopleCard().querySelector('form')!.textContent).toContain('They need a WhiteRoom account first.');
+    // The strip sits above the table.
+    expect(peopleCard().querySelector('form')!.compareDocumentPosition(peopleCard().querySelector('[role="table"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(email(), 'cy@example.test');
+      email()!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => button('Send invite')!.click());
+    expect(acts.inviteOrgMember).toHaveBeenCalledWith('cy@example.test', 'member');
+    expect(text()).toContain('Invitation sent. They’ll see it next time they open WhiteRoom.');
+    act(() => button('Cancel')!.click());
+    expect(email()).toBeNull();
+    expect(button('Invite')).toBeDefined();
+  });
+
+  it('People: Person, Role, Status and the action, no Fleets column; Remove and Cancel invite ask in a dialog, not window.confirm', async () => {
+    const acts = await import('@/lib/organization-actions');
+    vi.mocked(acts.removeOrgMember).mockResolvedValue({ ok: true });
+    const confirm = vi.fn(() => true);
+    vi.stubGlobal('confirm', confirm);
+    const mine = mineFor('admin');
+    mine.org!.members[1] = { ...mine.org!.members[1], name: 'Ana Diaz' };
+    mine.org!.members.push({ userId: 'u3', email: 'bo@acme.test', name: null, role: 'member', status: 'invited', invitedAt: now, acceptedAt: null, fleetCount: 0 });
+    render({ mine });
+    expect(heads()).toEqual(['Person', 'Role', 'Status', 'Actions']);
+    const rows = [...peopleCard().querySelectorAll('[role="row"]')].slice(1);
+    // An admin can't change the owner: a tag, no Remove. Name and email on one line; the invite in amber.
+    expect(rows[0].querySelector('select')).toBeNull();
+    expect(rows[0].querySelector('.wr-tag--ho')!.textContent).toBe('Owner');
+    expect(rows[0].querySelector('button')).toBeNull();
+    expect(rows[1].textContent).toContain('Ana Diazana@acme.test');
+    expect(rows[1].querySelector('select[aria-label="Role for ana@acme.test"]')).not.toBeNull();
+    expect(rows[2].querySelector('.wr-tag--warn')!.textContent).toBe('Invited · no reply');
+    act(() => button('Remove')!.click());
+    expect(confirm).not.toHaveBeenCalled();
+    const dialog = () => el.querySelector('dialog');
+    expect(dialog()!.textContent).toContain('Remove Ana Diaz?');
+    act(() => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.click());
+    expect(dialog()?.open ?? false).toBe(false);
+    expect(acts.removeOrgMember).not.toHaveBeenCalled();
+    act(() => button('Remove')!.click());
+    await act(async () => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Remove')!.click());
+    expect(acts.removeOrgMember).toHaveBeenCalledWith('u2');
+    expect(text()).toContain('Member removed.');
+    act(() => button('Cancel invite')!.click());
+    expect(dialog()!.textContent).toContain('Cancel the invitation for bo@acme.test?');
+    await act(async () => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Cancel invite')!.click());
+    expect(acts.removeOrgMember).toHaveBeenCalledWith('u3');
+    expect(text()).toContain('Invitation cancelled.');
+    vi.unstubAllGlobals();
+  });
+
+  it('People: a role change says what happened', async () => {
+    const acts = await import('@/lib/organization-actions');
+    vi.mocked(acts.setOrgMemberRole).mockResolvedValue({ ok: true });
+    render({ mine: mineFor('owner') });
+    const role = el.querySelector('select[aria-label="Role for ana@acme.test"]') as HTMLSelectElement;
+    await act(async () => {
+      role.value = 'admin';
+      role.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(acts.setOrgMemberRole).toHaveBeenCalledWith('u2', 'admin');
+    expect(text()).toContain('ana@acme.test is now admin.');
+  });
+
   it('shows a member the members list and Leave only, and no other tab', () => {
     render({ mine: mineFor('member') });
-    expect(text()).toContain('Members');
+    expect(text()).toContain('People');
     expect(text()).toContain('Leave organization');
+    expect([...el.querySelectorAll('#org-people [role="columnheader"]')].map((c) => c.textContent)).toEqual(['Person', 'Role', 'Status']);
+    expect(el.querySelector('section[aria-label="Totals"]')).toBeNull();
     for (const s of ['Agent fleets', 'Membership activity', 'Overview', 'Controls', 'Invite']) expect(text()).not.toContain(s);
   });
 
@@ -186,6 +328,15 @@ describe('org console, People and fleets', () => {
     render({ mine });
     expect(text()).toContain('the engine could not be reached');
     expect(text()).toContain('Usage unavailable');
+    // The three usage tiles say so instead of a 0; People and Fleets still count.
+    const tile = (t: string) => [...el.querySelectorAll('section[aria-label="Totals"] > section')].find((x) => x.querySelector('h2')!.textContent === t)!;
+    for (const t of ['Agents, now', 'Calls, last 7 days', 'Spend, last 7 days']) {
+      expect(tile(t).querySelector('.wr-num')!.textContent).toBe('—');
+      expect(tile(t).textContent).toContain('Couldn’t reach the engine');
+      expect(tile(t).querySelector('.wr-split')).toBeNull();
+    }
+    expect(tile('People').querySelector('.wr-num')!.textContent).toBe('2');
+    expect(tile('Fleets').querySelector('.wr-num')!.textContent).toBe('1');
   });
 
   it('shows nothing of People on the other tabs', () => {
@@ -562,6 +713,23 @@ describe('org console, a department’s manager (department managers MVP §3.2, 
     for (const s of ['Membership activity', 'Invite', 'owner@acme.test', 'invited']) expect(text()).not.toContain(s);
     expect(el.querySelector('select')).toBeNull();
     expect([...el.querySelectorAll('button')].some((b) => /Remove/.test(b.textContent ?? ''))).toBe(false);
+  });
+
+  it('People and fleets: tiles over the department, and "People in Claims" read only (Person, Role, Status)', () => {
+    render({ mine: dana(), viewerId: 'u2' });
+    const tile = (t: string) => [...el.querySelectorAll('section[aria-label="Totals"] > section')].find((x) => x.querySelector('h2')!.textContent === t)!;
+    expect(tile('People').textContent).toBe('People1in Claims');
+    expect(tile('Fleets').textContent).toBe('Fleets1owned by 1 person');
+    // People and Fleets have no bar and no Table view.
+    for (const t of ['People', 'Fleets']) {
+      expect(tile(t).querySelector('.wr-split')).toBeNull();
+      expect(tile(t).querySelector('button')).toBeNull();
+    }
+    expect(tile('Calls, last 7 days').querySelector('.wr-num')!.textContent).toBe('40');
+    const card = el.querySelector('#org-people')!;
+    expect(card.querySelector('h2')!.textContent).toBe('People in Claims');
+    expect([...card.querySelectorAll('[role="columnheader"]')].map((c) => c.textContent)).toEqual(['Person', 'Role', 'Status']);
+    expect(card.querySelectorAll('[role="row"]')[1].textContent).toBe('ana@acme.test (you)ManagerJoined Dec 12');
   });
 
   it('Controls: the Department rules page for Claims, as its manager, with no way to the org’s Controls', () => {

@@ -11,12 +11,14 @@ import {
   createOrgDepartment, deleteOrgDepartment, inviteOrgMember, removeOrgMember, renameOrgDepartment, setOrgDepartmentManager, setOrgMemberDepartment, setOrgMemberRole,
 } from '@/lib/organization-actions';
 import type { Department } from '@/lib/org-departments';
-import { DepartmentPicker, DepartmentsPanel, departmentIndex, type DepartmentActions } from '@/components/organization/DepartmentsPanel';
+import { DepartmentsPanel, departmentIndex, type DepartmentActions } from '@/components/organization/DepartmentsPanel';
+import { OrgTiles } from '@/components/organization/OrgTiles';
+import { PeopleList, PeoplePanel } from '@/components/organization/PeoplePanel';
 import type { MyOrganization } from '@/lib/organizations';
 import { canManage, ROLE_LABELS } from '@/lib/org-roles';
 import { DEPARTMENT_VIEWERS, ORG_SHARES, ORG_TAB_LABELS, tabHref, tabsFor, type OrgTab } from '@/lib/org-console';
 import type { OrgWindow } from '@/lib/org-window';
-import { AuditPanel, FleetsPanel, MembersPanel, OrgSummary, Panel, Pill } from '@/components/organization/OrgPanels';
+import { AuditPanel, FleetsPanel, Panel, Pill } from '@/components/organization/OrgPanels';
 import { InvitationCard, LeavePanel, permissionsFor } from './organization-view';
 import { OverviewTab } from './overview/OverviewTab';
 import { ControlsTab } from './controls/ControlsTab';
@@ -84,7 +86,7 @@ export function OrgConsoleView({
     <>
       <PageHeader title="Organization" />
       <Body style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
-        <div style={{ maxWidth: tab === 'people' ? 1120 : 1440, margin: '0 auto', padding: '24px 24px 80px' }}>
+        <div style={{ maxWidth: 1440, margin: '0 auto', padding: '24px 24px 80px' }}>
           <h2 style={{ fontFamily: FONT_DISPLAY, fontSize: 'var(--fs-xl)', fontWeight: 700, margin: '0 0 16px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             {deptManager && org ? `${deptManager.name} · Department manager · ${org.name}` : org?.name ?? 'Your organization'}
             {membership && !deptManager && <Pill tone={membership.role === 'owner' ? 'ho' : 'muted'}>{ROLE_LABELS[membership.role]}</Pill>}
@@ -111,7 +113,14 @@ export function OrgConsoleView({
               <>
                 {manager && (
                   <>
-                    <OrgSummary org={org} />
+                    <OrgTiles org={org} departments={departments} />
+                    <PeoplePanel
+                      members={org.members}
+                      viewerId={viewerId}
+                      permissions={permissionsFor(membership!.role)}
+                      actions={{ add: inviteOrgMember, remove: removeOrgMember, setRole: setOrgMemberRole }}
+                      departments={departments && index ? { list: departments, index, place: DEPARTMENT_ACTIONS.place } : null}
+                    />
                     {org.fleets && (
                       <FleetsPanel
                         fleets={org.fleets}
@@ -123,26 +132,14 @@ export function OrgConsoleView({
                     {departments && (
                       <DepartmentsPanel departments={departments} members={org.members} fleets={org.fleets ?? []} actions={DEPARTMENT_ACTIONS} />
                     )}
-                    <MembersPanel
-                      members={org.members}
-                      viewerId={viewerId}
-                      permissions={permissionsFor(membership!.role)}
-                      actions={{ add: inviteOrgMember, remove: removeOrgMember, setRole: setOrgMemberRole }}
-                      extra={departments && index ? {
-                        head: 'Department',
-                        cell: (m) => (
-                          <DepartmentPicker key={m.userId} member={m} current={index.departmentOf(m.userId)} owned={index.ownedBy(m.userId)}
-                            departments={departments} place={DEPARTMENT_ACTIONS.place} />
-                        ),
-                      } : undefined}
-                    />
                     {org.audit && <AuditPanel audit={org.audit} filters />}
                   </>
                 )}
+                {deptManager && org.fleets && <OrgTiles org={org} department={deptManager.name} />}
+                {!manager && <PeopleList members={org.members} viewerId={viewerId} department={deptManager?.name ?? null} />}
                 {deptManager && org.fleets && (
                   <FleetsPanel fleets={org.fleets} windowDays={org.usageWindowDays} fleetHref={(id) => tabHref('overview', windowDays, { fleet: id })} ownedOnly />
                 )}
-                {!manager && <MembersPanel members={org.members} viewerId={viewerId} />}
                 <LeavePanel />
               </>
             )}
