@@ -1,6 +1,9 @@
 import 'server-only';
 import { auth } from '@/auth';
-import { roiPerfLineOn } from './flag';
+import { lastCompletedMonth, linkedLine } from './actuals';
+import { linkedPlans } from './actuals-store';
+import { fleetAllowed } from './fleet-access';
+import { roiActualsOn, roiPerfLineOn } from './flag';
 import { planHeadline } from './headline';
 import type { BusinessCaseMarker } from './marker';
 import { MAX_PLANS_PER_USER } from './plan';
@@ -27,6 +30,36 @@ export async function businessCaseMarker(): Promise<BusinessCaseMarker | null> {
     return { kind: 'plan', id: plan.id, title: plan.title, ...planHeadline(plan.scenarios[0]) };
   } catch {
     console.warn('[roi] the Performance business case row could not be read; left out');
+    return null;
+  }
+}
+
+/**
+ * The business cases that track a fleet (monthly actuals, §6), one per fleet id, read once with
+ * the page like businessCaseMarker: the page shows the current fleet's instead of the newest
+ * plan's headline. Null while the row's flag or WR_ROI_ACTUALS is off, without a session, or if
+ * the read fails. The person's own plans only, and only for a fleet they can still read now
+ * (§7): access lost, or not checkable, leaves that fleet out. Several on one fleet: the most
+ * recently saved (access is checked for that one only). Lines only: no inputs, months or costs beyond the line leave the server.
+ */
+export async function linkedCaseMarkers(): Promise<Record<string, BusinessCaseMarker> | null> {
+  if (!roiPerfLineOn() || !roiActualsOn()) return null;
+  try {
+    const userId = (await auth())?.user?.id;
+    if (!userId) return null;
+    const month = lastCompletedMonth();
+    // Newest first, so the first plan seen for a fleet is the one shown.
+    const byFleet = new Map<string, (Awaited<ReturnType<typeof linkedPlans>>)[number]>();
+    for (const p of await linkedPlans(userId, month)) if (p.link.forecast && !byFleet.has(p.link.fleetId)) byFleet.set(p.link.fleetId, p);
+    // Each fleet checked once, all at once, without reading any token.
+    const allowed = await Promise.all([...byFleet.keys()].map(async (f) => (await fleetAllowed(userId, f)).kind === 'ok'));
+    const out: Record<string, BusinessCaseMarker> = {};
+    [...byFleet.values()].forEach((p, i) => {
+      if (allowed[i]) out[p.link.fleetId] = { kind: 'linked', id: p.id, title: p.title, ...linkedLine(p.link.forecast!, month, p.month) };
+    });
+    return out;
+  } catch {
+    console.warn('[roi] the Performance linked business case rows could not be read; left out');
     return null;
   }
 }

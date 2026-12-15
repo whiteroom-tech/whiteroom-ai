@@ -3,10 +3,11 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlanDoc } from '@/lib/roi/plan';
 
-// Against a real Postgres: migration 028 (business cases) and lib/roi/store.ts (Agent ROI MVP
-// spec Rev 2.0 §7, §8, T6, T7): owner-only reads and writes, the 20-plan limit, one winner of
-// two saves from the same revision, the cursor, and an account's deletion through
-// lib/account-closing.ts's deleteAccountRows taking its plans with it. Skipped unless
+// Against a real Postgres: migrations 028 (business cases) and 029 (monthly actuals),
+// lib/roi/store.ts and lib/roi/actuals-store.ts (Agent ROI MVP spec Rev 2.0 §6, §7, §8, T6, T7,
+// T8): owner-only reads and writes, the 20-plan limit, one winner of two saves from the same
+// revision, the cursor, the fleet link and months, and an account's deletion through
+// lib/account-closing.ts's deleteAccountRows taking its plans and their months with it. Skipped unless
 // WR_TEST_DATABASE names a scratch database (its users and roi_plans tables are dropped and
 // rebuilt). Needs psql on PATH:
 //   createdb -h localhost -p 5432 wr_roi_test
@@ -34,12 +35,13 @@ const suite = DB ? describe : describe.skip;
 suite('business cases against Postgres', () => {
   let db: typeof import('@/lib/db').db;
   let store: typeof import('@/lib/roi/store');
+  let actuals: typeof import('@/lib/roi/actuals-store');
   let closing: typeof import('@/lib/account-closing');
   const q = async (sql: string, params: unknown[] = []) => (await db().query(sql, params)).rows;
 
   beforeAll(async () => {
     Object.assign(process.env, { DB_HOST: HOST, DB_PORT: PORT, DB_NAME: DB, DB_USER: process.env.DB_USER || process.env.USER });
-    psql(['-c', `DROP TABLE IF EXISTS roi_plans, user_fleets, email_change_requests, subscriptions, users CASCADE;`]);
+    psql(['-c', `DROP TABLE IF EXISTS roi_months, roi_plans, user_fleets, email_change_requests, subscriptions, users CASCADE;`]);
     // The base tables, as much of them as deleteAccountRows names.
     psql(['-c', `CREATE TABLE users (id text PRIMARY KEY, email text);
       CREATE TABLE user_fleets (id bigserial PRIMARY KEY, user_id text NOT NULL REFERENCES users (id), fleet_id text);
@@ -49,13 +51,20 @@ suite('business cases against Postgres', () => {
     psql(['-f', migration('028_roi_plans.sql')]);
     // Idempotent.
     psql(['-f', migration('028_roi_plans.sql')]);
+    psql(['-f', migration('029_roi_actuals.sql')]);
+    psql(['-f', migration('029_roi_actuals.sql')]);
     ({ db } = await import('@/lib/db'));
     store = await import('@/lib/roi/store');
+    actuals = await import('@/lib/roi/actuals-store');
     closing = await import('@/lib/account-closing');
   });
 
   afterAll(async () => { await db().end(); });
-  beforeEach(async () => { await q(`DELETE FROM roi_plans`); });
+  beforeEach(async () => {
+    await q(`DELETE FROM roi_plans`);
+    // An earlier test deletes an account: put both back.
+    await q(`INSERT INTO users (id, email) VALUES ('t-a', 'a@example.test'), ('t-b', 'b@example.test') ON CONFLICT (id) DO NOTHING`);
+  });
 
   const make = async (owner: string, title = DOC.title) => {
     const r = await store.createPlan(owner, { ...DOC, title });
@@ -131,5 +140,74 @@ suite('business cases against Postgres', () => {
     await closing.deleteAccountRows(db(), 't-a');
     expect(await q(`SELECT owner_user_id FROM roi_plans ORDER BY owner_user_id`)).toEqual([{ owner_user_id: 't-b' }]);
     expect(await store.getPlan('t-b', kept.id)).not.toBeNull();
+  });
+
+  const ENTRY = { cases: 3000, accepted: 2820, humanSeconds: 1_080_000, otherCostCents: 443_880, spendReductionCents: -700_000 };
+  const COST = { costMicros: BigInt(61_200_000), partial: null };
+  const A = { fleetId: 'fleet-a', agentIds: ['a1'] };
+
+  it('links a plan for its owner only, freezing the forecast; linking again replaces it', async () => {
+    const p = await make('t-a');
+    expect(await actuals.getLink('t-a', p.id)).toBeNull();
+    expect(await actuals.getLink('t-b', p.id)).toBeUndefined();
+    expect(await actuals.linkPlan('t-b', p.id, 'fleet-a', ['a1'], DOC.scenarios[0])).toBeNull();
+    const l = await actuals.linkPlan('t-a', p.id, 'fleet-a', ['a1', 'a2'], DOC.scenarios[0]);
+    expect(l).toMatchObject({ fleetId: 'fleet-a', agentIds: ['a1', 'a2'], forecast: DOC.scenarios[0] });
+    await store.savePlan('t-a', p.id, 1, { ...DOC, title: 'Edited' });
+    expect((await actuals.getLink('t-a', p.id))!.forecast).toEqual(DOC.scenarios[0]);
+    const again = { ...DOC.scenarios[0], monthlyLaborReductionCents: 1 };
+    await actuals.linkPlan('t-a', p.id, 'fleet-b', ['b1'], again);
+    expect(await actuals.getLink('t-a', p.id)).toMatchObject({ fleetId: 'fleet-b', agentIds: ['b1'], forecast: again });
+  });
+
+  it('saves a month only for the owner and the link the cost was read for; a second save replaces it; bigints and nulls round-trip', async () => {
+    const p = await make('t-a');
+    expect(await actuals.saveMonth('t-a', p.id, A, '2026-11', ENTRY, COST, 't-a')).toBeNull(); // not linked
+    await actuals.linkPlan('t-a', p.id, 'fleet-a', ['a1'], DOC.scenarios[0]);
+    expect(await actuals.saveMonth('t-b', p.id, A, '2026-11', ENTRY, COST, 't-b')).toBeNull();
+    expect(await actuals.saveMonth('t-a', p.id, { ...A, fleetId: 'fleet-x' }, '2026-11', ENTRY, COST, 't-a')).toBeNull();
+    // Linked again to other agents of the same fleet while the cost was read: refused.
+    expect(await actuals.saveMonth('t-a', p.id, { ...A, agentIds: ['a1', 'a2'] }, '2026-11', ENTRY, COST, 't-a')).toBeNull();
+    const saved = await actuals.saveMonth('t-a', p.id, A, '2026-11', ENTRY, COST, 't-a');
+    expect(saved).toEqual({ month: '2026-11', ...ENTRY, agentCostMicros: BigInt(61_200_000), costPartial: null });
+    const partial = { unpriced: true, dropped: false, retention: true };
+    await actuals.saveMonth('t-a', p.id, A, '2026-11', { ...ENTRY, accepted: null, spendReductionCents: null }, { costMicros: BigInt(5), partial }, 't-a');
+    await actuals.saveMonth('t-a', p.id, A, '2026-10', ENTRY, COST, 't-a');
+    const months = await actuals.listMonths('t-a', p.id);
+    expect(months.map((m) => m.month)).toEqual(['2026-11', '2026-10']);
+    expect(months[0]).toMatchObject({ accepted: null, spendReductionCents: null, agentCostMicros: BigInt(5), costPartial: partial });
+    expect(await actuals.listMonths('t-b', p.id)).toEqual([]);
+    // The Performance read: linked plans with the asked month.
+    expect(await actuals.linkedPlans('t-a', '2026-10')).toEqual([expect.objectContaining({ id: p.id, month: expect.objectContaining({ month: '2026-10', cases: 3000 }) })]);
+    expect((await actuals.linkedPlans('t-a', '2026-09'))[0].month).toBeNull();
+    expect(await actuals.linkedPlans('t-b', '2026-10')).toEqual([]);
+  });
+
+  it('refuses month rows the checks forbid, even from SQL', async () => {
+    const p = await make('t-a');
+    const ins = (month: string, cases: number, accepted: number | null, cost = 1) =>
+      q(`INSERT INTO roi_months (plan_id, month, agent_cost_micros, cases, accepted, human_seconds, other_cost_cents, recorded_by) VALUES ($1, $2::date, $3, $4, $5, 0, 0, 't-a')`, [p.id, month, cost, cases, accepted]);
+    await expect(ins('2026-11-02', 1, null)).rejects.toThrow();
+    await expect(ins('2026-11-01', 1, 2)).rejects.toThrow();
+    await expect(ins('2026-11-01', -1, null)).rejects.toThrow();
+    await expect(ins('2026-11-01', 1, null, -1)).rejects.toThrow();
+    await ins('2026-11-01', 1, 1);
+    await expect(ins('2026-11-01', 1, 1)).rejects.toThrow(); // one row a month
+  });
+
+  it("a plan's deletion, and its owner's account deletion, take its months", async () => {
+    const p = await make('t-a');
+    const other = await make('t-b');
+    for (const [owner, plan] of [['t-a', p], ['t-b', other]] as const) {
+      await actuals.linkPlan(owner, plan.id, 'fleet-a', ['a1'], DOC.scenarios[0]);
+      await actuals.saveMonth(owner, plan.id, A, '2026-11', ENTRY, COST, owner);
+    }
+    const second = await make('t-a', 'Second');
+    await actuals.linkPlan('t-a', second.id, 'fleet-a', ['a1'], DOC.scenarios[0]);
+    await actuals.saveMonth('t-a', second.id, A, '2026-11', ENTRY, COST, 't-a');
+    await store.deletePlan('t-a', second.id);
+    expect((await q(`SELECT count(*)::int AS n FROM roi_months WHERE plan_id = $1`, [second.id]))[0].n).toBe(0);
+    await closing.deleteAccountRows(db(), 't-a');
+    expect(await q(`SELECT plan_id FROM roi_months`)).toEqual([{ plan_id: other.id }]);
   });
 });
