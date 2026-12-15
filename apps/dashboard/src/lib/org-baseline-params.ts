@@ -23,6 +23,16 @@ export function isCovered(fleetId: string, ownerActiveInOrg: boolean, excluded: 
   return ownerActiveInOrg && !excluded && !isSandboxFleetId(fleetId);
 }
 
+/**
+ * What a fleet should hold (department managers MVP §5.3): the org's rules
+ * (an Off one too, as today: the engine holds it Off), then its department's
+ * rules that are on. Side by side, never merged: the engine applies the
+ * stricter. With no department rules, exactly the org's list.
+ */
+export function fleetRules<R extends { mode: string }>(org: readonly R[], dept: readonly R[] = []): R[] {
+  return [...org, ...dept.filter((r) => r.mode !== 'off')];
+}
+
 /** A fleet id as the browser may send one: a string up to 200 characters. */
 export const validFleetId = (v: unknown): v is string => typeof v === 'string' && !!v && v.length <= 200;
 

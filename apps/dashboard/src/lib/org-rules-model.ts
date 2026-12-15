@@ -12,7 +12,7 @@ type Queryable = Pick<ReturnType<typeof db>, 'query'>;
 export type OrgRuleMode = 'off' | 'watch' | 'enforce';
 export type OrgRuleResponse = 'notify' | 'block' | 'pause' | 'stop';
 
-/** One org rule as stored (org_rules, migration 025). */
+/** One org rule as stored (org_rules, migration 025); a department's rule (department_rules, 026) has the same shape. */
 export interface OrgRule {
   id: string;
   ruleType: OrgRuleType;
@@ -52,6 +52,32 @@ export async function bumpOrgGen(q: Queryable, orgId: string): Promise<void> {
 export async function readOrgRules(orgId: string, q: Queryable = db()): Promise<OrgRule[]> {
   const { rows } = await q.query(`SELECT ${ORG_RULE_COLUMNS} FROM org_rules r WHERE r.org_id = $1 ORDER BY r.rule_type`, [orgId]);
   return rows.map(orgRuleOf);
+}
+
+/**
+ * The rules of the department this member is in (department_rules, migration
+ * 026), each with whether its saver still has an account. Read whatever
+ * WR_ORG_DEPARTMENTS says (department managers MVP §5.5): a sync that left
+ * them out would take them off the fleet.
+ */
+export async function memberDepartmentRules(orgId: string, userId: string, q: Queryable = db()): Promise<Array<OrgRule & { actorExists: boolean }>> {
+  const { rows } = await q.query(
+    `SELECT ${ORG_RULE_COLUMNS}, (u.id IS NOT NULL) AS actor_exists
+       FROM org_department_members m
+       JOIN department_rules r ON r.org_id = m.org_id AND r.department_id = m.department_id
+       LEFT JOIN users u ON u.id = r.changed_by
+      WHERE m.org_id = $1 AND m.user_id = $2 ORDER BY r.rule_type`,
+    [orgId, userId],
+  );
+  return rows.map((r) => ({ ...orgRuleOf(r), actorExists: r.actor_exists === true }));
+}
+
+/** Every department's rules in the org, by department id: one read, never one per fleet. */
+export async function readDepartmentRules(orgId: string, q: Queryable = db()): Promise<Map<string, OrgRule[]>> {
+  const { rows } = await q.query(`SELECT r.department_id, ${ORG_RULE_COLUMNS} FROM department_rules r WHERE r.org_id = $1 ORDER BY r.rule_type`, [orgId]);
+  const out = new Map<string, OrgRule[]>();
+  for (const r of rows) out.set(r.department_id as string, [...(out.get(r.department_id as string) ?? []), orgRuleOf(r)]);
+  return out;
 }
 
 export async function readOrgExclusions(orgId: string, q: Queryable = db()): Promise<string[]> {

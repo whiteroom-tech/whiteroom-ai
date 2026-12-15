@@ -19,7 +19,7 @@ const rule = (id: string, ruleType: OrgRule['ruleType'], mode: OrgRule['mode'], 
   ({ id, ruleType, mode, version, params, response, alsoNotify: false, changedBy: 'u1', changedAt: '2026-12-13T00:00:00Z' });
 const RULES = [rule('or-a', 'model_allowlist', 'watch', 1, { allowedModels: ['model-a', 'model-b', 'model-c'] }), rule('or-c', 'spend_cap', 'enforce', 2, { dailyCap: 60, scope: 'day', unit: 'dollars' }, 'block')];
 const ok = (fleetId: string, rules = RULES, status: BaselineStatus['status'] = 'applied', updatedAt = '2026-12-13T14:00:00Z'): BaselineStatus =>
-  ({ fleetId, status, error: null, updatedAt, rules: rules.map((r) => ({ orgRuleId: r.id, ruleType: r.ruleType, version: r.version, ruleId: `gr-${r.id}` })) });
+  ({ fleetId, status, error: null, updatedAt, on: rules.map((r) => r.id), rules: rules.map((r) => ({ orgRuleId: r.id, ruleType: r.ruleType, version: r.version, ruleId: `gr-${r.id}` })) });
 
 describe('coverage and Fully applied', () => {
   const ids = ['f1', 'f2', 'f3', 'f4', 'sandbox-x'];
@@ -48,7 +48,7 @@ describe('coverage and Fully applied', () => {
     const all = summarize(coverage(ids, []), RULES, statuses, NOW);
     expect(all).toMatchObject({ rulesOn: 2, enforce: 1, watch: 1, covered: 4, eligible: 4, leftOut: 0, full: 3, partly: 1, attention: 1 });
     // f3 left out, and its sync took the org's rules off.
-    const off: BaselineStatus = { fleetId: 'f3', status: 'applied', error: null, rules: [], updatedAt: '2026-12-13T14:01:00Z' };
+    const off: BaselineStatus = { fleetId: 'f3', status: 'applied', error: null, rules: [], on: [], updatedAt: '2026-12-13T14:01:00Z' };
     const less = summarize(coverage(ids, ['f3']), RULES, [ok('f1'), ok('f2'), off, ok('f4')], NOW);
     expect(less).toMatchObject({ covered: 3, leftOut: 1, full: 3, partly: 0, attention: 0 });
   });
@@ -75,9 +75,9 @@ describe('coverage and Fully applied', () => {
     const cov = coverage(['f1', 'f2', 'f3', 'f4', 'f5'], ['f2', 'f3', 'f4', 'f5']);
     const statuses: BaselineStatus[] = [
       ok('f1'),
-      { fleetId: 'f2', status: 'failed', error: 'Couldn’t reach this fleet. Try again in a minute.', rules: [], updatedAt: '2026-12-13T14:00:00Z' },
-      { fleetId: 'f3', status: 'applied', error: null, rules: [], updatedAt: '2026-12-13T14:00:00Z' },
-      { fleetId: 'f4', status: 'pending', error: null, rules: [], updatedAt: '2026-12-13T14:04:30Z' },
+      { fleetId: 'f2', status: 'failed', error: 'Couldn’t reach this fleet. Try again in a minute.', rules: [], on: null, updatedAt: '2026-12-13T14:00:00Z' },
+      { fleetId: 'f3', status: 'applied', error: null, rules: [], on: [], updatedAt: '2026-12-13T14:00:00Z' },
+      { fleetId: 'f4', status: 'pending', error: null, rules: [], on: [], updatedAt: '2026-12-13T14:04:30Z' },
       // f5: no row, never had org rules.
     ];
     expect(needsAttention(cov, RULES, statuses, NOW)).toEqual([

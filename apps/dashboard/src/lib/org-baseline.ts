@@ -16,6 +16,7 @@ import {
   coveredAmong,
   ORG_RULE_COLUMNS,
   orgRuleOf,
+  readDepartmentRules,
   readOrgExclusions,
   readOrgRules,
   type OrgRule,
@@ -23,6 +24,7 @@ import {
   type OrgRuleResponse,
 } from '@/lib/org-rules-model';
 import { logOrgAction, mutate, orgFleets, OrgError, type MutationContext } from '@/lib/organizations';
+import { readDepartments } from '@/lib/org-departments';
 import { ORG_RULE_TYPES, orgRuleParams, validFleetId, type OrgRuleType } from '@/lib/org-baseline-params';
 import { allowedResponses } from '@/lib/org-rule-responses';
 import { CHANGES_SHOWN, parseChange, type BaselineChange, type BaselineData, type BaselineStatus } from '@/lib/org-baseline-card-view';
@@ -84,7 +86,8 @@ export async function coveredFleetIds(orgId: string): Promise<string[]> {
 
 // -- Writes --
 
-const snapshot = (r: Pick<OrgRule, 'mode' | 'response' | 'alsoNotify' | 'params'>) => ({ mode: r.mode, response: r.response, alsoNotify: r.alsoNotify, params: r.params });
+/** A rule's settings as the audit log keeps them, before and after. */
+export const snapshot = (r: Pick<OrgRule, 'mode' | 'response' | 'alsoNotify' | 'params'>) => ({ mode: r.mode, response: r.response, alsoNotify: r.alsoNotify, params: r.params });
 
 /**
  * Saves rules for the caller's org: each one only if its version is still
@@ -104,30 +107,30 @@ export async function saveOrgRules(ctx: MutationContext, raw: unknown): Promise<
     // The notice is one-time (O1): only the org's first save ever, not a save after every rule was removed.
     const firstSave = existing.size === 0
       && (await q.query(`SELECT 1 FROM organization_audit_log WHERE org_id = $1 AND action = 'baseline.save' LIMIT 1`, [ctx.orgId])).rows.length === 0;
-    const changes: Array<{ ruleType: string; before: unknown; after: unknown }> = [];
+    // Each change keeps its rule's id: the Changes list counts a removal by it (department managers MVP §5.5).
+    const changes: Array<{ ruleType: string; ruleId: string; before: unknown; after: unknown }> = [];
 
     for (const input of inputs) {
       const was = existing.get(input.ruleType);
       if ((was?.version ?? null) !== input.version) throw new OrgError(SOMEONE_CHANGED);
       if (input.remove) {
         await q.query(`DELETE FROM org_rules WHERE org_id = $1 AND rule_type = $2`, [ctx.orgId, input.ruleType]);
-        changes.push({ ruleType: input.ruleType, before: snapshot(was!), after: null });
+        changes.push({ ruleType: input.ruleType, ruleId: was!.id, before: snapshot(was!), after: null });
         continue;
       }
       const values = [ctx.orgId, input.ruleType, JSON.stringify(input.params), input.mode, input.response, input.alsoNotify, ctx.actor.id];
-      if (was) {
-        await q.query(
+      const { rows: [saved] } = was
+        ? await q.query(
           `UPDATE org_rules SET params = $3, mode = $4, response = $5, also_notify = $6, changed_by = $7, changed_at = now(), version = version + 1
-            WHERE org_id = $1 AND rule_type = $2`,
+            WHERE org_id = $1 AND rule_type = $2 RETURNING id`,
+          values,
+        )
+        : await q.query(
+          `INSERT INTO org_rules (org_id, rule_type, params, mode, response, also_notify, changed_by) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
           values,
         );
-      } else {
-        await q.query(
-          `INSERT INTO org_rules (org_id, rule_type, params, mode, response, also_notify, changed_by) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-          values,
-        );
-      }
-      changes.push({ ruleType: input.ruleType, before: was ? snapshot(was) : null, after: snapshot(input) });
+      const ruleId = saved.id as string;
+      changes.push({ ruleType: input.ruleType, ruleId, before: was ? snapshot(was) : null, after: snapshot(input) });
     }
 
     await bumpOrgGen(q, ctx.orgId);
@@ -197,7 +200,7 @@ export async function orgMayRetry(orgId: string, fleetId: string): Promise<boole
 export async function readOrgRuleStatus(orgId: string, fleetIds: readonly string[], q: Queryable = db()): Promise<BaselineStatus[]> {
   if (fleetIds.length === 0) return [];
   const { rows } = await q.query(
-    `SELECT fleet_id, status, error, rules, updated_at FROM org_rule_status WHERE org_id = $1 AND fleet_id = ANY($2::text[]) ORDER BY fleet_id`,
+    `SELECT fleet_id, status, error, rules, on_ids, updated_at FROM org_rule_status WHERE org_id = $1 AND fleet_id = ANY($2::text[]) ORDER BY fleet_id`,
     [orgId, [...fleetIds]],
   );
   return rows.map((r) => ({
@@ -205,6 +208,7 @@ export async function readOrgRuleStatus(orgId: string, fleetIds: readonly string
     status: r.status as BaselineStatus['status'],
     error: (r.error as string | null) ?? null,
     rules: Array.isArray(r.rules) ? (r.rules as BaselineStatus['rules']) : [],
+    on: Array.isArray(r.on_ids) ? (r.on_ids as string[]) : null,
     updatedAt: new Date(r.updated_at as string).toISOString(),
   }));
 }
@@ -225,9 +229,23 @@ export async function readBaselineChanges(orgId: string, limit = CHANGES_SHOWN, 
   return rows.map((r) => parseChange({ id: r.id as string, actor: (r.actor as string | null) ?? null, action: r.action as string, createdAt: new Date(r.created_at as string).toISOString(), details: r.details }));
 }
 
-/** Everything the Org baseline card reads from the dashboard's own database, for the console's fleets only. */
-export async function readBaselineData(orgId: string, fleetIds: readonly string[]): Promise<BaselineData> {
+/**
+ * Everything the Org baseline card reads from the dashboard's own database,
+ * for the console's fleets only (each with its owner). Departments and their
+ * rules come in one read per table, never one per fleet; each fleet's
+ * department is its owner's.
+ */
+export async function readBaselineData(orgId: string, fleets: ReadonlyArray<{ fleetId: string; ownerUserId: string }>): Promise<BaselineData> {
+  const fleetIds = fleets.map((f) => f.fleetId);
   const shown = new Set(fleetIds);
-  const [rules, excluded, statuses, changes] = await Promise.all([readOrgRules(orgId), readOrgExclusions(orgId), readOrgRuleStatus(orgId, fleetIds), readBaselineChanges(orgId)]);
-  return { rules, excluded: excluded.filter((f) => shown.has(f)), statuses, changes, readAt: new Date().toISOString() };
+  const [rules, excluded, statuses, changes, departments, deptRules] = await Promise.all([
+    readOrgRules(orgId), readOrgExclusions(orgId), readOrgRuleStatus(orgId, fleetIds), readBaselineChanges(orgId), readDepartments(orgId), readDepartmentRules(orgId),
+  ]);
+  const placed = new Map(departments.flatMap((d) => d.people.map((p) => [p.userId, d.id] as const)));
+  const fleetDepartment = Object.fromEntries(fleets.flatMap((f) => (placed.has(f.ownerUserId) ? [[f.fleetId, placed.get(f.ownerUserId)!]] : [])));
+  return {
+    rules, excluded: excluded.filter((f) => shown.has(f)), statuses, changes, readAt: new Date().toISOString(),
+    departments: departments.map((d) => ({ id: d.id, name: d.name, people: d.people.length, rules: deptRules.get(d.id) ?? [] })),
+    fleetDepartment,
+  };
 }

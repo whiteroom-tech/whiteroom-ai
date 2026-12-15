@@ -9,7 +9,7 @@ import { isSandboxFleetId } from '@/lib/fleet-helpers';
 import { isMarker } from '@/lib/controls-view';
 import { fmtCount } from '@/lib/format';
 import { MODE_LABEL } from '@/lib/vocab';
-import { isOrgRuleType, ORG_RULE_TYPES, orgRuleParams, type OrgRuleType } from '@/lib/org-baseline-params';
+import { fleetRules, isOrgRuleType, keywordSet, ORG_RULE_TYPES, orgRuleParams, type OrgRuleType } from '@/lib/org-baseline-params';
 import { defaultResponse } from '@/lib/org-rule-responses';
 // Types only: erased from the browser bundle.
 import type { OrgRule, OrgRuleMode, OrgRuleResponse, RuleResult } from '@/lib/org-rules-model';
@@ -21,6 +21,8 @@ export interface BaselineStatus {
   status: 'pending' | 'applied' | 'partial' | 'failed';
   error: string | null;
   rules: RuleResult[];
+  /** The org-managed rule ids the engine said were on the fleet (migration 027); null: not known. */
+  on: string[] | null;
   updatedAt: string;
 }
 
@@ -34,7 +36,8 @@ interface EntryBase { id: string; actor: string | null; createdAt: string }
  * of older saves aren't worked back through it).
  */
 export type BaselineChange =
-  | (EntryBase & { kind: 'save'; changes: Array<{ ruleType: string; before: RuleSnap | null; after: RuleSnap | null }> })
+  /** `ruleId`: the rule's id, kept by saves since departments (M2); older entries have none. */
+  | (EntryBase & { kind: 'save'; changes: Array<{ ruleType: string; ruleId?: string; before: RuleSnap | null; after: RuleSnap | null }> })
   | (EntryBase & { kind: 'exclusions'; leftOut: string[]; putBack: string[] })
   | (EntryBase & { kind: 'unreadable' });
 
@@ -50,6 +53,20 @@ export interface BaselineData {
   failed?: true;
   /** Starting values for rules not set yet; read only while some type is unset. */
   setup?: BaselineStart;
+  /** The org's departments with their rules (department managers MVP §5.3), whatever WR_ORG_DEPARTMENTS says: their fleets hold them. */
+  departments?: BaselineDepartment[];
+  /** Each console fleet's department, by its owner's place: the fleets with no department aren't in it. */
+  fleetDepartment?: Record<string, string>;
+  /** WR_ORG_DEPARTMENTS on: the Departments row and its Manage rules. */
+  departmentsOn?: true;
+}
+
+export interface BaselineDepartment { id: string; name: string; people: number; rules: OrgRule[] }
+
+/** Each fleet's department rules, for the counts below: fleets with none aren't in it. */
+export function departmentRulesByFleet(data: Pick<BaselineData, 'departments' | 'fleetDepartment'>): Map<string, OrgRule[]> {
+  const rules = new Map((data.departments ?? []).map((d) => [d.id, d.rules]));
+  return new Map(Object.entries(data.fleetDepartment ?? {}).flatMap(([f, d]) => (rules.get(d)?.length ? [[f, rules.get(d)!]] : [])));
 }
 
 /** The setup sheet's (and an unset rule's) starting values, read when needed. */
@@ -93,30 +110,38 @@ export function coverage(fleetIds: readonly string[], excluded: readonly string[
 
 export type FleetState = 'full' | 'partial' | 'none' | 'pending';
 
-/** The org rules the engine has confirmed on this fleet at their current settings. */
+/** Of these rules, the ones the engine has confirmed on this fleet at their current settings, and still has on. */
 export function confirmedRules(s: BaselineStatus | undefined, rules: readonly OrgRule[]): OrgRule[] {
-  if (!s) return [];
-  return rules.filter((r) => s.rules.some((x) => x.orgRuleId === r.id && x.version === r.version && !!x.ruleId && !x.error));
+  if (!s?.on) return [];
+  const on = new Set(s.on);
+  return rules.filter((r) => on.has(r.id) && s.rules.some((x) => x.orgRuleId === r.id && x.version === r.version && !!x.ruleId && !x.error));
 }
+
+/** Org-managed rule ids on the fleet that it shouldn't hold: a removal that failed. */
+const stillOn = (s: BaselineStatus | undefined, wanted: readonly OrgRule[]): string[] => (s?.on ?? []).filter((id) => !wanted.some((w) => w.id === id));
 
 const fresh = (s: BaselineStatus | undefined, now: number) => s?.status === 'pending' && now - Date.parse(s.updatedAt) < PENDING_MS;
 
 /**
- * A covered fleet's state: `pending` while a save's sync is on its way (not
- * past PENDING_MS); `full` when the engine has confirmed every org rule at its
- * current settings, whatever the row's status says; otherwise `partial` (some
- * on) or `none`.
+ * A covered fleet's state against what it should hold (`wanted`, fleetRules):
+ * `pending` while a save's sync is on its way (not past PENDING_MS); `full`
+ * when the engine has confirmed every wanted rule at its current settings and
+ * its `on` list holds no other, whatever the row's status says (department
+ * managers MVP §5.5: an empty wanted list is full only once `on` is known
+ * empty); otherwise `partial` (some on) or `none`.
  */
-export function fleetState(s: BaselineStatus | undefined, rules: readonly OrgRule[], now: number): FleetState {
-  if (rules.length === 0) return 'full';
+export function fleetState(s: BaselineStatus | undefined, wanted: readonly OrgRule[], now: number): FleetState {
   if (fresh(s, now)) return 'pending';
-  const on = confirmedRules(s, rules).length;
-  if (on === rules.length) return 'full';
+  const on = confirmedRules(s, wanted).length;
+  if (s?.on && on === wanted.length && stillOn(s, wanted).length === 0) return 'full';
   return on > 0 ? 'partial' : 'none';
 }
 
-/** A fleet missing an org rule (`add`), or left out but still holding them (`remove`). */
-export interface Attention { fleetId: string; kind: 'add' | 'remove'; rules: OrgRuleType[]; reason: string; next: string; retry: boolean }
+/**
+ * A covered fleet missing a rule (`add`), or holding one it shouldn't
+ * (`stale`: Removal failed); or a left-out fleet still holding them (`remove`).
+ */
+export interface Attention { fleetId: string; kind: 'add' | 'stale' | 'remove'; rules: OrgRuleType[]; reason: string; next: string; retry: boolean }
 
 const FULL = /up to \d+ rules/i;
 const OWNER_OPEN = /owner needs to open it/i;
@@ -131,27 +156,34 @@ export function nextStep(reason: string): { next: string; retry: boolean } {
 }
 
 /**
- * Each covered fleet missing an org rule (not in progress), with the rules,
- * the engine's reason and what to do; then each left-out fleet whose rules
- * couldn't be taken off.
+ * Each covered fleet missing a rule it should hold (the org's, then its
+ * department's: `dept`, by fleet), or still holding one it shouldn't, when not
+ * in progress, with the rules, the engine's reason and what to do; then each
+ * left-out fleet whose rules couldn't be taken off.
  */
-export function needsAttention(cov: Coverage, rules: readonly OrgRule[], statuses: readonly BaselineStatus[], now: number): Attention[] {
+export function needsAttention(cov: Coverage, rules: readonly OrgRule[], statuses: readonly BaselineStatus[], now: number, dept: ReadonlyMap<string, readonly OrgRule[]> = new Map()): Attention[] {
   const by = new Map(statuses.map((s) => [s.fleetId, s]));
   const out: Attention[] = [];
   for (const f of cov.covered) {
     const s = by.get(f);
-    const state = fleetState(s, rules, now);
+    const wanted = fleetRules(rules, dept.get(f));
+    const state = fleetState(s, wanted, now);
     if (state === 'full' || state === 'pending') continue;
-    const on = new Set(confirmedRules(s, rules).map((r) => r.id));
-    const missing = rules.filter((r) => !on.has(r.id));
+    const on = new Set(confirmedRules(s, wanted).map((r) => r.id));
+    const missing = wanted.filter((r) => !on.has(r.id));
+    if (!missing.length) {
+      const reason = s?.error ?? 'A rule that should be gone is still on this fleet.';
+      out.push({ fleetId: f, kind: 'stale', rules: [], reason, ...nextStep(reason) });
+      continue;
+    }
     const ruleError = missing.map((r) => s?.rules.find((x) => x.orgRuleId === r.id)?.error).find(Boolean);
     const reason = ruleError ?? s?.error ?? (s && s.status !== 'pending' ? 'WhiteRoom didn’t confirm these rules.' : 'Not added yet.');
     out.push({ fleetId: f, kind: 'add', rules: missing.map((r) => r.ruleType), reason, ...nextStep(reason) });
   }
   for (const f of cov.leftOut) {
     const s = by.get(f);
-    // Left out: fine once a sync took the org's rules off (or it never had any). Otherwise it failed or never answered.
-    if (!s || fresh(s, now) || (s.status === 'applied' && !s.rules.some((x) => x.ruleId))) continue;
+    // Left out: fine once a sync said nothing is on (or it never had any). Otherwise it failed or never answered.
+    if (!s || fresh(s, now) || (s.status !== 'pending' && s.on?.length === 0)) continue;
     const reason = s.error ?? 'Not taken off yet.';
     out.push({ fleetId: f, kind: 'remove', rules: [], reason, ...nextStep(reason) });
   }
@@ -166,10 +198,11 @@ export interface Summary {
   attention: number;
 }
 
-export function summarize(cov: Coverage, rules: readonly OrgRule[], statuses: readonly BaselineStatus[], now: number): Summary {
+/** The tiles' counts. Rules are the org's; each fleet is judged with its department's rules too (`dept`). */
+export function summarize(cov: Coverage, rules: readonly OrgRule[], statuses: readonly BaselineStatus[], now: number, dept: ReadonlyMap<string, readonly OrgRule[]> = new Map()): Summary {
   const by = new Map(statuses.map((s) => [s.fleetId, s]));
   const n = { full: 0, partial: 0, none: 0, pending: 0 };
-  for (const f of cov.covered) n[fleetState(by.get(f), rules, now)]++;
+  for (const f of cov.covered) n[fleetState(by.get(f), fleetRules(rules, dept.get(f)), now)]++;
   return {
     rulesOn: rules.filter((r) => r.mode !== 'off').length,
     enforce: rules.filter((r) => r.mode === 'enforce').length,
@@ -177,7 +210,7 @@ export function summarize(cov: Coverage, rules: readonly OrgRule[], statuses: re
     off: rules.filter((r) => r.mode === 'off').length,
     covered: cov.covered.length, eligible: cov.eligible.length, leftOut: cov.leftOut.length,
     full: n.full, partly: n.partial, notAdded: n.none, pending: n.pending,
-    attention: needsAttention(cov, rules, statuses, now).length,
+    attention: needsAttention(cov, rules, statuses, now, dept).length,
   };
 }
 
@@ -259,6 +292,85 @@ export function valueLine(ruleType: OrgRuleType, p: Record<string, unknown>): st
     }
     case 'loop_breaker': return `Same call ${num(p.threshold) ?? '?'} times in a run`;
     case 'block_streak': return `${num(p.threshold) ?? '?'} blocks in a row in a run`;
+  }
+}
+
+/** A rule's value in a few words, with its unit: "$10", "6 models", "5 same calls", "2 blocks in a row". */
+export function shortValue(ruleType: OrgRuleType, p: Record<string, unknown>): string {
+  const n = (k: string) => fmtCount(num(p[k]) ?? 0);
+  const count = (x: number, one: string) => `${fmtCount(x)} ${one}${x === 1 ? '' : 's'}`;
+  switch (ruleType) {
+    case 'model_allowlist': return count(list(p.allowedModels).length, 'model');
+    case 'spend_cap': return `${p.unit === 'tokens' ? `${n('dailyCap')} tokens` : `$${n('dailyCap')}`}${p.scope === 'run' ? ' per run' : ''}`;
+    case 'keyword': return count(list(p.keywords).length, 'word');
+    case 'loop_breaker': return `${n('threshold')} same calls`;
+    case 'block_streak': return `${n('threshold')} blocks in a row`;
+  }
+}
+
+/** A department's rules in one line, for the org card's Departments list. */
+export function departmentLine(rules: readonly OrgRule[]): string {
+  const on = rules.filter((r) => r.mode !== 'off');
+  return on.length ? on.map((r) => `${RULE_NAME[r.ruleType]} ${shortValue(r.ruleType, r.params)} (${MODE_LABEL[r.mode]})`).join(' · ') : 'No rules of its own';
+}
+
+const LIMITS: Partial<Record<OrgRuleType, [number, number, string]>> = { loop_breaker: [1, 10_000, 'Enter 1 to 10,000.'], block_streak: [2, 100, 'Enter 2 to 100.'] };
+
+/**
+ * What's wrong with a department rule's values beside the org's rule (§3.2),
+ * or null. Stricter only: when the org's rule is on, a number with the same
+ * unit and window must be lower, models are picked from the org's, and
+ * keywords add at least one word. When it is Off, or absent, any value the
+ * engine takes. The server checks this again on save.
+ */
+export function deptRuleProblem(ruleType: OrgRuleType, org: Pick<OrgRule, 'mode' | 'params'> | null, p: Record<string, unknown>): string | null {
+  const o = org && org.mode !== 'off' ? org.params : null;
+  const stricter = () => `Only stricter than the org’s ${shortValue(ruleType, o!)}.`;
+  switch (ruleType) {
+    case 'spend_cap': {
+      const cap = num(p.dailyCap);
+      if (cap === null) return 'Enter a number.';
+      if (cap <= 0) return 'Enter an amount above 0.';
+      if (o && p.unit === o.unit && p.scope === o.scope && cap >= (num(o.dailyCap) ?? Infinity)) return stricter();
+      break;
+    }
+    case 'loop_breaker':
+    case 'block_streak': {
+      const t = num(p.threshold);
+      if (t === null) return 'Enter a number.';
+      if (!Number.isInteger(t)) return 'Enter a whole number.';
+      const [min, max, words] = LIMITS[ruleType]!;
+      if (t < min || t > max) return words;
+      if (o && (ruleType === 'block_streak' || p.scope === o.scope) && t >= (num(o.threshold) ?? Infinity)) return stricter();
+      break;
+    }
+    case 'model_allowlist': {
+      const models = list(p.allowedModels);
+      if (!models.length) return 'Pick at least one model.';
+      if (o && models.some((m) => !list(o.allowedModels).includes(m))) return 'Pick from the org’s models.';
+      break;
+    }
+    case 'keyword': {
+      if (!list(p.keywords).length) return 'Enter at least one word.';
+      const has = new Set(o ? keywordSet(o.keywords) : []);
+      if (keywordSet(p.keywords).every((k) => has.has(k))) return 'Enter at least one word the org’s list doesn’t have.';
+      break;
+    }
+  }
+  return paramsProblem(ruleType, p);
+}
+
+/** A department rule not set yet starts just under the org's (its models, a number one lower), else from the setup values. */
+export function deptStartParams(ruleType: OrgRuleType, org: Pick<OrgRule, 'params'> | null, start: Record<string, unknown>): Record<string, unknown> {
+  if (!org) return start;
+  const p = org.params;
+  const below = (k: string, min: number) => ({ ...p, [k]: Math.max(min, (num(p[k]) ?? min + 1) - 1) });
+  switch (ruleType) {
+    case 'model_allowlist': return { allowedModels: list(p.allowedModels) };
+    case 'keyword': return { ...p, keywords: [] };
+    case 'spend_cap': return below('dailyCap', 1);
+    case 'loop_breaker': return below('threshold', 1);
+    case 'block_streak': return below('threshold', 2);
   }
 }
 
@@ -366,8 +478,20 @@ export function enforceConfirm(name: string, response: OrgRuleResponse, fleets: 
   return { title: `Enforce the ${name} in ${fleets} fleet${fleets === 1 ? '' : 's'}?`, body: parts.join(' ') };
 }
 
-export function weakerConfirm(name: string, fleets: number): { title: string; body: string } {
-  return { title: `Make the org’s ${name} weaker in ${fleets} fleet${fleets === 1 ? '' : 's'}?`, body: 'Fleets that rely on it will be less protected. Their own rules stay as they are.' };
+/** "Claims’", "Sales’", "Legal’s". */
+export const possessive = (name: string) => (/s$/i.test(name) ? `${name}’` : `${name}’s`);
+
+/** A looser org rule, or (`dept`, its name) a looser department rule beside the org's. */
+export function weakerConfirm(name: string, fleets: number, dept?: string): { title: string; body: string } {
+  return {
+    title: `Make ${dept ? possessive(dept) : 'the org’s'} ${name} weaker in ${fleets} fleet${fleets === 1 ? '' : 's'}?`,
+    body: `Fleets that rely on it will be less protected. ${dept ? 'The org’s rule stays.' : 'Their own rules stay as they are.'}`,
+  };
+}
+
+/** A department rule turned Off (§3.2): it comes off the department's fleets; the org's stays. */
+export function offConfirm(dept: string, name: string, fleets: number): { title: string; body: string } {
+  return { title: 'Make it weaker?', body: `${possessive(dept)} ${name} rule comes off ${fleets} fleet${fleets === 1 ? '' : 's'}. The org’s rule stays.` };
 }
 
 // ── Changes (the org's audit log) ───────────────────────────────────
@@ -431,7 +555,7 @@ export function entryText(e: BaselineChange): string {
 
 export interface ChangeLine { id: string; actor: string; text: string; createdAt: string; applied: number | null; of: number }
 
-type Target = { ruleType: string; id: string; version: number } | { ruleType: string; removed: true };
+type Target = { ruleType: string; id: string; version: number } | { ruleType: string; removed: true; id?: string };
 
 /**
  * The Changes row and list: each entry, newest first. A save says how many
@@ -439,7 +563,10 @@ type Target = { ruleType: string; id: string; version: number } | { ruleType: st
  * and a fleet took it when the engine confirmed that version or a later one.
  * The versions are worked back from the current ones; past a rule's removal,
  * or past an entry this page couldn't read, they can't be, and the count is
- * left out. Fleets left out or put back carry no count.
+ * left out. A removal is taken once the engine's `on` no longer holds that
+ * rule's id (department managers MVP §5.5: a department's rule of the same
+ * kind may stay); an older entry without the id, once no rule of its type is
+ * left. Fleets left out or put back carry no count.
  */
 export function changeLines(entries: readonly BaselineChange[], rules: readonly OrgRule[], statuses: readonly BaselineStatus[], covered: readonly string[]): ChangeLine[] {
   const cur = new Map<string, { id: string; version: number } | null>(rules.map((r) => [r.ruleType, { id: r.id, version: r.version }]));
@@ -458,7 +585,7 @@ export function changeLines(entries: readonly BaselineChange[], rules: readonly 
         targets.push(now ? { ruleType: c.ruleType, id: now.id, version: now.version } : null);
         cur.set(c.ruleType, now && c.before && now.version > 1 ? { id: now.id, version: now.version - 1 } : null);
       } else {
-        targets.push({ ruleType: c.ruleType, removed: true });
+        targets.push({ ruleType: c.ruleType, removed: true, id: c.ruleId });
         // Before a removal the rule had another id and version this page doesn't have.
         cur.set(c.ruleType, null);
       }
@@ -469,7 +596,7 @@ export function changeLines(entries: readonly BaselineChange[], rules: readonly 
           const s = by.get(f);
           if (!s) return false;
           return (targets as Target[]).every((t) => ('removed' in t
-            ? s.status !== 'pending' && !s.rules.some((x) => x.ruleType === t.ruleType && x.ruleId)
+            ? s.status !== 'pending' && (t.id ? !!s.on && !s.on.includes(t.id) : !s.rules.some((x) => x.ruleType === t.ruleType && x.ruleId))
             : s.rules.some((x) => x.orgRuleId === t.id && x.version >= t.version && !!x.ruleId && !x.error)));
         }).length
       : null;
@@ -496,7 +623,7 @@ export function parseChange(row: { id: string; actor: string | null; createdAt: 
   for (const c of d.changes) {
     if (!c || typeof c !== 'object' || typeof (c as Record<string, unknown>).ruleType !== 'string') return { ...base, kind: 'unreadable' };
     const o = c as Record<string, unknown>;
-    changes.push({ ruleType: o.ruleType as string, before: snap(o.before), after: snap(o.after) });
+    changes.push({ ruleType: o.ruleType as string, ...(typeof o.ruleId === 'string' && { ruleId: o.ruleId }), before: snap(o.before), after: snap(o.after) });
   }
   return changes.length ? { ...base, kind: 'save', changes } : { ...base, kind: 'unreadable' };
 }

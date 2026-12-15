@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
-import { getMyOrganization } from '@/lib/organizations';
+import { getMyOrganization, type OrgFleetRow } from '@/lib/organizations';
 import { orgConsoleOn, orgOverviewV2On, pickTab, pickWindow } from '@/lib/org-console';
 import { fetchOrgModels, fetchOrgSnapshot, readOrgRegister, readOrgSetup, type SnapshotFleet } from '@/lib/org-snapshot';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
@@ -26,7 +26,7 @@ function requestHost(h: Headers): string {
 export default async function OrganizationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string | string[]; w?: string | string[]; fleet?: string | string[]; agent?: string | string[]; show?: string | string[] }>;
+  searchParams: Promise<{ tab?: string | string[]; w?: string | string[]; fleet?: string | string[]; agent?: string | string[]; show?: string | string[]; dept?: string | string[] }>;
 }) {
   const session = await auth();
   if (!session?.user?.id) redirect('/sign-in?callbackUrl=%2Forganization');
@@ -62,13 +62,14 @@ export default async function OrganizationPage({
     const fleet = f && ids.includes(f) && (snapshot.fleets.get(f)?.exists || snapshot.unavailable.includes(f)) ? f : null;
     data = { fleets: [...snapshot.fleets.values()], unavailable: snapshot.unavailable, asOf: snapshot.asOf, register, setup, fleet };
     // Org baseline (B-P3): the card above Controls, for owners and admins only, behind WR_ORG_BASELINE.
-    if (tab === 'controls' && orgBaselineOn() && mine.membership) baseline = await readBaseline(mine.membership.orgId, ids, snapshot.fleets, windowDays);
+    if (tab === 'controls' && orgBaselineOn() && mine.membership) baseline = await readBaseline(mine.membership.orgId, mine.org.fleets, snapshot.fleets, windowDays);
   }
   // Departments (department managers MVP §3.1): on People and fleets, for owners and admins, behind WR_ORG_DEPARTMENTS.
   const departments: Department[] | null = tab === 'people' && role && canManage(role) && orgDepartmentsOn() && mine.membership
     ? await readDepartments(mine.membership.orgId)
     : null;
-  // Both only pick what the client shows first: `agent` is matched against the agents above, `show` against fixed values.
+  // These only pick what the client shows first: `agent` is matched against the agents above, `show` against fixed values,
+  // `dept` (a department's rules, opened from the Departments row) against the org's departments.
   const one = (v: string | string[] | undefined) => (typeof v === 'string' ? v.slice(0, 200) : null);
   return (
     <OrgConsoleView
@@ -83,6 +84,7 @@ export default async function OrganizationPage({
       overviewV2={orgOverviewV2On()}
       baseline={baseline}
       departments={departments}
+      department={one(params.dept)}
     />
   );
 }
@@ -94,9 +96,10 @@ export default async function OrganizationPage({
  * tokens, at the blended rate). A failed read never takes the tab down: the
  * card says it couldn't load, and the grid shows no Org tags.
  */
-async function readBaseline(orgId: string, ids: string[], fleets: Map<string, SnapshotFleet>, windowDays: number): Promise<BaselineData> {
+async function readBaseline(orgId: string, orgFleets: OrgFleetRow[], fleets: Map<string, SnapshotFleet>, windowDays: number): Promise<BaselineData> {
+  const ids = orgFleets.map((f) => f.fleetId);
   try {
-    const base = await readBaselineData(orgId, ids);
+    const base = { ...await readBaselineData(orgId, orgFleets), ...(orgDepartmentsOn() && { departmentsOn: true as const }) };
     if (base.rules.length >= ORG_RULE_TYPES.length) return base;
     const { covered } = coverage(ids, base.excluded);
     const [models, month] = await Promise.all([

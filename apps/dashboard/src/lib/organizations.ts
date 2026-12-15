@@ -405,18 +405,7 @@ export async function mutate<T>(
   fn: (q: Queryable, members: LockedMember[], actorRole: OrgRole | 'staff') => Promise<T>,
 ): Promise<T> {
   return withTransaction(async (q) => {
-    const { rows: org } = await q.query(`SELECT id FROM organizations WHERE id = $1 FOR UPDATE`, [ctx.orgId]);
-    if (org.length === 0) throw new OrgError('No such organization.');
-
-    const { rows } = await q.query(
-      `SELECT m.user_id, u.email, m.role, m.status
-       FROM organization_members m JOIN users u ON u.id = m.user_id
-       WHERE m.org_id = $1
-       FOR UPDATE OF m`,
-      [ctx.orgId],
-    );
-    const members = rows as LockedMember[];
-
+    const members = await lockOrg(q, ctx.orgId);
     let actorRole: OrgRole | 'staff' = 'staff';
     if (ctx.as === 'org') {
       const me = members.find((m) => m.user_id === ctx.actor.id && m.status === 'active');
@@ -424,6 +413,59 @@ export async function mutate<T>(
       actorRole = me.role;
     }
     return fn(q, members, actorRole);
+  });
+}
+
+/** Locks the organization's row, then every membership row of it; returns those rows. */
+async function lockOrg(q: Queryable, orgId: string): Promise<LockedMember[]> {
+  const { rows: org } = await q.query(`SELECT id FROM organizations WHERE id = $1 FOR UPDATE`, [orgId]);
+  if (org.length === 0) throw new OrgError('No such organization.');
+  const { rows } = await q.query(
+    `SELECT m.user_id, u.email, m.role, m.status
+     FROM organization_members m JOIN users u ON u.id = m.user_id
+     WHERE m.org_id = $1
+     FOR UPDATE OF m`,
+    [orgId],
+  );
+  return rows as LockedMember[];
+}
+
+/** Who may change a department's rules, as read under the locks: an org owner or admin, that department's manager, or staff. */
+export type DepartmentActor = OrgRole | 'manager' | 'staff';
+
+/**
+ * Opens the transaction a department's rules change in (department managers
+ * MVP §5.4). The same organization and member-row locks as mutate(); under
+ * them, the department's row is locked and the caller re-read: an active
+ * owner or admin of the org, or an active member marked manager of this
+ * department. A manager unmarked a moment ago is refused here, whatever
+ * screen they still have open.
+ */
+export async function mutateDepartment<T>(
+  ctx: MutationContext,
+  departmentId: string,
+  fn: (q: Queryable, department: { id: string; name: string }, actorRole: DepartmentActor) => Promise<T>,
+): Promise<T> {
+  return withTransaction(async (q) => {
+    const members = await lockOrg(q, ctx.orgId);
+    const me = ctx.as === 'org' ? members.find((m) => m.user_id === ctx.actor.id && m.status === 'active') : null;
+    if (ctx.as === 'org' && !me) throw new OrgAccessError();
+    const { rows } = await q.query(`SELECT id, name FROM org_departments WHERE org_id = $1 AND id = $2 FOR UPDATE`, [ctx.orgId, departmentId]);
+    if (!rows[0]) throw new OrgError('That department no longer exists. Reload.');
+    const department = { id: rows[0].id as string, name: rows[0].name as string };
+    let actorRole: DepartmentActor = 'staff';
+    if (me) {
+      if (canManage(me.role)) actorRole = me.role;
+      else {
+        const { rows: mark } = await q.query(
+          `SELECT 1 FROM org_department_members WHERE org_id = $1 AND user_id = $2 AND department_id = $3 AND is_manager`,
+          [ctx.orgId, me.user_id, departmentId],
+        );
+        if (!mark.length) throw new OrgError(`You no longer manage ${department.name}. Reload.`);
+        actorRole = 'manager';
+      }
+    }
+    return fn(q, department, actorRole);
   });
 }
 

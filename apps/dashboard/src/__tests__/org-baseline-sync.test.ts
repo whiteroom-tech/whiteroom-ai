@@ -18,9 +18,11 @@ interface State {
   holders: Record<string, Array<{ userId: string; provisioned: boolean; since: number }>>;
   members: Array<{ user_id: string; org_id: string }>;
   orgs: Record<string, { gen: number; excluded: string[]; rules: Array<Record<string, unknown>> }>;
+  /** `org:user` → the rules of that member's department. */
+  dept: Record<string, Array<Record<string, unknown>>>;
   users: string[];
   tokens: Record<string, string>;
-  status: Array<{ org_id: string; fleet_id: string; gen: number; status: string; error: string | null; rules: unknown }>;
+  status: Array<{ org_id: string; fleet_id: string; gen: number; status: string; error: string | null; rules: unknown; on?: unknown }>;
   controlActions: Array<{ fleet_id: string; action: string; rule_id: string | null; user_id: string }>;
   statements: string[];
   seq: number;
@@ -61,8 +63,11 @@ async function fake(sql: string, params: unknown[] = []) {
   if (s.startsWith('SELECT org_id FROM org_rule_status WHERE fleet_id = $1')) {
     return rows(state.status.filter((x) => x.fleet_id === p[0]).slice(-1).map((x) => ({ org_id: x.org_id })));
   }
-  if (s.startsWith('SELECT rules FROM org_rule_status WHERE org_id = $1 AND fleet_id = $2')) {
-    return rows(state.status.filter((x) => x.org_id === p[0] && x.fleet_id === p[1]).map((x) => ({ rules: x.rules })));
+  if (s.startsWith('SELECT rules, on_ids FROM org_rule_status WHERE org_id = $1 AND fleet_id = $2')) {
+    return rows(state.status.filter((x) => x.org_id === p[0] && x.fleet_id === p[1]).map((x) => ({ rules: x.rules, on_ids: x.on ?? null })));
+  }
+  if (s.includes('FROM org_department_members m JOIN department_rules r')) {
+    return rows((state.dept[`${p[0]}:${p[1]}`] ?? []).map((r) => ({ ...r, actor_exists: state.users.includes(r.changed_by as string) })));
   }
   if (s.startsWith('SELECT o.baseline_gen::text AS gen')) {
     const o = state.orgs[p[0]];
@@ -86,9 +91,9 @@ async function fake(sql: string, params: unknown[] = []) {
   }
   // An upsert; its gen guard is SQL, tested against Postgres.
   if (s.startsWith('INSERT INTO org_rule_status')) {
-    const [org_id, fleet_id, gen, status, error, rulesJson] = params as [string, string, number, string, string | null, string];
+    const [org_id, fleet_id, gen, status, error, rulesJson, onJson] = params as [string, string, number, string, string | null, string, string | null];
     const at = state.status.findIndex((x) => x.org_id === org_id && x.fleet_id === fleet_id);
-    const row = { org_id, fleet_id, gen, status, error, rules: JSON.parse(rulesJson) };
+    const row = { org_id, fleet_id, gen, status, error, rules: JSON.parse(rulesJson), on: onJson === null ? null : JSON.parse(onJson) };
     if (at < 0) state.status.push(row);
     else state.status[at] = row;
     return rows([]);
@@ -115,7 +120,7 @@ type Reply = { status: number; body: unknown };
 let replies: Reply[];
 const engineReply = async (..._args: unknown[]) => {
   void _args;
-  const r = replies.shift() ?? { status: 200, body: { success: true, rules: [] } };
+  const r = replies.shift() ?? { status: 200, body: { success: true, rules: [], on: [] } };
   return new Response(JSON.stringify(r.body), { status: r.status });
 };
 const fetchMock = vi.fn(engineReply);
@@ -124,7 +129,7 @@ const sent = () => fetchMock.mock.calls.map(([, init]) => {
   return { headers: i.headers as Record<string, string>, body: JSON.parse(String(i.body)) };
 });
 /** The engine's 200 for whatever was sent: each rule added, as rule id `r-<orgRuleId>`. */
-const okFor = (ids: string[], version = 1): Reply => ({ status: 200, body: { success: true, rules: ids.map((id) => ({ orgRuleId: id, ruleType: 'x', ruleId: `r-${id}`, version })) } });
+const okFor = (ids: string[], version = 1): Reply => ({ status: 200, body: { success: true, rules: ids.map((id) => ({ orgRuleId: id, ruleType: 'x', ruleId: `r-${id}`, version })), on: ids } });
 const BOTH = ['or-model_allowlist', 'or-loop_breaker'];
 
 beforeEach(() => {
@@ -142,6 +147,7 @@ beforeEach(() => {
       'org-a': { gen: 7, excluded: [], rules: [rule('model_allowlist'), rule('loop_breaker', { changed_by: 'u-admin2', changed_at: '2026-11-01T00:00:00Z' })] },
       'org-b': { gen: 3, excluded: [], rules: [rule('block_streak', { id: 'or-b', changed_by: 'u-other' })] },
     },
+    dept: {},
     users: ['u-member', 'u-admin', 'u-other', 'u-outsider'],
     tokens: { 'u-member:fleet-m': 'wr_member_token_placeholder', 'u-outsider:fleet-o': 'wr_outsider_token_placeholder', 'u-other:fleet-m': 'wr_other_token_placeholder' },
     status: [],
@@ -166,7 +172,7 @@ describe('planSync', () => {
   });
   const st = (over: Partial<SyncState> = {}): SyncState => ({
     fleetId: 'fleet-m', owner: 'u-member', ownerOrg: 'org-a', orgId: 'org-a', gen: 7, excluded: false,
-    rules: [r('or-1')], ownerToken: 'wr_member_token_placeholder', prevRules: [], ...over,
+    rules: [r('or-1')], deptRules: [], ownerToken: 'wr_member_token_placeholder', prevRules: [], prevOn: null, ...over,
   });
 
   it('covered: the owner is active in the sync’s org, the fleet isn’t Sandbox and isn’t left out; otherwise the empty list', () => {
@@ -201,15 +207,15 @@ describe('outcomeOf', () => {
   const sentRules = [{ id: 'or-1', ruleType: 'spend_cap', version: 2 }, { id: 'or-2', ruleType: 'keyword', version: 1 }] as never;
 
   it('200: applied when the engine confirmed every rule sent, partial (in its words) when not', () => {
-    expect(sync.outcomeOf(200, { rules: [{ orgRuleId: 'or-1', ruleId: 'r1', version: 3 }, { orgRuleId: 'or-2', ruleId: 'r2' }] }, sentRules)).toEqual({
-      outcome: 'applied', error: null,
+    expect(sync.outcomeOf(200, { rules: [{ orgRuleId: 'or-1', ruleId: 'r1', version: 3 }, { orgRuleId: 'or-2', ruleId: 'r2' }], on: ['or-1', 'or-2'] }, sentRules)).toEqual({
+      outcome: 'applied', error: null, on: ['or-1', 'or-2'],
       rules: [{ orgRuleId: 'or-1', ruleType: 'spend_cap', version: 2, ruleId: 'r1', engineVersion: 3 }, { orgRuleId: 'or-2', ruleType: 'keyword', version: 1, ruleId: 'r2' }],
     });
-    const full = sync.outcomeOf(200, { rules: [{ orgRuleId: 'or-1', ruleId: 'r1' }, { orgRuleId: 'or-2', error: 'x'.repeat(400) }] }, sentRules);
+    const full = sync.outcomeOf(200, { rules: [{ orgRuleId: 'or-1', ruleId: 'r1' }, { orgRuleId: 'or-2', error: 'x'.repeat(400) }], on: ['or-1'] }, sentRules);
     expect(full).toMatchObject({ outcome: 'partial', error: 'x'.repeat(300) });
     // A rule the reply doesn't name wasn't confirmed.
-    expect(sync.outcomeOf(200, { rules: [] }, sentRules)).toMatchObject({ outcome: 'partial', error: 'WhiteRoom didn’t confirm this rule. Retry.' });
-    expect(sync.outcomeOf(200, null, [])).toEqual({ outcome: 'applied', error: null, rules: [] });
+    expect(sync.outcomeOf(200, { rules: [], on: [] }, sentRules)).toMatchObject({ outcome: 'partial', error: 'WhiteRoom didn’t confirm this rule. Retry.' });
+    expect(sync.outcomeOf(200, { on: [] }, [])).toEqual({ outcome: 'applied', error: null, rules: [], on: [] });
   });
 
   it('409 stale is superseded, not failed; any other refusal fails every rule sent, with what to do', () => {
@@ -224,7 +230,7 @@ describe('outcomeOf', () => {
       [400, {}, 'Couldn’t add. Retry in a minute.'],
     ] as const) {
       expect(sync.outcomeOf(status, body, sentRules)).toEqual({
-        outcome: 'failed', error: words,
+        outcome: 'failed', error: words, on: null,
         rules: [{ orgRuleId: 'or-1', ruleType: 'spend_cap', version: 2 }, { orgRuleId: 'or-2', ruleType: 'keyword', version: 1 }],
       });
     }
@@ -346,7 +352,7 @@ describe('syncOrgFleet: what is recorded', () => {
     replies = [okFor(['or-model_allowlist', 'or-loop_breaker'])];
     await sync.syncOrgFleet('org-a', 'fleet-m');
     expect(state.status).toEqual([{
-      org_id: 'org-a', fleet_id: 'fleet-m', gen: 7, status: 'applied', error: null,
+      org_id: 'org-a', fleet_id: 'fleet-m', gen: 7, status: 'applied', error: null, on: ['or-model_allowlist', 'or-loop_breaker'],
       rules: [
         { orgRuleId: 'or-model_allowlist', ruleType: 'model_allowlist', version: 1, ruleId: 'r-or-model_allowlist', engineVersion: 1 },
         { orgRuleId: 'or-loop_breaker', ruleType: 'loop_breaker', version: 1, ruleId: 'r-or-loop_breaker', engineVersion: 1 },
@@ -365,7 +371,7 @@ describe('syncOrgFleet: what is recorded', () => {
     expect(again.changed).toBe(false);
     expect(state.controlActions).toHaveLength(2);
     // The engine changed one rule (its version moved): one row, for that rule.
-    replies = [{ status: 200, body: { success: true, rules: [
+    replies = [{ status: 200, body: { success: true, on: BOTH, rules: [
       { orgRuleId: 'or-model_allowlist', ruleId: 'r-or-model_allowlist', version: 2 },
       { orgRuleId: 'or-loop_breaker', ruleId: 'r-or-loop_breaker', version: 1 },
     ] } }];
@@ -394,7 +400,7 @@ describe('syncOrgFleet: what is recorded', () => {
 
   it('whoBodies and removedRules', () => {
     const r = (orgRuleId: string, ruleId?: string, error?: string) => ({ orgRuleId, ruleType: 'spend_cap', version: 1, ...(ruleId && { ruleId }), ...(error && { error }) });
-    expect(sync.removedRules([r('a', 'r1'), r('b', 'r2'), r('c', undefined, 'full')], [r('b', 'r2')])).toEqual([r('a', 'r1')]);
+    expect(sync.removedRules([r('a', 'r1'), r('b', 'r2'), r('c', undefined, 'full')], [r('b', 'r2')], ['b'])).toEqual([r('a', 'r1')]);
     expect(sync.whoBodies([r('b', 'r2')], [], false)).toEqual(['{"rule_id":"r2"}']);
     expect(sync.whoBodies([r('b', 'r2')], [r('a', 'r1')], false)).toEqual(['{"rule_id":"r2"}', '{"rule_id":"r1"}', '{}']);
     expect(sync.whoBodies([], [], true)).toEqual(['{}']);
@@ -402,7 +408,7 @@ describe('syncOrgFleet: what is recorded', () => {
   });
 
   it('200 with a per-rule refusal: partial, in the engine’s words', async () => {
-    replies = [{ status: 200, body: { success: true, gen: 7, rules: [
+    replies = [{ status: 200, body: { success: true, gen: 7, on: ['or-model_allowlist'], rules: [
       { orgRuleId: 'or-model_allowlist', ruleType: 'model_allowlist', ruleId: 'r1' },
       { orgRuleId: 'or-loop_breaker', ruleType: 'loop_breaker', error: 'You can have up to 50 rules for all agents.' },
     ] } }];
@@ -635,5 +641,88 @@ describe('self-heal', () => {
     state.orgs['org-a'].excluded = ['fleet-m'];
     expect(await sync.healOrgFleet('u-member', 'fleet-m', engineHas())).toBe(true);
     expect(sent()[0].body.rules).toEqual([]);
+  });
+});
+
+describe('departments and `on` (department managers MVP §5.3, §5.5)', () => {
+  const claimsCap = rule('spend_cap', { id: 'dr-cap', params: { dailyCap: 5, scope: 'day', unit: 'dollars' }, changed_by: 'u-manager', changed_at: '2026-12-02T00:00:00Z' });
+  const ALL = [...BOTH, 'dr-cap'];
+  beforeEach(() => {
+    delete process.env.WR_ORG_DEPARTMENTS;
+    state.dept['org-a:u-member'] = [claimsCap];
+  });
+
+  it('planSync: the org’s rules, then the department’s; none when not covered', () => {
+    const r = (id: string, mode = 'watch') => ({ id, ruleType: 'spend_cap' as const, params: {}, mode: mode as 'watch', response: null, alsoNotify: false, version: 1, changedBy: 'u-admin', changedAt: '2026-12-01T00:00:00.000Z', actorExists: true });
+    const s: SyncState = { fleetId: 'fleet-m', owner: 'u-member', ownerOrg: 'org-a', orgId: 'org-a', gen: 7, excluded: false, rules: [r('or-1')], deptRules: [r('dr-1'), r('dr-off', 'off')], ownerToken: 't', prevRules: [], prevOn: null };
+    expect(sync.planSync(s).rules.map((x) => x.id)).toEqual(['or-1', 'dr-1']);
+    expect(sync.planSync({ ...s, excluded: true }).rules).toEqual([]);
+  });
+
+  it('flag off: a sync, a Retry and a self-heal each keep the department’s rules on the fleet', async () => {
+    replies = [okFor(ALL), okFor(ALL)];
+    await sync.syncOrgFleet('org-a', 'fleet-m');
+    await sync.syncOrgFleet('org-a', 'fleet-m', { by: 'u-admin' });
+    expect(sent().map((c) => c.body.rules.map((x: { org_rule_id: string }) => x.org_rule_id))).toEqual([ALL, ALL]);
+    // The department's rule is read in the same snapshot as the org's.
+    const begin = state.statements.indexOf('BEGIN ISOLATION LEVEL REPEATABLE READ');
+    const read = state.statements.findIndex((x) => x.includes('FROM org_department_members m JOIN department_rules r'));
+    expect(read).toBeGreaterThan(begin);
+    expect(read).toBeLessThan(state.statements.indexOf('COMMIT'));
+    expect(state.status[0]).toMatchObject({ status: 'applied', on: ALL });
+    // Self-heal: the engine holding org and department rules matches; one without the department's is put right.
+    const has = [
+      { orgRuleId: 'or-model_allowlist', mode: 'watch', params: { allowedModels: ['model-a'] } },
+      { orgRuleId: 'or-loop_breaker', mode: 'watch', params: { threshold: 5, scope: 'run' } },
+      { orgRuleId: 'dr-cap', mode: 'watch', params: { dailyCap: 5, scope: 'day', unit: 'dollars' } },
+    ];
+    expect(await sync.healOrgFleet('u-member', 'fleet-m', has)).toBe(false);
+    replies = [okFor(ALL)];
+    await sync.healOrgFleet('u-member', 'fleet-m', has.slice(0, 2));
+    expect(sent().at(-1)!.body.rules.map((x: { org_rule_id: string }) => x.org_rule_id)).toEqual(ALL);
+  });
+
+  it('a 200 without `on` confirms nothing: failed, the last confirmed state kept, nothing in the history', async () => {
+    expect(sync.outcomeOf(200, { rules: [] }, [])).toEqual({ outcome: 'failed', error: 'WhiteRoom didn’t confirm this rule. Retry.', rules: [], on: null });
+    replies = [okFor(ALL)];
+    await sync.syncOrgFleet('org-a', 'fleet-m');
+    const held = state.status[0].rules;
+    replies = [{ status: 200, body: { success: true, rules: (okFor(ALL).body as { rules: unknown[] }).rules } }];
+    expect(await sync.syncOrgFleet('org-a', 'fleet-m')).toMatchObject({ outcome: 'failed', changed: false });
+    expect(state.status[0]).toMatchObject({ status: 'failed', rules: held, on: ALL });
+    expect(state.controlActions).toHaveLength(3);
+  });
+
+  it('`on` still holding a rule that should be gone: partial, recorded with it, never counted removed', async () => {
+    expect(sync.outcomeOf(200, { rules: [], on: ['still_installed_rule'] }, [])).toEqual({
+      outcome: 'partial', error: 'A rule that should be gone is still on this fleet. Retry.', rules: [], on: ['still_installed_rule'],
+    });
+    replies = [okFor(ALL)];
+    await sync.syncOrgFleet('org-a', 'fleet-m');
+    state.orgs['org-a'].excluded = ['fleet-m'];
+    replies = [{ status: 200, body: { success: true, rules: [], on: ['dr-cap'] } }];
+    await sync.syncOrgFleet('org-a', 'fleet-m');
+    expect(state.status[0]).toMatchObject({ status: 'partial', on: ['dr-cap'] });
+    // The two that came off are named (and the row with no rule); the one still on isn't.
+    expect(state.controlActions.slice(3).map((a) => a.rule_id)).toEqual(['r-or-model_allowlist', 'r-or-loop_breaker', null]);
+  });
+
+  it('a 503 not_stored keeps the engine’s `on`', async () => {
+    expect(sync.outcomeOf(503, { reason: 'not_stored', on: ['or-1'] }, [])).toMatchObject({ outcome: 'failed', on: ['or-1'] });
+  });
+
+  it('the self-heal memo keys on the whole wanted list: a department change is tried at once', async () => {
+    const has = [
+      { orgRuleId: 'or-model_allowlist', mode: 'watch', params: { allowedModels: ['model-a'] } },
+      { orgRuleId: 'or-loop_breaker', mode: 'watch', params: { threshold: 5, scope: 'run' } },
+    ];
+    replies = [{ status: 200, body: { success: true, rules: [], on: [] } }];
+    await sync.healOrgFleet('u-member', 'fleet-m', has);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await sync.healOrgFleet('u-member', 'fleet-m', has);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    state.dept['org-a:u-member'] = [{ ...claimsCap, version: 2 }];
+    await sync.healOrgFleet('u-member', 'fleet-m', has);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

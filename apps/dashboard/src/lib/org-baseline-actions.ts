@@ -5,6 +5,9 @@
 // O2), of their own organization: none of these take an organization id.
 // The role is checked here, fresh each time, and again under the
 // organization's lock inside each write (organizations.ts mutate()).
+// A department's rules (department managers MVP §5.4) are saved by an org
+// owner or admin or that department's manager, checked under the lock in
+// mutateDepartment(), and only with WR_ORG_DEPARTMENTS on.
 //
 // Kept apart from lib/organization-actions.ts, which the sidebar imports: a
 // 'use server' module's exports are named in the bundle of whatever imports it.
@@ -14,9 +17,11 @@ import { NotAdminError } from '@/lib/admin';
 import { coveredFleetIds, orgMayRetry, readOrgRuleStatus, saveOrgRules, setOrgExclusions } from '@/lib/org-baseline';
 import { FAN_OUT_DEADLINE_MS, type BaselineStatus } from '@/lib/org-baseline-card-view';
 import { markPending, syncOrgFleet, syncOrgFleets } from '@/lib/org-baseline-sync';
+import { departmentFleetIds, saveDepartmentRules } from '@/lib/org-department-rules';
+import { orgDepartmentsOn } from '@/lib/org-departments';
 import type { OrgRule } from '@/lib/org-rules-model';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
-import { canManage, currentActor, getActiveMembership, orgFleets, OrgAccessError, OrgError, type MutationContext } from '@/lib/organizations';
+import { canManage, currentActor, getActiveMembership, orgFleets, OrgAccessError, OrgError, type MutationContext, type OrgRole } from '@/lib/organizations';
 
 export type BaselineResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -31,11 +36,18 @@ function refused(err: unknown): { ok: false; error: string } {
 
 /** The caller's own org, when they're an owner or admin of it. Read fresh. */
 async function managed(): Promise<MutationContext> {
+  const ctx = await ownOrg();
+  if (!canManage(ctx.role)) throw new OrgAccessError();
+  return ctx;
+}
+
+/** The caller's own org, any role: what they may do in it is checked under its lock. */
+async function ownOrg(): Promise<MutationContext & { role: OrgRole }> {
   if (!orgBaselineOn()) throw new OrgError(NOT_ON);
   const actor = await currentActor();
   const membership = await getActiveMembership(actor.id);
-  if (!membership || !canManage(membership.role)) throw new OrgAccessError();
-  return { actor, orgId: membership.orgId, as: 'org' };
+  if (!membership) throw new OrgAccessError();
+  return { actor, orgId: membership.orgId, as: 'org', role: membership.role };
 }
 
 /**
@@ -43,12 +55,13 @@ async function managed(): Promise<MutationContext> {
  * after()), 10 at a time with a per-fleet timeout, so a 200-fleet save can't
  * outlast the request. Progress is read from org_rule_status.
  */
-async function fanOutLater(orgId: string, fleetIds: string[]): Promise<void> {
+async function fanOutLater(orgId: string, fleetIds: string[], by: string): Promise<void> {
   // The save has committed: a failed mark mustn't turn it into an error, and the sync still runs.
   await markPending(orgId, fleetIds).catch((err) => console.error('[org-baseline] mark pending failed:', (err as Error)?.message));
   after(async () => {
     try {
-      await syncOrgFleets(orgId, fleetIds, { deadline: Date.now() + FAN_OUT_DEADLINE_MS });
+      // `by`: the person who acted, named in each fleet's history.
+      await syncOrgFleets(orgId, fleetIds, { deadline: Date.now() + FAN_OUT_DEADLINE_MS, by });
     } catch (err) {
       console.error('[org-baseline] fan-out failed:', (err as Error)?.message);
     }
@@ -65,7 +78,7 @@ export async function saveOrgBaseline(rules: unknown): Promise<BaselineResult<{ 
     const ctx = await managed();
     const saved = await saveOrgRules(ctx, rules);
     const fleets = await coveredFleetIds(ctx.orgId);
-    await fanOutLater(ctx.orgId, fleets);
+    await fanOutLater(ctx.orgId, fleets, ctx.actor.id);
     return { ok: true, rules: saved, fleets: fleets.length };
   } catch (err) {
     return refused(err);
@@ -77,7 +90,7 @@ export async function setOrgBaselineExclusions(fleetIds: unknown): Promise<Basel
   try {
     const ctx = await managed();
     const changed = await setOrgExclusions(ctx, fleetIds);
-    await fanOutLater(ctx.orgId, changed);
+    await fanOutLater(ctx.orgId, changed, ctx.actor.id);
     return { ok: true, fleets: changed.length };
   } catch (err) {
     return refused(err);
@@ -89,8 +102,26 @@ export async function retryOrgBaselineFleet(fleetId: unknown): Promise<BaselineR
   try {
     const ctx = await managed();
     if (typeof fleetId !== 'string' || !(await orgMayRetry(ctx.orgId, fleetId))) throw new OrgError('That fleet isn’t in this organization.');
-    const r = await syncOrgFleet(ctx.orgId, fleetId);
+    const r = await syncOrgFleet(ctx.orgId, fleetId, { by: ctx.actor.id });
     return { ok: true, outcome: r.outcome, error: r.error ?? null };
+  } catch (err) {
+    return refused(err);
+  }
+}
+
+/**
+ * Saves a department's rules (each with the version the caller saw; Off as
+ * `remove`). Only that department's covered fleets are marked pending and get
+ * them after the response.
+ */
+export async function saveDepartmentBaseline(departmentId: unknown, rules: unknown): Promise<BaselineResult<{ rules: OrgRule[]; fleets: number }>> {
+  try {
+    if (!orgDepartmentsOn()) throw new OrgAccessError();
+    const ctx = await ownOrg();
+    const saved = await saveDepartmentRules(ctx, departmentId, rules);
+    const fleets = await departmentFleetIds(ctx.orgId, saved.departmentId);
+    await fanOutLater(ctx.orgId, fleets, ctx.actor.id);
+    return { ok: true, rules: saved.rules, fleets: fleets.length };
   } catch (err) {
     return refused(err);
   }

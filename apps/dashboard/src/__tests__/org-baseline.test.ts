@@ -87,20 +87,20 @@ async function fake(sql: string, params: unknown[] = []) {
     const r = m.rules.find((x) => x.rule_type === p[1])!;
     Object.assign(r, { params: JSON.parse(p[2] as string), mode: p[3], response: p[4], also_notify: p[5], changed_by: p[6], version: (r.version as number) + 1 });
     m.log.push('update');
-    return { rows: [] };
+    return { rows: [{ id: r.id }] };
   }
   if (s.startsWith('INSERT INTO org_rules')) {
     m.rules.push({ id: `or-${p[1]}`, rule_type: p[1], params: JSON.parse(p[2] as string), mode: p[3], response: p[4], also_notify: p[5], version: 1, changed_by: p[6], changed_at: '2026-12-13T00:00:00Z' });
     m.log.push('insert');
-    return { rows: [] };
+    return { rows: [{ id: `or-${p[1]}` }] };
   }
   if (s.startsWith('SELECT 1 FROM organization_audit_log')) return { rows: m.audit.some((a: { action: string }) => a.action === 'baseline.save') ? [{}] : [] };
   if (s.startsWith('INSERT INTO org_console_notice')) { m.notices.push({ user_id: 'u-member', kind: 'baseline' }); m.log.push('notices'); return { rows: [] }; }
   if (s.startsWith('SELECT fleet_id FROM org_fleet_exclusions')) return { rows: m.exclusions.map((f) => ({ fleet_id: f })) };
   if (s.startsWith('INSERT INTO org_fleet_exclusions')) { m.exclusions.push(...(p[1] as string[])); return { rows: [] }; }
   if (s.startsWith('DELETE FROM org_fleet_exclusions')) { m.exclusions = m.exclusions.filter((f) => !(p[1] as string[]).includes(f)); return { rows: [] }; }
-  if (s.startsWith('SELECT fleet_id, status, error, rules, updated_at FROM org_rule_status')) {
-    return { rows: (p[1] as string[]).map((f) => ({ fleet_id: f, status: 'pending', error: null, rules: [], updated_at: '2026-12-13T14:00:00Z' })) };
+  if (s.startsWith('SELECT fleet_id, status, error, rules, on_ids, updated_at FROM org_rule_status')) {
+    return { rows: (p[1] as string[]).map((f) => ({ fleet_id: f, status: 'pending', error: null, rules: [], on_ids: null, updated_at: '2026-12-13T14:00:00Z' })) };
   }
   if (s.startsWith('INSERT INTO org_rule_status') && m.failPending) throw new Error('db blip');
   if (s.startsWith('INSERT INTO org_rule_status')) { m.pending.push(...(p[1] as string[])); m.log.push('pending'); return { rows: [] }; }
@@ -164,8 +164,8 @@ describe('saving rules', () => {
     expect(saved.map((r) => [r.ruleType, r.version, r.changedBy])).toEqual([['model_allowlist', 1, 'u-admin'], ['block_streak', 1, 'u-admin']]);
     expect(m.log).toEqual(['BEGIN', 'insert', 'insert', 'bump', 'audit:baseline.save', 'notices', 'COMMIT']);
     expect(m.audit[0].details).toEqual({ changes: [
-      { ruleType: 'model_allowlist', before: null, after: { mode: 'watch', response: null, alsoNotify: false, params: { allowedModels: ['model-a'] } } },
-      { ruleType: 'block_streak', before: null, after: { mode: 'watch', response: null, alsoNotify: false, params: { threshold: 3 } } },
+      { ruleType: 'model_allowlist', ruleId: 'or-model_allowlist', before: null, after: { mode: 'watch', response: null, alsoNotify: false, params: { allowedModels: ['model-a'] } } },
+      { ruleType: 'block_streak', ruleId: 'or-block_streak', before: null, after: { mode: 'watch', response: null, alsoNotify: false, params: { threshold: 3 } } },
     ] });
   });
 
@@ -261,7 +261,7 @@ describe('actions', () => {
     expect(m.fanOut).not.toHaveBeenCalled();
     expect(m.later).toHaveLength(1);
     await m.later[0]();
-    expect(m.fanOut).toHaveBeenCalledWith('org-a', ['fleet-1'], { deadline: expect.any(Number) });
+    expect(m.fanOut).toHaveBeenCalledWith('org-a', ['fleet-1'], { by: 'u-admin', deadline: expect.any(Number) });
     expect((m.fanOut.mock.calls[0][2] as { deadline: number }).deadline).toBeGreaterThan(Date.now());
   });
 
@@ -286,7 +286,7 @@ describe('actions', () => {
     expect(await actions.setOrgBaselineExclusions(['fleet-2'])).toMatchObject({ ok: true, fleets: 1 });
     expect(m.pending).toEqual(['fleet-2']);
     await m.later[0]();
-    expect(m.fanOut).toHaveBeenCalledWith('org-a', ['fleet-2'], { deadline: expect.any(Number) });
+    expect(m.fanOut).toHaveBeenCalledWith('org-a', ['fleet-2'], { by: 'u-admin', deadline: expect.any(Number) });
   });
 
   it('retry: only a fleet a current member owns (covered or left out); never an ex-member’s, never Sandbox', async () => {
