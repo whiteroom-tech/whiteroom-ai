@@ -235,3 +235,4 @@
 .errLine { margin:0; color:var(--bad); font-size:var(--fs-sm); }
 .warnLine { display:flex; align-items:flex-start; gap:8px; margin:0; font-size:var(--fs-sm); color:var(--warn-tx); }
 .warnLine > svg { flex:none; margin-top:2px; color:var(--warn); }
+.secondary { display:flex; flex-wrap:wrap; gap:8px 16px; font-size:var(--fs-sm); color:var(--tx2); padding-top:4px; }

@@ -457,7 +457,8 @@ export async function deleteAccountRows(q: Queryable, userId: string): Promise<v
   await q.query(`DELETE FROM user_fleets WHERE user_id = $1`, [userId]);
   await q.query(`DELETE FROM email_change_requests WHERE user_id = $1`, [userId]);
   await q.query(`DELETE FROM subscriptions WHERE user_id = $1`, [userId]);
-  // accounts and sessions cascade from users (001_nextauth.sql).
+  // accounts and sessions cascade from users (001_nextauth.sql), and so do
+  // business cases (roi_plans, 028_roi_plans.sql).
   await q.query(`DELETE FROM users WHERE id = $1`, [userId]);
 }
 

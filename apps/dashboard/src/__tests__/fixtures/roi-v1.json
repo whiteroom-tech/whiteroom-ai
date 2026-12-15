@@ -1,0 +1,150 @@
+{
+  "contract": "roi-v1",
+  "about": "Public calculator fixtures (simple mode: monthly cost is the only running cost, no adoption series). Every implementation of roi-v1 must produce these outputs exactly. Source: Agent ROI build spec Rev 1.1, sections 3.2 and 5.4.",
+  "units": {
+    "input": {
+      "version": "contract version, always 1",
+      "preset": "claims | client_service | support | custom",
+      "monthlyCases": "cases per month, integer",
+      "beforeMin100": "human minutes per case today, in hundredths of a minute",
+      "afterMin100": "human minutes per case with AI, in hundredths of a minute",
+      "rateCents": "loaded hourly labor cost, in cents",
+      "monthlyCents": "additional operating cost per month, in cents",
+      "setupCents": "initial setup cost, in cents"
+    },
+    "expected": {
+      "releasedHoursTenths": "staff hours freed per month, in tenths of an hour; negative means additional staff hours",
+      "monthlyLaborValueCents": "labor value of those hours per month, in cents",
+      "annualLaborValueCents": "labor value per year (G), in cents",
+      "investmentCents": "year-one investment I = setup + 12 x monthly cost, in cents",
+      "netCapacityCents": "G - I, in cents",
+      "capacityRoiTenths": "(G - I) / I in tenths of a percent; null when I = 0",
+      "monthlyCashNeededCents": "I / 12 rounded up to the cent",
+      "laborConversionTenths": "I / G in tenths of a percent; null unless G > 0 and I > 0",
+      "sensitivity": "null unless G > 0 and I > 0; else rows at 0, 25, 50, 75, 100% of G turned into savings: netCents = p x G - I, roiTenths = (p x G - I) / I"
+    },
+    "rounding": "final values only, half away from zero; monthlyCashNeededCents rounds up"
+  },
+  "cases": [
+    {
+      "name": "Claims intake example",
+      "note": "Rev 1.1 3.2 example table (+$108,000) and 5.4 claims public example. Sensitivity rows match the 5.4 cash fixtures for $0, $3,750, $6,000 and $7,500 monthly reductions.",
+      "input": { "version": 1, "preset": "claims", "monthlyCases": 3000, "beforeMin100": 1200, "afterMin100": 600, "rateCents": 5000, "monthlyCents": 450000, "setupCents": 1800000 },
+      "expected": {
+        "releasedHoursTenths": 3000,
+        "monthlyLaborValueCents": 1500000,
+        "annualLaborValueCents": 18000000,
+        "investmentCents": 7200000,
+        "netCapacityCents": 10800000,
+        "capacityRoiTenths": 1500,
+        "monthlyCashNeededCents": 600000,
+        "laborConversionTenths": 400,
+        "sensitivity": [
+          { "pct": 0, "netCents": -7200000, "roiTenths": -1000 },
+          { "pct": 25, "netCents": -2700000, "roiTenths": -375 },
+          { "pct": 50, "netCents": 1800000, "roiTenths": 250 },
+          { "pct": 75, "netCents": 6300000, "roiTenths": 875 },
+          { "pct": 100, "netCents": 10800000, "roiTenths": 1500 }
+        ]
+      }
+    },
+    {
+      "name": "Client service requests example",
+      "note": "Rev 1.1 3.2 example table (+$36,800). Monthly cash needed rounds up: $4,733.333... becomes $4,733.34.",
+      "input": { "version": 1, "preset": "client_service", "monthlyCases": 1200, "beforeMin100": 1500, "afterMin100": 900, "rateCents": 6500, "monthlyCents": 340000, "setupCents": 1600000 },
+      "expected": {
+        "releasedHoursTenths": 1200,
+        "monthlyLaborValueCents": 780000,
+        "annualLaborValueCents": 9360000,
+        "investmentCents": 5680000,
+        "netCapacityCents": 3680000,
+        "capacityRoiTenths": 648,
+        "monthlyCashNeededCents": 473334,
+        "laborConversionTenths": 607,
+        "sensitivity": [
+          { "pct": 0, "netCents": -5680000, "roiTenths": -1000 },
+          { "pct": 25, "netCents": -3340000, "roiTenths": -588 },
+          { "pct": 50, "netCents": -1000000, "roiTenths": -176 },
+          { "pct": 75, "netCents": 1340000, "roiTenths": 236 },
+          { "pct": 100, "netCents": 3680000, "roiTenths": 648 }
+        ]
+      }
+    },
+    {
+      "name": "Support tickets example",
+      "note": "Rev 1.1 3.2 example table (-$8,400). Freed labor value cannot cover the cost: break-even needs 113.0% of it.",
+      "input": { "version": 1, "preset": "support", "monthlyCases": 4500, "beforeMin100": 800, "afterMin100": 600, "rateCents": 3600, "monthlyCents": 510000, "setupCents": 1200000 },
+      "expected": {
+        "releasedHoursTenths": 1500,
+        "monthlyLaborValueCents": 540000,
+        "annualLaborValueCents": 6480000,
+        "investmentCents": 7320000,
+        "netCapacityCents": -840000,
+        "capacityRoiTenths": -115,
+        "monthlyCashNeededCents": 610000,
+        "laborConversionTenths": 1130,
+        "sensitivity": [
+          { "pct": 0, "netCents": -7320000, "roiTenths": -1000 },
+          { "pct": 25, "netCents": -5700000, "roiTenths": -779 },
+          { "pct": 50, "netCents": -4080000, "roiTenths": -557 },
+          { "pct": 75, "netCents": -2460000, "roiTenths": -336 },
+          { "pct": 100, "netCents": -840000, "roiTenths": -115 }
+        ]
+      }
+    },
+    {
+      "name": "Claims, assisted time becomes 16 minutes",
+      "note": "Rev 1.1 5.4: 200 additional staff hours a month, net capacity -$192,000. No sensitivity or conversion when G is negative.",
+      "input": { "version": 1, "preset": "claims", "monthlyCases": 3000, "beforeMin100": 1200, "afterMin100": 1600, "rateCents": 5000, "monthlyCents": 450000, "setupCents": 1800000 },
+      "expected": {
+        "releasedHoursTenths": -2000,
+        "monthlyLaborValueCents": -1000000,
+        "annualLaborValueCents": -12000000,
+        "investmentCents": 7200000,
+        "netCapacityCents": -19200000,
+        "capacityRoiTenths": -2667,
+        "monthlyCashNeededCents": 600000,
+        "laborConversionTenths": null,
+        "sensitivity": null
+      }
+    },
+    {
+      "name": "Claims, one extra active minute per case",
+      "note": "Rev 1.1 5.4: 7 minutes with AI instead of 6 gives $30,000 less annual capacity value ($150,000 vs $180,000). The 75% row is an exact half (562.5) and rounds away from zero.",
+      "input": { "version": 1, "preset": "claims", "monthlyCases": 3000, "beforeMin100": 1200, "afterMin100": 700, "rateCents": 5000, "monthlyCents": 450000, "setupCents": 1800000 },
+      "expected": {
+        "releasedHoursTenths": 2500,
+        "monthlyLaborValueCents": 1250000,
+        "annualLaborValueCents": 15000000,
+        "investmentCents": 7200000,
+        "netCapacityCents": 7800000,
+        "capacityRoiTenths": 1083,
+        "monthlyCashNeededCents": 600000,
+        "laborConversionTenths": 480,
+        "sensitivity": [
+          { "pct": 0, "netCents": -7200000, "roiTenths": -1000 },
+          { "pct": 25, "netCents": -3450000, "roiTenths": -479 },
+          { "pct": 50, "netCents": 300000, "roiTenths": 42 },
+          { "pct": 75, "netCents": 4050000, "roiTenths": 563 },
+          { "pct": 100, "netCents": 7800000, "roiTenths": 1083 }
+        ]
+      }
+    },
+    {
+      "name": "No incremental cost",
+      "note": "Rev 1.1 3.3 zero investment: no percentage return, no conversion, no sensitivity; the absolute value stays.",
+      "input": { "version": 1, "preset": "custom", "monthlyCases": 3000, "beforeMin100": 1200, "afterMin100": 600, "rateCents": 5000, "monthlyCents": 0, "setupCents": 0 },
+      "expected": {
+        "releasedHoursTenths": 3000,
+        "monthlyLaborValueCents": 1500000,
+        "annualLaborValueCents": 18000000,
+        "investmentCents": 0,
+        "netCapacityCents": 18000000,
+        "capacityRoiTenths": null,
+        "monthlyCashNeededCents": 0,
+        "laborConversionTenths": null,
+        "sensitivity": null
+      }
+    }
+  ]
+}

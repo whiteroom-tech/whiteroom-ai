@@ -97,8 +97,11 @@ function markResetSeen(at: string): void {
  * engine has no Sandbox v2 yet, so the page can fall back to what /sandbox
  * did before.
  */
-/** `planLine`: a line from the page that opened the Sandbox (the home fleet's "cleared"), first under the header. */
-export function SandboxHome({ fleet, preview, onUnavailable, planLine }: { fleet: string; preview?: SandboxHomePreview; onUnavailable?: () => void; planLine?: React.ReactNode }) {
+/**
+ * `planLine`: a line from the page that opened the Sandbox (the home fleet's "cleared"), first under the header.
+ * `secondary`: quiet links at the foot of the page (My business cases), hidden while a test runs.
+ */
+export function SandboxHome({ fleet, preview, onUnavailable, planLine, secondary }: { fleet: string; preview?: SandboxHomePreview; onUnavailable?: () => void; planLine?: React.ReactNode; secondary?: React.ReactNode }) {
   const [status, setStatus] = useState<SandboxFleetStatus | null>(preview ? preview.status : null);
   // The Sandbox key: page state only. It stays on screen for this visit and is
   // gone on reload, since the engine keeps only its hash.
@@ -506,6 +509,8 @@ export function SandboxHome({ fleet, preview, onUnavailable, planLine }: { fleet
           />
           </div>
         )}
+        {/* Not inside an active test: a practice run open, or a check window still running. */}
+        {secondary && status !== null && !practice && !(checks?.window && !checks.window.endedAt) && secondary}
       </div>
     </div>
 

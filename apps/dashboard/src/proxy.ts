@@ -29,11 +29,13 @@ const CONSOLE_HOST_ALLOWED = [ROUTES.organization, '/api/organization', ...AUTH_
 
 const SESSION_PROTECTED = [
   ROUTES.home, ROUTES.runs, ROUTES.performance, ROUTES.controls, ROUTES.compliance, ROUTES.dataRisk, ROUTES.sandbox, ROUTES.fleetKey,
-  ROUTES.settings, ROUTES.organization, '/admin',
+  ROUTES.settings, ROUTES.organization, ROUTES.businessCase, '/admin',
   // Agent detail stays under /agents (only the bare path redirects).
   '/agents',
 ];
-const SESSION_PUBLIC_UNDER_SETTINGS = new Set(['/settings/confirm-email']);
+// Exact paths under a protected prefix that open without a session. The business case import
+// (Agent ROI MVP §4) reads the calculator's numbers from the URL fragment before sign-in.
+const SESSION_PUBLIC_UNDER_SETTINGS = new Set(['/settings/confirm-email', ROUTES.businessCaseImport]);
 
 function notFound(request: NextRequest) {
   return NextResponse.rewrite(new URL('/_admin_absent', request.url), { status: 404 });

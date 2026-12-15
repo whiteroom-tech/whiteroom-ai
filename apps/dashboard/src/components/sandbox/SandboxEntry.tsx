@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { SkeletonCard } from '@whiteroom/ui';
@@ -33,14 +34,28 @@ export async function sandboxDestination(fleet: string): Promise<'practice' | 'c
 
 type Shown = { kind: 'deciding' } | { kind: 'v2'; fleet: string } | { kind: 'connection' } | { kind: 'failed' };
 
+/**
+ * The Sandbox's secondary actions: one quiet link to the person's business cases (Agent ROI
+ * MVP §6 Sandbox), only with the planner on. Never shown inside an active test.
+ */
+export function SandboxSecondary({ businessCases }: { businessCases: boolean }) {
+  if (!businessCases) return null;
+  return (
+    <nav className={v.secondary} aria-label="More in WhiteRoom">
+      <Link href={ROUTES.businessCase} className="wr-link">My business cases</Link>
+    </nav>
+  );
+}
+
 /** The Sandbox page while a Free account made over the day's sign-up cap waits (S15): the lead, then when it opens. */
-export function SandboxOpensLater({ opensAt, now }: { opensAt: string; now?: number }) {
+export function SandboxOpensLater({ opensAt, now, businessCases = false }: { opensAt: string; now?: number; businessCases?: boolean }) {
   return <>
     <PageHeader title="Sandbox" />
     <div className={s.content}>
       <div className={v.page}>
         <p className={v.lead2}>{SANDBOX_LEAD}</p>
         <SandboxOpensLaterLine opensAt={opensAt} now={now} />
+        <SandboxSecondary businessCases={businessCases} />
       </div>
     </div>
   </>;
@@ -56,7 +71,7 @@ export function SandboxOpensLater({ opensAt, now }: { opensAt: string; now?: num
  * A Free account's home fleet is made (or a retired one replaced) first, under
  * the same skeleton (free tier §4); paid accounts open as before.
  */
-export function SandboxEntry() {
+export function SandboxEntry({ businessCases = false }: { /** The planner is on: the quiet "My business cases" link. */ businessCases?: boolean } = {}) {
   const router = useRouter();
   // From the address, so a link that only changes the query decides again.
   const connection = useSearchParams()?.get('connection') === '1';
@@ -120,12 +135,13 @@ export function SandboxEntry() {
   useEffect(() => { if (v2Fleet) forgetCleared(); }, [v2Fleet]);
 
   if (connection) return <TestRunFlow />;
-  if (home?.kind === 'over_cap') return <SandboxOpensLater opensAt={home.opensAt} />;
+  if (home?.kind === 'over_cap') return <SandboxOpensLater opensAt={home.opensAt} businessCases={businessCases} />;
   // A Free account's failure (or an unreachable server) stops the page; with the plan unknown it opens as before.
   const homeFailed = home?.kind === 'failed';
   if (home && !homeFailed && shown.kind === 'connection') return <TestRunFlow />;
   if (home && !homeFailed && shown.kind === 'v2') {
-    return <SandboxHome fleet={shown.fleet} onUnavailable={fallBack} planLine={showsCleared ? <SandboxClearedLine /> : undefined} />;
+    return <SandboxHome fleet={shown.fleet} onUnavailable={fallBack} planLine={showsCleared ? <SandboxClearedLine /> : undefined}
+      secondary={businessCases ? <SandboxSecondary businessCases /> : undefined} />;
   }
   return <>
     <PageHeader title="Sandbox" />
