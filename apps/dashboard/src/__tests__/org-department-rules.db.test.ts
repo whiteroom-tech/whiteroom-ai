@@ -171,13 +171,22 @@ suite('department rules against Postgres', () => {
     await q(`DELETE FROM org_rule_status`);
   });
 
-  it('027 fills `on` for rows written before it from their confirmed rules, and leaves known lists alone', async () => {
-    await q(`INSERT INTO org_rule_status (org_id, fleet_id, gen, status, rules) VALUES
-      ('t-o', 'f-old', 1, 'partial', '[{"orgRuleId":"a","ruleId":"g1"},{"orgRuleId":"b","error":"full"}]'),
-      ('t-o', 'f-new', 1, 'applied', '[]')`);
-    await q(`UPDATE org_rule_status SET on_ids = '["kept"]' WHERE fleet_id = 'f-new'`);
+  it('027 leaves rows from before it at NULL; a failed sync keeps the last `on`; a first reply without `on` is never full', async () => {
+    await q(`INSERT INTO org_rule_status (org_id, fleet_id, gen, status, rules) VALUES ('t-o', 'fleet-sales', 1, 'applied', '[{"orgRuleId":"a","ruleType":"spend_cap","version":1,"ruleId":"g1"}]')`);
     psql(['-f', migration('027_org_rule_status_on.sql')]);
-    expect(await q(`SELECT fleet_id, on_ids FROM org_rule_status ORDER BY fleet_id`)).toEqual([{ fleet_id: 'f-new', on_ids: ['kept'] }, { fleet_id: 'f-old', on_ids: ['a'] }]);
+    expect((await base.readOrgRuleStatus('t-o', ['fleet-sales']))[0].on).toBeNull();
+    const orgCap = (await q(`SELECT id FROM org_rules WHERE org_id = 't-o'`))[0].id as string;
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ success: true, on: [orgCap], rules: [{ orgRuleId: orgCap, ruleId: 'g1', version: 1 }] }), { status: 200 }));
+    await sync.syncOrgFleet('t-o', 'fleet-sales');
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 502 }));
+    expect(await sync.syncOrgFleet('t-o', 'fleet-sales')).toMatchObject({ outcome: 'failed' });
+    expect((await base.readOrgRuleStatus('t-o', ['fleet-sales']))[0]).toMatchObject({ status: 'failed', on: [orgCap] });
+    // No row yet, and the engine's 200 lacks `on`: failed, nothing confirmed, `on` unknown.
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ success: true, rules: [{ orgRuleId: orgCap, ruleId: 'g1', version: 1 }] }), { status: 200 }));
+    await sync.syncOrgFleet('t-o', 'fleet-mgr');
+    const [first] = await base.readOrgRuleStatus('t-o', ['fleet-mgr']);
+    expect(first).toMatchObject({ status: 'failed', on: null });
+    expect(first.rules.some((r) => r.ruleId)).toBe(false);
     await q(`DELETE FROM org_rule_status`);
   });
 });

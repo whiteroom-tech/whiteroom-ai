@@ -9,7 +9,7 @@ import { isSandboxFleetId } from '@/lib/fleet-helpers';
 import { isMarker } from '@/lib/controls-view';
 import { fmtCount } from '@/lib/format';
 import { MODE_LABEL } from '@/lib/vocab';
-import { fleetRules, isOrgRuleType, keywordSet, ORG_RULE_TYPES, orgRuleParams, type OrgRuleType } from '@/lib/org-baseline-params';
+import { fleetRules, isOrgRuleType, keywordSet, ORG_RULE_TYPES, orgRuleParams, THRESHOLD_RANGE, type OrgRuleType } from '@/lib/org-baseline-params';
 import { defaultResponse } from '@/lib/org-rule-responses';
 // Types only: erased from the browser bundle.
 import type { OrgRule, OrgRuleMode, OrgRuleResponse, RuleResult } from '@/lib/org-rules-model';
@@ -21,7 +21,11 @@ export interface BaselineStatus {
   status: 'pending' | 'applied' | 'partial' | 'failed';
   error: string | null;
   rules: RuleResult[];
-  /** The org-managed rule ids the engine said were on the fleet (migration 027); null: not known. */
+  /**
+   * The org-managed rule ids the engine said were on the fleet (migration
+   * 027). null: written before it, or no reply has said yet; such a row is
+   * read as before (`legacy`) until a sync writes the list.
+   */
   on: string[] | null;
   updatedAt: string;
 }
@@ -110,11 +114,10 @@ export function coverage(fleetIds: readonly string[], excluded: readonly string[
 
 export type FleetState = 'full' | 'partial' | 'none' | 'pending';
 
-/** Of these rules, the ones the engine has confirmed on this fleet at their current settings, and still has on. */
+/** Of these rules, the ones the engine has confirmed on this fleet at their current settings, and still has on (when known). */
 export function confirmedRules(s: BaselineStatus | undefined, rules: readonly OrgRule[]): OrgRule[] {
-  if (!s?.on) return [];
-  const on = new Set(s.on);
-  return rules.filter((r) => on.has(r.id) && s.rules.some((x) => x.orgRuleId === r.id && x.version === r.version && !!x.ruleId && !x.error));
+  if (!s) return [];
+  return rules.filter((r) => (!s.on || s.on.includes(r.id)) && s.rules.some((x) => x.orgRuleId === r.id && x.version === r.version && !!x.ruleId && !x.error));
 }
 
 /** Org-managed rule ids on the fleet that it shouldn't hold: a removal that failed. */
@@ -128,12 +131,14 @@ const fresh = (s: BaselineStatus | undefined, now: number) => s?.status === 'pen
  * when the engine has confirmed every wanted rule at its current settings and
  * its `on` list holds no other, whatever the row's status says (department
  * managers MVP §5.5: an empty wanted list is full only once `on` is known
- * empty); otherwise `partial` (some on) or `none`.
+ * empty); otherwise `partial` (some on) or `none`. A row without `on` reads
+ * as before: an empty wanted list is full unless its last sync failed.
  */
 export function fleetState(s: BaselineStatus | undefined, wanted: readonly OrgRule[], now: number): FleetState {
+  if (!s?.on && wanted.length === 0 && s?.status !== 'failed') return 'full';
   if (fresh(s, now)) return 'pending';
   const on = confirmedRules(s, wanted).length;
-  if (s?.on && on === wanted.length && stillOn(s, wanted).length === 0) return 'full';
+  if (on === wanted.length && stillOn(s, wanted).length === 0 && (s?.on || on > 0)) return 'full';
   return on > 0 ? 'partial' : 'none';
 }
 
@@ -183,7 +188,8 @@ export function needsAttention(cov: Coverage, rules: readonly OrgRule[], statuse
   for (const f of cov.leftOut) {
     const s = by.get(f);
     // Left out: fine once a sync said nothing is on (or it never had any). Otherwise it failed or never answered.
-    if (!s || fresh(s, now) || (s.status !== 'pending' && s.on?.length === 0)) continue;
+    const off = s?.on ? s.status !== 'pending' && s.on.length === 0 : s?.status === 'applied' && !s.rules.some((x) => x.ruleId);
+    if (!s || fresh(s, now) || off) continue;
     const reason = s.error ?? 'Not taken off yet.';
     out.push({ fleetId: f, kind: 'remove', rules: [], reason, ...nextStep(reason) });
   }
@@ -314,8 +320,6 @@ export function departmentLine(rules: readonly OrgRule[]): string {
   return on.length ? on.map((r) => `${RULE_NAME[r.ruleType]} ${shortValue(r.ruleType, r.params)} (${MODE_LABEL[r.mode]})`).join(' · ') : 'No rules of its own';
 }
 
-const LIMITS: Partial<Record<OrgRuleType, [number, number, string]>> = { loop_breaker: [1, 10_000, 'Enter 1 to 10,000.'], block_streak: [2, 100, 'Enter 2 to 100.'] };
-
 /**
  * What's wrong with a department rule's values beside the org's rule (§3.2),
  * or null. Stricter only: when the org's rule is on, a number with the same
@@ -339,8 +343,8 @@ export function deptRuleProblem(ruleType: OrgRuleType, org: Pick<OrgRule, 'mode'
       const t = num(p.threshold);
       if (t === null) return 'Enter a number.';
       if (!Number.isInteger(t)) return 'Enter a whole number.';
-      const [min, max, words] = LIMITS[ruleType]!;
-      if (t < min || t > max) return words;
+      const [min, max] = THRESHOLD_RANGE[ruleType];
+      if (t < min || t > max) return `Enter ${min} to ${max.toLocaleString('en-US')}.`;
       if (o && (ruleType === 'block_streak' || p.scope === o.scope) && t >= (num(o.threshold) ?? Infinity)) return stricter();
       break;
     }
@@ -596,7 +600,7 @@ export function changeLines(entries: readonly BaselineChange[], rules: readonly 
           const s = by.get(f);
           if (!s) return false;
           return (targets as Target[]).every((t) => ('removed' in t
-            ? s.status !== 'pending' && (t.id ? !!s.on && !s.on.includes(t.id) : !s.rules.some((x) => x.ruleType === t.ruleType && x.ruleId))
+            ? s.status !== 'pending' && (t.id && s.on ? !s.on.includes(t.id) : !s.rules.some((x) => x.ruleType === t.ruleType && x.ruleId))
             : s.rules.some((x) => x.orgRuleId === t.id && x.version >= t.version && !!x.ruleId && !x.error)));
         }).length
       : null;

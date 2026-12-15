@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  changeLines, coverage, departmentLine, departmentRulesByFleet, deptRuleProblem, deptStartParams, fleetState, needsAttention, offConfirm, parseChange,
+  changeLines, confirmedRules, coverage, departmentLine, departmentRulesByFleet, deptRuleProblem, deptStartParams, fleetState, needsAttention, offConfirm, parseChange,
   shortValue, summarize, weakerConfirm, type BaselineStatus,
 } from '@/lib/org-baseline-card-view';
 import { fleetRules } from '@/lib/org-baseline-params';
@@ -47,8 +47,18 @@ describe('confirmed both ways', () => {
     expect(needsAttention(coverage(['f1'], []), [ORG_CAP], [s], NOW).map((a) => a.kind)).toEqual(['stale']);
   });
 
-  it('no `on` known (a reply without it): nothing confirmed, never full', () => {
-    const s = { ...confirmed('f1', [ORG_CAP]), on: null };
+  it('a row from before `on` (null) reads as before until a sync fills it', () => {
+    const old = { ...confirmed('f1', [ORG_CAP]), on: null };
+    expect(fleetState(old, [ORG_CAP], NOW)).toBe('full');
+    expect(fleetState({ ...old, rules: [] }, [], NOW)).toBe('full');
+    expect(confirmedRules(old, [ORG_CAP, ORG_ALLOW])).toEqual([ORG_CAP]);
+    // Left out: taken off once an applied sync holds no rule.
+    expect(needsAttention(coverage(['f1'], ['f1']), [ORG_CAP], [{ ...old, rules: [] }], NOW)).toEqual([]);
+    expect(needsAttention(coverage(['f1'], ['f1']), [ORG_CAP], [old], NOW).map((a) => a.kind)).toEqual(['remove']);
+  });
+
+  it('a first sync whose reply had no `on`: failed, the rules unconfirmed, never full', () => {
+    const s: BaselineStatus = { fleetId: 'f1', status: 'failed', error: 'WhiteRoom didn’t confirm this rule. Retry.', updatedAt: AT, on: null, rules: [{ orgRuleId: 'or-cap', ruleType: 'spend_cap', version: 1 }] };
     expect(fleetState(s, [ORG_CAP], NOW)).toBe('none');
     expect(fleetState({ ...s, rules: [] }, [], NOW)).toBe('none');
   });
