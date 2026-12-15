@@ -16,11 +16,11 @@ import { canManage, isOrgRole, ORG_ROLES, type OrgRole } from '@/lib/org-roles';
 import { fleetOwners } from '@/lib/control-auth';
 import { afterMembershipChange } from '@/lib/org-baseline-sync';
 import { getActiveMembership, type Membership } from '@/lib/org-membership';
-export { getActiveMembership, type Membership };
 import { bumpOrgGen } from '@/lib/org-rules-model';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
 
 export { ORG_ROLES, isOrgRole, canManage, type OrgRole };
+export { getActiveMembership, type Membership };
 
 /**
  * A refusal whose message is safe to show the caller — "that person is already
@@ -58,7 +58,6 @@ export async function currentActor(): Promise<OrgActor> {
   if (rows.length === 0) throw new OrgAccessError();
   return { id: rows[0].id, email: rows[0].email ?? null };
 }
-
 
 // -- Reads --
 

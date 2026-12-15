@@ -3,9 +3,8 @@
 // validateParams, cleanList, validKeywordParams), so what the org saves is
 // what the engine holds and the self-heal can compare the two. The engine
 // still checks again and has the last word. Returns the params, or the
-// refusal in plain words. Also the rule types and which fleets are covered
-// (their responses are in org-rule-responses.ts): pure, so the console, the sync and the fleet page share
-// one answer.
+// refusal in plain words. Also the rule types and which fleets are covered.
+// Pure, so the console, the sync and the fleet page share one answer.
 
 import { isSandboxFleetId } from '@/lib/fleet-helpers';
 

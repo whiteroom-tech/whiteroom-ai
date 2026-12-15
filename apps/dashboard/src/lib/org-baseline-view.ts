@@ -14,7 +14,7 @@ import { holdsFleet } from '@/lib/control-actions';
 import { db } from '@/lib/db';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
 import { ORG_SYNC_ACTION, validFleetId } from '@/lib/org-baseline-params';
-import { getActiveMembership } from '@/lib/organizations';
+import { getActiveMembership } from '@/lib/org-membership';
 
 export interface OrgBaselineView {
   /** WR_ORG_BASELINE. */
