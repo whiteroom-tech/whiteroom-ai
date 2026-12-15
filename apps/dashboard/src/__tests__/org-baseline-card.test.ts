@@ -283,7 +283,7 @@ describe('Org baseline card', () => {
     const totals = document.querySelector('section[aria-label="Totals"]')!.textContent!;
     expect(totals).toContain('blocked, paused or stopped');
     expect(totals).not.toContain('blocked, paused or stopped,');
-    expect(totals).toContain('Calls flagged38flagged');
+    expect(totals).toContain('Calls flagged38by any control');
   });
 
   it('Retry shows progress and refreshes; the problem stays until the page says otherwise', async () => {

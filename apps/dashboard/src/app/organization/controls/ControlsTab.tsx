@@ -64,18 +64,18 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
   const pickedRow = pick ? rows.find((r) => r.key === pick.row) : undefined;
   const choose = (f: string | null) => { setFleet(f); setPick(null); };
   const sideRef = useRef<HTMLDivElement>(null);
-  const scrollSide = useRef(false);
+  // Each pick bumps this, so a second press of the same thing (grid open, nothing picked) still scrolls.
+  const [scrollTick, setScrollTick] = useState(0);
   const pickCell = (p: CellPick) => {
     setPick(p);
     setGridOpen(true);
-    scrollSide.current = true;
+    setScrollTick((n) => n + 1);
   };
   // After the grid is open: brings the panel into view where it's below the grid (narrow screens); 'nearest' leaves it be when it's already on screen.
   useEffect(() => {
-    if (!scrollSide.current) return;
-    scrollSide.current = false;
+    if (scrollTick === 0) return;
     sideRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-  }, [pick, gridOpen]);
+  }, [scrollTick]);
 
   // Grid cells holding an org rule (the engine's orgRules), by fleet: their Org tag.
   // A failed read has no rules: no Org tags, never a guess.
@@ -113,7 +113,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
       <section aria-label="Totals" className="wr-org-strip wr-org-strip--4">
         <StatCard variant="card" label="Controls on" value={String(t.enforced + t.alerting + t.watching)} sub={[`${t.enforced} enforced`, t.alerting > 0 && `${t.alerting} alert only`, `${t.watching} watching`].filter(Boolean).join(' · ')} />
         <StatCard variant="card" label="Calls blocked" value={fmtCount(t.blocked)} sub="blocked, paused or stopped" />
-        <StatCard variant="card" label="Calls flagged" value={fmtCount(t.flagged)} sub="flagged" />
+        <StatCard variant="card" label="Calls flagged" value={fmtCount(t.flagged)} sub="by any control" />
         {gaps.length > 0 ? (
           <AlertTile label="Off where a regulation applies" value={String(gaps.length)} sub="Show them" action="Lists them beside the grid" onClick={() => pickCell(null)} />
         ) : (
@@ -128,7 +128,8 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
       <Disclosure
         id="org-controls-grid"
         title="Each control, in each fleet"
-        summary={`${onRows} of ${counted(rows.length, 'control')} on`}
+        summary={liveCols.length === 0 ? 'Couldn’t load controls' : `${onRows} of ${counted(rows.length, 'control')} on`}
+        tone={liveCols.length === 0 ? 'warn' : undefined}
         open={gridOpen}
         onToggle={() => setGridOpen((v) => !v)}
         flush
@@ -183,7 +184,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
             </table>
           </div>
 
-        <div id="org-ctl-side" style={{ padding: 16, borderLeft: '1px solid var(--line)' }}>
+        <div id="org-ctl-side" className="wr-org-ctl-side">
           <div ref={sideRef} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {picked?.exists && pickedRow ? (
             <CellDetail

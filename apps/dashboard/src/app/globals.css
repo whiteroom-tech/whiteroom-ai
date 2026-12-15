@@ -1463,6 +1463,10 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-org-cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch; }
 .wr-org-cols > :first-child { flex: 999 1 640px; min-width: 0; }
 .wr-org-cols > :last-child { flex: 1 1 300px; min-width: 0; }
+/* The Controls grid's side panel, inside its closed row: a rule on its left; once the two columns wrap (under 640 + 16 + 300 px), a rule above it. */
+#org-controls-grid-panel { container-type: inline-size; }
+.wr-org-ctl-side { padding: 16px; border-left: 1px solid var(--line); }
+@container (max-width: 955px) { .wr-org-ctl-side { border-left: 0; border-top: 1px solid var(--line); } }
 .wr-org-map { overflow-x: auto; overflow-y: hidden; }
 .wr-org-map__inner { min-width: 760px; }
 .wr-org-map__heads { position: relative; height: 44px; margin-bottom: 8px; }

@@ -132,7 +132,7 @@ export function OrgConsoleView({
                   </>
                 )}
                 {deptManager && org.fleets && <OrgTiles org={org} department={deptManager.name} />}
-                {!manager && <PeopleList members={org.members} viewerId={viewerId} department={deptManager?.name ?? null} />}
+                {!manager && <PeopleList members={org.members} viewerId={viewerId} department={deptManager?.name ?? null} count={!(deptManager && org.fleets)} />}
                 {deptManager && org.fleets && (
                   <FleetsRow fleets={org.fleets} members={org.members} windowDays={org.usageWindowDays} fleetHref={(id) => tabHref('overview', windowDays, { fleet: id })} />
                 )}

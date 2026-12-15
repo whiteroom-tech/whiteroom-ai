@@ -155,7 +155,7 @@ function DepartmentDetail({ d, byId, pending, run, actions, onDelete }: {
           className={css.nameForm}
           aria-label={`Rename ${d.name}`}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); stop(); } }}
-          onSubmit={(e) => { e.preventDefault(); run(() => actions.rename(d.id, name), `Renamed to ${clean(name)}.`, () => { closed.current = true; setRenaming(false); }); }}
+          onSubmit={(e) => { e.preventDefault(); const next = clean(name); run(() => actions.rename(d.id, name), `Renamed to ${next}.`, () => { setName(next); closed.current = true; setRenaming(false); }); }}
         >
           <input className="wr-input" autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} aria-label={`New name for ${d.name}`} />
           <Button type="submit" variant="primary" disabled={pending || !changed || !name.trim()}>Save</Button>
@@ -180,7 +180,7 @@ function DepartmentDetail({ d, byId, pending, run, actions, onDelete }: {
         );
       })}
       <div className={css.last}>
-        {!renaming && <Button ref={renameButton} variant="ghost" size={28} onClick={() => setRenaming(true)}>Rename</Button>}
+        {!renaming && <Button ref={renameButton} variant="ghost" size={28} onClick={() => { setName(d.name); setRenaming(true); }}>Rename</Button>}
         <Button variant="danger" onClick={onDelete} disabled={pending}>Delete department</Button>
       </div>
     </div>

@@ -5,6 +5,7 @@
 // and Leave.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GovMode } from '@/lib/org-snapshot';
+import type { OrgFleetRow } from '@/lib/organizations';
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
@@ -215,6 +216,10 @@ describe('org console, People and fleets', () => {
     // Saved: the form closes and the keyboard is back on Rename.
     expect(el.querySelector('input[aria-label="New name for Claims"]')).toBeNull();
     expect(document.activeElement).toBe(renameBtn());
+    // Opened again, it starts from the department's name, not leftover typing.
+    act(() => renameBtn()!.click());
+    expect((el.querySelector('input[aria-label="New name for Claims"]') as HTMLInputElement).value).toBe('Claims');
+    act(() => button('Cancel')!.click());
     await act(async () => (el.querySelector('button[role="switch"]') as HTMLButtonElement).click());
     expect(acts.setOrgDepartmentManager).toHaveBeenCalledWith('u2', false);
     expect(text()).toContain('ana@acme.test no longer manages Claims.');
@@ -326,6 +331,9 @@ describe('org console, People and fleets', () => {
     expect(rows[1].querySelector('select[aria-label="Role for ana@acme.test"]')).not.toBeNull();
     expect(rows[2].querySelector('[role="cell"]')!.textContent).toBe('bo@acme.testInvited');
     expect(rows[2].querySelector('.wr-tag--warn')!.textContent).toBe('Invited');
+    // The dates live on as tooltips: on the name for a member, on the tag for an invite.
+    expect(rows[1].querySelector('[title^="Joined "]')!.getAttribute('title')).toMatch(/^Joined [A-Z][a-z]{2} \d+$/);
+    expect(rows[2].querySelector('.wr-tag--warn')!.parentElement!.getAttribute('title')).toMatch(/^Invited [A-Z][a-z]{2} \d+$/);
     act(() => button('Remove')!.click());
     expect(confirm).not.toHaveBeenCalled();
     const dialog = () => el.querySelector('dialog[open]');
@@ -364,6 +372,8 @@ describe('org console, People and fleets', () => {
     expect(text()).toContain('Leave organization');
     expect([...el.querySelectorAll('#org-people [role="columnheader"]')].map((c) => c.textContent)).toEqual(['Person', 'Role']);
     expect(el.querySelector('section[aria-label="Totals"]')).toBeNull();
+    // No tiles here, so the count stays beside the title.
+    expect(el.querySelector('#org-people .wr-panel__count')!.textContent).toBe('2');
     for (const s of ['Fleets', 'Membership activity', 'Overview', 'Controls', 'Invite']) expect(text()).not.toContain(s);
   });
 
@@ -437,7 +447,7 @@ describe('org console, People and fleets', () => {
     expect(row.querySelector('select')).toBeNull();
   });
 
-  it('Fleets: Status names every status but idle, each with its dot, while the fleet is live; else when it was last seen', () => {
+  it('Fleets: Status names every status but idle, each with its dot, whatever the heartbeat age; all idle, live or when last seen', () => {
     const mine = mineFor('owner');
     const live = new Date(Date.now() - 60_000).toISOString();
     mine.org!.fleets = [{ ...mine.org!.fleets![0], agentCount: 4, byStatus: { idle: 1, handover_out: 2, resting: 1 }, lastHeartbeat: live }];
@@ -446,13 +456,23 @@ describe('org console, People and fleets', () => {
     const cell = () => el.querySelectorAll('#org-fleets-panel [role="row"]')[1].querySelectorAll('[role="cell"]')[3];
     expect(cell().textContent).toBe('1 resting2 handover out');
     expect([...cell().querySelectorAll('i')].map((i) => i.style.background)).toEqual(['var(--warn)', 'var(--chart-neutral)']);
-    // An 8-day-old heartbeat: its last statuses aren't live, so the cell says when it was last seen instead.
-    act(() => root!.unmount()); root = null;
-    mine.org!.fleets = [{ ...mine.org!.fleets[0], byStatus: { working: 4 }, lastHeartbeat: new Date(Date.now() - 8 * 86_400_000).toISOString() }];
-    render({ mine });
-    act(() => (el.querySelector('#org-fleets-button') as HTMLButtonElement).click());
-    expect(cell().textContent).toMatch(/^Last seen 8 days ago$/);
-    expect(cell().textContent).not.toContain('working');
+    // An 8-day-old heartbeat still shows working agents: it's stamped only when a watch starts or a task ends.
+    const reopen = (f: Partial<OrgFleetRow>) => {
+      act(() => root!.unmount()); root = null;
+      mine.org!.fleets = [{ ...mine.org!.fleets![0], ...f }];
+      render({ mine });
+      act(() => (el.querySelector('#org-fleets-button') as HTMLButtonElement).click());
+    };
+    const old = new Date(Date.now() - 8 * 86_400_000).toISOString();
+    reopen({ byStatus: { working: 4 }, lastHeartbeat: old });
+    expect(cell().textContent).toBe('4 working');
+    // All idle: "All idle" while seen in the last 15 minutes, else when it was last seen, or Never seen.
+    reopen({ byStatus: { idle: 4 }, lastHeartbeat: live });
+    expect(cell().textContent).toBe('All idle');
+    reopen({ byStatus: { idle: 4 }, lastHeartbeat: old });
+    expect(cell().textContent).toBe('Last seen 8 days ago');
+    reopen({ byStatus: { idle: 4 }, lastHeartbeat: undefined });
+    expect(cell().textContent).toBe('Never seen');
   });
 
   it('Fleets: a fleet listed under two owners counts once in the totals', () => {
@@ -907,6 +927,9 @@ describe('org console, a department’s manager (department managers MVP §3.2, 
     expect(card.querySelector('h2')!.textContent).toBe('People in Claims');
     expect([...card.querySelectorAll('[role="columnheader"]')].map((c) => c.textContent)).toEqual(['Person', 'Role']);
     expect(card.querySelectorAll('[role="row"]')[1].textContent).toBe('ana@acme.test (you)Manager');
+    // The tiles carry the count; the join date is the name's tooltip.
+    expect(card.querySelector('.wr-panel__count')).toBeNull();
+    expect(card.querySelectorAll('[role="row"]')[1].querySelector('[title^="Joined "]')).not.toBeNull();
   });
 
   it('Controls: the Department rules page for Claims, as its manager, with no way to the org’s Controls', () => {
@@ -1056,9 +1079,22 @@ describe('org console, Controls and Risk', () => {
     // The grid is closed; the amber tile opens it on the list of gaps.
     const grid = el.querySelector('#org-controls-grid-button')!;
     expect(grid.getAttribute('aria-expanded')).toBe('false');
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
     act(() => btn((b) => b.classList.contains('wr-org-alert')).click());
     expect(grid.getAttribute('aria-expanded')).toBe('true');
     expect(el.querySelector('#org-ctl-side')!.textContent).toContain('Off where a regulation applies');
+    expect(scroll).toHaveBeenCalledTimes(1);
+    // Pressed again with the grid open and nothing picked: it still brings the list into view.
+    act(() => btn((b) => b.classList.contains('wr-org-alert')).click());
+    expect(scroll).toHaveBeenCalledTimes(2);
+  });
+
+  it('Controls: with no fleet to read, the closed grid says it couldn’t load, in amber', () => {
+    render({ mine: orgWith(), tab: 'controls', data: { ...twoFleets(), fleet: 'fleet-gone' } });
+    const grid = el.querySelector('#org-controls-grid-button')!;
+    expect(grid.textContent).toBe('›Each control, in each fleetCouldn’t load controls');
+    expect(grid.closest('section')!.getAttribute('data-tone')).toBe('warn');
   });
 
   it('Risk: a fleet that is not available says so in the heat grid, not a row of empty cells', () => {

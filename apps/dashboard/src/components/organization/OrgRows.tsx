@@ -32,11 +32,14 @@ const DOT = (s: string) => (s === 'working' ? 'var(--ok)' : s === 'paused' || s 
 /** Working first, then paused and resting, then the rest in the engine's order. */
 const RANK = (s: string) => (s === 'working' ? 0 : s === 'paused' || s === 'resting' ? 1 : 2);
 
-/** Every status but idle, each a dot and a word ("2 handover out"); "All idle" when a fleet's agents are all idle. */
-function ActiveNow({ f }: { f: OrgFleetRow }) {
+const busyOf = (f: OrgFleetRow) => {
   const by = f.byStatus ?? {};
-  const busy = Object.keys(by).filter((s) => s !== 'idle' && by[s] > 0).sort((a, b) => RANK(a) - RANK(b));
-  if (busy.length === 0) return <span className={css.mute}>{(f.agentCount ?? 0) > 0 || Object.keys(by).length ? 'All idle' : '—'}</span>;
+  return Object.keys(by).filter((s) => s !== 'idle' && by[s] > 0).sort((a, b) => RANK(a) - RANK(b));
+};
+
+/** The busy statuses, each a dot and a word ("2 handover out"). */
+function ActiveNow({ f, busy }: { f: OrgFleetRow; busy: string[] }) {
+  const by = f.byStatus ?? {};
   return (
     <span className={css.active}>
       {busy.map((s) => (
@@ -49,11 +52,18 @@ function ActiveNow({ f }: { f: OrgFleetRow }) {
 /** A heartbeat this recent means the agents' statuses are live; older, the fleet shows when it was last seen. */
 const LIVE_MS = 15 * 60_000;
 
-/** Status: what the agents are doing when the fleet was seen in the last 15 minutes, else when it was last seen. Empty until the client knows now. */
+/**
+ * Status: any agent not idle is shown whatever the heartbeat's age (the
+ * heartbeat is stamped only when a watch starts or a task ends, so a paused or
+ * long-running fleet's is old). All idle: "All idle" if seen in the last 15
+ * minutes, else when it was last seen; that part waits for the client to know now.
+ */
 function FleetStatus({ f, now }: { f: OrgFleetRow; now: number | null }) {
+  const busy = busyOf(f);
+  if (busy.length > 0) return <ActiveNow f={f} busy={busy} />;
   if (now === null) return null;
   const seen = f.lastHeartbeat ? new Date(f.lastHeartbeat).getTime() : NaN;
-  if (Number.isFinite(seen) && now - seen <= LIVE_MS) return <ActiveNow f={f} />;
+  if (Number.isFinite(seen) && now - seen <= LIVE_MS) return <span className={css.mute}>All idle</span>;
   return <span className={css.mute}>{Number.isFinite(seen) ? `Last seen ${ago(f.lastHeartbeat)}` : 'Never seen'}</span>;
 }
 
