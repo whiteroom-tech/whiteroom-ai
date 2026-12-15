@@ -20,8 +20,11 @@ import { PENDING_MS } from '@/lib/org-baseline-card-view';
 import { orgDepartmentsOn } from '@/lib/org-departments-flag';
 import { getActiveMembership } from '@/lib/org-membership';
 
-/** Who set an org-managed rule: the org, or the owner's department (its name and who manages it, or null when no one does). */
-/** Who set an org-managed rule. `manager`: the department's managers, the viewer left out; `you`: the viewer manages it. */
+/**
+ * Who set an org-managed rule: the org, or a department. `manager`: the
+ * department's managers, the viewer left out (null when no one else does);
+ * `you`: the viewer manages it.
+ */
 export interface RuleSource { kind: 'org' | 'department'; name: string; manager: string | null; you?: true }
 
 export interface OrgBaselineView {
@@ -47,9 +50,11 @@ export interface OrgBaselineView {
 const OFF: OrgBaselineView = { on: false, orgName: null, labels: {} };
 const UNKNOWN: OrgBaselineView = { on: true, orgName: null, labels: {} };
 const MAX_ACTORS = 50;
+/** More than a fleet's org-managed rules can be (the engine caps a fleet's rules at 50). */
+const MAX_RULES = 100;
 
 /** Never throws. With the flag off, reads nothing. */
-export async function readOrgBaselineView(fleetId: unknown, actorIds: unknown = []): Promise<OrgBaselineView> {
+export async function readOrgBaselineView(fleetId: unknown, actorIds: unknown = [], ruleIds: unknown = []): Promise<OrgBaselineView> {
   if (!orgBaselineOn()) return OFF;
   try {
     const userId = (await auth())?.user?.id;
@@ -83,7 +88,7 @@ export async function readOrgBaselineView(fleetId: unknown, actorIds: unknown = 
       }
     }
     const orgName = org ? String(org.orgName) : null;
-    return { on: true, orgName, labels, ...(departments && await departmentView(org.orgId, orgName!, owner!, fleetId, userId)) };
+    return { on: true, orgName, labels, ...(departments && await departmentView(org.orgId, orgName!, owner!, fleetId, userId, ruleIds)) };
   } catch {
     return UNKNOWN;
   }
@@ -91,22 +96,27 @@ export async function readOrgBaselineView(fleetId: unknown, actorIds: unknown = 
 
 /**
  * Who set each of the fleet's org-managed rules, and whether its department's change is still on its way. Two reads, never one per rule.
- * Every department's rules, not only the owner's: after a move, the old department's rules stay on the fleet until its next sync, and still name it.
+ * Department rules only among `ruleIds`, the ones on this fleet: a holder learns of no department whose rules aren't on it. Any
+ * department's, not only the owner's: after a move, the old department's rules stay on the fleet until its next sync, and still name it.
  */
-async function departmentView(orgId: string, orgName: string, owner: string, fleetId: string, viewer: string): Promise<Pick<OrgBaselineView, 'sources' | 'updating'>> {
+async function departmentView(orgId: string, orgName: string, owner: string, fleetId: string, viewer: string, ruleIds: unknown): Promise<Pick<OrgBaselineView, 'sources' | 'updating'>> {
+  const onFleet = Array.isArray(ruleIds)
+    ? [...new Set(ruleIds.filter((a): a is string => typeof a === 'string' && !!a && a.length <= 100))].slice(0, MAX_RULES)
+    : [];
   const [{ rows }, { rows: pending }] = await Promise.all([
     db().query(
       `SELECT r.id, 'org' AS kind, NULL::text AS name, NULL::text[] AS managers, false AS you FROM org_rules r WHERE r.org_id = $1
        UNION ALL
        SELECT r.id, 'department', d.name,
+              -- The email when no name: members already see active members' emails on People and fleets.
               ARRAY(SELECT COALESCE(NULLIF(u.name, ''), u.email) FROM org_department_members x JOIN users u ON u.id = x.user_id
                      WHERE x.org_id = d.org_id AND x.department_id = d.id AND x.is_manager AND x.user_id <> $2 ORDER BY 1),
               EXISTS (SELECT 1 FROM org_department_members x
                        WHERE x.org_id = d.org_id AND x.department_id = d.id AND x.is_manager AND x.user_id = $2)
          FROM department_rules r
          JOIN org_departments d ON d.org_id = r.org_id AND d.id = r.department_id
-        WHERE r.org_id = $1`,
-      [orgId, viewer],
+        WHERE r.org_id = $1 AND r.id = ANY($3::text[])`,
+      [orgId, viewer, onFleet],
     ),
     // Pending since a save of the department's rules: its own fan-out marks the fleet right after the save.
     db().query(

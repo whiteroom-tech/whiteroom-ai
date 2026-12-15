@@ -267,7 +267,8 @@ describe('the Controls page', () => {
 
   it('the view is asked once, with the accounts the history names; no member ids come back', async () => {
     await mount();
-    expect(m.viewCalls).toEqual([['f1', ['admin1']]]);
+    // With the org-managed rule ids on the fleet: who set them is read for those only.
+    expect(m.viewCalls).toEqual([['f1', ['admin1'], ['or-allow', 'or-cap', 'or-loop']]]);
     expect(checkOrgRules).toHaveBeenCalledTimes(1);
   });
 

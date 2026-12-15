@@ -163,26 +163,33 @@ suite('department managers’ access against Postgres', () => {
   it('the fleet owner’s page: an Org rule, a Claims rule set by its managers, Sales with no manager; history names Dana as Claims manager (tests 10, 12)', async () => {
     const [claimsCap] = (await rules.saveDepartmentRules(as('t-dana'), claims, [cap(5)])).rules;
     const [salesCap] = (await rules.saveDepartmentRules(admin, sales, [cap(4)])).rules;
+    // Legal: a third department, its rule on none of these fleets.
+    const legal = await dept.createDepartment(admin, 'Legal');
+    const [legalCap] = (await rules.saveDepartmentRules(admin, legal, [cap(3)])).rules;
     const orgCap = (await q(`SELECT id FROM org_rules`))[0].id as string;
     await q(`INSERT INTO control_actions (fleet_id, action, user_id) VALUES ('claims-intake', 'org_rules_sync', 't-dana'), ('claims-intake', 'org_rules_sync', 't-adm')`);
     who.id = 't-cleo';
-    const v = await view.readOrgBaselineView('claims-intake', ['t-dana', 't-adm']);
+    // The fleet's rules: the org's, Claims', and a Sales rule left over from before a move. Legal's id, never on it, isn't asked.
+    const v = await view.readOrgBaselineView('claims-intake', ['t-dana', 't-adm'], [orgCap, claimsCap.id, salesCap.id]);
     expect(v.sources).toEqual({
       [orgCap]: { kind: 'org', name: 'Northwind Mutual', manager: null },
       [claimsCap.id]: { kind: 'department', name: 'Claims', manager: 'Dana Lee, Sam Ortiz' },
-      // Every department's rules are named, so a rule left from an old department still says whose it is.
       [salesCap.id]: { kind: 'department', name: 'Sales', manager: null },
     });
+    expect(v.sources![legalCap.id]).toBeUndefined();
+    // Only rule ids on the fleet name a department: nothing asked, nothing told; junk ignored.
+    expect(Object.keys((await view.readOrgBaselineView('claims-intake', [], [42, 'x'.repeat(200)])).sources!)).toEqual([orgCap]);
     expect(v.labels).toEqual({ 't-dana': 'Dana Lee (Claims manager)', 't-adm': 'Ada Admin (org admin)' });
     // Dana on her own fleet: she is the manager, left out of the names.
     who.id = 't-dana';
-    expect((await view.readOrgBaselineView('fleet-dana')).sources![claimsCap.id]).toEqual({ kind: 'department', name: 'Claims', manager: 'Sam Ortiz', you: true });
+    expect((await view.readOrgBaselineView('fleet-dana', [], [claimsCap.id])).sources![claimsCap.id]).toEqual({ kind: 'department', name: 'Claims', manager: 'Sam Ortiz', you: true });
     who.id = 't-sol';
-    expect((await view.readOrgBaselineView('sales-desk')).sources![salesCap.id]).toEqual({ kind: 'department', name: 'Sales', manager: null });
+    expect((await view.readOrgBaselineView('sales-desk', [], [salesCap.id])).sources![salesCap.id]).toEqual({ kind: 'department', name: 'Sales', manager: null });
     // Sol moved to Claims: Sales' rule is still on his fleet until it syncs, and still names Sales.
     await dept.placeMember(admin, 't-sol', claims);
-    expect((await view.readOrgBaselineView('sales-desk')).sources![salesCap.id]).toEqual({ kind: 'department', name: 'Sales', manager: null });
+    expect((await view.readOrgBaselineView('sales-desk', [], [salesCap.id])).sources![salesCap.id]).toEqual({ kind: 'department', name: 'Sales', manager: null });
     await dept.placeMember(admin, 't-sol', sales);
+    await dept.deleteDepartment(admin, legal);
     // With the flag off, today's view: no sources, nobody named as a manager.
     process.env.WR_ORG_DEPARTMENTS = 'off';
     who.id = 't-cleo';
