@@ -21,6 +21,18 @@ export function BusinessCaseRow({ marker }: { marker: BusinessCaseMarker | null 
     );
   }
   const href = `${ROUTES.businessCase}/${encodeURIComponent(marker.id)}`;
+  if (marker.kind === 'linked') {
+    // The fleet on screen is tracked: its month, as one link to the plan's Actuals.
+    return (
+      <div className="wr-pcard wr-bcrow">
+        <span className="wr-bcrow__label">Business case</span>
+        <span className="wr-bcrow__note">
+          <Link href={`${href}#actuals`} prefetch={false} className="wr-link"><span className="wr-bcrow__title">{marker.title}</span> · {marker.line} &rarr;</Link>
+        </span>
+        {marker.tag && <Tag tone="warn">{BUSINESS_CASE_TAG_LABEL[marker.tag]}</Tag>}
+      </div>
+    );
+  }
   return (
     <div className="wr-pcard wr-bcrow">
       <span className="wr-bcrow__label">Business case</span>

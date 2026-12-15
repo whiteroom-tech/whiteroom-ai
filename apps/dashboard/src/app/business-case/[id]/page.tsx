@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { PlanEditor } from '@/components/business-case/PlanEditor';
+import { actualsView } from '@/lib/roi/actuals-view';
 import { plannerPageUser } from '@/lib/roi/page-access';
 import { getPlan, isPlanId } from '@/lib/roi/store';
 import { ROUTES } from '@/lib/routes';
@@ -18,5 +19,7 @@ export default async function BusinessCasePage({ params }: { params: Promise<{ i
   const userId = await plannerPageUser(isPlanId(id) ? `${ROUTES.businessCase}/${id}` : ROUTES.businessCase);
   const plan = await getPlan(userId, id);
   if (!plan) notFound();
-  return <AppShell><PlanEditor key={plan.id} plan={plan} /></AppShell>;
+  // Monthly actuals (WR_ROI_ACTUALS): null while off, and the page is as before.
+  const actuals = await actualsView(userId, plan.id);
+  return <AppShell><PlanEditor key={plan.id} plan={plan} actuals={actuals} /></AppShell>;
 }

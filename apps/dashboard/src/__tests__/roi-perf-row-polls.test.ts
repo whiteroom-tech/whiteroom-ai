@@ -48,16 +48,24 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+const LINKED = { kind: 'linked', id: '00000000-0000-4000-8000-000000000001', title: 'Claims intake', line: 'Nov: $7.45 per accepted case (plan $7.45)', tag: null } as const;
+
 describe('T10: no request for the business case row', () => {
-  for (const [name, marker] of [['a plan', PLAN], ['the invitation', { kind: 'none' }], ['off', null]] as const) {
+  const cases = [
+    ['a plan', PLAN, null], ['the invitation', { kind: 'none' }, null], ['off', null, null],
+    // Monthly actuals: the current fleet (f1) is tracked; another fleet's line isn't used.
+    ['a linked fleet', PLAN, { f1: LINKED, f2: { ...LINKED, title: 'Other fleet' } }],
+  ] as const;
+  for (const [name, marker, linkedCases] of cases) {
     it(`${name}: load, five polls, hover and a first click send nothing for it`, async () => {
       const el = document.createElement('div');
       document.body.appendChild(el);
       const root = createRoot(el);
-      await act(async () => { root.render(h(PerformancePage, { businessCase: marker })); });
+      await act(async () => { root.render(h(PerformancePage, { businessCase: marker, linkedCases })); });
       await vi.waitFor(() => expect(el.querySelector('#perf-cost')).not.toBeNull());
       const row = el.querySelector('.wr-bcrow');
       expect(!!row).toBe(marker !== null);
+      if (linkedCases) expect(row!.textContent).toContain('Claims intake · Nov: $7.45 per accepted case');
       const reads = api.index.mock.calls.length;
       // Five 5-minute polls (the page reads every minute too; more ticks only make the check stricter).
       await act(async () => { await vi.advanceTimersByTimeAsync(5 * 5 * 60_000 + 1000); });

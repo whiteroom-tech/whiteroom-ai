@@ -1,0 +1,36 @@
+import 'server-only';
+import { monthToWire, recordableMonths, type ActualsView } from './actuals';
+import { getLink, listMonths } from './actuals-store';
+import { fleetAccess, linkableFleets } from './fleet-access';
+import { roiActualsOn } from './flag';
+
+/**
+ * The business case page's Actuals section, read once by its server component (Agent ROI MVP
+ * §6, §7): the link, the person's access to that fleet now, the recorded months (readable even
+ * with access lost) and the fleets they may link. Null while WR_ROI_ACTUALS is off. Fleet reads
+ * that fail leave the section showing what the database holds.
+ */
+export async function actualsView(userId: string, planId: string): Promise<ActualsView | null> {
+  if (!roiActualsOn()) return null;
+  const [link, months, fleets] = await Promise.all([
+    getLink(userId, planId),
+    listMonths(userId, planId),
+    linkableFleets(userId).catch(() => []),
+  ]);
+  // A stored forecast that no longer passes the checks: shown as not linked, so it can be linked again.
+  const linked = link && link.forecast ? { ...link, forecast: link.forecast } : null;
+  const access = linked ? await fleetAccess(userId, linked.fleetId) : null;
+  return {
+    link: linked && {
+      fleetId: linked.fleetId,
+      fleetLabel: fleets.find((f) => f.id === linked.fleetId)?.label ?? linked.fleetId,
+      agentIds: linked.agentIds,
+      linkedAt: linked.linkedAt,
+      forecast: linked.forecast,
+    },
+    access: access === null ? null : access.kind === 'ok' ? 'ok' : access.kind === 'denied' ? 'lost' : 'unknown',
+    months: months.map(monthToWire),
+    fleets,
+    recordable: recordableMonths(),
+  };
+}

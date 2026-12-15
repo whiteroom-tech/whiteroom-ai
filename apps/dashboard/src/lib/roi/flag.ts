@@ -16,3 +16,13 @@ export function roiPlannerOn(): boolean {
 export function roiPerfLineOn(): boolean {
   return process.env.WR_ROI_PERF_LINE === 'on' && roiPlannerOn();
 }
+
+/**
+ * Monthly actuals (§6, §13 `roi_actuals`): linking a business case to a fleet, recording a
+ * month and the Actuals report, behind WR_ROI_ACTUALS, off by default, and only where the
+ * planner itself is on. Its own flag so new links can be stopped on a rollback while saved
+ * plans keep working. Read on the server only.
+ */
+export function roiActualsOn(): boolean {
+  return process.env.WR_ROI_ACTUALS === 'on' && roiPlannerOn();
+}

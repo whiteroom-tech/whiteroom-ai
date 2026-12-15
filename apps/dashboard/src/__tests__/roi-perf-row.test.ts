@@ -11,6 +11,10 @@ vi.mock('@/auth', () => ({ auth: async () => (who.userId ? { user: { id: who.use
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams(), usePathname: () => '/performance' }));
 const store = vi.hoisted(() => ({ listPlans: vi.fn() }));
 vi.mock('@/lib/roi/store', () => ({ listPlans: store.listPlans }));
+// Monthly actuals: the owner's linked plans and their fleet access now.
+const actuals = vi.hoisted(() => ({ linkedPlans: vi.fn(), fleetAccess: vi.fn() }));
+vi.mock('@/lib/roi/actuals-store', () => ({ linkedPlans: actuals.linkedPlans }));
+vi.mock('@/lib/roi/fleet-access', () => ({ fleetAccess: actuals.fleetAccess }));
 vi.mock('@/lib/plan-retention', () => ({ planRetentionDays: async () => 30 }));
 // Every Link's props, to check that none of the row's links prefetch.
 const links = vi.hoisted(() => ({ seen: [] as Array<Record<string, unknown>> }));
@@ -25,7 +29,7 @@ vi.mock('@/components/performance/UnusualBehaviour', async (orig) => ({
 }));
 
 const { planHeadline } = await import('@/lib/roi/headline');
-const { businessCaseMarker } = await import('@/lib/roi/perf-marker');
+const { businessCaseMarker, linkedCaseMarkers } = await import('@/lib/roi/perf-marker');
 const { BusinessCaseRow } = await import('@/components/business-case/BusinessCaseRow');
 const { IndexView } = await import('@/app/(citadel)/performance/_components/IndexView');
 const { default: PerformanceRoute } = await import('@/app/(citadel)/performance/page');
@@ -42,6 +46,8 @@ beforeEach(() => {
   who.userId = 'u1';
   vi.stubEnv('WR_ROI_PLANNER', 'on'); vi.stubEnv('FREE_PLAN', 'public'); vi.stubEnv('WR_ROI_PERF_LINE', 'on');
   store.listPlans.mockReset().mockResolvedValue({ plans: [], next: null });
+  actuals.linkedPlans.mockReset().mockResolvedValue([]);
+  actuals.fleetAccess.mockReset().mockResolvedValue({ kind: 'ok', token: 'tok-placeholder' });
   links.seen = [];
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -119,6 +125,64 @@ describe('the marker, read on the server', () => {
   });
 });
 
+const FORECAST = scen({ monthlyLaborReductionCents: 750000, acceptanceBeforeBps: 9400, acceptanceAfterBps: 9400, notes: 'private note' });
+const NOV = { month: '2026-11', agentCostMicros: BigInt(61_200_000), costPartial: null, cases: 3000, accepted: 2820, humanSeconds: 1_080_000, otherCostCents: 443_880, spendReductionCents: 700_000 };
+const linkedPlan = (fleetId: string, month: object | null, o: object = {}) => ({ id: ID, title: 'Claims intake', link: { fleetId, agentIds: ['a1'], forecast: FORECAST, linkedAt: AT }, month, ...o });
+
+describe('linked business cases, read on the server (monthly actuals)', () => {
+  beforeEach(() => {
+    vi.stubEnv('WR_ROI_ACTUALS', 'on');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-15T12:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('off unless WR_ROI_ACTUALS and the row are both on; nothing read while off', async () => {
+    for (const [env, value] of [['WR_ROI_ACTUALS', ''], ['WR_ROI_PERF_LINE', ''], ['WR_ROI_PLANNER', '']] as const) {
+      vi.stubEnv(env, value);
+      expect(await linkedCaseMarkers()).toBeNull();
+      vi.stubEnv(env, 'on');
+    }
+    who.userId = null;
+    expect(await linkedCaseMarkers()).toBeNull();
+    expect(actuals.linkedPlans).not.toHaveBeenCalled();
+  });
+  it('the owner’s linked plans, for the month that can be recorded now (Nov, from Dec 1)', async () => {
+    who.userId = 'owner-7';
+    actuals.linkedPlans.mockResolvedValue([linkedPlan('f1', NOV)]);
+    const m = await linkedCaseMarkers();
+    expect(actuals.linkedPlans.mock.calls[0]).toEqual(['owner-7', '2026-11']);
+    expect(m).toEqual({ f1: { kind: 'linked', id: ID, title: 'Claims intake', line: 'Nov: $7.45 per accepted case (plan $7.45)', tag: null } });
+    expect(JSON.stringify(m)).not.toMatch(/private note|monthlyCases|agentCost|61200000/);
+  });
+  it('not recorded yet; quality fell and partial cost lead', async () => {
+    actuals.linkedPlans.mockResolvedValue([
+      linkedPlan('f1', null),
+      linkedPlan('f2', { ...NOV, accepted: 2600 }, { id: 'p2' }),
+      linkedPlan('f3', { ...NOV, costPartial: { unpriced: true, dropped: false, retention: false } }, { id: 'p3' }),
+    ]);
+    const m = (await linkedCaseMarkers())!;
+    expect(m.f1).toMatchObject({ line: 'Nov not recorded yet', tag: null });
+    expect(m.f2).toMatchObject({ line: 'Nov: quality fell. Review before expanding.', tag: 'review_quality' });
+    expect(m.f3).toMatchObject({ line: 'Nov: agent cost is partial' });
+  });
+  it('§7: access rechecked per fleet; lost or uncheckable leaves that fleet out', async () => {
+    actuals.linkedPlans.mockResolvedValue([linkedPlan('f1', null), linkedPlan('f2', null, { id: 'p2' }), linkedPlan('f3', null, { id: 'p3' })]);
+    actuals.fleetAccess.mockImplementation(async (_u: string, f: string) => (f === 'f1' ? { kind: 'ok', token: 't' } : f === 'f2' ? { kind: 'denied' } : { kind: 'unavailable' }));
+    expect(Object.keys((await linkedCaseMarkers())!)).toEqual(['f1']);
+    expect(actuals.fleetAccess.mock.calls.every((c) => c[0] === 'u1')).toBe(true);
+  });
+  it('two plans on one fleet: the most recently saved; a failed read: null, nothing logged about it', async () => {
+    actuals.linkedPlans.mockResolvedValue([linkedPlan('f1', null, { title: 'Newer' }), linkedPlan('f1', NOV, { id: 'p2', title: 'Older' })]);
+    expect((await linkedCaseMarkers())!.f1).toMatchObject({ title: 'Newer' });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    actuals.linkedPlans.mockRejectedValue(new Error('db down'));
+    expect(await linkedCaseMarkers()).toBeNull();
+    expect(warn.mock.calls.flat().join(' ')).not.toMatch(/u1|f1/);
+    warn.mockRestore();
+  });
+});
+
 describe('the Performance route hands the marker down once, with the first render', () => {
   const pageProps = (el: ReactElement) => {
     let found: Record<string, unknown> | null = null;
@@ -132,9 +196,14 @@ describe('the Performance route hands the marker down once, with the first rende
     return found!;
   };
   it('on: the marker; off: null', async () => {
-    expect(pageProps(await PerformanceRoute())).toMatchObject({ retentionDays: 30, businessCase: { kind: 'none' } });
+    expect(pageProps(await PerformanceRoute())).toMatchObject({ retentionDays: 30, businessCase: { kind: 'none' }, linkedCases: null });
     vi.stubEnv('WR_ROI_PERF_LINE', '');
-    expect(pageProps(await PerformanceRoute())).toMatchObject({ businessCase: null });
+    expect(pageProps(await PerformanceRoute())).toMatchObject({ businessCase: null, linkedCases: null });
+  });
+  it('with monthly actuals on: the linked cases by fleet, with the same first render', async () => {
+    vi.stubEnv('WR_ROI_ACTUALS', 'on');
+    actuals.linkedPlans.mockResolvedValue([linkedPlan('f1', null)]);
+    expect(pageProps(await PerformanceRoute())).toMatchObject({ linkedCases: { f1: { kind: 'linked', line: 'Nov not recorded yet' } } });
   });
 });
 
@@ -156,10 +225,18 @@ describe('the row', () => {
     expect(html).not.toContain('Review quality');
     expect(text(row({ kind: 'plan', id: ID, title: 'Claims business case', line: 'accepted cases fall from 95% to 94%', tag: 'review_quality' }))).toContain('accepted cases fall from 95% to 94% Review quality View →');
   });
+  it('a linked fleet: one line to the plan’s Actuals; quality adds Review quality', () => {
+    const html = row({ kind: 'linked', id: ID, title: 'Claims intake', line: 'Nov: $7.45 per accepted case (plan $7.45)', tag: null });
+    expect(text(html)).toBe('Business case Claims intake · Nov: $7.45 per accepted case (plan $7.45) →');
+    expect(html).toContain(`href="/business-case/${ID}#actuals"`);
+    expect(text(row({ kind: 'linked', id: ID, title: 'Claims intake', line: 'Nov not recorded yet', tag: null }))).toBe('Business case Claims intake · Nov not recorded yet →');
+    expect(text(row({ kind: 'linked', id: ID, title: 'C', line: 'Nov: quality fell. Review before expanding.', tag: 'review_quality' }))).toContain('Review quality');
+  });
   it('its links never prefetch: nothing is sent on load or hover (T10)', () => {
     row({ kind: 'none' });
     row({ kind: 'plan', id: ID, title: 'T', line: 'l', tag: null });
-    expect(links.seen).toHaveLength(2);
+    row({ kind: 'linked', id: ID, title: 'T', line: 'l', tag: null });
+    expect(links.seen).toHaveLength(3);
     expect(links.seen.every((p) => p.prefetch === false)).toBe(true);
   });
 });

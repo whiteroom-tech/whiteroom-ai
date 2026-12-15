@@ -13,6 +13,8 @@ import { MAX_SCENARIOS, NOTES_MAX, SCENARIO_KEYS, SCENARIO_LABEL, TITLE_MAX, WOR
 import { createPlanApi, failureText, planFile, planFileName, readPlanApi, savePlanApi, type PlanWire } from '@/lib/roi/client';
 import { saveBlob } from '@/lib/download';
 import { ROUTES } from '@/lib/routes';
+import type { ActualsView } from '@/lib/roi/actuals';
+import { Actuals } from './Actuals';
 import { CashChart } from './CashChart';
 import { BusinessCaseCrumbs } from './Crumbs';
 import css from './business-case.module.css';
@@ -45,9 +47,11 @@ export interface PlanEditorProps {
   plan: PlanWire | null;
   /** /dev preview: nothing is sent, Save only says so. */
   preview?: boolean;
+  /** Monthly actuals for a saved plan, read on the server; absent while WR_ROI_ACTUALS is off. */
+  actuals?: ActualsView | null;
 }
 
-export function PlanEditor({ plan, preview = false }: PlanEditorProps) {
+export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditorProps) {
   const router = useRouter();
   const [saved, setSaved] = useState<PlanWire | null>(plan);
   const [draft, setDraft] = useState<Draft>(() => (plan ? draftOf(plan) : { title: '', scenarios: [blankDraft()] }));
@@ -234,6 +238,7 @@ export function PlanEditor({ plan, preview = false }: PlanEditorProps) {
             </Disclosure>
           </div>
           <p className={css.note}>Staff hours released are capacity, not cash. Cash needs a spending change you enter. Blank means unknown; zero means zero. Cost per accepted case covers labor and this plan&rsquo;s costs only.</p>
+          {saved && actuals && <Actuals planId={saved.id} view={actuals} preview={preview} />}
         </div>
       </div>
       <div className={`${css.printOnly} ${css.footer}`}>{PRINT_LINE}</div>
