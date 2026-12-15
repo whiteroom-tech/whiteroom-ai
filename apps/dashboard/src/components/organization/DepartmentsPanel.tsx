@@ -120,7 +120,7 @@ function DepartmentDetail({ d, byId, pending, run, actions, onDelete }: {
   onDelete: () => void;
 }) {
   const [name, setName] = useState(d.name);
-  const changed = name.trim() !== d.name;
+  const changed = name.trim().replace(/\s+/g, ' ') !== d.name;
   return (
     <div style={{ padding: '12px 18px 16px', borderTop: '1px solid var(--line)', background: 'var(--sunk)', display: 'grid', gap: 12 }}>
       <form

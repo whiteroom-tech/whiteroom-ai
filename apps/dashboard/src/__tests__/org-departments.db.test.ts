@@ -127,6 +127,21 @@ suite('departments against Postgres', () => {
     expect(syncOrgFleets).not.toHaveBeenCalled();
   });
 
+  it('with org rules off (WR_ORG_BASELINE): a move or delete with rules sets no number and syncs nothing', async () => {
+    const claims = await dept.createDepartment(admin, 'Claims');
+    await q(`INSERT INTO department_rules (org_id, department_id, rule_type, params, mode) VALUES ('t-o', $1, 'spend_cap', '{"dailyCap":5}', 'watch')`, [claims]);
+    const gen = (await q(`SELECT baseline_gen FROM organizations WHERE id = 't-o'`))[0].baseline_gen;
+    process.env.WR_ORG_BASELINE = 'off';
+    try {
+      await dept.placeMember(admin, 't-mem', claims);
+      await dept.deleteDepartment(admin, claims);
+    } finally {
+      process.env.WR_ORG_BASELINE = 'on';
+    }
+    expect((await q(`SELECT baseline_gen FROM organizations WHERE id = 't-o'`))[0].baseline_gen).toBe(gen);
+    expect(syncOrgFleets).not.toHaveBeenCalled();
+  });
+
   it('with rules: a move or delete sets a new number and re-syncs the people moved', async () => {
     const claims = await dept.createDepartment(admin, 'Claims');
     await q(`INSERT INTO department_rules (org_id, department_id, rule_type, params, mode) VALUES ('t-o', $1, 'spend_cap', '{"dailyCap":5}', 'watch')`, [claims]);
