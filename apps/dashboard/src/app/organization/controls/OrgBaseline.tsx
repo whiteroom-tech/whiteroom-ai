@@ -6,8 +6,12 @@
 // four tiles, a row per rule, Fleets and Changes, with the editor, Needs
 // attention, Fleets and Changes in the panel beside it. Writes go through the
 // B-P2 server actions; progress is polled through a status-only action.
+// Each fleet is judged with its department's rules too (department managers
+// MVP §5.3); with WR_ORG_DEPARTMENTS on, a Departments row lists them, each
+// with Manage rules. The rule editor here is the department editor's too.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Banner, Button, MeterBar, Panel, SegmentedControl, SplitBar, StatCard, Tag, type ChartToken, type TagTone } from '@whiteroom/ui';
 import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
@@ -18,12 +22,13 @@ import { NOTIFY } from '@/lib/vocab';
 import { readOrgBaselineStatus, retryOrgBaselineFleet, saveOrgBaseline, setOrgBaselineExclusions } from '@/lib/org-baseline-actions';
 import type { SnapshotFleet } from '@/lib/org-snapshot';
 import {
-  BLENDED_USD_PER_M, capHint, caughtByFleet, caughtLine, caughtVerb, changeLines, CHANGES_SHOWN, coverage, enforceConfirm, firstSetup, isWeaker,
-  needsAttention, ORG_MODELS_DAYS, paramsProblem, PENDING_MS, responseOf, RULE_CAT, RULE_NAME, starterParams, startingCap, summarize, valueLine,
-  weakerConfirm, wouldHaveActed,
-  type Attention, type BaselineData, type BaselineStart, type BaselineStatus,
+  BLENDED_USD_PER_M, capHint, caughtByFleet, caughtLine, caughtVerb, changeLines, CHANGES_SHOWN, confirmedRules, coverage, departmentLine, departmentRulesByFleet,
+  deptRuleProblem, deptStartParams, enforceConfirm, firstSetup, isWeaker, needsAttention, offConfirm, ORG_MODELS_DAYS, paramsProblem, PENDING_MS, possessive,
+  responseOf, RULE_CAT, RULE_NAME, starterParams, startingCap, summarize, valueLine, weakerConfirm, wouldHaveActed,
+  type Attention, type BaselineData, type BaselineDepartment, type BaselineStart, type BaselineStatus,
   type ChangeLine, type RuleSnap,
 } from '@/lib/org-baseline-card-view';
+import { tabHref } from '@/lib/org-console';
 import { RESPONSE_LABEL } from '@/lib/governance';
 import { ORG_RULE_TYPES, type OrgRuleType } from '@/lib/org-baseline-params';
 import { allowedResponses } from '@/lib/org-rule-responses';
@@ -48,7 +53,7 @@ export const POLL_MS = [2000, 4000, 8000, 15000] as const;
  * page), backing off, and not while the tab is hidden. Starts over with each
  * page read.
  */
-function useLiveStatuses(data: BaselineData, isPending: (statuses: readonly BaselineStatus[], now: number) => boolean, status: BaselineActions['status']): { statuses: BaselineStatus[]; readAt: string } {
+export function useLiveStatuses(data: BaselineData, isPending: (statuses: readonly BaselineStatus[], now: number) => boolean, status: BaselineActions['status']): { statuses: BaselineStatus[]; readAt: string } {
   const [live, setLive] = useState<{ statuses: BaselineStatus[]; readAt: string; of: string } | null>(null);
   const cur = live && live.of === data.readAt ? live : { statuses: data.statuses, readAt: data.readAt, of: data.readAt };
   const [polls, setPolls] = useState({ n: 0, of: data.readAt });
@@ -73,18 +78,18 @@ function useLiveStatuses(data: BaselineData, isPending: (statuses: readonly Base
   return cur;
 }
 
-type Sel = OrgRuleType | 'attention' | 'fleets' | 'changes' | null;
+type Sel = OrgRuleType | 'attention' | 'fleets' | 'changes' | 'departments' | null;
 
 const MODE_TAG: Record<OrgRuleMode, { tone: TagTone; text: string }> = {
   enforce: { tone: 'block', text: 'Enforce' }, watch: { tone: 'brand', text: 'Watch' }, off: { tone: 'muted', text: 'Off' },
 };
-function ModeTag({ rule }: { rule: Pick<OrgRule, 'mode' | 'response' | 'ruleType'> }) {
+export function ModeTag({ rule }: { rule: Pick<OrgRule, 'mode' | 'response' | 'ruleType'> }) {
   // Enforce · Only alert me stops nothing: Alert only, as the grid and the fleet page tag it.
   if (rule.mode === 'enforce' && responseOf(rule) === 'notify') return <Tag tone="warn">{NOTIFY.tag}</Tag>;
   return <Tag tone={MODE_TAG[rule.mode].tone}>{MODE_TAG[rule.mode].text}</Tag>;
 }
 
-const fleetsWord = (n: number) => `${n} fleet${n === 1 ? '' : 's'}`;
+export const fleetsWord = (n: number) => `${n} fleet${n === 1 ? '' : 's'}`;
 const snapOf = (r: Pick<OrgRule, 'mode' | 'response' | 'alsoNotify' | 'params'>): RuleSnap => ({ mode: r.mode, response: r.response, alsoNotify: r.alsoNotify, params: r.params });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -113,12 +118,13 @@ export function OrgBaselineCard({ data, fleets, fleetIds, windowDays, actions = 
   const cov = useMemo(() => coverage(fleetIds, data.excluded), [fleetIds, data.excluded]);
   const [sheet, setSheet] = useState(false);
   const [pick, setPick] = useState<Sel>(null);
+  const dept = useMemo(() => departmentRulesByFleet(data), [data]);
   // A pending fleet (covered and taking rules, or left out and losing them) keeps the poll going.
-  const live = useLiveStatuses(data, (st, at) => summarize(cov, data.rules, st, at).pending > 0 || leftOutPending(cov.leftOut, st, at), actions.status);
+  const live = useLiveStatuses(data, (st, at) => summarize(cov, data.rules, st, at, dept).pending > 0 || leftOutPending(cov.leftOut, st, at), actions.status);
   const statuses = live.statuses;
   const now = Date.parse(live.readAt);
-  const sum = summarize(cov, data.rules, statuses, now);
-  const attention = needsAttention(cov, data.rules, statuses, now);
+  const sum = summarize(cov, data.rules, statuses, now, dept);
+  const attention = needsAttention(cov, data.rules, statuses, now, dept);
 
   if (data.failed) {
     return (
@@ -161,8 +167,9 @@ export function OrgBaselineCard({ data, fleets, fleetIds, windowDays, actions = 
   const caught = new Map(data.rules.map((r) => [r.id, caughtByFleet(r, fleets, cov.covered)]));
   const watch = wouldHaveActed(data.rules, fleets, cov.covered);
   const acted = watch.reduce((t, x) => t + x.n, 0);
-  const notOn = new Map<string, number>();
-  for (const a of attention) for (const t of a.rules) notOn.set(t, (notOn.get(t) ?? 0) + 1);
+  // Fleets in Needs attention that miss the org's rule of a type (a department's own rule of the type isn't counted here).
+  const statusOf = new Map(statuses.map((st) => [st.fleetId, st]));
+  const notOn = new Map(data.rules.map((r) => [r.ruleType, attention.filter((a) => a.kind === 'add' && !confirmedRules(statusOf.get(a.fleetId), [r]).length).length]));
   const lines = changeLines(data.changes, data.rules, statuses, cov.covered);
   const winLabel = WINDOW_LABEL[windowDays];
   const SPARK: ChartToken[] = ['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5'];
@@ -216,12 +223,21 @@ export function OrgBaselineCard({ data, fleets, fleetIds, windowDays, actions = 
           <span className="wr-orgb-row__val">{lines[0] ? <ChangeOneLine line={lines[0]} /> : 'No changes yet'}</span>
           <span className="wr-orgb-row__chev" aria-hidden="true">›</span>
         </button>
+        {data.departmentsOn && (
+          <button type="button" className="wr-orgb-row" aria-pressed={pick === 'departments'} onClick={() => setPick(pick === 'departments' ? null : 'departments')}>
+            <span className="wr-orgb-row__name">Departments</span>
+            <span className="wr-orgb-row__val">{departmentsWord(data.departments ?? [])}</span>
+            <span className="wr-orgb-row__chev" aria-hidden="true">›</span>
+          </button>
+        )}
       </Panel>
 
       <Panel id="org-baseline-side">
-        {pick && pick !== 'attention' && pick !== 'fleets' && pick !== 'changes' ? (
+        {pick && pick !== 'attention' && pick !== 'fleets' && pick !== 'changes' && pick !== 'departments' ? (
           <RuleEditor key={`${pick}|${byType.get(pick)?.version ?? 0}`} type={pick} rule={byType.get(pick) ?? null} covered={cov.covered} fleets={fleets}
-            windowDays={windowDays} start={data.setup} actions={actions} onClose={() => setPick(null)} onSaved={() => { setPick(null); router.refresh(); }} />
+            windowDays={windowDays} start={data.setup} save={(r) => actions.save([r])} onClose={() => setPick(null)} onSaved={() => { setPick(null); router.refresh(); }} />
+        ) : pick === 'departments' ? (
+          <DepartmentsList departments={data.departments ?? []} windowDays={windowDays} />
         ) : pick === 'fleets' ? (
           <FleetsPanel eligible={cov.eligible} leftOut={cov.leftOut} actions={actions} onSaved={() => router.refresh()} />
         ) : pick === 'changes' ? (
@@ -240,7 +256,33 @@ function leftOutPending(leftOut: readonly string[], statuses: readonly BaselineS
   return statuses.some((s) => out.has(s.fleetId) && s.status === 'pending' && now - Date.parse(s.updatedAt) < PENDING_MS);
 }
 
-const attentionWhat = (a: Attention) => (a.kind === 'remove' ? 'Couldn’t take org rules off' : a.rules.map((t) => RULE_NAME[t]).join(', '));
+const attentionWhat = (a: Attention) => (a.kind === 'remove' ? 'Couldn’t take org rules off' : a.kind === 'stale' ? 'Removal failed' : a.rules.map((t) => RULE_NAME[t]).join(', '));
+
+/** "3 departments · 2 have rules". */
+function departmentsWord(departments: readonly BaselineDepartment[]): string {
+  const n = departments.length;
+  if (!n) return 'No departments yet. Add them on People and fleets.';
+  const k = departments.filter((d) => d.rules.some((r) => r.mode !== 'off')).length;
+  return `${n} department${n === 1 ? '' : 's'} · ${k} ${k === 1 ? 'has' : 'have'} rules`;
+}
+
+/** The Departments row, opened: each department's rules in one line, with Manage rules (its Department rules page). */
+function DepartmentsList({ departments, windowDays }: { departments: readonly BaselineDepartment[]; windowDays: OrgWindow }) {
+  return (
+    <div className="wr-orgb-side">
+      <SideHead kick="Org baseline" title="Departments" />
+      <p className="wr-orgb-hint">A department’s rules sit beside the org’s on its people’s fleets. The stricter rule applies.</p>
+      {departments.length === 0 && <p className="wr-orgb-hint">No departments yet. Add them on People and fleets.</p>}
+      {departments.map((d) => (
+        <div key={d.id} className="wr-orgb-dept">
+          <Tag tone="brand">{d.name}</Tag>
+          <span className="wr-orgb-hint">{departmentLine(d.rules)}</span>
+          <Link href={tabHref('controls', windowDays, { dept: d.id })} className="wr-btn wr-btn--secondary wr-btn--h32" aria-label={`Manage ${d.name} rules`}>Manage rules</Link>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function ChangeOneLine({ line }: { line: ChangeLine }) {
   const mounted = useMounted();
@@ -353,7 +395,15 @@ function FleetChecklist({ eligible, out, onChange }: { eligible: string[]; out: 
 
 interface Draft { mode: OrgRuleMode; response: OrgRuleResponse | null; alsoNotify: boolean; params: Record<string, unknown> }
 
-function RuleEditor({ type, rule, covered, fleets, windowDays, start, actions, onClose, onSaved }: {
+/** A department's rule beside the org's (department managers MVP §3.2): its name and the org's rule of the kind. */
+export interface DeptScope { name: string; org: OrgRule | null }
+
+/**
+ * An org rule's editor, or (`dept`) a department rule's: the org's rule read
+ * only on top, the department's below, Off until set (Off takes it away),
+ * stricter only. The same Watch-first and confirm flows either way.
+ */
+export function RuleEditor({ type, rule, covered, fleets, windowDays, start, dept, save: send, onClose, onSaved }: {
   type: OrgRuleType;
   rule: OrgRule | null;
   covered: string[];
@@ -361,18 +411,25 @@ function RuleEditor({ type, rule, covered, fleets, windowDays, start, actions, o
   windowDays: OrgWindow;
   /** Starting values for a rule not set yet. */
   start?: BaselineStart;
-  actions: BaselineActions;
+  dept?: DeptScope;
+  save: (rule: Record<string, unknown>) => Promise<{ ok: true } | { ok: false; error: string }>;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [d, setD] = useState<Draft>(() => (rule ? snapOf(rule)
-    : { mode: 'watch', response: null, alsoNotify: false, params: starterParams(start?.models ?? [], startingCap(start?.busiestDayUsd ?? null))[type] }));
-  const [confirm, setConfirm] = useState<'enforce' | 'weaker' | null>(null);
+  const [d, setD] = useState<Draft>(() => {
+    if (rule) return snapOf(rule);
+    const params = starterParams(start?.models ?? [], startingCap(start?.busiestDayUsd ?? null))[type];
+    return dept ? { mode: 'off', response: null, alsoNotify: false, params: deptStartParams(type, dept.org, params) } : { mode: 'watch', response: null, alsoNotify: false, params };
+  });
+  const [confirm, setConfirm] = useState<'enforce' | 'weaker' | 'off' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const resp = responseOf({ ruleType: type, response: d.response });
-  const dirty = !rule || !same(d, snapOf(rule));
-  const problem = paramsProblem(type, d.params);
+  const dirty = rule ? !same(d, snapOf(rule)) : !dept || d.mode !== 'off';
+  // A department's Off takes its rule away: nothing to check.
+  const problem = !dept ? paramsProblem(type, d.params) : d.mode === 'off' ? null : deptRuleProblem(type, dept.org, d.params);
+  const removing = !!dept && !!rule && d.mode === 'off';
+  const orgModels = dept?.org && dept.org.mode !== 'off' && type === 'model_allowlist' && Array.isArray(dept.org.params.allowedModels) ? dept.org.params.allowedModels as string[] : undefined;
   const byFleet = rule ? caughtByFleet(rule, fleets, covered) : covered.map((fleetId) => ({ fleetId, n: 0 }));
   const shown = byFleet.slice(0, 6);
   const rest = byFleet.slice(6);
@@ -380,30 +437,42 @@ function RuleEditor({ type, rule, covered, fleets, windowDays, start, actions, o
   const max = Math.max(1, ...byFleet.map((x) => x.n));
   const verb = rule ? caughtVerb(rule) : caughtVerb({ mode: 'watch', ruleType: type, response: d.response });
   const name = RULE_NAME[type];
-  const weaker = !!rule && isWeaker(type, snapOf(rule), d);
+  const weaker = !removing && !!rule && isWeaker(type, snapOf(rule), d);
   const enf = confirm === 'enforce'
-    ? enforceConfirm(name, resp, covered.length, byFleet, windowDays, { wasOff: !rule || rule.mode === 'off', paramsEdited: !!rule && !same(d.params, rule.params), weaker })
+    ? enforceConfirm(dept ? `${dept.name} ${name}` : name, resp, covered.length, byFleet, windowDays, { wasOff: !rule || rule.mode === 'off', paramsEdited: !!rule && !same(d.params, rule.params), weaker })
     : null;
-  const weak = confirm === 'weaker' ? weakerConfirm(name, covered.length) : null;
+  const weak = confirm === 'weaker' ? weakerConfirm(name, covered.length, dept?.name) : confirm === 'off' && dept ? offConfirm(dept.name, name, covered.length) : null;
 
   const commit = async () => {
     setBusy(true); setError(null);
-    const r = await actions.save([{ ruleType: type, version: rule?.version ?? null, mode: d.mode, response: d.mode === 'enforce' ? d.response ?? resp : d.response, alsoNotify: d.mode === 'enforce' && resp === 'block' ? d.alsoNotify : false, params: d.params }]);
+    const r = await send(removing
+      ? { ruleType: type, version: rule!.version, remove: true }
+      : { ruleType: type, version: rule?.version ?? null, mode: d.mode, response: d.mode === 'enforce' ? d.response ?? resp : d.response, alsoNotify: d.mode === 'enforce' && resp === 'block' ? d.alsoNotify : false, params: d.params });
     setBusy(false); setConfirm(null);
     if (r.ok) onSaved(); else setError(r.error);
   };
   const save = () => {
+    if (removing) return setConfirm('off');
     // Watch → Enforce asks first; a change that's also looser says so in the same dialog.
     if (d.mode === 'enforce' && rule?.mode !== 'enforce') return setConfirm('enforce');
     if (weaker) return setConfirm('weaker');
     void commit();
   };
+  const fields = !dept || d.mode !== 'off';
 
   return (
     <div className="wr-orgb-side">
-      <SideHead kick={`Org rule · ${RULE_CAT[type]}`} title={name} />
+      <SideHead kick={dept ? `Department rule · ${dept.name}` : `Org rule · ${RULE_CAT[type]}`} title={name} />
+      {dept && (
+        <div>
+          <div className="wr-orgb-flabel">Org rule</div>
+          <div className="wr-orgb-ro">{dept.org ? <><ModeTag rule={dept.org} /> {dept.org.mode !== 'off' && valueLine(type, dept.org.params)}</> : 'Not set'}</div>
+        </div>
+      )}
+      {dept && <div className="wr-orgb-flabel" style={{ marginBottom: -8 }}>{dept.name} rule</div>}
       <SegmentedControl<OrgRuleMode> label="Mode" size={34} value={d.mode} onChange={(mode) => setD({ ...d, mode })}
         options={[{ value: 'off', label: 'Off' }, { value: 'watch', label: 'Watch' }, { value: 'enforce', label: 'Enforce' }]} />
+      {dept && d.mode === 'off' && <p className="wr-orgb-hint" style={{ margin: 0 }}>{rule ? `${possessive(dept.name)} rule comes off. The org rule still applies.` : `No ${dept.name} rule. The org rule still applies.`}</p>}
       {d.mode === 'enforce' && (
         <label className="wr-orgb-field">
           <span>When enforced</span>
@@ -417,9 +486,9 @@ function RuleEditor({ type, rule, covered, fleets, windowDays, start, actions, o
           <input type="checkbox" checked={d.alsoNotify} onChange={(e) => setD({ ...d, alsoNotify: e.target.checked })} /> Also alert
         </label>
       )}
-      <RuleFields type={type} params={d.params} onChange={(params) => setD({ ...d, params })} />
-      {!rule && type === 'spend_cap' && <p className="wr-orgb-hint" style={{ margin: 0 }}>{capHint(start?.busiestDayUsd ?? null)}</p>}
-      {!rule && type === 'model_allowlist' && <p className="wr-orgb-hint" style={{ margin: 0 }}>{modelsHint(start?.models ?? null)}</p>}
+      {fields && <RuleFields type={type} params={d.params} choices={orgModels} onChange={(params) => setD({ ...d, params })} />}
+      {!dept && !rule && type === 'spend_cap' && <p className="wr-orgb-hint" style={{ margin: 0 }}>{capHint(start?.busiestDayUsd ?? null)}</p>}
+      {!dept && !rule && type === 'model_allowlist' && <p className="wr-orgb-hint" style={{ margin: 0 }}>{modelsHint(start?.models ?? null)}</p>}
       {problem && <p className="wr-orgb-hint" style={{ color: 'var(--warn)' }}>{problem}</p>}
 
       <div>
@@ -444,14 +513,20 @@ function RuleEditor({ type, rule, covered, fleets, windowDays, start, actions, o
 
       <ConfirmDialog open={!!enf} tone="neutral" title={enf?.title ?? ''} body={enf?.body ?? ''} confirmLabel="Enforce" cancelLabel="Keep watching" busy={busy}
         onConfirm={commit} onCancel={() => { setConfirm(null); setD({ ...d, mode: rule?.mode === 'off' ? 'off' : 'watch' }); }} />
-      <ConfirmDialog open={!!weak} tone="neutral" title={weak?.title ?? ''} body={weak?.body ?? ''} confirmLabel="Make it weaker" busy={busy}
+      <ConfirmDialog open={!!weak} tone="neutral" title={weak?.title ?? ''} body={weak?.body ?? ''} confirmLabel={confirm === 'off' ? 'Turn it off' : 'Make it weaker'} busy={busy}
         onConfirm={commit} onCancel={() => setConfirm(null)} />
     </div>
   );
 }
 
-/** A rule's values: allowlist chips, the cap, keywords and markers, the loop and block counts. */
-function RuleFields({ type, params, onChange, setup = false }: { type: OrgRuleType; params: Record<string, unknown>; onChange: (p: Record<string, unknown>) => void; setup?: boolean }) {
+/**
+ * A rule's values: allowlist chips, the cap, keywords and markers, the loop
+ * and block counts. `choices`: a department's allowlist, picked from the org's
+ * models.
+ */
+function RuleFields({ type, params, onChange, setup = false, choices }: {
+  type: OrgRuleType; params: Record<string, unknown>; onChange: (p: Record<string, unknown>) => void; setup?: boolean; choices?: readonly string[];
+}) {
   const [typed, setTyped] = useState('');
   const set = (p: Record<string, unknown>) => onChange({ ...params, ...p });
   const listOf = (k: string) => (Array.isArray(params[k]) ? (params[k] as string[]) : []);
@@ -460,6 +535,21 @@ function RuleFields({ type, params, onChange, setup = false }: { type: OrgRuleTy
       value={typeof params[k] === 'number' && Number.isFinite(params[k]) ? String(params[k]) : ''}
       onChange={(e) => set({ [k]: e.target.value === '' ? NaN : Number(e.target.value) })} />
   );
+  if (type === 'model_allowlist' && choices) {
+    const models = listOf('allowedModels');
+    return (
+      <fieldset className="wr-orgb-field" style={{ border: 0, padding: 0, margin: 0 }}>
+        <legend className="wr-orgb-flabel">Allows only</legend>
+        {choices.map((m) => (
+          <label key={m} className="wr-orgb-check">
+            <input type="checkbox" checked={models.includes(m)} onChange={() => set({ allowedModels: models.includes(m) ? models.filter((x) => x !== m) : [...models, m] })} />
+            <span className="wr-org-mono">{m}</span>
+          </label>
+        ))}
+        <p className="wr-orgb-hint" style={{ margin: 0 }}>Pick from the org’s {choices.length} models. Calls must pass both lists.</p>
+      </fieldset>
+    );
+  }
   if (type === 'model_allowlist') {
     const models = listOf('allowedModels');
     const add = () => { const m = typed.trim(); if (m && !models.includes(m) && m.length <= 128) set({ allowedModels: [...models, m] }); setTyped(''); };

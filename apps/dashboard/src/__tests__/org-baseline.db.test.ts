@@ -3,7 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Against a real Postgres: migration 025 (org baseline rules) on top of 006
-// and 024, then the save, exclusion, notice and sync reads that use it.
+// and 024, then the save, exclusion, notice and sync reads that use it. The
+// sync reads departments (026) and keeps the engine's `on` list (027) too.
 // Skipped unless WR_TEST_DATABASE names a scratch database (its org tables,
 // users and user_fleets are dropped and rebuilt). Needs psql on PATH:
 //   createdb -h localhost -p 5433 wr_org_test
@@ -30,13 +31,13 @@ suite('org baseline tables against Postgres', () => {
   let orgs: typeof import('@/lib/organizations');
   const q = async (sql: string, params: unknown[] = []) => (await db().query(sql, params)).rows;
   const ctx = { actor: { id: 't-adm', email: null }, orgId: 't-o', as: 'org' as const };
-  const fetchMock = vi.fn(async () => new Response(JSON.stringify({ success: true, rules: [] }), { status: 200 }));
+  const fetchMock = vi.fn(async () => new Response(JSON.stringify({ success: true, rules: [], on: [] }), { status: 200 }));
 
   beforeAll(async () => {
     Object.assign(process.env, { DB_HOST: HOST, DB_PORT: PORT, DB_NAME: DB, DB_USER: process.env.DB_USER || process.env.USER });
     process.env.WR_ORG_BASELINE = 'on';
     process.env.WR_DASHBOARD_SERVICE_SECRET = 'test-secret-placeholder';
-    psql(['-c', `DROP TABLE IF EXISTS org_rule_status, org_fleet_exclusions, org_rules, org_console_notice, control_actions, organization_audit_log, organization_members, organizations, user_fleets, users CASCADE;
+    psql(['-c', `DROP TABLE IF EXISTS department_rules, org_department_members, org_departments, org_rule_status, org_fleet_exclusions, org_rules, org_console_notice, control_actions, organization_audit_log, organization_members, organizations, user_fleets, users CASCADE;
       DROP SEQUENCE IF EXISTS org_baseline_gen;`]);
     // The base users / user_fleets tables have no DDL in this repo: stand-ins with the columns these read.
     psql(['-c', `CREATE TABLE users (id text PRIMARY KEY, email text, name text, fleet_id text, fleet_token text, fleet_token_enc text,
@@ -55,6 +56,8 @@ suite('org baseline tables against Postgres', () => {
     psql(['-f', migration('025_org_baseline_rules.sql')]);
     // Idempotent.
     psql(['-f', migration('025_org_baseline_rules.sql')]);
+    psql(['-f', migration('026_org_departments.sql')]);
+    psql(['-f', migration('027_org_rule_status_on.sql')]);
     ({ db } = await import('@/lib/db'));
     base = await import('@/lib/org-baseline');
     sync = await import('@/lib/org-baseline-sync');
@@ -196,8 +199,8 @@ suite('org baseline tables against Postgres', () => {
     it('readOrgRuleStatus: this org’s rows for the fleets named, nothing else', async () => {
       const rows = await base.readOrgRuleStatus('t-o3', ['f-a', 'f-b', 'f-other']);
       expect(rows).toEqual([
-        { fleetId: 'f-a', status: 'applied', error: null, rules: [{ orgRuleId: 'r1', ruleType: 'spend_cap', version: 2, ruleId: 'g1' }], updatedAt: '2026-12-13T14:00:00.000Z' },
-        { fleetId: 'f-b', status: 'failed', error: 'Couldn’t reach this fleet.', rules: [], updatedAt: '2026-12-13T14:01:00.000Z' },
+        { fleetId: 'f-a', status: 'applied', error: null, rules: [{ orgRuleId: 'r1', ruleType: 'spend_cap', version: 2, ruleId: 'g1' }], on: null, updatedAt: '2026-12-13T14:00:00.000Z' },
+        { fleetId: 'f-b', status: 'failed', error: 'Couldn’t reach this fleet.', rules: [], on: null, updatedAt: '2026-12-13T14:01:00.000Z' },
       ]);
       expect(await base.readOrgRuleStatus('t-o3', [])).toEqual([]);
     });
@@ -217,10 +220,12 @@ suite('org baseline tables against Postgres', () => {
     });
 
     it('readBaselineData: rules, and statuses and exclusions for the console’s fleets only', async () => {
-      const d = await base.readBaselineData('t-o3', ['f-a', 'f-b']);
+      const d = await base.readBaselineData('t-o3', [{ fleetId: 'f-a', ownerUserId: 't-named' }, { fleetId: 'f-b', ownerUserId: 't-named' }]);
       expect(d.statuses.map((x) => x.fleetId)).toEqual(['f-a', 'f-b']);
       expect(d.excluded).toEqual(['f-b']);
       expect(d.rules).toEqual([]);
+      expect(d.departments).toEqual([]);
+      expect(d.fleetDepartment).toEqual({});
       expect(d.changes).toHaveLength(10);
       expect(Number.isNaN(Date.parse(d.readAt))).toBe(false);
     });

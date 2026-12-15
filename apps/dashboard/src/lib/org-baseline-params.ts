@@ -23,6 +23,16 @@ export function isCovered(fleetId: string, ownerActiveInOrg: boolean, excluded: 
   return ownerActiveInOrg && !excluded && !isSandboxFleetId(fleetId);
 }
 
+/**
+ * What a fleet should hold (department managers MVP §5.3): the org's rules
+ * (an Off one too, as today: the engine holds it Off), then its department's
+ * rules that are on. Side by side, never merged: the engine applies the
+ * stricter. With no department rules, exactly the org's list.
+ */
+export function fleetRules<R extends { mode: string }>(org: readonly R[], dept: readonly R[] = []): R[] {
+  return [...org, ...dept.filter((r) => r.mode !== 'off')];
+}
+
 /** A fleet id as the browser may send one: a string up to 200 characters. */
 export const validFleetId = (v: unknown): v is string => typeof v === 'string' && !!v && v.length <= 200;
 
@@ -36,6 +46,8 @@ const MAX_KEYWORDS = 50;
 const MAX_KEYWORD_CHARS = 50;
 const MAX_CAP = 1e12;
 const MAX_DOLLAR_CAP = 1e9;
+/** The engine's whole-number ranges. Repeated blocks from 2: one blocked call isn't a streak. */
+export const THRESHOLD_RANGE = { loop_breaker: [1, 10_000], block_streak: [2, 100] } as const;
 
 /** Invisible format characters (Unicode Cf): normalized away, as the engine does. */
 const FORMAT = /\p{Cf}/gu;
@@ -138,15 +150,17 @@ export function orgRuleParams(type: OrgRuleType, raw: unknown): Record<string, u
     case 'keyword':
       return keywordParams(p);
     case 'loop_breaker': {
-      if (!wholeIn(p.threshold, 1, 10_000)) return 'Loop breaker: a whole number from 1 to 10000.';
+      const [min, max] = THRESHOLD_RANGE.loop_breaker;
+      if (!wholeIn(p.threshold, min, max)) return `Loop breaker: a whole number from ${min} to ${max}.`;
       if (!scopeOk(p.scope)) return 'Loop breaker: choose per run or per day.';
       const ignore = cleanList(p.ignoreTools ?? [], 'Tools to ignore');
       if (typeof ignore === 'string') return ignore;
       return { threshold: p.threshold, scope: p.scope, ignoreTools: ignore };
     }
-    case 'block_streak':
-      // From 2: one blocked call isn't a streak.
-      return wholeIn(p.threshold, 2, 100) ? { threshold: p.threshold } : 'Repeated blocks: a whole number from 2 to 100.';
+    case 'block_streak': {
+      const [min, max] = THRESHOLD_RANGE.block_streak;
+      return wholeIn(p.threshold, min, max) ? { threshold: p.threshold } : `Repeated blocks: a whole number from ${min} to ${max}.`;
+    }
   }
 }
 

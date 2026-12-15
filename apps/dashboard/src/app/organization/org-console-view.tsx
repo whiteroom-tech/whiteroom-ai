@@ -20,6 +20,7 @@ import { AuditPanel, FleetsPanel, MembersPanel, OrgSummary, Panel, Pill } from '
 import { InvitationCard, LeavePanel, permissionsFor } from './organization-view';
 import { OverviewTab } from './overview/OverviewTab';
 import { ControlsTab } from './controls/ControlsTab';
+import { DepartmentRules } from './controls/DepartmentRules';
 import { RiskTab } from './risk/RiskTab';
 import { useOpenFleet, type OrgTabData } from './shared';
 import type { BaselineData } from '@/lib/org-baseline-card-view';
@@ -41,6 +42,7 @@ export function OrgConsoleView({
   overviewV2 = false,
   baseline = null,
   departments = null,
+  department = null,
 }: {
   mine: MyOrganization;
   viewerId: string;
@@ -58,6 +60,8 @@ export function OrgConsoleView({
   baseline?: BaselineData | null;
   /** WR_ORG_DEPARTMENTS on, an owner or admin on People and fleets: the org's departments. Null: the tab as before. */
   departments?: Department[] | null;
+  /** `?dept=` on Controls: that department's rules page, opened from the Departments row (WR_ORG_DEPARTMENTS on, owners and admins). */
+  department?: string | null;
 }) {
   const { membership, org, invitations } = mine;
   // Saves here (members) go round the engine client and can change the compliance status: leaving drops the shared read.
@@ -139,10 +143,12 @@ export function OrgConsoleView({
               <OverviewTab key={`${data.fleet}|${agent}`} data={data} agent={agent} orgFleets={org.fleets} members={org.members.filter((m) => m.status === 'active').length} audit={org.audit ?? []} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} activeFleet={activeFleet} v2={overviewV2} />
             )}
 
-            {org && tab === 'controls' && data && org.fleets && (
+            {org && tab === 'controls' && data && org.fleets && (department && manager && baseline?.departmentsOn && !baseline.failed ? (
+              <DepartmentRules key={department} data={baseline} departmentId={department} viewer={role === 'owner' ? 'owner' : 'admin'} fleets={data.fleets} fleetIds={org.fleets.map((f) => f.fleetId)} windowDays={windowDays} />
+            ) : (
               <ControlsTab key={String(data.fleet)} data={data} orgFleets={org.fleets} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} activeFleet={activeFleet}
                 baseline={baseline && manager ? baseline : null} />
-            )}
+            ))}
 
             {org && tab === 'risk' && data && org.fleets && (
               <RiskTab key={`${data.fleet}|${show}`} data={data} orgFleets={org.fleets} windowDays={windowDays} show={show} />

@@ -2,6 +2,7 @@
 
 import { ControlsTab } from '@/app/organization/controls/ControlsTab';
 import type { BaselineActions } from '@/app/organization/controls/OrgBaseline';
+import { DepartmentRules, type DepartmentRuleActions } from '@/app/organization/controls/DepartmentRules';
 import type { OrgTabData } from '@/app/organization/shared';
 import type { OrgFleetRow } from '@/lib/organizations';
 import type { SnapshotControl, SnapshotFleet } from '@/lib/org-snapshot';
@@ -48,10 +49,22 @@ function snapFleet(fleetId: string, i: number, withOrg: boolean): SnapshotFleet 
 const row = (fleetId: string, i: number): OrgFleetRow => ({ fleetId, label: null, ownerUserId: `u${i + 1}`, ownerEmail: `owner${i + 1}@northwind.test`, exists: true });
 const ORG_FLEETS = [...FLEETS, ...LEFT_OUT, SANDBOX].map(row);
 
-const status = (fleetId: string, s: BaselineStatus['status'] = 'applied'): BaselineStatus => ({
-  fleetId, status: s, error: null, updatedAt: AS_OF,
-  rules: RULES.map((r) => ({ orgRuleId: r.id, ruleType: r.ruleType, version: r.version, ruleId: `gr-${r.id}` })),
-});
+// Departments: Claims has a $5 Watch cap beside the org's $60 on its two fleets.
+const CLAIMS_CAP = rule('dr-cap', 'spend_cap', 'watch', { dailyCap: 5, scope: 'day', unit: 'dollars' });
+const DEPARTMENTS: NonNullable<BaselineData['departments']> = [
+  { id: 'd-claims', name: 'Claims', people: 4, rules: [CLAIMS_CAP] },
+  { id: 'd-sales', name: 'Sales', people: 3, rules: [] },
+  { id: 'd-uw', name: 'Underwriting', people: 2, rules: [] },
+];
+const FLEET_DEPARTMENT: Record<string, string> = { 'claims-intake': 'd-claims', renewals: 'd-claims', 'lead-gen': 'd-sales', underwriting: 'd-uw' };
+
+const status = (fleetId: string, s: BaselineStatus['status'] = 'applied'): BaselineStatus => {
+  const held = FLEET_DEPARTMENT[fleetId] === 'd-claims' ? [...RULES, CLAIMS_CAP] : RULES;
+  return {
+    fleetId, status: s, error: null, updatedAt: AS_OF, on: held.map((r) => r.id),
+    rules: held.map((r) => ({ orgRuleId: r.id, ruleType: r.ruleType, version: r.version, ruleId: `gr-${r.id}` })),
+  };
+};
 const STATUSES: BaselineStatus[] = FLEETS.map((f) => (f === 'renewals'
   ? { ...status(f, 'partial'), error: 'You can have up to 50 rules for all agents.', rules: status(f).rules.map((x) => (x.ruleType === 'keyword' ? { orgRuleId: x.orgRuleId, ruleType: x.ruleType, version: x.version, error: 'You can have up to 50 rules for all agents.' } : x)) }
   : status(f)));
@@ -64,7 +77,7 @@ const CHANGES: BaselineData['changes'] = [
   { id: '1', kind: 'save', actor: 'Priya Shah', createdAt: '2026-12-13T09:12:00Z', changes: RULES.map((r) => ({ ruleType: r.ruleType, before: null, after: snap('watch', r.params) as never })) },
 ];
 
-const LIVE: BaselineData = { rules: RULES, excluded: LEFT_OUT, statuses: STATUSES, changes: CHANGES, readAt: AS_OF };
+const LIVE: BaselineData = { rules: RULES, excluded: LEFT_OUT, statuses: STATUSES, changes: CHANGES, readAt: AS_OF, departments: DEPARTMENTS, fleetDepartment: FLEET_DEPARTMENT, departmentsOn: true };
 const EMPTY: BaselineData = {
   rules: [], excluded: LEFT_OUT, statuses: [], changes: [], readAt: AS_OF,
   setup: { models: ['claude-haiku-4-5', 'claude-sonnet-4-5', 'gpt-4.1', 'gpt-5-mini', 'llama-3.3-70b', 'prod-gpt4o'], busiestDayUsd: 30 },
@@ -78,7 +91,7 @@ const PROGRESS: BaselineData = {
 const ADDING: BaselineData = {
   ...LIVE,
   statuses: [...STATUSES.map((s, i) => (i >= 9 ? { ...s, status: 'pending' as const } : s)),
-    { fleetId: 'qa-bench', status: 'failed', error: 'Couldn’t reach this fleet. Try again in a minute.', rules: [], updatedAt: AS_OF }],
+    { fleetId: 'qa-bench', status: 'failed', error: 'Couldn’t reach this fleet. Try again in a minute.', rules: [], on: null, updatedAt: AS_OF }],
 };
 const FAILED: BaselineData = { rules: [], excluded: [], statuses: [], changes: [], readAt: AS_OF, failed: true };
 
@@ -91,16 +104,23 @@ const ACTIONS: BaselineActions = {
   status: async () => ({ ok: false as const, error: 'preview' }),
 };
 
-export type PreviewState = 'empty' | 'progress' | 'adding' | 'failed' | 'live' | 'off';
+const DEPT_ACTIONS: DepartmentRuleActions = {
+  save: async () => wait({ ok: true as const, rules: [], fleets: 2 }),
+  status: ACTIONS.status,
+};
+
+export type PreviewState = 'empty' | 'progress' | 'adding' | 'failed' | 'live' | 'off' | 'dept';
 
 export function OrgBaselinePreview({ theme, state }: { theme?: 'light' | 'dark'; state: PreviewState }) {
   const withOrg = state === 'live' || state === 'progress' || state === 'adding';
   const data: OrgTabData = { asOf: AS_OF, unavailable: ['broker-desk'], fleet: null, register: [], fleets: [...FLEETS, ...LEFT_OUT].filter((f) => f !== 'broker-desk').map((f, i) => snapFleet(f, FLEETS.includes(f) ? i : -1, withOrg && FLEETS.includes(f))) };
-  const baseline = { off: null, empty: EMPTY, progress: PROGRESS, adding: ADDING, failed: FAILED, live: LIVE }[state];
+  const baseline = { off: null, empty: EMPTY, progress: PROGRESS, adding: ADDING, failed: FAILED, live: LIVE, dept: LIVE }[state];
   return (
     <div className="wr-shell" data-theme={theme} style={{ minHeight: '100vh', background: 'var(--bg)', color: 'var(--tx)' }}>
       <div style={{ maxWidth: 1440, margin: '0 auto', padding: '24px 24px 80px' }}>
-        <ControlsTab data={data} orgFleets={ORG_FLEETS} windowDays={7} viewerId="u1" consoleMode={false} activeFleet={null} baseline={baseline} baselineActions={ACTIONS} />
+        {state === 'dept'
+          ? <DepartmentRules data={LIVE} departmentId="d-claims" viewer="admin" fleets={data.fleets} fleetIds={ORG_FLEETS.map((f) => f.fleetId)} windowDays={7} actions={DEPT_ACTIONS} />
+          : <ControlsTab data={data} orgFleets={ORG_FLEETS} windowDays={7} viewerId="u1" consoleMode={false} activeFleet={null} baseline={baseline} baselineActions={ACTIONS} />}
       </div>
     </div>
   );

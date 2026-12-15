@@ -14,8 +14,8 @@ import type { OrgTabData } from '@/app/organization/shared';
 
 const nav = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: nav.refresh }), usePathname: () => '/organization', useSearchParams: () => new URLSearchParams('') }));
-const acts = vi.hoisted(() => ({ save: vi.fn(), exclude: vi.fn(), retry: vi.fn(), status: vi.fn() }));
-vi.mock('@/lib/org-baseline-actions', () => ({ saveOrgBaseline: acts.save, setOrgBaselineExclusions: acts.exclude, retryOrgBaselineFleet: acts.retry, readOrgBaselineStatus: acts.status }));
+const acts = vi.hoisted(() => ({ save: vi.fn(), exclude: vi.fn(), retry: vi.fn(), status: vi.fn(), dept: vi.fn() }));
+vi.mock('@/lib/org-baseline-actions', () => ({ saveOrgBaseline: acts.save, setOrgBaselineExclusions: acts.exclude, retryOrgBaselineFleet: acts.retry, readOrgBaselineStatus: acts.status, saveDepartmentBaseline: acts.dept }));
 vi.mock('@/lib/organization-actions', () => ({
   acceptOrgInvitation: vi.fn(), declineOrgInvitation: vi.fn(), inviteOrgMember: vi.fn(), leaveOrg: vi.fn(), removeOrgMember: vi.fn(), setOrgMemberRole: vi.fn(),
   createOrgDepartment: vi.fn(), renameOrgDepartment: vi.fn(), deleteOrgDepartment: vi.fn(), setOrgMemberDepartment: vi.fn(), setOrgDepartmentManager: vi.fn(),
@@ -34,6 +34,7 @@ beforeEach(() => {
 
 const { ControlsTab } = await import('@/app/organization/controls/ControlsTab');
 const { OrgConsoleView } = await import('@/app/organization/org-console-view');
+const { DepartmentRules } = await import('@/app/organization/controls/DepartmentRules');
 
 const AT = '2026-12-13T14:05:00Z';
 const FLEETS = ['claims-intake', 'lead-gen', 'renewals', 'qa-bench', 'sandbox-try'];
@@ -43,7 +44,7 @@ const RULES = [
   rule('or-a', 'model_allowlist', 'watch', { allowedModels: ['model-a', 'model-b'] }),
   rule('or-c', 'spend_cap', 'enforce', { dailyCap: 60, scope: 'day', unit: 'dollars' }, 'block'),
 ];
-const st = (fleetId: string, rules = RULES): BaselineStatus => ({ fleetId, status: 'applied', error: null, updatedAt: AT, rules: rules.map((r) => ({ orgRuleId: r.id, ruleType: r.ruleType, version: 1, ruleId: `gr-${r.id}` })) });
+const st = (fleetId: string, rules = RULES): BaselineStatus => ({ fleetId, status: 'applied', error: null, updatedAt: AT, on: rules.map((r) => r.id), rules: rules.map((r) => ({ orgRuleId: r.id, ruleType: r.ruleType, version: 1, ruleId: `gr-${r.id}` })) });
 const FULL_ERR = 'You can have up to 50 rules for all agents.';
 const LIVE: BaselineData = {
   rules: RULES, excluded: ['qa-bench'], readAt: AT,
@@ -62,7 +63,7 @@ const ORG = FLEETS.map((fleetId, i) => ({ fleetId, label: null, ownerUserId: `u$
 
 let root: Root | null = null;
 let el: HTMLElement;
-beforeEach(() => { el = document.createElement('div'); document.body.append(el); acts.save.mockReset().mockResolvedValue({ ok: true, rules: [], fleets: 3 }); acts.exclude.mockReset().mockResolvedValue({ ok: true, fleets: 1 }); acts.retry.mockReset().mockResolvedValue({ ok: true, outcome: 'applied', error: null }); acts.status.mockReset().mockResolvedValue({ ok: false, error: 'x' }); nav.refresh.mockReset(); });
+beforeEach(() => { el = document.createElement('div'); document.body.append(el); acts.save.mockReset().mockResolvedValue({ ok: true, rules: [], fleets: 3 }); acts.exclude.mockReset().mockResolvedValue({ ok: true, fleets: 1 }); acts.retry.mockReset().mockResolvedValue({ ok: true, outcome: 'applied', error: null }); acts.status.mockReset().mockResolvedValue({ ok: false, error: 'x' }); acts.dept.mockReset().mockResolvedValue({ ok: true, rules: [], fleets: 1 }); nav.refresh.mockReset(); });
 afterEach(() => { act(() => root?.unmount()); root = null; el.remove(); document.body.innerHTML = ''; });
 
 const tab = (baseline: BaselineData | null | undefined) => {
@@ -192,7 +193,7 @@ describe('Org baseline card', () => {
 
   it('a left-out fleet whose rules couldn’t come off is under Needs attention with Retry, and counted', async () => {
     const REACH = 'Couldn’t reach this fleet. Try again in a minute.';
-    tab({ ...LIVE, statuses: [st('claims-intake'), st('lead-gen'), st('renewals'), { fleetId: 'qa-bench', status: 'failed', error: REACH, rules: [], updatedAt: AT }] });
+    tab({ ...LIVE, statuses: [st('claims-intake'), st('lead-gen'), st('renewals'), { fleetId: 'qa-bench', status: 'failed', error: REACH, rules: [], on: null, updatedAt: AT }] });
     expect(document.querySelector('[aria-label="Org baseline totals"]')!.textContent).toContain('qa-bench · Couldn’t take org rules off');
     expect(text()).toContain(REACH);
     click(btn('Retry'));
@@ -204,7 +205,7 @@ describe('Org baseline card', () => {
 
   it('a rejected Retry says so and leaves Retry usable', async () => {
     acts.retry.mockRejectedValue(new Error('network'));
-    tab({ ...LIVE, statuses: [st('claims-intake'), st('lead-gen'), st('renewals'), { fleetId: 'qa-bench', status: 'failed', error: 'Couldn’t reach this fleet. Try again in a minute.', rules: [], updatedAt: AT }] });
+    tab({ ...LIVE, statuses: [st('claims-intake'), st('lead-gen'), st('renewals'), { fleetId: 'qa-bench', status: 'failed', error: 'Couldn’t reach this fleet. Try again in a minute.', rules: [], on: null, updatedAt: AT }] });
     click(btn('Retry'));
     await flush();
     expect(text()).toContain('Couldn’t reach WhiteRoom. Try again.');
@@ -369,5 +370,90 @@ describe('who sees it', () => {
   it('a member never does, even if handed the data', () => {
     act(() => { root = createRoot(el); root.render(h(OrgConsoleView, { mine: mine('member') as never, viewerId: 'u1', consoleMode: false, tab: 'controls', windowDays: 7, data: DATA, baseline: LIVE })); });
     expect(text()).not.toContain('Org baseline');
+  });
+});
+
+describe('departments on the card (department managers MVP §3.1, §3.2)', () => {
+  const CLAIMS_CAP: OrgRule = { ...RULES[1], id: 'dr-cap', mode: 'watch', response: null, params: { dailyCap: 5, scope: 'day', unit: 'dollars' } };
+  const WITH_DEPTS: BaselineData = {
+    ...LIVE,
+    statuses: [{ ...st('claims-intake', [...RULES, CLAIMS_CAP]) }, st('lead-gen'), st('renewals')],
+    departments: [{ id: 'd-claims', name: 'Claims', people: 2, rules: [CLAIMS_CAP] }, { id: 'd-sales', name: 'Sales', people: 1, rules: [] }],
+    fleetDepartment: { 'claims-intake': 'd-claims', 'lead-gen': 'd-sales' },
+    departmentsOn: true,
+  };
+
+  it('a fleet still holding a rule it shouldn’t: Removal failed, not Fully applied', () => {
+    tab({ ...LIVE, statuses: [{ ...st('claims-intake'), on: ['or-a', 'or-c', 'dr-old'] }, st('lead-gen'), st('renewals')] });
+    expect(document.querySelector('[aria-label="Org baseline totals"]')!.textContent).toContain('claims-intake · Removal failed');
+  });
+
+  it('a Claims fleet holding the org’s rules and Claims’ is fully applied; the Departments row opens each department with Manage rules', () => {
+    tab({ ...WITH_DEPTS, statuses: [WITH_DEPTS.statuses[0], st('lead-gen'), { ...st('renewals'), rules: st('renewals').rules }] });
+    expect(document.querySelector('[aria-label="Org baseline totals"]')!.textContent).toContain('3 of 3');
+    expect(row('Departments')!.textContent).toContain('2 departments · 1 has rules');
+    click(row('Departments'));
+    expect(text()).toContain('Spend cap $5 (Watch)');
+    expect(text()).toContain('No rules of its own');
+    const manage = document.querySelector('a[aria-label="Manage Claims rules"]') as HTMLAnchorElement;
+    expect(manage.getAttribute('href')).toBe('/organization?tab=controls&dept=d-claims');
+  });
+
+  it('a Claims fleet missing Claims’ rule needs attention; with the flag off there is no Departments row, the counts the same', () => {
+    tab({ ...WITH_DEPTS, statuses: [st('claims-intake'), st('lead-gen'), st('renewals')], departmentsOn: undefined });
+    expect(document.querySelector('[aria-label="Org baseline totals"]')!.textContent).toContain('claims-intake · Spend cap');
+    expect(row('Departments')).toBeUndefined();
+  });
+
+  const page = (data: BaselineData = WITH_DEPTS) => {
+    act(() => { root = createRoot(el); root.render(h(DepartmentRules, { data, departmentId: 'd-claims', viewer: 'admin', fleets: DATA.fleets, fleetIds: FLEETS, windowDays: 7, actions: { save: acts.dept, status: acts.status } })); });
+  };
+
+  it('the Department rules page: marked for the admin, org and department side by side, Back to org Controls', () => {
+    page();
+    expect(text()).toContain('Claims · You are an org admin · 2 people · 1 fleet');
+    expect((document.querySelector('a.wr-btn') as HTMLAnchorElement).getAttribute('href')).toBe('/organization?tab=controls');
+    expect(row('Spend cap')!.textContent).toBe('Spend capOrgEnforce$60ClaimsWatch$5›');
+    expect(row('Keywords')!.textContent).toBe('KeywordsOrgNot setClaimsNot set›');
+  });
+
+  it('an unset kind opens on Off; Watch shows its fields, checked stricter-only, and saves for the department', async () => {
+    page();
+    click(row('Model allowlist'));
+    expect(text()).toContain('No Claims rule. The org rule still applies.');
+    expect((btn('Save for 1 fleet') as HTMLButtonElement).disabled).toBe(true);
+    click(btn('Watch'));
+    // Picked from the org's models, all of them to start.
+    const boxes = [...document.querySelectorAll('fieldset input[type="checkbox"]')] as HTMLInputElement[];
+    expect(boxes.map((b) => b.checked)).toEqual([true, true]);
+    click(boxes[0]); click(boxes[1]);
+    expect(text()).toContain('Pick at least one model.');
+    click(boxes[1]);
+    click(btn('Save for 1 fleet'));
+    await flush();
+    expect(acts.dept).toHaveBeenCalledWith('d-claims', [{ ruleType: 'model_allowlist', version: null, mode: 'watch', response: null, alsoNotify: false, params: { allowedModels: ['model-b'] } }]);
+    expect(nav.refresh).toHaveBeenCalled();
+  });
+
+  it('a cap at or over the org’s is refused before saving', () => {
+    page();
+    click(row('Spend cap'));
+    const cap = document.querySelector('input[aria-label="Dollars per agent per day"]') as HTMLInputElement;
+    act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(cap, '60'); cap.dispatchEvent(new Event('input', { bubbles: true })); });
+    expect(text()).toContain('Only stricter than the org’s $60.');
+    expect((btn('Save for 1 fleet') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('turning a department rule Off asks first, then takes it away', async () => {
+    page();
+    click(row('Spend cap'));
+    click(btn('Off'));
+    expect(text()).toContain('Claims’ rule comes off. The org rule still applies.');
+    click(btn('Save for 1 fleet'));
+    expect(text()).toContain('Make it weaker?');
+    expect(text()).toContain('Claims’ Spend cap rule comes off 1 fleet. The org’s rule stays.');
+    click(btn('Turn it off'));
+    await flush();
+    expect(acts.dept).toHaveBeenCalledWith('d-claims', [{ ruleType: 'spend_cap', version: 1, remove: true }]);
   });
 });

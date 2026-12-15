@@ -116,7 +116,7 @@ describe('/organization flag', () => {
       process.env.WR_ORG_BASELINE = 'on';
       m.getMyOrganization.mockResolvedValue(withFleets('admin'));
       const el = await page({ tab: 'controls', w: '30' });
-      expect(m.readBaselineData).toHaveBeenCalledWith('o1', ['f1', 'f2', 'sandbox-x']);
+      expect(m.readBaselineData).toHaveBeenCalledWith('o1', ['f1', 'f2', 'sandbox-x'].map((fleetId) => expect.objectContaining({ fleetId })));
       // Never a Sandbox fleet's models; the 30-day snapshot already read is reused.
       expect(m.fetchOrgModels).toHaveBeenCalledWith(['f1', 'f2']);
       expect(m.fetchOrgSnapshot).toHaveBeenCalledTimes(1);
