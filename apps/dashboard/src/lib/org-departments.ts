@@ -14,7 +14,8 @@ import 'server-only';
 // department involved has rules: otherwise no fleet's list changes.
 
 import { db } from '@/lib/db';
-import { bumpOrgGen, ownedFleetIds, syncOrgFleets } from '@/lib/org-baseline-sync';
+import { ownedFleetIds, syncOrgFleets } from '@/lib/org-baseline-sync';
+import { bumpOrgGen } from '@/lib/org-rules-model';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
 import { logOrgAction, mutate, OrgError, type MutationContext } from '@/lib/organizations';
 
