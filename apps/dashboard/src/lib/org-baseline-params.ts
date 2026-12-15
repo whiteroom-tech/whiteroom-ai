@@ -3,11 +3,31 @@
 // validateParams, cleanList, validKeywordParams), so what the org saves is
 // what the engine holds and the self-heal can compare the two. The engine
 // still checks again and has the last word. Returns the params, or the
-// refusal in plain words.
+// refusal in plain words. Also the rule types and which fleets are covered.
+// Pure, so the console, the sync and the fleet page share one answer.
+
+import { isSandboxFleetId } from '@/lib/fleet-helpers';
 
 /** The rule types an org can set (spec §1). One list for the console, the sync and the fleet page. */
 export const ORG_RULE_TYPES = ['model_allowlist', 'spend_cap', 'keyword', 'loop_breaker', 'block_streak'] as const;
 export type OrgRuleType = (typeof ORG_RULE_TYPES)[number];
+
+export const isOrgRuleType = (t: string): t is OrgRuleType => (ORG_RULE_TYPES as readonly string[]).includes(t);
+
+/**
+ * Covered (spec B4): the org's rules go on a fleet when its owner is an
+ * active member of the org, it isn't a Sandbox fleet (they never carry org
+ * rules), and no admin left it out.
+ */
+export function isCovered(fleetId: string, ownerActiveInOrg: boolean, excluded: boolean): boolean {
+  return ownerActiveInOrg && !excluded && !isSandboxFleetId(fleetId);
+}
+
+/** A fleet id as the browser may send one: a string up to 200 characters. */
+export const validFleetId = (v: unknown): v is string => typeof v === 'string' && !!v && v.length <= 200;
+
+/** The dashboard's control_actions record of an org sync, and the engine action it sends. */
+export const ORG_SYNC_ACTION = 'org_rules_sync';
 
 /** The engine's limits (governance.ts). */
 const MAX_LIST = 100;

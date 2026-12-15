@@ -6,20 +6,14 @@
 
 import { RESPONSE_LABEL, RULE_CATEGORY, RULE_LABELS } from '@/lib/governance';
 import { isSandboxFleetId } from '@/lib/fleet-helpers';
-import { isMarker, responseChoices } from '@/lib/controls-view';
+import { isMarker } from '@/lib/controls-view';
 import { fmtCount } from '@/lib/format';
 import { MODE_LABEL } from '@/lib/vocab';
-import { ORG_RULE_TYPES, orgRuleParams, type OrgRuleType } from '@/lib/org-baseline-params';
+import { isOrgRuleType, ORG_RULE_TYPES, orgRuleParams, type OrgRuleType } from '@/lib/org-baseline-params';
+import { defaultResponse } from '@/lib/org-rule-responses';
 // Types only: erased from the browser bundle.
-import type { OrgRule, OrgRuleMode, OrgRuleResponse, RuleResult } from '@/lib/org-baseline-sync';
+import type { OrgRule, OrgRuleMode, OrgRuleResponse, RuleResult } from '@/lib/org-rules-model';
 import type { SnapshotFleet } from '@/lib/org-snapshot';
-
-export const BASELINE_TYPES = ORG_RULE_TYPES;
-export type BaselineType = OrgRuleType;
-export type BaselineMode = OrgRuleMode;
-export type BaselineResponse = OrgRuleResponse;
-/** One org rule as the page has it (org_rules). */
-export type BaselineRule = OrgRule;
 
 /** One fleet's last sync (org_rule_status). */
 export interface BaselineStatus {
@@ -31,7 +25,7 @@ export interface BaselineStatus {
 }
 
 /** A rule's state before or after a change, as the audit log keeps it. */
-export interface RuleSnap { mode: BaselineMode; response: BaselineResponse | null; alsoNotify: boolean; params: Record<string, unknown> }
+export interface RuleSnap { mode: OrgRuleMode; response: OrgRuleResponse | null; alsoNotify: boolean; params: Record<string, unknown> }
 
 interface EntryBase { id: string; actor: string | null; createdAt: string }
 /**
@@ -46,7 +40,7 @@ export type BaselineChange =
 
 /** Everything the card needs, read by the page for an owner or admin with WR_ORG_BASELINE on. */
 export interface BaselineData {
-  rules: BaselineRule[];
+  rules: OrgRule[];
   excluded: string[];
   statuses: BaselineStatus[];
   changes: BaselineChange[];
@@ -65,26 +59,23 @@ export interface BaselineStart { models: string[] | null; busiestDayUsd: number 
 export const ORG_MODELS_DAYS = 7;
 /** The spend cap's blended rate (decision O3): dollars per million tokens. */
 export const BLENDED_USD_PER_M = 3;
-/** A save's fan-out gives up starting batches after 2 minutes: a fleet still pending after this wasn't reached. */
-export const PENDING_MS = 3 * 60_000;
+/** The longest a save's fan-out keeps starting batches after the response; fleets not reached stay pending. */
+export const FAN_OUT_DEADLINE_MS = 120_000;
+/** A fleet still pending this long after a save wasn't reached: the deadline plus a last batch's time. */
+export const PENDING_MS = FAN_OUT_DEADLINE_MS + 60_000;
 /** How many audit entries the Changes list shows. */
 export const CHANGES_SHOWN = 10;
 
-export const RULE_NAME = Object.fromEntries(ORG_RULE_TYPES.map((t) => [t, RULE_LABELS[t]])) as Record<BaselineType, string>;
-export const RULE_CAT = Object.fromEntries(ORG_RULE_TYPES.map((t) => [t, RULE_CATEGORY[t]])) as Record<BaselineType, string>;
+export const RULE_NAME = Object.fromEntries(ORG_RULE_TYPES.map((t) => [t, RULE_LABELS[t]])) as Record<OrgRuleType, string>;
+export const RULE_CAT = Object.fromEntries(ORG_RULE_TYPES.map((t) => [t, RULE_CATEGORY[t]])) as Record<OrgRuleType, string>;
 
-const isType = (t: string): t is BaselineType => (BASELINE_TYPES as readonly string[]).includes(t);
-const nameOf = (t: string) => (isType(t) ? RULE_NAME[t] : t);
+const nameOf = (t: string) => (isOrgRuleType(t) ? RULE_NAME[t] : t);
 
 /** The response a rule acts with: its own, else the engine's default for the type. */
-export const responseOf = (r: { ruleType: string; response: BaselineResponse | null }): BaselineResponse => r.response ?? (r.ruleType === 'block_streak' ? 'pause' : 'block');
-
-/** The "When enforced" choices, as the fleet's Controls page offers them for each type. */
-export const responsesFor = (t: BaselineType): BaselineResponse[] => responseChoices(true, t);
-export const RESPONSE_TEXT = RESPONSE_LABEL;
+export const responseOf = (r: { ruleType: string; response: OrgRuleResponse | null }): OrgRuleResponse => r.response ?? defaultResponse(r.ruleType);
 
 /** What's wrong with these values, in the words the save would refuse them with, or null. */
-export function paramsProblem(type: BaselineType, p: Record<string, unknown>): string | null {
+export function paramsProblem(type: OrgRuleType, p: Record<string, unknown>): string | null {
   const r = orgRuleParams(type, p);
   return typeof r === 'string' ? r : null;
 }
@@ -103,7 +94,7 @@ export function coverage(fleetIds: readonly string[], excluded: readonly string[
 export type FleetState = 'full' | 'partial' | 'none' | 'pending';
 
 /** The org rules the engine has confirmed on this fleet at their current settings. */
-export function confirmedRules(s: BaselineStatus | undefined, rules: readonly BaselineRule[]): BaselineRule[] {
+export function confirmedRules(s: BaselineStatus | undefined, rules: readonly OrgRule[]): OrgRule[] {
   if (!s) return [];
   return rules.filter((r) => s.rules.some((x) => x.orgRuleId === r.id && x.version === r.version && !!x.ruleId && !x.error));
 }
@@ -116,7 +107,7 @@ const fresh = (s: BaselineStatus | undefined, now: number) => s?.status === 'pen
  * current settings, whatever the row's status says; otherwise `partial` (some
  * on) or `none`.
  */
-export function fleetState(s: BaselineStatus | undefined, rules: readonly BaselineRule[], now: number): FleetState {
+export function fleetState(s: BaselineStatus | undefined, rules: readonly OrgRule[], now: number): FleetState {
   if (rules.length === 0) return 'full';
   if (fresh(s, now)) return 'pending';
   const on = confirmedRules(s, rules).length;
@@ -125,7 +116,7 @@ export function fleetState(s: BaselineStatus | undefined, rules: readonly Baseli
 }
 
 /** A fleet missing an org rule (`add`), or left out but still holding them (`remove`). */
-export interface Attention { fleetId: string; kind: 'add' | 'remove'; rules: BaselineType[]; reason: string; next: string; retry: boolean }
+export interface Attention { fleetId: string; kind: 'add' | 'remove'; rules: OrgRuleType[]; reason: string; next: string; retry: boolean }
 
 const FULL = /up to \d+ rules/i;
 const OWNER_OPEN = /owner needs to open it/i;
@@ -144,7 +135,7 @@ export function nextStep(reason: string): { next: string; retry: boolean } {
  * the engine's reason and what to do; then each left-out fleet whose rules
  * couldn't be taken off.
  */
-export function needsAttention(cov: Coverage, rules: readonly BaselineRule[], statuses: readonly BaselineStatus[], now: number): Attention[] {
+export function needsAttention(cov: Coverage, rules: readonly OrgRule[], statuses: readonly BaselineStatus[], now: number): Attention[] {
   const by = new Map(statuses.map((s) => [s.fleetId, s]));
   const out: Attention[] = [];
   for (const f of cov.covered) {
@@ -175,7 +166,7 @@ export interface Summary {
   attention: number;
 }
 
-export function summarize(cov: Coverage, rules: readonly BaselineRule[], statuses: readonly BaselineStatus[], now: number): Summary {
+export function summarize(cov: Coverage, rules: readonly OrgRule[], statuses: readonly BaselineStatus[], now: number): Summary {
   const by = new Map(statuses.map((s) => [s.fleetId, s]));
   const n = { full: 0, partial: 0, none: 0, pending: 0 };
   for (const f of cov.covered) n[fleetState(by.get(f), rules, now)]++;
@@ -206,7 +197,7 @@ export function firstSetup(changes: readonly BaselineChange[]): boolean {
 // ── What a rule caught ──────────────────────────────────────────────
 
 /** What one org rule did in each covered fleet, in the window: acted (Enforce) or would have (Watch). */
-export function caughtByFleet(rule: BaselineRule, fleets: readonly SnapshotFleet[], covered: readonly string[]): Array<{ fleetId: string; n: number }> {
+export function caughtByFleet(rule: OrgRule, fleets: readonly SnapshotFleet[], covered: readonly string[]): Array<{ fleetId: string; n: number }> {
   const cov = new Set(covered);
   const out: Array<{ fleetId: string; n: number }> = [];
   for (const f of fleets) {
@@ -219,16 +210,16 @@ export function caughtByFleet(rule: BaselineRule, fleets: readonly SnapshotFleet
   return out.sort((a, b) => b.n - a.n || a.fleetId.localeCompare(b.fleetId));
 }
 
-const DONE: Record<BaselineResponse, string> = { block: 'Blocked', pause: 'Paused', stop: 'Stopped', notify: 'Alerted' };
-const WOULD: Record<BaselineResponse, string> = { block: 'Would have blocked', pause: 'Would have paused', stop: 'Would have stopped', notify: 'Would have alerted' };
+const DONE: Record<OrgRuleResponse, string> = { block: 'Blocked', pause: 'Paused', stop: 'Stopped', notify: 'Alerted' };
+const WOULD: Record<OrgRuleResponse, string> = { block: 'Would have blocked', pause: 'Would have paused', stop: 'Would have stopped', notify: 'Would have alerted' };
 
 /** "Would have blocked" in Watch, "Blocked" in Enforce; Repeated blocks says paused. */
-export function caughtVerb(rule: { mode: BaselineMode; ruleType: string; response: BaselineResponse | null }): string {
+export function caughtVerb(rule: { mode: OrgRuleMode; ruleType: string; response: OrgRuleResponse | null }): string {
   return rule.mode === 'enforce' ? DONE[responseOf(rule)] : WOULD[responseOf(rule)];
 }
 
 /** A rule row's one line: "Would have blocked 41 in 3 fleets". */
-export function caughtLine(rule: BaselineRule, byFleet: ReadonlyArray<{ n: number }>): string {
+export function caughtLine(rule: OrgRule, byFleet: ReadonlyArray<{ n: number }>): string {
   if (rule.mode === 'off') return 'Off';
   const n = byFleet.reduce((t, x) => t + x.n, 0);
   const f = byFleet.filter((x) => x.n > 0).length;
@@ -236,7 +227,7 @@ export function caughtLine(rule: BaselineRule, byFleet: ReadonlyArray<{ n: numbe
 }
 
 /** Would have acted: what the org's Watch rules would have done in covered fleets, in the window. */
-export function wouldHaveActed(rules: readonly BaselineRule[], fleets: readonly SnapshotFleet[], covered: readonly string[]): Array<{ rule: BaselineRule; n: number }> {
+export function wouldHaveActed(rules: readonly OrgRule[], fleets: readonly SnapshotFleet[], covered: readonly string[]): Array<{ rule: OrgRule; n: number }> {
   return rules.filter((r) => r.mode === 'watch').map((rule) => ({ rule, n: caughtByFleet(rule, fleets, covered).reduce((t, x) => t + x.n, 0) }));
 }
 
@@ -252,7 +243,7 @@ export function money(p: Record<string, unknown>): string {
 }
 
 /** A rule's value in one line, markers counted, never shown. */
-export function valueLine(ruleType: BaselineType, p: Record<string, unknown>): string {
+export function valueLine(ruleType: OrgRuleType, p: Record<string, unknown>): string {
   switch (ruleType) {
     case 'model_allowlist': {
       const m = list(p.allowedModels);
@@ -301,7 +292,7 @@ export function capHint(busiestDayUsd: number | null): string {
 }
 
 /** The setup sheet's starting rules (§1 table), all Watch. */
-export function starterParams(models: readonly string[], cap: number): Record<BaselineType, Record<string, unknown>> {
+export function starterParams(models: readonly string[], cap: number): Record<OrgRuleType, Record<string, unknown>> {
   return {
     model_allowlist: { allowedModels: [...new Set(models)].sort() },
     spend_cap: { dailyCap: cap, scope: 'day', unit: 'dollars' },
@@ -313,8 +304,8 @@ export function starterParams(models: readonly string[], cap: number): Record<Ba
 
 // ── Confirms ────────────────────────────────────────────────────────
 
-const RANK: Record<BaselineMode, number> = { off: 0, watch: 1, enforce: 2 };
-const RESP_RANK: Record<BaselineResponse, number> = { notify: 0, block: 1, pause: 2, stop: 3 };
+const RANK: Record<OrgRuleMode, number> = { off: 0, watch: 1, enforce: 2 };
+const RESP_RANK: Record<OrgRuleResponse, number> = { notify: 0, block: 1, pause: 2, stop: 3 };
 
 /**
  * Whether a change makes the rule weaker: a lower mode, a softer response,
@@ -324,7 +315,7 @@ const RESP_RANK: Record<BaselineResponse, number> = { notify: 0, block: 1, pause
  * number, or a change to any other setting (scope, whole-word matching,
  * ignored tools…), can't be judged, so it asks too.
  */
-export function isWeaker(ruleType: BaselineType, before: RuleSnap, after: RuleSnap): boolean {
+export function isWeaker(ruleType: OrgRuleType, before: RuleSnap, after: RuleSnap): boolean {
   if (before.mode === 'off') return false;
   if (RANK[after.mode] < RANK[before.mode]) return true;
   const rb = responseOf({ ruleType, response: before.response });
@@ -337,7 +328,7 @@ export function isWeaker(ruleType: BaselineType, before: RuleSnap, after: RuleSn
   const a = after.params;
   // Higher is looser; an unreadable new value is unknown, so it counts as looser.
   const looser = (k: string) => { const x = num(a[k]); return x === null || x > (num(b[k]) ?? Infinity); };
-  const compared: Record<BaselineType, string[]> = {
+  const compared: Record<OrgRuleType, string[]> = {
     spend_cap: ['dailyCap'], loop_breaker: ['threshold'], block_streak: ['threshold'], model_allowlist: ['allowedModels'], keyword: ['keywords'],
   };
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
@@ -351,7 +342,7 @@ export function isWeaker(ruleType: BaselineType, before: RuleSnap, after: RuleSn
   }
 }
 
-const ACTS: Record<BaselineResponse, string> = { block: 'block the call', pause: 'pause the agent', stop: 'stop the agent', notify: 'send an alert and let the call through' };
+const ACTS: Record<OrgRuleResponse, string> = { block: 'block the call', pause: 'pause the agent', stop: 'stop the agent', notify: 'send an alert and let the call through' };
 const WINDOW_WORDS: Record<number, string> = { 1: 'In the last 24 hours', 7: 'In the last 7 days', 30: 'In the last 30 days' };
 const CURRENT = 'These are for the current settings.';
 
@@ -361,7 +352,7 @@ const CURRENT = 'These are for the current settings.';
  * the counts are for the settings in force now. A change that also loosens
  * the rule says that too, in the same dialog.
  */
-export function enforceConfirm(name: string, response: BaselineResponse, fleets: number, byFleet: ReadonlyArray<{ fleetId: string; n: number }>, windowDays: number,
+export function enforceConfirm(name: string, response: OrgRuleResponse, fleets: number, byFleet: ReadonlyArray<{ fleetId: string; n: number }>, windowDays: number,
   opts: { wasOff?: boolean; paramsEdited?: boolean; weaker?: boolean } = {}): { title: string; body: string } {
   const hit = byFleet.filter((x) => x.n > 0);
   const total = hit.reduce((t, x) => t + x.n, 0);
@@ -381,7 +372,7 @@ export function weakerConfirm(name: string, fleets: number): { title: string; bo
 
 // ── Changes (the org's audit log) ───────────────────────────────────
 
-const modeWord = (m: BaselineMode) => MODE_LABEL[m];
+const modeWord = (m: OrgRuleMode) => MODE_LABEL[m];
 type SaveChange = Extract<BaselineChange, { kind: 'save' }>['changes'][number];
 
 function paramsLine(ruleType: string, b: Record<string, unknown>, a: Record<string, unknown>): string | null {
@@ -450,7 +441,7 @@ type Target = { ruleType: string; id: string; version: number } | { ruleType: st
  * or past an entry this page couldn't read, they can't be, and the count is
  * left out. Fleets left out or put back carry no count.
  */
-export function changeLines(entries: readonly BaselineChange[], rules: readonly BaselineRule[], statuses: readonly BaselineStatus[], covered: readonly string[]): ChangeLine[] {
+export function changeLines(entries: readonly BaselineChange[], rules: readonly OrgRule[], statuses: readonly BaselineStatus[], covered: readonly string[]): ChangeLine[] {
   const cur = new Map<string, { id: string; version: number } | null>(rules.map((r) => [r.ruleType, { id: r.id, version: r.version }]));
   const by = new Map(statuses.map((s) => [s.fleetId, s]));
   const sorted = [...entries].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -499,7 +490,7 @@ export function parseChange(row: { id: string; actor: string | null; createdAt: 
     if (!v || typeof v !== 'object') return null;
     const o = v as Record<string, unknown>;
     if (o.mode !== 'off' && o.mode !== 'watch' && o.mode !== 'enforce') return null;
-    return { mode: o.mode, response: (typeof o.response === 'string' ? o.response : null) as BaselineResponse | null, alsoNotify: o.alsoNotify === true, params: o.params && typeof o.params === 'object' ? (o.params as Record<string, unknown>) : {} };
+    return { mode: o.mode, response: (typeof o.response === 'string' ? o.response : null) as OrgRuleResponse | null, alsoNotify: o.alsoNotify === true, params: o.params && typeof o.params === 'object' ? (o.params as Record<string, unknown>) : {} };
   };
   const changes: SaveChange[] = [];
   for (const c of d.changes) {
@@ -513,8 +504,8 @@ export function parseChange(row: { id: string; actor: string | null; createdAt: 
 // ── The grid ────────────────────────────────────────────────────────
 
 /** The rule types of the org rules the engine holds in this fleet: the grid's Org tags. */
-export function orgTypesIn(fleet: SnapshotFleet | undefined, rules: readonly BaselineRule[]): Set<string> {
+export function orgTypesIn(fleet: SnapshotFleet | undefined, rules: readonly OrgRule[]): Set<string> {
   if (!fleet?.exists) return new Set();
   const typeOf = new Map(rules.map((r) => [r.id, r.ruleType]));
-  return new Set((fleet.orgRules ?? []).map((o) => typeOf.get(o.orgRuleId)).filter((t): t is BaselineType => !!t));
+  return new Set((fleet.orgRules ?? []).map((o) => typeOf.get(o.orgRuleId)).filter((t): t is OrgRuleType => !!t));
 }

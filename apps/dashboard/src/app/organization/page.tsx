@@ -7,7 +7,8 @@ import { orgConsoleOn, orgOverviewV2On, pickTab, pickWindow } from '@/lib/org-co
 import { fetchOrgModels, fetchOrgSnapshot, readOrgRegister, readOrgSetup, type SnapshotFleet } from '@/lib/org-snapshot';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
 import { readBaselineData } from '@/lib/org-baseline';
-import { BASELINE_TYPES, busiestAgentDayUsd, coverage, type BaselineData } from '@/lib/org-baseline-card-view';
+import { busiestAgentDayUsd, coverage, type BaselineData } from '@/lib/org-baseline-card-view';
+import { ORG_RULE_TYPES } from '@/lib/org-baseline-params';
 import { canManage } from '@/lib/org-roles';
 import { OrganizationView } from './organization-view';
 import { OrgConsoleView } from './org-console-view';
@@ -90,7 +91,7 @@ export default async function OrganizationPage({
 async function readBaseline(orgId: string, ids: string[], fleets: Map<string, SnapshotFleet>, windowDays: number): Promise<BaselineData> {
   try {
     const base = await readBaselineData(orgId, ids);
-    if (base.rules.length >= BASELINE_TYPES.length) return base;
+    if (base.rules.length >= ORG_RULE_TYPES.length) return base;
     const { covered } = coverage(ids, base.excluded);
     const [models, month] = await Promise.all([
       fetchOrgModels(covered),

@@ -12,8 +12,9 @@
 import { after } from 'next/server';
 import { NotAdminError } from '@/lib/admin';
 import { coveredFleetIds, orgMayRetry, readOrgRuleStatus, saveOrgRules, setOrgExclusions } from '@/lib/org-baseline';
-import type { BaselineStatus } from '@/lib/org-baseline-card-view';
-import { markPending, syncOrgFleet, syncOrgFleets, type OrgRule } from '@/lib/org-baseline-sync';
+import { FAN_OUT_DEADLINE_MS, type BaselineStatus } from '@/lib/org-baseline-card-view';
+import { markPending, syncOrgFleet, syncOrgFleets } from '@/lib/org-baseline-sync';
+import type { OrgRule } from '@/lib/org-rules-model';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
 import { canManage, currentActor, getActiveMembership, orgFleets, OrgAccessError, OrgError, type MutationContext } from '@/lib/organizations';
 
@@ -24,7 +25,7 @@ const NOT_ON = 'Org rules aren’t available yet.';
 function refused(err: unknown): { ok: false; error: string } {
   if (err instanceof NotAdminError || err instanceof OrgAccessError) return { ok: false, error: 'Not allowed.' };
   if (err instanceof OrgError) return { ok: false, error: err.message };
-  console.error('[org-baseline] action failed');
+  console.error('[org-baseline] action failed:', (err as Error)?.message);
   return { ok: false, error: 'Something went wrong. Please try again.' };
 }
 
@@ -37,9 +38,6 @@ async function managed(): Promise<MutationContext> {
   return { actor, orgId: membership.orgId, as: 'org' };
 }
 
-/** The longest a fan-out keeps starting batches after the response; fleets not reached stay pending. */
-const FAN_OUT_DEADLINE_MS = 120_000;
-
 /**
  * Marks the fleets pending, then syncs them after the response (Next's
  * after()), 10 at a time with a per-fleet timeout, so a 200-fleet save can't
@@ -47,12 +45,12 @@ const FAN_OUT_DEADLINE_MS = 120_000;
  */
 async function fanOutLater(orgId: string, fleetIds: string[]): Promise<void> {
   // The save has committed: a failed mark mustn't turn it into an error, and the sync still runs.
-  await markPending(orgId, fleetIds).catch(() => console.error('[org-baseline] mark pending failed'));
+  await markPending(orgId, fleetIds).catch((err) => console.error('[org-baseline] mark pending failed:', (err as Error)?.message));
   after(async () => {
     try {
       await syncOrgFleets(orgId, fleetIds, { deadline: Date.now() + FAN_OUT_DEADLINE_MS });
-    } catch {
-      console.error('[org-baseline] fan-out failed');
+    } catch (err) {
+      console.error('[org-baseline] fan-out failed:', (err as Error)?.message);
     }
   });
 }

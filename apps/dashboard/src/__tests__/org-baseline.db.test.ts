@@ -121,7 +121,7 @@ suite('org baseline tables against Postgres', () => {
 
   it('syncing: a member’s fleet is covered, a Sandbox one never, and the result is recorded', async () => {
     const r = await sync.syncOrgFleet('t-o', 'fleet-mem');
-    expect(r).toMatchObject({ covered: true, orgId: 't-o' });
+    expect(r).toMatchObject({ orgId: 't-o' });
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit & { headers: Record<string, string> }];
     expect(init.headers).toMatchObject({ Authorization: 'Bearer wr_tok_mem', 'x-wr-org-sync': 'fleet-mem', 'x-wr-dashboard-user': 't-adm' });
     const gen = Number((await q(`SELECT baseline_gen FROM organizations WHERE id = 't-o'`))[0].baseline_gen);
@@ -131,6 +131,15 @@ suite('org baseline tables against Postgres', () => {
     expect(await sync.syncOrgFleet('t-o', 'sandbox-mem')).toMatchObject({ outcome: 'skipped' });
     expect(await base.coveredFleetIds('t-o')).toEqual(expect.arrayContaining(['fleet-own', 'fleet-mem']));
     expect(await base.coveredFleetIds('t-o')).not.toContain('sandbox-mem');
+  });
+
+  it('an older sync’s result never replaces a newer one (the gen guard)', async () => {
+    const gen = Number((await q(`SELECT baseline_gen FROM organizations WHERE id = 't-o'`))[0].baseline_gen);
+    await q(`UPDATE org_rule_status SET gen = $1, status = 'applied', error = NULL WHERE org_id = 't-o' AND fleet_id = 'fleet-mem'`, [gen + 1000]);
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 503 }));
+    expect(await sync.syncOrgFleet('t-o', 'fleet-mem')).toMatchObject({ outcome: 'failed' });
+    expect((await q(`SELECT status, gen::int FROM org_rule_status WHERE org_id = 't-o' AND fleet_id = 'fleet-mem'`))[0]).toEqual({ status: 'applied', gen: gen + 1000 });
+    await q(`UPDATE org_rule_status SET gen = $1 WHERE org_id = 't-o' AND fleet_id = 'fleet-mem'`, [gen]);
   });
 
   it('exclusions: a left-out fleet is synced empty; only the console’s fleets can be left out', async () => {

@@ -2,8 +2,8 @@
 
 // Where the fleet side of org baseline rules reads from: the server actions,
 // unless a page stands them in (the /dev/controls preview, tests). The view
-// says whether the feature is on and which org sets the rules; the page shares
-// it below with OrgBaselineViewCtx (lib/org-baseline-shown, which imports no
+// says whether the feature is on and which org sets the rules; the page passes
+// it down through OrgBaselineViewCtx (lib/org-baseline-shown, which imports no
 // server code), so the rows, editor and history lines read one answer.
 
 import { createContext } from 'react';
@@ -23,5 +23,4 @@ export const OrgBaselineSourceCtx = createContext<OrgBaselineSource>({
   dismissNotice: dismissOrgBaselineNotice,
 });
 
-export { OrgBaselineViewCtx, type OrgBaselineShown } from '@/lib/org-baseline-shown';
 export type { OrgBaselineView };

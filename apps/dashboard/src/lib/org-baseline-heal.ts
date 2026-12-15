@@ -10,6 +10,7 @@ import { auth } from '@/auth';
 import { fleetOwners } from '@/lib/control-auth';
 import { healOrgFleet, type EngineOrgRule } from '@/lib/org-baseline-sync';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
+import { validFleetId } from '@/lib/org-baseline-params';
 
 const MAX_RULES = 20;
 
@@ -36,10 +37,11 @@ export async function checkOrgRules(fleetId: unknown, rules: unknown): Promise<b
   try {
     const userId = (await auth())?.user?.id;
     const engine = engineRules(rules);
-    if (!userId || typeof fleetId !== 'string' || !fleetId || fleetId.length > 200 || !engine) return false;
+    if (!userId || !validFleetId(fleetId) || !engine) return false;
     if ((await fleetOwners([fleetId])).get(fleetId) !== userId) return false;
     return await healOrgFleet(userId, fleetId, engine);
   } catch {
+    // The session and owner reads can fail; healOrgFleet itself never throws.
     return false;
   }
 }

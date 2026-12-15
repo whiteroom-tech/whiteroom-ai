@@ -5,7 +5,7 @@
 // "dashboard" record is matched to a row by target and time.
 
 import type { AgentHold } from '@/lib/whiteroom/types';
-import { ORG_RULE_TYPES } from '@/lib/org-baseline-params';
+import { isOrgRuleType, ORG_SYNC_ACTION } from '@/lib/org-baseline-params';
 
 export interface ControlActor {
   action: string;
@@ -60,11 +60,6 @@ export function historyWho(entry: { ruleId: string; time: string; by: string }, 
   return closest(actions.filter((a) => a.ruleId === entry.ruleId), entry.time)?.by ?? 'from the dashboard';
 }
 
-/** The dashboard's record of an org baseline sync (lib/org-baseline-sync.ts whoBodies). */
-const ORG_SYNC = 'org_rules_sync';
-/** The rule types an organization can set (org baseline spec §1). */
-const ORG_TYPES: ReadonlySet<string> = new Set(ORG_RULE_TYPES);
-
 /**
  * A rule change the organization made (org baseline rules): to a rule the org
  * sets now, one the engine says came from the org, or one the dashboard
@@ -81,10 +76,10 @@ export function isOrgChange(
   if (orgRuleIds.has(entry.ruleId) || /set by the organization/i.test(entry.description)) return true;
   if (!entry.by.startsWith(USER)) return false;
   const id = entry.by.slice(USER.length);
-  const syncs = actions.filter((a) => a.action === ORG_SYNC && a.userId === id);
+  const syncs = actions.filter((a) => a.action === ORG_SYNC_ACTION && a.userId === id);
   if (syncs.some((a) => a.ruleId === entry.ruleId)) return true;
   const removal = entry.after === null || (entry.after === undefined && /^(Removed|Deleted)\b/i.test(entry.description));
-  return removal && !!entry.ruleType && ORG_TYPES.has(entry.ruleType) && !!closest(syncs.filter((a) => a.ruleId === null), entry.time);
+  return removal && !!entry.ruleType && isOrgRuleType(entry.ruleType) && !!closest(syncs.filter((a) => a.ruleId === null), entry.time);
 }
 
 /**

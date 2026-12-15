@@ -11,11 +11,8 @@ const hook = vi.hoisted(() => vi.fn(async (orgId: string, userId: string, by: st
 vi.mock('@/auth', () => ({ auth: async () => null }));
 vi.mock('@/lib/admin', () => ({ NotAdminError: class extends Error {}, requireAdmin: vi.fn(), logAdminAction: vi.fn() }));
 vi.mock('@/lib/entitlements', () => ({ fleetCountSql: () => '0', resolvePlan: vi.fn() }));
-vi.mock('@/lib/org-baseline-sync', () => ({
-  orgBaselineOn: () => process.env.WR_ORG_BASELINE === 'on',
-  bumpOrgGen: async (_q: unknown, orgId: string) => { log.push(`bump:${orgId}`); },
-  afterMembershipChange: hook,
-}));
+vi.mock('@/lib/org-baseline-sync', () => ({ afterMembershipChange: hook }));
+vi.mock('@/lib/org-rules-model', () => ({ bumpOrgGen: async (_q: unknown, orgId: string) => { log.push(`bump:${orgId}`); } }));
 
 const members = vi.hoisted(() => ({ rows: [] as Array<{ user_id: string; email: string | null; role: string; status: string }> }));
 const query = vi.hoisted(() => vi.fn());
