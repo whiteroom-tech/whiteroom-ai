@@ -9,7 +9,6 @@ const dept = vi.hoisted(() => ({
   create: vi.fn(async () => 'd1'), rename: vi.fn(), remove: vi.fn(), place: vi.fn(), manager: vi.fn(),
 }));
 vi.mock('@/lib/org-departments', () => ({
-  orgDepartmentsOn: () => process.env.WR_ORG_DEPARTMENTS === 'on',
   createDepartment: dept.create, renameDepartment: dept.rename, deleteDepartment: dept.remove, placeMember: dept.place, setManager: dept.manager,
 }));
 vi.mock('@/lib/organizations', async () => {

@@ -107,6 +107,7 @@ const ACTIONS: BaselineActions = {
 const DEPT_ACTIONS: DepartmentRuleActions = {
   save: async () => wait({ ok: true as const, rules: [], fleets: 2 }),
   status: ACTIONS.status,
+  retry: ACTIONS.retry,
 };
 
 export type PreviewState = 'empty' | 'progress' | 'adding' | 'failed' | 'live' | 'off' | 'dept';

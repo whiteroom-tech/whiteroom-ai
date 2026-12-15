@@ -216,15 +216,17 @@ export async function readOrgRuleStatus(orgId: string, fleetIds: readonly string
 /**
  * The org's latest baseline entries (rule saves, the departments' included,
  * fleets left out or put back), newest first, as many as the Changes list shows, each with who made
- * it (their name, else their email).
+ * it (their name, else their email). `department`: only that department's rule saves.
  */
-export async function readBaselineChanges(orgId: string, limit = CHANGES_SHOWN, q: Queryable = db()): Promise<BaselineChange[]> {
+export async function readBaselineChanges(orgId: string, limit = CHANGES_SHOWN, q: Queryable = db(), department: string | null = null): Promise<BaselineChange[]> {
   const { rows } = await q.query(
     `SELECT l.id::text AS id, COALESCE(NULLIF(u.name, ''), l.actor_email) AS actor, l.action, l.created_at, l.details
        FROM organization_audit_log l LEFT JOIN users u ON u.id = l.actor_user_id
-      WHERE l.org_id = $1 AND l.action IN ('baseline.save', 'baseline.exclusions', 'department_rules.save')
+      WHERE l.org_id = $1 AND ${department
+        ? `l.action = 'department_rules.save' AND l.details->>'departmentId' = $3`
+        : `l.action IN ('baseline.save', 'baseline.exclusions', 'department_rules.save')`}
       ORDER BY l.created_at DESC, l.id DESC LIMIT $2`,
-    [orgId, limit],
+    department ? [orgId, limit, department] : [orgId, limit],
   );
   return rows.map((r) => parseChange({ id: r.id as string, actor: (r.actor as string | null) ?? null, action: r.action as string, createdAt: new Date(r.created_at as string).toISOString(), details: r.details }));
 }
@@ -233,14 +235,17 @@ export async function readBaselineChanges(orgId: string, limit = CHANGES_SHOWN, 
  * Everything the Org baseline card reads from the dashboard's own database,
  * for the console's fleets only (each with its owner). Departments and their
  * rules come in one read per table, never one per fleet; each fleet's
- * department is its owner's.
+ * department is its owner's. `department`: a department manager's page
+ * (department managers MVP §5.6), with `fleets` already that department's:
+ * only its rules and its rule saves besides the org's rules.
  */
-export async function readBaselineData(orgId: string, fleets: ReadonlyArray<{ fleetId: string; ownerUserId: string }>): Promise<BaselineData> {
+export async function readBaselineData(orgId: string, fleets: ReadonlyArray<{ fleetId: string; ownerUserId: string }>, department: string | null = null): Promise<BaselineData> {
   const fleetIds = fleets.map((f) => f.fleetId);
   const shown = new Set(fleetIds);
-  const [rules, excluded, statuses, changes, departments, deptRules] = await Promise.all([
-    readOrgRules(orgId), readOrgExclusions(orgId), readOrgRuleStatus(orgId, fleetIds), readBaselineChanges(orgId), readDepartments(orgId), readDepartmentRules(orgId),
+  const [rules, excluded, statuses, changes, all, deptRules] = await Promise.all([
+    readOrgRules(orgId), readOrgExclusions(orgId), readOrgRuleStatus(orgId, fleetIds), readBaselineChanges(orgId, CHANGES_SHOWN, db(), department), readDepartments(orgId), readDepartmentRules(orgId),
   ]);
+  const departments = department ? all.filter((d) => d.id === department) : all;
   const placed = new Map(departments.flatMap((d) => d.people.map((p) => [p.userId, d.id] as const)));
   const fleetDepartment = Object.fromEntries(fleets.flatMap((f) => (placed.has(f.ownerUserId) ? [[f.fleetId, placed.get(f.ownerUserId)!]] : [])));
   return {

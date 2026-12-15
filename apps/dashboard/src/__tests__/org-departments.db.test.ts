@@ -194,6 +194,8 @@ suite('departments against Postgres', () => {
   });
 
   it('allows the department notice kind', async () => {
+    // Placing someone in a department (M3) already left them one: start clean.
+    await q(`DELETE FROM org_console_notice`);
     await q(`INSERT INTO org_console_notice (user_id, org_id, kind) VALUES ('t-mem', 't-o', 'department')`);
     await expect(q(`INSERT INTO org_console_notice (user_id, org_id, kind) VALUES ('t-mem', 't-o', 'other')`)).rejects.toThrow(/check/);
     await q(`DELETE FROM org_console_notice`);

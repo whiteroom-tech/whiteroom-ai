@@ -5,7 +5,8 @@
 // Server-only and NOT a 'use server' module: it takes fleet ids. Its caller,
 // app/api/organization/activity, passes only the fleet ids
 // getManagedOrgFleets returned for that request: an owner or admin, fleets
-// active members own, the Overview page's rule.
+// active members own, the Overview page's rule; a department's manager, its
+// people's. A cached or shared read may hold more; only those come back.
 import 'server-only';
 
 import { PROXY_URL } from '@/lib/whiteroom/client';

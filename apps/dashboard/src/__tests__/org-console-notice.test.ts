@@ -6,16 +6,20 @@ import { createRoot, type Root } from 'react-dom/client';
 // Org console P4, decision O1: existing members are told what the org's owners
 // and admins can now see until they press Got it; new members accept the new
 // invite wording. The SQL is checked against Postgres in org-console-notice.db.test.ts.
-const m = vi.hoisted(() => ({ session: { user: { id: 'u1' } } as { user: { id: string } } | null, noticeFor: vi.fn(), dismissNotice: vi.fn() }));
+const m = vi.hoisted(() => ({ session: { user: { id: 'u1' } } as { user: { id: string } } | null, noticeFor: vi.fn(), dismissNotice: vi.fn(), deptNotice: vi.fn(), access: vi.fn() }));
+vi.mock('server-only', () => ({}));
 vi.mock('@/auth', () => ({ auth: async () => m.session }));
-vi.mock('@/lib/org-console-notice-store', () => ({ noticeFor: m.noticeFor, dismissNotice: m.dismissNotice }));
+vi.mock('@/lib/org-console-notice-store', () => ({ noticeFor: m.noticeFor, dismissNotice: m.dismissNotice, departmentNoticeFor: m.deptNotice, baselineNoticeFor: vi.fn() }));
+vi.mock('@/lib/org-membership', () => ({ orgAccess: m.access }));
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => h('a', { href }, children) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/organization', useSearchParams: () => new URLSearchParams('') }));
 vi.mock('@/lib/organization-actions', () => ({ acceptOrgInvitation: vi.fn(), declineOrgInvitation: vi.fn() }));
 
 import { dismissOrgConsoleNotice, readOrgConsoleNotice } from '@/lib/org-console-notice';
 import { OrgConsoleNotice as Notice, resetOrgConsoleNoticeForTest } from '@/components/OrgConsoleNotice';
-import { OrgNoticeFor } from '@/lib/org-notice-context';
+import { OrgDepartmentNoticeFor, OrgNoticeFor } from '@/lib/org-notice-context';
+import { readOrgDepartmentNotice } from '@/lib/org-baseline-notice';
+import { OrgDepartmentNotice, resetOrgBaselineNoticeForTest } from '@/components/OrgBaselineNotice';
 // As the root layout sets it: the console on, for the signed-in user.
 const OrgConsoleNotice = (p: Parameters<typeof Notice>[0], user = 'u1') => h(OrgNoticeFor.Provider, { value: user }, h(Notice, p));
 // Stands in for a full page load: forgets the module's answer, keeps sessionStorage.
@@ -32,6 +36,8 @@ beforeEach(() => {
   m.session = { user: { id: 'u1' } };
   m.noticeFor.mockReset().mockResolvedValue({ orgName: 'Acme' });
   m.dismissNotice.mockReset().mockResolvedValue(undefined);
+  m.access.mockReset().mockResolvedValue({ orgId: 'o1', orgName: 'Acme', role: 'member', department: { id: 'd1', name: 'Claims' }, manages: false });
+  m.deptNotice.mockReset();
   resetOrgConsoleNoticeForTest();
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -89,6 +95,18 @@ describe('the notice and the invite', () => {
     await mount(h(OrgConsoleNotice, { read, dismiss }));
     expect(read).toHaveBeenCalledTimes(1);
     expect(el.textContent).toBe('');
+  });
+
+  it('with departments on: says the department’s manager sees it too (department managers MVP §3.5); the read says so only with the flag', async () => {
+    const read = vi.fn(async () => ({ orgName: 'Acme', departments: true as const }));
+    await mount(h(OrgConsoleNotice, { read, dismiss: vi.fn(async () => true) }));
+    expect(el.textContent).toContain(`In Acme, org owners, admins and your department’s manager can now see ${ORG_SHARES}.`);
+    expect(await readOrgConsoleNotice()).toEqual({ orgName: 'Acme' });
+    vi.stubEnv('WR_ORG_DEPARTMENTS', 'on');
+    expect(await readOrgConsoleNotice()).toEqual({ orgName: 'Acme', departments: true });
+    // No department: no department's manager to name.
+    m.access.mockResolvedValueOnce({ orgId: 'o1', orgName: 'Acme', role: 'member', department: null, manages: false });
+    expect(await readOrgConsoleNotice()).toEqual({ orgName: 'Acme' });
   });
 
   it('asks nothing when the layout says the console is off or nobody is signed in', async () => {
@@ -156,5 +174,33 @@ describe('the notice and the invite', () => {
     act(() => root!.unmount());
     await mount(h(InvitationCard, { invitation: inv as never, alreadyMember: false }));
     expect(el.textContent).toContain('see your agent fleets and their usage.');
+  });
+});
+
+describe('the department notice read (department managers MVP §3.3)', () => {
+  beforeEach(() => { vi.stubEnv('WR_ORG_BASELINE', 'on'); vi.stubEnv('WR_ORG_DEPARTMENTS', 'on'); resetOrgBaselineNoticeForTest(); sessionStorage.clear(); });
+
+  it('none only without a notice row; a row with no other manager yet is null, so the tab doesn’t remember it', async () => {
+    m.deptNotice.mockResolvedValueOnce(null);
+    expect(await readOrgDepartmentNotice()).toBe('none');
+    m.deptNotice.mockResolvedValueOnce({ department: 'Sales', managers: [] });
+    expect(await readOrgDepartmentNotice()).toBeNull();
+    m.deptNotice.mockResolvedValueOnce({ department: 'Sales', managers: ['Sol Reyes'] });
+    expect(await readOrgDepartmentNotice()).toEqual({ department: 'Sales', managers: ['Sol Reyes'] });
+  });
+
+  it('no manager yet, then one marked: the next page load in the same session shows it', async () => {
+    const el = document.createElement('div'); document.body.appendChild(el);
+    let root: Root | null = null;
+    const show = async () => { await act(async () => { root = createRoot(el); root.render(h(OrgDepartmentNoticeFor.Provider, { value: 'u1' }, h(OrgDepartmentNotice, {}))); }); };
+    m.deptNotice.mockResolvedValueOnce({ department: 'Sales', managers: [] });
+    await show();
+    expect(el.textContent).toBe('');
+    expect(noNoticeThisSession('u1', 'department')).toBe(false);
+    act(() => root?.unmount()); resetOrgBaselineNoticeForTest();
+    m.deptNotice.mockResolvedValueOnce({ department: 'Sales', managers: ['Sol Reyes'] });
+    await show();
+    expect(el.textContent).toContain('Sol Reyes manages Sales, your department.');
+    act(() => root?.unmount()); el.remove();
   });
 });

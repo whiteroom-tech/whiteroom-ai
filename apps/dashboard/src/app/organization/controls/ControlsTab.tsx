@@ -10,7 +10,7 @@ import type { OrgFleetRow } from '@/lib/organizations';
 import type { GovMode, LiveFleet } from '@/lib/org-snapshot';
 import { AGENT_KEY, caughtBy, cellOf, controlRows, controlTotals, offWhereRegulated, regulatedFleets, type ControlRow } from '@/lib/org-controls';
 import { MODE_LABEL as RULE_MODE_LABEL, NOTIFY } from '@/lib/vocab';
-import { orgTypesIn, type BaselineData } from '@/lib/org-baseline-card-view';
+import { departmentRulesByFleet, orgTypesIn, type BaselineData } from '@/lib/org-baseline-card-view';
 import { OrgBaselineCard, type BaselineActions } from './OrgBaseline';
 import { AlertTile, FleetChips, openInFleet, ScopeBanners, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
 
@@ -69,6 +69,14 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
   // A failed read has no rules: no Org tags, never a guess.
   const orgIn = useMemo(() => new Map(baseline && !baseline.failed ? data.fleets.map((f) => [f.fleetId, orgTypesIn(f, baseline.rules)]) : []), [baseline, data.fleets]);
   const hasOrg = (fleetId: string, row: ControlRow) => row.types.some((t) => orgIn.get(fleetId)?.has(t));
+  // Cells holding a department's rule (WR_ORG_DEPARTMENTS on): the department's name as their tag (department managers MVP §5.6).
+  const deptIn = useMemo(() => {
+    if (!baseline?.departmentsOn || baseline.failed) return new Map<string, { name: string; types: Set<string> }>();
+    const rules = departmentRulesByFleet(baseline);
+    const names = new Map((baseline.departments ?? []).map((d) => [d.id, d.name]));
+    return new Map(data.fleets.flatMap((f) => (rules.has(f.fleetId) ? [[f.fleetId, { name: names.get(baseline.fleetDepartment![f.fleetId])!, types: orgTypesIn(f, rules.get(f.fleetId)!) }]] : [])));
+  }, [baseline, data.fleets]);
+  const deptOf = (fleetId: string, row: ControlRow) => { const d = deptIn.get(fleetId); return d && row.types.some((t) => d.types.has(t)) ? d.name : null; };
 
   const caught = rows.filter((r) => r.key !== AGENT_KEY).map((r) => ({ r, c: caughtBy(liveCols, r) }));
   // Bars are blocked and flagged only: trimmed and routed calls aren't caught, and would swamp the scale.
@@ -109,7 +117,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
         <Panel
           title="Each control, in each fleet"
           bodyPadding={0}
-          actions={<span className="wr-org-modekey"><Tag tone="block">Enforce</Tag> stops <Tag tone="warn">{NOTIFY.tag}</Tag> alerts <Tag tone="brand">Watch</Tag> flags only <Tag tone="muted">Off</Tag>{[...orgIn.values()].some((t) => t.size > 0) && <> <Tag tone="org">Org</Tag> includes an org rule</>}</span>}
+          actions={<span className="wr-org-modekey"><Tag tone="block">Enforce</Tag> stops <Tag tone="warn">{NOTIFY.tag}</Tag> alerts <Tag tone="brand">Watch</Tag> flags only <Tag tone="muted">Off</Tag>{[...orgIn.values()].some((t) => t.size > 0) && <> <Tag tone="org">Org</Tag> includes an org rule</>}{[...deptIn.values()].some((d) => d.types.size > 0) && <>; a department’s name, one of its rules</>}</span>}
         >
           <div style={{ overflowX: 'auto' }}>
             <table className="wr-org-grid" style={{ minWidth: 220 + cols.length * 150 }}>
@@ -137,13 +145,16 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
                         const c = cellOf(f, r);
                         const on = pick?.fleetId === id && pick.row === r.key;
                         const org = hasOrg(id, r);
+                        const dept = deptOf(id, r);
                         const note = c.mode === 'off' ? (r.core && regulated.has(id) ? 'regulated' : '') : c.rules === null ? '' : counted(c.rules, 'rule');
                         return (
                           <td key={id}>
                             <button type="button" className="wr-org-cell" aria-pressed={on}
-                              aria-label={`${r.label} in ${nameOf(id)}: ${MODE_LABEL[c.mode]}${org ? ', includes an org rule' : ''}${note ? `, ${note}` : ''}`}
+                              aria-label={`${r.label} in ${nameOf(id)}: ${MODE_LABEL[c.mode]}${org ? ', includes an org rule' : ''}${dept ? `, includes a ${dept} rule` : ''}${note ? `, ${note}` : ''}`}
                               onClick={() => pickCell(on ? null : { fleetId: id, row: r.key })}>
-                              {org ? <span className="wr-orgb-celltags"><Tag tone={MODE_TONE[c.mode]}>{MODE_LABEL[c.mode]}</Tag><Tag tone="org">Org</Tag></span> : <Tag tone={MODE_TONE[c.mode]}>{MODE_LABEL[c.mode]}</Tag>}
+                              {org || dept
+                                ? <span className="wr-orgb-celltags"><Tag tone={MODE_TONE[c.mode]}>{MODE_LABEL[c.mode]}</Tag>{org && <Tag tone="org">Org</Tag>}{dept && <Tag tone="brand">{dept}</Tag>}</span>
+                                : <Tag tone={MODE_TONE[c.mode]}>{MODE_LABEL[c.mode]}</Tag>}
                               {note && <span style={{ fontSize: 'var(--fs-sm)', color: note === 'regulated' ? 'var(--warn)' : 'var(--tx3)' }}>{note}</span>}
                             </button>
                           </td>

@@ -15,7 +15,7 @@ import { fetchFleetUsage, type FleetUsage } from '@/lib/fleet-usage';
 import { canManage, isOrgRole, ORG_ROLES, type OrgRole } from '@/lib/org-roles';
 import { fleetOwners } from '@/lib/control-auth';
 import { afterMembershipChange } from '@/lib/org-baseline-sync';
-import { getActiveMembership, type Membership } from '@/lib/org-membership';
+import { getActiveMembership, managedDepartment, orgAccess, type Membership } from '@/lib/org-membership';
 import { bumpOrgGen } from '@/lib/org-rules-model';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
 
@@ -31,6 +31,14 @@ export class OrgError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'OrgError';
+  }
+}
+
+/** A department manager whose mark has gone (department managers MVP §5.6): "You no longer manage Claims. Reload." */
+export class NotManagerError extends OrgError {
+  constructor(department: string) {
+    super(`You no longer manage ${department}. Reload.`);
+    this.name = 'NotManagerError';
   }
 }
 
@@ -133,41 +141,58 @@ export async function orgFleets(orgId: string, ownedOnly = false): Promise<Array
   return rows.filter((r) => owners.get(r.fleet_id) === r.user_id);
 }
 
+/** The fleets a department's active people own (department managers MVP §5.6): narrowed here, never inside orgFleets(). */
+export async function departmentFleets(orgId: string, departmentId: string): Promise<string[]> {
+  const [{ rows }, fleets] = await Promise.all([
+    db().query(`SELECT user_id FROM org_department_members WHERE org_id = $1 AND department_id = $2`, [orgId, departmentId]),
+    orgFleets(orgId, true),
+  ]);
+  const people = new Set(rows.map((r) => r.user_id as string));
+  return [...new Set(fleets.filter((f) => people.has(f.user_id)).map((f) => f.fleet_id))];
+}
+
 /**
  * Loads one organization. Performs NO authorisation — callers must have
  * established that the viewer may see it, and pass `full` only for a viewer
  * who may see members' fleets (an owner, an admin, or WhiteRoom staff).
+ * `department`: a department manager's view (department managers MVP §5.6):
+ * that department's active people and their fleets, no invited members, no
+ * org audit log.
  */
-async function loadOrganization(orgId: string, full: boolean, ownedOnly = false, withUsage = true): Promise<OrgDetail | null> {
+async function loadOrganization(orgId: string, full: boolean, ownedOnly = false, withUsage = true, department: string | null = null): Promise<OrgDetail | null> {
   const { rows: orgRows } = await db().query(
     `SELECT id, name, created_at::text FROM organizations WHERE id = $1`,
     [orgId],
   );
   if (orgRows.length === 0) return null;
 
-  const [membersRes, fleetRows, auditRes] = await Promise.all([
+  const [membersRes, allFleets, auditRes] = await Promise.all([
     db().query(
       `SELECT u.id, u.email, u.name, m.role, m.status,
               m.created_at::text AS invited_at, m.accepted_at::text AS accepted_at,
               ${fleetCountSql('u')} AS fleet_count
        FROM organization_members m
        JOIN users u ON u.id = m.user_id
-       WHERE m.org_id = $1 ${full ? '' : `AND m.status = 'active'`}
+       WHERE m.org_id = $1 ${full && !department ? '' : `AND m.status = 'active'`}
+         ${department ? `AND m.user_id IN (SELECT user_id FROM org_department_members WHERE org_id = $1 AND department_id = $2)` : ''}
        ORDER BY m.status = 'active' DESC,
                 CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,
                 lower(u.email)`,
-      [orgId],
+      department ? [orgId, department] : [orgId],
     ),
     full ? orgFleets(orgId, ownedOnly) : Promise.resolve(null),
-    full
+    // Membership activity: rule changes are the Org baseline card's Changes list, and would fill the window.
+    full && !department
       ? db().query(
           `SELECT id::text, actor_email, action, target_email, details, created_at::text
-           FROM organization_audit_log WHERE org_id = $1
+           FROM organization_audit_log WHERE org_id = $1 AND action NOT LIKE 'baseline.%' AND action <> 'department_rules.save'
            ORDER BY created_at DESC LIMIT 30`,
           [orgId],
         )
       : Promise.resolve(null),
   ]);
+  const people = department ? new Set(membersRes.rows.map((r) => r.id as string)) : null;
+  const fleetRows = allFleets && people ? allFleets.filter((f) => people.has(f.user_id)) : allFleets;
 
   const usage = fleetRows && withUsage ? await fetchFleetUsage(fleetRows.map((f) => f.fleet_id)) : null;
 
@@ -223,21 +248,27 @@ export interface PendingInvitation {
 export interface MyOrganization {
   membership: Membership | null;
   org: OrgDetail | null;
+  /** Set when `org` is a department manager's view of their department only (department managers MVP §5.6). */
+  department?: { id: string; name: string } | null;
   invitations: PendingInvitation[];
 }
 
 /**
  * The org console's fleets for a user who may see them, and no more: their
  * active membership, owner or admin, and the fleets active members own (the
- * same rule as getMyOrganization({ ownedOnly: true })). Null for anyone else.
+ * same rule as getMyOrganization({ ownedOnly: true })); for a department's
+ * manager, the fleets its people own. Null for anyone else.
  * Two or three small reads, for a route polled every 15 s (the Overview's
  * live feed), instead of the whole page's.
  */
 export async function getManagedOrgFleets(userId: string): Promise<{ orgId: string; fleetIds: string[] } | null> {
-  const membership = await getActiveMembership(userId);
-  if (!membership || !canManage(membership.role)) return null;
-  const rows = await orgFleets(membership.orgId, true);
-  return { orgId: membership.orgId, fleetIds: [...new Set(rows.map((r) => r.fleet_id))] };
+  const access = await orgAccess(userId);
+  if (!access) return null;
+  const dept = managedDepartment(access);
+  if (dept) return { orgId: access.orgId, fleetIds: await departmentFleets(access.orgId, dept.id) };
+  if (!canManage(access.role)) return null;
+  const rows = await orgFleets(access.orgId, true);
+  return { orgId: access.orgId, fleetIds: [...new Set(rows.map((r) => r.fleet_id))] };
 }
 
 /**
@@ -246,12 +277,14 @@ export async function getManagedOrgFleets(userId: string): Promise<{ orgId: stri
  * `ownedOnly`: the org console's consent rule (spec D3), fleets members own.
  * `usage: false` skips the engine's usage read (the console's Overview has
  * its own snapshot): fleets then carry no usage and aren't checked to exist.
+ * `department`: the org console with departments on; a member who manages
+ * their department (not an owner or admin) gets its view (`department` set).
  */
-export async function getMyOrganization({ ownedOnly = false, usage = true }: { ownedOnly?: boolean; usage?: boolean } = {}): Promise<MyOrganization> {
+export async function getMyOrganization({ ownedOnly = false, usage = true, department = false }: { ownedOnly?: boolean; usage?: boolean; department?: boolean } = {}): Promise<MyOrganization> {
   const actor = await currentActor();
 
-  const [membership, invitesRes] = await Promise.all([
-    getActiveMembership(actor.id),
+  const [access, invitesRes] = await Promise.all([
+    orgAccess(actor.id),
     db().query(
       `SELECT m.org_id, o.name, m.role, m.created_at::text, inviter.email AS invited_by${orgBaselineOn() ? `,
               (SELECT count(*)::int FROM org_rules r WHERE r.org_id = m.org_id) AS org_rules` : ''}
@@ -264,11 +297,15 @@ export async function getMyOrganization({ ownedOnly = false, usage = true }: { o
     ),
   ]);
 
-  const org = membership ? await loadOrganization(membership.orgId, canManage(membership.role), ownedOnly, usage) : null;
+  const dept = department ? managedDepartment(access) : null;
+  const org = access ? await loadOrganization(access.orgId, canManage(access.role) || !!dept, ownedOnly, usage, dept?.id ?? null) : null;
+  // Only the membership itself goes to the page: whether they manage a department shows as `department`.
+  const membership: Membership | null = access && { orgId: access.orgId, orgName: access.orgName, role: access.role };
 
   return {
     membership,
     org,
+    ...(dept && { department: dept }),
     invitations: invitesRes.rows.map((r) => ({
       orgId: r.org_id,
       orgName: r.name,
@@ -461,7 +498,7 @@ export async function mutateDepartment<T>(
           `SELECT 1 FROM org_department_members WHERE org_id = $1 AND user_id = $2 AND department_id = $3 AND is_manager`,
           [ctx.orgId, me.user_id, departmentId],
         );
-        if (!mark.length) throw new OrgError(`You no longer manage ${department.name}. Reload.`);
+        if (!mark.length) throw new NotManagerError(department.name);
         actorRole = 'manager';
       }
     }

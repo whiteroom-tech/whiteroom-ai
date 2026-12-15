@@ -5,7 +5,7 @@ import { SessionProvider, useSession } from 'next-auth/react';
 import type { Session } from 'next-auth';
 import { notifyViewerZone, setViewerZone } from '@/lib/zone-time';
 import { setPackStatusUser } from '@/lib/pack-status-shared';
-import { OrgBaselineNoticeFor, OrgNoticeFor } from '@/lib/org-notice-context';
+import { OrgBaselineNoticeFor, OrgDepartmentNoticeFor, OrgNoticeFor } from '@/lib/org-notice-context';
 
 /** Names the signed-in user to the shared compliance status read, ahead of the pages' reads: a sign-out or another account drops it. */
 function PackStatusUser() {
@@ -14,8 +14,8 @@ function PackStatusUser() {
   return null;
 }
 
-/** `orgNoticeFor` / `orgBaselineFor`: the signed-in user's id when the org console / org baseline rules are on (root layout), so the shell may ask for their notices. */
-export function Providers({ children, session, timeZone = null, orgNoticeFor = null, orgBaselineFor = null }: { children: React.ReactNode; session: Session | null; timeZone?: string | null; orgNoticeFor?: string | null; orgBaselineFor?: string | null }) {
+/** `orgNoticeFor` / `orgBaselineFor` / `orgDepartmentFor`: the signed-in user's id when the org console / org baseline rules / departments are on (root layout), so the shell may ask for their notices. */
+export function Providers({ children, session, timeZone = null, orgNoticeFor = null, orgBaselineFor = null, orgDepartmentFor = null }: { children: React.ReactNode; session: Session | null; timeZone?: string | null; orgNoticeFor?: string | null; orgBaselineFor?: string | null; orgDepartmentFor?: string | null }) {
   // The account's saved zone, set before any page below renders so every day
   // and time is in it from the first paint. Quiet here (telling subscribers
   // mid-render would update other components during render); they hear after
@@ -23,5 +23,5 @@ export function Providers({ children, session, timeZone = null, orgNoticeFor = n
   // request, so it must never hold one person's zone.
   if (typeof window !== 'undefined') setViewerZone(timeZone, { quiet: true });
   useEffect(() => { notifyViewerZone(); }, [timeZone]);
-  return <SessionProvider session={session}><PackStatusUser /><OrgNoticeFor.Provider value={orgNoticeFor}><OrgBaselineNoticeFor.Provider value={orgBaselineFor}>{children}</OrgBaselineNoticeFor.Provider></OrgNoticeFor.Provider></SessionProvider>;
+  return <SessionProvider session={session}><PackStatusUser /><OrgNoticeFor.Provider value={orgNoticeFor}><OrgBaselineNoticeFor.Provider value={orgBaselineFor}><OrgDepartmentNoticeFor.Provider value={orgDepartmentFor}>{children}</OrgDepartmentNoticeFor.Provider></OrgBaselineNoticeFor.Provider></OrgNoticeFor.Provider></SessionProvider>;
 }

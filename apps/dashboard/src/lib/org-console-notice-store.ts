@@ -1,13 +1,13 @@
 import 'server-only';
 
-// The org console notice's rows (migration 024), and the org baseline's
-// (kind 'baseline', migration 025). Who is asking is decided by the caller
+// The org console notice's rows (migration 024), the org baseline's
+// (kind 'baseline', migration 025) and a department's (kind 'department', 026). Who is asking is decided by the caller
 // (org-console-notice); this file only reads and deletes.
 
 import { db } from '@/lib/db';
 import { coveredAmong } from '@/lib/org-rules-model';
 
-export type NoticeKind = 'console' | 'baseline';
+export type NoticeKind = 'console' | 'baseline' | 'department';
 
 /**
  * Whether org_console_notice has its kind column (migration 025). Once seen
@@ -100,4 +100,29 @@ async function hasCoveredFleet(userId: string, orgId: string): Promise<boolean> 
   const { fleetOwners } = await import('@/lib/control-auth');
   const owners = await fleetOwners(candidates);
   return candidates.some((f) => owners.get(f) === userId);
+}
+
+/**
+ * The department notice (department managers MVP §3.3): the member's
+ * department now and who manages it (each by name, else email), while they
+ * have it to see. Null when there's no notice row; `managers` empty while no
+ * one else manages their department yet (the row stays, so it shows once
+ * someone does). Reads only.
+ * Asked only with WR_ORG_DEPARTMENTS on, so 026 is there.
+ */
+export async function departmentNoticeFor(userId: string): Promise<{ department: string; managers: string[] } | null> {
+  const { rows } = await db().query(
+    `SELECT d.name,
+            ARRAY(SELECT COALESCE(NULLIF(u.name, ''), u.email) FROM org_department_members x JOIN users u ON u.id = x.user_id
+                   WHERE x.org_id = d.org_id AND x.department_id = d.id AND x.is_manager AND x.user_id <> $1
+                   ORDER BY lower(COALESCE(NULLIF(u.name, ''), u.email))) AS managers
+       FROM org_console_notice n
+       JOIN organization_members m ON m.org_id = n.org_id AND m.user_id = n.user_id AND m.status = 'active'
+       JOIN org_department_members dm ON dm.org_id = n.org_id AND dm.user_id = n.user_id
+       JOIN org_departments d ON d.org_id = dm.org_id AND d.id = dm.department_id
+      WHERE n.user_id = $1 AND n.kind = 'department'`,
+    [userId],
+  );
+  if (!rows[0]) return null;
+  return { department: rows[0].name as string, managers: ((rows[0].managers ?? []) as Array<string | null>).filter((x): x is string => !!x) };
 }

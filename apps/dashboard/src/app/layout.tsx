@@ -7,6 +7,7 @@ import { Providers } from './providers';
 import { headers } from 'next/headers';
 import { auth } from '@/auth';
 import { orgConsoleOn } from '@/lib/org-console';
+import { orgDepartmentsOn } from '@/lib/org-departments-flag';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
 import { NONCE_HEADER } from '@/lib/csp';
 import { savedTimeZone } from '@/lib/saved-zone';
@@ -51,7 +52,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
       </head>
       <body className="bg-navy-950 text-navy-50 antialiased">
-        <Providers session={session} timeZone={timeZone} orgNoticeFor={orgConsoleOn() ? session?.user?.id ?? null : null} orgBaselineFor={orgBaselineOn() ? session?.user?.id ?? null : null}>
+        <Providers session={session} timeZone={timeZone} orgNoticeFor={orgConsoleOn() ? session?.user?.id ?? null : null} orgBaselineFor={orgBaselineOn() ? session?.user?.id ?? null : null}
+          orgDepartmentFor={orgBaselineOn() && orgDepartmentsOn() ? session?.user?.id ?? null : null}>
           <AnalyticsInit />
           {children}
         </Providers>

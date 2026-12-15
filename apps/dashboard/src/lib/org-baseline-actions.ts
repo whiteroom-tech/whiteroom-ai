@@ -7,7 +7,9 @@
 // organization's lock inside each write (organizations.ts mutate()).
 // A department's rules (department managers MVP §5.4) are saved by an org
 // owner or admin or that department's manager, checked under the lock in
-// mutateDepartment(), and only with WR_ORG_DEPARTMENTS on.
+// mutateDepartment(), and only with WR_ORG_DEPARTMENTS on. Its page polls and
+// retries through its own actions, limited to that department's fleets and
+// refused to a manager whose mark has gone (§5.6).
 //
 // Kept apart from lib/organization-actions.ts, which the sidebar imports: a
 // 'use server' module's exports are named in the bundle of whatever imports it.
@@ -15,19 +17,25 @@
 import { after } from 'next/server';
 import { NotAdminError } from '@/lib/admin';
 import { coveredFleetIds, orgMayRetry, readOrgRuleStatus, saveOrgRules, setOrgExclusions } from '@/lib/org-baseline';
+import { isSandboxFleetId } from '@/lib/fleet-helpers';
 import { FAN_OUT_DEADLINE_MS, type BaselineStatus } from '@/lib/org-baseline-card-view';
 import { markPending, syncOrgFleet, syncOrgFleets } from '@/lib/org-baseline-sync';
 import { departmentFleetIds, saveDepartmentRules } from '@/lib/org-department-rules';
-import { orgDepartmentsOn } from '@/lib/org-departments';
+import { departmentMark } from '@/lib/org-departments';
+import { orgDepartmentsOn } from '@/lib/org-departments-flag';
 import type { OrgRule } from '@/lib/org-rules-model';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
-import { canManage, currentActor, getActiveMembership, orgFleets, OrgAccessError, OrgError, type MutationContext, type OrgRole } from '@/lib/organizations';
+import {
+  canManage, currentActor, departmentFleets, getActiveMembership, NotManagerError, orgFleets, OrgAccessError, OrgError, type MutationContext, type OrgRole,
+} from '@/lib/organizations';
 
-export type BaselineResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+/** `denied`: a manager whose mark has gone. Their page stops polling and says so. */
+export type BaselineResult<T = object> = ({ ok: true } & T) | { ok: false; error: string; denied?: true };
 
 const NOT_ON = 'Org rules aren’t available yet.';
 
-function refused(err: unknown): { ok: false; error: string } {
+function refused(err: unknown): { ok: false; error: string; denied?: true } {
+  if (err instanceof NotManagerError) return { ok: false, error: err.message, denied: true };
   if (err instanceof NotAdminError || err instanceof OrgAccessError) return { ok: false, error: 'Not allowed.' };
   if (err instanceof OrgError) return { ok: false, error: err.message };
   console.error('[org-baseline] action failed:', (err as Error)?.message);
@@ -140,6 +148,44 @@ export async function readOrgBaselineStatus(): Promise<BaselineResult<{ statuses
     const ctx = await managed();
     const ids = (await orgFleets(ctx.orgId, true)).map((f) => f.fleet_id);
     return { ok: true, statuses: await readOrgRuleStatus(ctx.orgId, ids), readAt: new Date().toISOString() };
+  } catch (err) {
+    return refused(err);
+  }
+}
+
+/**
+ * A department's fleets, for its page's poll and Retry (department managers
+ * MVP §5.6): an org owner or admin of the caller's own org, or that
+ * department's manager, read fresh on every call. Its people's owned fleets,
+ * covered or left out, as the org's poll reads the console's.
+ */
+async function departmentScope(rawId: unknown): Promise<MutationContext & { fleetIds: string[] }> {
+  if (!orgDepartmentsOn()) throw new OrgAccessError();
+  if (typeof rawId !== 'string' || !rawId || rawId.length > 64) throw new OrgError('Choose a department.');
+  const ctx = await ownOrg();
+  const mark = await departmentMark(ctx.orgId, rawId, ctx.actor.id);
+  if (!mark) throw new OrgError('That department no longer exists. Reload.');
+  if (!canManage(ctx.role) && !mark.manages) throw new NotManagerError(mark.name);
+  return { ...ctx, fleetIds: await departmentFleets(ctx.orgId, rawId) };
+}
+
+/** The Department rules page's progress poll: its fleets' last sync. Read-only. */
+export async function readDepartmentBaselineStatus(departmentId: unknown): Promise<BaselineResult<{ statuses: BaselineStatus[]; readAt: string }>> {
+  try {
+    const { orgId, fleetIds } = await departmentScope(departmentId);
+    return { ok: true, statuses: await readOrgRuleStatus(orgId, fleetIds), readAt: new Date().toISOString() };
+  } catch (err) {
+    return refused(err);
+  }
+}
+
+/** Retry from the Department rules page: syncs one of the department's fleets, now. Any other fleet is refused. */
+export async function retryDepartmentBaselineFleet(departmentId: unknown, fleetId: unknown): Promise<BaselineResult<{ outcome: string; error: string | null }>> {
+  try {
+    const ctx = await departmentScope(departmentId);
+    if (typeof fleetId !== 'string' || isSandboxFleetId(fleetId) || !ctx.fleetIds.includes(fleetId)) throw new OrgError('That fleet isn’t in this department.');
+    const r = await syncOrgFleet(ctx.orgId, fleetId, { by: ctx.actor.id });
+    return { ok: true, outcome: r.outcome, error: r.error ?? null };
   } catch (err) {
     return refused(err);
   }

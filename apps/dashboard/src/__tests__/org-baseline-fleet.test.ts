@@ -14,7 +14,7 @@ import type { ControlActor } from '@/lib/control-actors';
 import './support/dialog';
 
 const m = vi.hoisted(() => ({
-  view: { on: true, orgName: 'Northwind Mutual', labels: { admin1: 'Priya Shah (org admin)' } } as { on: boolean; orgName: string | null; labels: Record<string, string> },
+  view: { on: true, orgName: 'Northwind Mutual', labels: { admin1: 'Priya Shah (org admin)' } } as { on: boolean; orgName: string | null; labels: Record<string, string>; sources?: Record<string, { kind: 'org' | 'department'; name: string; manager: string | null }>; updating?: string | null },
   viewCalls: [] as unknown[][],
   viewFails: false,
   rules: [] as GovernanceRule[],
@@ -54,8 +54,9 @@ const { default: ControlsPage } = await import('@/app/(citadel)/controls/page');
 const { duplicateRules, keywordGaps, orgCapNote, ownRules, spendOverlap } = await import('@/lib/controls-view');
 const { isOrgChange, orgChangeWho } = await import('@/lib/control-actors');
 const { orgHistoryText } = await import('@/lib/rule-history');
-const { OrgBaselineNotice, baselineNoticeText, resetOrgBaselineNoticeForTest } = await import('@/components/OrgBaselineNotice');
-const { OrgBaselineNoticeFor } = await import('@/lib/org-notice-context');
+const { OrgBaselineNotice, OrgDepartmentNotice, baselineNoticeText, departmentNoticeHead, resetOrgBaselineNoticeForTest } = await import('@/components/OrgBaselineNotice');
+const { OrgBaselineNoticeFor, OrgDepartmentNoticeFor } = await import('@/lib/org-notice-context');
+const { setByLine } = await import('@/app/(citadel)/controls/_components/OrgRulePanel');
 const { checkOrgRules } = await import('@/lib/org-baseline-heal');
 const { InvitationCard, joiningApplies } = await import('@/app/organization/organization-view');
 
@@ -88,6 +89,42 @@ describe('which cap applies', () => {
     expect(orgCapNote(cap('c1', 40, { response: 'pause' }), [{ ...org, response: 'pause' }])).toBe('Your $40 cap is lower, so it applies.');
     expect(orgCapNote(org, [org, cap('c1', 80)])).toBeNull();
     expect(orgCapNote(cap('c1', 80), [cap('c2', 60)])).toBeNull();
+  });
+});
+
+describe('which cap applies, with a department’s cap (department managers MVP §3.3, test 17)', () => {
+  const org = cap('o2', 10, { orgRuleId: 'or-cap' });
+  const claims = (dailyCap: number, o: Partial<GovernanceRule> = {}) => cap('d1', dailyCap, { orgRuleId: 'dr-cap', ...o });
+  const src = { 'or-cap': { kind: 'org', name: 'Northwind Mutual' }, 'dr-cap': { kind: 'department', name: 'Claims' } };
+  it('a lower department alert beside the org’s block says both', () => {
+    const rules = [org, claims(5, { response: 'notify' })];
+    expect(orgCapNote(rules[1], rules, src)).toBe('Alerts at $5 (Claims’ cap). Stops calls at $10 (the org’s cap).');
+    expect(orgCapNote(rules[0], rules, src)).toBe('Alerts at $5 (Claims’ cap). Stops calls at $10 (the org’s cap).');
+  });
+  it('two blocks: the lower applies; an alert is never compared with a block; Watch only records', () => {
+    expect(orgCapNote(org, [org, claims(5)], src)).toBe('Claims’ $5 cap is lower, so it applies.');
+    expect(orgCapNote(org, [org, claims(5), cap('c1', 3)], src)).toBe('Your $3 cap is lower, so it applies.');
+    expect(orgCapNote(org, [org, claims(12, { response: 'notify' })], src)).toBeNull();
+    // Equal caps: neither is lower.
+    expect(orgCapNote(org, [org, claims(10)], src)).toBeNull();
+    expect(orgCapNote(org, [org, claims(10), cap('c1', 10)], src)).toBeNull();
+    expect(orgCapNote(org, [org, claims(5, { mode: 'watch' })], src)).toBe('Claims’ $5 cap is on Watch, so it only records.');
+    // A token cap, or a cap per run, isn't compared with dollars a day.
+    expect(orgCapNote(org, [org, claims(5, { params: { dailyCap: 5, unit: 'tokens', scope: 'day' } })], src)).toBeNull();
+  });
+  it('without sources (departments off) the department’s cap reads as the org’s, as today', () => {
+    expect(orgCapNote(cap('c1', 80), [org, claims(5), cap('c1', 80)])).toBe('The org’s $10 cap is lower, so it applies.');
+  });
+});
+
+describe('who set a rule (department managers MVP §3.3)', () => {
+  it('the org, a department with its manager, and a department with none', () => {
+    expect(setByLine('Northwind Mutual')).toBe('Set by Northwind Mutual. Ask an org admin to change it.');
+    expect(setByLine('Northwind Mutual', { kind: 'department', name: 'Claims', manager: 'Dana Lee' })).toBe('Set by Claims (Dana Lee). Ask them to change it.');
+    expect(setByLine('Northwind Mutual', { kind: 'department', name: 'Sales', manager: null })).toBe('Set by Sales. Sales has no manager, so ask your org admin.');
+    // Claims' manager on their own fleet: not told to ask themselves.
+    expect(setByLine('Northwind Mutual', { kind: 'department', name: 'Claims', manager: null, you: true })).toBe('Set by Claims (you).');
+    expect(setByLine('Northwind Mutual', { kind: 'department', name: 'Claims', manager: 'Sam Ortiz', you: true })).toBe('Set by Claims (you).');
   });
 });
 
@@ -206,6 +243,28 @@ describe('the Controls page', () => {
     expect(recent.textContent).not.toContain('Undo this change');
   });
 
+  it('a department’s rule: its name as the tag, the same lock, “Set by Claims (Dana Lee)”; the updating note once, above the rules', async () => {
+    m.rules = [...ORG_RULES, { ...base, id: 'd1', orgRuleId: 'dr-tools', ruleType: 'tool_list', mode: 'watch', params: { blockedTools: ['send_email'] } }];
+    m.view = {
+      on: true, orgName: 'Northwind Mutual', labels: { admin1: 'Dana Lee (Claims manager)' }, updating: 'Claims',
+      sources: { 'or-allow': { kind: 'org', name: 'Northwind Mutual', manager: null }, 'dr-tools': { kind: 'department', name: 'Claims', manager: 'Dana Lee' } },
+    };
+    await mount();
+    // Above the list, even before the new rule has a row to open.
+    const note = el.querySelector('p[role="status"]')!;
+    expect(note.textContent).toBe('Claims is updating a rule; this page shows what is on the fleet now.');
+    expect(note.compareDocumentPosition(el.querySelector('button.ctl-row')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const tools = [...el.querySelectorAll('button.ctl-row')].find((b) => b.querySelector('.wr-tag')?.textContent === 'Claims') as HTMLButtonElement;
+    expect(tools).toBeTruthy();
+    expect(tools.querySelector('.ctl-row__lock')?.getAttribute('title')).toBe('Set by Claims (Dana Lee)');
+    expect(row('Model allowlist', true).querySelector('.ctl-row__lock')?.getAttribute('title')).toBe('Set by Northwind Mutual');
+    await act(async () => { tools.click(); }); await flush();
+    const panel = el.querySelector('aside[aria-label="Rule set by your organization"]')!;
+    expect(panel.textContent).toContain('Set by Claims (Dana Lee). Ask them to change it.');
+    expect(panel.textContent).not.toContain('is updating a rule');
+    expect(el.textContent!.split('is updating a rule')).toHaveLength(2);
+  });
+
   it('the view is asked once, with the accounts the history names; no member ids come back', async () => {
     await mount();
     expect(m.viewCalls).toEqual([['f1', ['admin1']]]);
@@ -272,6 +331,35 @@ describe('the one-time notice', () => {
     await act(async () => { root = createRoot(el); root.render(h(OrgBaselineNoticeFor.Provider, { value: 'u1' }, h(OrgBaselineNotice, { read, dismiss: vi.fn() }))); });
     expect(read).toHaveBeenCalledTimes(1);
     expect(el.textContent).toBe('');
+  });
+
+  it('the department notice: who manages it, what they can do, its tag; once, and again after a move (department managers MVP §3.3)', async () => {
+    const notice = { department: 'Claims', managers: ['Dana Lee'] };
+    const read = vi.fn(async () => notice as typeof notice | 'none');
+    const dismiss = vi.fn(async () => true);
+    const show = async () => { await act(async () => { root = createRoot(el); root.render(h(OrgDepartmentNoticeFor.Provider, { value: 'u1' }, h(OrgDepartmentNotice, { read, dismiss }))); }); };
+    await show();
+    expect(el.textContent).toBe('Dana Lee manages Claims, your department. They can see your fleets and set rules on them. Their rules are marked Claims.Got it');
+    await act(async () => { [...el.querySelectorAll('button')].find((b) => b.textContent === 'Got it')!.click(); });
+    expect(el.textContent).toBe('');
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    // The next page load: the server has nothing, so nothing shows.
+    act(() => root?.unmount()); resetOrgBaselineNoticeForTest(); sessionStorage.clear();
+    read.mockResolvedValueOnce('none');
+    await show();
+    expect(el.textContent).toBe('');
+    // Moved to Sales: the server has a new notice, and the next page load shows it.
+    act(() => root?.unmount()); resetOrgBaselineNoticeForTest(); sessionStorage.clear();
+    read.mockResolvedValueOnce({ department: 'Sales', managers: ['Sol Reyes', 'Kai Tan'] });
+    await show();
+    expect(el.textContent).toContain('Sol Reyes and Kai Tan manage Sales, your department.');
+  });
+
+  it('the department notice: nothing with the flag off (no user)', async () => {
+    const read = vi.fn(async () => ({ department: 'Claims', managers: ['Dana Lee'] }));
+    await act(async () => { root = createRoot(el); root.render(h(OrgDepartmentNoticeFor.Provider, { value: null }, h(OrgDepartmentNotice, { read, dismiss: vi.fn() }))); });
+    expect(read).not.toHaveBeenCalled();
+    expect(departmentNoticeHead({ department: 'Claims', managers: ['A', 'B', 'C'] })).toBe('A, B and C manage Claims, your department.');
   });
 
   it('one rule reads as one rule', () => {

@@ -6,7 +6,7 @@ import { Sidebar } from '@/components/Sidebar';
 import { PhoneTabBar } from '@/components/PhoneTabBar';
 import { AccountClosingBanner } from '@/components/AccountClosingBanner';
 import { OrgConsoleNotice } from '@/components/OrgConsoleNotice';
-import { OrgBaselineNotice } from '@/components/OrgBaselineNotice';
+import { OrgBaselineNotice, OrgDepartmentNotice } from '@/components/OrgBaselineNotice';
 import { AccountPlanBanner } from '@/components/AccountPlanBanner';
 import { applyTheme, storedTheme } from '@/lib/theme';
 
@@ -56,6 +56,7 @@ export function AppShell({ children, fleet }: { children: React.ReactNode; /** T
         <AccountPlanBanner />
         <OrgConsoleNotice />
         <OrgBaselineNotice />
+        <OrgDepartmentNotice />
         {children}
       </main>
       {menuOpen && <div className="wr-menu-scrim" aria-hidden="true" onClick={closeMenu} />}

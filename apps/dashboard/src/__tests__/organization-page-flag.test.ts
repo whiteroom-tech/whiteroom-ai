@@ -103,6 +103,23 @@ describe('/organization flag', () => {
       expect(m.fetchOrgModels).not.toHaveBeenCalled();
     });
 
+    it('a department’s manager (department managers MVP §3.2): asked for in department mode, gets Controls, and the card reads only their department', async () => {
+      process.env.WR_ORG_BASELINE = 'on';
+      process.env.WR_ORG_DEPARTMENTS = 'on';
+      m.getMyOrganization.mockResolvedValue({ ...withFleets('member'), department: { id: 'd-claims', name: 'Claims' }, org: { fleets: [{ fleetId: 'f1' }] } });
+      const el = await page({ tab: 'controls', dept: 'd-sales' });
+      expect(m.getMyOrganization).toHaveBeenCalledWith({ ownedOnly: true, usage: false, department: true });
+      expect(el.props).toMatchObject({ tab: 'controls', department: 'd-claims', departmentsOn: true });
+      expect(m.fetchOrgSnapshot).toHaveBeenCalledWith(['f1'], 7);
+      expect(m.readBaselineData).toHaveBeenCalledWith('o1', [expect.objectContaining({ fleetId: 'f1' })], 'd-claims');
+      // A member who doesn't manage: People only, nothing read.
+      m.fetchOrgSnapshot.mockClear();
+      m.getMyOrganization.mockResolvedValue(withFleets('member'));
+      expect((await page({ tab: 'controls' })).props.tab).toBe('people');
+      expect(m.fetchOrgSnapshot).not.toHaveBeenCalled();
+      delete process.env.WR_ORG_DEPARTMENTS;
+    });
+
     it('a failed model read leaves the starting allowlist empty (null), and the card still shows', async () => {
       process.env.WR_ORG_BASELINE = 'on';
       m.getMyOrganization.mockResolvedValue(withFleets('admin'));
@@ -116,7 +133,7 @@ describe('/organization flag', () => {
       process.env.WR_ORG_BASELINE = 'on';
       m.getMyOrganization.mockResolvedValue(withFleets('admin'));
       const el = await page({ tab: 'controls', w: '30' });
-      expect(m.readBaselineData).toHaveBeenCalledWith('o1', ['f1', 'f2', 'sandbox-x'].map((fleetId) => expect.objectContaining({ fleetId })));
+      expect(m.readBaselineData).toHaveBeenCalledWith('o1', ['f1', 'f2', 'sandbox-x'].map((fleetId) => expect.objectContaining({ fleetId })), null);
       // Never a Sandbox fleet's models; the 30-day snapshot already read is reused.
       expect(m.fetchOrgModels).toHaveBeenCalledWith(['f1', 'f2']);
       expect(m.fetchOrgSnapshot).toHaveBeenCalledTimes(1);

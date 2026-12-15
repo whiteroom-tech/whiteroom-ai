@@ -27,7 +27,7 @@ vi.mock('@/lib/organization-actions', () => ({
   createOrgDepartment: vi.fn(), renameOrgDepartment: vi.fn(), deleteOrgDepartment: vi.fn(), setOrgMemberDepartment: vi.fn(), setOrgDepartmentManager: vi.fn(),
 }));
 // The Controls tab's Org baseline card imports these server actions; nothing here calls them.
-vi.mock('@/lib/org-baseline-actions', () => ({ saveOrgBaseline: vi.fn(), setOrgBaselineExclusions: vi.fn(), retryOrgBaselineFleet: vi.fn(), readOrgBaselineStatus: vi.fn(), saveDepartmentBaseline: vi.fn() }));
+vi.mock('@/lib/org-baseline-actions', () => ({ saveOrgBaseline: vi.fn(), setOrgBaselineExclusions: vi.fn(), retryOrgBaselineFleet: vi.fn(), readOrgBaselineStatus: vi.fn(), saveDepartmentBaseline: vi.fn(), readDepartmentBaselineStatus: vi.fn(), retryDepartmentBaselineFleet: vi.fn() }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: React.ReactNode }) => h('div', { 'data-shell': 'app' }, children) }));
 vi.mock('@/components/SidebarPreferences', () => ({ SidebarPreferences: () => h('div', { 'data-prefs': 'theme and text size' }) }));
 vi.mock('@/components/AccountClosingBanner', () => ({ AccountClosingBanner: () => null }));
@@ -540,6 +540,53 @@ describe('org console, Overview', () => {
   });
 });
 
+
+describe('org console, a department’s manager (department managers MVP §3.2, test 1)', () => {
+  const dana = (): Mine => {
+    const m = mineFor('member');
+    return {
+      ...m,
+      department: { id: 'd-claims', name: 'Claims' },
+      org: {
+        ...m.org!, usageWindowDays: 7, audit: null,
+        members: [{ userId: 'u2', email: 'ana@acme.test', name: null, role: 'member', status: 'active', invitedAt: now, acceptedAt: now, fleetCount: 1 }],
+        fleets: [{ fleetId: 'fleet-claims', label: null, ownerUserId: 'u2', ownerEmail: 'ana@acme.test', exists: true, agentCount: 3, spend: { calls: 40, inputTokens: 1, outputTokens: 1, costMicros: 2_000_000 } }],
+      },
+    };
+  };
+
+  it('People and fleets: the four tabs, the department’s fleets and people, no member controls, no invited members, no org log', () => {
+    render({ mine: dana() });
+    expect(el.querySelector('h2')!.textContent).toBe('Claims · Department manager · Acme');
+    for (const s of ['Overview', 'Controls', 'Risk and compliance', 'fleet-claims', 'ana@acme.test', 'Leave organization']) expect(text()).toContain(s);
+    for (const s of ['Membership activity', 'Invite', 'owner@acme.test', 'invited']) expect(text()).not.toContain(s);
+    expect(el.querySelector('select')).toBeNull();
+    expect([...el.querySelectorAll('button')].some((b) => /Remove/.test(b.textContent ?? ''))).toBe(false);
+  });
+
+  it('Controls: the Department rules page for Claims, as its manager, with no way to the org’s Controls', () => {
+    const data = { asOf: now, unavailable: [], fleet: null, register: [], fleets: [{ fleetId: 'fleet-claims', exists: true as const, truncated: false, agentKey: 'watch' as const, controls: [], packs: [], agents: [] }] };
+    const baseline = {
+      rules: [], excluded: [], statuses: [], changes: [], readAt: now, departmentsOn: true as const,
+      departments: [{ id: 'd-claims', name: 'Claims', people: 1, rules: [] }], fleetDepartment: { 'fleet-claims': 'd-claims' },
+    };
+    render({ mine: dana(), tab: 'controls', data, baseline, department: 'd-claims' });
+    expect(text()).toContain('Claims · Department manager · 1 person · 1 fleet');
+    expect(text()).toContain('Fleets in Claims');
+    expect(text()).toContain('The stricter rule applies.');
+    expect(text()).not.toContain('Back to org Controls');
+    expect(text()).not.toContain('Org baseline');
+  });
+
+  it('an invitation, with departments on, names the department’s manager among who sees what’s shared', () => {
+    const mine = { ...mineFor('member'), invitations: [{ orgId: 'o2', orgName: 'Globex', role: 'member' as const, invitedBy: null, invitedAt: now }] };
+    render({ mine, departmentsOn: true });
+    expect(text()).toContain('Joining lets org owners, admins and your department’s manager see the agent fleets you own');
+    act(() => root?.unmount()); root = null;
+    render({ mine });
+    expect(text()).toContain("Joining lets the organization's owners and admins see the agent fleets you own");
+  });
+});
 
 describe('org console, Controls and Risk', () => {
   const ctl = (ruleType: string, mode: GovMode, rules: number, blocked = 0, flagged = 0, changed = 0) => ({ ruleType, mode, rules, blocked, flagged, changed });
