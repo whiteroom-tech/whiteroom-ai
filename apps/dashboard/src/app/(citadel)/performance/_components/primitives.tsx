@@ -2,6 +2,7 @@
  * Shared Performance-page primitives, moved out of page.tsx so the Diagnosis
  * components use the same badge and card. Badge also knows "resolved".
  */
+import { useId, useState } from 'react';
 import type React from 'react';
 import { MODE_LABEL } from '@/lib/vocab';
 
@@ -82,6 +83,33 @@ export function Disclosure({ label, note, open, onToggle, controls, first = fals
 /** A rule's mode, as Controls shows it: filled "Enforce", hollow-dot "Watch", dashed "Off". */
 export function ModeTag({ mode }: { mode: 'off' | 'watch' | 'enforce' }) {
   return <span className={`wr-mtag${mode === 'enforce' ? ' wr-mtag--block' : mode === 'off' ? ' wr-mtag--off' : ''}`}>{MODE_LABEL[mode]}</span>;
+}
+
+/**
+ * A closed row in a section's card (the collapsed view): a `.wr-pcard` holding one Disclosure,
+ * closed unless `startOpen` (tests and the dev preview). Its body is drawn only while open.
+ */
+export function CardRow({ label, note, startOpen = false, className, heading = false, id, cardId, children }: {
+  label: React.ReactNode;
+  note?: React.ReactNode;
+  startOpen?: boolean;
+  /** Added to `wr-pcard`, for the row's own styles. */
+  className?: string;
+  /** The row stands for a section: its button sits in an h3. */
+  heading?: boolean;
+  /** The row's own id (on its button). */
+  id?: string;
+  /** The card's id, for a link or a scroll that lands on it. */
+  cardId?: string;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(startOpen);
+  const bodyId = useId();
+  return (
+    <div id={cardId} className={`wr-pcard${className ? ` ${className}` : ''}`}>
+      <Disclosure first heading={heading} id={id} label={label} note={note} open={open} onToggle={() => setOpen((v) => !v)} controls={bodyId}>{children}</Disclosure>
+    </div>
+  );
 }
 
 /**

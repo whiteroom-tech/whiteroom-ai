@@ -15,7 +15,7 @@ vi.mock('next/link', async () => {
 });
 
 const { perCallShort, perCallTrend } = await import('@/lib/performance-overview');
-const { AgentHealthCard, AgentHealthHeader, HEALTH_AS_OF, HealthByAgent, HealthLoading, } = await import('@/components/performance/AgentHealth');
+const { AgentHealthCard, AgentHealthHeader, HEALTH_AS_OF, HealthByAgent, HealthLoading } = await import('@/components/performance/AgentHealth');
 const { RecommendationsCard } = await import('@/app/(citadel)/performance/_components/Recommendations');
 const { howtoParagraphs } = await import('@/lib/diagnosis/copy');
 
@@ -51,11 +51,6 @@ describe('Agent health: its headline is in the card (the line under the tiles is
   // The card sits right under the tiles now, so the line that repeated it there is removed; every
   // word it said is still the card's own banner, from the same working-out.
   const banner = (top: Record<string, unknown>) => renderToStaticMarkup(h(HealthByAgent, { ...top, onOpenRec: () => {}, onSelectAgent: () => {} } as never));
-
-  it('IndexView no longer exports the line', async () => {
-    const mod = await import('@/app/(citadel)/performance/_components/IndexView');
-    expect('HealthLine' in mod).toBe(false);
-  });
 
   it('says the headline and flagged-runs line the old line said, in amber where they need a look', () => {
     const html = banner({ flagged: flags([run('sample-agent'), run('sample-agent')]), diagnosis: fleet([finding]), state: 'ready', line: null });

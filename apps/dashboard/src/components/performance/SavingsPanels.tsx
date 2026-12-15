@@ -6,7 +6,7 @@ import type { DaySavings, RouteSaved } from '@/lib/analytics-metrics';
 import { dayLabel, fmtCost, fmtEnergy, fmtTokens, partialMark } from '@/lib/format';
 import { formatDayKey } from '@/lib/zone-time';
 import { fewerTokens, inRange, tokenTotals } from '@/lib/performance-overview';
-import { Disclosure } from '@/app/(citadel)/performance/_components/primitives';
+import { CardRow, Disclosure } from '@/app/(citadel)/performance/_components/primitives';
 
 const PLOT_H = 100;
 
@@ -63,13 +63,7 @@ export function savingsNote({ unavailable, whiteRoomMicros, partial, route, less
 
 /** The Savings row: closed by default; its body (Input sent, then Saved in total) is drawn only while open. */
 export function SavingsRow({ note, startOpen = false, children }: { note: ReactNode; startOpen?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(startOpen);
-  const bodyId = useId();
-  return (
-    <div className="wr-pcard wr-savings">
-      <Disclosure first heading label="Savings" note={note} open={open} onToggle={() => setOpen((v) => !v)} controls={bodyId}>{children}</Disclosure>
-    </div>
-  );
+  return <CardRow className="wr-savings" heading label="Savings" note={note} startOpen={startOpen}>{children}</CardRow>;
 }
 
 /**

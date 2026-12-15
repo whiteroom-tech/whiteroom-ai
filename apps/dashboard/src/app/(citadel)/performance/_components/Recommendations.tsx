@@ -4,13 +4,13 @@
  * Performance › Recommendations: what to look at, Open first. Presentational:
  * the page owns the list, its paging and the feedback calls.
  */
-import { useId, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { RecommendationDetail } from '@/lib/whiteroom/types';
 import { SegmentedControl } from '@whiteroom/ui';
 import { fmtDay, plural } from '@/lib/format';
 import { SNOOZE_DAYS, fixCheckLine } from '@/lib/diagnosis/copy';
 import { recCountSuffix, recEmptyText, recFeedback, recRowActions, recStatusLabel, recTitle, type RecRowAction, NO_FINDING_NOTE } from '@/lib/performance-insights';
-import { Badge, Btn, Disclosure } from './primitives';
+import { Badge, Btn, CardRow } from './primitives';
 import { DiagnosisRow, isDiagnosisRow } from './Diagnosis';
 
 /** Rows shown before "Show more". */
@@ -172,17 +172,14 @@ export function recsQuiet({ count, status, showStatuses, filtered, agentFilter, 
 
 /** Recommendations with none open: a closed row; inside, the empty line and the way to past ones. */
 function QuietRecommendations({ note, empty, onShowStatuses, startOpen }: { note: string; empty: string; onShowStatuses: () => void; startOpen: boolean }) {
-  const [open, setOpen] = useState(startOpen);
-  const bodyId = useId();
+  // The card keeps its anchors: the health table scrolls to the card and focuses its heading.
   return (
-    <div className="wr-pcard wr-recs" id="recommendations">
-      <Disclosure first heading id="recommendations-heading" label="Recommendations" note={note} open={open} onToggle={() => setOpen((v) => !v)} controls={bodyId}>
-        <div style={{ color: 'var(--tx3)', fontSize: 'var(--fs-sm)', textAlign: 'center', padding: 16 }}>{empty}</div>
-        <div className="wr-recs__foot">
-          <button type="button" className="wr-btn wr-btn--secondary wr-btn--h32" onClick={onShowStatuses}>Show past recommendations</button>
-        </div>
-      </Disclosure>
-    </div>
+    <CardRow cardId="recommendations" className="wr-recs" heading id="recommendations-heading" label="Recommendations" note={note} startOpen={startOpen}>
+      <div style={{ color: 'var(--tx3)', fontSize: 'var(--fs-sm)', textAlign: 'center', padding: 16 }}>{empty}</div>
+      <div className="wr-recs__foot">
+        <button type="button" className="wr-btn wr-btn--secondary wr-btn--h32" onClick={onShowStatuses}>Show past recommendations</button>
+      </div>
+    </CardRow>
   );
 }
 

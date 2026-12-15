@@ -105,8 +105,8 @@ describe('Recommendations, rendered', () => {
   it('opens on Open: count says "open", status filters hidden behind a link, no agent filter for one agent', () => {
     const html = renderToStaticMarkup(h(RecommendationsCard, props));
     // The count is part of the heading.
-    const heading = html.match(/<h3[^>]*id="recommendations-heading"[^>]*>(.*?)<\/h3>/)![1].replace(/<[^>]+>/g, '');
-    expect(heading).toBe('Recommendations · 1 open');
+    const heading = html.match(/<h3[^>]*id="recommendations-heading"[^>]*>(.*?)<\/h3>/)![1];
+    expect(heading).toMatch(/^Recommendations<span class="wr-cap wr-recs__count"> · (<!-- -->)?1 open<\/span>$/);
     expect(html).toContain('Show past recommendations');
     expect(html).not.toContain('Show recommendations by status');
     expect(html).not.toContain('Filter by agent');

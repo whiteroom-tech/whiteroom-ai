@@ -18,7 +18,7 @@ import { ROUTES } from '@/lib/routes';
 import { switchMode } from '@/lib/route-switch';
 import { MODE_LABEL } from '@/lib/vocab';
 import { Legend, MeterBar, type ChartToken, type LegendItem } from '@whiteroom/ui';
-import { Disclosure, ModeTag, PerfCard } from './primitives';
+import { CardRow, Disclosure, ModeTag, PerfCard } from './primitives';
 
 /** How many rules the card lists. */
 export const TOP_RULES = 5;
@@ -128,7 +128,7 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
       </p>
       {counts && !anyCaught && <p className="wr-cap wr-rules-empty">Nothing caught in this range.</p>}
       {counts && anyCaught && (
-        <Row label="By rule" note={byRuleNote(top, stopped, alerts)} startOpen={startOpen}>
+        <CardRow className="wr-rules-row" label="By rule" note={byRuleNote(top, stopped, alerts)} startOpen={startOpen}>
           <div className="wr-rules-legend"><Legend items={rulesLegend([...top.map(caughtToken), ...(stopped + alerts > 0 ? ['chart-2' as const] : [])])} /></div>
           <div className="wr-rules-top">
             {top.map((r, i) => {
@@ -162,10 +162,10 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
               </div>
             )}
           </div>
-        </Row>
+        </CardRow>
       )}
       {routing && (
-        <Row label={RULE_LABELS.model_route} note={routingNote(rules, unavailable ? null : routeSaved(routeWatch), couldRoute, didRoute)} startOpen={startOpen}>
+        <CardRow className="wr-rules-row" label={RULE_LABELS.model_route} note={routingNote(rules, unavailable ? null : routeSaved(routeWatch), couldRoute, didRoute)} startOpen={startOpen}>
           {counts && watchCalls + routedCalls > 0 && <div className="wr-rules-legend"><Legend items={rulesLegend(['chart-3'])} /></div>}
           {couldRoute && <RouteRow totals={couldRoute} mode="watch" rules={rules} max={max} />}
           {didRoute && <RouteRow totals={didRoute} mode="enforce" rules={rules} max={max} />}
@@ -188,17 +188,10 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
             </Fold>
           )}
           {net && <RouteNetRow net={net} startOpen={startOpen} />}
-        </Row>
+        </CardRow>
       )}
     </PerfCard>
   );
-}
-
-/** One of the card's two closed rows (By rule, Model routing): its body drawn only while open. */
-function Row({ label, note, startOpen, children }: { label: string; note: ReactNode; startOpen: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(startOpen);
-  const bodyId = useId();
-  return <div className="wr-pcard wr-rules-row"><Disclosure first label={label} note={note} open={open} onToggle={() => setOpen((v) => !v)} controls={bodyId}>{children}</Disclosure></div>;
 }
 
 /** By rule's closed line: the two rules that caught the most, each with its count, and how many more are inside. */
