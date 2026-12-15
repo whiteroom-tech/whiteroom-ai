@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Icon } from '@whiteroom/ui';
 import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
 import type { OrgFleetRow, OrgMemberRow } from '@/lib/organizations';
 import type { Department } from '@/lib/org-departments';
-import { Panel, StatusLine, button, field, useAction } from './OrgPanels';
+import { Panel, StatusLine, button, field, useAction, type ActionMessage } from './OrgPanels';
 
 // Departments on the org console's People and fleets tab (department managers
 // MVP §3.1): owners and admins group people and mark managers. Nothing here
@@ -134,7 +135,7 @@ function DepartmentDetail({ d, byId, pending, run, actions, onDelete }: {
         <button type="submit" disabled={pending || !changed || !name.trim()} style={button('ghost', pending || !changed || !name.trim())}>Rename</button>
       </form>
       {d.people.length === 0 ? (
-        <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', margin: 0 }}>No one here yet. Pick {d.name} in the Members list below.</p>
+        <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', margin: 0 }}>No one here yet. Pick {d.name} in the People list above.</p>
       ) : (
         <div>
           {d.people.map((p) => {
@@ -167,26 +168,33 @@ function DepartmentDetail({ d, byId, pending, run, actions, onDelete }: {
   );
 }
 
-/** The Members table's Department column: a picker for active members; invited ones can't be placed yet. */
-export function DepartmentPicker({ member, current, owned, departments, place }: {
+/** The People table's Department column: a picker for active members; invited ones can't be placed yet. */
+export function DepartmentPicker({ member, current, owned, departments, place, onMessage }: {
   member: OrgMemberRow;
   /** Their department now, and the fleets they own: worked out once for the whole table (departmentIndex). */
   current: Department | null;
   owned: number;
   departments: Department[];
   place: DepartmentActions['place'];
+  /** The People card shows what happened under its table (a table cell has no room): given, the picker says nothing itself. */
+  onMessage?: (message: ActionMessage) => void;
 }) {
   const { pending, message, run } = useAction();
+  const report = useRef(onMessage);
+  useEffect(() => { report.current = onMessage; });
+  // Only a new outcome is passed up, so one picker's quiet doesn't wipe another's message.
+  useEffect(() => { if (message) report.current?.(message); }, [message]);
   // Shown at once, so the picker doesn't snap back while the move saves; put back if it's refused.
   // Once the page reloads with a new department, that one shows, and the message stays.
   const now = current?.id ?? '';
   const [picked, setPicked] = useState({ of: now, value: now });
   const value = picked.of === now ? picked.value : now;
   const setValue = (v: string) => setPicked({ of: now, value: v });
-  if (member.status !== 'active') return <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>Can be placed once they join.</span>;
+  if (member.status !== 'active') return <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Once they join</span>;
   const who = nameOf(member);
   return (
-    <div style={{ display: 'grid', gap: 4 }}>
+    <div style={{ display: 'grid', gap: 4, minWidth: 0 }}>
+      <span className="wr-select" style={{ height: 32 }}>
       <select
         aria-label={`Department for ${who}`}
         value={value}
@@ -205,12 +213,13 @@ export function DepartmentPicker({ member, current, owned, departments, place }:
             return res;
           }, `${what}${managed}`);
         }}
-        style={{ ...field, padding: '5px 8px' }}
       >
         <option value="">No department</option>
         {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
       </select>
-      <StatusLine message={message} />
+      <Icon name="chevronDown" size={10} strokeWidth={2.5} />
+      </span>
+      {!onMessage && <StatusLine message={message} />}
     </div>
   );
 }

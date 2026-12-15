@@ -1,0 +1,10 @@
+/* One compact tile (Dashboard polish spec 5.1): Controls' first row, and the org console's People and fleets strip. */
+.tile { display: flex; flex-direction: column; gap: 8px; padding: 14px 20px 16px; min-width: 0; border-radius: 14px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.title { margin: 0; font-size: var(--fs-sm); line-height: 1.45; font-weight: 600; color: var(--tx2); }
+.num { margin: 0; line-height: 1.1; }
+.num small { font-size: var(--fs-md); font-weight: 500; color: var(--tx2); }
+.cap { margin: 0; font-size: var(--fs-sm); line-height: 1.45; font-weight: 500; color: var(--tx2); overflow-wrap: anywhere; }
+.cap b { color: var(--tx); font-weight: 600; }
+.tile :global(.wr-split) { padding-block: 0; }
+@media (max-width: 720px) { .tile { padding: 12px 16px 14px; } }

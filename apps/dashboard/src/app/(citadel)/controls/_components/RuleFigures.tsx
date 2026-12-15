@@ -5,9 +5,9 @@
 // matches, last 7 days, each a number, one bar and a caption that names every
 // count. They draw what the page already read; nothing is read here.
 
-import { useEffect, useId, useLayoutEffect, useRef } from "react";
-import { DataTable, MeterBar, Skeleton, SplitBar, type ChartToken, type PartPattern } from "@whiteroom/ui";
-import { useTableView } from "@/components/agent/Disclosure";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { MeterBar, Skeleton, SplitBar, type ChartToken, type PartPattern } from "@whiteroom/ui";
+import { FigureTile as Tile, figureStyles } from "@/components/citadel/FigureTile";
 import { fmtCount } from "@/lib/format";
 import type { GovernanceTally } from "@/lib/governance";
 import { matchParts, modeCaption, modeParts, type leadCounts } from "@/lib/controls-view";
@@ -31,32 +31,6 @@ const tableOf = (first: string, second: string, rows: Row[]) => ({
 });
 
 /**
- * One compact tile: a small title that says its time ("now", "last 7 days"),
- * Table view as an icon, then the figure. `table` is the same counts as rows;
- * without it (loading, or the counts couldn't be read) there is no Table view.
- */
-function Tile({ title, table, busy = false, children }: {
-  title: string;
-  table?: ReturnType<typeof tableOf>;
-  busy?: boolean;
-  children: React.ReactNode;
-}) {
-  const id = useId();
-  const [asTable, tableButton] = useTableView(title);
-  return (
-    <section className={`wr-panel ${styles.tile}`} aria-labelledby={id} aria-busy={busy || undefined}>
-      <div className={styles.head}>
-        <h2 id={id} className={styles.title}>{title}</h2>
-        {table && tableButton}
-      </div>
-      {asTable && table
-        ? <DataTable<Row> caption={title} columns={table.columns} rows={table.rows} rowKey={table.rowKey} rowHeight={40} />
-        : children}
-    </section>
-  );
-}
-
-/**
  * Rules by mode, now, and Rule matches, last 7 days. `lead` counts the rules
  * shown (all, or one agent's); `tally` is the week's rule actions for the
  * same. `tally` null: the week's counts aren't in yet (`loading`) or couldn't
@@ -68,9 +42,9 @@ export function RuleFigures({ lead, tally, loading }: { lead: ReturnType<typeof 
   return (
     <div className={styles.figs}>
       <Tile title="Rules by mode, now" table={tableOf("Mode", "Rules", modes.map((m) => ({ name: m.label, count: m.value })))}>
-        <p className={`wr-num ${styles.num}`}>{fmtCount(lead.total)} <small>{lead.total === 1 ? "rule" : "rules"}</small></p>
+        <p className={figureStyles.num}>{fmtCount(lead.total)} <small>{lead.total === 1 ? "rule" : "rules"}</small></p>
         <SplitBar label="Rules by mode" height={10} parts={modes.map((m) => ({ label: m.label, value: m.value, token: m.token, pattern: m.pattern }))} />
-        <p className={styles.cap}>{modeCaption(lead)}</p>
+        <p className={figureStyles.cap}>{modeCaption(lead)}</p>
       </Tile>
       <Tile
         title="Rule matches, last 7 days"
@@ -79,20 +53,20 @@ export function RuleFigures({ lead, tally, loading }: { lead: ReturnType<typeof 
       >
         {matches ? (
           <>
-            <p className={`wr-num ${styles.num}`}>{fmtCount(matches.total)}</p>
+            <p className={figureStyles.num}>{fmtCount(matches.total)}</p>
             <SplitBar label="Rule matches" height={10} parts={[
               { label: "Alerts", value: matches.alerts, token: "chart-2" },
               { label: `Acted: ${matches.actedWords}`, value: matches.acted, token: "chart-1" },
               { label: "Would have acted (Watch)", value: matches.would, token: "chart-neutral" },
             ]} />
-            <p className={styles.cap}>{matches.words.map((w) => `${fmtCount(w.count)} ${w.word}`).join(" · ")}</p>
+            <p className={figureStyles.cap}>{matches.words.map((w) => `${fmtCount(w.count)} ${w.word}`).join(" · ")}</p>
           </>
         ) : loading ? (
           <div role="status">
             <span className="wr-sr-only">Loading rule matches…</span>
             <Skeleton height={64} radius={8} />
           </div>
-        ) : <p className={styles.cap}>The last 7 days’ counts aren’t available.</p>}
+        ) : <p className={figureStyles.cap}>The last 7 days’ counts aren’t available.</p>}
       </Tile>
     </div>
   );
