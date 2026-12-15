@@ -97,6 +97,18 @@ describe('change log by rule id', () => {
     const old = parseChange({ id: '1', actor: 'Ana', createdAt: AT, action: 'baseline.save', details: { changes: [{ ruleType: 'spend_cap', before: snap(10), after: null }] } });
     expect(changeLines([old], [], [f1], ['f1'])[0].applied).toBe(0);
   });
+
+  it('a department’s save shows in Changes under its name, with no count, and leaves the org’s counts alone', () => {
+    const dept = parseChange({ id: '3', actor: 'Dana', createdAt: '2026-12-14T11:00:00Z', action: 'department_rules.save',
+      details: { department: 'Claims', changes: [{ ruleType: 'spend_cap', ruleId: 'dr-cap', before: null, after: snap(5) }] } });
+    expect(dept).toMatchObject({ kind: 'save', department: 'Claims' });
+    const org = parseChange({ id: '2', actor: 'Ana', createdAt: AT, action: 'baseline.save', details: { changes: [{ ruleType: 'spend_cap', ruleId: 'or-cap', before: snap(10), after: null }] } });
+    const lines = changeLines([dept, org], [], [confirmed('f1', [CLAIMS_CAP])], ['f1']);
+    expect(lines.map((l) => [l.text, l.applied])).toEqual([['Claims: Spend cap added, Enforce', null], ['Spend cap removed', 1]]);
+    // Details it can't read: still shown under the department, and the org's count stands.
+    const bad = parseChange({ id: '4', actor: 'Dana', createdAt: '2026-12-14T11:30:00Z', action: 'department_rules.save', details: { department: 'Claims' } });
+    expect(changeLines([bad, org], [], [confirmed('f1', [CLAIMS_CAP])], ['f1']).map((l) => [l.text, l.applied])).toEqual([['Claims: changed', null], ['Spend cap removed', 1]]);
+  });
 });
 
 describe('stricter only', () => {

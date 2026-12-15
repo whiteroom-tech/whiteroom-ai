@@ -214,15 +214,15 @@ export async function readOrgRuleStatus(orgId: string, fleetIds: readonly string
 }
 
 /**
- * The org's latest baseline entries (rule saves, fleets left out or put
- * back), newest first, as many as the Changes list shows, each with who made
+ * The org's latest baseline entries (rule saves, the departments' included,
+ * fleets left out or put back), newest first, as many as the Changes list shows, each with who made
  * it (their name, else their email).
  */
 export async function readBaselineChanges(orgId: string, limit = CHANGES_SHOWN, q: Queryable = db()): Promise<BaselineChange[]> {
   const { rows } = await q.query(
     `SELECT l.id::text AS id, COALESCE(NULLIF(u.name, ''), l.actor_email) AS actor, l.action, l.created_at, l.details
        FROM organization_audit_log l LEFT JOIN users u ON u.id = l.actor_user_id
-      WHERE l.org_id = $1 AND l.action IN ('baseline.save', 'baseline.exclusions')
+      WHERE l.org_id = $1 AND l.action IN ('baseline.save', 'baseline.exclusions', 'department_rules.save')
       ORDER BY l.created_at DESC, l.id DESC LIMIT $2`,
     [orgId, limit],
   );

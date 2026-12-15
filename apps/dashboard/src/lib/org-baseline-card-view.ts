@@ -40,8 +40,11 @@ interface EntryBase { id: string; actor: string | null; createdAt: string }
  * of older saves aren't worked back through it).
  */
 export type BaselineChange =
-  /** `ruleId`: the rule's id, kept by saves since departments (M2); older entries have none. */
-  | (EntryBase & { kind: 'save'; changes: Array<{ ruleType: string; ruleId?: string; before: RuleSnap | null; after: RuleSnap | null }> })
+  /**
+   * `ruleId`: the rule's id, kept by saves since departments (M2); older entries have none.
+   * `department`: its name then, for a save of a department's rules; none for the org's.
+   */
+  | (EntryBase & { kind: 'save'; department?: string; changes: Array<{ ruleType: string; ruleId?: string; before: RuleSnap | null; after: RuleSnap | null }> })
   | (EntryBase & { kind: 'exclusions'; leftOut: string[]; putBack: string[] })
   | (EntryBase & { kind: 'unreadable' });
 
@@ -229,7 +232,7 @@ export function firstSetup(changes: readonly BaselineChange[]): boolean {
   if (changes.some((c) => c.kind === 'unreadable')) return false;
   // A full window may not reach back to the setup save, so it can't prove this is the first.
   if (changes.length >= CHANGES_SHOWN) return false;
-  const saves = changes.filter((c): c is Extract<BaselineChange, { kind: 'save' }> => c.kind === 'save');
+  const saves = changes.filter((c): c is Extract<BaselineChange, { kind: 'save' }> => c.kind === 'save' && !c.department);
   return saves.length === 1 && saves[0].changes.every((c) => !c.before && c.after);
 }
 
@@ -549,6 +552,7 @@ const fleetsText = (verb: string, fs: string[]) => (fs.length === 1 ? `${verb} $
 export function entryText(e: BaselineChange): string {
   if (e.kind === 'unreadable') return 'Changed';
   if (e.kind === 'exclusions') return [e.leftOut.length && fleetsText('Left out', e.leftOut), e.putBack.length && fleetsText('Put back', e.putBack)].filter(Boolean).join(', ') || 'Fleets unchanged';
+  if (e.department !== undefined) return `${e.department}: ${e.changes.map(changeText).join('; ') || 'changed'}`;
   if (e.changes.length > 1 && e.changes.every((c) => !c.before && c.after)) {
     const modes = new Set(e.changes.map((c) => c.after!.mode));
     const how = modes.size === 1 ? `all ${modeWord([...modes][0])}` : [...modes].map((m) => `${e.changes.filter((c) => c.after!.mode === m).length} ${modeWord(m)}`).join(', ');
@@ -581,7 +585,8 @@ export function changeLines(entries: readonly BaselineChange[], rules: readonly 
   for (const e of sorted) {
     if (e.kind === 'unreadable') { lost = true; continue; }
     const line = { id: e.id, actor: e.actor ?? 'An admin', text: entryText(e), createdAt: e.createdAt, of: covered.length };
-    if (e.kind === 'exclusions') { out.push({ ...line, applied: null }); continue; }
+    // Fleets left out or put back, and a department's rules (its own page counts those), carry no count.
+    if (e.kind === 'exclusions' || e.department !== undefined) { out.push({ ...line, applied: null }); continue; }
     const targets: Array<Target | null> = [];
     for (const c of e.changes) {
       const now = lost ? null : cur.get(c.ruleType);
@@ -616,7 +621,10 @@ export function parseChange(row: { id: string; actor: string | null; createdAt: 
   const base = { id: row.id, actor: row.actor, createdAt: row.createdAt };
   const d = row.details && typeof row.details === 'object' ? (row.details as Record<string, unknown>) : null;
   if (row.action === 'baseline.exclusions' && d) return { ...base, kind: 'exclusions', leftOut: strings(d.leftOut), putBack: strings(d.putBack) };
-  if (row.action !== 'baseline.save' || !d || !Array.isArray(d.changes)) return { ...base, kind: 'unreadable' };
+  // A department's save never changes an org rule's version, so one this page can't read leaves the org's counts alone.
+  const department = row.action === 'department_rules.save' ? (typeof d?.department === 'string' ? d.department : 'A department') : undefined;
+  if (department !== undefined && (!d || !Array.isArray(d.changes))) return { ...base, kind: 'save', department, changes: [] };
+  if ((row.action !== 'baseline.save' && department === undefined) || !d || !Array.isArray(d.changes)) return { ...base, kind: 'unreadable' };
   const snap = (v: unknown): RuleSnap | null => {
     if (!v || typeof v !== 'object') return null;
     const o = v as Record<string, unknown>;
@@ -625,10 +633,11 @@ export function parseChange(row: { id: string; actor: string | null; createdAt: 
   };
   const changes: SaveChange[] = [];
   for (const c of d.changes) {
-    if (!c || typeof c !== 'object' || typeof (c as Record<string, unknown>).ruleType !== 'string') return { ...base, kind: 'unreadable' };
+    if (!c || typeof c !== 'object' || typeof (c as Record<string, unknown>).ruleType !== 'string') return department !== undefined ? { ...base, kind: 'save', department, changes: [] } : { ...base, kind: 'unreadable' };
     const o = c as Record<string, unknown>;
     changes.push({ ruleType: o.ruleType as string, ...(typeof o.ruleId === 'string' && { ruleId: o.ruleId }), before: snap(o.before), after: snap(o.after) });
   }
+  if (department !== undefined) return { ...base, kind: 'save', department, changes };
   return changes.length ? { ...base, kind: 'save', changes } : { ...base, kind: 'unreadable' };
 }
 
