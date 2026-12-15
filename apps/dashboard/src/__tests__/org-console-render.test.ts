@@ -209,6 +209,26 @@ describe('org console, People and fleets', () => {
     expect(people.querySelector('[role="row"]')).toBeNull();
   });
 
+  it('tiles: the top four fleets in colour, the rest as one "N more fleets" part; fleets with no department dashed', () => {
+    const mine = mineFor('owner');
+    const base = mine.org!.fleets![0];
+    const fleet = (id: string, calls: number) => ({ ...base, fleetId: id, label: null, spend: { ...base.spend!, calls } });
+    const calls = () => [...tiles()[3].querySelectorAll('[role="row"]')].map((r) => r.textContent);
+    mine.org!.fleets = [fleet('f1', 600), fleet('f2', 500), fleet('f3', 400), fleet('f4', 300), { ...fleet('f5', 200), ownerUserId: 'u1', ownerEmail: 'owner@acme.test' }];
+    render({ mine, departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: false }], rules: 0 }] });
+    act(() => (tiles()[3].querySelector('button[aria-label="Table view: Calls, last 7 days"]') as HTMLButtonElement).click());
+    expect(calls().slice(1)).toEqual(['f1600', 'f2500', 'f3400', 'f4300', '1 more fleet200']);
+    const fleets = tiles()[1];
+    act(() => (fleets.querySelector('button[aria-label="Table view: Fleets"]') as HTMLButtonElement).click());
+    expect([...fleets.querySelectorAll('[role="row"]')].map((r) => r.textContent).at(-1)).toMatch(/^No department\d+$/);
+    act(() => root!.unmount());
+    root = null;
+    mine.org!.fleets = [...mine.org!.fleets, fleet('f6', 100)];
+    render({ mine });
+    act(() => (tiles()[3].querySelector('button[aria-label="Table view: Calls, last 7 days"]') as HTMLButtonElement).click());
+    expect(calls().at(-1)).toBe('2 more fleets300');
+  });
+
   it('People: Invite opens a strip at the top of the table, sends the invitation, and Cancel closes it', async () => {
     const acts = await import('@/lib/organization-actions');
     vi.mocked(acts.inviteOrgMember).mockResolvedValue({ ok: true });
