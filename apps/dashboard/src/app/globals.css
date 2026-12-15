@@ -933,6 +933,12 @@ a.wr-ctrl__row:hover .wr-ctrl__name { color: var(--brand); text-decoration: unde
 .wr-pgroup .wr-pcard { border: 0; border-radius: 0; overflow: hidden; }
 .wr-pgroup > .wr-pcard { border-top: 1px solid var(--line); }
 .wr-pgroup > .wr-pcard:first-child { border-top: 0; }
+/* Cost's business case row (Agent ROI §6): one line, not a disclosure, its text in line with the rows' labels after their chevron. */
+.wr-bcrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; min-height: 56px; padding: 14px 20px 14px 44px; box-sizing: border-box; }
+.wr-bcrow__label { font: 600 var(--fs-card)/1.45 var(--font-sans); color: var(--tx); white-space: nowrap; }
+.wr-bcrow__note { flex: 1 1 300px; min-width: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); overflow-wrap: anywhere; }
+.wr-bcrow__title { color: var(--tx); }
+.wr-bcrow__go { margin-left: auto; }
 /* Savings: Input sent, then Saved in total, inside the row. */
 .wr-savings .wr-disc__body { padding-top: 0; }
 .wr-savings .wr-tokens { padding-top: 16px; }

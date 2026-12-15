@@ -1,12 +1,15 @@
 import { Suspense } from 'react';
 import { planRetentionDays } from '@/lib/plan-retention';
+import { businessCaseMarker } from '@/lib/roi/perf-marker';
 import { PerformancePage } from './_components/PerformancePage';
 
-// The plan's history length bounds the Custom range's date pickers, as on Runs.
+// The plan's history length bounds the Custom range's date pickers, as on Runs. The business
+// case row's marker is read here, once per page load, so the page never fetches it (ROI T10).
 export default async function Page() {
+  const [retentionDays, businessCase] = await Promise.all([planRetentionDays(), businessCaseMarker()]);
   return (
     <Suspense>
-      <PerformancePage retentionDays={await planRetentionDays()} />
+      <PerformancePage retentionDays={retentionDays} businessCase={businessCase} />
     </Suspense>
   );
 }

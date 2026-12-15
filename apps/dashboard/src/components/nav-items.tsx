@@ -25,7 +25,7 @@ interface NavItem {
   tip: string;
   /** Shorter label for the phone tab bar, when the full one won't fit. */
   short?: string;
-  /** Extra paths that count as this page, e.g. old routes. */
+  /** Extra paths that count as this page, e.g. old routes, or business cases under Performance and Cost. */
   also?: string[];
   /** Shown only when the fleet can use it (NavCaps). */
   needs?: keyof NavCaps;
@@ -53,7 +53,7 @@ export const NAV: NavGroup[] = [
   {
     group: 'Monitor',
     items: [
-      { key: 'performance', href: ROUTES.performance, label: 'Performance and Cost', short: 'Performance', tip: 'Cost, savings, errors and unusual behaviour over time' },
+      { key: 'performance', href: ROUTES.performance, label: 'Performance and Cost', short: 'Performance', tip: 'Cost, savings, errors and unusual behaviour over time', also: [ROUTES.businessCase] },
       { key: 'runs', href: ROUTES.runs, label: 'Audit', tip: 'Every run by every agent, and the check and download of your audit trail' },
     ],
   },

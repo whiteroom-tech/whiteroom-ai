@@ -23,10 +23,14 @@ export function tenths(v: bigint, plus = false): string {
   return `${sign(v, plus)}${group(String(a / BigInt(10)))}.${String(a % BigInt(10))}`;
 }
 
+/** Tenths of an hour as whole hours, rounded, no unit: 3004 -> "300". */
+export function wholeHours(tenthsOfHour: bigint): string {
+  return group(String((abs(tenthsOfHour) + BigInt(5)) / BigInt(10)));
+}
+
 /** Tenths of an hour, rounded to whole hours for a tile: 300 h. */
 export function hours(tenthsOfHour: bigint): string {
-  const a = abs(tenthsOfHour);
-  return `${group(String((a + BigInt(5)) / BigInt(10)))} h`;
+  return `${wholeHours(tenthsOfHour)} h`;
 }
 
 /** Basis points as a percent with one decimal: 9500 -> 95.0%. */
