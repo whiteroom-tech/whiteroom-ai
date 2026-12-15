@@ -74,7 +74,7 @@ describe('org console, People and fleets', () => {
   for (const consoleMode of [false, true]) {
     it(`keeps today's page on the ${consoleMode ? 'console' : 'app'} host (§3.5)`, () => {
       render({ mine: mineFor('owner'), consoleMode });
-      for (const s of ['Acme', 'Owner', 'People', 'Fleets', 'Agent fleets', 'fleet-claims', 'ana@acme.test', 'Membership activity', 'Leave organization', 'Invite']) {
+      for (const s of ['Acme', 'Owner', 'People', 'Fleets', 'fleet-claims', 'ana@acme.test', 'Membership activity', 'Leave organization', 'Invite']) {
         expect(text()).toContain(s);
       }
       // The four tabs, as the console nav or a tab bar.
@@ -87,18 +87,31 @@ describe('org console, People and fleets', () => {
     });
   }
 
-  it('says Membership activity covers membership only, and filters it', () => {
-    render({ mine: mineFor('admin') });
-    expect(text()).toContain('What agents did stays in each fleet’s own audit log');
-    const chip = (label: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === label)!;
-    const activity = () => [...el.querySelectorAll('section')].find((x) => x.textContent?.includes('Membership activity'))!.textContent!;
-    expect(activity()).toContain('bo@acme.test');
+  it('Membership activity: a closed row that says the newest entry by name; chips filter it; what it covers is in the ⓘ', () => {
+    const mine = mineFor('admin');
+    mine.org!.members[1] = { ...mine.org!.members[1], name: 'Ana Diaz' };
+    mine.org!.audit![0] = { ...mine.org!.audit![0], createdAt: '2026-12-12T21:05:00' };
+    render({ mine });
+    const row = () => el.querySelector('#org-activity-button')!.closest('section')!;
+    const head = el.querySelector('#org-activity-button') as HTMLButtonElement;
+    expect(head.getAttribute('aria-expanded')).toBe('false');
+    expect(head.textContent).toBe('›Membership activityLatest: owner@acme.test changed the role of Ana Diaz → admin · Dec 12');
+    expect(row().querySelector('[aria-label*="What agents did stays in each fleet’s own audit log"]')).not.toBeNull();
+    act(() => head.click());
+    const chips = [...row().querySelectorAll('[role="group"][aria-label="Show"] button.wr-org-chip')];
+    expect(chips.map((c) => c.textContent)).toEqual(['All', 'Joined and left', 'Role changes', 'Invitations']);
+    const entries = () => [...row().querySelectorAll('time')].map((t) => t.parentElement!.textContent);
+    // Names where the member is known, the email otherwise; times as "Dec 12, 9:05 pm".
+    expect(entries()[0]).toBe('Dec 12, 9:05 pmowner@acme.test changed the role of Ana Diaz → admin');
+    expect(entries()[1]).toContain('invited bo@acme.test');
+    expect(entries()[2]).toContain('Ana Diaz accepted the invitation');
+    const chip = (label: string) => chips.find((b) => b.textContent === label)! as HTMLButtonElement;
     act(() => chip('Role changes').click());
-    expect(activity()).toContain('changed the role of');
-    expect(activity()).not.toContain('bo@acme.test');
+    expect(chip('Role changes').getAttribute('aria-pressed')).toBe('true');
+    expect(entries()).toHaveLength(1);
+    expect(row().textContent).not.toContain('bo@acme.test');
     act(() => chip('Joined and left').click());
-    expect(activity()).toContain('accepted the invitation');
-    expect(activity()).not.toContain('changed the role of');
+    expect(entries()).toEqual([expect.stringContaining('accepted the invitation')]);
   });
 
   it('departments (department managers MVP §3.1): a card above the members, a Department column, and nothing without the flag', async () => {
@@ -111,9 +124,15 @@ describe('org console, People and fleets', () => {
     act(() => root!.unmount());
     root = null;
     render({ mine, departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: true }], rules: 0 }, { id: 'd2', name: 'Sales', people: [], rules: 2 }] });
-    const rows = [...el.querySelectorAll('button[aria-expanded]')].map((b) => b.textContent);
-    expect(rows[0]).toContain('Claims1 person · Manager: ana@acme.test · 1 fleet');
-    expect(rows[1]).toContain('Sales0 people · No manager · 0 fleets');
+    // A closed row that says what's missing, in amber; Add department beside it.
+    const deptHead = el.querySelector('#org-departments-button') as HTMLButtonElement;
+    expect(deptHead.getAttribute('aria-expanded')).toBe('false');
+    expect(deptHead.textContent).toBe('›Departments2 departments · Sales has no manager');
+    expect(deptHead.querySelector('[class*="warn"]')!.textContent).toBe('Sales has no manager');
+    expect(deptHead.closest('section')!.querySelector('button:not([aria-expanded])')!.textContent).toBe('Add department');
+    const rows = [...el.querySelectorAll('#org-departments-panel button[aria-expanded]')].map((b) => b.textContent);
+    expect(rows[0]).toBe('›Claims1 person · Manager: ana@acme.test · 1 fleet');
+    expect(rows[1]).toBe('›Sales0 people · No manager · 0 fleets');
     expect(text()).toContain('Once they join');
     const picker = el.querySelector('select[aria-label="Department for ana@acme.test"]') as HTMLSelectElement;
     expect(picker.value).toBe('d1');
@@ -144,8 +163,9 @@ describe('org console, People and fleets', () => {
     });
     expect(text()).not.toContain('No such member.');
     // Opened: a Manager switch named for each person, and Delete.
-    act(() => (el.querySelector('button[aria-expanded]') as HTMLButtonElement).click());
-    expect(el.querySelector('input[role="switch"][aria-label="Manager: ana@acme.test"]')).not.toBeNull();
+    act(() => deptHead.click());
+    act(() => (el.querySelector('#org-departments-panel button[aria-expanded]') as HTMLButtonElement).click());
+    expect(el.querySelector('button.wr-toggle[role="switch"][aria-label="Manager: ana@acme.test"]')).not.toBeNull();
     expect(text()).toContain('Delete department');
   });
 
@@ -153,7 +173,11 @@ describe('org console, People and fleets', () => {
     const acts = await import('@/lib/organization-actions');
     for (const f of [acts.renameOrgDepartment, acts.setOrgDepartmentManager, acts.deleteOrgDepartment]) vi.mocked(f).mockResolvedValue({ ok: true });
     render({ mine: mineFor('owner'), departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: true }], rules: 1 }] });
-    act(() => (el.querySelector('button[aria-expanded]') as HTMLButtonElement).click());
+    expect(el.querySelector('#org-departments-button')!.textContent).toBe('›Departments1 department');
+    act(() => (el.querySelector('#org-departments-button') as HTMLButtonElement).click());
+    const sub = el.querySelector('#org-departments-panel button[aria-expanded]') as HTMLButtonElement;
+    act(() => sub.click());
+    expect(sub.getAttribute('aria-expanded')).toBe('true');
     const name = el.querySelector('input[aria-label="Name of Claims"]') as HTMLInputElement;
     const renameBtn = () => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Rename')!;
     expect(renameBtn().disabled).toBe(true);
@@ -164,7 +188,7 @@ describe('org console, People and fleets', () => {
     await act(async () => renameBtn().click());
     expect(acts.renameOrgDepartment).toHaveBeenCalledWith('d1', '  Claims   West ');
     expect(text()).toContain('Renamed to Claims West.');
-    await act(async () => (el.querySelector('input[role="switch"]') as HTMLInputElement).click());
+    await act(async () => (el.querySelector('button[role="switch"]') as HTMLButtonElement).click());
     expect(acts.setOrgDepartmentManager).toHaveBeenCalledWith('u2', false);
     expect(text()).toContain('ana@acme.test no longer manages Claims.');
     act(() => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Delete department')!.click());
@@ -273,10 +297,10 @@ describe('org console, People and fleets', () => {
     expect(rows[2].querySelector('.wr-tag--warn')!.textContent).toBe('Invited · no reply');
     act(() => button('Remove')!.click());
     expect(confirm).not.toHaveBeenCalled();
-    const dialog = () => el.querySelector('dialog');
+    const dialog = () => el.querySelector('dialog[open]');
     expect(dialog()!.textContent).toContain('Remove Ana Diaz?');
     act(() => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.click());
-    expect(dialog()?.open ?? false).toBe(false);
+    expect(dialog()).toBeNull();
     expect(acts.removeOrgMember).not.toHaveBeenCalled();
     act(() => button('Remove')!.click());
     await act(async () => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Remove')!.click());
@@ -309,7 +333,7 @@ describe('org console, People and fleets', () => {
     expect(text()).toContain('Leave organization');
     expect([...el.querySelectorAll('#org-people [role="columnheader"]')].map((c) => c.textContent)).toEqual(['Person', 'Role', 'Status']);
     expect(el.querySelector('section[aria-label="Totals"]')).toBeNull();
-    for (const s of ['Agent fleets', 'Membership activity', 'Overview', 'Controls', 'Invite']) expect(text()).not.toContain(s);
+    for (const s of ['Fleets', 'Membership activity', 'Overview', 'Controls', 'Invite']) expect(text()).not.toContain(s);
   });
 
   it('shows a pending invitation on People and fleets, not on the other tabs', () => {
@@ -326,7 +350,11 @@ describe('org console, People and fleets', () => {
     const mine = mineFor('admin');
     mine.org = { ...mine.org!, usageWindowDays: null, fleets: [{ fleetId: 'fleet-claims', label: null, ownerUserId: 'u2', ownerEmail: 'ana@acme.test', exists: false }] };
     render({ mine });
-    expect(text()).toContain('the engine could not be reached');
+    // The Fleets row says so in amber; ownership is still listed inside.
+    const fleets = el.querySelector('#org-fleets-button')!;
+    expect(fleets.textContent).toBe('›Fleets1 fleet · usage couldn’t load, ownership is current');
+    expect(fleets.closest('section')!.getAttribute('data-tone')).toBe('warn');
+    expect(fleets.closest('section')!.querySelector('[aria-label*="the engine could not be reached"]')).not.toBeNull();
     expect(text()).toContain('Usage unavailable');
     // The three usage tiles say so instead of a 0; People and Fleets still count.
     const tile = (t: string) => [...el.querySelectorAll('section[aria-label="Totals"] > section')].find((x) => x.querySelector('h2')!.textContent === t)!;
@@ -339,9 +367,79 @@ describe('org console, People and fleets', () => {
     expect(tile('Fleets').querySelector('.wr-num')!.textContent).toBe('1');
   });
 
+  it('Fleets: closed by default with its totals; opened, the "All people" filter and the table (Fleet, Owner, Agents, Active now, Spend, Last seen)', () => {
+    const mine = mineFor('owner');
+    mine.org!.members[0] = { ...mine.org!.members[0], name: 'Olu Ade' };
+    mine.org!.members[1] = { ...mine.org!.members[1], name: 'Ana Diaz' };
+    mine.org!.fleets = [
+      { ...mine.org!.fleets![0], label: 'Claims bots', entitlement: { plan: 'teams', status: 'active', maxAgents: 500 }, byStatus: { working: 2, paused: 1, idle: 4 }, lastHeartbeat: new Date(Date.now() - 5 * 60_000).toISOString() },
+      { fleetId: 'fleet-ops', label: null, ownerUserId: 'u1', ownerEmail: 'owner@acme.test', exists: true, agentCount: 2, byStatus: { idle: 2 }, spend: { calls: 1500, inputTokens: 1, outputTokens: 1, costMicros: 500_000 } },
+      { fleetId: 'fleet-new', label: null, ownerUserId: 'u1', ownerEmail: 'owner@acme.test', exists: false },
+    ];
+    render({ mine, windowDays: 30 });
+    const head = el.querySelector('#org-fleets-button') as HTMLButtonElement;
+    const row = head.closest('section')!;
+    expect(head.getAttribute('aria-expanded')).toBe('false');
+    expect(row.getAttribute('data-tone')).toBeNull();
+    expect(head.textContent).toBe('›Fleets3 fleets · 5 agents · 1.5K calls last 7 days');
+    expect(row.querySelector('select')).toBeNull();
+    act(() => head.click());
+    const filter = row.querySelector('select[aria-label="Filter by person"]') as HTMLSelectElement;
+    expect([...filter.options].map((o) => o.textContent)).toEqual(['All people', 'Ana Diaz', 'Olu Ade']);
+    expect([...row.querySelectorAll('[role="columnheader"]')].map((c) => c.textContent)).toEqual(['Fleet', 'Owner', 'Agents', 'Active now', 'Spend, 7 days', 'Last seen']);
+    const rows = () => [...row.querySelectorAll('[role="row"]')].slice(1);
+    const cells = (r: Element) => [...r.querySelectorAll('[role="cell"]')].map((c) => c.textContent);
+    expect(cells(rows()[0])).toEqual(['fleet-claims', 'Ana Diaz', '3', '2 working1 paused', '$2.00', '5 min ago']);
+    expect(rows()[0].querySelector('[role="cell"]')!.getAttribute('title')).toBe('fleet-claims · Claims bots · up to 500 agents');
+    expect(rows()[0].querySelector('a')!.getAttribute('href')).toBe('/organization?tab=overview&w=30&fleet=fleet-claims');
+    expect(rows()[0].querySelectorAll('[role="cell"]')[1].getAttribute('title')).toBe('ana@acme.test');
+    expect(cells(rows()[1])).toEqual(['fleet-ops', 'Olu Ade', '2', 'All idle', '$0.500', 'never']);
+    expect(cells(rows()[2])).toEqual(['fleet-new', 'Olu Ade', 'No activity recorded on the engine yet']);
+    act(() => { filter.value = 'u2'; filter.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(rows().map((r) => cells(r)[0])).toEqual(['fleet-claims']);
+    // Closed again: no filter.
+    act(() => head.click());
+    expect(row.querySelector('select')).toBeNull();
+  });
+
+  it('Fleets: an org with none says so', () => {
+    const mine = mineFor('owner');
+    mine.org!.fleets = [];
+    render({ mine });
+    expect(el.querySelector('#org-fleets-button')!.textContent).toBe('›FleetsNo member has a fleet yet.');
+  });
+
+  it('Leave organization: one row with no chevron; Leave asks in a dialog, not window.confirm, and says what happened', async () => {
+    const acts = await import('@/lib/organization-actions');
+    vi.mocked(acts.leaveOrg).mockResolvedValue({ ok: true });
+    const confirm = vi.fn(() => true);
+    vi.stubGlobal('confirm', confirm);
+    render({ mine: mineFor('owner') });
+    const leave = [...el.querySelectorAll('section')].find((x) => x.querySelector('h2')?.textContent === 'Leave organizationYour fleets stay yours and keep running.')!;
+    expect(leave.querySelector('[aria-expanded]')).toBeNull();
+    const btn = leave.querySelector('button.wr-btn--outline-bad') as HTMLButtonElement;
+    expect(btn.textContent).toBe('Leave');
+    act(() => btn.click());
+    expect(confirm).not.toHaveBeenCalled();
+    const dialog = () => leave.querySelector('dialog[open]');
+    expect(dialog()!.textContent).toContain('Leave this organization?');
+    act(() => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.click());
+    expect(dialog()).toBeNull();
+    expect(acts.leaveOrg).not.toHaveBeenCalled();
+    act(() => btn.click());
+    await act(async () => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Leave')!.click());
+    expect(acts.leaveOrg).toHaveBeenCalled();
+    expect(text()).toContain('You left the organization.');
+    vi.mocked(acts.leaveOrg).mockResolvedValueOnce({ ok: false, error: 'An owner can’t leave.' });
+    act(() => btn.click());
+    await act(async () => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Leave')!.click());
+    expect(text()).toContain('An owner can’t leave.');
+    vi.unstubAllGlobals();
+  });
+
   it('shows nothing of People on the other tabs', () => {
     render({ mine: mineFor('owner'), tab: 'controls' });
-    expect(text()).not.toContain('Agent fleets');
+    expect(text()).not.toContain('Fleets');
   });
 
   it('shows the not-in-an-organization panel instead of the tabs', () => {
@@ -713,6 +811,9 @@ describe('org console, a department’s manager (department managers MVP §3.2, 
     for (const s of ['Membership activity', 'Invite', 'owner@acme.test', 'invited']) expect(text()).not.toContain(s);
     expect(el.querySelector('select')).toBeNull();
     expect([...el.querySelectorAll('button')].some((b) => /Remove/.test(b.textContent ?? ''))).toBe(false);
+    // Their main list: the Fleets row starts open.
+    expect(el.querySelector('#org-fleets-button')!.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('#org-fleets-panel')!.hasAttribute('hidden')).toBe(false);
   });
 
   it('People and fleets: tiles over the department, and "People in Claims" read only (Person, Role, Status)', () => {

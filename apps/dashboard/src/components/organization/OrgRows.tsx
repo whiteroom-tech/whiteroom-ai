@@ -1,0 +1,220 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import { Button, Hint, Icon, Tag } from '@whiteroom/ui';
+import { Disclosure } from '@/components/agent/Disclosure';
+import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
+import { leaveOrg } from '@/lib/organization-actions';
+import type { OrgAuditEntry, OrgFleetRow, OrgMemberRow } from '@/lib/organizations';
+import { fmtCost, fmtCount, fmtDay, fmtTime, fmtTokens, plural, timeAgo } from '@/lib/format';
+import { ACTION_LABELS, AUDIT_FILTERS, StatusLine, departmentText, useAction, type AuditFilter } from './OrgPanels';
+import css from './rows.module.css';
+
+// The org console's closed rows under the People card (People and fleets
+// restyle, Phase 2): Fleets, Membership activity and Leave. Same data, words
+// and actions as the cards they replace (OrgPanels.tsx, which the admin
+// panel's organization page still uses).
+
+/** Each member's name, else their email, by user id and by email: fleets and the log name people, not addresses. */
+function namesOf(members: readonly OrgMemberRow[]) {
+  const byId = new Map(members.map((m) => [m.userId, m]));
+  const byEmail = new Map(members.filter((m) => m.email).map((m) => [m.email!.toLowerCase(), m]));
+  return {
+    owner: (f: OrgFleetRow) => byId.get(f.ownerUserId)?.name || f.ownerEmail || f.ownerUserId,
+    email: (email: string | null) => (email ? byEmail.get(email.toLowerCase())?.name || email : null),
+  };
+}
+
+const lastSeen = (iso: string | null | undefined) => {
+  if (!iso) return 'never';
+  const ms = Date.now() - new Date(iso).getTime();
+  return !Number.isFinite(ms) || ms < 0 ? '—' : timeAgo(iso);
+};
+
+/** Working and paused, each a dot and a word; "All idle" when a fleet has agents and neither. */
+function ActiveNow({ f }: { f: OrgFleetRow }) {
+  const by = f.byStatus ?? {};
+  const busy = (['working', 'paused'] as const).filter((s) => (by[s] ?? 0) > 0);
+  if (busy.length === 0) return <span className={css.mute}>{(f.agentCount ?? 0) > 0 || Object.keys(by).length ? 'All idle' : '—'}</span>;
+  return (
+    <span className={css.active}>
+      {busy.map((s) => (
+        <span key={s} className={css.sw}><i aria-hidden="true" style={{ background: `var(--${s === 'working' ? 'ok' : 'warn'})` }} />{by[s]} {s}</span>
+      ))}
+    </span>
+  );
+}
+
+const FLEETS_DOWN_HINT = 'Live state is unavailable right now — the engine could not be reached. Fleet ownership below is still current.';
+
+/** Fleets: one closed row ("6 fleets · 43 agents · 12.4K calls last 7 days"); the table and the people filter inside. */
+export function FleetsRow({ fleets, members, windowDays, fleetHref, defaultOpen = false }: {
+  fleets: OrgFleetRow[];
+  members: OrgMemberRow[];
+  /** Null when the engine couldn't be reached: ownership only. */
+  windowDays: number | null;
+  /** Each fleet id links here (Overview filtered to it). */
+  fleetHref: (fleetId: string) => string;
+  /** A department's manager: the row starts open, as it is their main list. */
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const [owner, setOwner] = useState('');
+  const names = namesOf(members);
+  const owners = [...new Map(fleets.map((f) => [f.ownerUserId, names.owner(f)]))].sort((a, b) => a[1].localeCompare(b[1]));
+  const shown = owner ? fleets.filter((f) => f.ownerUserId === owner) : fleets;
+  const count = new Set(fleets.map((f) => f.fleetId)).size;
+  const down = windowDays === null;
+  const agents = fleets.reduce((n, f) => n + (f.agentCount ?? 0), 0);
+  const calls = fleets.reduce((n, f) => n + (f.spend?.calls ?? 0), 0);
+  const summary = count === 0 ? 'No member has a fleet yet.'
+    : down ? `${count} ${plural(count, 'fleet')} · usage couldn’t load, ownership is current`
+    : `${count} ${plural(count, 'fleet')} · ${fmtCount(agents)} ${plural(agents, 'agent')} · ${fmtTokens(calls)} ${plural(calls, 'call')} last ${windowDays} days`;
+
+  const filter = open && owners.length > 1 ? (
+    <span className="wr-select">
+      <select aria-label="Filter by person" value={owner} onChange={(e) => setOwner(e.target.value)}>
+        <option value="">All people</option>
+        {owners.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      </select>
+      <Icon name="chevronDown" size={10} strokeWidth={2.5} />
+    </span>
+  ) : null;
+
+  return (
+    <Disclosure id="org-fleets" title="Fleets" summary={summary} tone={down && count > 0 ? 'warn' : undefined}
+      open={open} onToggle={() => setOpen((v) => !v)} flush={count > 0}
+      actions={<><Hint text={down ? FLEETS_DOWN_HINT : `Fleets owned by active members. Calls and spend cover the last ${windowDays} days.`} />{filter}</>}>
+      {count === 0 ? (
+        <p className={css.empty}>No member has a fleet yet.</p>
+      ) : (
+        <div role="table" aria-label="Fleets" className={`wr-table ${css.fleets}`}>
+          <div className="wr-table__scroll">
+            <div role="rowgroup">
+              <div role="row" className="wr-table__row wr-table__row--head">
+                <span role="columnheader">Fleet</span>
+                <span role="columnheader">Owner</span>
+                <span role="columnheader" className="is-right">Agents</span>
+                <span role="columnheader">Active now</span>
+                <span role="columnheader" className="is-right">Spend, {windowDays ?? 7} days</span>
+                <span role="columnheader">Last seen</span>
+              </div>
+            </div>
+            <div role="rowgroup">
+              {shown.map((f) => {
+                const about = [f.fleetId, f.label, f.entitlement ? `up to ${fmtCount(f.entitlement.maxAgents)} agents` : null].filter(Boolean).join(' · ');
+                return (
+                  <div role="row" key={`${f.ownerUserId}:${f.fleetId}`} className="wr-table__row">
+                    <span role="cell" title={about}><Link href={fleetHref(f.fleetId)} className={css.fleetId}>{f.fleetId}</Link></span>
+                    <span role="cell" className={css.sub} title={f.ownerEmail ?? undefined}>{names.owner(f)}</span>
+                    {f.exists ? (
+                      <>
+                        <span role="cell" className="is-right is-num">{fmtCount(f.agentCount ?? 0)}</span>
+                        <span role="cell" className={css.wrap}><ActiveNow f={f} /></span>
+                        <span role="cell" className="is-right is-num">{fmtCost(f.spend?.costMicros ?? 0)}</span>
+                        <span role="cell" className={css.mute}>{lastSeen(f.lastHeartbeat)}</span>
+                      </>
+                    ) : (
+                      <span role="cell" aria-colspan={4} className={`${css.mute} ${css.span4}`}>
+                        {down ? 'Usage unavailable' : 'No activity recorded on the engine yet'}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </Disclosure>
+  );
+}
+
+const ACTIVITY_HINT = (departments: boolean) =>
+  `Membership changes only: who joined, left, was invited or changed role${departments ? ' or department' : ''}, newest first. What agents did stays in each fleet’s own audit log.`;
+
+/** "Dec 14, 9:05 pm". */
+const when = (iso: string) => [fmtDay(iso), fmtTime(iso)].filter(Boolean).join(', ');
+
+/** One log entry's parts: who, what they did, to whom, and what it added. */
+function describe(e: OrgAuditEntry, name: (email: string | null) => string | null) {
+  const self = e.action === 'member.leave' || e.action.startsWith('invite.a') || e.action === 'invite.decline';
+  const dept = e.action.startsWith('department.') ? departmentText(e) : '';
+  const role = !dept && e.details && typeof e.details.to === 'string' ? ` → ${e.details.to}` : '';
+  return {
+    actor: name(e.actorEmail) ?? 'someone',
+    verb: ACTION_LABELS[e.action] ?? e.action,
+    target: !self && e.targetEmail ? `${name(e.targetEmail)}${role}` : '',
+    dept,
+    staff: e.details?.by === 'whiteroom_admin',
+  };
+}
+
+/** Membership activity: a closed row that says the newest entry; filter chips and the log inside. */
+export function ActivityRow({ audit, members }: { audit: OrgAuditEntry[]; members: OrgMemberRow[] }) {
+  const [open, setOpen] = useState(false);
+  const [filter, setFilter] = useState<AuditFilter>('all');
+  const names = namesOf(members);
+  const actions: readonly string[] | null = AUDIT_FILTERS[filter].actions;
+  const shown = actions ? audit.filter((e) => actions.includes(e.action)) : audit;
+  // Only an org that uses departments sees them named here.
+  const departments = audit.some((e) => e.action.startsWith('department.'));
+  const chips = (Object.keys(AUDIT_FILTERS) as AuditFilter[]).filter((k) => k !== 'departments' || departments);
+  const latest = audit[0] ? describe(audit[0], names.email) : null;
+  const summary = latest
+    ? `Latest: ${[latest.actor, latest.verb, latest.target, latest.dept].filter(Boolean).join(' ')} · ${fmtDay(audit[0].createdAt)}`
+    : 'Nothing yet.';
+
+  return (
+    <Disclosure id="org-activity" title="Membership activity" summary={summary} open={open} onToggle={() => setOpen((v) => !v)} flush
+      actions={<Hint text={ACTIVITY_HINT(departments)} />}>
+      <div className={css.acthead}>
+        <div className="wr-org-chips" role="group" aria-label="Show">
+          {chips.map((k) => (
+            <button key={k} type="button" className="wr-org-chip" aria-pressed={filter === k} onClick={() => setFilter(k)}>{AUDIT_FILTERS[k].label}</button>
+          ))}
+        </div>
+      </div>
+      {shown.length === 0 ? (
+        <p className={css.empty}>{audit.length === 0 ? 'Nothing yet.' : 'Nothing of this kind in the latest 30.'}</p>
+      ) : shown.map((e) => {
+        const d = describe(e, names.email);
+        return (
+          <div key={e.id} className={css.entry}>
+            <time dateTime={e.createdAt}>{when(e.createdAt)}</time>
+            <div>
+              <b>{d.actor}</b>{d.staff && <> <Tag tone="ho">WhiteRoom support</Tag></>} <span>{d.verb}</span>
+              {d.target && <> <b>{d.target}</b></>}{d.dept && <> <b>{d.dept}</b></>}
+            </div>
+          </div>
+        );
+      })}
+    </Disclosure>
+  );
+}
+
+/** Leave organization: one row with no body, and Leave asks in a dialog. */
+export function LeaveRow() {
+  const { pending, message, run } = useAction();
+  const [asking, setAsking] = useState(false);
+  return (
+    <section className="wr-panel">
+      <div className={css.leaveHead}>
+        <h2><span>Leave organization</span><span className={css.leaveSum}>Your fleets stay yours and keep running.</span></h2>
+        <Button variant="danger" className="wr-btn--outline-bad" disabled={pending} onClick={() => setAsking(true)}>Leave</Button>
+      </div>
+      {message && <div className={css.leaveFoot}><StatusLine message={message} /></div>}
+      {/* Kept mounted and toggled, so closing it puts the keyboard back on Leave. */}
+      <ConfirmDialog
+        open={asking}
+        title="Leave this organization?"
+        body="Your fleets stay yours and keep running. The organization stops seeing them."
+        confirmLabel="Leave"
+        busy={pending}
+        onCancel={() => setAsking(false)}
+        onConfirm={() => { setAsking(false); run(leaveOrg, 'You left the organization.'); }}
+      />
+    </section>
+  );
+}

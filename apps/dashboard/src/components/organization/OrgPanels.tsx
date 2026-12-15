@@ -432,7 +432,7 @@ export const ACTION_LABELS: Record<string, string> = {
 };
 
 /** What a department entry adds after its verb and person: the department's name, or where someone went. */
-function departmentText(e: OrgAuditEntry): string {
+export function departmentText(e: OrgAuditEntry): string {
   const d = e.details ?? {};
   const s = (v: unknown) => (typeof v === 'string' ? v : '');
   switch (e.action) {
@@ -445,14 +445,14 @@ function departmentText(e: OrgAuditEntry): string {
 }
 
 /** The org console's filter chips on Membership activity (spec D2); `create` shows under All only. */
-const AUDIT_FILTERS = {
+export const AUDIT_FILTERS = {
   all: { label: 'All', actions: null },
   joined: { label: 'Joined and left', actions: ['member.add', 'invite.accept', 'member.remove', 'member.leave'] },
   roles: { label: 'Role changes', actions: ['member.role'] },
   invitations: { label: 'Invitations', actions: ['member.invite', 'invite.revoke', 'invite.decline'] },
   departments: { label: 'Departments', actions: ['department.create', 'department.rename', 'department.delete', 'department.member', 'department.manager'] },
 } as const satisfies Record<string, { label: string; actions: readonly string[] | null }>;
-type AuditFilter = keyof typeof AUDIT_FILTERS;
+export type AuditFilter = keyof typeof AUDIT_FILTERS;
 
 export function AuditPanel({ audit, filters = false }: { audit: OrgAuditEntry[]; /** Org console: filter chips and copy that says what this log covers. */ filters?: boolean }) {
   const [filter, setFilter] = useState<AuditFilter>('all');

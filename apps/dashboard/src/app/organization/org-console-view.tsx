@@ -18,8 +18,9 @@ import type { MyOrganization } from '@/lib/organizations';
 import { canManage, ROLE_LABELS } from '@/lib/org-roles';
 import { DEPARTMENT_VIEWERS, ORG_SHARES, ORG_TAB_LABELS, tabHref, tabsFor, type OrgTab } from '@/lib/org-console';
 import type { OrgWindow } from '@/lib/org-window';
-import { AuditPanel, FleetsPanel, Panel, Pill } from '@/components/organization/OrgPanels';
-import { InvitationCard, LeavePanel, permissionsFor } from './organization-view';
+import { Panel, Pill } from '@/components/organization/OrgPanels';
+import { ActivityRow, FleetsRow, LeaveRow } from '@/components/organization/OrgRows';
+import { InvitationCard, permissionsFor } from './organization-view';
 import { OverviewTab } from './overview/OverviewTab';
 import { ControlsTab } from './controls/ControlsTab';
 import { DepartmentRules } from './controls/DepartmentRules';
@@ -122,25 +123,20 @@ export function OrgConsoleView({
                       departments={departments && index ? { list: departments, index, place: DEPARTMENT_ACTIONS.place } : null}
                     />
                     {org.fleets && (
-                      <FleetsPanel
-                        fleets={org.fleets}
-                        windowDays={org.usageWindowDays}
-                        fleetHref={(id) => tabHref('overview', windowDays, { fleet: id })}
-                        ownedOnly
-                      />
+                      <FleetsRow fleets={org.fleets} members={org.members} windowDays={org.usageWindowDays} fleetHref={(id) => tabHref('overview', windowDays, { fleet: id })} />
                     )}
                     {departments && (
                       <DepartmentsPanel departments={departments} members={org.members} fleets={org.fleets ?? []} actions={DEPARTMENT_ACTIONS} />
                     )}
-                    {org.audit && <AuditPanel audit={org.audit} filters />}
+                    {org.audit && <ActivityRow audit={org.audit} members={org.members} />}
                   </>
                 )}
                 {deptManager && org.fleets && <OrgTiles org={org} department={deptManager.name} />}
                 {!manager && <PeopleList members={org.members} viewerId={viewerId} department={deptManager?.name ?? null} />}
                 {deptManager && org.fleets && (
-                  <FleetsPanel fleets={org.fleets} windowDays={org.usageWindowDays} fleetHref={(id) => tabHref('overview', windowDays, { fleet: id })} ownedOnly />
+                  <FleetsRow fleets={org.fleets} members={org.members} windowDays={org.usageWindowDays} fleetHref={(id) => tabHref('overview', windowDays, { fleet: id })} defaultOpen />
                 )}
-                <LeavePanel />
+                <LeaveRow />
               </>
             )}
 
