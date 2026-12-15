@@ -5,8 +5,9 @@
 -- WR_ORG_DEPARTMENTS on, except that every sync includes department rules
 -- that exist, whatever the flag, so turning it off never strips them.
 --
--- Needs 024 and 025. Apply after the dashboard that knows these tables is
--- deployed with the flag off, and before the flag goes on.
+-- Needs 024 and 025. Apply it (with 027) before WR_ORG_DEPARTMENTS goes on,
+-- and before deploying a dashboard whose org baseline sync reads these tables:
+-- from department rules on, every sync and the card read them, whatever the flag.
 --
 -- Idempotent: safe to re-run. Ids are text, like org_rules.id (025).
 SET lock_timeout = '5s';
