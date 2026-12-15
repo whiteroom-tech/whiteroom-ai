@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { FONT_DISPLAY, FONT_MONO } from '@whiteroom/ui';
+import { FONT_DISPLAY, FONT_MONO, Icon } from '@whiteroom/ui';
 import type { OrgAuditEntry, OrgDetail, OrgFleetRow, OrgMemberRow } from '@/lib/organizations';
 import { ORG_ROLES, ROLE_LABELS, type OrgRole } from '@/lib/org-roles';
 import { fmtCost, fmtTokens, timeAgo } from '@/lib/format';
@@ -142,6 +142,9 @@ export const field: React.CSSProperties = {
 
 /** What a server action said: shown by StatusLine. */
 export type ActionMessage = { tone: 'ok' | 'bad'; text: string } | null;
+
+/** The ▾ inside a .wr-select. */
+export const SelectChevron = () => <Icon name="chevronDown" size={10} strokeWidth={2.5} />;
 
 /** Runs a server action, refreshes the page on success, and reports the outcome. */
 export function useAction() {

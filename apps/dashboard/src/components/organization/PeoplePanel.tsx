@@ -1,14 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Button, DataTable, Hint, Icon, Panel, Tag, type Column } from '@whiteroom/ui';
+import { Button, DataTable, Hint, Panel, Tag, type Column } from '@whiteroom/ui';
 import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
 import type { OrgMemberRow } from '@/lib/organizations';
 import type { Department } from '@/lib/org-departments';
 import { ORG_ROLES, ROLE_LABELS, type OrgRole } from '@/lib/org-roles';
 import { fmtDay } from '@/lib/format';
 import { DepartmentPicker, type DepartmentActions, type departmentIndex } from './DepartmentsPanel';
-import { StatusLine, useAction, type ActionMessage, type RosterActions, type RosterPermissions } from './OrgPanels';
+import { SelectChevron as Chevron, StatusLine, useAction, type ActionMessage, type RosterActions, type RosterPermissions } from './OrgPanels';
 import css from './people.module.css';
 
 // The org console's People card (People and fleets restyle, Phase 1). Owners
@@ -20,7 +20,6 @@ const EDIT_HINT = 'Owners and admins see every active member’s fleets. Someone
 const READ_HINT = 'Everyone in your organization. Owners and admins can see members’ fleets.';
 const MANAGER_HINT = 'Everyone in your department. You can see their fleets and set rules on them.';
 
-const Chevron = () => <Icon name="chevronDown" size={10} strokeWidth={2.5} />;
 
 /** Name, "(you)" and the email on one line; the email alone when there is no name. */
 function Person({ m, you }: { m: OrgMemberRow; you: boolean }) {
@@ -71,18 +70,22 @@ export function PeoplePanel({ members, viewerId, permissions, actions, departmen
   /** WR_ORG_DEPARTMENTS on: the Department column. */
   departments?: { list: Department[]; index: ReturnType<typeof departmentIndex>; place: DepartmentActions['place'] } | null;
 }) {
-  const { pending, message, run } = useAction();
+  const { pending, message, run: runAction } = useAction();
   const [deptMessage, setDeptMessage] = useState<ActionMessage>(null);
   const [inviting, setInviting] = useState(false);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<OrgRole>('member');
+  // The dialog stays mounted and only opens and closes, so the keyboard returns to the button that opened it.
   const [removing, setRemoving] = useState<OrgMemberRow | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const inviteButton = useRef<HTMLButtonElement>(null);
   const closed = useRef(false);
   // Cancel puts the keyboard back on Invite, which comes back once the strip closes.
   useEffect(() => {
     if (!inviting && closed.current) { closed.current = false; inviteButton.current?.focus(); }
   }, [inviting]);
+  // A new action replaces an older department message, so only the latest outcome shows.
+  const run: typeof runAction = (...args) => { setDeptMessage(null); return runAction(...args); };
   const closeInvite = () => { closed.current = true; setInviting(false); setEmail(''); };
 
   const columns: Column<OrgMemberRow>[] = [
@@ -118,7 +121,7 @@ export function PeoplePanel({ members, viewerId, permissions, actions, departmen
       key: 'action', header: <span className="wr-sr-only">Actions</span>, width: '116px', render: (m) => (
         <span className={css.end}>
           {permissions.canEdit(m) && (
-            <Button variant="ghost" size={28} className={css.rowact} disabled={pending} onClick={() => setRemoving(m)}>
+            <Button variant="ghost" size={28} className={css.rowact} disabled={pending} onClick={() => { setRemoving(m); setConfirming(true); }}>
               {m.status === 'active' ? 'Remove' : 'Cancel invite'}
             </Button>
           )}
@@ -168,27 +171,27 @@ export function PeoplePanel({ members, viewerId, permissions, actions, departmen
           <p>They need a WhiteRoom account first.</p>
         </form>
       )}
-      <div className={css.table}>
-        <DataTable<OrgMemberRow> caption="People" columns={columns} rows={members} rowKey={(m) => m.userId} rowHeight={44} />
-      </div>
       {(message || deptMessage) && (
         <div className={css.foot}>
           <StatusLine message={message} />
           <StatusLine message={deptMessage} />
         </div>
       )}
+      <div className={css.table}>
+        <DataTable<OrgMemberRow> caption="People" columns={columns} rows={members} rowKey={(m) => m.userId} rowHeight={44} />
+      </div>
       {removing && (
         <ConfirmDialog
-          open
+          open={confirming}
           title={invite ? `Cancel the invitation for ${who(removing)}?` : `Remove ${who(removing)}?`}
           body={invite ? 'They won’t be able to join unless you invite them again.' : 'Their fleets stay theirs and keep running. The organization stops seeing them.'}
           confirmLabel={invite ? 'Cancel invite' : 'Remove'}
           cancelLabel={invite ? 'Keep invite' : 'Cancel'}
           busy={pending}
-          onCancel={() => setRemoving(null)}
+          onCancel={() => setConfirming(false)}
           onConfirm={() => {
             const m = removing;
-            setRemoving(null);
+            setConfirming(false);
             run(() => actions.remove(m.userId), m.status === 'active' ? 'Member removed.' : 'Invitation cancelled.');
           }}
         />

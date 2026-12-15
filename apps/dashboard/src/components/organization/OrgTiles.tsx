@@ -12,7 +12,7 @@ import { fmtCost, fmtCount, fmtTokens } from '@/lib/format';
 // in Controls' tile look. Nothing is read here.
 
 type Part = { label: string; value: number; token: ChartToken; pattern?: PartPattern };
-type Row = { name: string; value: string };
+type Row = { key: string; name: string; value: string };
 
 const SERIES: ChartToken[] = ['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5'];
 const NO_DEPARTMENT = 'No department';
@@ -23,8 +23,8 @@ const tableOf = (first: string, second: string, parts: Part[], fmt: (v: number) 
     { key: 'name', header: first, width: 'minmax(120px,1fr)', render: (r: Row) => r.name },
     { key: 'value', header: second, width: '96px', numeric: true, render: (r: Row) => r.value },
   ],
-  rows: parts.map((p) => ({ name: p.label, value: fmt(p.value) })),
-  rowKey: (r: Row) => r.name,
+  rows: parts.map((p, i) => ({ key: String(i), name: p.label, value: fmt(p.value) })),
+  rowKey: (r: Row) => r.key,
 });
 
 /** Counts by department, departments in their own order, "No department" last as a dashed part. */

@@ -1,9 +1,8 @@
 /* The org console's People card (People and fleets restyle, Phase 1). */
-.table :global(.wr-table__row:not(.wr-table__row--head)) { min-height: 3.375rem; }
 .table :global(.wr-table__row:not(.wr-table__row--head)):hover { background: var(--sunk); }
 /* Cells with a select or a button keep their focus ring: nothing to cut with "…" there. */
 .table :global(.wr-table__row) > :has(select, button) { overflow: visible; }
-.sel { height: 32px; }
+.sel { height: 2rem; }
 .who { font-size: var(--fs-md); font-weight: 500; color: var(--tx); }
 .who small { margin-left: 8px; font-size: var(--fs-sm); font-weight: 400; color: var(--tx3); }
 .who em { font-style: normal; font-weight: 400; color: var(--tx3); }
@@ -17,4 +16,4 @@
 .invite { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--sunk); }
 .invite :global(.wr-input) { flex: 0 1 340px; min-width: 0; }
 .invite p { flex-basis: 100%; margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
-.foot { padding: 0 18px 14px; }
+.foot { padding: 12px 18px 0; }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { DialogFrame, dialogCancelStyle } from './DialogFrame';
 
 /**
@@ -34,17 +34,18 @@ export function ConfirmDialog({
   onCancel: () => void;
 }) {
   const [typed, setTyped] = useState('');
+  const titleId = useId();
 
   const ready = !busy && (!confirmPhrase || typed.trim().toLowerCase() === confirmPhrase.toLowerCase());
 
   return (
-    <DialogFrame open={open} busy={busy} onCancel={onCancel} onOpen={() => setTyped('')} labelledBy="confirm-dialog-title">
+    <DialogFrame open={open} busy={busy} onCancel={onCancel} onOpen={() => setTyped('')} labelledBy={titleId}>
       <form
         method="dialog"
         onSubmit={(e) => { e.preventDefault(); if (ready) onConfirm(); }}
         style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}
       >
-        <h2 id="confirm-dialog-title" style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 700, color: tone === 'danger' ? 'var(--bad)' : 'var(--tx)' }}>{title}</h2>
+        <h2 id={titleId} style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 700, color: tone === 'danger' ? 'var(--bad)' : 'var(--tx)' }}>{title}</h2>
         <div style={{ fontSize: 'var(--fs-md)', lineHeight: 1.55, color: 'var(--tx2)' }}>{body}</div>
         {confirmPhrase && (
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>

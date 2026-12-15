@@ -1,11 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { Icon } from '@whiteroom/ui';
+import { useEffect, useState } from 'react';
 import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
 import type { OrgFleetRow, OrgMemberRow } from '@/lib/organizations';
 import type { Department } from '@/lib/org-departments';
-import { Panel, StatusLine, button, field, useAction, type ActionMessage } from './OrgPanels';
+import { Panel, SelectChevron, StatusLine, button, field, useAction, type ActionMessage } from './OrgPanels';
 
 // Departments on the org console's People and fleets tab (department managers
 // MVP §3.1): owners and admins group people and mark managers. Nothing here
@@ -180,10 +179,8 @@ export function DepartmentPicker({ member, current, owned, departments, place, o
   onMessage?: (message: ActionMessage) => void;
 }) {
   const { pending, message, run } = useAction();
-  const report = useRef(onMessage);
-  useEffect(() => { report.current = onMessage; });
   // Only a new outcome is passed up, so one picker's quiet doesn't wipe another's message.
-  useEffect(() => { if (message) report.current?.(message); }, [message]);
+  useEffect(() => { if (message) onMessage?.(message); }, [message, onMessage]);
   // Shown at once, so the picker doesn't snap back while the move saves; put back if it's refused.
   // Once the page reloads with a new department, that one shows, and the message stays.
   const now = current?.id ?? '';
@@ -194,30 +191,30 @@ export function DepartmentPicker({ member, current, owned, departments, place, o
   const who = nameOf(member);
   return (
     <div style={{ display: 'grid', gap: 4, minWidth: 0 }}>
-      <span className="wr-select" style={{ height: 32 }}>
-      <select
-        aria-label={`Department for ${who}`}
-        value={value}
-        disabled={pending}
-        onChange={(e) => {
-          const to = departments.find((d) => d.id === e.target.value) ?? null;
-          const managed = current?.people.find((p) => p.userId === member.userId)?.isManager ? ` ${who} no longer manages ${current!.name}.` : '';
-          // A department's rules reach the fleets only when one of the two sets any.
-          const what = (to?.rules ?? 0) + (current?.rules ?? 0) > 0
-            ? `${who}'s ${fleetsGet(owned)} ${to ? `${to.name} rules` : "only the org's rules"} now.`
-            : to ? `${who} is in ${to.name} now.` : `${who} has no department now.`;
-          setValue(to?.id ?? '');
-          run(async () => {
-            const res = await place(member.userId, to?.id ?? null);
-            if (!res.ok) setValue(current?.id ?? '');
-            return res;
-          }, `${what}${managed}`);
-        }}
-      >
-        <option value="">No department</option>
-        {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-      </select>
-      <Icon name="chevronDown" size={10} strokeWidth={2.5} />
+      <span className="wr-select" style={{ height: '2rem' }}>
+        <select
+          aria-label={`Department for ${who}`}
+          value={value}
+          disabled={pending}
+          onChange={(e) => {
+            const to = departments.find((d) => d.id === e.target.value) ?? null;
+            const managed = current?.people.find((p) => p.userId === member.userId)?.isManager ? ` ${who} no longer manages ${current!.name}.` : '';
+            // A department's rules reach the fleets only when one of the two sets any.
+            const what = (to?.rules ?? 0) + (current?.rules ?? 0) > 0
+              ? `${who}'s ${fleetsGet(owned)} ${to ? `${to.name} rules` : "only the org's rules"} now.`
+              : to ? `${who} is in ${to.name} now.` : `${who} has no department now.`;
+            setValue(to?.id ?? '');
+            run(async () => {
+              const res = await place(member.userId, to?.id ?? null);
+              if (!res.ok) setValue(current?.id ?? '');
+              return res;
+            }, `${what}${managed}`);
+          }}
+        >
+          <option value="">No department</option>
+          {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+        </select>
+        <SelectChevron />
       </span>
       {!onMessage && <StatusLine message={message} />}
     </div>

@@ -132,6 +132,17 @@ describe('org console, People and fleets', () => {
     });
     expect(picker.value).toBe('d1');
     expect(text()).toContain('No such member.');
+    // The People card says it once, above its table, not in the picker's cell; the next action replaces it.
+    const people = el.querySelector('#org-people')!;
+    expect(people.textContent!.split('No such member.').length).toBe(2);
+    expect(picker.closest('[role="row"]')!.textContent).not.toContain('No such member.');
+    vi.mocked(acts.setOrgMemberRole).mockResolvedValueOnce({ ok: true });
+    const role = el.querySelector('select[aria-label="Role for ana@acme.test"]') as HTMLSelectElement;
+    await act(async () => {
+      role.value = 'admin';
+      role.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(text()).not.toContain('No such member.');
     // Opened: a Manager switch named for each person, and Delete.
     act(() => (el.querySelector('button[aria-expanded]') as HTMLButtonElement).click());
     expect(el.querySelector('input[role="switch"][aria-label="Manager: ana@acme.test"]')).not.toBeNull();
@@ -245,7 +256,7 @@ describe('org console, People and fleets', () => {
     const dialog = () => el.querySelector('dialog');
     expect(dialog()!.textContent).toContain('Remove Ana Diaz?');
     act(() => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.click());
-    expect(dialog()).toBeNull();
+    expect(dialog()?.open ?? false).toBe(false);
     expect(acts.removeOrgMember).not.toHaveBeenCalled();
     act(() => button('Remove')!.click());
     await act(async () => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Remove')!.click());
