@@ -49,7 +49,7 @@ const hourlyFor = (w: { from: Date; to: Date | null }) => {
 };
 /** The prior reads among the hourly calls: the ones with a window that ends (the range's own read for a range ending today has `to: null`). */
 const priorCalls = () => api.hourly.mock.calls.filter(([, , , w]) => w && w.to !== null);
-const dashed = (el: HTMLElement) => el.querySelectorAll('.wr-perf-strip--5 path[stroke-dasharray="4 3"]').length;
+const dashed = (el: HTMLElement) => el.querySelectorAll('.wr-perf-strip path[stroke-dasharray="4 3"]').length;
 const radio = (el: HTMLElement, label: string) => [...el.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((b) => b.textContent === label)!;
 
 beforeEach(() => {
@@ -109,7 +109,7 @@ describe('Performance: the prior-period read behind the dashed lines', () => {
   it('is not sent when the index has no prior period', async () => {
     api.index.mockImplementation(async (f: string) => index(undefined, f));
     const { el, root } = await open('', 'prior-c');
-    await vi.waitFor(() => expect(el.querySelector('.wr-perf-strip--5')).not.toBeNull());
+    await vi.waitFor(() => expect(el.querySelector('.wr-perf-strip')).not.toBeNull());
     await settle();
     expect(priorCalls()).toHaveLength(0);
     expect(dashed(el)).toBe(0);
@@ -149,7 +149,7 @@ describe('Performance: the prior-period read behind the dashed lines', () => {
     await settle();
     expect(dashed(el)).toBe(0);
     // The current lines and the "vs prior" words are untouched, and nothing says a read failed.
-    expect(el.querySelectorAll('.wr-perf-strip--5 .wr-trend').length).toBeGreaterThan(0);
+    expect(el.querySelectorAll('.wr-perf-strip .wr-trend').length).toBeGreaterThan(0);
     expect(el.textContent).toContain('vs prior 7 days');
     expect(el.textContent).not.toMatch(/Failed to load|Couldn’t load performance|Retrying/);
     await act(async () => { await vi.advanceTimersByTimeAsync(6 * 60_000); });
@@ -173,7 +173,7 @@ describe('Performance: the prior-period read behind the dashed lines', () => {
     await vi.waitFor(() => expect(priorCalls()).toHaveLength(1));
     await settle();
     expect(dashed(el)).toBe(0);
-    expect(el.querySelectorAll('.wr-perf-strip--5 .wr-trend').length).toBeGreaterThan(0);
+    expect(el.querySelectorAll('.wr-perf-strip .wr-trend').length).toBeGreaterThan(0);
     root.unmount();
   });
 
@@ -199,7 +199,7 @@ describe('Performance: the prior-period read behind the dashed lines', () => {
     auth.fleetId = 'prior-h2';
     await render();
     await settle();
-    expect(el.querySelector('.wr-perf-strip--5')).not.toBeNull();
+    expect(el.querySelector('.wr-perf-strip')).not.toBeNull();
     expect(priorCalls().map((c) => c[0])).toEqual(['prior-h1']);
     expect(dashed(el)).toBe(0);
     // Its index lands: now its own prior days are read, once.

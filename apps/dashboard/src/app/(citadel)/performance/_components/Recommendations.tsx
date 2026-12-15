@@ -4,13 +4,13 @@
  * Performance › Recommendations: what to look at, Open first. Presentational:
  * the page owns the list, its paging and the feedback calls.
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { RecommendationDetail } from '@/lib/whiteroom/types';
 import { SegmentedControl } from '@whiteroom/ui';
 import { fmtDay, plural } from '@/lib/format';
 import { SNOOZE_DAYS, fixCheckLine } from '@/lib/diagnosis/copy';
 import { recCountSuffix, recEmptyText, recFeedback, recRowActions, recStatusLabel, recTitle, type RecRowAction, NO_FINDING_NOTE } from '@/lib/performance-insights';
-import { Badge, Btn } from './primitives';
+import { Badge, Btn, CardRow } from './primitives';
 import { DiagnosisRow, isDiagnosisRow } from './Diagnosis';
 
 /** Rows shown before "Show more". */
@@ -26,6 +26,7 @@ type Feedback = ReturnType<typeof recFeedback>;
 export function RecommendationsCard({
   recs, total, status, onStatus, showStatuses, onShowStatuses, agentFilter, onAgentFilter, showAgentFilter, filtered, hasCalls,
   loading, error, notice, hasMore, onMore, expanded, onExpand, pinned = null, onSelectAgent, onSelectEvidence, onFeedback, onDiagnosisFeedback, feedbackLoading, feedbackError,
+  startOpen = false,
 }: {
   recs: RecommendationDetail[];
   total: number;
@@ -56,20 +57,36 @@ export function RecommendationsCard({
   onDiagnosisFeedback: (rec: RecommendationDetail, action: 'dismiss' | 'snooze' | 'implemented') => Promise<boolean>;
   feedbackLoading: string | null;
   feedbackError: { recId: string; message: string } | null;
+  /** The closed row (nothing open) starts open: tests and the preview. */
+  startOpen?: boolean;
 }) {
   const others = pinned ? recs.filter((r) => r.id !== pinned.id) : recs;
   const shown = expanded ? others : others.slice(0, REC_COLLAPSED);
   const list = pinned ? [pinned, ...shown] : shown;
   const mark = (rec: RecommendationDetail) => (rec.id === pinned?.id ? <span className="wr-rec__pin">{PINNED_NOTE}</span> : null);
+  // Nothing open and nothing asked for (no pinned row, notice, filter, past statuses or error): one closed row.
+  const quiet = recsQuiet({ count: list.length, status, showStatuses, filtered, agentFilter, notice, error });
+  // "Show past recommendations" swaps the closed row (and its button) for the full card: focus follows to its heading.
+  const [toHeading, setToHeading] = useState(false);
+  useEffect(() => {
+    if (!toHeading || quiet) return;
+    setToHeading(false);
+    document.getElementById('recommendations-heading')?.focus();
+  }, [toHeading, quiet]);
+  if (quiet) {
+    const showPast = () => { setToHeading(true); onShowStatuses(); };
+    return <QuietRecommendations note={loading ? 'loading…' : 'none open'} empty={loading ? 'Loading…' : recEmptyText(status, hasCalls, filtered)} onShowStatuses={showPast} startOpen={startOpen} />;
+  }
+  const count = total > 0 ? `${total.toLocaleString()}${recCountSuffix(status)}` : status === 'open' ? 'none open' : '';
   return (
     <div className="wr-pcard wr-recs" id="recommendations">
       <div className="wr-recs__head">
-        <h3 className="wr-pcard__title" id="recommendations-heading" tabIndex={-1}>Recommendations</h3>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          {/* One agent: nothing to filter by. */}
-          {showAgentFilter && <input aria-label="Filter by agent" className="wr-input" value={agentFilter} onChange={e => onAgentFilter(e.target.value)} placeholder="Filter by agent…" style={{ width: 170, fontSize: 'var(--fs-sm)' }} />}
-          <span className="wr-cap">{total > 0 ? `${total.toLocaleString()}${recCountSuffix(status)}` : status === 'open' ? 'none open' : ''}</span>
-        </span>
+        {/* The count is part of the heading: one line, and it is read with the title. */}
+        <h3 className="wr-pcard__title" id="recommendations-heading" tabIndex={-1}>
+          Recommendations{count && <span className="wr-cap wr-recs__count"> · {count}</span>}
+        </h3>
+        {/* One agent: nothing to filter by. */}
+        {showAgentFilter && <input aria-label="Filter by agent" className="wr-input" value={agentFilter} onChange={e => onAgentFilter(e.target.value)} placeholder="Filter by agent…" style={{ width: 170, fontSize: 'var(--fs-sm)' }} />}
       </div>
       <div className="wr-recs__body">
       <div aria-live="polite" style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', margin: notice ? '0 0 8px' : 0 }}>{notice}</div>
@@ -149,6 +166,29 @@ export function RecommendationsCard({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Recommendations folds to one closed row only when there is nothing to act on: no row to
+ * show, the Open list unfiltered, no notice and no error. Anything else draws the card as it is.
+ */
+export function recsQuiet({ count, status, showStatuses, filtered, agentFilter, notice, error }: {
+  count: number; status: string; showStatuses: boolean; filtered: boolean; agentFilter: string; notice: string | null; error: string | null;
+}): boolean {
+  return count === 0 && status === 'open' && !showStatuses && !filtered && !agentFilter.trim() && !notice && !error;
+}
+
+/** Recommendations with none open: a closed row; inside, the empty line and the way to past ones. */
+function QuietRecommendations({ note, empty, onShowStatuses, startOpen }: { note: string; empty: string; onShowStatuses: () => void; startOpen: boolean }) {
+  // The card keeps its anchors: the health table scrolls to the card and focuses its heading.
+  return (
+    <CardRow cardId="recommendations" className="wr-recs" heading id="recommendations-heading" label="Recommendations" note={note} startOpen={startOpen}>
+      <div style={{ color: 'var(--tx3)', fontSize: 'var(--fs-sm)', textAlign: 'center', padding: 16 }}>{empty}</div>
+      <div className="wr-recs__foot">
+        <button type="button" className="wr-btn wr-btn--secondary wr-btn--h32" onClick={onShowStatuses}>Show past recommendations</button>
+      </div>
+    </CardRow>
   );
 }
 

@@ -2,6 +2,7 @@
  * Shared Performance-page primitives, moved out of page.tsx so the Diagnosis
  * components use the same badge and card. Badge also knows "resolved".
  */
+import { useId, useState } from 'react';
 import type React from 'react';
 import { MODE_LABEL } from '@/lib/vocab';
 
@@ -49,7 +50,7 @@ export function Btn({ label, onClick, loading, accent }: { label: string; onClic
  * A row that folds a section open (the mockup's disclosure): chevron, label,
  * and a quiet note on the right. Closed by default; the body follows it.
  */
-export function Disclosure({ label, note, open, onToggle, controls, first = false, children }: {
+export function Disclosure({ label, note, open, onToggle, controls, first = false, id, heading = false, children }: {
   label: React.ReactNode;
   note?: React.ReactNode;
   open: boolean;
@@ -58,15 +59,22 @@ export function Disclosure({ label, note, open, onToggle, controls, first = fals
   controls: string;
   /** The card's first row: no rule above it. */
   first?: boolean;
+  /** The row's own id, for a link or a focus that lands on it. */
+  id?: string;
+  /** The row stands for a section: its button sits in an h3, so heading navigation still finds it while closed. */
+  heading?: boolean;
   children: React.ReactNode;
 }) {
+  const button = (
+    <button type="button" id={id} className={first ? 'wr-disc wr-disc--first' : 'wr-disc'} aria-expanded={open} aria-controls={controls} onClick={onToggle}>
+      <span className="wr-disc__chev" aria-hidden="true">›</span>
+      <span>{label}</span>
+      {note && <span className="wr-disc__note">{note}</span>}
+    </button>
+  );
   return (
     <>
-      <button type="button" className={first ? 'wr-disc wr-disc--first' : 'wr-disc'} aria-expanded={open} aria-controls={controls} onClick={onToggle}>
-        <span className="wr-disc__chev" aria-hidden="true">›</span>
-        <span>{label}</span>
-        {note && <span className="wr-disc__note">{note}</span>}
-      </button>
+      {heading ? <h3 className="wr-disc__h">{button}</h3> : button}
       <div id={controls} hidden={!open} className="wr-disc__body">{open && children}</div>
     </>
   );
@@ -75,4 +83,53 @@ export function Disclosure({ label, note, open, onToggle, controls, first = fals
 /** A rule's mode, as Controls shows it: filled "Enforce", hollow-dot "Watch", dashed "Off". */
 export function ModeTag({ mode }: { mode: 'off' | 'watch' | 'enforce' }) {
   return <span className={`wr-mtag${mode === 'enforce' ? ' wr-mtag--block' : mode === 'off' ? ' wr-mtag--off' : ''}`}>{MODE_LABEL[mode]}</span>;
+}
+
+/**
+ * A closed row in a section's card (the collapsed view): a `.wr-pcard` holding one Disclosure,
+ * closed unless `startOpen` (tests and the dev preview). Its body is drawn only while open.
+ */
+export function CardRow({ label, note, startOpen = false, className, heading = false, id, cardId, children }: {
+  label: React.ReactNode;
+  note?: React.ReactNode;
+  startOpen?: boolean;
+  /** Added to `wr-pcard`, for the row's own styles. */
+  className?: string;
+  /** The row stands for a section: its button sits in an h3. */
+  heading?: boolean;
+  /** The row's own id (on its button). */
+  id?: string;
+  /** The card's id, for a link or a scroll that lands on it. */
+  cardId?: string;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(startOpen);
+  const bodyId = useId();
+  return (
+    <div id={cardId} className={`wr-pcard${className ? ` ${className}` : ''}`}>
+      <Disclosure first heading={heading} id={id} label={label} note={note} open={open} onToggle={() => setOpen((v) => !v)} controls={bodyId}>{children}</Disclosure>
+    </div>
+  );
+}
+
+/**
+ * One section of the collapsed view as one card: its title (with an optional quiet line
+ * and links on the right), then closed rows. A row that is its own `.wr-pcard` sits flush inside it.
+ */
+export function PerfCard({ id, title, aside, className, children }: {
+  id: string;
+  title: React.ReactNode;
+  aside?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id} className={`wr-pgroup${className ? ` ${className}` : ''}`}>
+      <div className="wr-pgroup__hd">
+        <h2 id={id} className="wr-section-head__title">{title}</h2>
+        {aside && <span className="wr-cap wr-pgroup__aside">{aside}</span>}
+      </div>
+      {children}
+    </section>
+  );
 }

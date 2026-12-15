@@ -24,9 +24,9 @@ export const HEALTH_AS_OF = 'As of the last check. Flagged runs cover the last 7
 /**
  * Agent health's two top lines, from the two reads the section already has: the
  * health check's headline (or that its read failed, or where a first check stands)
- * and the flagged-runs line. Shared by the card's header and the line under the tiles.
+ * and the flagged-runs line, for the card’s header row.
  */
-export function healthTop({ flagged, diagnosis, state, line }: {
+function healthTop({ flagged, diagnosis, state, line }: {
   flagged: FlaggedRuns;
   diagnosis: FleetDiagnosis | null;
   state: DiagnosisState;

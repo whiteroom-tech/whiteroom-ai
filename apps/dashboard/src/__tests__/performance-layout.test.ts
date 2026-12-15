@@ -55,7 +55,9 @@ describe('Performance overview layout', () => {
     // Less input sent is the Saved tile's line now, not a tile of its own.
     expect(html).not.toContain('>Less input sent<');
     expect(strip).toContain('$0.912');
-    const cost = html.slice(html.indexOf('id="perf-cost"'), html.indexOf('id="agent-health-heading"'));
+    // Savings open (it is a closed row): Input sent is inside it.
+    const opened = renderToStaticMarkup(h(IndexView, { ...props(), startOpen: true } as never));
+    const cost = opened.slice(opened.indexOf('id="perf-cost"'), opened.indexOf('id="agent-health-heading"'));
     expect(cost).not.toContain('>Hourly cost<');
     expect(cost).not.toContain('Average per hour');
     expect(cost).toContain('Input sent to your models');
@@ -74,7 +76,7 @@ describe('Performance overview layout', () => {
     const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
     const withPrev = text(renderToStaticMarkup(h(IndexView, {
       ...props(), data: { ...DATA, previous: { period: { start: '', end: '' }, totalCalls: 33, totalCost: 456_000, pricedAttempts: 33, unpricedAttempts: 0, avgLatencyMs: 3800 } },
-      workingHour: { usdPerHour: 0.354, lookbackHours: 336 }, hourlyData: rangeHours(1_740_000), govSavings: { tokensSaved: 3_180_000, costSaved: 2.34, partial: false },
+      workingHour: { usdPerHour: 0.354, lookbackHours: 336 }, hourlyData: rangeHours(1_740_000), govSavings: { tokensSaved: 3_180_000, costSaved: 2.34, partial: false }, startOpen: true,
     } as never)));
     // The fleet's hourly cost sits on Cost prediction's folded row; each agent's own is inside it.
     expect(withPrev).toMatch(/Cost prediction \$0\.354 an hour while agents work, last 14 days/);
@@ -139,7 +141,8 @@ describe('Performance overview, what it leaves out', () => {
 });
 
 describe('Input sent to your models', () => {
-  const text = (p: Record<string, unknown>) => renderToStaticMarkup(h(IndexView, { ...props(), ...p } as never)).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  // Savings open: Input sent is inside the closed row.
+  const text = (p: Record<string, unknown>) => renderToStaticMarkup(h(IndexView, { ...props(), startOpen: true, ...p } as never)).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   it('follows the picked range, input against input, on the tile and on the bars', () => {
     // The 7 calendar days hold more than the picked range: the tile and the totals show the range.
     const t = text({
@@ -147,7 +150,7 @@ describe('Input sent to your models', () => {
       hourlyData: rangeHours(1_000_000), govSavings: { tokensSaved: 3_000_000, costSaved: 1, partial: false },
     });
     expect(t).toMatch(/75% less input sent · estimated/);
-    expect(t).toMatch(/Input sent to your models 3M fewer tokens · about 75% less Without WhiteRoom, est\. 4M With WhiteRoom 1M/);
+    expect(t).toMatch(/Savings .*3M fewer tokens · about 75% less Without WhiteRoom, est\. 4M With WhiteRoom 1M/);
   });
   it('draws By day from the week\'s input per day, and keeps it when the picked range has no calls or could not be read', () => {
     const week = [{ day: '2026-10-26', used: 0, saved: 3_000_000 }, { day: '2026-10-27', used: 0, saved: 0 }];
@@ -157,7 +160,7 @@ describe('Input sent to your models', () => {
     expect(quiet).toMatch(/No input reached your models in the last 24 h\. .*By day · last 7 days/);
     // No range read: no bars (never the 7 days' totals under the range's name), the chart stays.
     const unread = text({ savingsDays: week, weekHourly, hourlyData: null });
-    expect(unread).toMatch(/Input sent to your models Couldn’t load, retrying on the next refresh\. .*By day · last 7 days/);
+    expect(unread).toMatch(/Savings .*Couldn’t load, retrying on the next refresh\. .*By day · last 7 days/);
     expect(unread).not.toMatch(/Without WhiteRoom, est\./);
     // Without the week's input by hour, By day isn't drawn (it can't say input per day).
     expect(text({ savingsDays: week, hourlyData: rangeHours(1_000_000), govSavings: { tokensSaved: 3_000_000, costSaved: 1, partial: false } })).not.toMatch(/By day/);
@@ -165,19 +168,24 @@ describe('Input sent to your models', () => {
   it('keeps By day closed by default, so Agent health keeps its place: the chart is drawn only once it is opened', () => {
     const week = [{ day: '2026-10-26', used: 0, saved: 3_000_000 }, { day: '2026-10-27', used: 0, saved: 0 }];
     const weekHourly = { hourly: [{ hour: new Date(2026, 9, 26, 12).toISOString(), calls: 1, costMicros: 0, errorCount: 0, inputTokens: 1_000_000, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 }] };
-    const html = renderToStaticMarkup(h(IndexView, { ...props(), savingsDays: week, weekHourly, hourlyData: rangeHours(1_000_000), govSavings: { tokensSaved: 3_000_000, costSaved: 1, partial: false } } as never));
+    const p = { ...props(), savingsDays: week, weekHourly, hourlyData: rangeHours(1_000_000), govSavings: { tokensSaved: 3_000_000, costSaved: 1, partial: false } };
+    // With Savings open, By day inside it is still closed.
+    const html = renderToStaticMarkup(h(IndexView, { ...p, startOpen: true } as never));
     const cost = html.slice(html.indexOf('id="perf-cost"'), html.indexOf('id="agent-health-heading"'));
     const fold = cost.slice(cost.lastIndexOf('<button', cost.indexOf('By day · last 7 days')), cost.indexOf('By day · last 7 days'));
     expect(fold).toContain('aria-expanded="false"');
     expect(cost).not.toContain('wr-gap');
     expect(cost).not.toContain('wr-tokens__daynotes');
-    // Every fold under Cost starts closed.
-    expect(cost).not.toContain('aria-expanded="true"');
+    // On the page every row under Cost starts closed, Savings too.
+    const page = renderToStaticMarkup(h(IndexView, p as never));
+    const closed = page.slice(page.indexOf('id="perf-cost"'), page.indexOf('id="agent-health-heading"'));
+    expect(closed).not.toContain('aria-expanded="true"');
+    expect(closed).not.toContain('By day · last 7 days');
   });
   it('says it is unknown, never 0, when the savings failed to load; what Spend is missing stays on the Spend tile', () => {
     const failed = text({ auditFailed: true, hourlyData: rangeHours(1_000_000) });
     expect(failed).toMatch(/Saved by WhiteRoom — couldn’t load, retrying on the next refresh/);
-    expect(failed).toMatch(/Input sent to your models Couldn’t load, retrying on the next refresh\./);
+    expect(failed).toMatch(/Savings .*Couldn’t load, retrying on the next refresh\./);
     expect(failed).not.toMatch(/Without WhiteRoom, est\./);
     const stale = text({ data: { ...DATA, priceInfo: { version: '1', ageDays: 16, stale: true, expired: false } } });
     const strip = (html: string) => html.slice(html.indexOf('wr-perf-strip--5'), html.indexOf('id="perf-cost"'));
@@ -197,7 +205,7 @@ describe('Input tokens empty state', () => {
   });
   it('says it in the panel when the range had no calls', async () => {
     const { TokensCompare } = await import('@/components/performance/SavingsPanels');
-    const html = renderToStaticMarkup(h(TokensCompare, { days: null, range: { used: 0, saved: 0, label: 'today' }, defaultOpen: true }));
+    const html = renderToStaticMarkup(h(TokensCompare, { days: null, range: { used: 0, saved: 0, label: 'today' }, startOpen: true }));
     expect(html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).toContain('No input reached your models today.');
   });
 });
@@ -211,7 +219,7 @@ describe('Rules line', () => {
   it('says the counts couldn’t load after a failed read, and is loading before the first', () => {
     expect(rules({ govCounts: null, auditFailed: true })).toMatch(/Rule activity couldn’t load, retrying on the next refresh/);
     expect(rules({ govCounts: null, auditFailed: true })).not.toMatch(/Loading…/);
-    expect(rules({ govCounts: null, auditFailed: false })).toMatch(/Rules What your rules caught\. .*Loading…/);
+    expect(rules({ govCounts: null, auditFailed: false })).toMatch(/Rules See in Audit → · Manage in Controls → Loading…/);
   });
   it('says nothing was caught when no rule acted', () => {
     expect(rules({ govCounts: { blocks: 0, wouldBlocks: 0, byAgent: {}, byRule: {} } })).toMatch(/0 blocked · 0 would have acted Nothing caught in this range\./);

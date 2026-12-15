@@ -1,12 +1,12 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { ChartCard, GapArea, MarkKey, SplitBar, type LegendItem } from '@whiteroom/ui';
 import type { DaySavings, RouteSaved } from '@/lib/analytics-metrics';
 import { dayLabel, fmtCost, fmtEnergy, fmtTokens, partialMark } from '@/lib/format';
 import { formatDayKey } from '@/lib/zone-time';
 import { fewerTokens, inRange, tokenTotals } from '@/lib/performance-overview';
-import { Disclosure } from '@/app/(citadel)/performance/_components/primitives';
+import { CardRow, Disclosure } from '@/app/(citadel)/performance/_components/primitives';
 
 const PLOT_H = 100;
 
@@ -37,6 +37,36 @@ function weekday(day: string): string {
 const tokensOrDash = (n: number | null) => (n == null ? '—' : fmtTokens(n));
 
 /**
+ * Cost › Savings, a closed row (the collapsed view): what was saved, in one line; Input sent
+ * and Saved in total open inside it. `whiteRoomMicros` is the Saved tile's figure; with a
+ * routing figure the line says the total, as Saved in total does, else the tile's figure.
+ * `lessInput` is the tile's "65%" ("—" when unknown: left out).
+ */
+export function savingsNote({ unavailable, whiteRoomMicros, partial, route, lessInput }: {
+  unavailable: boolean;
+  whiteRoomMicros: number;
+  partial: boolean;
+  route: RouteSaved | null;
+  lessInput: string;
+}): ReactNode {
+  if (unavailable) return '— · couldn’t load, retrying on the next refresh';
+  const total = whiteRoomMicros + (route?.micros ?? 0);
+  const mark = partialMark(partial || !!route?.partial);
+  return (
+    <>
+      <strong className="wr-strong" style={{ color: total > 0 ? 'var(--ok)' : undefined }}>{total < 0 && '−'}{fmtCost(Math.abs(total))}{mark}</strong>
+      {route ? ' in total' : ' saved by WhiteRoom'}
+      {lessInput !== '—' && ` · ${lessInput} less input sent`}
+    </>
+  );
+}
+
+/** The Savings row: closed by default; its body (Input sent, then Saved in total) is drawn only while open. */
+export function SavingsRow({ note, startOpen = false, children }: { note: ReactNode; startOpen?: boolean; children: ReactNode }) {
+  return <CardRow className="wr-savings" heading label="Savings" note={note} startOpen={startOpen}>{children}</CardRow>;
+}
+
+/**
  * Saved by WhiteRoom and Model routing as one total, with both parts on
  * show. Only where routing has a figure: without one there is nothing to add
  * and the card above already says it all. Routing's part is signed.
@@ -46,7 +76,7 @@ export function SavedInTotal({ whiteRoomMicros, partial, route }: { whiteRoomMic
   const total = whiteRoomMicros + route.micros;
   const bar = whiteRoomMicros > 0 || route.micros > 0;
   return (
-    <div className="wr-pcard" style={{ marginBottom: 16, padding: '16px 20px' }}>
+    <div className="wr-pcard wr-saved-total">
       <div className="wr-ctrl__row" style={{ borderBottom: 0, padding: 0 }}>
         <span className="wr-ctrl__name">Saved in total</span>
         <span className="wr-cap">
@@ -84,7 +114,7 @@ export function SavedInTotal({ whiteRoomMicros, partial, route }: { whiteRoomMic
  * saved: always the last 7 calendar days, whatever the range, so its label says so.
  * `usdByDay` adds each day's dollars to its label.
  */
-export function TokensCompare({ days, usdByDay, range, unavailable = false, defaultOpen = false }: {
+export function TokensCompare({ days, usdByDay, range, unavailable = false, startOpen = false }: {
   /** Each day's input and saved tokens (the last 7 days); null when input per day is unknown: no By day. */
   days: ByDayInput[] | null;
   usdByDay?: Record<string, number> | null;
@@ -92,9 +122,10 @@ export function TokensCompare({ days, usdByDay, range, unavailable = false, defa
   range?: { used: number; saved: number; label: string } | null;
   /** The range's figures couldn't be read: no bars (never the 7 days' under another range's name). */
   unavailable?: boolean;
-  defaultOpen?: boolean;
+  /** By day starts open (tests and the dev preview). */
+  startOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(startOpen);
   const bodyId = useId();
   const dayRows = days ?? [];
   const week = tokenTotals(dayRows);
@@ -109,11 +140,9 @@ export function TokensCompare({ days, usdByDay, range, unavailable = false, defa
   const rows = byDayRows(dayRows, usdByDay);
 
   return (
-    <div className="wr-pcard wr-tokens" style={{ marginBottom: 16, overflow: 'hidden' }}>
-      <div className="wr-tokens__head">
-        <h3 className="wr-pcard__title">Input sent to your models</h3>
-        {!unavailable && fewer && <span className="wr-cap wr-tokens__saved">{fewer}</span>}
-      </div>
+    // Inside Savings, which names it: no heading of its own, but the region keeps its name, and the bars theirs.
+    <section className="wr-pcard wr-tokens" aria-label="Input sent to your models">
+      {!unavailable && fewer && <div className="wr-tokens__head"><span className="wr-cap wr-tokens__saved">{fewer}</span></div>}
       {unavailable ? (
         <p className="wr-cap" style={{ margin: 0, padding: '0 20px 16px' }}>Couldn’t load, retrying on the next refresh.</p>
       ) : empty ? (
@@ -180,6 +209,6 @@ export function TokensCompare({ days, usdByDay, range, unavailable = false, defa
           </div>
         </Disclosure>
       )}
-    </div>
+    </section>
   );
 }

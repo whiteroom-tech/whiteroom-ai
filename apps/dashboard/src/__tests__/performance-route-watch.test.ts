@@ -1,8 +1,10 @@
+// @vitest-environment happy-dom
 // Performance › Rules: Model routing's rows. The calls that could use a cheaper
 // model (Watch) and the ones that went to one (Enforce), with what they cost at
 // each model, apart from what rules caught.
 import { describe, it, expect } from 'vitest';
-import { createElement as h } from 'react';
+import { act, createElement as h } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { agreementSaid, fmtSpan, routingNow, RulesSummary } from '@/app/(citadel)/performance/_components/RulesSummary';
 import { SavedInTotal } from '@/components/performance/SavingsPanels';
@@ -10,14 +12,29 @@ import { routeSaved, type RouteWatch } from '@/lib/analytics-metrics';
 import { governanceCounts } from '@/lib/governance';
 import type { GovernanceRule } from '@/lib/whiteroom/types';
 
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 const route = (id: string): GovernanceRule => ({
   id, fleetId: 'f', ruleType: 'model_route', params: { ladder: ['claude-opus-5-5', 'claude-sonnet-5-5'] },
   mode: 'watch', response: 'notify', appliesTo: ['support-agent'], version: 1, changedBy: 'test', changedAt: '2026-11-20T00:00:00Z',
 });
-// Routing's detail sits in closed rows; these read what each holds, so they render them open. `closed` is the page's first paint.
-const render = (routeWatch: Parameters<typeof RulesSummary>[0]['routeWatch'], rules: GovernanceRule[] = [route('gr_route')], foldsOpen = true) =>
-  renderToStaticMarkup(h(RulesSummary, { counts: { ...governanceCounts([]), blocks: 3, wouldBlocks: 141 }, rules, unavailable: false, routeWatch, foldsOpen }));
-const closed = (routeWatch: Parameters<typeof RulesSummary>[0]['routeWatch']) => render(routeWatch, undefined, false);
+// Routing sits in a closed row, its detail in closed rows inside it; these read what each holds, so they render them open.
+// `closed` is the page's first paint; `inner` clicks the card's rows open, as a person would (routing's own detail stays closed).
+type RW = Parameters<typeof RulesSummary>[0]['routeWatch'];
+const COUNTS = { ...governanceCounts([]), blocks: 3, wouldBlocks: 141 };
+const render = (routeWatch: RW, rules: GovernanceRule[] = [route('gr_route')], startOpen = true) =>
+  renderToStaticMarkup(h(RulesSummary, { counts: COUNTS, rules, unavailable: false, routeWatch, startOpen }));
+const closed = (routeWatch: RW) => render(routeWatch, undefined, false);
+async function inner(routeWatch: RW): Promise<string> {
+  const el = document.createElement('div');
+  const root = createRoot(el);
+  await act(async () => { root.render(h(RulesSummary, { counts: COUNTS, rules: [route('gr_route')], unavailable: false, routeWatch })); });
+  // The card's own rows (By rule, Model routing), not the routing detail inside them.
+  for (const b of [...el.querySelectorAll<HTMLButtonElement>('.wr-rules-row > .wr-disc')]) await act(async () => { b.click(); });
+  const html = el.innerHTML;
+  act(() => root.unmount());
+  return html;
+}
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 describe('Model routing on Performance', () => {
@@ -240,11 +257,23 @@ describe('Model routing on Performance', () => {
     });
   });
 
-  it('on the page the detail is closed: each closed row says its line, and its body is not drawn', () => {
-    const html = closed({ calls: 41, unpricedCalls: 0, baselineMicros: 12_400_000, costMicros: 6_200_000, routed: { calls: 12, unpricedCalls: 0, baselineMicros: 8_000_000, costMicros: 3_000_000 }, net: { routed: { periods: 40, calls: 400, costMicros: 1 }, control: { periods: 30, calls: 300, costMicros: 1 }, unpricedPeriods: 0, savedMicros: 12_400_000 } });
+  it('on the page Model routing is one closed row: its mode now and what it saved, its body not drawn', () => {
+    const rw = { calls: 41, unpricedCalls: 0, baselineMicros: 12_400_000, costMicros: 6_200_000, routed: { calls: 12, unpricedCalls: 0, baselineMicros: 8_000_000, costMicros: 3_000_000 }, net: { routed: { periods: 40, calls: 400, costMicros: 1 }, control: { periods: 30, calls: 300, costMicros: 1 }, unpricedPeriods: 0, savedMicros: 12_400_000 } };
+    const html = closed(rw);
     const t = text(html);
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(3);
     expect(html).not.toContain('aria-expanded="true"');
+    expect(t).toContain('Model routing Watch now · $12.40 saved');
+    expect(t).not.toContain('41 calls could use a cheaper model');
+    expect(t).not.toContain('Model routing is now');
+    expect(t).not.toContain('at list prices');
+  });
+
+  it('opened, routing’s own detail is closed: each closed row says its line, and its body is not drawn', async () => {
+    const html = await inner({ calls: 41, unpricedCalls: 0, baselineMicros: 12_400_000, costMicros: 6_200_000, routed: { calls: 12, unpricedCalls: 0, baselineMicros: 8_000_000, costMicros: 3_000_000 }, net: { routed: { periods: 40, calls: 400, costMicros: 1 }, control: { periods: 30, calls: 300, costMicros: 1 }, unpricedPeriods: 0, savedMicros: 12_400_000 } });
+    const t = text(html);
+    // The card's two rows open (By rule, Model routing); routing's three inside closed.
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(3);
+    expect(html.match(/aria-expanded="true"/g)).toHaveLength(2);
     expect(t).toContain('Model routing, at list prices · Watch $12.40 as sent, $6.20 on the cheaper model');
     expect(t).toContain('Model routing, at list prices · Enforce $8.00 on the model asked for, $3.00 on the cheaper model');
     expect(t).toContain('Model routing · measured $12.40 saved · 40 routed runs, 30 left on the model asked for');

@@ -69,11 +69,12 @@ describe('Performance, mounted', () => {
     diag.data = fleet([finding('a')]); diag.state = 'ready';
     const m = await mount();
     const html = m.el.innerHTML;
-    const order = ['wr-perf-strip--5', 'id="perf-cost"', 'id="agent-health-heading"', 'wr-hba__top', 'id="recommendations"', 'wr-hck', 'id="perf-rules"'].map((s) => html.indexOf(s));
+    const order = ['wr-perf-stripbox', 'id="perf-cost"', 'id="agent-health-heading"', 'wr-hba__top', 'id="recommendations"', 'wr-hck', 'id="perf-rules"'].map((s) => html.indexOf(s));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    const labels = [...m.el.querySelectorAll('.wr-perf-strip--5 .wr-stat-card')].map((c) => c.firstElementChild?.textContent?.trim().replace(/\s*ⓘ?$/, ''));
-    expect(labels.map((l) => l && ['Spend', 'Saved by WhiteRoom', 'Model calls', 'Failed calls', 'Typical response'].find((n) => l.startsWith(n)))).toEqual(['Spend', 'Saved by WhiteRoom', 'Model calls', 'Failed calls', 'Typical response']);
+    // No failed calls: four tiles, and Model calls says "0 failed".
+    const labels = [...m.el.querySelectorAll('.wr-perf-strip--4 .wr-stat-card')].map((c) => c.firstElementChild?.textContent?.trim().replace(/\s*ⓘ?$/, ''));
+    expect(labels.map((l) => l && ['Spend', 'Saved by WhiteRoom', 'Model calls', 'Failed calls', 'Typical response'].find((n) => l.startsWith(n)))).toEqual(['Spend', 'Saved by WhiteRoom', 'Model calls', 'Typical response']);
     // The old lead line and section are gone.
     expect(m.el.textContent).not.toContain('Needs you');
     expect(html).not.toContain('perf-reliability');
@@ -124,6 +125,43 @@ describe('Performance, mounted', () => {
     expect(rows(m.el)).toEqual(['rec-far', 'rec-a', 'rec-b']);
     expect(m.el.querySelector('#rec-far')!.textContent).toContain('snoozed');
     expect(document.activeElement?.id).toBe('rec-far');
+    m.root.unmount();
+  });
+
+  it('when the list had none open (one closed row), a failed open draws the full list, then scrolls to it and focuses its heading', async () => {
+    api.list.mockResolvedValue(page([]));
+    api.get.mockRejectedValue(new Error('down'));
+    diag.data = fleet([finding('gone')]); diag.state = 'ready';
+    const scrolled: string[] = [];
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (this: HTMLElement) { scrolled.push(this.id); });
+    const m = await mount();
+    // None open: the closed row, its button carrying the heading's id.
+    expect(m.el.querySelector('#recommendations-heading')!.tagName).toBe('BUTTON');
+    await act(async () => { tag(m.el, 'A tool keeps failing').click(); });
+    await flush();
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    await flush();
+    // The agent filter makes it the full card: its own heading, scrolled to and focused once drawn.
+    const heading = m.el.querySelector('#recommendations-heading')!;
+    expect(heading.tagName).toBe('H3');
+    expect(document.activeElement).toBe(heading);
+    expect(scrolled).toContain('recommendations');
+    expect(m.el.textContent).toContain(REC_OPEN_FAILED);
+    scroll.mockRestore();
+    m.root.unmount();
+  });
+
+  it('none open: Show past recommendations swaps the closed row for the full card and moves focus to its heading', async () => {
+    api.list.mockResolvedValue(page([]));
+    const m = await mount();
+    await act(async () => { (m.el.querySelector('#recommendations-heading') as HTMLButtonElement).click(); });
+    const past = button(m.el, 'Show past recommendations')!;
+    past.focus();
+    await act(async () => { past.click(); });
+    await flush();
+    const heading = m.el.querySelector('#recommendations-heading')!;
+    expect(heading.tagName).toBe('H3');
+    expect(document.activeElement).toBe(heading);
     m.root.unmount();
   });
 
