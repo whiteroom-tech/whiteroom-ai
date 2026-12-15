@@ -18,7 +18,7 @@ import { CashChart } from './CashChart';
 import css from './business-case.module.css';
 
 export const PRINT_LINE = 'Estimate based on supplied assumptions.';
-const LEAVE_WARNING = 'You have unsaved changes to this business case. Leave without saving?';
+export const LEAVE_WARNING = 'You have unsaved changes to this business case. Leave without saving?';
 const NUMERIC_KEYS = Object.keys(FIELD_SPECS) as NumericKey[];
 
 /** The draft of a saved plan, or of a new one (blank, or from an import). */
@@ -43,17 +43,16 @@ const hoursLabel = (r: ScenarioResult) => (r.staffTimeUp ? 'Additional staff hou
 export interface PlanEditorProps {
   /** The saved plan, or null for a new one. */
   plan: PlanWire | null;
-  /** A new plan's starting draft (an import); blank when absent. */
-  start?: Draft;
   /** /dev preview: nothing is sent, Save only says so. */
   preview?: boolean;
 }
 
-export function PlanEditor({ plan, start, preview = false }: PlanEditorProps) {
+export function PlanEditor({ plan, preview = false }: PlanEditorProps) {
   const router = useRouter();
   const [saved, setSaved] = useState<PlanWire | null>(plan);
-  const [draft, setDraft] = useState<Draft>(() => (plan ? draftOf(plan) : start ?? { title: '', scenarios: [blankDraft()] }));
-  const [baseline, setBaseline] = useState<string>(() => JSON.stringify(plan ? draftOf(plan) : null));
+  const [draft, setDraft] = useState<Draft>(() => (plan ? draftOf(plan) : { title: '', scenarios: [blankDraft()] }));
+  // A blank new plan has nothing to lose: leaving it untouched asks nothing.
+  const [baseline, setBaseline] = useState<string>(() => JSON.stringify(draft));
   const [active, setActive] = useState<ScenarioKey>('expected');
   const [open, setOpen] = useState({ assumptions: !plan, scenarios: false, cash: false });
   const [saving, setSaving] = useState(false);

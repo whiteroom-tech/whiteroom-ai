@@ -20,7 +20,8 @@ export default async function SignInPage(props?: { searchParams?: Promise<Record
   const callback = (await props?.searchParams)?.callbackUrl;
   const forBusinessCase = callback === ROUTES.businessCaseImport && roiPlannerOn();
   const mode = freePlanMode();
-  if (mode === 'off') return forBusinessCase ? <SignInView forBusinessCase /> : <SignInView />;
+  // Off: the planner is off too (it needs public Free sign-up), so the usual line.
+  if (mode === 'off') return <SignInView />;
   const freeSignUp = mode === 'public' || verifyInviteCookie((await cookies()).get(FREE_INVITE_COOKIE)?.value);
   return forBusinessCase
     ? <SignInView freeSignUp={freeSignUp} landOnRoot forBusinessCase />

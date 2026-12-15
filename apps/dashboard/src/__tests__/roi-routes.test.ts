@@ -32,7 +32,13 @@ vi.mock('@/lib/roi/store', async (orig) => {
   let n = 0;
   return {
     ...real,
-    listPlans: vi.fn(async (owner: string) => ({ plans: [...rows.values()].map((r) => r as Row).filter((r) => r.owner === owner).map(out), next: null })),
+    // Newest first by id here (one timestamp for all), honouring limit and cursor as the store does.
+    listPlans: vi.fn(async (owner: string, opts: { limit?: number; cursor?: { at: string; id: string } | null } = {}) => {
+      const all = [...rows.values()].map((r) => r as Row).filter((r) => r.owner === owner && (!opts.cursor || r.id < opts.cursor.id)).sort((a, b) => (a.id < b.id ? 1 : -1));
+      const page = all.slice(0, opts.limit ?? 20);
+      const last = page[page.length - 1];
+      return { plans: page.map(out), next: all.length > page.length && last ? Buffer.from(`2026-12-15T12:00:00.000000Z|${last.id}`, 'utf8').toString('base64url') : null };
+    }),
     getPlan: vi.fn(async (owner: string, id: string) => { const r = mine(owner, id); return r ? out(r) : null; }),
     createPlan: vi.fn(async (owner: string, doc: PlanDoc) => {
       if ([...rows.values()].filter((r) => (r as Row).owner === owner).length >= 20) return { kind: 'limit' };
@@ -143,6 +149,15 @@ describe('plans', () => {
     for (const limit of ['500', '0', '1.5', 'ten']) expect((await list(req('GET', undefined, `http://app.test/api/roi/plans?limit=${limit}`))).status).toBe(422);
     expect((await list(req('GET', undefined, 'http://app.test/api/roi/plans?limit=50'))).status).toBe(200);
     expect((await list(req('GET', undefined, 'http://app.test/api/roi/plans?cursor=zzz'))).status).toBe(422);
+  });
+  it('pages through with limit and the cursor it returns', async () => {
+    const ids = [(await made()).id, (await made()).id, (await made()).id];
+    const first = await (await list(req('GET', undefined, 'http://app.test/api/roi/plans?limit=2'))).json();
+    expect(first.plans.map((p: { id: string }) => p.id)).toEqual([ids[2], ids[1]]);
+    expect(first.next).toEqual(expect.any(String));
+    const second = await (await list(req('GET', undefined, `http://app.test/api/roi/plans?limit=2&cursor=${first.next}`))).json();
+    expect(second.plans.map((p: { id: string }) => p.id)).toEqual([ids[0]]);
+    expect(second.next).toBeNull();
   });
 });
 

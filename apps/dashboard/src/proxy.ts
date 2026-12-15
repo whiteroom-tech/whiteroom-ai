@@ -36,7 +36,7 @@ const SESSION_PROTECTED = [
 ];
 // Exact paths under a protected prefix that open without a session. The business case import
 // (Agent ROI MVP §4) reads the calculator's numbers from the URL fragment before sign-in.
-const SESSION_PUBLIC_UNDER_SETTINGS = new Set(['/settings/confirm-email', ROUTES.businessCaseImport]);
+const SESSION_PUBLIC_EXACT = new Set(['/settings/confirm-email', ROUTES.businessCaseImport]);
 
 function notFound(request: NextRequest) {
   return NextResponse.rewrite(new URL('/_admin_absent', request.url), { status: 404 });
@@ -214,7 +214,7 @@ export function proxy(request: NextRequest) {
   // The planner off: its pages are absent, before any sign-in redirect could hint they exist.
   if (isUnder(pathname, ROUTES.businessCase) && !roiPlannerOn()) return notFound(request);
 
-  if (!SESSION_PUBLIC_UNDER_SETTINGS.has(pathname) &&
+  if (!SESSION_PUBLIC_EXACT.has(pathname) &&
       SESSION_PROTECTED.some((p) => isUnder(pathname, p))) {
     const cookie = request.cookies.get(sessionCookieName(true)) ??
                    request.cookies.get(sessionCookieName(false));
