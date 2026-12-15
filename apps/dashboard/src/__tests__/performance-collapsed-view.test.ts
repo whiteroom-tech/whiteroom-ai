@@ -2,7 +2,7 @@
 // Agent health, Rules) made of closed one-line rows. Each closed row says its value; the detail
 // opens inside it. Nothing is lost: every item of the page's inventory is still there, on show or
 // inside a row (rendered open here with `startOpen`, which the page never sets).
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -235,14 +235,24 @@ describe('Recommendations folds only when nothing is open or asked for', () => {
 });
 
 describe('No data lost: every inventory item is still on the page, on show or inside a row', () => {
-  diag.data = {
+  const DIAG = {
     checkedAt: '2026-10-27T10:00:00Z', source: 'background', truncated: false, readyAgents: 1, busiest: null, minCalls: 50, waiting: [], skipped: [],
     reports: [{ schema: 'diagnosis.v1', agentId: 'lead-agent', window: { from: '', to: '', days: 7, calls: 80, watches: 12 }, findings: [{ recommendationId: 'pr_1', findingId: 'pf', findingVersion: 1, detector: 'review_tool_errors', detectorVersion: 1, status: 'open', measures: {}, evidenceCallIds: [] }], clear: [{ detector: 'review_tool_loops', note: null }], notMeasured: [] }],
   };
-  diag.state = 'ready';
   const prev = { period: { start: '', end: '' }, totalCalls: 33, totalCost: 456_000, pricedAttempts: 33, unpricedAttempts: 0, avgLatencyMs: 3800 };
-  const html = view({ startOpen: true, data: { ...DATA, previous: prev }, workingHour: { usdPerHour: 0.354, lookbackHours: 336 } });
-  const t = text(html);
+  let html = '';
+  let t = '';
+  // A ready diagnosis for this describe only: set and rendered when its tests run, then put back.
+  beforeAll(() => {
+    diag.data = DIAG;
+    diag.state = 'ready';
+    html = view({ startOpen: true, data: { ...DATA, previous: prev }, workingHour: { usdPerHour: 0.354, lookbackHours: 336 } });
+    t = text(html);
+  });
+  afterAll(() => {
+    diag.data = null;
+    diag.state = 'unavailable';
+  });
 
   // [inventory item, what shows it]
   const CHECKLIST: Array<[string, string | RegExp]> = [

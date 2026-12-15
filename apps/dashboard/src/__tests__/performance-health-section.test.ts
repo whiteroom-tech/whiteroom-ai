@@ -151,6 +151,20 @@ describe('Performance, mounted', () => {
     m.root.unmount();
   });
 
+  it('none open: Show past recommendations swaps the closed row for the full card and moves focus to its heading', async () => {
+    api.list.mockResolvedValue(page([]));
+    const m = await mount();
+    await act(async () => { (m.el.querySelector('#recommendations-heading') as HTMLButtonElement).click(); });
+    const past = button(m.el, 'Show past recommendations')!;
+    past.focus();
+    await act(async () => { past.click(); });
+    await flush();
+    const heading = m.el.querySelector('#recommendations-heading')!;
+    expect(heading.tagName).toBe('H3');
+    expect(document.activeElement).toBe(heading);
+    m.root.unmount();
+  });
+
   it('when that read fails or finds nothing, shows the agent’s open ones and says so', async () => {
     for (const answer of [() => Promise.reject(new Error('down')), async () => ({ contractVersion: '1', recommendation: null, finding: null })]) {
       api.list.mockReset(); api.get.mockReset();

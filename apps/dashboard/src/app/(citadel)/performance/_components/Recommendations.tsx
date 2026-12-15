@@ -4,7 +4,7 @@
  * Performance › Recommendations: what to look at, Open first. Presentational:
  * the page owns the list, its paging and the feedback calls.
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { RecommendationDetail } from '@/lib/whiteroom/types';
 import { SegmentedControl } from '@whiteroom/ui';
 import { fmtDay, plural } from '@/lib/format';
@@ -65,8 +65,17 @@ export function RecommendationsCard({
   const list = pinned ? [pinned, ...shown] : shown;
   const mark = (rec: RecommendationDetail) => (rec.id === pinned?.id ? <span className="wr-rec__pin">{PINNED_NOTE}</span> : null);
   // Nothing open and nothing asked for (no pinned row, notice, filter, past statuses or error): one closed row.
-  if (recsQuiet({ count: list.length, status, showStatuses, filtered, agentFilter, notice, error })) {
-    return <QuietRecommendations note={loading ? 'loading…' : 'none open'} empty={loading ? 'Loading…' : recEmptyText(status, hasCalls, filtered)} onShowStatuses={onShowStatuses} startOpen={startOpen} />;
+  const quiet = recsQuiet({ count: list.length, status, showStatuses, filtered, agentFilter, notice, error });
+  // "Show past recommendations" swaps the closed row (and its button) for the full card: focus follows to its heading.
+  const [toHeading, setToHeading] = useState(false);
+  useEffect(() => {
+    if (!toHeading || quiet) return;
+    setToHeading(false);
+    document.getElementById('recommendations-heading')?.focus();
+  }, [toHeading, quiet]);
+  if (quiet) {
+    const showPast = () => { setToHeading(true); onShowStatuses(); };
+    return <QuietRecommendations note={loading ? 'loading…' : 'none open'} empty={loading ? 'Loading…' : recEmptyText(status, hasCalls, filtered)} onShowStatuses={showPast} startOpen={startOpen} />;
   }
   const count = total > 0 ? `${total.toLocaleString()}${recCountSuffix(status)}` : status === 'open' ? 'none open' : '';
   return (
