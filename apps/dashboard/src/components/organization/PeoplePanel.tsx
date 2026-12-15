@@ -7,6 +7,7 @@ import type { OrgMemberRow } from '@/lib/organizations';
 import type { Department } from '@/lib/org-departments';
 import { ORG_ROLES, ROLE_LABELS, type OrgRole } from '@/lib/org-roles';
 import { fmtDay } from '@/lib/format';
+import { useViewerZone } from '@/hooks/useViewerZone';
 import { DepartmentPicker, type DepartmentActions, type departmentIndex } from './DepartmentsPanel';
 import { SelectChevron as Chevron, StatusLine, useAction, type ActionMessage, type RosterActions, type RosterPermissions } from './OrgPanels';
 import css from './people.module.css';
@@ -33,7 +34,11 @@ function Person({ m, you }: { m: OrgMemberRow; you: boolean }) {
   );
 }
 
-const joined = (m: OrgMemberRow) => <span className={css.mute}>Joined {fmtDay(m.acceptedAt ?? m.invitedAt)}</span>;
+/** The date waits for the viewer's zone: the server doesn't know it, so rendering it there would mismatch hydration. */
+function Joined({ m }: { m: OrgMemberRow }) {
+  const zone = useViewerZone();
+  return <span className={css.mute}>{zone === null ? 'Joined' : `Joined ${fmtDay(m.acceptedAt ?? m.invitedAt)}`}</span>;
+}
 
 /** The read-only list: a plain member's, or a department's manager's ("People in Claims"). */
 export function PeopleList({ members, viewerId, department = null }: {
@@ -45,7 +50,7 @@ export function PeopleList({ members, viewerId, department = null }: {
   const columns: Column<OrgMemberRow>[] = [
     { key: 'person', header: 'Person', width: 'minmax(240px,2.4fr)', render: (m) => <Person m={m} you={m.userId === viewerId} /> },
     { key: 'role', header: 'Role', width: 'minmax(120px,180px)', render: (m) => <span className={css.mute}>{department && m.userId === viewerId ? 'Manager' : ROLE_LABELS[m.role]}</span> },
-    { key: 'status', header: 'Status', width: 'minmax(150px,180px)', render: (m) => (m.status === 'active' ? joined(m) : <Tag tone="warn">Invited · no reply</Tag>) },
+    { key: 'status', header: 'Status', width: 'minmax(150px,180px)', render: (m) => (m.status === 'active' ? <Joined m={m} /> : <Tag tone="warn">Invited · no reply</Tag>) },
   ];
   return (
     <Panel
@@ -116,7 +121,7 @@ export function PeoplePanel({ members, viewerId, permissions, actions, departmen
           departments={departments.list} place={departments.place} onMessage={setDeptMessage} />
       ),
     }] : []),
-    { key: 'status', header: 'Status', width: '160px', render: (m) => (m.status === 'active' ? joined(m) : <Tag tone="warn">Invited · no reply</Tag>) },
+    { key: 'status', header: 'Status', width: '160px', render: (m) => (m.status === 'active' ? <Joined m={m} /> : <Tag tone="warn">Invited · no reply</Tag>) },
     {
       key: 'action', header: <span className="wr-sr-only">Actions</span>, width: '116px', render: (m) => (
         <span className={css.end}>
