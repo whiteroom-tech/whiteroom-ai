@@ -69,11 +69,12 @@ describe('Performance, mounted', () => {
     diag.data = fleet([finding('a')]); diag.state = 'ready';
     const m = await mount();
     const html = m.el.innerHTML;
-    const order = ['wr-perf-strip--5', 'id="perf-cost"', 'id="agent-health-heading"', 'wr-hba__top', 'id="recommendations"', 'wr-hck', 'id="perf-rules"'].map((s) => html.indexOf(s));
+    const order = ['wr-perf-stripbox', 'id="perf-cost"', 'id="agent-health-heading"', 'wr-hba__top', 'id="recommendations"', 'wr-hck', 'id="perf-rules"'].map((s) => html.indexOf(s));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    const labels = [...m.el.querySelectorAll('.wr-perf-strip--5 .wr-stat-card')].map((c) => c.firstElementChild?.textContent?.trim().replace(/\s*ⓘ?$/, ''));
-    expect(labels.map((l) => l && ['Spend', 'Saved by WhiteRoom', 'Model calls', 'Failed calls', 'Typical response'].find((n) => l.startsWith(n)))).toEqual(['Spend', 'Saved by WhiteRoom', 'Model calls', 'Failed calls', 'Typical response']);
+    // No failed calls: four tiles, and Model calls says "0 failed".
+    const labels = [...m.el.querySelectorAll('.wr-perf-strip--4 .wr-stat-card')].map((c) => c.firstElementChild?.textContent?.trim().replace(/\s*ⓘ?$/, ''));
+    expect(labels.map((l) => l && ['Spend', 'Saved by WhiteRoom', 'Model calls', 'Failed calls', 'Typical response'].find((n) => l.startsWith(n)))).toEqual(['Spend', 'Saved by WhiteRoom', 'Model calls', 'Typical response']);
     // The old lead line and section are gone.
     expect(m.el.textContent).not.toContain('Needs you');
     expect(html).not.toContain('perf-reliability');

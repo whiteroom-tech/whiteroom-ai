@@ -36,7 +36,8 @@ describe('Performance › Saved by WhiteRoom', async () => {
   };
   const saved = (cacheSaved: object | null, more: object = {}) => renderToStaticMarkup(h(IndexView, {
     data, hourlyData: { hourly: [] }, auditFailed: false, govSavings: { tokensSaved: 10, costSaved: 1, partial: false }, govCounts: null,
-    savingsDays: null, agentIds: null, rangeLabel: 'last 24 h', fleetId: 'f1', authKey: 'k', cacheSaved, ...more,
+    // Savings open: Saved in total is inside that closed row.
+    savingsDays: null, agentIds: null, rangeLabel: 'last 24 h', fleetId: 'f1', authKey: 'k', cacheSaved, rowsOpen: true, ...more,
     onSelectAgent: () => {}, onSelectEvidence: () => {}, onFeedback: async () => 'done', feedbackLoading: null, feedbackError: null,
   } as never)).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 

@@ -1,23 +1,24 @@
 'use client';
 
 /**
- * Performance › Rules: what the rules caught, read only. One line (blocked,
- * would have acted), and the five rules that caught the most under it, each with a bar on one scale. Each rule and its settings are in Controls; each agent's rule
- * activity is on Home's agents table. Model routing's rows follow, then its mode now, then its
- * detail (list prices, compared, measured) as closed rows that each say their line.
+ * Performance › Rules: what the rules caught, read only, as one card (the collapsed view).
+ * Its header has one line (blocked, would have acted) and the ways to Audit and Controls. Then
+ * two closed rows: By rule (the five rules that caught the most, each with a bar on one scale;
+ * each rule and its settings are in Controls) and Model routing (its rows, its mode now, then its
+ * detail: list prices, compared, measured, as closed rows that each say their line).
  */
 import { useId, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import type { GovernanceRule, RouteAgreement, RouteNet, RouteNetArm, RuleActionCounts, UnknownGovernanceRule } from '@/lib/whiteroom/types';
 import { RULE_LABELS, type GovernanceCounts } from '@/lib/governance';
-import type { RouteTotals, RouteWatch } from '@/lib/analytics-metrics';
-import { topCaught } from '@/lib/performance-overview';
-import { fmtCost, fmtCount, plural } from '@/lib/format';
+import { routeSaved, type RouteSaved, type RouteTotals, type RouteWatch } from '@/lib/analytics-metrics';
+import { topCaught, type CaughtRow } from '@/lib/performance-overview';
+import { fmtCost, fmtCount, partialMark, plural } from '@/lib/format';
 import { ROUTES } from '@/lib/routes';
 import { switchMode } from '@/lib/route-switch';
 import { MODE_LABEL } from '@/lib/vocab';
 import { Legend, MeterBar, type ChartToken, type LegendItem } from '@whiteroom/ui';
-import { Disclosure, ModeTag } from './primitives';
+import { Disclosure, ModeTag, PerfCard } from './primitives';
 
 /** How many rules the card lists. */
 export const TOP_RULES = 5;
@@ -69,7 +70,7 @@ function RowMeter({ value, max, token, label }: { value: number; max: number; to
   return <span className="wr-rules-meter"><MeterBar value={value} max={max} token={token} label={label} format={fmtCount} interactive={false} /></span>;
 }
 
-export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailable, routeWatch = null, foldsOpen = false }: {
+export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailable, routeWatch = null, runsHref = `${ROUTES.runs}?show=rules`, rowsOpen = false, foldsOpen = false }: {
   /** Null while unknown. */
   counts: GovernanceCounts | null;
   /** Per rule id, from the same rows as the totals (newer engines). */
@@ -82,7 +83,11 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
   unavailable: boolean;
   /** Model routing in the range: the calls that could use a cheaper model, and the ones that went to one; null when the engine sends none. */
   routeWatch?: RouteWatch | null;
-  /** Routing's closed rows start open (tests and the preview). On the page they start closed. */
+  /** Audit, showing rule activity for the range these figures are for. */
+  runsHref?: string;
+  /** By rule and Model routing start open (tests and the preview). On the page they start closed. */
+  rowsOpen?: boolean;
+  /** Every row starts open, routing's own closed rows too (tests and the preview). */
   foldsOpen?: boolean;
 }) {
   const top = topCaught(counts, byRuleId, rules, unknownRules, TOP_RULES);
@@ -98,16 +103,24 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
   const max = Math.max(1, stopped, alerts, watchCalls, routedCalls, ...top.map((r) => r.blocked + r.wouldBlock));
   // The measured row is showing: the Enforce row's note points at that figure, not at an estimate.
   const measured = typeof routeWatch?.net?.savedMicros === 'number';
-  const anyBar = top.length > 0 || stopped + alerts > 0 || watchCalls > 0 || routedCalls > 0;
+  const anyCaught = top.length > 0 || stopped + alerts > 0;
   const extra = counts ? [
     counts.paused ? `${fmtCount(counts.paused)} paused` : '',
     counts.stopped ? `${fmtCount(counts.stopped)} stopped` : '',
     counts.toldYou ? `${fmtCount(counts.toldYou)} alerted` : '',
     counts.trimmed ? `${fmtCount(counts.trimmed)} trimmed` : '',
   ].filter(Boolean) : [];
+  const open = rowsOpen || foldsOpen;
+  const agreement = agreementSaid(routeWatch?.agreement);
+  const net = routeWatch?.net && routeWatch.net.routed.periods + routeWatch.net.control.periods + routeWatch.net.unpricedPeriods > 0 ? routeWatch.net : null;
+  // Model routing's row: whenever it has anything to say, its calls, a comparison or a measurement.
+  const routing = !!(couldRoute || didRoute || agreement || net);
 
   return (
-    <div className="wr-pcard" style={{ overflow: 'hidden' }}>
+    <PerfCard
+      id="perf-rules" title="Rules" sub="What your rules caught." className="wr-rules"
+      aside={<><Link href={runsHref} className="wr-link">See in Audit →</Link> · <Link href={ROUTES.controls} className="wr-link">Manage in Controls →</Link></>}
+    >
       <p className="wr-rules-line">
         {counts ? (
           <>
@@ -116,66 +129,103 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
           </>
         ) : <span className="wr-cap">{unavailable ? 'Rule activity couldn’t load, retrying on the next refresh' : 'Loading…'}</span>}
       </p>
-      {counts && anyBar && <div className="wr-rules-legend"><Legend items={rulesLegend([...top.map(caughtToken), ...(stopped + alerts > 0 ? ['chart-2' as const] : []), ...(watchCalls + routedCalls > 0 ? ['chart-3' as const] : [])])} /></div>}
-      {counts && (
-        <div className="wr-rules-top">
-          {top.length === 0 ? (
-            <p className="wr-cap" style={{ margin: 0, padding: '10px 0' }}>Nothing caught in this range.</p>
-          ) : top.map((r, i) => {
-            const inner = (
-              <>
-                <span className="wr-ctrl__name">{r.label}</span>
-                <span className="wr-cap">
-                  {r.blocked > 0 && <>blocked <strong className="wr-strong">{fmtCount(r.blocked)}</strong>{r.wouldBlock > 0 && ' · '}</>}
-                  {r.wouldBlock > 0 && <>would have acted <strong className="wr-strong">{fmtCount(r.wouldBlock)}</strong></>}
-                </span>
-                {r.mode && <span className="wr-cap wr-rules-mode">now <ModeTag mode={r.mode} /></span>}
-                <RowMeter value={r.blocked + r.wouldBlock} max={max} token={caughtToken(r)} label={`${r.label}, caught`} />
-              </>
-            );
-            return r.ruleId
-              ? <Link key={r.ruleId} href={`${ROUTES.controls}?rule=${encodeURIComponent(r.ruleId)}`} className="wr-ctrl__row">{inner}</Link>
-              : <div key={`${r.label}:${i}`} className="wr-ctrl__row">{inner}</div>;
-          })}
-          {stopped > 0 && (
-            <div className="wr-ctrl__row">
-              <span className="wr-ctrl__name">Blocked, paused or stopped</span>
-              <span className="wr-cap"><strong className="wr-strong">{fmtCount(stopped)}</strong> {plural(stopped, 'time')} a rule acted</span>
-              <RowMeter value={stopped} max={max} token="chart-2" label="Blocked, paused or stopped" />
-            </div>
+      {counts && !anyCaught && <p className="wr-cap wr-rules-empty">Nothing caught in this range.</p>}
+      {counts && anyCaught && (
+        <Row label="By rule" note={byRuleNote(top, stopped, alerts)} startOpen={open}>
+          <div className="wr-rules-legend"><Legend items={rulesLegend([...top.map(caughtToken), ...(stopped + alerts > 0 ? ['chart-2' as const] : [])])} /></div>
+          <div className="wr-rules-top">
+            {top.map((r, i) => {
+              const inner = (
+                <>
+                  <span className="wr-ctrl__name">{r.label}</span>
+                  <span className="wr-cap">
+                    {r.blocked > 0 && <>blocked <strong className="wr-strong">{fmtCount(r.blocked)}</strong>{r.wouldBlock > 0 && ' · '}</>}
+                    {r.wouldBlock > 0 && <>would have acted <strong className="wr-strong">{fmtCount(r.wouldBlock)}</strong></>}
+                  </span>
+                  {r.mode && <span className="wr-cap wr-rules-mode">now <ModeTag mode={r.mode} /></span>}
+                  <RowMeter value={r.blocked + r.wouldBlock} max={max} token={caughtToken(r)} label={`${r.label}, caught`} />
+                </>
+              );
+              return r.ruleId
+                ? <Link key={r.ruleId} href={`${ROUTES.controls}?rule=${encodeURIComponent(r.ruleId)}`} className="wr-ctrl__row">{inner}</Link>
+                : <div key={`${r.label}:${i}`} className="wr-ctrl__row">{inner}</div>;
+            })}
+            {stopped > 0 && (
+              <div className="wr-ctrl__row">
+                <span className="wr-ctrl__name">Blocked, paused or stopped</span>
+                <span className="wr-cap"><strong className="wr-strong">{fmtCount(stopped)}</strong> {plural(stopped, 'time')} a rule acted</span>
+                <RowMeter value={stopped} max={max} token="chart-2" label="Blocked, paused or stopped" />
+              </div>
+            )}
+            {alerts > 0 && (
+              <div className="wr-ctrl__row">
+                <span className="wr-ctrl__name">Alerts sent</span>
+                <span className="wr-cap"><strong className="wr-strong">{fmtCount(alerts)}</strong> {plural(alerts, 'time')} a rule alerted you</span>
+                <RowMeter value={alerts} max={max} token="chart-2" label="Alerts sent" />
+              </div>
+            )}
+          </div>
+        </Row>
+      )}
+      {routing && (
+        <Row label={RULE_LABELS.model_route} note={routingNote(rules, unavailable ? null : routeSaved(routeWatch), couldRoute, didRoute)} startOpen={open}>
+          {counts && watchCalls + routedCalls > 0 && <div className="wr-rules-legend"><Legend items={rulesLegend(['chart-3'])} /></div>}
+          {couldRoute && <RouteRow totals={couldRoute} mode="watch" rules={rules} max={max} />}
+          {didRoute && <RouteRow totals={didRoute} mode="enforce" rules={rules} max={max} />}
+          {/* The rows above are what happened in the range. The mode now is said apart: it can have changed since. */}
+          {(couldRoute || didRoute) && <p className="wr-cap wr-rules-now">{RULE_LABELS.model_route} is now: <strong className="wr-strong">{routingNow(rules)}</strong>.</p>}
+          {/* The dollars under each routing row: a closed row each, named with the mode its calls were made in. */}
+          {couldRoute && listPriceLine(couldRoute, 'watch') && (
+            <Fold startOpen={foldsOpen} label={`${RULE_LABELS.model_route}, at list prices · ${MODE_LABEL.watch}`} note={listPriceLine(couldRoute, 'watch')}>
+              <p className="wr-cap">The same usage at list prices. Nothing was changed, so this isn’t a saving.</p>
+            </Fold>
           )}
-          {alerts > 0 && (
-            <div className="wr-ctrl__row">
-              <span className="wr-ctrl__name">Alerts sent</span>
-              <span className="wr-cap"><strong className="wr-strong">{fmtCount(alerts)}</strong> {plural(alerts, 'time')} a rule alerted you</span>
-              <RowMeter value={alerts} max={max} token="chart-2" label="Alerts sent" />
-            </div>
+          {didRoute && listPriceLine(didRoute, 'enforce') && (
+            <Fold startOpen={foldsOpen} label={`${RULE_LABELS.model_route}, at list prices · ${MODE_LABEL.enforce}`} note={listPriceLine(didRoute, 'enforce')}>
+              <p className="wr-cap">The same usage at list prices.{measured ? '' : ' Until enough runs are measured, the difference is the estimate in Saved in total, under Cost.'}</p>
+            </Fold>
           )}
-        </div>
+          {agreement && (
+            <Fold startOpen={foldsOpen} label={`${RULE_LABELS.model_route} · compared`} note={agreement}>
+              <p className="wr-cap">The same request sent to two models on your list. Two models can agree and both be wrong.</p>
+            </Fold>
+          )}
+          {net && <RouteNetRow net={net} startOpen={foldsOpen} />}
+        </Row>
       )}
-      {couldRoute && <RouteRow totals={couldRoute} mode="watch" rules={rules} max={max} />}
-      {didRoute && <RouteRow totals={didRoute} mode="enforce" rules={rules} max={max} />}
-      {/* The rows above are what happened in the range. The mode now is said apart: it can have changed since. */}
-      {(couldRoute || didRoute) && <p className="wr-cap wr-rules-now">{RULE_LABELS.model_route} is now: <strong className="wr-strong">{routingNow(rules)}</strong>.</p>}
-      {/* The dollars under each routing row: a closed row each, named with the mode its calls were made in. */}
-      {couldRoute && listPriceLine(couldRoute, 'watch') && (
-        <Fold startOpen={foldsOpen} label={`${RULE_LABELS.model_route}, at list prices · ${MODE_LABEL.watch}`} note={listPriceLine(couldRoute, 'watch')}>
-          <p className="wr-cap">The same usage at list prices. Nothing was changed, so this isn’t a saving.</p>
-        </Fold>
-      )}
-      {didRoute && listPriceLine(didRoute, 'enforce') && (
-        <Fold startOpen={foldsOpen} label={`${RULE_LABELS.model_route}, at list prices · ${MODE_LABEL.enforce}`} note={listPriceLine(didRoute, 'enforce')}>
-          <p className="wr-cap">The same usage at list prices.{measured ? '' : ' Until enough runs are measured, the difference is the estimate in Saved in total, under Cost.'}</p>
-        </Fold>
-      )}
-      {agreementSaid(routeWatch?.agreement) && (
-        <Fold startOpen={foldsOpen} label={`${RULE_LABELS.model_route} · compared`} note={agreementSaid(routeWatch?.agreement)}>
-          <p className="wr-cap">The same request sent to two models on your list. Two models can agree and both be wrong.</p>
-        </Fold>
-      )}
-      {routeWatch?.net && routeWatch.net.routed.periods + routeWatch.net.control.periods + routeWatch.net.unpricedPeriods > 0 && <RouteNetRow net={routeWatch.net} startOpen={foldsOpen} />}
-    </div>
+    </PerfCard>
   );
+}
+
+/** One of the card's two closed rows (By rule, Model routing): its body drawn only while open. */
+function Row({ label, note, startOpen, children }: { label: string; note: ReactNode; startOpen: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(startOpen);
+  const bodyId = useId();
+  return <div className="wr-pcard wr-rules-row"><Disclosure first label={label} note={note} open={open} onToggle={() => setOpen((v) => !v)} controls={bodyId}>{children}</Disclosure></div>;
+}
+
+/** By rule's closed line: the two rules that caught the most, each with its count, and how many more are inside. */
+export function byRuleNote(top: CaughtRow[], stopped: number, alerts: number): string {
+  if (top.length === 0) {
+    return [stopped > 0 && `Blocked, paused or stopped ${fmtCount(stopped)}`, alerts > 0 && `Alerts sent ${fmtCount(alerts)}`].filter(Boolean).join(' · ');
+  }
+  const said = top.slice(0, 2).map((r) => `${r.label} ${fmtCount(r.blocked + r.wouldBlock)}`);
+  const more = top.length - said.length;
+  return [...said, more > 0 ? `${more} more` : ''].filter(Boolean).join(' · ');
+}
+
+/**
+ * Model routing's closed line: its mode now, then what it saved (Saved in total's routing part, signed,
+ * "+" and "(estimate)" as there), or, without a figure, its calls.
+ */
+export function routingNote(rules: GovernanceRule[] | null, route: RouteSaved | null, could: RouteTotals | null, did: RouteTotals | null): string {
+  const mode = routingNow(rules);
+  const now = mode === 'not known' ? 'Mode not known' : `${mode} now`;
+  const what = route
+    ? `${fmtCost(Math.abs(route.micros))} ${route.micros < 0 ? 'more spent' : 'saved'}${partialMark(route.partial)}${route.measured ? '' : ' (estimate)'}`
+    : did && did.calls > 0 ? `${fmtCount(did.calls)} ${plural(did.calls, 'call')} went to a cheaper model`
+      : could ? `${fmtCount(could.calls)} ${plural(could.calls, 'call')} could use a cheaper model` : '';
+  return [now, what].filter(Boolean).join(' · ');
 }
 
 /** The two ends of what a figure could be, in the figure's own words; null when they read the same. A loss reads as a loss. */

@@ -214,7 +214,7 @@ describe('the tiles, rendered', () => {
     data: DATA, auditFailed: false, govSavings: { tokensSaved: 10, costSaved: 1.5, partial: false }, govCounts: null, savingsDays: null, agentIds: null, rangeLabel: 'last 7 days', fleetId: 'f1', authKey: 'k',
     onSelectAgent: () => {}, onSelectEvidence: () => {}, onFeedback: async () => 'done', feedbackLoading: null, feedbackError: null,
   };
-  const strip = (p: object) => { const html = renderToStaticMarkup(h(IndexView, { ...base, ...p } as never)); return html.slice(html.indexOf('wr-perf-strip--5'), html.indexOf('id="perf-cost"')); };
+  const strip = (p: object) => { const html = renderToStaticMarkup(h(IndexView, { ...base, ...p } as never)); return html.slice(html.indexOf('wr-perf-stripbox'), html.indexOf('id="perf-cost"')); };
   const from = Date.parse('2026-12-01T05:00:00Z');
   const hourly = { period: { start: '2026-12-01T05:00:00Z', end: '2026-12-07T20:00:00Z' }, hourly: hours(from, 150) };
   const tiles = (html: string) => html.split('class="wr-stat-card"').slice(1);
@@ -293,7 +293,8 @@ describe('What your rules caught, as bars', () => {
   const rules = ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => rule(id, i === 0 ? 'enforce' : 'watch'));
   const byRuleId = { a: acts(40, 0), b: acts(0, 30), c: acts(0, 20), d: acts(0, 10), e: acts(0, 5), f: acts(0, 1) };
   const counts = { ...governanceCounts([]), blocks: 40, wouldBlocks: 66, paused: 2, stopped: 1, toldYou: 7 };
-  const html = renderToStaticMarkup(h(RulesSummary, { counts, byRuleId, rules, unavailable: false, routeWatch: { calls: 80, unpricedCalls: 0, baselineMicros: 2_000_000, costMicros: 1_000_000 } }));
+  // By rule and Model routing open: their bars are inside the closed rows.
+  const html = renderToStaticMarkup(h(RulesSummary, { counts, byRuleId, rules, unavailable: false, rowsOpen: true, routeWatch: { calls: 80, unpricedCalls: 0, baselineMicros: 2_000_000, costMicros: 1_000_000 } }));
   const meters = [...html.matchAll(/role="meter" aria-label="([^"]+)" aria-valuemin="0" aria-valuemax="(\d+)" aria-valuenow="(\d+)"/g)].map((m) => ({ label: m[1], max: +m[2], now: +m[3] }));
 
   it('lists the top five rules, each bar its blocked plus would-have-acted count', () => {
@@ -323,8 +324,9 @@ describe('What your rules caught, as bars', () => {
   });
   it('the legend names only the colours drawn', () => {
     const labels = (o: object) => {
-      const out = renderToStaticMarkup(h(RulesSummary, { counts: governanceCounts([]), byRuleId: {}, rules: [], unavailable: false, ...o } as never));
-      return [...(out.match(/<ul class="wr-legend".*?<\/ul>/)?.[0] ?? '').matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1]);
+      const out = renderToStaticMarkup(h(RulesSummary, { counts: governanceCounts([]), byRuleId: {}, rules: [], unavailable: false, rowsOpen: true, ...o } as never));
+      // By rule's legend, then Model routing's: each row names the colours it draws.
+      return [...out.matchAll(/<ul class="wr-legend".*?<\/ul>/g)].flatMap((l) => [...l[0].matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1]));
     };
     expect(rulesLegend(['chart-3'])).toEqual([{ label: 'Model routing', token: 'chart-3', kind: 'block' }]);
     expect(rulesLegend([])).toEqual([]);

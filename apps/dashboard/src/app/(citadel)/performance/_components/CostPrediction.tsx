@@ -152,7 +152,7 @@ export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly,
   }
 
   return (
-    <div className="wr-pcard" style={{ overflow: 'hidden', marginBottom: 16 }}>
+    <div className="wr-pcard" style={{ overflow: 'hidden' }}>
       <Disclosure label="Cost prediction" note={predictionNote(fleetHourly, data ? budgetsNote(agents) : loadFailed ? 'couldn’t load, retrying' : undefined)} open={open} onToggle={() => setOpen((v) => !v)} controls={bodyId} first>
         <div className="wr-pred">
           {agents.length === 0 ? (

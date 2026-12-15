@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// Performance's polish pass: spend per call on the Spend tile, Agent health said in one line under the
-// tiles and as one card, and a health-check recommendation in three parts with More for the rest.
+// Performance's polish pass: spend per call on the Spend tile, Agent health as one card (its line under
+// the tiles is gone), and a health-check recommendation in three parts with More for the rest.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement as h } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -16,7 +16,6 @@ vi.mock('next/link', async () => {
 
 const { perCallShort, perCallTrend } = await import('@/lib/performance-overview');
 const { AgentHealthCard, AgentHealthHeader, HEALTH_AS_OF, HealthByAgent, HealthLoading, healthTop } = await import('@/components/performance/AgentHealth');
-const { HealthLine } = await import('@/app/(citadel)/performance/_components/IndexView');
 const { RecommendationsCard } = await import('@/app/(citadel)/performance/_components/Recommendations');
 const { howtoParagraphs } = await import('@/lib/diagnosis/copy');
 
@@ -48,34 +47,39 @@ describe('Spend per call, short, for the Spend tile', () => {
   });
 });
 
-describe('Agent health, in one line under the tiles', () => {
-  const line = (settled: boolean, top: ReturnType<typeof healthTop>) => renderToStaticMarkup(h(HealthLine, { settled, top }));
+describe('Agent health: its headline is in the card (the line under the tiles is gone)', () => {
+  // The card sits right under the tiles now, so the line that repeated it there is removed; every
+  // word it said is still the card's own banner, from the same healthTop.
+  const banner = (top: Parameters<typeof healthTop>[0]) => renderToStaticMarkup(h(HealthByAgent, { ...top, onOpenRec: () => {}, onSelectAgent: () => {} } as never));
 
-  it('says the card’s headline and flagged-runs line in the card’s words, and links down to it', () => {
-    const top = healthTop({ flagged: flags([run('sample-agent'), run('sample-agent')]), diagnosis: fleet([finding]), state: 'ready', line: null });
-    const html = line(true, top);
-    expect(text(html)).toBe('Agent health: 1 problem in 2 checks · 2 runs flagged in the last 7 days Go to Agent health');
-    expect(html).toContain('href="#agent-health-heading"');
-    // Amber for what needs a look, as in the card.
-    expect(html.match(/var\(--warn-tx\)/g)).toHaveLength(2);
+  it('IndexView no longer exports the line', async () => {
+    const mod = await import('@/app/(citadel)/performance/_components/IndexView');
+    expect('HealthLine' in mod).toBe(false);
   });
 
-  it('a quiet fleet is said plainly, with no colour', () => {
-    const html = line(true, healthTop({ flagged: flags([]), diagnosis: fleet([]), state: 'ready', line: null }));
-    expect(text(html)).toBe('Agent health: No issues in 1 check · Nothing unusual in the last 7 days Go to Agent health');
-    expect(html).not.toContain('--warn-tx');
+  it('says the headline and flagged-runs line the old line said, in amber where they need a look', () => {
+    const html = banner({ flagged: flags([run('sample-agent'), run('sample-agent')]), diagnosis: fleet([finding]), state: 'ready', line: null });
+    expect(text(html)).toContain('1 problem in 2 checks');
+    expect(text(html)).toContain('2 runs flagged in the last 7 days');
+    expect(html).toContain('var(--warn-tx)');
   });
 
-  it('tells a failed read, a failed flags read and reads still out apart: never as nothing found', () => {
-    const failed = text(line(true, healthTop({ flagged: flags(null, { failed: true }), diagnosis: null, state: 'failed', line: null })));
+  it('a quiet fleet is said plainly', () => {
+    const t = text(banner({ flagged: flags([]), diagnosis: fleet([]), state: 'ready', line: null }));
+    expect(t).toContain('No issues in 1 check');
+    expect(t).toContain('Nothing unusual in the last 7 days');
+  });
+
+  it('tells a failed read and a failed flags read apart: never as nothing found; reads still out say loading', () => {
+    const failed = text(banner({ flagged: flags(null, { failed: true }), diagnosis: null, state: 'failed', line: null }));
     expect(failed).toContain('Couldn’t load flagged runs. Reload to try again.');
     expect(failed).not.toContain('No issues');
-    expect(text(line(false, healthTop({ flagged: flags(null, { loading: true }), diagnosis: null, state: 'unavailable', line: null })))).toBe('Agent health: loading… Go to Agent health');
+    expect(text(renderToStaticMarkup(h(HealthLoading)))).toBe('Loading agent health…');
   });
 
-  it('with the check off, the flagged-runs line is the only one; with neither source there is no line', () => {
-    expect(text(line(true, healthTop({ flagged: flags([run('sample-agent')]), diagnosis: null, state: 'unavailable', line: null })))).toBe('Agent health: 1 run flagged in the last 7 days Go to Agent health');
-    expect(line(true, healthTop({ flagged: flags(null), diagnosis: null, state: 'unavailable', line: null }))).toBe('');
+  it('with the check off, the flagged-runs line is the only one; with neither source there is nothing', () => {
+    expect(text(banner({ flagged: flags([run('sample-agent')]), diagnosis: null, state: 'unavailable', line: null }))).toContain('1 run flagged in the last 7 days');
+    expect(banner({ flagged: flags(null), diagnosis: null, state: 'unavailable', line: null })).toBe('');
   });
 });
 

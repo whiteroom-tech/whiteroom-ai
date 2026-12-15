@@ -49,7 +49,7 @@ export function Btn({ label, onClick, loading, accent }: { label: string; onClic
  * A row that folds a section open (the mockup's disclosure): chevron, label,
  * and a quiet note on the right. Closed by default; the body follows it.
  */
-export function Disclosure({ label, note, open, onToggle, controls, first = false, children }: {
+export function Disclosure({ label, note, open, onToggle, controls, first = false, id, children }: {
   label: React.ReactNode;
   note?: React.ReactNode;
   open: boolean;
@@ -58,11 +58,13 @@ export function Disclosure({ label, note, open, onToggle, controls, first = fals
   controls: string;
   /** The card's first row: no rule above it. */
   first?: boolean;
+  /** The row's own id, for a link or a focus that lands on it. */
+  id?: string;
   children: React.ReactNode;
 }) {
   return (
     <>
-      <button type="button" className={first ? 'wr-disc wr-disc--first' : 'wr-disc'} aria-expanded={open} aria-controls={controls} onClick={onToggle}>
+      <button type="button" id={id} className={first ? 'wr-disc wr-disc--first' : 'wr-disc'} aria-expanded={open} aria-controls={controls} onClick={onToggle}>
         <span className="wr-disc__chev" aria-hidden="true">›</span>
         <span>{label}</span>
         {note && <span className="wr-disc__note">{note}</span>}
@@ -75,4 +77,28 @@ export function Disclosure({ label, note, open, onToggle, controls, first = fals
 /** A rule's mode, as Controls shows it: filled "Enforce", hollow-dot "Watch", dashed "Off". */
 export function ModeTag({ mode }: { mode: 'off' | 'watch' | 'enforce' }) {
   return <span className={`wr-mtag${mode === 'enforce' ? ' wr-mtag--block' : mode === 'off' ? ' wr-mtag--off' : ''}`}>{MODE_LABEL[mode]}</span>;
+}
+
+/**
+ * One section of the collapsed view as one card: its title (with an optional quiet line
+ * and links on the right), then closed rows. A row that is its own `.wr-pcard` sits flush inside it.
+ */
+export function PerfCard({ id, title, sub, aside, className, children }: {
+  id: string;
+  title: React.ReactNode;
+  sub?: React.ReactNode;
+  aside?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id} className={`wr-pgroup${className ? ` ${className}` : ''}`}>
+      <div className="wr-pgroup__hd">
+        <h2 id={id} className="wr-section-head__title">{title}</h2>
+        {sub && <span className="wr-cap">{sub}</span>}
+        {aside && <span className="wr-cap wr-pgroup__aside">{aside}</span>}
+      </div>
+      {children}
+    </section>
+  );
 }

@@ -4,13 +4,13 @@
  * Performance › Recommendations: what to look at, Open first. Presentational:
  * the page owns the list, its paging and the feedback calls.
  */
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import type { RecommendationDetail } from '@/lib/whiteroom/types';
 import { SegmentedControl } from '@whiteroom/ui';
 import { fmtDay, plural } from '@/lib/format';
 import { SNOOZE_DAYS, fixCheckLine } from '@/lib/diagnosis/copy';
 import { recCountSuffix, recEmptyText, recFeedback, recRowActions, recStatusLabel, recTitle, type RecRowAction, NO_FINDING_NOTE } from '@/lib/performance-insights';
-import { Badge, Btn } from './primitives';
+import { Badge, Btn, Disclosure } from './primitives';
 import { DiagnosisRow, isDiagnosisRow } from './Diagnosis';
 
 /** Rows shown before "Show more". */
@@ -26,6 +26,7 @@ type Feedback = ReturnType<typeof recFeedback>;
 export function RecommendationsCard({
   recs, total, status, onStatus, showStatuses, onShowStatuses, agentFilter, onAgentFilter, showAgentFilter, filtered, hasCalls,
   loading, error, notice, hasMore, onMore, expanded, onExpand, pinned = null, onSelectAgent, onSelectEvidence, onFeedback, onDiagnosisFeedback, feedbackLoading, feedbackError,
+  defaultOpen = false,
 }: {
   recs: RecommendationDetail[];
   total: number;
@@ -56,11 +57,17 @@ export function RecommendationsCard({
   onDiagnosisFeedback: (rec: RecommendationDetail, action: 'dismiss' | 'snooze' | 'implemented') => Promise<boolean>;
   feedbackLoading: string | null;
   feedbackError: { recId: string; message: string } | null;
+  /** The closed row (nothing open) starts open: tests and the preview. */
+  defaultOpen?: boolean;
 }) {
   const others = pinned ? recs.filter((r) => r.id !== pinned.id) : recs;
   const shown = expanded ? others : others.slice(0, REC_COLLAPSED);
   const list = pinned ? [pinned, ...shown] : shown;
   const mark = (rec: RecommendationDetail) => (rec.id === pinned?.id ? <span className="wr-rec__pin">{PINNED_NOTE}</span> : null);
+  // Nothing open and nothing asked for (no pinned row, notice, filter, past statuses or error): one closed row.
+  if (recsQuiet({ count: list.length, status, showStatuses, filtered, agentFilter, notice, error })) {
+    return <QuietRecommendations note={loading ? 'loading…' : 'none open'} empty={loading ? 'Loading…' : recEmptyText(status, hasCalls, filtered)} onShowStatuses={onShowStatuses} defaultOpen={defaultOpen} />;
+  }
   return (
     <div className="wr-pcard wr-recs" id="recommendations">
       <div className="wr-recs__head">
@@ -148,6 +155,32 @@ export function RecommendationsCard({
           <button type="button" className="wr-btn wr-btn--secondary wr-btn--h32" onClick={onShowStatuses}>Show past recommendations</button>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Recommendations folds to one closed row only when there is nothing to act on: no row to
+ * show, the Open list unfiltered, no notice and no error. Anything else draws the card as it is.
+ */
+export function recsQuiet({ count, status, showStatuses, filtered, agentFilter, notice, error }: {
+  count: number; status: string; showStatuses: boolean; filtered: boolean; agentFilter: string; notice: string | null; error: string | null;
+}): boolean {
+  return count === 0 && status === 'open' && !showStatuses && !filtered && !agentFilter.trim() && !notice && !error;
+}
+
+/** Recommendations with none open: a closed row; inside, the empty line and the way to past ones. */
+function QuietRecommendations({ note, empty, onShowStatuses, defaultOpen }: { note: string; empty: string; onShowStatuses: () => void; defaultOpen: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const bodyId = useId();
+  return (
+    <div className="wr-pcard wr-recs" id="recommendations">
+      <Disclosure first id="recommendations-heading" label="Recommendations" note={note} open={open} onToggle={() => setOpen((v) => !v)} controls={bodyId}>
+        <div style={{ color: 'var(--tx3)', fontSize: 'var(--fs-sm)', textAlign: 'center', padding: 16 }}>{empty}</div>
+        <div className="wr-recs__foot">
+          <button type="button" className="wr-btn wr-btn--secondary wr-btn--h32" onClick={onShowStatuses}>Show past recommendations</button>
+        </div>
+      </Disclosure>
     </div>
   );
 }

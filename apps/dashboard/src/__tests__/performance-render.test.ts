@@ -160,8 +160,13 @@ describe('Recommendations, rendered', () => {
     expect(outside.indexOf('id="rec-pr_z"')).toBeLessThan(outside.indexOf('id="rec-pr_a"'));
     expect(outside).toContain('>snoozed<');
   });
-  it('keeps the way in to past recommendations when none are open', () => {
-    const html = renderToStaticMarkup(h(RecommendationsCard, { ...props, recs: [], total: 0 }));
+  it('keeps the way in to past recommendations when none are open, inside the closed row', () => {
+    // None open and nothing asked for: one closed row; opened, the same empty line and way in.
+    const closed = renderToStaticMarkup(h(RecommendationsCard, { ...props, recs: [], total: 0 }));
+    expect(closed).toContain('aria-expanded="false"');
+    expect(closed).toContain('none open');
+    expect(closed).not.toContain('Nothing to review right now.');
+    const html = renderToStaticMarkup(h(RecommendationsCard, { ...props, recs: [], total: 0, defaultOpen: true }));
     expect(html).toContain('Nothing to review right now.');
     expect(html).toContain('Show past recommendations');
     expect(html).not.toContain('>Show more<');

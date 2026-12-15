@@ -5,18 +5,17 @@ import { performanceRecommendationGet, performanceRecommendationsList } from '@/
 import Link from 'next/link';
 import { ROUTES } from '@/lib/routes';
 import { useFlaggedRuns } from '@/components/performance/UnusualBehaviour';
-import { AgentHealthCard, AgentHealthHeader, HealthByAgent, HealthChecks, HealthLoading, healthTop } from '@/components/performance/AgentHealth';
+import { AgentHealthCard, AgentHealthHeader, HealthByAgent, HealthChecks, HealthLoading } from '@/components/performance/AgentHealth';
 import { downloadHealthReport } from '@/components/performance/HealthReport';
 import { DEFAULT_REC_STATUS, showRecAgentFilter } from '@/lib/performance-insights';
 import { cacheFigures, routeSaved, type DaySavings, type GovSavings, type RouteWatch } from '@/lib/analytics-metrics';
-import { SavedInTotal, TokensCompare } from '@/components/performance/SavingsPanels';
+import { SavedInTotal, SavingsRow, savingsNote, TokensCompare } from '@/components/performance/SavingsPanels';
 import { fmtCost, fmtCount, partialMark } from '@/lib/format';
 import { spendSummary } from '@/lib/spend-completeness';
 import { HELP } from '@/lib/metric-definitions';
 import type { GovernanceRule, PerformanceIndexResult, RecommendationDetail, FleetHourlyResult, RuleActionCounts, UnknownGovernanceRule } from '@/lib/whiteroom/types';
 import type { GovernanceCounts } from '@/lib/governance';
 import { countTrend, inRange, latencyTrend, pctChange, perCallShort, perCallTrend, priorLabel, pricesFrom, inputByLocalDay, inputTokensOf, rangeContextCard, savedCaption, trendText } from '@/lib/performance-overview';
-import { SectionHeader } from '@/components/citadel/PageChrome';
 import { StatCard, TrendLine } from '@whiteroom/ui';
 import { hasLine, readDays, savedLine, tileLineLabel, tileLines, type DaySpan } from '@/lib/performance-charts';
 import type { WorkingHourRate } from '@/lib/performance-overview';
@@ -27,6 +26,7 @@ import { ALREADY_CHANGED_NOTICE, MARKED_FIXED_TOAST } from '@/lib/diagnosis/copy
 import { useDiagnosis } from '@/lib/diagnosis/useDiagnosis';
 import { statusLine } from '@/lib/diagnosis/model';
 import { fmtLatency, SpendByModel } from './perf-utils';
+import { PerfCard } from './primitives';
 
 
 /** How a feedback click ended. `closed`: the recommendation had changed elsewhere, so nothing was applied. */
@@ -44,7 +44,7 @@ const REC_FILTER_DEBOUNCE_MS = 300;
 
 export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, govSavings, govCounts, savingsDays, agentIds, rangeLabel, fleetId, authKey, onSelectAgent, onSelectEvidence, onFeedback, feedbackLoading, feedbackError,
   recsExpanded = false, onRecsExpanded, runsHref = `${ROUTES.runs}?show=rules`,
-  workingHour = null, rules = null, unknownRules, byRuleId, usdByDay = null, cacheSaved = null, routeWatch = null, predictionApi, span = null, priorHourly = null, savedByDay = null }: {
+  workingHour = null, rules = null, unknownRules, byRuleId, usdByDay = null, cacheSaved = null, routeWatch = null, predictionApi, span = null, priorHourly = null, savedByDay = null, rowsOpen = false }: {
   data: PerformanceIndexResult; hourlyData: FleetHourlyResult | null;
   /** The last 7 days by hour, for By day's input per day; null when it couldn't be read. */
   weekHourly?: FleetHourlyResult | null;
@@ -89,6 +89,8 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
   priorHourly?: FleetHourlyResult | null;
   /** The range's "Saved by WhiteRoom" per local day, micros, from the audit read behind the Saved tile; null on older engines. */
   savedByDay?: Record<string, number> | null;
+  /** Savings, By rule and Model routing, and Recommendations' closed row, start open: tests and the preview only. */
+  rowsOpen?: boolean;
 }) {
   const s = data.summary;
   // Rule decisions, from the same window and ledger as the other action counts.
@@ -164,6 +166,13 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
     openFailed.current = false;
     setPinned(null);
   }, [recStatus, recAgentQuery]);
+  // A failed open shows the agent's list: once that list is drawn (the card may have been one closed row), go to its heading.
+  const [toList, setToList] = useState(0);
+  useEffect(() => {
+    if (!toList) return;
+    document.getElementById('recommendations')?.scrollIntoView({ block: 'start' });
+    document.getElementById('recommendations-heading')?.focus({ preventScroll: true });
+  }, [toList]);
   // Once the pinned row is on the page, go to it: the problem was clicked a section above.
   useEffect(() => {
     if (!pinned) return;
@@ -223,8 +232,7 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
     setRecAgent(agentId);
     setRecAgentQuery(agentId);
     setPinNotice(REC_OPEN_FAILED);
-    document.getElementById('recommendations')?.scrollIntoView({ block: 'start' });
-    document.getElementById('recommendations-heading')?.focus({ preventScroll: true });
+    setToList((n) => n + 1);
   };
 
   const hourly = hourlyData?.hourly ?? [];
@@ -272,9 +280,7 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
   // Agent health waits for both of its reads, so the table doesn't fill in and reorder in two steps.
   const healthSettled = diagnosis.state !== 'pending' && !flagged.loading;
   const healthKnown = diagnosis.state === 'ready' || diagnosis.state === 'failed' || flagged.runs !== null || flagged.failed;
-  // The card's two top lines, said under the tiles too: one working-out for both places.
-  const top = healthTop({ flagged, diagnosis: diagnosis.data, state: diagnosis.state, line: diagnosisLine });
-  // Saved in total draws only where Model routing has a figure and the audit read worked; Input sent then shares its row.
+  // Saved in total draws only where Model routing has a figure and the audit read worked: inside Savings, under Input sent.
   const route = auditFailed ? null : routeSaved(routeWatch);
   // The list's own copy when it holds the pinned row: a reload may have changed it since it was opened.
   const pinnedRow = pinned ? recs.find((r) => r.id === pinned.id) ?? pinned : null;
@@ -297,13 +303,16 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
     ? `${context.value} less input sent · estimated${savings.cacheMicros > 0 ? ' · includes cache reads' : ''}`
     : savedCaption(savings.govTokensSaved, savings.cacheMicros);
 
+  // Failed calls has its own tile only when there were some; otherwise the Model calls tile says "0 failed".
+  const showFailed = failedCalls > 0;
+
   return (
     <>
       <section aria-label="Overview">
         <p className="wr-cap" style={{ margin: '0 0 8px', textAlign: 'right' }}>{rangeLabel}</p>
         {/* Cost first: what was spent and what WhiteRoom saved lead the page. */}
         <div className="wr-perf-stripbox">
-          <div className="wr-perf-strip wr-perf-strip--5">
+          <div className={`wr-perf-strip ${showFailed ? 'wr-perf-strip--5' : 'wr-perf-strip--4'}`}>
             <StatCard
               variant="card"
               label="Spend"
@@ -328,30 +337,26 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
                 ? <TrendLine points={saved.points.map((p, i) => ({ ...p, value: saved.values[i] }))} format={fmtCost} height={40} label={`Saved by WhiteRoom, ${rangeLabel}`} seriesName={rangeName} />
                 : undefined}
             />
-            <StatCard variant="card" label="Model calls" hint={HELP.modelCalls} value={fmtCount(s.totalCalls)} sub={callsTrend ?? rangeLabel} trend={tileLine('Model calls', 'calls', fmtCount)} />
-            <StatCard variant="card" label="Failed calls" hint={HELP.failedCalls} value={fmtCount(failedCalls)} sub={`of ${fmtCount(s.totalCalls)} ${s.totalCalls === 1 ? 'call' : 'calls'} · ${fmtPctShort(s.errorRate)}`} trend={tileLine('Failed calls', 'failed', fmtCount)} />
+            <StatCard variant="card" label="Model calls" hint={HELP.modelCalls} value={fmtCount(s.totalCalls)} sub={`${callsTrend ?? rangeLabel}${showFailed ? '' : ' · 0 failed'}`} trend={tileLine('Model calls', 'calls', fmtCount)} />
+            {showFailed && <StatCard variant="card" label="Failed calls" hint={HELP.failedCalls} value={fmtCount(failedCalls)} sub={`of ${fmtCount(s.totalCalls)} ${s.totalCalls === 1 ? 'call' : 'calls'} · ${fmtPctShort(s.errorRate)}`} trend={tileLine('Failed calls', 'failed', fmtCount)} />}
             <StatCard variant="card" label="Typical response" hint={HELP.typicalResponse} value={fmtLatency(s.avgLatencyMs)}
               sub={speed ? <span style={{ color: speed.tone === 'ok' ? 'var(--ok)' : speed.tone === 'warn' ? 'var(--warn-tx)' : undefined }}>{speed.text}</span> : 'median time per call'} />
           </div>
         </div>
-        <HealthLine settled={healthSettled} top={top} />
       </section>
 
-      <hr className="wr-perf-rule" />
-
-      <section aria-labelledby="perf-cost">
-        <SectionHeader id="perf-cost" title="Cost" sub="What your agents spent, and what WhiteRoom saved." meta={rangeLabel} />
-        {/* The proof behind Saved, always on show; then Spend by model and Cost prediction, each folded, its closed row a summary. */}
-        <div className="wr-cost-two" data-two={route ? '' : undefined}>
-          <TokensCompare days={inputDays} usdByDay={usdByDay} range={rangeTokens} unavailable={auditFailed || !rangeTokens} />
-          {/* Saved by WhiteRoom with what Model routing saved, where routing has a figure: beside Input sent when the page is wide. */}
-          {route && <SavedInTotal whiteRoomMicros={savings.totalMicros} partial={savings.partial} route={route} />}
-        </div>
+      {/* The collapsed view: one card per section, each a header and closed one-line rows. */}
+      <PerfCard id="perf-cost" title="Cost">
         {unnamed > 0 && (
-          <p className="wr-cap" style={{ margin: '0 0 16px', color: 'var(--warn-tx)' }}>
+          <p className="wr-cap wr-pgroup__note" style={{ color: 'var(--warn-tx)' }}>
             {fmtCount(unnamed)} {unnamed === 1 ? 'call' : 'calls'} {inRange(rangeLabel)} came from agents without a name: in these totals, but no agent’s.
           </p>
         )}
+        {/* The proof behind Saved: Input sent, then Saved in total where Model routing has a figure. */}
+        <SavingsRow defaultOpen={rowsOpen} note={savingsNote({ unavailable: auditFailed, whiteRoomMicros: savings.totalMicros, partial: savings.partial, route, lessInput: context.value })}>
+          <TokensCompare days={inputDays} usdByDay={usdByDay} range={rangeTokens} unavailable={auditFailed || !rangeTokens} />
+          {route && <SavedInTotal whiteRoomMicros={savings.totalMicros} partial={savings.partial} route={route} />}
+        </SavingsRow>
         {s.models.length > 0 && (
           <SpendByModel
             models={s.models}
@@ -362,12 +367,10 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
         )}
         {/* Hourly cost is per agent, so it lives in Cost prediction; the fleet figure is that card's folded note. */}
         <CostPredictionSection key={fleetId} fleetId={fleetId} authKey={authKey} agentIds={agentIds} fleetHourly={workingHour} {...(predictionApi && { api: predictionApi })} />
-      </section>
+      </PerfCard>
 
-      <hr className="wr-perf-rule" />
-
-      <section aria-labelledby="agent-health-heading" className="wr-perf-health">
-        {/* One card. The report exports the history even without a current result, so it stays wherever either source is known. */}
+      <section aria-labelledby="agent-health-heading" className="wr-pgroup wr-perf-health">
+        {/* The report exports the history even without a current result, so it stays wherever either source is known. */}
         <AgentHealthCard header={<AgentHealthHeader line={diagnosisLine} onCheck={() => void runCheck()} onReport={healthKnown ? () => downloadHealthReport(fleetId, diagnosis.data, authKey) : undefined} />}>
           {!healthSettled
             ? <HealthLoading />
@@ -384,41 +387,15 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
           onFeedback={(rec, f) => { if (rec.currentFindingId) void submitFeedback(rec.id, rec.currentFindingId, f.action, f.reason); }}
           onDiagnosisFeedback={submitDiagnosisFeedback}
           feedbackLoading={feedbackLoading} feedbackError={feedbackError}
+          defaultOpen={rowsOpen}
         />
         {healthSettled && diagnosis.state === 'ready' && <HealthChecks diagnosis={diagnosis.data} />}
       </section>
 
-      <hr className="wr-perf-rule" />
-
-      <section aria-labelledby="perf-rules">
-        <SectionHeader id="perf-rules" title="Rules" sub="What your rules caught." meta={<>{rangeLabel} · <Link href={runsHref} className="wr-link">See in Audit →</Link> · <Link href={ROUTES.controls} className="wr-link">Manage in Controls →</Link></>} />
-        <RulesSummary counts={govCounts ? { ...govCounts, blocks: blocked } : null} byRuleId={byRuleId} rules={rules} unknownRules={unknownRules} unavailable={auditFailed} routeWatch={routeWatch} />
-      </section>
+      <RulesSummary counts={govCounts ? { ...govCounts, blocks: blocked } : null} byRuleId={byRuleId} rules={rules} unknownRules={unknownRules} unavailable={auditFailed} routeWatch={routeWatch} runsHref={runsHref} rowsOpen={rowsOpen} />
 
       <p className="wr-cap" style={{ margin: '24px 0 0' }}>Per-agent numbers and scores are on <Link href={ROUTES.home} className="wr-link">Overview → Agents</Link>.</p>
     </>
-  );
-}
-
-/**
- * Under the tiles: Agent health's headline and its flagged-runs line, each in the card's own words and tone, with the
- * way down to the card. While the section's reads are out it says so; with neither source to report, it isn't drawn.
- */
-export function HealthLine({ settled, top }: { settled: boolean; top: ReturnType<typeof healthTop> }) {
-  if (settled && !top.title && !top.flags) return null;
-  const flagsWarn = top.flags?.tone === 'warn';
-  return (
-    <p className="wr-cap wr-perf-healthline">
-      <span>Agent health: </span>
-      {!settled ? <span>loading…</span> : (
-        <>
-          {top.title && <span style={{ fontWeight: top.problems ? 600 : undefined, color: top.problems ? 'var(--warn-tx)' : undefined }}>{top.title}</span>}
-          {top.title && top.flags && ' · '}
-          {top.flags && <span style={{ fontWeight: flagsWarn ? 600 : undefined, color: flagsWarn ? 'var(--warn-tx)' : undefined }}>{top.flags.text}</span>}
-        </>
-      )}
-      {' '}<a href="#agent-health-heading" className="wr-link">Go to Agent health</a>
-    </p>
   );
 }
 

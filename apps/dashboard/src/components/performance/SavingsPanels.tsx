@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { ChartCard, GapArea, MarkKey, SplitBar, type LegendItem } from '@whiteroom/ui';
 import type { DaySavings, RouteSaved } from '@/lib/analytics-metrics';
 import { dayLabel, fmtCost, fmtEnergy, fmtTokens, partialMark } from '@/lib/format';
@@ -37,6 +37,42 @@ function weekday(day: string): string {
 const tokensOrDash = (n: number | null) => (n == null ? '—' : fmtTokens(n));
 
 /**
+ * Cost › Savings, a closed row (the collapsed view): what was saved, in one line; Input sent
+ * and Saved in total open inside it. `whiteRoomMicros` is the Saved tile's figure; with a
+ * routing figure the line says the total, as Saved in total does, else the tile's figure.
+ * `lessInput` is the tile's "65%" ("—" when unknown: left out).
+ */
+export function savingsNote({ unavailable, whiteRoomMicros, partial, route, lessInput }: {
+  unavailable: boolean;
+  whiteRoomMicros: number;
+  partial: boolean;
+  route: RouteSaved | null;
+  lessInput: string;
+}): ReactNode {
+  if (unavailable) return '— · couldn’t load, retrying on the next refresh';
+  const total = whiteRoomMicros + (route?.micros ?? 0);
+  const mark = partialMark(partial || !!route?.partial);
+  return (
+    <>
+      <strong className="wr-strong" style={{ color: total > 0 ? 'var(--ok)' : undefined }}>{total < 0 && '−'}{fmtCost(Math.abs(total))}{mark}</strong>
+      {route ? ' in total' : ' saved by WhiteRoom'}
+      {lessInput !== '—' && ` · ${lessInput} less input sent`}
+    </>
+  );
+}
+
+/** The Savings row: closed by default; its body (Input sent, then Saved in total) is drawn only while open. */
+export function SavingsRow({ note, defaultOpen = false, children }: { note: ReactNode; defaultOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const bodyId = useId();
+  return (
+    <div className="wr-pcard wr-savings">
+      <Disclosure first label="Savings" note={note} open={open} onToggle={() => setOpen((v) => !v)} controls={bodyId}>{children}</Disclosure>
+    </div>
+  );
+}
+
+/**
  * Saved by WhiteRoom and Model routing as one total, with both parts on
  * show. Only where routing has a figure: without one there is nothing to add
  * and the card above already says it all. Routing's part is signed.
@@ -46,7 +82,7 @@ export function SavedInTotal({ whiteRoomMicros, partial, route }: { whiteRoomMic
   const total = whiteRoomMicros + route.micros;
   const bar = whiteRoomMicros > 0 || route.micros > 0;
   return (
-    <div className="wr-pcard" style={{ marginBottom: 16, padding: '16px 20px' }}>
+    <div className="wr-pcard wr-saved-total">
       <div className="wr-ctrl__row" style={{ borderBottom: 0, padding: 0 }}>
         <span className="wr-ctrl__name">Saved in total</span>
         <span className="wr-cap">
@@ -109,7 +145,7 @@ export function TokensCompare({ days, usdByDay, range, unavailable = false, defa
   const rows = byDayRows(dayRows, usdByDay);
 
   return (
-    <div className="wr-pcard wr-tokens" style={{ marginBottom: 16, overflow: 'hidden' }}>
+    <div className="wr-pcard wr-tokens">
       <div className="wr-tokens__head">
         <h3 className="wr-pcard__title">Input sent to your models</h3>
         {!unavailable && fewer && <span className="wr-cap wr-tokens__saved">{fewer}</span>}

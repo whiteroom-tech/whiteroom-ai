@@ -881,6 +881,12 @@ a.wr-agent-name:hover { color: var(--brand); text-decoration: underline; }
 .wr-models__key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 8px; }
 /* Rules: one line, the top rules folded below. */
 .wr-rules-line { margin: 0; padding: 16px 20px; font-size: var(--fs-md); line-height: 1.5; color: var(--tx); }
+/* In the Rules card the line is the header's second row. */
+.wr-rules > .wr-rules-line { padding: 0 20px 14px; }
+.wr-rules-empty { margin: 0; padding: 0 20px 14px; }
+/* By rule and Model routing: their bodies hold the bars, flush under the row. */
+.wr-rules-row .wr-disc__body { padding-top: 12px; }
+.wr-rules-row .wr-disc__body > .wr-rules-route:first-of-type { border-top: 0; }
 .wr-rules-top { padding: 0 20px 6px; }
 .wr-rules-top > .wr-ctrl__row:last-child { border-bottom: 0; }
 /* Model routing's row, apart from what rules caught: a line above it, none between the row and its note. */
@@ -914,9 +920,25 @@ a.wr-ctrl__row:hover .wr-ctrl__name { color: var(--brand); text-decoration: unde
   .wr-perf-strip--5 > :last-child { grid-column: auto; }
 }
 @container (min-width: 1000px) { .wr-perf-strip.wr-perf-strip--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
-/* Performance › Agent health: its heading's status and report link, then three stacked cards. */
-.wr-perf-health > .wr-pcard { margin-bottom: 16px; }
-.wr-perf-health > .wr-pcard:last-child { margin-bottom: 0; }
+/* Four tiles (no failed calls): two by two, then one row. */
+.wr-perf-strip.wr-perf-strip--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@container (min-width: 800px) { .wr-perf-strip.wr-perf-strip--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* The collapsed view: one card per section (Cost, Agent health, Rules), a header then closed one-line rows. */
+.wr-pgroup { margin-top: 24px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; min-width: 0; }
+.wr-pgroup__hd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 16px 20px; }
+.wr-pgroup__aside { margin-left: auto; }
+.wr-pgroup__note { margin: 0; padding: 0 20px 14px; }
+/* A row that is a card of its own elsewhere sits flush in the section's card, a line above it. */
+.wr-pgroup .wr-pcard { border: 0; border-radius: 0; overflow: hidden; }
+.wr-pgroup > .wr-pcard { border-top: 1px solid var(--line); }
+.wr-pgroup > .wr-pcard:first-child { border-top: 0; }
+/* Savings: Input sent, then Saved in total, inside the row. */
+.wr-savings .wr-disc__body { padding-top: 0; }
+.wr-saved-total { padding: 16px 20px; }
+.wr-savings .wr-pcard + .wr-pcard { border-top: 1px solid var(--line); }
+/* Recommendations with none open: the closed row's body. */
+.wr-recs .wr-disc__body { padding-top: 0; }
+/* Performance › Agent health: its heading's status and report link, then Recommendations and Health checks, in one card. */
 .wr-health__status { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px 16px; flex-wrap: wrap; }
 /* Problems by agent: a top line per source, then a row per agent. */
 .wr-hba { overflow: hidden; container-type: inline-size; }
@@ -926,12 +948,6 @@ a.wr-ctrl__row:hover .wr-ctrl__name { color: var(--brand); text-decoration: unde
 .wr-hba__hd:last-child { padding-bottom: 16px; }
 .wr-hba__top .wr-banner { border: 0; border-radius: 0; padding: 8px 20px 16px; background: transparent; }
 .wr-hba__top--ok .wr-banner__icon { color: var(--ok); }
-/* The line under the tiles that says Agent health's state and links down to it. */
-.wr-perf-healthline { margin: 12px 0 0; }
-.wr-perf-healthline .wr-link { margin-left: 6px; font-size: inherit; }
-/* Cost: Input sent, with Saved in total beside it when it draws and the page is wide. */
-.wr-cost-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 16px; align-items: start; }
-@media (min-width: 1280px) { .wr-cost-two[data-two] { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); } }
 .wr-hba__headline { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
 .wr-hba__row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 2.4fr) 230px 96px; gap: 8px 20px; align-items: center; padding: 14px 20px; border-top: 1px solid var(--line); }
 .wr-hba__row--noflags { grid-template-columns: minmax(0, 1.1fr) minmax(0, 2.4fr); }
