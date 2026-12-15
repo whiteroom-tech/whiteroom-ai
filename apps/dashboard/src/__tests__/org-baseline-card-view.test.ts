@@ -4,7 +4,8 @@ import {
   needsAttention, nextStep, orgTypesIn, paramsProblem, parseChange, responseOf, RULE_CAT, RULE_NAME, startingCap, summarize, valueLine,
   weakerConfirm, type BaselineChange, type BaselineStatus,
 } from '@/lib/org-baseline-card-view';
-import { allowedResponses, ORG_RULE_TYPES } from '@/lib/org-baseline-params';
+import { ORG_RULE_TYPES } from '@/lib/org-baseline-params';
+import { allowedResponses } from '@/lib/org-rule-responses';
 import type { OrgRule } from '@/lib/org-rules-model';
 import { RULE_CATEGORY, RULE_LABELS } from '@/lib/governance';
 import type { SnapshotFleet } from '@/lib/org-snapshot';

@@ -23,7 +23,8 @@ import {
   type OrgRuleResponse,
 } from '@/lib/org-rules-model';
 import { logOrgAction, mutate, orgFleets, OrgError, type MutationContext } from '@/lib/organizations';
-import { allowedResponses, ORG_RULE_TYPES, orgRuleParams, validFleetId, type OrgRuleType } from '@/lib/org-baseline-params';
+import { ORG_RULE_TYPES, orgRuleParams, validFleetId, type OrgRuleType } from '@/lib/org-baseline-params';
+import { allowedResponses } from '@/lib/org-rule-responses';
 import { CHANGES_SHOWN, parseChange, type BaselineChange, type BaselineData, type BaselineStatus } from '@/lib/org-baseline-card-view';
 
 type Queryable = Pick<ReturnType<typeof db>, 'query'>;

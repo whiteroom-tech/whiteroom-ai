@@ -9,7 +9,8 @@ import { isSandboxFleetId } from '@/lib/fleet-helpers';
 import { isMarker } from '@/lib/controls-view';
 import { fmtCount } from '@/lib/format';
 import { MODE_LABEL } from '@/lib/vocab';
-import { defaultResponse, isCovered, isOrgRuleType, ORG_RULE_TYPES, orgRuleParams, type OrgRuleType } from '@/lib/org-baseline-params';
+import { isCovered, isOrgRuleType, ORG_RULE_TYPES, orgRuleParams, type OrgRuleType } from '@/lib/org-baseline-params';
+import { defaultResponse } from '@/lib/org-rule-responses';
 // Types only: erased from the browser bundle.
 import type { OrgRule, OrgRuleMode, OrgRuleResponse, RuleResult } from '@/lib/org-rules-model';
 import type { SnapshotFleet } from '@/lib/org-snapshot';

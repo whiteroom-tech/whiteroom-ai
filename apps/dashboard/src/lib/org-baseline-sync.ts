@@ -23,7 +23,8 @@ import { db } from '@/lib/db';
 import { isSandboxFleetId } from '@/lib/fleet-helpers';
 import { engineAuthHeaders, PROXY_URL } from '@/lib/whiteroom/client';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
-import { defaultResponse, isCovered, keywordSet, ORG_SYNC_ACTION } from '@/lib/org-baseline-params';
+import { isCovered, keywordSet, ORG_SYNC_ACTION } from '@/lib/org-baseline-params';
+import { defaultResponse } from '@/lib/org-rule-responses';
 import { bumpOrgGen, coveredAmong, ORG_RULE_COLUMNS, orgRuleOf, readOrgRules, type OrgRule, type RuleResult } from '@/lib/org-rules-model';
 import { getActiveMembership } from '@/lib/organizations';
 
@@ -246,7 +247,7 @@ async function recordStatus(orgId: string, fleetId: string, gen: number, o: Excl
       [orgId, fleetId, gen, o.outcome, o.error, JSON.stringify(o.rules)],
     );
   } catch (err) {
-    console.error('[org-baseline] sync status not recorded:', (err as Error).message);
+    console.error('[org-baseline] sync status not recorded:', (err as Error)?.message);
   }
 }
 
@@ -360,7 +361,7 @@ export async function syncOrgFleet(hintOrgId: string | null, fleetId: string, op
       if (o.outcome === 'stale') o = { outcome: 'failed', error: STILL_STALE, rules: outcomeRules(plan.rules) };
     }
   } catch (err) {
-    console.error('[org-baseline] sync read failed:', (err as Error).message);
+    console.error('[org-baseline] sync read failed:', (err as Error)?.message);
     // A fleet a save marked pending gets the error, so it shows as failed with Retry, not waiting forever.
     if (hintOrgId) {
       await db().query(`UPDATE org_rule_status SET status = 'failed', error = $3, updated_at = now() WHERE org_id = $1 AND fleet_id = $2 AND status = 'pending'`, [hintOrgId, fleetId, REFUSED])
@@ -410,7 +411,7 @@ export async function syncOrgFleets(orgId: string, fleetIds: readonly string[], 
 //    the fleet's status says what happened.
 
 /** The fleets this account owns (fleetOwner), not Sandbox ones. */
-async function ownedFleetIds(userId: string, q: Queryable = db()): Promise<string[]> {
+export async function ownedFleetIds(userId: string, q: Queryable = db()): Promise<string[]> {
   const { rows } = await q.query(
     `SELECT fleet_id FROM users WHERE id = $1 AND fleet_id IS NOT NULL
      UNION SELECT fleet_id FROM user_fleets WHERE user_id = $1 AND fleet_id IS NOT NULL`,
@@ -426,7 +427,7 @@ async function quietly(what: string, fn: () => Promise<unknown>): Promise<void> 
   try {
     await fn();
   } catch (err) {
-    console.error(`[org-baseline] ${what} hook failed:`, (err as Error).message);
+    console.error(`[org-baseline] ${what} hook failed:`, (err as Error)?.message);
   }
 }
 
@@ -521,12 +522,8 @@ function same(a: unknown, b: unknown): boolean {
   return a === b;
 }
 
-/**
- * What the engine may hold for a rule the org gave no response: the type's
- * default, and for Repeated blocks also Only alert, its default on a fleet
- * without Pause (Gov v1). The card's responseOf says Pause there.
- */
-const engineDefaults = (t: string): readonly string[] => (t === 'block_streak' ? [defaultResponse(t), 'notify'] : [defaultResponse(t)]);
+/** What the engine may hold for a rule the org gave no response. Repeated blocks: Pause, or Only alert on a fleet without Pause (Gov v1). */
+const engineDefaults = (t: string): readonly string[] => [defaultResponse(t), ...(t === 'block_streak' ? ['notify'] : [])];
 
 /**
  * Whether the engine's org rules match what the org wants on this fleet, by
@@ -596,7 +593,7 @@ export async function healOrgFleet(userId: string, fleetId: string, engine: read
     const r = await syncOrgFleet(orgId, fleetId, { selfHeal: true, timeoutMs, hadOrgRules: engine.length > 0 });
     return r.changed === true;
   } catch (err) {
-    console.error('[org-baseline] self-heal failed:', (err as Error).message);
+    console.error('[org-baseline] self-heal failed:', (err as Error)?.message);
     return false;
   }
 }

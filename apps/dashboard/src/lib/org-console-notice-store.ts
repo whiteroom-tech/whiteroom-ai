@@ -94,7 +94,6 @@ async function hasCoveredFleet(userId: string, orgId: string): Promise<boolean> 
      UNION SELECT fleet_id FROM users WHERE id = $1 AND fleet_id IS NOT NULL`,
     [userId],
   );
-  // Covered among the fleets they hold; then only the ones they own count.
   const candidates = await coveredAmong(orgId, rows.map((x) => String(x.fleet_id)));
   if (!candidates.length) return false;
   // Loaded here: the console notice's reads don't need the sign-in code it brings.

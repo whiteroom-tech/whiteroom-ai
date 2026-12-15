@@ -3,32 +3,17 @@
 // validateParams, cleanList, validKeywordParams), so what the org saves is
 // what the engine holds and the self-heal can compare the two. The engine
 // still checks again and has the last word. Returns the params, or the
-// refusal in plain words. Also the rule types, their responses and which
-// fleets are covered: pure, so the console, the sync and the fleet page share
+// refusal in plain words. Also the rule types and which fleets are covered
+// (their responses are in org-rule-responses.ts): pure, so the console, the sync and the fleet page share
 // one answer.
 
-import { responseChoices } from '@/lib/controls-view';
 import { isSandboxFleetId } from '@/lib/fleet-helpers';
-import type { GovernanceResponse } from '@/lib/whiteroom/types';
 
 /** The rule types an org can set (spec §1). One list for the console, the sync and the fleet page. */
 export const ORG_RULE_TYPES = ['model_allowlist', 'spend_cap', 'keyword', 'loop_breaker', 'block_streak'] as const;
 export type OrgRuleType = (typeof ORG_RULE_TYPES)[number];
 
 export const isOrgRuleType = (t: string): t is OrgRuleType => (ORG_RULE_TYPES as readonly string[]).includes(t);
-
-/** The "When enforced" choices: the same as the fleet's Controls page offers, so an org rule never holds one a fleet rule can't. */
-export const allowedResponses = (t: OrgRuleType): GovernanceResponse[] => responseChoices(true, t);
-
-/**
- * The response a rule acts with when it has none (the engine's DEFAULT_RESPONSE):
- * Block, or for a type that can't block (Repeated blocks) its first choice, Pause.
- */
-export function defaultResponse(t: string): GovernanceResponse {
-  if (!isOrgRuleType(t)) return 'block';
-  const allowed = allowedResponses(t);
-  return allowed.includes('block') ? 'block' : allowed[0];
-}
 
 /**
  * Covered (spec B4): the org's rules go on a fleet when its owner is an

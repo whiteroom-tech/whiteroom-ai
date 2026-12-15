@@ -84,6 +84,7 @@ jobs:
           docker exec pg createdb -h 127.0.0.1 -U postgres wr_migrate_test
           docker exec pg createdb -h 127.0.0.1 -U postgres wr_contacts_test
           docker exec pg createdb -h 127.0.0.1 -U postgres wr_register_test
+          docker exec pg createdb -h 127.0.0.1 -U postgres wr_org_test
       - name: Migration runner against Postgres
         if: matrix.dir == 'apps/dashboard'
         working-directory: apps/dashboard
@@ -113,3 +114,13 @@ jobs:
           DB_USER: postgres
           PGUSER: postgres
         run: npx vitest run src/__tests__/agent-register.db.test.ts
+      - name: Org baseline against Postgres
+        if: matrix.dir == 'apps/dashboard'
+        working-directory: apps/dashboard
+        env:
+          WR_TEST_DATABASE: wr_org_test
+          DB_HOST: 127.0.0.1
+          DB_PORT: "5432"
+          DB_USER: postgres
+          PGUSER: postgres
+        run: npx vitest run src/__tests__/org-baseline.db.test.ts

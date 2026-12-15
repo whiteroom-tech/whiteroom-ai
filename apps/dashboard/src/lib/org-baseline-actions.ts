@@ -45,12 +45,12 @@ async function managed(): Promise<MutationContext> {
  */
 async function fanOutLater(orgId: string, fleetIds: string[]): Promise<void> {
   // The save has committed: a failed mark mustn't turn it into an error, and the sync still runs.
-  await markPending(orgId, fleetIds).catch((err) => console.error('[org-baseline] mark pending failed:', (err as Error).message));
+  await markPending(orgId, fleetIds).catch((err) => console.error('[org-baseline] mark pending failed:', (err as Error)?.message));
   after(async () => {
     try {
       await syncOrgFleets(orgId, fleetIds, { deadline: Date.now() + FAN_OUT_DEADLINE_MS });
     } catch (err) {
-      console.error('[org-baseline] fan-out failed:', (err as Error).message);
+      console.error('[org-baseline] fan-out failed:', (err as Error)?.message);
     }
   });
 }

@@ -25,7 +25,8 @@ import {
   type ChangeLine, type RuleSnap,
 } from '@/lib/org-baseline-card-view';
 import { RESPONSE_LABEL } from '@/lib/governance';
-import { allowedResponses, ORG_RULE_TYPES, type OrgRuleType } from '@/lib/org-baseline-params';
+import { ORG_RULE_TYPES, type OrgRuleType } from '@/lib/org-baseline-params';
+import { allowedResponses } from '@/lib/org-rule-responses';
 import type { OrgRule, OrgRuleMode, OrgRuleResponse } from '@/lib/org-rules-model';
 import { AlertTile, WINDOW_LABEL } from '../shared';
 import type { OrgWindow } from '@/lib/org-window';
