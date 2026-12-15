@@ -6,8 +6,6 @@ import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
 import type { OrgMemberRow } from '@/lib/organizations';
 import type { Department } from '@/lib/org-departments';
 import { ORG_ROLES, ROLE_LABELS, type OrgRole } from '@/lib/org-roles';
-import { fmtDay } from '@/lib/format';
-import { useViewerZone } from '@/hooks/useViewerZone';
 import { DepartmentPicker, type DepartmentActions, type departmentIndex } from './DepartmentsPanel';
 import { SelectChevron as Chevron, StatusLine, useAction, type ActionMessage, type RosterActions, type RosterPermissions } from './OrgPanels';
 import css from './people.module.css';
@@ -22,7 +20,7 @@ const READ_HINT = 'Everyone in your organization. Owners and admins can see memb
 const MANAGER_HINT = 'Everyone in your department. You can see their fleets and set rules on them.';
 
 
-/** Name, "(you)" and the email on one line; the email alone when there is no name. */
+/** Name, "(you)" and the email on one line; the email alone when there is no name. Someone who hasn't joined yet is tagged Invited. */
 function Person({ m, you }: { m: OrgMemberRow; you: boolean }) {
   const full = [m.name, m.email].filter(Boolean).join(' · ');
   return (
@@ -30,14 +28,9 @@ function Person({ m, you }: { m: OrgMemberRow; you: boolean }) {
       {m.name ?? m.email ?? <em>no email</em>}
       {you && <em> (you)</em>}
       {m.name && m.email && <small>{m.email}</small>}
+      {m.status !== 'active' && <span className={css.tag}><Tag tone="warn">Invited</Tag></span>}
     </span>
   );
-}
-
-/** The date waits for the viewer's zone: the server doesn't know it, so rendering it there would mismatch hydration. */
-function Joined({ m }: { m: OrgMemberRow }) {
-  const zone = useViewerZone();
-  return <span className={css.mute}>{zone === null ? 'Joined' : `Joined ${fmtDay(m.acceptedAt ?? m.invitedAt)}`}</span>;
 }
 
 /** The read-only list: a plain member's, or a department's manager's ("People in Claims"). */
@@ -50,13 +43,11 @@ export function PeopleList({ members, viewerId, department = null }: {
   const columns: Column<OrgMemberRow>[] = [
     { key: 'person', header: 'Person', width: 'minmax(240px,2.4fr)', render: (m) => <Person m={m} you={m.userId === viewerId} /> },
     { key: 'role', header: 'Role', width: 'minmax(120px,180px)', render: (m) => <span className={css.mute}>{department && m.userId === viewerId ? 'Manager' : ROLE_LABELS[m.role]}</span> },
-    { key: 'status', header: 'Status', width: 'minmax(150px,180px)', render: (m) => (m.status === 'active' ? <Joined m={m} /> : <Tag tone="warn">Invited · no reply</Tag>) },
   ];
   return (
     <Panel
       id="org-people"
       title={<>{department ? `People in ${department}` : 'People'}<Hint text={department ? MANAGER_HINT : READ_HINT} /></>}
-      count={members.length}
       bodyPadding={0}
     >
       <div className={css.table}>
@@ -121,7 +112,6 @@ export function PeoplePanel({ members, viewerId, permissions, actions, departmen
           departments={departments.list} place={departments.place} onMessage={setDeptMessage} />
       ),
     }] : []),
-    { key: 'status', header: 'Status', width: '160px', render: (m) => (m.status === 'active' ? <Joined m={m} /> : <Tag tone="warn">Invited · no reply</Tag>) },
     {
       key: 'action', header: <span className="wr-sr-only">Actions</span>, width: '116px', render: (m) => (
         <span className={css.end}>
@@ -142,7 +132,6 @@ export function PeoplePanel({ members, viewerId, permissions, actions, departmen
     <Panel
       id="org-people"
       title={<>People<Hint text={EDIT_HINT} /></>}
-      count={members.length}
       actions={!inviting && <Button ref={inviteButton} variant="primary" onClick={() => setInviting(true)}>Invite</Button>}
       bodyPadding={0}
     >

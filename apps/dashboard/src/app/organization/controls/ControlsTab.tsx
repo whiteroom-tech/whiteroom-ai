@@ -1,9 +1,10 @@
 'use client';
 
-import { Fragment, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, Legend, Panel, SegmentedControl, SplitBar, StatCard, Tag, type TagTone } from '@whiteroom/ui';
 import { counted, fmtCount } from '@/lib/format';
+import { Disclosure } from '@/components/agent/Disclosure';
 import { tabHref } from '@/lib/org-console';
 import type { OrgWindow } from '@/lib/org-window';
 import type { OrgFleetRow } from '@/lib/organizations';
@@ -44,6 +45,8 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
   const { down, fleetIds, meta, byId, nameOf, all } = useOrgScope(data, orgFleets);
   const [fleet, setFleet] = useState<string | null>(data.fleet);
   const [pick, setPick] = useState<CellPick>(null);
+  // The grid starts closed, so the tab opens on its totals; picking a gap from the tile opens it.
+  const [gridOpen, setGridOpen] = useState(false);
 
   const cols = fleet ? [fleet] : fleetIds;
   const liveCols = cols.map((id) => byId.get(id)).filter((f): f is LiveFleet => Boolean(f?.exists));
@@ -52,6 +55,8 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
   const regulated = regulatedFleets(all);
   const gaps = offWhereRegulated(liveCols, scoped);
   const t = controlTotals(liveCols, rows);
+  // Controls on in at least one fleet shown: the closed grid's summary.
+  const onRows = rows.filter((r) => liveCols.some((f) => cellOf(f, r).mode !== 'off')).length;
   const winLabel = WINDOW_LABEL[windowDays];
   const answered = cols.filter((id) => !down.has(id)).length;
 
@@ -59,11 +64,18 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
   const pickedRow = pick ? rows.find((r) => r.key === pick.row) : undefined;
   const choose = (f: string | null) => { setFleet(f); setPick(null); };
   const sideRef = useRef<HTMLDivElement>(null);
+  const scrollSide = useRef(false);
   const pickCell = (p: CellPick) => {
     setPick(p);
-    // Brings the panel into view where it's below the grid (narrow screens); 'nearest' leaves it be when it's already on screen.
-    sideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    setGridOpen(true);
+    scrollSide.current = true;
   };
+  // After the grid is open: brings the panel into view where it's below the grid (narrow screens); 'nearest' leaves it be when it's already on screen.
+  useEffect(() => {
+    if (!scrollSide.current) return;
+    scrollSide.current = false;
+    sideRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  }, [pick, gridOpen]);
 
   // Grid cells holding an org rule (the engine's orgRules), by fleet: their Org tag.
   // A failed read has no rules: no Org tags, never a guess.
@@ -99,9 +111,9 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
       <ScopeBanners unavailable={data.unavailable.length} capped={[]} nameOf={nameOf} />
 
       <section aria-label="Totals" className="wr-org-strip wr-org-strip--4">
-        <StatCard variant="card" label="Controls on" value={String(t.enforced + t.alerting + t.watching)} sub={[`${t.enforced} enforced`, t.alerting > 0 && `${t.alerting} alert only`, `${t.watching} watching`].filter(Boolean).join(', ')} />
-        <StatCard variant="card" label="Calls blocked" value={fmtCount(t.blocked)} sub={`blocked, paused or stopped, ${winLabel}`} />
-        <StatCard variant="card" label="Calls flagged" value={fmtCount(t.flagged)} sub="by controls on Watch, Alert only or Enforce" />
+        <StatCard variant="card" label="Controls on" value={String(t.enforced + t.alerting + t.watching)} sub={[`${t.enforced} enforced`, t.alerting > 0 && `${t.alerting} alert only`, `${t.watching} watching`].filter(Boolean).join(' · ')} />
+        <StatCard variant="card" label="Calls blocked" value={fmtCount(t.blocked)} sub="blocked, paused or stopped" />
+        <StatCard variant="card" label="Calls flagged" value={fmtCount(t.flagged)} sub="flagged" />
         {gaps.length > 0 ? (
           <AlertTile label="Off where a regulation applies" value={String(gaps.length)} sub="Show them" action="Lists them beside the grid" onClick={() => pickCell(null)} />
         ) : (
@@ -113,12 +125,16 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
         <FleetChips fleetIds={fleetIds} fleet={fleet} onFleet={choose} nameOf={nameOf} down={down} />
       )}
 
+      <Disclosure
+        id="org-controls-grid"
+        title="Each control, in each fleet"
+        summary={`${onRows} of ${counted(rows.length, 'control')} on`}
+        open={gridOpen}
+        onToggle={() => setGridOpen((v) => !v)}
+        flush
+        actions={gridOpen ? <span className="wr-org-modekey"><Tag tone="block">Enforce</Tag> stops <Tag tone="warn">{NOTIFY.tag}</Tag> alerts <Tag tone="brand">Watch</Tag> flags only <Tag tone="muted">Off</Tag>{[...orgIn.values()].some((t) => t.size > 0) && <> <Tag tone="org">Org</Tag> includes an org rule</>}{[...deptIn.values()].some((d) => d.types.size > 0) && <>; a department’s name, one of its rules</>}</span> : null}
+      >
       <div className="wr-org-cols">
-        <Panel
-          title="Each control, in each fleet"
-          bodyPadding={0}
-          actions={<span className="wr-org-modekey"><Tag tone="block">Enforce</Tag> stops <Tag tone="warn">{NOTIFY.tag}</Tag> alerts <Tag tone="brand">Watch</Tag> flags only <Tag tone="muted">Off</Tag>{[...orgIn.values()].some((t) => t.size > 0) && <> <Tag tone="org">Org</Tag> includes an org rule</>}{[...deptIn.values()].some((d) => d.types.size > 0) && <>; a department’s name, one of its rules</>}</span>}
-        >
           <div style={{ overflowX: 'auto' }}>
             <table className="wr-org-grid" style={{ minWidth: 220 + cols.length * 150 }}>
               <caption className="wr-sr-only">Each control&apos;s mode in each fleet. Pick a cell to see what it caught.</caption>
@@ -166,9 +182,8 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
               </tbody>
             </table>
           </div>
-        </Panel>
 
-        <Panel id="org-ctl-side">
+        <div id="org-ctl-side" style={{ padding: 16, borderLeft: '1px solid var(--line)' }}>
           <div ref={sideRef} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {picked?.exists && pickedRow ? (
             <CellDetail
@@ -199,8 +214,9 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
             </>
           )}
           </div>
-        </Panel>
+        </div>
       </div>
+      </Disclosure>
 
       <Panel title="What the controls caught" actions={<span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>{winLabel}</span>}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Hint, Toggle } from '@whiteroom/ui';
 import { Disclosure } from '@/components/agent/Disclosure';
 import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
@@ -37,16 +37,9 @@ export function departmentFleets(d: Department, fleets: readonly OrgFleetRow[]):
 /** A name as the server stores it: trimmed, inner spaces collapsed. */
 const clean = (name: string) => name.trim().replace(/\s+/g, ' ');
 
-/** "Underwriting has no manager", "Claims and Sales have no manager", "3 have no manager". */
-function noManager(names: string[]): string {
-  if (names.length === 1) return `${names[0]} has no manager`;
-  if (names.length === 2) return `${names[0]} and ${names[1]} have no manager`;
-  return `${names.length} have no manager`;
-}
-
 const HINT = "Group people so a manager can set rules for their team. A department's fleets are the fleets its people own.";
 
-/** Departments: one closed row ("2 departments · Underwriting has no manager"), a row per department inside. */
+/** Departments: one closed row ("2 departments"), a row per department inside; each says whether it has a manager. */
 export function DepartmentsPanel({ departments, members, fleets, actions }: {
   departments: Department[];
   members: OrgMemberRow[];
@@ -60,13 +53,7 @@ export function DepartmentsPanel({ departments, members, fleets, actions }: {
   const [open, setOpen] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Department | null>(null);
   const byId = new Map(members.map((m) => [m.userId, m]));
-  const unmanaged = departments.filter((d) => !d.people.some((p) => p.isManager)).map((d) => d.name);
-  const summary = departments.length === 0 ? 'No departments yet.' : (
-    <>
-      {departments.length} {departments.length === 1 ? 'department' : 'departments'}
-      {unmanaged.length > 0 && <> · <span className={css.warn}>{noManager(unmanaged)}</span></>}
-    </>
-  );
+  const summary = departments.length === 0 ? 'No departments yet.' : `${departments.length} ${departments.length === 1 ? 'department' : 'departments'}`;
 
   return (
     <Disclosure
@@ -152,13 +139,29 @@ function DepartmentDetail({ d, byId, pending, run, actions, onDelete }: {
   onDelete: () => void;
 }) {
   const [name, setName] = useState(d.name);
+  // Rename sits behind a button; closing the form (Save, Cancel or Escape) puts the keyboard back on it.
+  const [renaming, setRenaming] = useState(false);
+  const renameButton = useRef<HTMLButtonElement>(null);
+  const closed = useRef(false);
+  useEffect(() => {
+    if (!renaming && closed.current) { closed.current = false; renameButton.current?.focus(); }
+  }, [renaming]);
+  const stop = () => { closed.current = true; setRenaming(false); setName(d.name); };
   const changed = clean(name) !== d.name;
   return (
     <div id={`org-dept-${d.id}`} className={css.dept}>
-      <form className={css.nameForm} onSubmit={(e) => { e.preventDefault(); run(() => actions.rename(d.id, name), `Renamed to ${clean(name)}.`); }}>
-        <input className="wr-input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} aria-label={`Name of ${d.name}`} />
-        <Button type="submit" disabled={pending || !changed || !name.trim()}>Rename</Button>
-      </form>
+      {renaming && (
+        <form
+          className={css.nameForm}
+          aria-label={`Rename ${d.name}`}
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); stop(); } }}
+          onSubmit={(e) => { e.preventDefault(); run(() => actions.rename(d.id, name), `Renamed to ${clean(name)}.`, () => { closed.current = true; setRenaming(false); }); }}
+        >
+          <input className="wr-input" autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} aria-label={`New name for ${d.name}`} />
+          <Button type="submit" variant="primary" disabled={pending || !changed || !name.trim()}>Save</Button>
+          <Button variant="ghost" onClick={stop}>Cancel</Button>
+        </form>
+      )}
       {d.people.length === 0 ? (
         <p className={css.deptNote}>No one here yet. Pick {d.name} in the People list above.</p>
       ) : d.people.map((p) => {
@@ -177,6 +180,7 @@ function DepartmentDetail({ d, byId, pending, run, actions, onDelete }: {
         );
       })}
       <div className={css.last}>
+        {!renaming && <Button ref={renameButton} variant="ghost" size={28} onClick={() => setRenaming(true)}>Rename</Button>}
         <Button variant="danger" onClick={onDelete} disabled={pending}>Delete department</Button>
       </div>
     </div>

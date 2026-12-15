@@ -6,6 +6,7 @@
 .who { font-size: var(--fs-md); font-weight: 500; color: var(--tx); }
 .who small { margin-left: 8px; font-size: var(--fs-sm); font-weight: 400; color: var(--tx3); }
 .who em { font-style: normal; font-weight: 400; color: var(--tx3); }
+.tag { margin-left: 8px; }
 .mute { font-size: var(--fs-sm); color: var(--tx2); }
 .end { display: flex; justify-content: flex-end; }
 /* Remove and Cancel invite show on the row's hover or keyboard focus; always on a touch screen. */

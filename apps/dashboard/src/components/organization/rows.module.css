@@ -4,7 +4,7 @@
 .sub { font-size: var(--fs-sm); color: var(--tx2); }
 
 /* Fleets */
-.fleets :global(.wr-table__row) { grid-template-columns: minmax(220px, 1.8fr) minmax(140px, 1fr) 80px minmax(170px, 1.2fr) 110px 110px; gap: 12px; }
+.fleets :global(.wr-table__row) { grid-template-columns: minmax(220px, 1.8fr) minmax(140px, 1fr) 80px minmax(190px, 1.4fr) 120px; gap: 12px; }
 .fleets :global(.wr-table__row:not(.wr-table__row--head)) { min-height: 3.375rem; }
 .fleets :global(.wr-table__row:not(.wr-table__row--head)):hover { background: var(--sunk); }
 .fleetId { font-family: var(--font-mono); font-size: var(--fs-sm); font-weight: 600; color: var(--tx); text-decoration: none; }
@@ -13,7 +13,7 @@
 /* The cell keeps the link's focus ring. */
 .fleets :global(.wr-table__row) > :has(> .fleetId) { overflow: visible; text-overflow: clip; }
 :global(.wr-table__row) > .wrap { white-space: normal; line-height: 1.5; padding: 6px 0; }
-.span4 { grid-column: span 4; }
+.span3 { grid-column: span 3; }
 .active { display: inline-flex; flex-wrap: wrap; gap: 2px 14px; }
 .sw { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: var(--fs-sm); color: var(--tx); }
 .sw i { width: 8px; height: 8px; border-radius: 99px; flex: none; }
@@ -36,7 +36,8 @@
 .person > :first-child { flex: 1; min-width: 0; }
 .person > :nth-child(2) { font-size: var(--fs-sm); color: var(--tx2); }
 .deptNote { margin: 0; padding: 4px 0 8px; font-size: var(--fs-sm); color: var(--tx2); }
-.last { display: flex; justify-content: flex-end; padding-top: 10px; border-top: 1px solid var(--line); }
+.last { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.last > :last-child { margin-left: auto; }
 .addForm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--sunk); }
 .addForm :global(.wr-input) { flex: 0 1 280px; min-width: 0; }
 .pad { padding: 16px 18px; }
@@ -59,3 +60,5 @@
 .leaveSum { font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
 .leaveFoot { padding: 0 18px 14px 42px; }
 .leaveFoot > p { margin: 0; }
+.more { padding: 8px 18px 12px; }
+.entry:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
