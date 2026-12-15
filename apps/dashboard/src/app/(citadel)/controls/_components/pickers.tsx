@@ -82,14 +82,15 @@ export function MarkerChip({ code, onRemove }: { code: string; onRemove: () => v
   );
 }
 
-/** Chosen values as chips, a grouped menu to add more, and "Other…" for one that isn't listed. */
+/** Chosen values as chips, a grouped menu to add more, and "Other…" for one that isn't listed (without `otherLabel`, only the listed ones). */
 export function GroupPicker({ values, onChange, groups, addLabel, otherLabel, placeholder, ariaLabel = addLabel, chooseLabel = addLabel, maxLength = TOOL_NAME_MAX }: {
   values: string[];
   onChange: (next: string[]) => void;
   groups: PickGroup[];
   addLabel: string;
-  otherLabel: string;
-  placeholder: string;
+  /** The "Other…" line; leave out where only the listed values can be picked. */
+  otherLabel?: string;
+  placeholder?: string;
   /** The add menu's name for screen readers, when addLabel ("+ add agent") reads badly. */
   ariaLabel?: string;
   /** The menu's first line, where it opens: never an option, so opening it adds nothing. */
@@ -122,11 +123,11 @@ export function GroupPicker({ values, onChange, groups, addLabel, otherLabel, pl
             const left = g.options.filter((o) => !values.includes(o.id));
             return left.length ? <optgroup key={g.label} label={g.label}>{left.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</optgroup> : null;
           })}
-          <option value="__other__">{otherLabel}</option>
+          {otherLabel && <option value="__other__">{otherLabel}</option>}
           </select>
         </span>
       </div>
-      {other !== null && (
+      {other !== null && otherLabel && (
         <div style={{ display: 'flex', gap: 6 }}>
           <input
             className="gov-field"
@@ -245,10 +246,10 @@ export function NumberField({ value, onChange, label }: { value: string; onChang
 }
 
 /** A native select in the shared select style (the chevron SelectChip uses). */
-export function FieldSelect({ label, value, onChange, style, children }: { label: string; value: string; onChange: (v: string) => void; style?: React.CSSProperties; children: React.ReactNode }) {
+export function FieldSelect({ label, value, onChange, style, id, children }: { label: string; value: string; onChange: (v: string) => void; style?: React.CSSProperties; /** For a visible <label htmlFor>. */ id?: string; children: React.ReactNode }) {
   return (
     <span className="wr-select gov-select" style={style}>
-      <select className="gov-field" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>{children}</select>
+      <select id={id} className="gov-field" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>{children}</select>
       <Icon name="chevronDown" size={10} strokeWidth={2.5} />
     </span>
   );

@@ -89,10 +89,10 @@ export function ImportView({ signedIn, signUpOpen, preview }: { signedIn: boolea
 
   const badLine = 'The numbers in that link could not be read. Open the calculator again, or import the estimate file.';
   return (
-    <div className={css.page} style={{ maxWidth: 880 }}>
+    <div className={`${css.page} ${css.narrow} wr-page-body--pad`}>
       {/* Signed in, the page sits under Performance and Cost like the other business case pages; signed out, there is nowhere to go back to yet. */}
       {signedIn && <p className={css.crumbLine}><BusinessCaseCrumbs here="Save your business case" /></p>}
-      <h1 className={css.sectionTitle} style={{ fontSize: 'var(--fs-page)' }}>Save your business case</h1>
+      <h1 className={css.pageTitle}>Save your business case</h1>
       {error && <Banner variant="error">{error}</Banner>}
       {shown.kind === 'reading' && <p className={css.lead} role="status">Reading your estimate…</p>}
 
@@ -144,10 +144,10 @@ function EstimateFacts({ e }: { e: Estimate }) {
   ];
   return <>
     <Tiles r={r} before={null} after={null} />
-    <section className="wr-panel" style={{ padding: '4px 18px' }}>
-      <table className={css.table}>
+    <section className="wr-pcard wr-tablebox" aria-label="Your estimate">
+      <table className={`wr-ptable ${css.ptable}`}>
         <caption className="wr-sr-only">Your estimate</caption>
-        <tbody>{rows.map(([k, v]) => <tr key={k}><th scope="row">{k}</th><td>{v}</td></tr>)}</tbody>
+        <tbody>{rows.map(([k, v]) => <tr key={k}><th scope="row">{k}</th><td className={`is-r ${css.num}`}>{v}</td></tr>)}</tbody>
       </table>
     </section>
   </>;

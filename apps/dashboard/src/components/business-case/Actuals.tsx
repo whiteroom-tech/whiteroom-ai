@@ -3,7 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { Banner, Button, Tag } from '@whiteroom/ui';
-import { Disclosure } from '@/components/agent/Disclosure';
+import { CardRow, PerfCard } from '@/app/(citadel)/performance/_components/primitives';
+import { FieldSelect, GroupPicker } from '@/app/(citadel)/controls/_components/pickers';
 import { div, parseNumber, parseSignedMoney } from '@/lib/roi/calc';
 import {
   ACCESS_LOST, ACTUALS_FOOTER, actualsReport, LINK_SENTENCE, monthFromWire, monthLabel, partialText,
@@ -14,8 +15,8 @@ import { bpsPct, hours, money, moneyCents, wireText } from '@/lib/roi/format';
 import css from './business-case.module.css';
 
 // The business case's Actuals section (Agent ROI MVP spec Rev 2.0 §6): Track actuals (link a
-// fleet and agents), the report by month and year to date, and Record a month. Collapsed rows,
-// as the plan's. Every figure comes from the server's read or the person's own entries;
+// fleet and agents), the report by month and year to date, and Record a month. One card of
+// closed rows, as the plan's; each row starts closed and says its value in one line. Every figure comes from the server's read or the person's own entries;
 // anything missing reads as unknown or not entered, never $0.
 
 const dash = '—';
@@ -25,7 +26,7 @@ const minutes = (h100: bigint | null) => (h100 === null ? dash : `${(Number(h100
 
 export function Actuals({ planId, view, preview = false }: { planId: string; view: ActualsView; preview?: boolean }) {
   const router = useRouter();
-  const [open, setOpen] = useState({ track: false, report: true, record: false });
+  const [open, setOpen] = useState({ track: false, report: false, record: false });
   const [relinking, setRelinking] = useState(false);
   const link = view.link;
   const months = useMemo(() => view.months.map(monthFromWire), [view.months]);
@@ -35,50 +36,50 @@ export function Actuals({ planId, view, preview = false }: { planId: string; vie
   const latestRecorded = latest ? months.some((m) => m.month === latest) : false;
   const done = () => { if (!preview) router.refresh(); };
 
+  const leadWarn = report?.lead && (report.lead.kind === 'quality' || report.lead.kind === 'partial');
   return (
-    <div className={css.rows} id="actuals">
-      <h2 className={css.sectionTitle}>Actuals</h2>
-      {lost && <Banner variant="warn">{ACCESS_LOST}. Recorded months stay here; new months can&rsquo;t be recorded.</Banner>}
-      {report?.lead && (
-        report.lead.kind === 'quality' || report.lead.kind === 'partial'
-          ? <Banner variant="warn">{report.lead.text}</Banner>
-          : <p className={css.lead} role="status">{report.lead.text}</p>
-      )}
+    <PerfCard id="actuals" title="Actuals">
+      {lost && <p className={`wr-cap wr-pgroup__note ${css.warnNote}`} role="status">{ACCESS_LOST}. Recorded months stay here; new months can&rsquo;t be recorded.</p>}
+      {report?.lead && <p className={`wr-cap wr-pgroup__note${leadWarn ? ` ${css.warnNote}` : ''}`} role="status">{report.lead.text}</p>}
 
-      <Disclosure id="bc-track" title={link ? 'Tracking' : 'Track actuals'} open={open.track} onToggle={() => setOpen((o) => ({ ...o, track: !o.track }))}
-        summary={link ? `${link.fleetLabel} · ${link.agentIds.length} ${link.agentIds.length === 1 ? 'agent' : 'agents'} · since ${shortDate(link.linkedAt)}` : 'Not tracking yet'}
-        tone={lost ? 'warn' : undefined}>
-        {link && !relinking ? (
-          <>
-            <p className={css.note} style={{ marginTop: 0 }}>Agents: {link.agentIds.join(', ')}</p>
-            <p className={css.note}>{LINK_SENTENCE}</p>
-            <div className={`${css.actions} ${css.noPrint}`} style={{ marginTop: 12 }}>
-              <Button size={32} onClick={() => setRelinking(true)} disabled={view.fleets.length === 0}>Change fleet or agents</Button>
-            </div>
-          </>
-        ) : (
-          <LinkPicker planId={planId} view={view} relink={!!link} preview={preview} onCancel={link ? () => setRelinking(false) : undefined}
-            onLinked={() => { setRelinking(false); done(); }} />
-        )}
-      </Disclosure>
+      <CardRow heading id="bc-track-button" bodyId="bc-track-panel" keepMounted label={link ? 'Tracking' : 'Track actuals'} open={open.track} onToggle={() => setOpen((o) => ({ ...o, track: !o.track }))}
+        note={<span className={lost ? css.warnNote : undefined}>{link ? `${link.fleetLabel} · ${link.agentIds.length} ${link.agentIds.length === 1 ? 'agent' : 'agents'} · since ${shortDate(link.linkedAt)}` : 'Not tracking yet'}</span>}>
+        <div className={css.rowBody}>
+          {link && !relinking ? (
+            <>
+              <p className="wr-cap">Agents: {link.agentIds.join(', ')}</p>
+              <p className="wr-cap">{LINK_SENTENCE}</p>
+              <div className={`${css.actions} ${css.noPrint}`}>
+                <Button size={32} onClick={() => setRelinking(true)} disabled={view.fleets.length === 0}>Change fleet or agents</Button>
+              </div>
+            </>
+          ) : (
+            // Linked: the row closes, its one line now naming the fleet.
+            <LinkPicker planId={planId} view={view} relink={!!link} preview={preview} onCancel={link ? () => setRelinking(false) : undefined}
+              onLinked={() => { setRelinking(false); setOpen((o) => ({ ...o, track: false })); done(); }} />
+          )}
+        </div>
+      </CardRow>
 
       {link && report && (
-        <Disclosure id="bc-report" title="By month" open={open.report} onToggle={() => setOpen((o) => ({ ...o, report: !o.report }))}
-          summary={report.ytd ? report.ytd.label : 'Nothing recorded yet'} tone={report.lead?.kind === 'quality' ? 'warn' : undefined}>
-          {report.ytd ? <ReportTables rows={report.rows} ytd={report.ytd} /> : <p className={css.note} style={{ marginTop: 0 }}>Record a month to compare it with the plan.</p>}
-        </Disclosure>
+        <CardRow heading id="bc-report-button" bodyId="bc-report-panel" keepMounted label="By month" open={open.report} onToggle={() => setOpen((o) => ({ ...o, report: !o.report }))}
+          note={<span className={report.lead?.kind === 'quality' ? css.warnNote : undefined}>{report.ytd ? report.ytd.label : 'Nothing recorded yet'}</span>}>
+          <div className={css.rowBody}>
+            {report.ytd ? <ReportTables rows={report.rows} ytd={report.ytd} /> : <p className="wr-cap">Record a month to compare it with the plan.</p>}
+          </div>
+        </CardRow>
       )}
 
       {link && (
         // Closed, the form isn't mounted, so it reads no month's cost until it is opened.
-        <Disclosure id="bc-record" title="Record a month" open={open.record} onToggle={() => setOpen((o) => ({ ...o, record: !o.record }))} keepMounted={false}
-          summary={lost ? 'Not available' : latest ? `${monthLabel(latest, true)} ${latestRecorded ? 'recorded' : 'not recorded yet'}` : dash}>
-          {/* Access lost: the banner above says so; nothing to record here. */}
-          {!lost && <RecordForm planId={planId} view={view} preview={preview} onSaved={done} />}
-        </Disclosure>
+        <CardRow heading id="bc-record-button" bodyId="bc-record-panel" label="Record a month" open={open.record} onToggle={() => setOpen((o) => ({ ...o, record: !o.record }))}
+          note={lost ? 'Not available' : latest ? `${monthLabel(latest, true)} ${latestRecorded ? 'recorded' : 'not recorded yet'}` : dash}>
+          {/* Access lost: the line above says so; nothing to record here. */}
+          {!lost && <div className={css.rowBody}><RecordForm planId={planId} view={view} preview={preview} onSaved={done} /></div>}
+        </CardRow>
       )}
-      <p className={css.note}>{ACTUALS_FOOTER}</p>
-    </div>
+      <p className="wr-cap wr-pcard__foot">{ACTUALS_FOOTER}</p>
+    </PerfCard>
   );
 }
 
@@ -107,9 +108,8 @@ function LinkPicker({ planId, view, relink, preview, onCancel, onLinked }: {
     return () => { live = false; };
   }, [planId, fleetId, preview]);
 
-  if (view.fleets.length === 0) return <p className={css.note} style={{ marginTop: 0 }}>You don&rsquo;t own or manage a fleet yet.</p>;
+  if (view.fleets.length === 0) return <p className="wr-cap">You don&rsquo;t own or manage a fleet yet.</p>;
 
-  const toggle = (a: string) => setChosen((s) => { const next = new Set(s); if (next.has(a)) next.delete(a); else next.add(a); return next; });
   const picked = agents ? agents.filter((a) => chosen.has(a)) : [];
 
   async function submit() {
@@ -122,36 +122,30 @@ function LinkPicker({ planId, view, relink, preview, onCancel, onLinked }: {
   }
 
   return (
-    <div className={css.noPrint}>
+    <div className={`${css.stack} ${css.noPrint}`}>
       <div className={css.form}>
         <div className={css.field}>
           <label htmlFor="bc-fleet">Fleet</label>
-          <span className="wr-select" style={{ height: '2.5rem' }}>
-            <select id="bc-fleet" value={fleetId} onChange={(e) => { setFleetId(e.target.value); setChosen(new Set()); }}>
-              <option value="">Choose a fleet</option>
-              {view.fleets.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
-            </select>
-          </span>
+          <FieldSelect id="bc-fleet" label="Fleet" value={fleetId} onChange={(v) => { setFleetId(v); setChosen(new Set()); }}>
+            <option value="">Choose a fleet</option>
+            {view.fleets.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+          </FieldSelect>
         </div>
         {fleetId && (
-          <fieldset className={`${css.field} ${css.wide}`} style={{ border: 0, padding: 0, margin: 0 }}>
+          <fieldset className={`${css.field} ${css.wide} ${css.fieldset}`}>
             <legend className={css.fieldLabel}>Agents</legend>
             {agents === null ? (!error && <span className={css.help}>Loading agents…</span>)
               : agents.length === 0 ? <span className={css.help}>This fleet has no agents yet.</span>
-              : <div className={css.picker} style={{ marginBottom: 0 }}>
-                  {agents.map((a) => (
-                    <label key={a} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                      <input type="checkbox" checked={chosen.has(a)} onChange={() => toggle(a)} /> {a}
-                    </label>
-                  ))}
-                </div>}
+              // The agent picker Controls uses: chosen agents as chips, a menu to add the fleet's others.
+              : <GroupPicker values={picked} onChange={(next) => setChosen(new Set(next))} groups={[{ label: 'Agents', options: agents.map((a) => ({ id: a, label: a })) }]}
+                  addLabel="+ Add agent" ariaLabel="Add an agent" />}
           </fieldset>
         )}
       </div>
-      <p className={css.note}>{LINK_SENTENCE}</p>
-      {relink && <p className={css.note}>Linking again sets a new forecast from the Expected scenario as last saved. Recorded months stay.</p>}
+      <p className="wr-cap">{LINK_SENTENCE}</p>
+      {relink && <p className="wr-cap">Linking again sets a new forecast from the Expected scenario as last saved. Recorded months stay.</p>}
       {error && <p className={css.err} role="alert">{error}</p>}
-      <div className={css.actions} style={{ marginTop: 12 }}>
+      <div className={css.actions}>
         <Button size={32} variant="primary" onClick={() => void submit()} busy={busy} busyLabel="Saving…" disabled={!fleetId || picked.length === 0}>Track actuals</Button>
         {onCancel && <Button size={32} variant="ghost" onClick={onCancel}>Cancel</Button>}
       </div>
@@ -240,28 +234,26 @@ function RecordForm({ planId, view, preview, onSaved }: { planId: string; view: 
   const field = (k: FieldKey, label: string, source: string, help?: string, value = text[k]) => (
     <div className={css.field} key={k}>
       <label htmlFor={`bc-m-${k}`}>{label}</label>
-      <input id={`bc-m-${k}`} className={css.input} inputMode="decimal" autoComplete="off" value={value} onChange={(e) => set(k, e.target.value)}
+      <input id={`bc-m-${k}`} className={`wr-input ${css.input}`} inputMode="decimal" autoComplete="off" value={value} onChange={(e) => set(k, e.target.value)}
         aria-describedby={`bc-m-${k}-src`} />
       <span id={`bc-m-${k}-src`} className={css.help}>{source}{help ? ` · ${help}` : ''}</span>
     </div>
   );
 
   return (
-    <div className={css.noPrint}>
+    <div className={`${css.stack} ${css.noPrint}`}>
       <div className={css.picker}>
         <label className={css.fieldLabel} htmlFor="bc-month">Month</label>
-        <span className="wr-select" style={{ height: '2.5rem' }}>
-          <select id="bc-month" value={month} onChange={(e) => pick(e.target.value)}>
-            {view.recordable.map((m) => <option key={m} value={m}>{monthLabel(m, true)}{view.months.some((x) => x.month === m) ? ' (recorded)' : ''}</option>)}
-          </select>
-        </span>
+        <FieldSelect id="bc-month" label="Month" value={month} onChange={pick}>
+          {view.recordable.map((m) => <option key={m} value={m}>{monthLabel(m, true)}{view.months.some((x) => x.month === m) ? ' (recorded)' : ''}</option>)}
+        </FieldSelect>
       </div>
       <div className={css.form}>
         <div className={css.field}>
           <span className={css.fieldLabel}>Agent model cost</span>
-          <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
+          <span className={css.figure}>
             {cost ? moneyCents(div(BigInt(cost.agentCostMicros), BigInt(10_000))) : costError ? 'Not available' : 'Reading…'}
-            {cost?.costPartial && <> <Tag tone="warn">Partial</Tag></>}
+            {cost?.costPartial && <Tag tone="warn">Partial</Tag>}
           </span>
           <span className={css.help}>
             WhiteRoom measured · list prices, estimated
@@ -277,7 +269,7 @@ function RecordForm({ planId, view, preview, onSaved }: { planId: string; view: 
       </div>
       {error && <p className={css.err} role="alert">{error}</p>}
       {notice && <Banner variant="info" icon="check">{notice}</Banner>}
-      <div className={css.actions} style={{ marginTop: 12 }}>
+      <div className={css.actions}>
         <Button size={32} variant="primary" onClick={() => void save()} busy={busy} busyLabel="Saving…" disabled={!month || !cost}>Save month</Button>
       </div>
     </div>
@@ -309,33 +301,33 @@ function ReportTables({ rows, ytd }: { rows: ReportRow[]; ytd: NonNullable<Retur
   const ytdActual = measureCells(ytd.actual, { partial: ytd.partialMonths.length > 0, acceptedEntered: ytd.acceptedEntered });
   const ytdPlan = planCells(ytd.forecast);
   return <>
-    <h3 className={css.sectionTitle} style={{ marginTop: 0 }}>Year to date · {ytd.label}</h3>
-    <div className={css.tableWrap}>
-      <table className={css.table}>
+    <h4 className={css.subTitle}>Year to date · {ytd.label}</h4>
+    <div className="wr-tablebox">
+      <table className={`wr-ptable ${css.ptable}`}>
         <caption className="wr-sr-only">Year to date, forecast and actual</caption>
-        <thead><tr><th scope="col">Measure</th><th scope="col">Forecast</th><th scope="col">Actual</th></tr></thead>
+        <thead><tr><th scope="col">Measure</th><th scope="col" className="is-r">Forecast</th><th scope="col" className="is-r">Actual</th></tr></thead>
         <tbody>
-          {MEASURES.map((label, i) => <tr key={label}><th scope="row">{label}</th><td>{ytdPlan[i]}</td><td>{ytdActual[i]}</td></tr>)}
+          {MEASURES.map((label, i) => <tr key={label}><th scope="row">{label}</th><td className={`is-r ${css.num}`}>{ytdPlan[i]}</td><td className={`is-r ${css.num}`}>{ytdActual[i]}</td></tr>)}
         </tbody>
       </table>
     </div>
-    <h3 className={css.sectionTitle}>By month</h3>
-    <div className={css.tableWrap}>
-      <table className={css.table}>
+    <h4 className={css.subTitle}>By month</h4>
+    <div className="wr-tablebox">
+      <table className={`wr-ptable ${css.ptable}`}>
         <caption className="wr-sr-only">Each recorded month against the plan</caption>
-        <thead><tr><th scope="col">Month</th>{MEASURES.map((l) => <th key={l} scope="col">{l}</th>)}</tr></thead>
+        <thead><tr><th scope="col">Month</th>{MEASURES.map((l) => <th key={l} scope="col" className="is-r">{l}</th>)}</tr></thead>
         <tbody>
-          <tr><th scope="row">Plan, a month</th>{planCells(rows[0].forecast).map((c, i) => <td key={i}>{c}</td>)}</tr>
+          <tr><th scope="row">Plan, a month</th>{planCells(rows[0].forecast).map((c, i) => <td key={i} className={`is-r ${css.num}`}>{c}</td>)}</tr>
           {rows.map((r) => (
             <tr key={r.month}>
-              <th scope="row">{monthLabel(r.month, true)}{r.partial && <> <Tag tone="warn">Partial</Tag></>}</th>
-              {measureCells(r.actual, { partial: !!r.partial, acceptedEntered: r.acceptedEntered }).map((c, i) => <td key={i}>{c}</td>)}
+              <th scope="row"><span className={css.rowTag}>{monthLabel(r.month, true)}{r.partial && <Tag tone="warn">Partial</Tag>}</span></th>
+              {measureCells(r.actual, { partial: !!r.partial, acceptedEntered: r.acceptedEntered }).map((c, i) => <td key={i} className={`is-r ${css.num}`}>{c}</td>)}
             </tr>
           ))}
         </tbody>
       </table>
     </div>
-    {anyPartial && <p className={css.note}>{rows.filter((r) => r.partial).map((r) => `${monthLabel(r.month, true)}: ${partialText(r.partial!)}`).join('. ')}.</p>}
-    <p className={css.note}>Agent cost is what WhiteRoom measured at list prices. Cost per accepted case adds labor at the plan&rsquo;s rate, other running costs and a twelfth of setup. Months aren&rsquo;t annualized.</p>
+    {anyPartial && <p className="wr-cap">{rows.filter((r) => r.partial).map((r) => `${monthLabel(r.month, true)}: ${partialText(r.partial!)}`).join('. ')}.</p>}
+    <p className="wr-cap">Agent cost is what WhiteRoom measured at list prices. Cost per accepted case adds labor at the plan&rsquo;s rate, other running costs and a twelfth of setup. Months aren&rsquo;t annualized.</p>
   </>;
 }

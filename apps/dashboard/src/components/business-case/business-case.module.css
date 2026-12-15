@@ -1,49 +1,68 @@
-/* Business cases (Agent ROI MVP spec Rev 2.0 §5): the list, the plan page and its print view. */
+/* Business cases (Agent ROI MVP spec Rev 2.0 §5): the list, the plan page and its print view.
+   Laid out as Performance and Cost: the page body (wr-page-body--pad), a tile strip (wr-perf-strip),
+   then one card per section (PerfCard) of closed rows (CardRow); tables are wr-ptable. */
 .printRoot { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
 .scroll { flex: 1; overflow: auto; min-height: 0; }
-.page { display: grid; gap: 16px; max-width: 1120px; padding: 20px 24px 40px; min-width: 0; }
+.page { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+/* A section card's own 24px gap above it, as on Performance, not the page's 16px on top. */
+.page > :global(.wr-pgroup) { margin-top: 8px; }
+.narrow { max-width: 880px; }
 .lead { margin: 0; color: var(--tx2); font-size: var(--fs-md); }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .crumbs > span { overflow-wrap: anywhere; }
 .crumbLine { margin: 0; font-size: var(--fs-sm); color: var(--tx3); }
-.meta { font-size: var(--fs-sm); color: var(--tx2); }
+.meta { margin: 0; font-size: var(--fs-sm); color: var(--tx2); }
 .dirty { font-size: var(--fs-sm); color: var(--warn); font-weight: 600; white-space: nowrap; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pageTitle { margin: 0; font-size: var(--fs-page); font-weight: 600; }
 
-.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.tiles > :global(.wr-stat-card) { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: 0; align-content: start; }
 .neg { color: var(--bad); }
 .pos { color: var(--ok); }
+/* A row's value that needs attention, as Performance colours one. */
+.warnNote { color: var(--warn-tx); }
 
-.sectionTitle { margin: 8px 0 0; font-size: var(--fs-card); font-weight: 600; }
-.rows { display: grid; gap: 10px; }
+/* A row's body, padded as Performance's row bodies (Spend by model, Cost prediction). */
+.rowBody { padding: 0 20px 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.rowBody > p { margin: 0; }
+/* A block inside a row body: the same 12px rhythm, no padding of its own. */
+.stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.stack > p { margin: 0; }
+.subTitle { margin: 4px 0 0; font-size: var(--fs-md); font-weight: 600; color: var(--tx); }
 
-.form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px 16px; }
+.form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 14px 16px; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: var(--fs-md); }
-.field > label, .fieldLabel { font-size: var(--fs-sm); color: var(--tx2); font-weight: 500; }
+/* As .wr-lbl and .wr-cap. */
+.field > label, .fieldLabel { font-size: var(--fs-sm); line-height: 1.5; color: var(--tx2); font-weight: 600; }
 .wide { grid-column: 1 / -1; }
-.input { background: var(--sunk); border: 1px solid var(--line2); border-radius: 7px; color: var(--tx); font: inherit; font-size: var(--fs-md); min-height: 2.5rem; padding: 0 10px; box-sizing: border-box; width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
-.input:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+/* With .wr-input: full width in its field, tabular figures. */
+.input { box-sizing: border-box; width: 100%; min-width: 0; font: inherit; font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
 .input[aria-invalid='true'] { border-color: var(--bad-line); }
-textarea.input { min-height: 5rem; padding: 8px 10px; resize: vertical; }
+textarea.input { min-height: 5rem; padding: 8px 12px; resize: vertical; }
+.field > :global(.wr-select) { align-self: stretch; }
+.field > :global(.wr-select) select { width: 100%; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.help { font-size: var(--fs-sm); color: var(--tx3); }
-.err { font-size: var(--fs-sm); color: var(--bad); }
-.picker { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+.help { font-size: var(--fs-sm); line-height: 1.5; color: var(--tx2); font-weight: 500; }
+.err { margin: 0; font-size: var(--fs-sm); color: var(--bad); }
+.picker { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.figure { font-weight: 600; font-variant-numeric: tabular-nums; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.fieldset > legend { padding: 0; margin-bottom: 6px; }
+@media (pointer: coarse), (max-width: 720px) {
+  .input:not(textarea) { min-height: 44px; }
+}
 
-.table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.table th, .table td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
-.table th:first-child, .table td:first-child { text-align: left; white-space: normal; }
-.table thead th { color: var(--tx2); font-weight: 600; }
-.table tbody th { font-weight: 500; color: var(--tx2); }
-.tableWrap { overflow-x: auto; min-width: 0; }
+/* With .wr-ptable: row labels are <th scope="row">, set as body text, not as a header. */
+.ptable { font-variant-numeric: tabular-nums; }
+.ptable tbody th { font-size: var(--fs-md); font-weight: 500; color: var(--tx); padding: 14px 16px; border-bottom: 1px solid var(--line); white-space: normal; min-width: 8em; }
+.ptable tbody tr:last-child th { border-bottom: 0; }
+.ptable :is(th, td).num { text-align: right; white-space: nowrap; }
+.rowTag { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .changed { font-weight: 700; }
-.note { margin: 10px 0 0; font-size: var(--fs-sm); color: var(--tx2); }
 
 .chart { width: 100%; height: auto; display: block; }
 .chartLabel { font-size: var(--fs-sm); fill: var(--tx3); }
 
-.list { display: grid; }
+.list { display: grid; list-style: none; margin: 0; padding: 0; }
 .listRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 18px; border-top: 1px solid var(--line); min-width: 0; }
 .listRow:first-child { border-top: 0; }
 .listMain { flex: 1 1 280px; min-width: 0; display: grid; gap: 2px; }
@@ -56,14 +75,10 @@ textarea.input { min-height: 5rem; padding: 8px 10px; resize: vertical; }
 
 .printOnly { display: none; }
 
-@media (max-width: 860px) {
-  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (max-width: 520px) {
-  .page { padding: 16px 14px 32px; }
-  .tiles { grid-template-columns: minmax(0, 1fr); }
-  .tiles > :global(.wr-stat-card) { grid-row: auto; display: block; }
   .listRow { padding: 12px 14px; }
+  /* Plan figures (+$18,000, Month 6) are wider than Performance's: one tile a row on a phone. */
+  .page :global(.wr-perf-strip.wr-perf-strip--4) { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Print (Save as PDF): the summary, then every row opened, without the app's chrome. The
@@ -77,12 +92,15 @@ textarea.input { min-height: 5rem; padding: 8px 10px; resize: vertical; }
   :global(body):has(.printRoot) :global(.citadel-layout) { display: block; height: auto; overflow: visible; }
   :global(body):has(.printRoot) main { display: block !important; overflow: visible !important; }
   .printRoot, .scroll { display: block; overflow: visible; }
-  .page { max-width: none; padding: 0 0 48px; }
+  .scroll { padding: 0; }
+  .page { padding: 0 0 48px; }
   .noPrint { display: none !important; }
   .printOnly { display: block; }
   .printRoot :global([id$='-panel'][hidden]) { display: block !important; }
-  .printRoot :global(.wr-panel) { box-shadow: none; break-inside: avoid; }
+  .printRoot :global(.wr-disc__chev) { display: none; }
+  .printRoot :global(.wr-pgroup), .printRoot :global(.wr-stat-card) { box-shadow: none; }
+  .printRoot :global(.wr-pcard) { break-inside: avoid; }
   .plan { break-before: page; }
   .footer { position: fixed; bottom: 0; left: 0; right: 0; font-size: var(--fs-sm); color: var(--tx2); padding-top: 4px; border-top: 1px solid var(--line); background: var(--bg); }
-  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .printRoot :global(.wr-perf-strip) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

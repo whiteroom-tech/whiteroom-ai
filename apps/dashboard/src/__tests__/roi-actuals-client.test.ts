@@ -159,13 +159,17 @@ describe('re-linking', () => {
     await click($<HTMLButtonElement>('#bc-track-button'));
     await click(button('Change fleet or agents'));
     expect(api.fleetAgents).toHaveBeenCalledWith(ID, 'fleet-a');
-    const boxes = [...el.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
-    expect(boxes.map((b) => b.checked)).toEqual([true, false]);
-    await click(boxes[1]);
+    // The agent picker Controls uses: the linked agent as a chip, the fleet's other agent in the add menu.
+    expect(button('×')?.getAttribute('aria-label')).toBe('Remove claims-intake');
+    const add = $<HTMLSelectElement>('select[aria-label="Add an agent"]');
+    expect([...add.options].map((o) => o.value)).toEqual(['', 'claims-review']);
+    await choose(add, 'claims-review');
     await click(button('Track actuals'));
     expect(api.linkFleet).toHaveBeenCalledWith(ID, 'fleet-a', ['claims-intake', 'claims-review']);
     expect(router.refresh).toHaveBeenCalledTimes(1);
     expect(button('Change fleet or agents')).toBeDefined();
+    // Linked: the row closes, its line naming the fleet.
+    expect($('#bc-track-button').getAttribute('aria-expanded')).toBe('false');
   });
 
   it('Cancel goes back without sending anything', async () => {
