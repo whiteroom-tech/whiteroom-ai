@@ -59,4 +59,13 @@ describe('Membership activity, departments', () => {
     expect(el.textContent).not.toMatch(/department/i);
     expect(el.querySelector('[aria-label*="department"]')).toBeNull();
   });
+
+  it('a Departments pick falls back to All when a refreshed log has no department entries', () => {
+    const role = entry('7', 'member.role', { to: 'admin' }, 'cy@acme.test');
+    render([entry('1', 'department.create', { name: 'Claims' }), role]);
+    act(() => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Departments')!.click());
+    act(() => root!.render(h(ActivityRow, { audit: [role], members: [] })));
+    expect(el.querySelector('[aria-pressed="true"]')!.textContent).toBe('All');
+    expect(el.textContent).toContain('cy@acme.test');
+  });
 });

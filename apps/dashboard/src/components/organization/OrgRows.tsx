@@ -141,13 +141,15 @@ const when = (iso: string) => [fmtDay(iso), fmtTime(iso)].filter(Boolean).join('
 /** Membership activity: a closed row that says the newest entry; filter chips and the log inside. */
 export function ActivityRow({ audit, members }: { audit: OrgAuditEntry[]; members: OrgMemberRow[] }) {
   const [open, setOpen] = useState(false);
-  const [filter, setFilter] = useState<AuditFilter>('all');
+  const [picked, setFilter] = useState<AuditFilter>('all');
   const names = namesOf(members);
-  const actions: readonly string[] | null = AUDIT_FILTERS[filter].actions;
-  const shown = actions ? audit.filter((e) => actions.includes(e.action)) : audit;
   // Only an org that uses departments sees them named here.
   const departments = audit.some((e) => e.action.startsWith('department.'));
   const chips = (Object.keys(AUDIT_FILTERS) as AuditFilter[]).filter((k) => k !== 'departments' || departments);
+  // A pick whose chip is gone (after a refresh) falls back to All.
+  const filter = chips.includes(picked) ? picked : 'all';
+  const actions: readonly string[] | null = AUDIT_FILTERS[filter].actions;
+  const shown = actions ? audit.filter((e) => actions.includes(e.action)) : audit;
   const latest = audit[0] ? describeAudit(audit[0], names.email) : null;
   const summary = latest
     ? `Latest: ${[[latest.actor, latest.verb, latest.target, latest.dept].filter(Boolean).join(' '), fmtDay(audit[0].createdAt)].filter(Boolean).join(' · ')}`
