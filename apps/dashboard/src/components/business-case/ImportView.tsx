@@ -59,9 +59,11 @@ export function ImportView({ signedIn, signUpOpen, preview }: { signedIn: boolea
     if (read.kind === 'estimate') keep(read.estimate);
     const bad = read.kind === 'bad' || read.kind === 'too_large';
     const estimate = pending();
+    // Storage refused the numbers (off, private mode, full): signing in would lose them, so stay and offer Download.
+    const unkept = read.kind === 'estimate' && !estimate;
     if (!signedIn) {
-      if (signUpOpen && !bad) { window.location.assign(SIGN_IN_FOR_IMPORT); return; }
-      setShown({ kind: 'signed_out', estimate, bad });
+      if (signUpOpen && !bad && !unkept) { window.location.assign(SIGN_IN_FOR_IMPORT); return; }
+      setShown({ kind: 'signed_out', estimate: unkept ? read.estimate : estimate, bad });
       return;
     }
     setShown(estimate && !bad ? { kind: 'estimate', estimate } : { kind: 'nothing', bad });

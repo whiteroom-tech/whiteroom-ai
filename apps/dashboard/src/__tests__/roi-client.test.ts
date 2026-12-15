@@ -49,6 +49,16 @@ describe('import: the fragment hand-off', () => {
     expect(assign).toHaveBeenCalledWith(SIGN_IN_FOR_IMPORT);
   });
 
+  it('storage refused: no redirect that would lose the numbers; they stay on the page to download', async () => {
+    at(`#e=${toFragment(ESTIMATE)}`);
+    const full = { getItem: () => null, removeItem: () => {}, clear: () => {}, setItem: () => { throw new Error('QuotaExceededError'); } };
+    vi.spyOn(window, 'sessionStorage', 'get').mockReturnValue(full as unknown as Storage);
+    await mount(h(ImportView, { signedIn: false, signUpOpen: true }));
+    expect(replaceState).toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+    expect([...el.querySelectorAll('button')].map((b) => b.textContent)).toEqual(expect.arrayContaining([expect.stringMatching(/Download/)]));
+  });
+
   it('a bad link: off the address, nothing stored, no redirect, says so', async () => {
     at('#e=not-an-estimate');
     await mount(h(ImportView, { signedIn: false, signUpOpen: true }));
