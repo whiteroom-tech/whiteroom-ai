@@ -31,9 +31,11 @@ function Side({ rule }: { rule: OrgRule | undefined }) {
   return rule ? <><ModeTag rule={rule} />{rule.mode !== 'off' && <span>{shortValue(rule.ruleType, rule.params)}</span>}</> : <span>Not set</span>;
 }
 
-export function DepartmentRules({ data, departmentId, fleets, fleetIds, windowDays, actions = ACTIONS }: {
+export function DepartmentRules({ data, departmentId, viewer, fleets, fleetIds, windowDays, actions = ACTIONS }: {
   data: BaselineData;
   departmentId: string;
+  /** Why this viewer may edit these rules: shown in the header. */
+  viewer: 'owner' | 'admin';
   /** The snapshot's fleets (what each rule did in the window). */
   fleets: readonly SnapshotFleet[];
   /** The org's fleets as the console lists them. */
@@ -70,7 +72,7 @@ export function DepartmentRules({ data, departmentId, fleets, fleetIds, windowDa
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <p style={{ margin: 0, color: 'var(--tx2)', fontSize: 'var(--fs-md)' }}>
-          {dept.name} · You are an org admin · {dept.people} {dept.people === 1 ? 'person' : 'people'} · {fleetsWord(covered.length)}
+          {dept.name} · {viewer === 'owner' ? 'You are the org owner' : 'You are an org admin'} · {dept.people} {dept.people === 1 ? 'person' : 'people'} · {fleetsWord(covered.length)}
         </p>
         <Link href={back} className="wr-btn wr-btn--secondary wr-btn--h36">Back to org Controls</Link>
       </div>

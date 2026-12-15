@@ -119,7 +119,7 @@ export function OrgBaselinePreview({ theme, state }: { theme?: 'light' | 'dark';
     <div className="wr-shell" data-theme={theme} style={{ minHeight: '100vh', background: 'var(--bg)', color: 'var(--tx)' }}>
       <div style={{ maxWidth: 1440, margin: '0 auto', padding: '24px 24px 80px' }}>
         {state === 'dept'
-          ? <DepartmentRules data={LIVE} departmentId="d-claims" fleets={data.fleets} fleetIds={ORG_FLEETS.map((f) => f.fleetId)} windowDays={7} actions={DEPT_ACTIONS} />
+          ? <DepartmentRules data={LIVE} departmentId="d-claims" viewer="admin" fleets={data.fleets} fleetIds={ORG_FLEETS.map((f) => f.fleetId)} windowDays={7} actions={DEPT_ACTIONS} />
           : <ControlsTab data={data} orgFleets={ORG_FLEETS} windowDays={7} viewerId="u1" consoleMode={false} activeFleet={null} baseline={baseline} baselineActions={ACTIONS} />}
       </div>
     </div>

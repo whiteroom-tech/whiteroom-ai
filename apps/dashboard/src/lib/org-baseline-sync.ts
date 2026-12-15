@@ -12,9 +12,10 @@ import { createHash } from 'node:crypto';
 // rules and its owner's department's rules (fleetRules; empty when the fleet
 // isn't covered) under the org's baseline_gen, read together in one
 // REPEATABLE READ snapshot. Department rules go whatever WR_ORG_DEPARTMENTS
-// says: the engine takes off any org-managed rule a sync leaves out. The engine refuses a lower gen than
-// the one it has, so syncs that arrive out of order end on the newest. Same
-// input twice gives the same result, so any of them may be repeated.
+// says: the engine takes off any org-managed rule a sync leaves out. The
+// engine refuses a lower gen than the one it has, so syncs that arrive out of
+// order end on the newest. Same input twice gives the same result, so any of
+// them may be repeated.
 //
 // Behind WR_ORG_BASELINE: off, nothing here reads, writes or sends anything.
 

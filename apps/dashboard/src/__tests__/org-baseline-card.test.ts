@@ -406,7 +406,7 @@ describe('departments on the card (department managers MVP §3.1, §3.2)', () =>
   });
 
   const page = (data: BaselineData = WITH_DEPTS) => {
-    act(() => { root = createRoot(el); root.render(h(DepartmentRules, { data, departmentId: 'd-claims', fleets: DATA.fleets, fleetIds: FLEETS, windowDays: 7, actions: { save: acts.dept, status: acts.status } })); });
+    act(() => { root = createRoot(el); root.render(h(DepartmentRules, { data, departmentId: 'd-claims', viewer: 'admin', fleets: DATA.fleets, fleetIds: FLEETS, windowDays: 7, actions: { save: acts.dept, status: acts.status } })); });
   };
 
   it('the Department rules page: marked for the admin, org and department side by side, Back to org Controls', () => {

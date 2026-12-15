@@ -144,7 +144,7 @@ export function OrgConsoleView({
             )}
 
             {org && tab === 'controls' && data && org.fleets && (department && manager && baseline?.departmentsOn && !baseline.failed ? (
-              <DepartmentRules key={department} data={baseline} departmentId={department} fleets={data.fleets} fleetIds={org.fleets.map((f) => f.fleetId)} windowDays={windowDays} />
+              <DepartmentRules key={department} data={baseline} departmentId={department} viewer={role === 'owner' ? 'owner' : 'admin'} fleets={data.fleets} fleetIds={org.fleets.map((f) => f.fleetId)} windowDays={windowDays} />
             ) : (
               <ControlsTab key={String(data.fleet)} data={data} orgFleets={org.fleets} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} activeFleet={activeFleet}
                 baseline={baseline && manager ? baseline : null} />
