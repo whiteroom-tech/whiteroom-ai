@@ -68,7 +68,7 @@ describe('Performance › Rules with a rule type this build doesn’t know', () 
     document.body.appendChild(el);
     const root = createRoot(el);
     const counts = { blocks: 3, wouldBlocks: 141, byAgent: {}, byRule: { spend_cap: { blocks: 0, wouldBlocks: 0 }, loop_breaker: { blocks: 0, wouldBlocks: 0 }, model_allowlist: { blocks: 0, wouldBlocks: 60 }, tool_list: { blocks: 0, wouldBlocks: 0 }, call_rate: { blocks: 0, wouldBlocks: 0 }, keyword: { blocks: 0, wouldBlocks: 0 }, send_limit: { blocks: 0, wouldBlocks: 0 }, outside_then_send: { blocks: 0, wouldBlocks: 0 }, block_streak: { blocks: 0, wouldBlocks: 0 }, trim_results: { blocks: 0, wouldBlocks: 0 }, data_deletion: { blocks: 0, wouldBlocks: 0 }, model_route: { blocks: 0, wouldBlocks: 0 }, step_order: { blocks: 0, wouldBlocks: 0 }, arg_limit: { blocks: 0, wouldBlocks: 0 } } };
-    await act(async () => { root.render(h(RulesSummary, { counts, byRuleId, rules: [KNOWN], unknownRules: unknown, unavailable: false, rowsOpen: true })); });
+    await act(async () => { root.render(h(RulesSummary, { counts, byRuleId, rules: [KNOWN], unknownRules: unknown, unavailable: false, startOpen: true })); });
     // The top rules are in the By rule row (rendered open here).
     expect(el.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded')).toBe('true');
     const rows = [...el.querySelectorAll('.wr-ctrl__row')];

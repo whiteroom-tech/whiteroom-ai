@@ -41,7 +41,7 @@ export const liveCostPredictionApi: CostPredictionApi = {
   addCap: async (fleetId, agentId, usd, key) => (await governanceCreateRule(fleetId, capRuleFor(agentId, usd), key)).rule,
 };
 
-export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly, api = liveCostPredictionApi, defaultOpen = false }: {
+export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly, api = liveCostPredictionApi, startOpen = false }: {
   fleetId: string;
   authKey?: string;
   /** Agents with calls in the page's range: an older engine lists only agents with a budget. */
@@ -49,13 +49,13 @@ export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly,
   /** The whole fleet's spend per working hour, for the folded note; absent or null when unknown. */
   fleetHourly?: WorkingHourRate | null;
   api?: CostPredictionApi;
-  /** Starts unfolded (dev preview). */
-  defaultOpen?: boolean;
+  /** Starts unfolded (tests and the dev preview). */
+  startOpen?: boolean;
 }) {
   const [data, setData] = useState<AgentBudgetsResult | null>(null);
   const [unsupported, setUnsupported] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(startOpen);
   const [picked, setPicked] = useState('');
   const [usd, setUsd] = useState('');
   const [tok, setTok] = useState('');

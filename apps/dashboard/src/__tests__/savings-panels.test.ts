@@ -43,7 +43,7 @@ describe('Input sent to your models', () => {
     { day: '2026-10-23', used: 1_670_000, saved: 960_000 },
   ];
   it('shows the two totals, what was saved, the energy estimate and each day', () => {
-    const html = renderToStaticMarkup(h(TokensCompare, { days, usdByDay: { '2026-10-22': 1_260_000 }, defaultOpen: true }));
+    const html = renderToStaticMarkup(h(TokensCompare, { days, usdByDay: { '2026-10-22': 1_260_000 }, startOpen: true }));
     expect(html).toContain('Input sent to your models');
     expect(html).toContain('Without WhiteRoom, est.');
     expect(html).toContain('>4.25M<');
@@ -59,7 +59,7 @@ describe('Input sent to your models', () => {
     expect(html).not.toContain('font-mono');
   });
   it('sizes the bars: the with-bar as its share of the without-bar, days against the busiest day', () => {
-    const html = renderToStaticMarkup(h(TokensCompare, { days, defaultOpen: true }));
+    const html = renderToStaticMarkup(h(TokensCompare, { days, startOpen: true }));
     expect(html).toContain('width:calc((100% - 72px) * 1)');
     expect(html).toContain('width:calc((100% - 72px) * 0.405)'); // 1.72M of 4.25M
     // By day is one chart of two lines on one scale, topped by the busiest day (2.63M without).
@@ -78,7 +78,7 @@ describe('Input sent to your models', () => {
     expect(byDayRows([{ day: '2026-10-21', used: 0, saved: 40, unread: true }], null)).toEqual([{ day: '2026-10-21', without: null, used: null, saved: 40, usd: null }]);
   });
   it('keeps each day\'s "N saved" and dollars on show under its column, and offers the same rows as a table', () => {
-    const html = renderToStaticMarkup(h(TokensCompare, { days, usdByDay: { '2026-10-22': 1_260_000 }, defaultOpen: true }));
+    const html = renderToStaticMarkup(h(TokensCompare, { days, usdByDay: { '2026-10-22': 1_260_000 }, startOpen: true }));
     const notes = html.slice(html.indexOf('wr-tokens__daynotes'));
     expect(notes).toContain('1.57M saved');
     expect(notes).toContain('$1.26');
@@ -96,17 +96,17 @@ describe('Input sent to your models', () => {
     expect(html).toContain('>Last 7 days<');
   });
   it('draws a day the read did not cover as a gap and says so, and a covered quiet day as a true 0', () => {
-    const html = renderToStaticMarkup(h(TokensCompare, { days: [{ ...days[0], unread: true }, days[1], { day: '2026-10-23', used: 0, saved: 0 }], defaultOpen: true }));
+    const html = renderToStaticMarkup(h(TokensCompare, { days: [{ ...days[0], unread: true }, days[1], { day: '2026-10-23', used: 0, saved: 0 }], startOpen: true }));
     expect(html).toContain('Not read');
     // The lines start at the second day: nothing is drawn through the unread one.
     expect(html).not.toContain('d="M16.67');
     expect(html).toContain('d="M50 ');
-    const quiet = renderToStaticMarkup(h(TokensCompare, { days, defaultOpen: true }));
+    const quiet = renderToStaticMarkup(h(TokensCompare, { days, startOpen: true }));
     expect(quiet).not.toContain('Not read');
     expect(quiet).toContain('d="M16.67');
   });
   it('a quiet day has no saved label, and a day without a dollar figure shows only its tokens', () => {
-    const html = renderToStaticMarkup(h(TokensCompare, { days, usdByDay: null, defaultOpen: true }));
+    const html = renderToStaticMarkup(h(TokensCompare, { days, usdByDay: null, startOpen: true }));
     expect(html).not.toContain('0 saved');
     expect(html).toContain('960K saved');
     expect(html).not.toContain('wr-tokens__usd');
@@ -118,7 +118,7 @@ describe('Input sent to your models', () => {
     expect(closed).toContain('>4.25M<');
     expect(closed).not.toContain('wr-gap');
     expect(closed).not.toContain('wr-tokens__daynotes');
-    expect(renderToStaticMarkup(h(TokensCompare, { days: [days[0]], defaultOpen: true }))).toContain('No input reached your models in the last 7 days.');
+    expect(renderToStaticMarkup(h(TokensCompare, { days: [days[0]], startOpen: true }))).toContain('No input reached your models in the last 7 days.');
   });
   it('says nothing was saved when the range had calls and saved none', () => {
     const html = renderToStaticMarkup(h(TokensCompare, { days: null, range: { used: 10, saved: 0, label: 'today' } }));
@@ -127,7 +127,7 @@ describe('Input sent to your models', () => {
     expect(html).toContain('>10<');
   });
   it('shows no bars when the range could not be read, never the 7 days under its name, and keeps the day chart', () => {
-    const html = renderToStaticMarkup(h(TokensCompare, { days, range: null, unavailable: true, defaultOpen: true }));
+    const html = renderToStaticMarkup(h(TokensCompare, { days, range: null, unavailable: true, startOpen: true }));
     expect(html).toContain('Couldn’t load, retrying on the next refresh.');
     expect(html).not.toContain('wr-tokens__totals');
     expect(html).not.toContain('fewer tokens');

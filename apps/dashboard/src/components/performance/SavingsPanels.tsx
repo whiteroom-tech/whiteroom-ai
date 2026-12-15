@@ -62,12 +62,12 @@ export function savingsNote({ unavailable, whiteRoomMicros, partial, route, less
 }
 
 /** The Savings row: closed by default; its body (Input sent, then Saved in total) is drawn only while open. */
-export function SavingsRow({ note, defaultOpen = false, children }: { note: ReactNode; defaultOpen?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(defaultOpen);
+export function SavingsRow({ note, startOpen = false, children }: { note: ReactNode; startOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(startOpen);
   const bodyId = useId();
   return (
     <div className="wr-pcard wr-savings">
-      <Disclosure first label="Savings" note={note} open={open} onToggle={() => setOpen((v) => !v)} controls={bodyId}>{children}</Disclosure>
+      <Disclosure first heading label="Savings" note={note} open={open} onToggle={() => setOpen((v) => !v)} controls={bodyId}>{children}</Disclosure>
     </div>
   );
 }
@@ -120,7 +120,7 @@ export function SavedInTotal({ whiteRoomMicros, partial, route }: { whiteRoomMic
  * saved: always the last 7 calendar days, whatever the range, so its label says so.
  * `usdByDay` adds each day's dollars to its label.
  */
-export function TokensCompare({ days, usdByDay, range, unavailable = false, defaultOpen = false }: {
+export function TokensCompare({ days, usdByDay, range, unavailable = false, startOpen = false }: {
   /** Each day's input and saved tokens (the last 7 days); null when input per day is unknown: no By day. */
   days: ByDayInput[] | null;
   usdByDay?: Record<string, number> | null;
@@ -128,9 +128,10 @@ export function TokensCompare({ days, usdByDay, range, unavailable = false, defa
   range?: { used: number; saved: number; label: string } | null;
   /** The range's figures couldn't be read: no bars (never the 7 days' under another range's name). */
   unavailable?: boolean;
-  defaultOpen?: boolean;
+  /** By day starts open (tests and the dev preview). */
+  startOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(startOpen);
   const bodyId = useId();
   const dayRows = days ?? [];
   const week = tokenTotals(dayRows);
@@ -145,11 +146,9 @@ export function TokensCompare({ days, usdByDay, range, unavailable = false, defa
   const rows = byDayRows(dayRows, usdByDay);
 
   return (
-    <div className="wr-pcard wr-tokens">
-      <div className="wr-tokens__head">
-        <h3 className="wr-pcard__title">Input sent to your models</h3>
-        {!unavailable && fewer && <span className="wr-cap wr-tokens__saved">{fewer}</span>}
-      </div>
+    // Inside Savings, which names it: no heading of its own, but the region keeps its name, and the bars theirs.
+    <section className="wr-pcard wr-tokens" aria-label="Input sent to your models">
+      {!unavailable && fewer && <div className="wr-tokens__head"><span className="wr-cap wr-tokens__saved">{fewer}</span></div>}
       {unavailable ? (
         <p className="wr-cap" style={{ margin: 0, padding: '0 20px 16px' }}>Couldn’t load, retrying on the next refresh.</p>
       ) : empty ? (
@@ -216,6 +215,6 @@ export function TokensCompare({ days, usdByDay, range, unavailable = false, defa
           </div>
         </Disclosure>
       )}
-    </div>
+    </section>
   );
 }

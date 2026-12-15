@@ -182,7 +182,7 @@ describe('Cost prediction card', () => {
     const el = document.createElement('div');
     document.body.appendChild(el);
     const root = createRoot(el);
-    await act(async () => { root.render(h(CostPredictionSection, { fleetId: 'f1', agentIds: ['writer'], api, defaultOpen: true })); });
+    await act(async () => { root.render(h(CostPredictionSection, { fleetId: 'f1', agentIds: ['writer'], api, startOpen: true })); });
     await act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
     const text = (el.textContent ?? '').replace(/\s+/g, ' ');
     expect(el.querySelectorAll('input.wr-input')).toHaveLength(1);

@@ -16,6 +16,7 @@ import { governanceCounts } from '@/lib/governance';
 import { caughtToken, stoppedTotal, rulesLegend, RulesSummary, TOP_RULES } from '@/app/(citadel)/performance/_components/RulesSummary';
 import { SavedInTotal } from '@/components/performance/SavingsPanels';
 import type { GovernanceRule } from '@/lib/whiteroom/types';
+import { HELP } from '@/lib/metric-definitions';
 
 const { IndexView } = await import('@/app/(citadel)/performance/_components/IndexView');
 
@@ -253,6 +254,28 @@ describe('the tiles, rendered', () => {
     expect(none).toContain('vs prior 7 days');
   });
 
+  it('no failed calls now: Failed calls stays, with its line, when the prior range had some; hidden, with "0 failed", when neither had any', () => {
+    setViewerZone(NY);
+    const w = priorWindow(span, NY);
+    const prev = { period: { start: '', end: '' }, totalCalls: 33, totalCost: 456_000, pricedAttempts: 33, unpricedAttempts: 0, avgLatencyMs: 3800 };
+    const quiet = { ...DATA, summary: { ...DATA.summary, errorRate: 0 }, previous: prev };
+    const clean = (rows: Row[]) => rows.map((r) => ({ ...r, errorCount: 0 }));
+    const now = { period: hourly.period, hourly: clean(hourly.hourly) };
+    // The prior range had failures: the tile, its 0, and the prior range's dashed line on it.
+    const priorFailed = strip({ data: quiet, hourlyData: now, span, priorHourly: read(w.from.getTime(), w.to.getTime(), hours(w.from.getTime(), 100)) });
+    const failedTile = tiles(priorFailed).find((t) => t.includes('>Failed calls<'))!;
+    expect(failedTile).toBeDefined();
+    expect(failedTile).toContain('of 99 calls · 0%');
+    expect(failedTile).toContain('stroke-dasharray="4 3"');
+    expect(priorFailed).not.toContain('0 failed');
+    // Neither range had any: no tile, "0 failed" on Model calls, and its ⓘ says what a failed call is.
+    const neither = strip({ data: quiet, hourlyData: now, span, priorHourly: read(w.from.getTime(), w.to.getTime(), clean(hours(w.from.getTime(), 100))) });
+    expect(neither).not.toContain('>Failed calls<');
+    expect(neither).toContain('wr-perf-strip--4');
+    expect(neither.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).toMatch(/Model calls .* · 0 failed/);
+    expect(neither).toContain(HELP.failedCalls.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;'));
+  });
+
   it('an empty fleet shows its zeros and no lines; a failed savings read shows no Saved line', () => {
     const empty = strip({ data: { ...DATA, summary: { ...DATA.summary, totalCalls: 0, totalCost: 0, errorRate: 0 } }, hourlyData: { ...hourly, hourly: [] }, govSavings: { tokensSaved: 0, costSaved: 0, partial: false }, span, savedByDay: {} });
     expect(lineCount(empty)).toBe(0);
@@ -294,7 +317,7 @@ describe('What your rules caught, as bars', () => {
   const byRuleId = { a: acts(40, 0), b: acts(0, 30), c: acts(0, 20), d: acts(0, 10), e: acts(0, 5), f: acts(0, 1) };
   const counts = { ...governanceCounts([]), blocks: 40, wouldBlocks: 66, paused: 2, stopped: 1, toldYou: 7 };
   // By rule and Model routing open: their bars are inside the closed rows.
-  const html = renderToStaticMarkup(h(RulesSummary, { counts, byRuleId, rules, unavailable: false, rowsOpen: true, routeWatch: { calls: 80, unpricedCalls: 0, baselineMicros: 2_000_000, costMicros: 1_000_000 } }));
+  const html = renderToStaticMarkup(h(RulesSummary, { counts, byRuleId, rules, unavailable: false, startOpen: true, routeWatch: { calls: 80, unpricedCalls: 0, baselineMicros: 2_000_000, costMicros: 1_000_000 } }));
   const meters = [...html.matchAll(/role="meter" aria-label="([^"]+)" aria-valuemin="0" aria-valuemax="(\d+)" aria-valuenow="(\d+)"/g)].map((m) => ({ label: m[1], max: +m[2], now: +m[3] }));
 
   it('lists the top five rules, each bar its blocked plus would-have-acted count', () => {
@@ -324,7 +347,7 @@ describe('What your rules caught, as bars', () => {
   });
   it('the legend names only the colours drawn', () => {
     const labels = (o: object) => {
-      const out = renderToStaticMarkup(h(RulesSummary, { counts: governanceCounts([]), byRuleId: {}, rules: [], unavailable: false, rowsOpen: true, ...o } as never));
+      const out = renderToStaticMarkup(h(RulesSummary, { counts: governanceCounts([]), byRuleId: {}, rules: [], unavailable: false, startOpen: true, ...o } as never));
       // By rule's legend, then Model routing's: each row names the colours it draws.
       return [...out.matchAll(/<ul class="wr-legend".*?<\/ul>/g)].flatMap((l) => [...l[0].matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1]));
     };

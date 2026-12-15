@@ -104,7 +104,9 @@ describe('Recommendations, rendered', () => {
   };
   it('opens on Open: count says "open", status filters hidden behind a link, no agent filter for one agent', () => {
     const html = renderToStaticMarkup(h(RecommendationsCard, props));
-    expect(html).toContain('>1 open<');
+    // The count is part of the heading.
+    const heading = html.match(/<h3[^>]*id="recommendations-heading"[^>]*>(.*?)<\/h3>/)![1].replace(/<[^>]+>/g, '');
+    expect(heading).toBe('Recommendations · 1 open');
     expect(html).toContain('Show past recommendations');
     expect(html).not.toContain('Show recommendations by status');
     expect(html).not.toContain('Filter by agent');
@@ -166,7 +168,7 @@ describe('Recommendations, rendered', () => {
     expect(closed).toContain('aria-expanded="false"');
     expect(closed).toContain('none open');
     expect(closed).not.toContain('Nothing to review right now.');
-    const html = renderToStaticMarkup(h(RecommendationsCard, { ...props, recs: [], total: 0, defaultOpen: true }));
+    const html = renderToStaticMarkup(h(RecommendationsCard, { ...props, recs: [], total: 0, startOpen: true }));
     expect(html).toContain('Nothing to review right now.');
     expect(html).toContain('Show past recommendations');
     expect(html).not.toContain('>Show more<');

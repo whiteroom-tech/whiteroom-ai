@@ -70,7 +70,7 @@ function RowMeter({ value, max, token, label }: { value: number; max: number; to
   return <span className="wr-rules-meter"><MeterBar value={value} max={max} token={token} label={label} format={fmtCount} interactive={false} /></span>;
 }
 
-export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailable, routeWatch = null, runsHref = `${ROUTES.runs}?show=rules`, rowsOpen = false, foldsOpen = false }: {
+export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailable, routeWatch = null, runsHref = `${ROUTES.runs}?show=rules`, startOpen = false }: {
   /** Null while unknown. */
   counts: GovernanceCounts | null;
   /** Per rule id, from the same rows as the totals (newer engines). */
@@ -85,10 +85,8 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
   routeWatch?: RouteWatch | null;
   /** Audit, showing rule activity for the range these figures are for. */
   runsHref?: string;
-  /** By rule and Model routing start open (tests and the preview). On the page they start closed. */
-  rowsOpen?: boolean;
-  /** Every row starts open, routing's own closed rows too (tests and the preview). */
-  foldsOpen?: boolean;
+  /** Every row starts open, routing's own closed rows too (tests and the preview). On the page they start closed. */
+  startOpen?: boolean;
 }) {
   const top = topCaught(counts, byRuleId, rules, unknownRules, TOP_RULES);
   const stopped = counts ? stoppedTotal(counts) : 0;
@@ -110,7 +108,6 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
     counts.toldYou ? `${fmtCount(counts.toldYou)} alerted` : '',
     counts.trimmed ? `${fmtCount(counts.trimmed)} trimmed` : '',
   ].filter(Boolean) : [];
-  const open = rowsOpen || foldsOpen;
   const agreement = agreementSaid(routeWatch?.agreement);
   const net = routeWatch?.net && routeWatch.net.routed.periods + routeWatch.net.control.periods + routeWatch.net.unpricedPeriods > 0 ? routeWatch.net : null;
   // Model routing's row: whenever it has anything to say, its calls, a comparison or a measurement.
@@ -118,7 +115,7 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
 
   return (
     <PerfCard
-      id="perf-rules" title="Rules" sub="What your rules caught." className="wr-rules"
+      id="perf-rules" title="Rules" className="wr-rules"
       aside={<><Link href={runsHref} className="wr-link">See in Audit →</Link> · <Link href={ROUTES.controls} className="wr-link">Manage in Controls →</Link></>}
     >
       <p className="wr-rules-line">
@@ -131,7 +128,7 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
       </p>
       {counts && !anyCaught && <p className="wr-cap wr-rules-empty">Nothing caught in this range.</p>}
       {counts && anyCaught && (
-        <Row label="By rule" note={byRuleNote(top, stopped, alerts)} startOpen={open}>
+        <Row label="By rule" note={byRuleNote(top, stopped, alerts)} startOpen={startOpen}>
           <div className="wr-rules-legend"><Legend items={rulesLegend([...top.map(caughtToken), ...(stopped + alerts > 0 ? ['chart-2' as const] : [])])} /></div>
           <div className="wr-rules-top">
             {top.map((r, i) => {
@@ -168,7 +165,7 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
         </Row>
       )}
       {routing && (
-        <Row label={RULE_LABELS.model_route} note={routingNote(rules, unavailable ? null : routeSaved(routeWatch), couldRoute, didRoute)} startOpen={open}>
+        <Row label={RULE_LABELS.model_route} note={routingNote(rules, unavailable ? null : routeSaved(routeWatch), couldRoute, didRoute)} startOpen={startOpen}>
           {counts && watchCalls + routedCalls > 0 && <div className="wr-rules-legend"><Legend items={rulesLegend(['chart-3'])} /></div>}
           {couldRoute && <RouteRow totals={couldRoute} mode="watch" rules={rules} max={max} />}
           {didRoute && <RouteRow totals={didRoute} mode="enforce" rules={rules} max={max} />}
@@ -176,21 +173,21 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
           {(couldRoute || didRoute) && <p className="wr-cap wr-rules-now">{RULE_LABELS.model_route} is now: <strong className="wr-strong">{routingNow(rules)}</strong>.</p>}
           {/* The dollars under each routing row: a closed row each, named with the mode its calls were made in. */}
           {couldRoute && listPriceLine(couldRoute, 'watch') && (
-            <Fold startOpen={foldsOpen} label={`${RULE_LABELS.model_route}, at list prices · ${MODE_LABEL.watch}`} note={listPriceLine(couldRoute, 'watch')}>
+            <Fold startOpen={startOpen} label={`${RULE_LABELS.model_route}, at list prices · ${MODE_LABEL.watch}`} note={listPriceLine(couldRoute, 'watch')}>
               <p className="wr-cap">The same usage at list prices. Nothing was changed, so this isn’t a saving.</p>
             </Fold>
           )}
           {didRoute && listPriceLine(didRoute, 'enforce') && (
-            <Fold startOpen={foldsOpen} label={`${RULE_LABELS.model_route}, at list prices · ${MODE_LABEL.enforce}`} note={listPriceLine(didRoute, 'enforce')}>
+            <Fold startOpen={startOpen} label={`${RULE_LABELS.model_route}, at list prices · ${MODE_LABEL.enforce}`} note={listPriceLine(didRoute, 'enforce')}>
               <p className="wr-cap">The same usage at list prices.{measured ? '' : ' Until enough runs are measured, the difference is the estimate in Saved in total, under Cost.'}</p>
             </Fold>
           )}
           {agreement && (
-            <Fold startOpen={foldsOpen} label={`${RULE_LABELS.model_route} · compared`} note={agreement}>
+            <Fold startOpen={startOpen} label={`${RULE_LABELS.model_route} · compared`} note={agreement}>
               <p className="wr-cap">The same request sent to two models on your list. Two models can agree and both be wrong.</p>
             </Fold>
           )}
-          {net && <RouteNetRow net={net} startOpen={foldsOpen} />}
+          {net && <RouteNetRow net={net} startOpen={startOpen} />}
         </Row>
       )}
     </PerfCard>

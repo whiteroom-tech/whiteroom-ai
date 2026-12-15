@@ -49,7 +49,7 @@ export function Btn({ label, onClick, loading, accent }: { label: string; onClic
  * A row that folds a section open (the mockup's disclosure): chevron, label,
  * and a quiet note on the right. Closed by default; the body follows it.
  */
-export function Disclosure({ label, note, open, onToggle, controls, first = false, id, children }: {
+export function Disclosure({ label, note, open, onToggle, controls, first = false, id, heading = false, children }: {
   label: React.ReactNode;
   note?: React.ReactNode;
   open: boolean;
@@ -60,15 +60,20 @@ export function Disclosure({ label, note, open, onToggle, controls, first = fals
   first?: boolean;
   /** The row's own id, for a link or a focus that lands on it. */
   id?: string;
+  /** The row stands for a section: its button sits in an h3, so heading navigation still finds it while closed. */
+  heading?: boolean;
   children: React.ReactNode;
 }) {
+  const button = (
+    <button type="button" id={id} className={first ? 'wr-disc wr-disc--first' : 'wr-disc'} aria-expanded={open} aria-controls={controls} onClick={onToggle}>
+      <span className="wr-disc__chev" aria-hidden="true">›</span>
+      <span>{label}</span>
+      {note && <span className="wr-disc__note">{note}</span>}
+    </button>
+  );
   return (
     <>
-      <button type="button" id={id} className={first ? 'wr-disc wr-disc--first' : 'wr-disc'} aria-expanded={open} aria-controls={controls} onClick={onToggle}>
-        <span className="wr-disc__chev" aria-hidden="true">›</span>
-        <span>{label}</span>
-        {note && <span className="wr-disc__note">{note}</span>}
-      </button>
+      {heading ? <h3 className="wr-disc__h">{button}</h3> : button}
       <div id={controls} hidden={!open} className="wr-disc__body">{open && children}</div>
     </>
   );

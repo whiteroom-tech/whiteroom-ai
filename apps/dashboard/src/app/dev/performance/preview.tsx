@@ -148,7 +148,7 @@ function useHealthSample(runs: RunSummary[], health: FleetDiagnosis, as: HealthS
   return { flagged, state, data, line };
 }
 
-function HealthSection({ runs, health, recs, as, rowsOpen }: { runs: RunSummary[]; health: FleetDiagnosis; recs: RecommendationDetail[]; as: HealthSample; rowsOpen: boolean }) {
+function HealthSection({ runs, health, recs, as, startOpen }: { runs: RunSummary[]; health: FleetDiagnosis; recs: RecommendationDetail[]; as: HealthSample; startOpen: boolean }) {
   const { flagged, state, data, line } = useHealthSample(runs, health, as);
   const [status, setStatus] = useState('open');
   const [showStatuses, setShowStatuses] = useState(false);
@@ -156,7 +156,7 @@ function HealthSection({ runs, health, recs, as, rowsOpen }: { runs: RunSummary[
   const [pinned, setPinned] = useState<RecommendationDetail | null>(null);
   const shown = status === 'all' ? recs : recs.filter((r) => r.status === status);
   return (
-    <section aria-labelledby="agent-health-heading" className="wr-pgroup wr-perf-health">
+    <section aria-labelledby="agent-health-heading" className="wr-pgroup">
       <AgentHealthCard header={<AgentHealthHeader line={line} onCheck={() => {}} onReport={async () => 'Preview: no report is made.'} />}>
         {as === 'loading'
           ? <HealthLoading />
@@ -169,7 +169,7 @@ function HealthSection({ runs, health, recs, as, rowsOpen }: { runs: RunSummary[
         loading={false} error={null} notice={null} hasMore={false} onMore={() => {}}
         expanded={expanded || status !== 'open'} onExpand={() => setExpanded(true)} pinned={pinned}
         onSelectAgent={() => {}} onSelectEvidence={() => {}} onFeedback={() => {}} onDiagnosisFeedback={async () => true}
-        key={`recs-${rowsOpen}`} feedbackLoading={null} feedbackError={null} defaultOpen={rowsOpen}
+        key={`recs-${startOpen}`} feedbackLoading={null} feedbackError={null} startOpen={startOpen}
       />
       {as !== 'loading' && state === 'ready' && <HealthChecks diagnosis={data} />}
     </section>
@@ -225,7 +225,7 @@ type Sample = 'quiet' | 'problem' | 'empty';
  * screenshots of the rows' bodies. Read after hydration, so the server's first paint matches; the rows
  * are keyed on it, so they mount again open.
  */
-function useRowsOpen(): boolean {
+function useStartOpen(): boolean {
   const [open, setOpen] = useState(false);
   useEffect(() => { setOpen(new URLSearchParams(window.location.search).get('rows') === 'open'); }, []);
   return open;
@@ -265,7 +265,7 @@ export function PerformancePreview() {
   // One sample at a time, so each card shows once, as on the real page.
   const [sample, setSample] = useState<Sample>('quiet');
   const [health, setHealth] = useState<HealthSample>('week');
-  const rowsOpen = useRowsOpen();
+  const startOpen = useStartOpen();
   const empty = sample === 'empty';
   const failed = sample === 'problem' ? 6 : 0;
   // The range menu, as on the page: it changes the labels; the sample figures stay.
@@ -315,9 +315,9 @@ export function PerformancePreview() {
         )}
         <PerfCard id="pv-cost" title="Cost">
           {sample === 'problem' && <p className="wr-cap wr-pgroup__note" style={{ color: 'var(--warn-tx)' }}>12 calls {label} came from agents without a name: in these totals, but no agent’s.</p>}
-          <SavingsRow key={`savings-${sample}-${rowsOpen}`} defaultOpen={rowsOpen}
+          <SavingsRow key={`savings-${sample}-${startOpen}`} startOpen={startOpen}
             note={savingsNote({ unavailable: false, whiteRoomMicros: empty ? 0 : CARDS.savedMicros, partial: false, route: empty ? null : routeSaved(ROUTE), lessInput: empty ? '—' : rangeContextCard(CARDS.savedTokens, CARDS.usedTokens).value })}>
-            <TokensCompare key={`tokens-${sample}`} days={empty ? week([[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]) : sampleWeek()} usdByDay={usdByDay(sampleWeek())} defaultOpen={sample === 'problem'} />
+            <TokensCompare key={`tokens-${sample}`} days={empty ? week([[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]) : sampleWeek()} usdByDay={usdByDay(sampleWeek())} startOpen={sample === 'problem'} />
             {!empty && <SavedInTotal whiteRoomMicros={CARDS.savedMicros} partial={false} route={routeSaved(ROUTE)} />}
           </SavingsRow>
           {!empty && <SpendByModel models={MODELS} pricesNote={pricesFrom('2026-10-19')} trend={`spend per call ↓21% vs ${prior}`} stale={sample === 'problem' ? 'They are 9 days old.' : null} />}
@@ -326,10 +326,10 @@ export function PerformancePreview() {
         {!empty && (
           <>
             {sample === 'quiet'
-              ? <HealthSection key={`quiet-${health}`} runs={health === 'truncated' ? FLAGGED : []} health={QUIET} recs={RECS_QUIET} as={health} rowsOpen={rowsOpen} />
-              : <HealthSection key={`problem-${health}`} runs={FLAGGED} health={PROBLEM} recs={RECS_PROBLEM} as={health} rowsOpen={rowsOpen} />}
-            <RulesSummary key={`rules-${sample}-${rowsOpen}`} counts={COUNTS} byRuleId={sample === 'quiet' ? BY_RULE_ID : undefined} rules={RULES} unknownRules={UNKNOWN_RULES} unavailable={false}
-              routeWatch={ROUTE} runsHref="#" rowsOpen={rowsOpen} />
+              ? <HealthSection key={`quiet-${health}`} runs={health === 'truncated' ? FLAGGED : []} health={QUIET} recs={RECS_QUIET} as={health} startOpen={startOpen} />
+              : <HealthSection key={`problem-${health}`} runs={FLAGGED} health={PROBLEM} recs={RECS_PROBLEM} as={health} startOpen={startOpen} />}
+            <RulesSummary key={`rules-${sample}-${startOpen}`} counts={COUNTS} byRuleId={sample === 'quiet' ? BY_RULE_ID : undefined} rules={RULES} unknownRules={UNKNOWN_RULES} unavailable={false}
+              routeWatch={ROUTE} runsHref="#" startOpen={startOpen} />
           </>
         )}
         <p className="wr-cap" style={{ margin: '24px 0 0' }}>Per-agent numbers and scores are on <a href="#" className="wr-link">Overview → Agents</a>.</p>

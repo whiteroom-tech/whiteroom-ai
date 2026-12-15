@@ -44,7 +44,7 @@ const REC_FILTER_DEBOUNCE_MS = 300;
 
 export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, govSavings, govCounts, savingsDays, agentIds, rangeLabel, fleetId, authKey, onSelectAgent, onSelectEvidence, onFeedback, feedbackLoading, feedbackError,
   recsExpanded = false, onRecsExpanded, runsHref = `${ROUTES.runs}?show=rules`,
-  workingHour = null, rules = null, unknownRules, byRuleId, usdByDay = null, cacheSaved = null, routeWatch = null, predictionApi, span = null, priorHourly = null, savedByDay = null, rowsOpen = false }: {
+  workingHour = null, rules = null, unknownRules, byRuleId, usdByDay = null, cacheSaved = null, routeWatch = null, predictionApi, span = null, priorHourly = null, savedByDay = null, startOpen = false }: {
   data: PerformanceIndexResult; hourlyData: FleetHourlyResult | null;
   /** The last 7 days by hour, for By day's input per day; null when it couldn't be read. */
   weekHourly?: FleetHourlyResult | null;
@@ -89,8 +89,8 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
   priorHourly?: FleetHourlyResult | null;
   /** The range's "Saved by WhiteRoom" per local day, micros, from the audit read behind the Saved tile; null on older engines. */
   savedByDay?: Record<string, number> | null;
-  /** Savings, By rule and Model routing, and Recommendations' closed row, start open: tests and the preview only. */
-  rowsOpen?: boolean;
+  /** Every closed row starts open (Savings, the Rules rows, Recommendations' closed row): tests and the preview only. */
+  startOpen?: boolean;
 }) {
   const s = data.summary;
   // Rule decisions, from the same window and ledger as the other action counts.
@@ -305,7 +305,8 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
 
   // Failed calls has its own tile whenever any call failed (a small rate can round to 0 calls: the tile still
   // shows, with its percent); with none, the Model calls tile says "0 failed".
-  const showFailed = failedCalls > 0 || s.errorRate > 0;
+  // The prior range's failures count too: its dashed line is drawn on this tile.
+  const showFailed = failedCalls > 0 || s.errorRate > 0 || !!(lines && hasLine(lines.failed, lines.prior?.failed));
 
   return (
     <>
@@ -338,7 +339,7 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
                 ? <TrendLine points={saved.points.map((p, i) => ({ ...p, value: saved.values[i] }))} format={fmtCost} height={40} label={`Saved by WhiteRoom, ${rangeLabel}`} seriesName={rangeName} />
                 : undefined}
             />
-            <StatCard variant="card" label="Model calls" hint={HELP.modelCalls} value={fmtCount(s.totalCalls)} sub={`${callsTrend ?? rangeLabel}${showFailed ? '' : ' · 0 failed'}`} trend={tileLine('Model calls', 'calls', fmtCount)} />
+            <StatCard variant="card" label="Model calls" hint={showFailed ? HELP.modelCalls : `${HELP.modelCalls} ${HELP.failedCalls}`} value={fmtCount(s.totalCalls)} sub={`${callsTrend ?? rangeLabel}${showFailed ? '' : ' · 0 failed'}`} trend={tileLine('Model calls', 'calls', fmtCount)} />
             {showFailed && <StatCard variant="card" label="Failed calls" hint={HELP.failedCalls} value={fmtCount(failedCalls)} sub={`of ${fmtCount(s.totalCalls)} ${s.totalCalls === 1 ? 'call' : 'calls'} · ${fmtPctShort(s.errorRate)}`} trend={tileLine('Failed calls', 'failed', fmtCount)} />}
             <StatCard variant="card" label="Typical response" hint={HELP.typicalResponse} value={fmtLatency(s.avgLatencyMs)}
               sub={speed ? <span style={{ color: speed.tone === 'ok' ? 'var(--ok)' : speed.tone === 'warn' ? 'var(--warn-tx)' : undefined }}>{speed.text}</span> : 'median time per call'} />
@@ -354,7 +355,7 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
           </p>
         )}
         {/* The proof behind Saved: Input sent, then Saved in total where Model routing has a figure. */}
-        <SavingsRow defaultOpen={rowsOpen} note={savingsNote({ unavailable: auditFailed, whiteRoomMicros: savings.totalMicros, partial: savings.partial, route, lessInput: context.value })}>
+        <SavingsRow startOpen={startOpen} note={savingsNote({ unavailable: auditFailed, whiteRoomMicros: savings.totalMicros, partial: savings.partial, route, lessInput: context.value })}>
           <TokensCompare days={inputDays} usdByDay={usdByDay} range={rangeTokens} unavailable={auditFailed || !rangeTokens} />
           {route && <SavedInTotal whiteRoomMicros={savings.totalMicros} partial={savings.partial} route={route} />}
         </SavingsRow>
@@ -370,7 +371,7 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
         <CostPredictionSection key={fleetId} fleetId={fleetId} authKey={authKey} agentIds={agentIds} fleetHourly={workingHour} {...(predictionApi && { api: predictionApi })} />
       </PerfCard>
 
-      <section aria-labelledby="agent-health-heading" className="wr-pgroup wr-perf-health">
+      <section aria-labelledby="agent-health-heading" className="wr-pgroup">
         {/* The report exports the history even without a current result, so it stays wherever either source is known. */}
         <AgentHealthCard header={<AgentHealthHeader line={diagnosisLine} onCheck={() => void runCheck()} onReport={healthKnown ? () => downloadHealthReport(fleetId, diagnosis.data, authKey) : undefined} />}>
           {!healthSettled
@@ -388,12 +389,12 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
           onFeedback={(rec, f) => { if (rec.currentFindingId) void submitFeedback(rec.id, rec.currentFindingId, f.action, f.reason); }}
           onDiagnosisFeedback={submitDiagnosisFeedback}
           feedbackLoading={feedbackLoading} feedbackError={feedbackError}
-          defaultOpen={rowsOpen}
+          startOpen={startOpen}
         />
         {healthSettled && diagnosis.state === 'ready' && <HealthChecks diagnosis={diagnosis.data} />}
       </section>
 
-      <RulesSummary counts={govCounts ? { ...govCounts, blocks: blocked } : null} byRuleId={byRuleId} rules={rules} unknownRules={unknownRules} unavailable={auditFailed} routeWatch={routeWatch} runsHref={runsHref} rowsOpen={rowsOpen} />
+      <RulesSummary counts={govCounts ? { ...govCounts, blocks: blocked } : null} byRuleId={byRuleId} rules={rules} unknownRules={unknownRules} unavailable={auditFailed} routeWatch={routeWatch} runsHref={runsHref} startOpen={startOpen} />
 
       <p className="wr-cap" style={{ margin: '24px 0 0' }}>Per-agent numbers and scores are on <Link href={ROUTES.home} className="wr-link">Overview → Agents</Link>.</p>
     </>

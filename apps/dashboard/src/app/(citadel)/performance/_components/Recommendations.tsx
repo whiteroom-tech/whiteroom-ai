@@ -26,7 +26,7 @@ type Feedback = ReturnType<typeof recFeedback>;
 export function RecommendationsCard({
   recs, total, status, onStatus, showStatuses, onShowStatuses, agentFilter, onAgentFilter, showAgentFilter, filtered, hasCalls,
   loading, error, notice, hasMore, onMore, expanded, onExpand, pinned = null, onSelectAgent, onSelectEvidence, onFeedback, onDiagnosisFeedback, feedbackLoading, feedbackError,
-  defaultOpen = false,
+  startOpen = false,
 }: {
   recs: RecommendationDetail[];
   total: number;
@@ -58,7 +58,7 @@ export function RecommendationsCard({
   feedbackLoading: string | null;
   feedbackError: { recId: string; message: string } | null;
   /** The closed row (nothing open) starts open: tests and the preview. */
-  defaultOpen?: boolean;
+  startOpen?: boolean;
 }) {
   const others = pinned ? recs.filter((r) => r.id !== pinned.id) : recs;
   const shown = expanded ? others : others.slice(0, REC_COLLAPSED);
@@ -66,17 +66,18 @@ export function RecommendationsCard({
   const mark = (rec: RecommendationDetail) => (rec.id === pinned?.id ? <span className="wr-rec__pin">{PINNED_NOTE}</span> : null);
   // Nothing open and nothing asked for (no pinned row, notice, filter, past statuses or error): one closed row.
   if (recsQuiet({ count: list.length, status, showStatuses, filtered, agentFilter, notice, error })) {
-    return <QuietRecommendations note={loading ? 'loading…' : 'none open'} empty={loading ? 'Loading…' : recEmptyText(status, hasCalls, filtered)} onShowStatuses={onShowStatuses} defaultOpen={defaultOpen} />;
+    return <QuietRecommendations note={loading ? 'loading…' : 'none open'} empty={loading ? 'Loading…' : recEmptyText(status, hasCalls, filtered)} onShowStatuses={onShowStatuses} startOpen={startOpen} />;
   }
+  const count = total > 0 ? `${total.toLocaleString()}${recCountSuffix(status)}` : status === 'open' ? 'none open' : '';
   return (
     <div className="wr-pcard wr-recs" id="recommendations">
       <div className="wr-recs__head">
-        <h3 className="wr-pcard__title" id="recommendations-heading" tabIndex={-1}>Recommendations</h3>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          {/* One agent: nothing to filter by. */}
-          {showAgentFilter && <input aria-label="Filter by agent" className="wr-input" value={agentFilter} onChange={e => onAgentFilter(e.target.value)} placeholder="Filter by agent…" style={{ width: 170, fontSize: 'var(--fs-sm)' }} />}
-          <span className="wr-cap">{total > 0 ? `${total.toLocaleString()}${recCountSuffix(status)}` : status === 'open' ? 'none open' : ''}</span>
-        </span>
+        {/* The count is part of the heading: one line, and it is read with the title. */}
+        <h3 className="wr-pcard__title" id="recommendations-heading" tabIndex={-1}>
+          Recommendations{count && <span className="wr-cap wr-recs__count"> · {count}</span>}
+        </h3>
+        {/* One agent: nothing to filter by. */}
+        {showAgentFilter && <input aria-label="Filter by agent" className="wr-input" value={agentFilter} onChange={e => onAgentFilter(e.target.value)} placeholder="Filter by agent…" style={{ width: 170, fontSize: 'var(--fs-sm)' }} />}
       </div>
       <div className="wr-recs__body">
       <div aria-live="polite" style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', margin: notice ? '0 0 8px' : 0 }}>{notice}</div>
@@ -170,12 +171,12 @@ export function recsQuiet({ count, status, showStatuses, filtered, agentFilter, 
 }
 
 /** Recommendations with none open: a closed row; inside, the empty line and the way to past ones. */
-function QuietRecommendations({ note, empty, onShowStatuses, defaultOpen }: { note: string; empty: string; onShowStatuses: () => void; defaultOpen: boolean }) {
-  const [open, setOpen] = useState(defaultOpen);
+function QuietRecommendations({ note, empty, onShowStatuses, startOpen }: { note: string; empty: string; onShowStatuses: () => void; startOpen: boolean }) {
+  const [open, setOpen] = useState(startOpen);
   const bodyId = useId();
   return (
     <div className="wr-pcard wr-recs" id="recommendations">
-      <Disclosure first id="recommendations-heading" label="Recommendations" note={note} open={open} onToggle={() => setOpen((v) => !v)} controls={bodyId}>
+      <Disclosure first heading id="recommendations-heading" label="Recommendations" note={note} open={open} onToggle={() => setOpen((v) => !v)} controls={bodyId}>
         <div style={{ color: 'var(--tx3)', fontSize: 'var(--fs-sm)', textAlign: 'center', padding: 16 }}>{empty}</div>
         <div className="wr-recs__foot">
           <button type="button" className="wr-btn wr-btn--secondary wr-btn--h32" onClick={onShowStatuses}>Show past recommendations</button>

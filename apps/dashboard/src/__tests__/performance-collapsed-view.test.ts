@@ -1,7 +1,7 @@
 // Performance and Cost, the collapsed view: a short tile row, then one card per section (Cost,
 // Agent health, Rules) made of closed one-line rows. Each closed row says its value; the detail
 // opens inside it. Nothing is lost: every item of the page's inventory is still there, on show or
-// inside a row (rendered open here with `rowsOpen`, which the page never sets).
+// inside a row (rendered open here with `startOpen`, which the page never sets).
 import { describe, expect, it, vi } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -125,6 +125,14 @@ describe('Cost: one card of closed rows', () => {
     expect(text(cost)).toContain('12 calls in the last 24 h came from agents without a name');
   });
 
+  it('Savings, closed, is still a heading (heading navigation finds it); opened, the bars keep their name', () => {
+    const cost = section(view(), 'id="perf-cost"', 'id="agent-health-heading"');
+    expect(cost).toMatch(/<h3 class="wr-disc__h"><button[^>]*>.*?<span>Savings<\/span>/);
+    const open = section(view({ startOpen: true }), 'id="perf-cost"', 'id="agent-health-heading"');
+    expect(open).toContain('aria-label="Input sent to your models"');
+    expect(open).toMatch(/role="img" aria-label="Last 24 h: without WhiteRoom about/);
+  });
+
   it('the Savings line: the tile’s figure without a routing figure, "+" when partial, unknown when unread', () => {
     const note = (o: object) => text(renderToStaticMarkup(h('p', null, savingsNote({ unavailable: false, whiteRoomMicros: 2_340_000, partial: false, route: null, lessInput: '65%', ...o }))));
     expect(note({})).toBe('$2.34 saved by WhiteRoom · 65% less input sent');
@@ -142,7 +150,7 @@ describe('Rules: one card, By rule and Model routing as closed rows', () => {
   it('keeps the line and the ways to Audit and Controls in its header; both rows closed, each saying its value', () => {
     const rules = section(view(), 'id="perf-rules"');
     const t = text(rules);
-    expect(t).toMatch(/>Rules What your rules caught\. See in Audit → · Manage in Controls → 2 blocked · 57 would have acted · 1 paused/);
+    expect(t).toMatch(/>Rules See in Audit → · Manage in Controls → 2 blocked · 57 would have acted · 1 paused/);
     expect(rules).toContain('href="/runs?show=rules"');
     expect(rules).toContain('href="/controls"');
     expect(rules).not.toContain('aria-expanded="true"');
@@ -199,9 +207,11 @@ describe('Recommendations folds only when nothing is open or asked for', () => {
     expect(row(html, 'Recommendations')).toEqual({ expanded: false, text: '› Recommendations none open' });
     expect(html).toContain('id="recommendations"');
     expect(html).toContain('id="recommendations-heading"');
+    // Still a heading while folded.
+    expect(html).toMatch(/<h3 class="wr-disc__h"><button[^>]*id="recommendations-heading"/);
     expect(html).not.toContain('Show past recommendations');
     // Opened: today's empty line and the way to past ones.
-    const open = text(card({ defaultOpen: true }));
+    const open = text(card({ startOpen: true }));
     expect(open).toContain('Nothing to review right now.');
     expect(open).toContain('Show past recommendations');
     // Still loading: says so, never "none open".
@@ -230,7 +240,7 @@ describe('No data lost: every inventory item is still on the page, on show or in
   };
   diag.state = 'ready';
   const prev = { period: { start: '', end: '' }, totalCalls: 33, totalCost: 456_000, pricedAttempts: 33, unpricedAttempts: 0, avgLatencyMs: 3800 };
-  const html = view({ rowsOpen: true, data: { ...DATA, previous: prev }, workingHour: { usdPerHour: 0.354, lookbackHours: 336 } });
+  const html = view({ startOpen: true, data: { ...DATA, previous: prev }, workingHour: { usdPerHour: 0.354, lookbackHours: 336 } });
   const t = text(html);
 
   // [inventory item, what shows it]
@@ -243,7 +253,7 @@ describe('No data lost: every inventory item is still on the page, on show or in
     ['Tile: Failed calls', /Failed calls .*2 of 99 calls · 2\.0%/],
     ['Tile: Typical response', /Typical response .*1\.9s ↓ 50% faster/],
     ['Cost header', 'Cost'],
-    ['Input sent: two bars and head note', /Input sent to your models 3\.18M fewer tokens · about 65% less Without WhiteRoom, est\. .* With WhiteRoom/],
+    ['Input sent: two bars and head note', /Savings .*3\.18M fewer tokens · about 65% less Without WhiteRoom, est\. .* With WhiteRoom/],
     ['Input sent: caption', 'The input your agents sent to the models in the last 24 h'],
     ['By day · last 7 days, closed', 'By day · last 7 days'],
     ['Saved in total', /Saved in total \$7\.34 · \$2\.34 from less input sent and caching · \$5\.00 from Model routing \(estimate\)/],
