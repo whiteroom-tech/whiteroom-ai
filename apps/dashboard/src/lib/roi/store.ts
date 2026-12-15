@@ -8,6 +8,11 @@ import { checkPlanDoc, MAX_PLANS_PER_USER, workflowOf, type PlanDoc, type Scenar
 
 export interface StoredPlan {
   id: string;
+  /**
+   * The stored inputs no longer pass today's checks (only a hand edit could do that). Listed so
+   * the owner can see and delete it, with no numbers: never shown with made-up results.
+   */
+  unreadable?: true;
   title: string;
   workflow: string;
   scenarios: Scenario[];
@@ -29,18 +34,20 @@ interface Row {
   created_at: Date; updated_at: Date; cursor_at: string;
 }
 
-/**
- * A row back to a plan. A stored document that no longer passes today's checks (it can't,
- * short of a hand edit) is skipped rather than shown with made-up numbers.
- */
-function toPlan(r: Row): StoredPlan | null {
+/** A row back to a plan; one that no longer passes the checks comes back `unreadable`, with no scenarios. */
+function toPlan(r: Row): StoredPlan {
   const doc = checkPlanDoc({ schemaVersion: 'roi-plan-v1', title: r.title, scenarios: r.scenarios });
-  if (!doc.ok) return null;
-  return {
-    id: r.id, title: doc.value.title, workflow: r.workflow, scenarios: doc.value.scenarios, revision: r.revision,
-    createdAt: new Date(r.created_at).toISOString(), updatedAt: new Date(r.updated_at).toISOString(),
-  };
+  const base = { id: r.id, workflow: r.workflow, revision: r.revision, createdAt: new Date(r.created_at).toISOString(), updatedAt: new Date(r.updated_at).toISOString() };
+  if (!doc.ok) {
+    // No id or content in the log: business cases stay out of logs (MVP §7).
+    console.warn('[roi] a stored business case failed its checks; listed as unreadable');
+    return { ...base, title: r.title, scenarios: [], unreadable: true };
+  }
+  return { ...base, title: doc.value.title, scenarios: doc.value.scenarios };
 }
+
+/** A plan that can be opened and recomputed. */
+const readable = (p: StoredPlan | null): StoredPlan | null => (p && !p.unreadable ? p : null);
 
 export const LIST_DEFAULT = 20;
 export const LIST_MAX = 50;
@@ -72,7 +79,7 @@ export async function listPlans(ownerId: string, opts: { limit?: number; cursor?
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];
   return {
-    plans: page.map(toPlan).filter((p): p is StoredPlan => p !== null),
+    plans: page.map(toPlan),
     next: rows.length > limit && last ? encodeCursor(last.cursor_at, last.id) : null,
   };
 }
@@ -80,7 +87,7 @@ export async function listPlans(ownerId: string, opts: { limit?: number; cursor?
 export async function getPlan(ownerId: string, id: string): Promise<StoredPlan | null> {
   if (!isPlanId(id)) return null;
   const { rows } = await db().query<Row>(`SELECT ${COLUMNS} FROM roi_plans WHERE id = $1 AND owner_user_id = $2`, [id, ownerId]);
-  return rows[0] ? toPlan(rows[0]) : null;
+  return rows[0] ? readable(toPlan(rows[0])) : null;
 }
 
 export type CreateResult = { kind: 'created'; plan: StoredPlan } | { kind: 'limit' };
@@ -104,7 +111,7 @@ export async function createPlan(ownerId: string, doc: PlanDoc): Promise<CreateR
       [ownerId, doc.title, workflowOf(doc), JSON.stringify(doc.scenarios)],
     );
     await client.query('COMMIT');
-    return { kind: 'created', plan: toPlan(row)! };
+    return { kind: 'created', plan: toPlan(row) };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;
@@ -124,7 +131,7 @@ export async function savePlan(ownerId: string, id: string, revision: number, do
       RETURNING ${COLUMNS}`,
     [id, ownerId, revision, doc.title, workflowOf(doc), JSON.stringify(doc.scenarios)],
   );
-  if (rows[0]) return { kind: 'saved', plan: toPlan(rows[0])! };
+  if (rows[0]) return { kind: 'saved', plan: toPlan(rows[0]) };
   const { rows: [now] } = await db().query<{ revision: number }>(`SELECT revision FROM roi_plans WHERE id = $1 AND owner_user_id = $2`, [id, ownerId]);
   return now ? { kind: 'stale', revision: now.revision } : { kind: 'missing' };
 }

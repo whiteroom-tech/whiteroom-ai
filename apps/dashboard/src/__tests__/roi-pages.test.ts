@@ -18,7 +18,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock('next-auth/react', () => ({ signIn: vi.fn() }));
-vi.mock('@/lib/roi/store', () => ({ listPlans: vi.fn(async () => ({ plans: [], next: null })), getPlan: vi.fn(async () => null) }));
+vi.mock('@/lib/roi/store', async (orig) => ({ ...(await orig<typeof import('@/lib/roi/store')>()), listPlans: vi.fn(async () => ({ plans: [], next: null })), getPlan: vi.fn(async () => null) }));
 
 const { default: ListPage } = await import('@/app/business-case/page');
 const { default: NewPage } = await import('@/app/business-case/new/page');
@@ -60,7 +60,9 @@ describe('planner pages', () => {
     who.userId = null;
     await expect(ListPage()).rejects.toThrow('NEXT_REDIRECT /sign-in?callbackUrl=%2Fbusiness-case');
     await expect(NewPage()).rejects.toThrow('NEXT_REDIRECT /sign-in?callbackUrl=%2Fbusiness-case%2Fnew');
-    await expect(PlanPage(params('x'))).rejects.toThrow('NEXT_REDIRECT');
+    await expect(PlanPage(params('00000000-0000-4000-8000-000000000001'))).rejects.toThrow('NEXT_REDIRECT /sign-in?callbackUrl=%2Fbusiness-case%2F00000000-0000-4000-8000-000000000001');
+    // Anything that isn't a plan id stays out of the sign-in URL.
+    await expect(PlanPage(params('x/../../evil'))).rejects.toThrow(/NEXT_REDIRECT \/sign-in\?callbackUrl=%2Fbusiness-case$/);
   });
   it("another person's plan, or no plan, is 404", async () => {
     await expect(PlanPage(params('00000000-0000-4000-8000-000000000001'))).rejects.toThrow('NEXT_NOT_FOUND');

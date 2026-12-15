@@ -48,12 +48,14 @@ const onlyKeys = (o: Record<string, unknown>, allowed: readonly string[]) => Obj
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
 /** Control characters other than tab and newline; text is shown as text, so markup is harmless, but these never belong. */
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/;
+/** Every control character: a title is one line. */
+const ANY_CONTROL = /[\u0000-\u001f\u007f]/;
 
 /** A plan title: trimmed, 1–80 characters, one line. */
 export function checkTitle(raw: unknown): Checked<string> {
   if (typeof raw !== 'string') return { ok: false, field: 'title' };
   const t = raw.trim();
-  if (t.length < 1 || t.length > TITLE_MAX || CONTROL.test(t) || /[\n\t]/.test(t)) return { ok: false, field: 'title' };
+  if (t.length < 1 || t.length > TITLE_MAX || ANY_CONTROL.test(t)) return { ok: false, field: 'title' };
   return { ok: true, value: t };
 }
 

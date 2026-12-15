@@ -14,5 +14,5 @@ export const dynamic = 'force-dynamic';
 export default async function BusinessCasesPage() {
   const userId = await plannerPageUser(ROUTES.businessCase);
   const { plans } = await listPlans(userId, { limit: MAX_PLANS_PER_USER });
-  return <AppShell><PlanList plans={plans.map((p) => ({ ...p, summary: summarize(p) }))} /></AppShell>;
+  return <AppShell><PlanList plans={plans.map((p) => ({ ...p, summary: p.unreadable ? null : summarize(p) }))} /></AppShell>;
 }

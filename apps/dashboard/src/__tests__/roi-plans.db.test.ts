@@ -108,6 +108,16 @@ suite('business cases against Postgres', () => {
     expect(third.next).toBeNull();
   });
 
+  it('a stored plan that fails the checks is listed as unreadable, never opened, and can be deleted', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const [{ id }] = await q(`INSERT INTO roi_plans (owner_user_id, title, workflow, scenarios) VALUES ('t-a', 'Hand edited', 'claims', '[{"key":"expected"}]') RETURNING id`);
+    const listed = await store.listPlans('t-a');
+    expect(listed.plans).toEqual([expect.objectContaining({ id, title: 'Hand edited', unreadable: true, scenarios: [] })]);
+    expect(await store.getPlan('t-a', id)).toBeNull();
+    expect(await store.deletePlan('t-a', id)).toBe(true);
+    expect(String(vi.mocked(console.warn).mock.calls)).not.toContain(id);
+  });
+
   it('refuses rows the checks forbid, even from SQL', async () => {
     await expect(q(`INSERT INTO roi_plans (owner_user_id, title, workflow, scenarios) VALUES ('t-a', '', 'claims', '[{}]')`)).rejects.toThrow();
     await expect(q(`INSERT INTO roi_plans (owner_user_id, title, workflow, scenarios) VALUES ('t-a', 'x', 'claims', '[]')`)).rejects.toThrow();

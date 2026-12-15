@@ -14,7 +14,8 @@ import { saveBlob } from '@/lib/download';
 import { ROUTES } from '@/lib/routes';
 import css from './business-case.module.css';
 
-export type ListedPlan = PlanWire & { summary: PlanSummary };
+/** `summary` is null for a plan whose stored inputs can't be read: it can only be deleted. */
+export type ListedPlan = PlanWire & { summary: PlanSummary | null; unreadable?: true };
 
 /** A file is read as JSON, at most this size; a plan file is well under it. */
 const FILE_MAX_BYTES = 64 * 1024;
@@ -98,6 +99,19 @@ export function PlanList({ plans, preview = false }: { plans: ListedPlan[]; prev
             <ul className={css.list} style={{ listStyle: 'none', margin: 0, padding: 0 }}>
               {plans.map((p) => {
                 const s = p.summary;
+                if (!s || p.unreadable) {
+                  return (
+                    <li key={p.id} className={css.listRow}>
+                      <div className={css.listMain}>
+                        <span className={css.listName}>{p.title}</span>
+                        <span className={css.listSub}>This business case can&rsquo;t be read any more. Delete it to free its place.</span>
+                      </div>
+                      <div className={css.actions}>
+                        <Button size={28} variant="danger" aria-label={`Delete ${p.title}`} disabled={busy !== null} onClick={() => setDeleting(p)}>Delete</Button>
+                      </div>
+                    </li>
+                  );
+                }
                 const cash = s.yearOneCashCents === null ? 'Cash unknown' : `${money(BigInt(s.yearOneCashCents), true)} year one`;
                 const tagTone = s.tag === 'pays_back' ? 'brand' : s.tag === 'plan_only' ? 'muted' : 'warn';
                 const href = `${ROUTES.businessCase}/${p.id}`;

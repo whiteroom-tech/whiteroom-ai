@@ -12,7 +12,7 @@ vi.mock('@/auth', () => ({ auth: async () => (who.userId ? { user: { id: who.use
 vi.mock('@/lib/origin-check', () => ({ checkSameOrigin: async () => who.origin }));
 
 // T5: every helper that could start a trial, make a fleet or reach billing. The factories
-// note it if a planner route even imports one; the functions note any call.
+// note it if a planner route even imports one; the functions note every call.
 const touched = vi.hoisted(() => ({ imported: [] as string[], called: [] as string[] }));
 const trap = (name: string) => (...args: unknown[]) => { touched.called.push(name); void args; throw new Error(`${name} must not run`); };
 vi.mock('@/lib/entitlements', () => { touched.imported.push('entitlements'); return { getEntitlement: trap('getEntitlement'), syncEntitlementsToEngine: trap('syncEntitlementsToEngine'), resolvePlan: trap('resolvePlan') }; });
@@ -88,7 +88,7 @@ describe('flag and session', () => {
     who.userId = null;
     const res = await list(req('GET'));
     expect(res.status).toBe(401);
-    expect(await res.json()).toMatchObject({ code: 'unauthenticated', field: null, requestId: expect.any(String) });
+    expect(await res.json()).toMatchObject({ code: 'unauthenticated', field: null, requestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     expect((await create(req('POST', DOC))).status).toBe(401);
   });
   it('403 for a cross-site write', async () => {
@@ -140,7 +140,8 @@ describe('plans', () => {
     expect(res.status).toBe(422);
   });
   it('rejects a bad list limit or cursor', async () => {
-    expect((await list(req('GET', undefined, 'http://app.test/api/roi/plans?limit=500'))).status).toBe(422);
+    for (const limit of ['500', '0', '1.5', 'ten']) expect((await list(req('GET', undefined, `http://app.test/api/roi/plans?limit=${limit}`))).status).toBe(422);
+    expect((await list(req('GET', undefined, 'http://app.test/api/roi/plans?limit=50'))).status).toBe(200);
     expect((await list(req('GET', undefined, 'http://app.test/api/roi/plans?cursor=zzz'))).status).toBe(422);
   });
 });

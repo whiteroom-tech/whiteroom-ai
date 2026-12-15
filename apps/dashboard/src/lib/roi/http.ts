@@ -50,6 +50,9 @@ export async function readJson(req: Request): Promise<{ body: unknown } | { erro
 
 /** A plan as the API sends it: the stored inputs and results recomputed here. */
 export function planJson(p: StoredPlan) {
+  if (p.unreadable) {
+    return { id: p.id, title: p.title, workflow: p.workflow, revision: p.revision, createdAt: p.createdAt, updatedAt: p.updatedAt, unreadable: true, scenarios: [], results: null, summary: null };
+  }
   const doc = { scenarios: p.scenarios };
   return {
     id: p.id, title: p.title, workflow: p.workflow, revision: p.revision, createdAt: p.createdAt, updatedAt: p.updatedAt,
