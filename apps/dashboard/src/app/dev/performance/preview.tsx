@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SegmentedControl, StatCard, TrendLine } from '@whiteroom/ui';
 import { hasLine, priorWindow, savedLine, spanDays, tileLines, type DaySpan, tileLineLabel } from '@/lib/performance-charts';
 import { startOfDay } from '@/lib/zone-time';
@@ -148,7 +148,7 @@ function useHealthSample(runs: RunSummary[], health: FleetDiagnosis, as: HealthS
   return { flagged, state, data, line };
 }
 
-function HealthSection({ runs, health, recs, as }: { runs: RunSummary[]; health: FleetDiagnosis; recs: RecommendationDetail[]; as: HealthSample }) {
+function HealthSection({ runs, health, recs, as, rowsOpen }: { runs: RunSummary[]; health: FleetDiagnosis; recs: RecommendationDetail[]; as: HealthSample; rowsOpen: boolean }) {
   const { flagged, state, data, line } = useHealthSample(runs, health, as);
   const [status, setStatus] = useState('open');
   const [showStatuses, setShowStatuses] = useState(false);
@@ -169,7 +169,7 @@ function HealthSection({ runs, health, recs, as }: { runs: RunSummary[]; health:
         loading={false} error={null} notice={null} hasMore={false} onMore={() => {}}
         expanded={expanded || status !== 'open'} onExpand={() => setExpanded(true)} pinned={pinned}
         onSelectAgent={() => {}} onSelectEvidence={() => {}} onFeedback={() => {}} onDiagnosisFeedback={async () => true}
-        feedbackLoading={null} feedbackError={null} defaultOpen={ROWS_OPEN}
+        key={`recs-${rowsOpen}`} feedbackLoading={null} feedbackError={null} defaultOpen={rowsOpen}
       />
       {as !== 'loading' && state === 'ready' && <HealthChecks diagnosis={data} />}
     </section>
@@ -220,8 +220,16 @@ const ROUTE: RouteWatch = { calls: 41, unpricedCalls: 2, baselineMicros: 12_400_
 
 type Sample = 'quiet' | 'problem' | 'empty';
 
-// ?rows=open: Savings, By rule and Model routing start open (screenshots of the rows' bodies).
-const ROWS_OPEN = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('rows') === 'open';
+/**
+ * ?rows=open: Savings, By rule and Model routing (and Recommendations' closed row) start open, for
+ * screenshots of the rows' bodies. Read after hydration, so the server's first paint matches; the rows
+ * are keyed on it, so they mount again open.
+ */
+function useRowsOpen(): boolean {
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setOpen(new URLSearchParams(window.location.search).get('rows') === 'open'); }, []);
+  return open;
+}
 
 const CARDS = { spendMicros: 3_170_000, calls: 479, savedMicros: 2_340_000, savedTokens: 3_180_000, usedTokens: 1_740_000, perHourMicros: 354_000, failed: 0, latencyMs: 2100, prevLatencyMs: 3280, prevCalls: 165, prevSpendMicros: 2_480_000 };
 
@@ -257,6 +265,7 @@ export function PerformancePreview() {
   // One sample at a time, so each card shows once, as on the real page.
   const [sample, setSample] = useState<Sample>('quiet');
   const [health, setHealth] = useState<HealthSample>('week');
+  const rowsOpen = useRowsOpen();
   const empty = sample === 'empty';
   const failed = sample === 'problem' ? 6 : 0;
   // The range menu, as on the page: it changes the labels; the sample figures stay.
@@ -306,7 +315,7 @@ export function PerformancePreview() {
         )}
         <PerfCard id="pv-cost" title="Cost">
           {sample === 'problem' && <p className="wr-cap wr-pgroup__note" style={{ color: 'var(--warn-tx)' }}>12 calls {label} came from agents without a name: in these totals, but no agent’s.</p>}
-          <SavingsRow key={`savings-${sample}`} defaultOpen={ROWS_OPEN}
+          <SavingsRow key={`savings-${sample}-${rowsOpen}`} defaultOpen={rowsOpen}
             note={savingsNote({ unavailable: false, whiteRoomMicros: empty ? 0 : CARDS.savedMicros, partial: false, route: empty ? null : routeSaved(ROUTE), lessInput: empty ? '—' : rangeContextCard(CARDS.savedTokens, CARDS.usedTokens).value })}>
             <TokensCompare key={`tokens-${sample}`} days={empty ? week([[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]) : sampleWeek()} usdByDay={usdByDay(sampleWeek())} defaultOpen={sample === 'problem'} />
             {!empty && <SavedInTotal whiteRoomMicros={CARDS.savedMicros} partial={false} route={routeSaved(ROUTE)} />}
@@ -317,10 +326,10 @@ export function PerformancePreview() {
         {!empty && (
           <>
             {sample === 'quiet'
-              ? <HealthSection key={`quiet-${health}`} runs={health === 'truncated' ? FLAGGED : []} health={QUIET} recs={RECS_QUIET} as={health} />
-              : <HealthSection key={`problem-${health}`} runs={FLAGGED} health={PROBLEM} recs={RECS_PROBLEM} as={health} />}
-            <RulesSummary key={`rules-${sample}`} counts={COUNTS} byRuleId={sample === 'quiet' ? BY_RULE_ID : undefined} rules={RULES} unknownRules={UNKNOWN_RULES} unavailable={false}
-              routeWatch={ROUTE} runsHref="#" rowsOpen={ROWS_OPEN} />
+              ? <HealthSection key={`quiet-${health}`} runs={health === 'truncated' ? FLAGGED : []} health={QUIET} recs={RECS_QUIET} as={health} rowsOpen={rowsOpen} />
+              : <HealthSection key={`problem-${health}`} runs={FLAGGED} health={PROBLEM} recs={RECS_PROBLEM} as={health} rowsOpen={rowsOpen} />}
+            <RulesSummary key={`rules-${sample}-${rowsOpen}`} counts={COUNTS} byRuleId={sample === 'quiet' ? BY_RULE_ID : undefined} rules={RULES} unknownRules={UNKNOWN_RULES} unavailable={false}
+              routeWatch={ROUTE} runsHref="#" rowsOpen={rowsOpen} />
           </>
         )}
         <p className="wr-cap" style={{ margin: '24px 0 0' }}>Per-agent numbers and scores are on <a href="#" className="wr-link">Overview → Agents</a>.</p>

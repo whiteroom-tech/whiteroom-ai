@@ -77,6 +77,11 @@ describe('the tiles', () => {
     // The tile keeps its value and its caption; Model calls says nothing extra.
     expect(text(some)).toMatch(/Failed calls .*2 of 99 calls · 2\.0%/);
     expect(text(some)).not.toContain('0 failed');
+    // A small rate that rounds to 0 calls is still a failure: the tile shows, as before, with its percent.
+    const rounded = strip(view({ data: { ...DATA, summary: { ...DATA.summary, totalCalls: 100, errorRate: 0.004 } } }));
+    expect(rounded).toContain('wr-perf-strip--5');
+    expect(text(rounded)).toMatch(/Failed calls .*0 of 100 calls · 0\.4%/);
+    expect(text(rounded)).not.toContain('0 failed');
     // The other four, in order, either way.
     for (const html of [none, some]) {
       const at = ['Spend', 'Saved by WhiteRoom', 'Model calls', 'Typical response'].map((l) => html.indexOf(`>${l}<`));

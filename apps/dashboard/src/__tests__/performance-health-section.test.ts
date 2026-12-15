@@ -128,6 +128,29 @@ describe('Performance, mounted', () => {
     m.root.unmount();
   });
 
+  it('when the list had none open (one closed row), a failed open draws the full list, then scrolls to it and focuses its heading', async () => {
+    api.list.mockResolvedValue(page([]));
+    api.get.mockRejectedValue(new Error('down'));
+    diag.data = fleet([finding('gone')]); diag.state = 'ready';
+    const scrolled: string[] = [];
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (this: HTMLElement) { scrolled.push(this.id); });
+    const m = await mount();
+    // None open: the closed row, its button carrying the heading's id.
+    expect(m.el.querySelector('#recommendations-heading')!.tagName).toBe('BUTTON');
+    await act(async () => { tag(m.el, 'A tool keeps failing').click(); });
+    await flush();
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    await flush();
+    // The agent filter makes it the full card: its own heading, scrolled to and focused once drawn.
+    const heading = m.el.querySelector('#recommendations-heading')!;
+    expect(heading.tagName).toBe('H3');
+    expect(document.activeElement).toBe(heading);
+    expect(scrolled).toContain('recommendations');
+    expect(m.el.textContent).toContain(REC_OPEN_FAILED);
+    scroll.mockRestore();
+    m.root.unmount();
+  });
+
   it('when that read fails or finds nothing, shows the agent’s open ones and says so', async () => {
     for (const answer of [() => Promise.reject(new Error('down')), async () => ({ contractVersion: '1', recommendation: null, finding: null })]) {
       api.list.mockReset(); api.get.mockReset();

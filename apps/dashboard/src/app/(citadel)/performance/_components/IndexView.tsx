@@ -303,8 +303,9 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
     ? `${context.value} less input sent · estimated${savings.cacheMicros > 0 ? ' · includes cache reads' : ''}`
     : savedCaption(savings.govTokensSaved, savings.cacheMicros);
 
-  // Failed calls has its own tile only when there were some; otherwise the Model calls tile says "0 failed".
-  const showFailed = failedCalls > 0;
+  // Failed calls has its own tile whenever any call failed (a small rate can round to 0 calls: the tile still
+  // shows, with its percent); with none, the Model calls tile says "0 failed".
+  const showFailed = failedCalls > 0 || s.errorRate > 0;
 
   return (
     <>
