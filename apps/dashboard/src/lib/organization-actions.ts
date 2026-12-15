@@ -29,6 +29,7 @@ import {
   type MutationContext,
   type OrgRole,
 } from '@/lib/organizations';
+import { createDepartment, deleteDepartment, orgDepartmentsOn, placeMember, renameDepartment, setManager } from '@/lib/org-departments';
 
 export type OrgResult = { ok: true } | { ok: false; error: string };
 
@@ -75,6 +76,35 @@ export async function removeOrgMember(userId: string): Promise<OrgResult> {
 
 export async function setOrgMemberRole(userId: string, role: OrgRole): Promise<OrgResult> {
   return run(async () => changeRole(await ownOrg(), userId, role));
+}
+
+// -- Departments (department managers MVP §3.1): owners and admins, checked under the lock in mutate().
+
+/** Off: refused as if the action didn't exist. */
+async function departmentsOrg(): Promise<MutationContext> {
+  if (!orgDepartmentsOn()) throw new OrgAccessError();
+  return ownOrg();
+}
+
+export async function createOrgDepartment(name: string): Promise<OrgResult> {
+  return run(async () => createDepartment(await departmentsOrg(), name));
+}
+
+export async function renameOrgDepartment(departmentId: string, name: string): Promise<OrgResult> {
+  return run(async () => renameDepartment(await departmentsOrg(), departmentId, name));
+}
+
+export async function deleteOrgDepartment(departmentId: string): Promise<OrgResult> {
+  return run(async () => deleteDepartment(await departmentsOrg(), departmentId));
+}
+
+/** departmentId null: no department. */
+export async function setOrgMemberDepartment(userId: string, departmentId: string | null): Promise<OrgResult> {
+  return run(async () => placeMember(await departmentsOrg(), userId, departmentId));
+}
+
+export async function setOrgDepartmentManager(userId: string, isManager: boolean): Promise<OrgResult> {
+  return run(async () => setManager(await departmentsOrg(), userId, isManager));
 }
 
 export async function acceptOrgInvitation(orgId: string): Promise<OrgResult> {

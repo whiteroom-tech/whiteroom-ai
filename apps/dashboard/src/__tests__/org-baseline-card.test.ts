@@ -18,6 +18,7 @@ const acts = vi.hoisted(() => ({ save: vi.fn(), exclude: vi.fn(), retry: vi.fn()
 vi.mock('@/lib/org-baseline-actions', () => ({ saveOrgBaseline: acts.save, setOrgBaselineExclusions: acts.exclude, retryOrgBaselineFleet: acts.retry, readOrgBaselineStatus: acts.status }));
 vi.mock('@/lib/organization-actions', () => ({
   acceptOrgInvitation: vi.fn(), declineOrgInvitation: vi.fn(), inviteOrgMember: vi.fn(), leaveOrg: vi.fn(), removeOrgMember: vi.fn(), setOrgMemberRole: vi.fn(),
+  createOrgDepartment: vi.fn(), renameOrgDepartment: vi.fn(), deleteOrgDepartment: vi.fn(), setOrgMemberDepartment: vi.fn(), setOrgDepartmentManager: vi.fn(),
 }));
 vi.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { name: 'Pat' } } }) }));
 vi.mock('@/components/SidebarPreferences', () => ({ SidebarPreferences: () => null }));
