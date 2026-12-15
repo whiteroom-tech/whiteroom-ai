@@ -11,6 +11,7 @@ import { auth } from '@/auth';
 import { orgConsoleOn } from '@/lib/org-console';
 import { orgDepartmentsOn } from '@/lib/org-departments-flag';
 import { dismissNotice, noticeFor } from '@/lib/org-console-notice-store';
+import { orgAccess } from '@/lib/org-membership';
 
 const signedIn = async () => (await auth().catch(() => null))?.user?.id ?? null;
 
@@ -24,8 +25,14 @@ export async function readOrgConsoleNotice(): Promise<{ orgName: string; departm
   if (!orgConsoleOn()) return 'none';
   const userId = await signedIn();
   if (!userId) return null;
-  // `departments`: their department's manager sees them too (department managers MVP §3.3).
-  return noticeFor(userId).then((n) => (n ? { ...n, ...(orgDepartmentsOn() && { departments: true as const }) } : 'none'), () => null);
+  // `departments`: their department's manager sees them too (department managers MVP §3.3); only said to someone in one.
+  try {
+    const n = await noticeFor(userId);
+    if (!n) return 'none';
+    return orgDepartmentsOn() && (await orgAccess(userId))?.department ? { ...n, departments: true } : n;
+  } catch {
+    return null;
+  }
 }
 
 /** Got it: the signed-in member's notice won't show again. Only ever their own row. True once the server has recorded it. */

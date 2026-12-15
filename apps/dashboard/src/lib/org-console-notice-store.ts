@@ -105,8 +105,9 @@ async function hasCoveredFleet(userId: string, orgId: string): Promise<boolean> 
 /**
  * The department notice (department managers MVP §3.3): the member's
  * department now and who manages it (each by name, else email), while they
- * have it to see. Null when there's none, or no one else manages their
- * department yet (the row stays, so it shows once someone does). Reads only.
+ * have it to see. Null when there's no notice row; `managers` empty while no
+ * one else manages their department yet (the row stays, so it shows once
+ * someone does). Reads only.
  * Asked only with WR_ORG_DEPARTMENTS on, so 026 is there.
  */
 export async function departmentNoticeFor(userId: string): Promise<{ department: string; managers: string[] } | null> {
@@ -122,6 +123,6 @@ export async function departmentNoticeFor(userId: string): Promise<{ department:
       WHERE n.user_id = $1 AND n.kind = 'department'`,
     [userId],
   );
-  const managers = ((rows[0]?.managers ?? []) as Array<string | null>).filter((x): x is string => !!x);
-  return rows[0] && managers.length ? { department: rows[0].name as string, managers } : null;
+  if (!rows[0]) return null;
+  return { department: rows[0].name as string, managers: ((rows[0].managers ?? []) as Array<string | null>).filter((x): x is string => !!x) };
 }

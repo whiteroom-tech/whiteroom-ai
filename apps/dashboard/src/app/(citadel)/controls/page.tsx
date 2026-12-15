@@ -224,21 +224,19 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   // sets this context only then), once the rules are in, and again when the history names someone new.
   const orgSource = useContext(OrgBaselineSourceCtx);
   const orgFlagOn = useContext(OrgBaselineNoticeFor) !== null;
-  // The org-managed rules on this fleet: who set them is read for these only.
-  const orgRuleKeys = useMemo(() => [...new Set(rules.flatMap((r) => (r.orgRuleId ? [r.orgRuleId] : [])))].sort().join("\n"), [rules]);
   const historyActors = useMemo(() => [...new Set(history.map((h) => h.by).filter((b) => b.startsWith("user:")).map((b) => b.slice(5)))].sort().join("\n"), [history]);
   const [orgRead, setOrgRead] = useState<{ fleetId: string; view: OrgBaselineView; failed?: boolean } | null>(null);
   const [orgRetry, setOrgRetry] = useState(0);
   useEffect(() => {
     if (!orgFlagOn || !listed) return;
     let live = true;
-    orgSource.view(fleetId, historyActors ? historyActors.split("\n") : [], orgRuleKeys ? orgRuleKeys.split("\n") : []).then(
+    orgSource.view(fleetId, historyActors ? historyActors.split("\n") : []).then(
       (view) => { if (live) setOrgRead({ fleetId, view }); },
       // Unreachable: the rules stay locked with no org named; asked again on the next focus or fleet.
       () => { if (live) setOrgRead({ fleetId, view: ORG_UNKNOWN, failed: true }); },
     );
     return () => { live = false; };
-  }, [fleetId, historyActors, orgRuleKeys, orgFlagOn, orgSource, listed, orgRetry]);
+  }, [fleetId, historyActors, orgFlagOn, orgSource, listed, orgRetry]);
   const orgFailed = !!orgRead?.failed && orgRead.fleetId === fleetId;
   useEffect(() => {
     if (!orgFailed) return;

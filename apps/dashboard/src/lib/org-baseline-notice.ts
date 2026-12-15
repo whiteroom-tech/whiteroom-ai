@@ -36,12 +36,16 @@ export async function dismissOrgBaselineNotice(): Promise<boolean> {
 
 export interface DepartmentNotice { department: string; managers: string[] }
 
-/** The member's department and who manages it while they have its notice to see; 'none' / null as readOrgBaselineNotice. Never throws. */
+/**
+ * The member's department and who manages it while they have its notice to see; 'none' / null as readOrgBaselineNotice.
+ * 'none' (which the tab remembers for the session) only when they have no notice at all. Null, not remembered, while
+ * their department has no other manager yet: a manager marked later, or a move, shows on a later page load. Never throws.
+ */
 export async function readOrgDepartmentNotice(): Promise<DepartmentNotice | 'none' | null> {
   if (!orgBaselineOn() || !orgDepartmentsOn()) return 'none';
   const userId = await signedIn();
   if (!userId) return null;
-  return departmentNoticeFor(userId).then((n) => n ?? 'none', () => null);
+  return departmentNoticeFor(userId).then((n) => (!n ? 'none' : n.managers.length ? n : null), () => null);
 }
 
 /** Got it on the department notice: shown again only once they're moved to another department. */

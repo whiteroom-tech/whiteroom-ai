@@ -168,26 +168,36 @@ suite('department managers’ access against Postgres', () => {
     const [legalCap] = (await rules.saveDepartmentRules(admin, legal, [cap(3)])).rules;
     const orgCap = (await q(`SELECT id FROM org_rules`))[0].id as string;
     await q(`INSERT INTO control_actions (fleet_id, action, user_id) VALUES ('claims-intake', 'org_rules_sync', 't-dana'), ('claims-intake', 'org_rules_sync', 't-adm')`);
+    // What the dashboard last synced to each fleet: claims-intake has the org's and Claims' rules, plus a Sales rule still on it
+    // from before a move (only in `on`); Legal's rule is on no fleet. A browser can't add ids: the view takes none.
+    const status = (fleet: string, rulesOn: string[], on: string[]) => q(
+      `INSERT INTO org_rule_status (org_id, fleet_id, gen, status, rules, on_ids) VALUES ('t-o', $1, 1, 'applied', $2::jsonb, $3::jsonb)`,
+      [fleet, JSON.stringify(rulesOn.map((orgRuleId) => ({ orgRuleId, ruleType: 'spend_cap', version: 1 }))), JSON.stringify(on)],
+    );
+    await status('claims-intake', [orgCap, claimsCap.id], [orgCap, claimsCap.id, salesCap.id]);
+    await status('fleet-dana', [claimsCap.id], [claimsCap.id]);
+    await status('sales-desk', [salesCap.id], [salesCap.id]);
     who.id = 't-cleo';
-    // The fleet's rules: the org's, Claims', and a Sales rule left over from before a move. Legal's id, never on it, isn't asked.
-    const v = await view.readOrgBaselineView('claims-intake', ['t-dana', 't-adm'], [orgCap, claimsCap.id, salesCap.id]);
+    const v = await view.readOrgBaselineView('claims-intake', ['t-dana', 't-adm']);
     expect(v.sources).toEqual({
       [orgCap]: { kind: 'org', name: 'Northwind Mutual', manager: null },
       [claimsCap.id]: { kind: 'department', name: 'Claims', manager: 'Dana Lee, Sam Ortiz' },
       [salesCap.id]: { kind: 'department', name: 'Sales', manager: null },
     });
+    // A department rule not in the fleet's status row isn't resolved.
     expect(v.sources![legalCap.id]).toBeUndefined();
-    // Only rule ids on the fleet name a department: nothing asked, nothing told; junk ignored.
-    expect(Object.keys((await view.readOrgBaselineView('claims-intake', [], [42, 'x'.repeat(200)])).sources!)).toEqual([orgCap]);
     expect(v.labels).toEqual({ 't-dana': 'Dana Lee (Claims manager)', 't-adm': 'Ada Admin (org admin)' });
+    // No status row (never synced): no department named at all.
+    who.id = 't-cleo';
+    expect(Object.keys((await view.readOrgBaselineView('renewals')).sources!)).toEqual([orgCap]);
     // Dana on her own fleet: she is the manager, left out of the names.
     who.id = 't-dana';
-    expect((await view.readOrgBaselineView('fleet-dana', [], [claimsCap.id])).sources![claimsCap.id]).toEqual({ kind: 'department', name: 'Claims', manager: 'Sam Ortiz', you: true });
+    expect((await view.readOrgBaselineView('fleet-dana')).sources![claimsCap.id]).toEqual({ kind: 'department', name: 'Claims', manager: 'Sam Ortiz', you: true });
     who.id = 't-sol';
-    expect((await view.readOrgBaselineView('sales-desk', [], [salesCap.id])).sources![salesCap.id]).toEqual({ kind: 'department', name: 'Sales', manager: null });
+    expect((await view.readOrgBaselineView('sales-desk')).sources![salesCap.id]).toEqual({ kind: 'department', name: 'Sales', manager: null });
     // Sol moved to Claims: Sales' rule is still on his fleet until it syncs, and still names Sales.
     await dept.placeMember(admin, 't-sol', claims);
-    expect((await view.readOrgBaselineView('sales-desk', [], [salesCap.id])).sources![salesCap.id]).toEqual({ kind: 'department', name: 'Sales', manager: null });
+    expect((await view.readOrgBaselineView('sales-desk')).sources![salesCap.id]).toEqual({ kind: 'department', name: 'Sales', manager: null });
     await dept.placeMember(admin, 't-sol', sales);
     await dept.deleteDepartment(admin, legal);
     // With the flag off, today's view: no sources, nobody named as a manager.
@@ -213,7 +223,8 @@ suite('department managers’ access against Postgres', () => {
   it('the department notice: once, naming the other managers; none without a manager; again after a move (test 12)', async () => {
     expect(await notice.departmentNoticeFor('t-cleo')).toEqual({ department: 'Claims', managers: ['Dana Lee', 'Sam Ortiz'] });
     expect(await notice.departmentNoticeFor('t-dana')).toEqual({ department: 'Claims', managers: ['Sam Ortiz'] });
-    expect(await notice.departmentNoticeFor('t-sol')).toBeNull();
+    // Sales has no manager: the row is there, with no one to name.
+    expect(await notice.departmentNoticeFor('t-sol')).toEqual({ department: 'Sales', managers: [] });
     expect(await notice.departmentNoticeFor('t-nia')).toBeNull();
     await notice.dismissNotice('t-cleo', 'department');
     expect(await notice.departmentNoticeFor('t-cleo')).toBeNull();

@@ -50,11 +50,9 @@ export interface OrgBaselineView {
 const OFF: OrgBaselineView = { on: false, orgName: null, labels: {} };
 const UNKNOWN: OrgBaselineView = { on: true, orgName: null, labels: {} };
 const MAX_ACTORS = 50;
-/** More than a fleet's org-managed rules can be (the engine caps a fleet's rules at 50). */
-const MAX_RULES = 100;
 
 /** Never throws. With the flag off, reads nothing. */
-export async function readOrgBaselineView(fleetId: unknown, actorIds: unknown = [], ruleIds: unknown = []): Promise<OrgBaselineView> {
+export async function readOrgBaselineView(fleetId: unknown, actorIds: unknown = []): Promise<OrgBaselineView> {
   if (!orgBaselineOn()) return OFF;
   try {
     const userId = (await auth())?.user?.id;
@@ -88,7 +86,7 @@ export async function readOrgBaselineView(fleetId: unknown, actorIds: unknown = 
       }
     }
     const orgName = org ? String(org.orgName) : null;
-    return { on: true, orgName, labels, ...(departments && await departmentView(org.orgId, orgName!, owner!, fleetId, userId, ruleIds)) };
+    return { on: true, orgName, labels, ...(departments && await departmentView(org.orgId, orgName!, owner!, fleetId, userId)) };
   } catch {
     return UNKNOWN;
   }
@@ -96,16 +94,22 @@ export async function readOrgBaselineView(fleetId: unknown, actorIds: unknown = 
 
 /**
  * Who set each of the fleet's org-managed rules, and whether its department's change is still on its way. Two reads, never one per rule.
- * Department rules only among `ruleIds`, the ones on this fleet: a holder learns of no department whose rules aren't on it. Any
- * department's, not only the owner's: after a move, the old department's rules stay on the fleet until its next sync, and still name it.
+ * Department rules only among the ids the dashboard's own sync record for this fleet holds (org_rule_status: its rules and its `on`
+ * list), never ids the browser sends: a holder learns of no department whose rules aren't on their fleet, and of none before its
+ * first sync. Any department's, not only the owner's: after a move, the old department's rules stay on the fleet until its next
+ * sync, and still name it.
  */
-async function departmentView(orgId: string, orgName: string, owner: string, fleetId: string, viewer: string, ruleIds: unknown): Promise<Pick<OrgBaselineView, 'sources' | 'updating'>> {
-  const onFleet = Array.isArray(ruleIds)
-    ? [...new Set(ruleIds.filter((a): a is string => typeof a === 'string' && !!a && a.length <= 100))].slice(0, MAX_RULES)
-    : [];
+async function departmentView(orgId: string, orgName: string, owner: string, fleetId: string, viewer: string): Promise<Pick<OrgBaselineView, 'sources' | 'updating'>> {
   const [{ rows }, { rows: pending }] = await Promise.all([
     db().query(
-      `SELECT r.id, 'org' AS kind, NULL::text AS name, NULL::text[] AS managers, false AS you FROM org_rules r WHERE r.org_id = $1
+      `WITH on_fleet AS (
+         SELECT jsonb_array_elements(s.rules)->>'orgRuleId' AS id FROM org_rule_status s
+          WHERE s.org_id = $1 AND s.fleet_id = $3 AND jsonb_typeof(s.rules) = 'array'
+         UNION
+         SELECT jsonb_array_elements_text(s.on_ids) FROM org_rule_status s
+          WHERE s.org_id = $1 AND s.fleet_id = $3 AND jsonb_typeof(s.on_ids) = 'array'
+       )
+       SELECT r.id, 'org' AS kind, NULL::text AS name, NULL::text[] AS managers, false AS you FROM org_rules r WHERE r.org_id = $1
        UNION ALL
        SELECT r.id, 'department', d.name,
               -- The email when no name: members already see active members' emails on People and fleets.
@@ -115,8 +119,8 @@ async function departmentView(orgId: string, orgName: string, owner: string, fle
                        WHERE x.org_id = d.org_id AND x.department_id = d.id AND x.is_manager AND x.user_id = $2)
          FROM department_rules r
          JOIN org_departments d ON d.org_id = r.org_id AND d.id = r.department_id
-        WHERE r.org_id = $1 AND r.id = ANY($3::text[])`,
-      [orgId, viewer, onFleet],
+        WHERE r.org_id = $1 AND r.id IN (SELECT id FROM on_fleet)`,
+      [orgId, viewer, fleetId],
     ),
     // Pending since a save of the department's rules: its own fan-out marks the fleet right after the save.
     db().query(
