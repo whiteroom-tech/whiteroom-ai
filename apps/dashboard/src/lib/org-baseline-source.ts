@@ -23,5 +23,4 @@ export const OrgBaselineSourceCtx = createContext<OrgBaselineSource>({
   dismissNotice: dismissOrgBaselineNotice,
 });
 
-export { OrgBaselineViewCtx, type OrgBaselineShown } from '@/lib/org-baseline-shown';
 export type { OrgBaselineView };

@@ -13,16 +13,17 @@ import { db } from '@/lib/db';
 import { isSandboxFleetId } from '@/lib/fleet-helpers';
 import {
   bumpOrgGen,
+  coveredAmong,
   ORG_RULE_COLUMNS,
-  ORG_RULE_TYPES,
   orgRuleOf,
+  readOrgExclusions,
+  readOrgRules,
   type OrgRule,
   type OrgRuleMode,
   type OrgRuleResponse,
-  type OrgRuleType,
-} from '@/lib/org-baseline-sync';
+} from '@/lib/org-rules-model';
 import { logOrgAction, mutate, orgFleets, OrgError, type MutationContext } from '@/lib/organizations';
-import { orgRuleParams } from '@/lib/org-baseline-params';
+import { allowedResponses, ORG_RULE_TYPES, orgRuleParams, validFleetId, type OrgRuleType } from '@/lib/org-baseline-params';
 import { CHANGES_SHOWN, parseChange, type BaselineChange, type BaselineData, type BaselineStatus } from '@/lib/org-baseline-card-view';
 
 type Queryable = Pick<ReturnType<typeof db>, 'query'>;
@@ -41,8 +42,7 @@ export interface OrgRuleInput {
   params: Record<string, unknown>;
 }
 
-const MODES: readonly string[] = ['off', 'watch', 'enforce'];
-const RESPONSES: readonly string[] = ['notify', 'block', 'pause', 'stop'];
+const MODES: readonly OrgRuleMode[] = ['off', 'watch', 'enforce'];
 
 const bad = (what: string): never => { throw new OrgError(what); };
 
@@ -66,10 +66,9 @@ export function orgRuleInput(raw: unknown): OrgRuleInput {
   return {
     ruleType,
     version,
-    mode: oneOf(r.mode, MODES as readonly OrgRuleMode[], 'Off, Watch or Enforce'),
-    // Repeated blocks can't block (the calls it counts already are): the engine's own choices for it.
+    mode: oneOf(r.mode, MODES, 'Off, Watch or Enforce'),
     response: r.response === null || r.response === undefined ? null
-      : oneOf(r.response, (ruleType === 'block_streak' ? RESPONSES.filter((x) => x !== 'block') : RESPONSES) as readonly OrgRuleResponse[], 'what it does when enforced'),
+      : oneOf<OrgRuleResponse>(r.response, allowedResponses(ruleType), 'what it does when enforced'),
     alsoNotify: r.alsoNotify === true,
     params: checked(orgRuleParams(ruleType, r.params)),
   };
@@ -77,25 +76,9 @@ export function orgRuleInput(raw: unknown): OrgRuleInput {
 
 // -- Reads --
 
-export async function readOrgRules(orgId: string, q: Queryable = db()): Promise<OrgRule[]> {
-  const { rows } = await q.query(`SELECT ${ORG_RULE_COLUMNS} FROM org_rules r WHERE r.org_id = $1 ORDER BY r.rule_type`, [orgId]);
-  return rows.map(orgRuleOf);
-}
-
-export async function readOrgExclusions(orgId: string, q: Queryable = db()): Promise<string[]> {
-  const { rows } = await q.query(`SELECT fleet_id FROM org_fleet_exclusions WHERE org_id = $1 ORDER BY fleet_id`, [orgId]);
-  return rows.map((r) => r.fleet_id as string);
-}
-
-/**
- * The fleets the baseline covers (spec B4): the ones the console shows
- * (active members' owned fleets, Org Console D3), never Sandbox fleets, minus
- * the ones an admin left out.
- */
+/** The fleets the baseline covers: of the ones the console shows (active members' owned fleets, Org Console D3), the covered ones. */
 export async function coveredFleetIds(orgId: string): Promise<string[]> {
-  const [fleets, excluded] = await Promise.all([orgFleets(orgId, true), readOrgExclusions(orgId)]);
-  const out = new Set(excluded);
-  return [...new Set(fleets.map((f) => f.fleet_id))].filter((f) => !isSandboxFleetId(f) && !out.has(f));
+  return coveredAmong(orgId, (await orgFleets(orgId, true)).map((f) => f.fleet_id));
 }
 
 // -- Writes --
@@ -161,8 +144,6 @@ export async function saveOrgRules(ctx: MutationContext, raw: unknown): Promise<
   });
 }
 
-const FLEET_ID_MAX = 200;
-
 /**
  * Sets the fleets the admin leaves out, as a whole list. Only fleets the
  * console shows can be left out; any can be put back. Sets a new
@@ -170,7 +151,7 @@ const FLEET_ID_MAX = 200;
  * the caller to sync.
  */
 export async function setOrgExclusions(ctx: MutationContext, raw: unknown): Promise<string[]> {
-  if (!Array.isArray(raw) || raw.length > 1000 || raw.some((f) => typeof f !== 'string' || !f || f.length > FLEET_ID_MAX)) {
+  if (!Array.isArray(raw) || raw.length > 1000 || raw.some((f) => !validFleetId(f))) {
     throw new OrgError('Choose fleets to leave out.');
   }
   const wanted = new Set(raw as string[]);
@@ -204,7 +185,7 @@ export async function setOrgExclusions(ctx: MutationContext, raw: unknown): Prom
  * token isn't the org's to use; their own visit to Controls clears it.
  */
 export async function orgMayRetry(orgId: string, fleetId: string): Promise<boolean> {
-  if (typeof fleetId !== 'string' || !fleetId || fleetId.length > FLEET_ID_MAX || isSandboxFleetId(fleetId)) return false;
+  if (!validFleetId(fleetId) || isSandboxFleetId(fleetId)) return false;
   return (await orgFleets(orgId, true)).some((f) => f.fleet_id === fleetId);
 }
 

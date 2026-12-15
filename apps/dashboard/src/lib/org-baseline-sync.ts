@@ -23,31 +23,14 @@ import { db } from '@/lib/db';
 import { isSandboxFleetId } from '@/lib/fleet-helpers';
 import { engineAuthHeaders, PROXY_URL } from '@/lib/whiteroom/client';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
-import { keywordSet } from '@/lib/org-baseline-params';
+import { defaultResponse, isCovered, keywordSet, ORG_SYNC_ACTION } from '@/lib/org-baseline-params';
+import { bumpOrgGen, coveredAmong, ORG_RULE_COLUMNS, orgRuleOf, readOrgRules, type OrgRule, type RuleResult } from '@/lib/org-rules-model';
+import { getActiveMembership } from '@/lib/organizations';
 
 type Queryable = Pick<ReturnType<typeof db>, 'query'>;
 
-
-export { ORG_RULE_TYPES, type OrgRuleType } from '@/lib/org-baseline-params';
-import type { OrgRuleType } from '@/lib/org-baseline-params';
-export type OrgRuleMode = 'off' | 'watch' | 'enforce';
-export type OrgRuleResponse = 'notify' | 'block' | 'pause' | 'stop';
-
-/** One org rule as stored (org_rules, migration 025). */
-export interface OrgRule {
-  id: string;
-  ruleType: OrgRuleType;
-  params: Record<string, unknown>;
-  mode: OrgRuleMode;
-  response: OrgRuleResponse | null;
-  alsoNotify: boolean;
-  version: number;
-  changedBy: string | null;
-  changedAt: string;
-}
-
 /** Sent with an org sync, set to the fleet's id; the engine takes org_rules_sync only with it. The fleet BFF never sends it. */
-export const ORG_SYNC_HEADER = 'x-wr-org-sync';
+const ORG_SYNC_HEADER = 'x-wr-org-sync';
 const SECRET_HEADER = 'x-wr-dashboard-secret';
 const USER_HEADER = 'x-wr-dashboard-user';
 
@@ -60,29 +43,8 @@ const GONE = 'This fleet no longer exists.';
 const NOT_CONFIRMED = 'WhiteRoom didn’t confirm this rule. Retry.';
 const STILL_STALE = 'Couldn’t add: the fleet has newer settings from elsewhere. Retry.';
 
-/** Bumps the org's baseline_gen from the global sequence. Call inside the transaction that made the change. */
-export async function bumpOrgGen(q: Queryable, orgId: string): Promise<void> {
-  await q.query(`UPDATE organizations SET baseline_gen = nextval('org_baseline_gen') WHERE id = $1`, [orgId]);
-}
-
-export const ORG_RULE_COLUMNS = `r.id, r.rule_type, r.params, r.mode, r.response, r.also_notify, r.version, r.changed_by, r.changed_at`;
-
-export function orgRuleOf(r: Record<string, unknown>): OrgRule {
-  return {
-    id: String(r.id),
-    ruleType: r.rule_type as OrgRuleType,
-    params: (r.params && typeof r.params === 'object' ? r.params : {}) as Record<string, unknown>,
-    mode: r.mode as OrgRuleMode,
-    response: (r.response ?? null) as OrgRuleResponse | null,
-    alsoNotify: r.also_notify === true,
-    version: Number(r.version),
-    changedBy: (r.changed_by as string | null) ?? null,
-    changedAt: new Date(r.changed_at as string).toISOString(),
-  };
-}
-
 /** A rule in the engine's org_rules_sync body. */
-export function wireRule(r: OrgRule): Record<string, unknown> {
+function wireRule(r: OrgRule): Record<string, unknown> {
   return {
     org_rule_id: r.id,
     rule_type: r.ruleType,
@@ -131,8 +93,8 @@ export interface SyncState {
  * then the owner. A fleet nobody holds any more
  * goes with the token and actor the caller had (the account that let it go).
  */
-export function planSync(s: SyncState, opts: { selfHeal?: boolean; token?: string | null; actor?: string | null; by?: string | null } = {}): SyncPlan {
-  const covered = !!s.owner && !!s.orgId && s.ownerOrg === s.orgId && !s.excluded && !isSandboxFleetId(s.fleetId);
+export function planSync(s: SyncState, opts: Pick<SyncOptions, 'selfHeal' | 'token' | 'actor' | 'by'> = {}): SyncPlan {
+  const covered = isCovered(s.fleetId, !!s.owner && !!s.orgId && s.ownerOrg === s.orgId, s.excluded);
   const rules = covered ? s.rules : [];
   const lastSaved = [...s.rules].sort((a, b) => b.changedAt.localeCompare(a.changedAt)).find((r) => r.changedBy && r.actorExists)?.changedBy ?? null;
   // A membership change names whoever made it, not whoever last saved a rule (spec O4).
@@ -168,14 +130,12 @@ async function ownerToken(q: Queryable, userId: string, fleetId: string): Promis
  * here, not taken from the caller: a fleet that moved to another org is synced
  * for that org.
  */
-export async function readSyncState(fleetId: string, hintOrgId: string | null): Promise<SyncState> {
+async function readSyncState(fleetId: string, hintOrgId: string | null): Promise<SyncState> {
   const client = await db().connect();
   try {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
     const owner = (await fleetOwners([fleetId], client)).get(fleetId) ?? null;
-    const ownerOrg = owner
-      ? ((await client.query(`SELECT org_id FROM organization_members WHERE user_id = $1 AND status = 'active'`, [owner])).rows[0]?.org_id ?? null)
-      : null;
+    const ownerOrg = owner ? (await getActiveMembership(owner, client))?.orgId ?? null : null;
     let orgId: string | null = ownerOrg ?? hintOrgId;
     if (!orgId) {
       // The org this fleet was last synced for: the one it left.
@@ -221,9 +181,6 @@ export async function readSyncState(fleetId: string, hintOrgId: string | null): 
   }
 }
 
-/** One rule's result, as kept in org_rule_status.rules. `version`: the org rule's; `engineVersion`: the fleet rule's, as the engine said. */
-export interface RuleResult { orgRuleId: string; ruleType: string; version: number; ruleId?: string; engineVersion?: number; error?: string }
-
 export type SyncOutcome =
   | { outcome: 'applied' | 'partial' | 'failed'; error: string | null; rules: RuleResult[] }
   /** A newer gen is already there: superseded, not a failure. Nothing is recorded. */
@@ -267,9 +224,14 @@ export interface SyncResult {
   orgId: string | null;
   outcome: 'applied' | 'partial' | 'failed' | 'skipped';
   error?: string | null;
-  covered?: boolean;
   /** Something on the fleet changed: a rule added, changed or taken off. */
   changed?: boolean;
+}
+
+/** The org keeps no line for this fleet any more. Best effort. */
+async function dropStatus(orgId: string, fleetId: string): Promise<void> {
+  await db().query(`DELETE FROM org_rule_status WHERE org_id = $1 AND fleet_id = $2`, [orgId, fleetId])
+    .catch((e) => console.error('[org-baseline] status line not removed:', (e as Error).message));
 }
 
 /** Records a sync's result, never over one with a higher gen. Best effort. */
@@ -283,8 +245,8 @@ async function recordStatus(orgId: string, fleetId: string, gen: number, o: Excl
          WHERE org_rule_status.gen <= EXCLUDED.gen`,
       [orgId, fleetId, gen, o.outcome, o.error, JSON.stringify(o.rules)],
     );
-  } catch {
-    console.error('[org-baseline] sync status not recorded');
+  } catch (err) {
+    console.error('[org-baseline] sync status not recorded:', (err as Error).message);
   }
 }
 
@@ -327,11 +289,10 @@ async function recordWho(actor: string, fleetId: string, bodies: string[]): Prom
   for (const body of bodies) await recordControlAction(actor, fleetId, ORG_SYNC_ACTION, body, '{}');
 }
 
-export const ORG_SYNC_ACTION = 'org_rules_sync';
 const SYNC_TIMEOUT_MS = 15_000;
 
 /** Sends the plan to the engine; the outcome, never a throw. */
-export async function sendSync(plan: SyncPlan, timeoutMs = SYNC_TIMEOUT_MS): Promise<SyncOutcome> {
+async function sendSync(plan: SyncPlan, timeoutMs = SYNC_TIMEOUT_MS): Promise<SyncOutcome> {
   const secret = process.env.WR_DASHBOARD_SERVICE_SECRET;
   if (!secret) return { outcome: 'failed', error: REFUSED, rules: outcomeRules(plan.rules) };
   // Without the owner's token (or anyone to name) the engine can't open the fleet.
@@ -398,11 +359,12 @@ export async function syncOrgFleet(hintOrgId: string | null, fleetId: string, op
       o = await sendSync(plan, opts.timeoutMs);
       if (o.outcome === 'stale') o = { outcome: 'failed', error: STILL_STALE, rules: outcomeRules(plan.rules) };
     }
-  } catch {
-    console.error('[org-baseline] sync read failed');
+  } catch (err) {
+    console.error('[org-baseline] sync read failed:', (err as Error).message);
     // A fleet a save marked pending gets the error, so it shows as failed with Retry, not waiting forever.
     if (hintOrgId) {
-      await db().query(`UPDATE org_rule_status SET status = 'failed', error = $3, updated_at = now() WHERE org_id = $1 AND fleet_id = $2 AND status = 'pending'`, [hintOrgId, fleetId, REFUSED]).catch(() => {});
+      await db().query(`UPDATE org_rule_status SET status = 'failed', error = $3, updated_at = now() WHERE org_id = $1 AND fleet_id = $2 AND status = 'pending'`, [hintOrgId, fleetId, REFUSED])
+        .catch((e) => console.error('[org-baseline] pending line not failed:', (e as Error).message));
     }
     return { fleetId, orgId: hintOrgId, outcome: 'failed', error: REFUSED };
   }
@@ -410,12 +372,12 @@ export async function syncOrgFleet(hintOrgId: string | null, fleetId: string, op
   // The owner left the org: once the rules are off, the org keeps no line for the fleet.
   const left = !state.ownerOrg && !!plan.orgId;
   if (plan.orgId) {
-    if (left && ok) await db().query(`DELETE FROM org_rule_status WHERE org_id = $1 AND fleet_id = $2`, [plan.orgId, fleetId]).catch(() => {});
+    if (left && ok) await dropStatus(plan.orgId, fleetId);
     // A failed sync changed nothing on the fleet: keep what it last confirmed, so only what's really missing shows.
     else await recordStatus(plan.orgId, fleetId, plan.gen, ok || !state.prevRules.length ? o : { ...o, rules: state.prevRules });
     // The fleet belongs to another org now: the asking org's old line for it goes.
     if (hintOrgId && hintOrgId !== plan.orgId && ok) {
-      await db().query(`DELETE FROM org_rule_status WHERE org_id = $1 AND fleet_id = $2`, [hintOrgId, fleetId]).catch(() => {});
+      await dropStatus(hintOrgId, fleetId);
     }
   }
   const changed = ok ? changedRules(state.prevRules, o.rules) : [];
@@ -423,11 +385,9 @@ export async function syncOrgFleet(hintOrgId: string | null, fleetId: string, op
   const gone = ok ? removedRules(state.prevRules, o.rules) : [];
   const removed = ok && plan.rules.length === 0 && (opts.hadOrgRules === true || state.prevRules.some((r) => r.ruleId && !r.error));
   const bodies = whoBodies(changed, gone, removed);
-  if (plan.actor && bodies.length) await recordWho(plan.actor, fleetId, bodies).catch(() => {});
-  return { fleetId, orgId: plan.orgId, outcome: o.outcome, error: o.error, covered: plan.covered, changed: changed.length > 0 || gone.length > 0 || removed };
+  if (plan.actor && bodies.length) await recordWho(plan.actor, fleetId, bodies).catch((e) => console.error('[org-baseline] history not recorded:', (e as Error).message));
+  return { fleetId, orgId: plan.orgId, outcome: o.outcome, error: o.error, changed: changed.length > 0 || gone.length > 0 || removed };
 }
-
-export interface FanOutSummary { fleets: number; applied: number; partial: number; failed: number; notReached: number }
 
 /** Per fleet in a fan-out: one slow fleet can't hold up its batch for long. */
 const FAN_OUT_FLEET_MS = 5_000;
@@ -438,20 +398,11 @@ const FAN_OUT_FLEET_MS = 5_000;
  * save) for Retry. The caller passes fleets already narrowed (covered,
  * owned, not Sandbox); syncOrgFleet skips a Sandbox one anyway. Never throws.
  */
-export async function syncOrgFleets(orgId: string, fleetIds: readonly string[], { deadline = Infinity, timeoutMs = FAN_OUT_FLEET_MS, by }: { deadline?: number; timeoutMs?: number; by?: string | null } = {}): Promise<FanOutSummary> {
-  const results: SyncResult[] = [];
-  let notReached = 0;
+export async function syncOrgFleets(orgId: string, fleetIds: readonly string[], { deadline = Infinity, timeoutMs = FAN_OUT_FLEET_MS, by }: { deadline?: number; timeoutMs?: number; by?: string | null } = {}): Promise<void> {
   for (let i = 0; i < fleetIds.length; i += 10) {
-    if (Date.now() >= deadline) { notReached = fleetIds.length - i; break; }
-    results.push(...(await Promise.all(fleetIds.slice(i, i + 10).map((f) => syncOrgFleet(orgId, f, { timeoutMs, by })))));
+    if (Date.now() >= deadline) break;
+    await Promise.all(fleetIds.slice(i, i + 10).map((f) => syncOrgFleet(orgId, f, { timeoutMs, by })));
   }
-  return {
-    fleets: fleetIds.length,
-    applied: results.filter((r) => r.outcome === 'applied').length,
-    partial: results.filter((r) => r.outcome === 'partial').length,
-    failed: results.filter((r) => r.outcome === 'failed').length,
-    notReached,
-  };
 }
 
 // -- Hooks: run after the change has committed, never inside its transaction.
@@ -459,7 +410,7 @@ export async function syncOrgFleets(orgId: string, fleetIds: readonly string[], 
 //    the fleet's status says what happened.
 
 /** The fleets this account owns (fleetOwner), not Sandbox ones. */
-export async function ownedFleetIds(userId: string, q: Queryable = db()): Promise<string[]> {
+async function ownedFleetIds(userId: string, q: Queryable = db()): Promise<string[]> {
   const { rows } = await q.query(
     `SELECT fleet_id FROM users WHERE id = $1 AND fleet_id IS NOT NULL
      UNION SELECT fleet_id FROM user_fleets WHERE user_id = $1 AND fleet_id IS NOT NULL`,
@@ -474,8 +425,8 @@ async function quietly(what: string, fn: () => Promise<unknown>): Promise<void> 
   if (!orgBaselineOn()) return;
   try {
     await fn();
-  } catch {
-    console.error(`[org-baseline] ${what} hook failed`);
+  } catch (err) {
+    console.error(`[org-baseline] ${what} hook failed:`, (err as Error).message);
   }
 }
 
@@ -515,10 +466,7 @@ export function afterMembershipChange(orgId: string, userId: string, by: string)
 }
 
 /** The owner's active org, if any. */
-async function activeOrgOf(userId: string): Promise<string | null> {
-  const { rows } = await db().query(`SELECT org_id FROM organization_members WHERE user_id = $1 AND status = 'active'`, [userId]);
-  return rows[0]?.org_id ?? null;
-}
+const activeOrgOf = async (userId: string): Promise<string | null> => (await getActiveMembership(userId))?.orgId ?? null;
 
 /** A fleet was linked to an account (or provisioned on it): when its owner is in an org, it gets the org's rules. */
 export function afterFleetLinked(fleetId: string | null): Promise<void> {
@@ -573,10 +521,12 @@ function same(a: unknown, b: unknown): boolean {
   return a === b;
 }
 
-/** The engine's default response for each org rule type (governance.ts DEFAULT_RESPONSE). */
-const DEFAULT_RESPONSES: Record<string, readonly string[]> = {
-  model_allowlist: ['block'], spend_cap: ['block'], keyword: ['block'], loop_breaker: ['block'], block_streak: ['pause', 'notify'],
-};
+/**
+ * What the engine may hold for a rule the org gave no response: the type's
+ * default, and for Repeated blocks also Only alert, its default on a fleet
+ * without Pause (Gov v1). The card's responseOf says Pause there.
+ */
+const engineDefaults = (t: string): readonly string[] => (t === 'block_streak' ? [defaultResponse(t), 'notify'] : [defaultResponse(t)]);
 
 /**
  * Whether the engine's org rules match what the org wants on this fleet, by
@@ -592,7 +542,7 @@ export function engineMatches(engine: readonly EngineOrgRule[], wanted: readonly
     if (!e) return false;
     if (e.mode !== w.mode) return false;
     // No response from the org means the engine's default for the rule type (block_streak's depends on the fleet).
-    if (w.response ? e.response !== w.response : e.response != null && !(DEFAULT_RESPONSES[w.ruleType] ?? []).includes(String(e.response))) return false;
+    if (w.response ? e.response !== w.response : e.response != null && !engineDefaults(w.ruleType).includes(String(e.response))) return false;
     if ((e.alsoNotify === true) !== w.alsoNotify) return false;
     if (w.ruleType === 'keyword') {
       // Keywords as the engine tells them apart (case, spacing): two lists it holds the same compare equal.
@@ -629,11 +579,9 @@ export async function healOrgFleet(userId: string, fleetId: string, engine: read
     if (!orgId && engine.length === 0) return false;
     let wanted: OrgRule[] = [];
     if (orgId) {
-      const [{ rows }, { rows: ex }] = await Promise.all([
-        db().query(`SELECT ${ORG_RULE_COLUMNS} FROM org_rules r WHERE r.org_id = $1 ORDER BY r.rule_type`, [orgId]),
-        db().query(`SELECT 1 FROM org_fleet_exclusions WHERE org_id = $1 AND fleet_id = $2`, [orgId, fleetId]),
-      ]);
-      wanted = ex.length ? [] : rows.map(orgRuleOf);
+      // The caller checked that userId owns the fleet, and orgId is their active org.
+      const [rules, covered] = await Promise.all([readOrgRules(orgId), coveredAmong(orgId, [fleetId])]);
+      wanted = covered.length ? rules : [];
     }
     if (engineMatches(engine, wanted)) {
       healTried.delete(fleetId);
@@ -647,8 +595,8 @@ export async function healOrgFleet(userId: string, fleetId: string, engine: read
     healTried.set(fleetId, { sig, at: Date.now() });
     const r = await syncOrgFleet(orgId, fleetId, { selfHeal: true, timeoutMs, hadOrgRules: engine.length > 0 });
     return r.changed === true;
-  } catch {
-    console.error('[org-baseline] self-heal failed');
+  } catch (err) {
+    console.error('[org-baseline] self-heal failed:', (err as Error).message);
     return false;
   }
 }

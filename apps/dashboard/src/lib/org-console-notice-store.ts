@@ -5,7 +5,7 @@ import 'server-only';
 // (org-console-notice); this file only reads and deletes.
 
 import { db } from '@/lib/db';
-import { isSandboxFleetId } from '@/lib/fleet-helpers';
+import { coveredAmong } from '@/lib/org-rules-model';
 
 export type NoticeKind = 'console' | 'baseline';
 
@@ -87,18 +87,15 @@ export async function baselineNoticeFor(userId: string): Promise<{ orgName: stri
   return (await hasCoveredFleet(userId, String(r.id))) ? { orgName: r.name as string, rules: Number(r.rules) } : null;
 }
 
-/** Whether the org's rules reach any fleet this member owns: not Sandbox, not left out (spec B4). */
+/** Whether the org's rules reach any fleet this member (active in the org, per the caller) owns. */
 async function hasCoveredFleet(userId: string, orgId: string): Promise<boolean> {
   const { rows } = await db().query(
     `SELECT fleet_id FROM user_fleets WHERE user_id = $1 AND fleet_id IS NOT NULL
      UNION SELECT fleet_id FROM users WHERE id = $1 AND fleet_id IS NOT NULL`,
     [userId],
   );
-  const held = rows.map((x) => String(x.fleet_id)).filter((f) => !isSandboxFleetId(f));
-  if (!held.length) return false;
-  const { rows: out } = await db().query(`SELECT fleet_id FROM org_fleet_exclusions WHERE org_id = $1 AND fleet_id = ANY($2::text[])`, [orgId, held]);
-  const left = new Set(out.map((x) => String(x.fleet_id)));
-  const candidates = held.filter((f) => !left.has(f));
+  // Covered among the fleets they hold; then only the ones they own count.
+  const candidates = await coveredAmong(orgId, rows.map((x) => String(x.fleet_id)));
   if (!candidates.length) return false;
   // Loaded here: the console notice's reads don't need the sign-in code it brings.
   const { fleetOwners } = await import('@/lib/control-auth');

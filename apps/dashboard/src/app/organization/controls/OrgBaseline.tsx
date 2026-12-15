@@ -18,12 +18,15 @@ import { NOTIFY } from '@/lib/vocab';
 import { readOrgBaselineStatus, retryOrgBaselineFleet, saveOrgBaseline, setOrgBaselineExclusions } from '@/lib/org-baseline-actions';
 import type { SnapshotFleet } from '@/lib/org-snapshot';
 import {
-  BASELINE_TYPES, BLENDED_USD_PER_M, capHint, caughtByFleet, caughtLine, caughtVerb, changeLines, CHANGES_SHOWN, coverage, enforceConfirm, firstSetup, isWeaker,
-  needsAttention, ORG_MODELS_DAYS, paramsProblem, PENDING_MS, RESPONSE_TEXT, responsesFor, responseOf, RULE_CAT, RULE_NAME, starterParams, startingCap, summarize, valueLine,
+  BLENDED_USD_PER_M, capHint, caughtByFleet, caughtLine, caughtVerb, changeLines, CHANGES_SHOWN, coverage, enforceConfirm, firstSetup, isWeaker,
+  needsAttention, ORG_MODELS_DAYS, paramsProblem, PENDING_MS, responseOf, RULE_CAT, RULE_NAME, starterParams, startingCap, summarize, valueLine,
   weakerConfirm, wouldHaveActed,
-  type Attention, type BaselineData, type BaselineMode, type BaselineResponse, type BaselineRule, type BaselineStart, type BaselineStatus, type BaselineType,
+  type Attention, type BaselineData, type BaselineStart, type BaselineStatus,
   type ChangeLine, type RuleSnap,
 } from '@/lib/org-baseline-card-view';
+import { RESPONSE_LABEL } from '@/lib/governance';
+import { allowedResponses, ORG_RULE_TYPES, type OrgRuleType } from '@/lib/org-baseline-params';
+import type { OrgRule, OrgRuleMode, OrgRuleResponse } from '@/lib/org-rules-model';
 import { AlertTile, WINDOW_LABEL } from '../shared';
 import type { OrgWindow } from '@/lib/org-window';
 
@@ -69,19 +72,19 @@ function useLiveStatuses(data: BaselineData, isPending: (statuses: readonly Base
   return cur;
 }
 
-type Sel = BaselineType | 'attention' | 'fleets' | 'changes' | null;
+type Sel = OrgRuleType | 'attention' | 'fleets' | 'changes' | null;
 
-const MODE_TAG: Record<BaselineMode, { tone: TagTone; text: string }> = {
+const MODE_TAG: Record<OrgRuleMode, { tone: TagTone; text: string }> = {
   enforce: { tone: 'block', text: 'Enforce' }, watch: { tone: 'brand', text: 'Watch' }, off: { tone: 'muted', text: 'Off' },
 };
-function ModeTag({ rule }: { rule: Pick<BaselineRule, 'mode' | 'response' | 'ruleType'> }) {
+function ModeTag({ rule }: { rule: Pick<OrgRule, 'mode' | 'response' | 'ruleType'> }) {
   // Enforce · Only alert me stops nothing: Alert only, as the grid and the fleet page tag it.
   if (rule.mode === 'enforce' && responseOf(rule) === 'notify') return <Tag tone="warn">{NOTIFY.tag}</Tag>;
   return <Tag tone={MODE_TAG[rule.mode].tone}>{MODE_TAG[rule.mode].text}</Tag>;
 }
 
 const fleetsWord = (n: number) => `${n} fleet${n === 1 ? '' : 's'}`;
-const snapOf = (r: Pick<BaselineRule, 'mode' | 'response' | 'alsoNotify' | 'params'>): RuleSnap => ({ mode: r.mode, response: r.response, alsoNotify: r.alsoNotify, params: r.params });
+const snapOf = (r: Pick<OrgRule, 'mode' | 'response' | 'alsoNotify' | 'params'>): RuleSnap => ({ mode: r.mode, response: r.response, alsoNotify: r.alsoNotify, params: r.params });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Dates in UTC until mounted, then in the browser's zone: the server and first client render match. */
@@ -188,7 +191,7 @@ export function OrgBaselineCard({ data, fleets, fleetIds, windowDays, actions = 
           )}
         </section>
 
-        {BASELINE_TYPES.map((t) => {
+        {ORG_RULE_TYPES.map((t) => {
           const r = byType.get(t);
           const missing = notOn.get(t) ?? 0;
           return (
@@ -347,11 +350,11 @@ function FleetChecklist({ eligible, out, onChange }: { eligible: string[]; out: 
 
 // ── The editor ──────────────────────────────────────────────────────
 
-interface Draft { mode: BaselineMode; response: BaselineResponse | null; alsoNotify: boolean; params: Record<string, unknown> }
+interface Draft { mode: OrgRuleMode; response: OrgRuleResponse | null; alsoNotify: boolean; params: Record<string, unknown> }
 
 function RuleEditor({ type, rule, covered, fleets, windowDays, start, actions, onClose, onSaved }: {
-  type: BaselineType;
-  rule: BaselineRule | null;
+  type: OrgRuleType;
+  rule: OrgRule | null;
   covered: string[];
   fleets: readonly SnapshotFleet[];
   windowDays: OrgWindow;
@@ -398,13 +401,13 @@ function RuleEditor({ type, rule, covered, fleets, windowDays, start, actions, o
   return (
     <div className="wr-orgb-side">
       <SideHead kick={`Org rule · ${RULE_CAT[type]}`} title={name} />
-      <SegmentedControl<BaselineMode> label="Mode" size={34} value={d.mode} onChange={(mode) => setD({ ...d, mode })}
+      <SegmentedControl<OrgRuleMode> label="Mode" size={34} value={d.mode} onChange={(mode) => setD({ ...d, mode })}
         options={[{ value: 'off', label: 'Off' }, { value: 'watch', label: 'Watch' }, { value: 'enforce', label: 'Enforce' }]} />
       {d.mode === 'enforce' && (
         <label className="wr-orgb-field">
           <span>When enforced</span>
-          <select className="wr-orgb-input" value={resp} onChange={(e) => setD({ ...d, response: e.target.value as BaselineResponse })}>
-            {responsesFor(type).map((v) => <option key={v} value={v}>{RESPONSE_TEXT[v]}</option>)}
+          <select className="wr-orgb-input" value={resp} onChange={(e) => setD({ ...d, response: e.target.value as OrgRuleResponse })}>
+            {allowedResponses(type).map((v) => <option key={v} value={v}>{RESPONSE_LABEL[v]}</option>)}
           </select>
         </label>
       )}
@@ -447,7 +450,7 @@ function RuleEditor({ type, rule, covered, fleets, windowDays, start, actions, o
 }
 
 /** A rule's values: allowlist chips, the cap, keywords and markers, the loop and block counts. */
-function RuleFields({ type, params, onChange, setup = false }: { type: BaselineType; params: Record<string, unknown>; onChange: (p: Record<string, unknown>) => void; setup?: boolean }) {
+function RuleFields({ type, params, onChange, setup = false }: { type: OrgRuleType; params: Record<string, unknown>; onChange: (p: Record<string, unknown>) => void; setup?: boolean }) {
   const [typed, setTyped] = useState('');
   const set = (p: Record<string, unknown>) => onChange({ ...params, ...p });
   const listOf = (k: string) => (Array.isArray(params[k]) ? (params[k] as string[]) : []);
@@ -535,7 +538,7 @@ export function SetupSheet({ open, onClose, start: initial, eligible, excluded, 
   const models = initial?.models ?? null;
   const busiest = initial?.busiestDayUsd ?? null;
   const [params, setParams] = useState(() => starterParams(models ?? [], startingCap(busiest)));
-  const [on, setOn] = useState<Record<BaselineType, boolean>>({ model_allowlist: true, spend_cap: true, keyword: true, loop_breaker: true, block_streak: true });
+  const [on, setOn] = useState<Record<OrgRuleType, boolean>>({ model_allowlist: true, spend_cap: true, keyword: true, loop_breaker: true, block_streak: true });
   const [out, setOut] = useState<Set<string>>(() => new Set(excluded));
   const [change, setChange] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -551,7 +554,7 @@ export function SetupSheet({ open, onClose, start: initial, eligible, excluded, 
   }, [open]);
 
   const covered = eligible.length - out.size;
-  const chosen = BASELINE_TYPES.filter((t) => on[t]);
+  const chosen = ORG_RULE_TYPES.filter((t) => on[t]);
   const problem = chosen.map((t) => paramsProblem(t, params[t])).find(Boolean) ?? null;
   const leaveOut = !same([...out].sort(), [...excluded].sort());
   // Rules first, then the fleets left out: a failed second step is said, never left half done in silence.
@@ -570,7 +573,7 @@ export function SetupSheet({ open, onClose, start: initial, eligible, excluded, 
     onClose(); onDone();
   };
   const close = () => { onClose(); if (saved) onDone(); };
-  const row = (t: BaselineType, body: React.ReactNode) => (
+  const row = (t: OrgRuleType, body: React.ReactNode) => (
     <div className="wr-orgb-srow" key={t}>
       <label className="wr-orgb-srow__top">
         <input type="checkbox" checked={on[t]} disabled={saved} onChange={(e) => setOn({ ...on, [t]: e.target.checked })} />
@@ -579,7 +582,7 @@ export function SetupSheet({ open, onClose, start: initial, eligible, excluded, 
       {on[t] && body}
     </div>
   );
-  const fields = (t: BaselineType) => <RuleFields type={t} setup params={params[t]} onChange={(p) => setParams({ ...params, [t]: p })} />;
+  const fields = (t: OrgRuleType) => <RuleFields type={t} setup params={params[t]} onChange={(p) => setParams({ ...params, [t]: p })} />;
 
   return (
     <dialog ref={ref} className="wr-orgb-sheet" aria-labelledby="orgb-sheet-title" onCancel={(e) => { e.preventDefault(); if (!busy) close(); }}

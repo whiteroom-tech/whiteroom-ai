@@ -5,7 +5,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { BaselineData, BaselineRule, BaselineStatus } from '@/lib/org-baseline-card-view';
+import type { BaselineData, BaselineStatus } from '@/lib/org-baseline-card-view';
+import type { OrgRule } from '@/lib/org-rules-model';
 import type { SnapshotFleet } from '@/lib/org-snapshot';
 import type { OrgTabData } from '@/app/organization/shared';
 
@@ -35,7 +36,7 @@ const { OrgConsoleView } = await import('@/app/organization/org-console-view');
 
 const AT = '2026-12-13T14:05:00Z';
 const FLEETS = ['claims-intake', 'lead-gen', 'renewals', 'qa-bench', 'sandbox-try'];
-const rule = (id: string, ruleType: BaselineRule['ruleType'], mode: BaselineRule['mode'], params: Record<string, unknown>, response: BaselineRule['response'] = null): BaselineRule =>
+const rule = (id: string, ruleType: OrgRule['ruleType'], mode: OrgRule['mode'], params: Record<string, unknown>, response: OrgRule['response'] = null): OrgRule =>
   ({ id, ruleType, mode, params, response, alsoNotify: false, version: 1, changedBy: 'u1', changedAt: AT });
 const RULES = [
   rule('or-a', 'model_allowlist', 'watch', { allowedModels: ['model-a', 'model-b'] }),

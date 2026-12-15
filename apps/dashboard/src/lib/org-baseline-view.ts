@@ -13,6 +13,8 @@ import { fleetOwners } from '@/lib/control-auth';
 import { holdsFleet } from '@/lib/control-actions';
 import { db } from '@/lib/db';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
+import { ORG_SYNC_ACTION, validFleetId } from '@/lib/org-baseline-params';
+import { getActiveMembership } from '@/lib/organizations';
 
 export interface OrgBaselineView {
   /** WR_ORG_BASELINE. */
@@ -38,15 +40,10 @@ export async function readOrgBaselineView(fleetId: unknown, actorIds: unknown = 
   if (!orgBaselineOn()) return OFF;
   try {
     const userId = (await auth())?.user?.id;
-    if (!userId || typeof fleetId !== 'string' || !fleetId || fleetId.length > 200) return UNKNOWN;
+    if (!userId || !validFleetId(fleetId)) return UNKNOWN;
     if (!(await holdsFleet(userId, fleetId))) return UNKNOWN;
     const owner = (await fleetOwners([fleetId])).get(fleetId) ?? null;
-    const org = owner
-      ? (await db().query(
-        `SELECT o.id, o.name FROM organization_members m JOIN organizations o ON o.id = m.org_id WHERE m.user_id = $1 AND m.status = 'active'`,
-        [owner],
-      )).rows[0]
-      : undefined;
+    const org = owner ? await getActiveMembership(owner) : null;
     const asked = Array.isArray(actorIds)
       ? [...new Set(actorIds.filter((a): a is string => typeof a === 'string' && !!a && a.length <= 100))].slice(0, MAX_ACTORS)
       : [];
@@ -58,8 +55,8 @@ export async function readOrgBaselineView(fleetId: unknown, actorIds: unknown = 
                 EXISTS (SELECT 1 FROM organization_members a
                          WHERE a.org_id = $3 AND a.user_id = c.user_id AND a.status = 'active' AND a.role IN ('owner', 'admin')) AS admin
            FROM control_actions c LEFT JOIN users u ON u.id = c.user_id
-          WHERE c.fleet_id = $1 AND c.action = 'org_rules_sync' AND c.user_id = ANY($2::text[])`,
-        [fleetId, asked, org?.id ?? null],
+          WHERE c.fleet_id = $1 AND c.action = $4 AND c.user_id = ANY($2::text[])`,
+        [fleetId, asked, org?.orgId ?? null, ORG_SYNC_ACTION],
       );
       for (const r of rows) {
         const id = String(r.user_id);
@@ -68,7 +65,7 @@ export async function readOrgBaselineView(fleetId: unknown, actorIds: unknown = 
           : 'An org admin';
       }
     }
-    return { on: true, orgName: org ? String(org.name) : null, labels };
+    return { on: true, orgName: org ? String(org.orgName) : null, labels };
   } catch {
     return UNKNOWN;
   }

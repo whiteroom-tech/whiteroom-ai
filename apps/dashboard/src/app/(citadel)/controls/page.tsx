@@ -56,7 +56,8 @@ import {
 } from "@/lib/controls-view";
 import { readDraft, removeDraft, writeDraft } from "@/lib/controls-draft";
 import { checkOrgRules } from "@/lib/org-baseline-heal";
-import { OrgBaselineSourceCtx, OrgBaselineViewCtx, type OrgBaselineShown, type OrgBaselineView } from "@/lib/org-baseline-source";
+import { OrgBaselineSourceCtx, type OrgBaselineView } from "@/lib/org-baseline-source";
+import { OrgBaselineViewCtx, type OrgBaselineShown } from "@/lib/org-baseline-shown";
 import { OrgBaselineNoticeFor } from "@/lib/org-notice-context";
 import { OrgRulePanel } from "./_components/OrgRulePanel";
 import set from "./_components/settings.module.css";

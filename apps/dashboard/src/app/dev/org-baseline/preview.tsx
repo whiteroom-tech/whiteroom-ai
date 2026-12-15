@@ -5,7 +5,8 @@ import type { BaselineActions } from '@/app/organization/controls/OrgBaseline';
 import type { OrgTabData } from '@/app/organization/shared';
 import type { OrgFleetRow } from '@/lib/organizations';
 import type { SnapshotControl, SnapshotFleet } from '@/lib/org-snapshot';
-import type { BaselineData, BaselineRule, BaselineStatus } from '@/lib/org-baseline-card-view';
+import type { BaselineData, BaselineStatus } from '@/lib/org-baseline-card-view';
+import type { OrgRule } from '@/lib/org-rules-model';
 
 // The mockup's sample: 14 member fleets, 2 left out, one Sandbox fleet; renewals is full.
 const FLEETS = ['claims-intake', 'lead-gen', 'ria-chat', 'client-service', 'underwriting', 'ops-copilot', 'fraud-triage', 'policy-qa', 'broker-desk', 'hr-helper', 'doc-extract', 'renewals'];
@@ -13,9 +14,9 @@ const LEFT_OUT = ['qa-bench', 'demo-fleet'];
 const SANDBOX = 'sandbox-tryout';
 const AS_OF = '2026-12-13T14:05:00Z';
 
-const rule = (id: string, ruleType: BaselineRule['ruleType'], mode: BaselineRule['mode'], params: Record<string, unknown>, version = 1, response: BaselineRule['response'] = null): BaselineRule =>
+const rule = (id: string, ruleType: OrgRule['ruleType'], mode: OrgRule['mode'], params: Record<string, unknown>, version = 1, response: OrgRule['response'] = null): OrgRule =>
   ({ id, ruleType, mode, params, response, alsoNotify: false, version, changedBy: 'u1', changedAt: AS_OF });
-const RULES: BaselineRule[] = [
+const RULES: OrgRule[] = [
   rule('or-allow', 'model_allowlist', 'watch', { allowedModels: ['claude-sonnet-4-5', 'claude-haiku-4-5', 'gpt-5-mini', 'gpt-4.1', 'prod-gpt4o', 'llama-3.3-70b'] }),
   rule('or-cap', 'spend_cap', 'enforce', { dailyCap: 60, scope: 'day', unit: 'dollars' }, 2, 'block'),
   rule('or-kw', 'keyword', 'watch', { keywords: ['Project Falcon', 'Harbor deal', 'wrmk3fa9c1e07d2b84aa'], where: 'incoming', wholeWord: true }, 2),

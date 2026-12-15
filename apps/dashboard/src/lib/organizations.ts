@@ -14,7 +14,8 @@ import { effectivePlan, freePlanMode, type PlanId } from '@/lib/plans';
 import { fetchFleetUsage, type FleetUsage } from '@/lib/fleet-usage';
 import { canManage, isOrgRole, ORG_ROLES, type OrgRole } from '@/lib/org-roles';
 import { fleetOwners } from '@/lib/control-auth';
-import { afterMembershipChange, bumpOrgGen } from '@/lib/org-baseline-sync';
+import { afterMembershipChange } from '@/lib/org-baseline-sync';
+import { bumpOrgGen } from '@/lib/org-rules-model';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
 
 export { ORG_ROLES, isOrgRole, canManage, type OrgRole };

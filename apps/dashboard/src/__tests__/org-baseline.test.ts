@@ -41,12 +41,16 @@ vi.mock('@/lib/org-baseline-sync', async (orig) => {
   const real = await orig<typeof import('@/lib/org-baseline-sync')>();
   return {
     ...real,
-    bumpOrgGen: vi.fn(async () => { m.log.push('bump'); }),
     syncOrgFleets: m.fanOut,
     syncOrgFleet: m.syncOne,
     healOrgFleet: m.heal,
   };
 });
+
+vi.mock('@/lib/org-rules-model', async (orig) => ({
+  ...(await orig<typeof import('@/lib/org-rules-model')>()),
+  bumpOrgGen: vi.fn(async () => { m.log.push('bump'); }),
+}));
 
 vi.mock('@/lib/organizations', async (orig) => {
   const real = await orig<typeof import('@/lib/organizations')>();

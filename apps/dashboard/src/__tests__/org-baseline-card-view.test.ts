@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BASELINE_TYPES, busiestAgentDayUsd, capHint, caughtByFleet, caughtLine, changeLines, coverage, enforceConfirm, entryText, firstSetup, fleetState, isWeaker,
-  needsAttention, nextStep, orgTypesIn, paramsProblem, parseChange, RESPONSE_TEXT, responsesFor, RULE_CAT, RULE_NAME, startingCap, summarize, valueLine,
-  weakerConfirm, type BaselineChange, type BaselineRule, type BaselineStatus,
+  busiestAgentDayUsd, capHint, caughtByFleet, caughtLine, changeLines, coverage, enforceConfirm, entryText, firstSetup, fleetState, isWeaker,
+  needsAttention, nextStep, orgTypesIn, paramsProblem, parseChange, responseOf, RULE_CAT, RULE_NAME, startingCap, summarize, valueLine,
+  weakerConfirm, type BaselineChange, type BaselineStatus,
 } from '@/lib/org-baseline-card-view';
-import { ORG_RULE_TYPES } from '@/lib/org-baseline-params';
-import { RESPONSE_LABEL, RULE_CATEGORY, RULE_LABELS } from '@/lib/governance';
-import { responseChoices } from '@/lib/controls-view';
+import { allowedResponses, ORG_RULE_TYPES } from '@/lib/org-baseline-params';
+import type { OrgRule } from '@/lib/org-rules-model';
+import { RULE_CATEGORY, RULE_LABELS } from '@/lib/governance';
 import type { SnapshotFleet } from '@/lib/org-snapshot';
 
 // Org baseline card (spec Rev 2, §3.2, §11): every count from the current
@@ -14,7 +14,7 @@ import type { SnapshotFleet } from '@/lib/org-snapshot';
 // at its current settings; Changes from the org's audit log.
 
 const NOW = Date.parse('2026-12-13T14:05:00Z');
-const rule = (id: string, ruleType: BaselineRule['ruleType'], mode: BaselineRule['mode'], version = 1, params: Record<string, unknown> = {}, response: BaselineRule['response'] = null): BaselineRule =>
+const rule = (id: string, ruleType: OrgRule['ruleType'], mode: OrgRule['mode'], version = 1, params: Record<string, unknown> = {}, response: OrgRule['response'] = null): OrgRule =>
   ({ id, ruleType, mode, version, params, response, alsoNotify: false, changedBy: 'u1', changedAt: '2026-12-13T00:00:00Z' });
 const RULES = [rule('or-a', 'model_allowlist', 'watch', 1, { allowedModels: ['model-a', 'model-b', 'model-c'] }), rule('or-c', 'spend_cap', 'enforce', 2, { dailyCap: 60, scope: 'day', unit: 'dollars' }, 'block')];
 const ok = (fleetId: string, rules = RULES, status: BaselineStatus['status'] = 'applied', updatedAt = '2026-12-13T14:00:00Z'): BaselineStatus =>
@@ -167,7 +167,7 @@ describe('confirms', () => {
   });
 
   it('weaker: a lower mode, a softer response, a higher cap or count, more models, fewer keywords', () => {
-    const s = (mode: BaselineRule['mode'], params: Record<string, unknown>, response: BaselineRule['response'] = null) => ({ mode, response, alsoNotify: false, params });
+    const s = (mode: OrgRule['mode'], params: Record<string, unknown>, response: OrgRule['response'] = null) => ({ mode, response, alsoNotify: false, params });
     const cap = { dailyCap: 60, scope: 'day', unit: 'dollars' };
     expect(isWeaker('spend_cap', s('enforce', cap), s('watch', cap))).toBe(true);
     expect(isWeaker('spend_cap', s('watch', cap), s('watch', { ...cap, dailyCap: 80 }))).toBe(true);
@@ -274,15 +274,21 @@ describe('Changes', () => {
   });
 });
 
-describe('one source for types, names and responses', () => {
-  it('reuses the sync’s types, the fleet page’s names and responses, and the save’s limits', () => {
-    expect(BASELINE_TYPES).toBe(ORG_RULE_TYPES);
-    for (const t of BASELINE_TYPES) {
+describe('names, responses and values', () => {
+  it('the fleet page’s names; its responses, with Block the default where the type has it', () => {
+    for (const t of ORG_RULE_TYPES) {
       expect(RULE_NAME[t]).toBe(RULE_LABELS[t]);
       expect(RULE_CAT[t]).toBe(RULE_CATEGORY[t]);
-      expect(responsesFor(t)).toEqual(responseChoices(true, t));
     }
-    expect(RESPONSE_TEXT).toBe(RESPONSE_LABEL);
+    expect(allowedResponses('block_streak')).toEqual(['pause', 'stop', 'notify']);
+    expect(allowedResponses('spend_cap')).toEqual(['block', 'pause', 'stop', 'notify']);
+    expect(responseOf({ ruleType: 'block_streak', response: null })).toBe('pause');
+    expect(responseOf({ ruleType: 'keyword', response: null })).toBe('block');
+    expect(responseOf({ ruleType: 'not_an_org_type', response: null })).toBe('block');
+    expect(responseOf({ ruleType: 'keyword', response: 'stop' })).toBe('stop');
+  });
+
+  it('paramsProblem: the save’s own refusals', () => {
     expect(paramsProblem('block_streak', { threshold: 1 })).toBe('Repeated blocks: a whole number from 2 to 100.');
     expect(paramsProblem('model_allowlist', { allowedModels: [] })).toBe('Approved models: add at least one.');
     expect(paramsProblem('keyword', { keywords: ['x'.repeat(51)] })).toBe('Keywords: each 1 to 50 characters.');
