@@ -207,7 +207,9 @@ const idList = (v: unknown): string[] | null => (Array.isArray(v) && v.every((x)
 /**
  * What the engine's reply to org_rules_sync means for the fleet. A 200
  * without `on` confirms nothing (department managers MVP §5.5): failed, never
- * applied. Applied needs every rule sent confirmed and `on` holding no other.
+ * applied, so the engine that sends `on` must be live before this dashboard
+ * (027's release order). Applied needs every rule sent confirmed and `on`
+ * holding no other.
  */
 export function outcomeOf(status: number, json: unknown, sent: OrgRule[]): SyncOutcome {
   const body = json && typeof json === 'object' ? (json as Record<string, unknown>) : {};

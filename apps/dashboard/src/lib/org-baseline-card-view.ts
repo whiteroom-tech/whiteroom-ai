@@ -328,7 +328,10 @@ export function departmentLine(rules: readonly OrgRule[]): string {
  * or null. Stricter only: when the org's rule is on, a number with the same
  * unit and window must be lower, models are picked from the org's, and
  * keywords add at least one word. When it is Off, or absent, any value the
- * engine takes. The server checks this again on save.
+ * engine takes. The server checks this again on save. Checked at save only,
+ * by design (§3.5): a department rule sits beside the org's and both act, so a
+ * later org change can make it no longer stricter but never makes the org's
+ * rule weaker.
  */
 export function deptRuleProblem(ruleType: OrgRuleType, org: Pick<OrgRule, 'mode' | 'params'> | null, p: Record<string, unknown>): string | null {
   const o = org && org.mode !== 'off' ? org.params : null;

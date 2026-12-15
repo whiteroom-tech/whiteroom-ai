@@ -6,9 +6,11 @@
 -- yet; the dashboard reads such a row as before until a sync fills it. No
 -- backfill: an older dashboard writing the row would leave a filled list stale.
 --
--- Needs 025 and 026. Release order: apply 026 and 027, then deploy the
--- dashboard that reads them; turn WR_ORG_DEPARTMENTS on after. Older
--- dashboards never name the column, so they keep working.
+-- Needs 025 and 026. Release order: the engine that sends `on` in its
+-- org_rules_sync reply live first (a reply without it counts as not
+-- confirmed); apply 026 and 027; then deploy the dashboard that reads them;
+-- turn WR_ORG_DEPARTMENTS on after. Older dashboards never name the column,
+-- so they keep working.
 --
 -- Idempotent: safe to re-run.
 SET lock_timeout = '5s';
