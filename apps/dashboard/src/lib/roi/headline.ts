@@ -8,12 +8,18 @@ import type { Scenario } from './plan';
 
 /** Basis points as a short percent: 9500 -> "95%", 9450 -> "94.5%". */
 const pct = (bps: number) => `${(bps / 100).toFixed(1).replace(/\.0$/, '')}%`;
+/** Both rates, with two decimals when one decimal would show the same number for a real fall. */
+function fallWords(before: number, after: number): string {
+  if (pct(before) !== pct(after)) return `${pct(before)} to ${pct(after)}`;
+  return `${(before / 100).toFixed(2)}% to ${(after / 100).toFixed(2)}%`;
+}
 
 function paybackWords(r: ScenarioResult): string {
   const p = r.payback;
   if (p.kind === 'months') return `pays back month ${p.month}`;
   if (p.kind === 'no_setup') return 'no setup to recover';
-  return 'doesn’t pay back in 12 months';
+  if (p.kind === 'not_recovered') return 'doesn’t pay back in 12 months';
+  return 'payback unknown';
 }
 
 /**
@@ -23,7 +29,7 @@ function paybackWords(r: ScenarioResult): string {
 export function planHeadline(expected: Scenario): { line: string; tag: BusinessCaseTag | null } {
   const r = calculateScenario(expected);
   if (r.qualityFalls && expected.acceptanceBeforeBps !== null && expected.acceptanceAfterBps !== null) {
-    return { line: `accepted cases fall from ${pct(expected.acceptanceBeforeBps)} to ${pct(expected.acceptanceAfterBps)}`, tag: 'review_quality' };
+    return { line: `accepted cases fall from ${fallWords(expected.acceptanceBeforeBps, expected.acceptanceAfterBps)}`, tag: 'review_quality' };
   }
   if (r.cashNetCents === null) {
     return { line: `${wholeHours(r.releasedHoursTenths)} ${r.staffTimeUp ? 'more ' : ''}staff hours a month · cash unknown`, tag: null };

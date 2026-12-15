@@ -59,6 +59,8 @@ describe('the headline (expected scenario)', () => {
   it('falling quality leads, even when the cash is good', () => {
     expect(planHeadline(scen({ monthlyLaborReductionCents: 750000, acceptanceBeforeBps: 9500, acceptanceAfterBps: 9450 })))
       .toEqual({ line: 'accepted cases fall from 95% to 94.5%', tag: 'review_quality' });
+    // A fall smaller than one decimal shows two, never 'from 94.5% to 94.5%'.
+    expect(planHeadline(scen({ acceptanceBeforeBps: 9451, acceptanceAfterBps: 9449 })).line).toBe('accepted cases fall from 94.51% to 94.49%');
     // Steady or rising acceptance doesn't change the line.
     expect(planHeadline(scen({ monthlyLaborReductionCents: 750000, acceptanceBeforeBps: 9500, acceptanceAfterBps: 9500 })).tag).toBeNull();
   });
