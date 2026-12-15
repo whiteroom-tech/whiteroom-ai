@@ -2477,9 +2477,9 @@ describe('Controls: Watch counts in one read (engine PR 345)', () => {
     await old.m.open('$190');
     await type(old.m.el.querySelector('input[aria-label="Spend limit"]') as HTMLInputElement, '150');
     await old.m.click(old.m.button('Save'));
-    await flush();
+    // The reload's three reads land over several ticks; on a busy CI runner one flush isn't always enough.
+    await vi.waitFor(() => expect(api.wouldSingle).toBe(6));
     expect(api.wouldBatches).toEqual([3]);
-    expect(api.wouldSingle).toBe(6);
     old.m.root.unmount();
   });
 });

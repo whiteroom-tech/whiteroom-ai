@@ -5,6 +5,7 @@ import { PATH_HEADER, isAdminPath } from '@/lib/callback-url';
 import { NONCE_HEADER, scriptPolicy } from '@/lib/csp';
 import { FREE_INVITE_COOKIE, FREE_INVITE_TTL_MS, inviteCodeMatches, signInviteCookie } from '@/lib/free-invite';
 import { freePlanMode } from '@/lib/plans';
+import { roiPlannerOn } from '@/lib/roi/flag';
 import { LEGACY_REDIRECTS, ROUTES, isUnder } from '@/lib/routes';
 import { staffInternalPath, staffPublicPath } from '@/lib/staff-paths';
 import { clientIp } from '@/lib/client-ip';
@@ -29,11 +30,13 @@ const CONSOLE_HOST_ALLOWED = [ROUTES.organization, '/api/organization', ...AUTH_
 
 const SESSION_PROTECTED = [
   ROUTES.home, ROUTES.runs, ROUTES.performance, ROUTES.controls, ROUTES.compliance, ROUTES.dataRisk, ROUTES.sandbox, ROUTES.fleetKey,
-  ROUTES.settings, ROUTES.organization, '/admin',
+  ROUTES.settings, ROUTES.organization, ROUTES.businessCase, '/admin',
   // Agent detail stays under /agents (only the bare path redirects).
   '/agents',
 ];
-const SESSION_PUBLIC_UNDER_SETTINGS = new Set(['/settings/confirm-email']);
+// Exact paths under a protected prefix that open without a session. The business case import
+// (Agent ROI MVP §4) reads the calculator's numbers from the URL fragment before sign-in.
+const SESSION_PUBLIC_EXACT = new Set(['/settings/confirm-email', ROUTES.businessCaseImport]);
 
 function notFound(request: NextRequest) {
   return NextResponse.rewrite(new URL('/_admin_absent', request.url), { status: 404 });
@@ -208,7 +211,10 @@ export function proxy(request: NextRequest) {
     return movedPermanently(url);
   }
 
-  if (!SESSION_PUBLIC_UNDER_SETTINGS.has(pathname) &&
+  // The planner off: its pages are absent, before any sign-in redirect could hint they exist.
+  if (isUnder(pathname, ROUTES.businessCase) && !roiPlannerOn()) return notFound(request);
+
+  if (!SESSION_PUBLIC_EXACT.has(pathname) &&
       SESSION_PROTECTED.some((p) => isUnder(pathname, p))) {
     const cookie = request.cookies.get(sessionCookieName(true)) ??
                    request.cookies.get(sessionCookieName(false));

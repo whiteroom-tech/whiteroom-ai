@@ -1,0 +1,65 @@
+// The planner's calls from the browser to /api/roi/plans. Plain fetch, same origin, no
+// analytics. Answers are reduced to what the page acts on; a network failure is 'network'.
+
+import type { PlanDoc, Scenario } from './plan';
+
+export interface PlanWire {
+  id: string;
+  title: string;
+  workflow: string;
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+  scenarios: Scenario[];
+}
+
+export type ApiResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; status: number; code: string; field: string | null; revision?: number };
+
+const BASE = '/api/roi/plans';
+
+async function call<T>(url: string, init: RequestInit): Promise<ApiResult<T>> {
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, cache: 'no-store', headers: init.body ? { 'Content-Type': 'application/json' } : undefined });
+  } catch {
+    return { ok: false, status: 0, code: 'network', field: null };
+  }
+  if (res.status === 204) return { ok: true, value: undefined as T };
+  const body = await res.json().catch(() => null) as Record<string, unknown> | null;
+  if (res.ok && body) return { ok: true, value: body as T };
+  return {
+    ok: false, status: res.status,
+    code: typeof body?.code === 'string' ? body.code : 'error',
+    field: typeof body?.field === 'string' ? body.field : null,
+    revision: typeof body?.revision === 'number' ? body.revision : undefined,
+  };
+}
+
+export const createPlanApi = (doc: PlanDoc) => call<PlanWire>(BASE, { method: 'POST', body: JSON.stringify(doc) });
+export const readPlanApi = (id: string) => call<PlanWire>(`${BASE}/${encodeURIComponent(id)}`, { method: 'GET' });
+export const savePlanApi = (id: string, revision: number, doc: PlanDoc) =>
+  call<PlanWire>(`${BASE}/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ ...doc, revision }) });
+export const deletePlanApi = (id: string) => call<void>(`${BASE}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+/** What a failed call says, plainly. */
+export function failureText(r: { status: number; code: string; field: string | null }): string {
+  if (r.code === 'network') return 'Could not reach WhiteRoom. Check your connection and try again.';
+  if (r.code === 'plan_limit') return 'You have 20 business cases, the most you can keep. Delete one to save another.';
+  if (r.code === 'unauthenticated') return 'Your session ended. Sign in again, then save.';
+  if (r.code === 'not_found') return 'This business case is no longer there. It may have been deleted in another tab.';
+  if (r.code === 'invalid') return r.field ? `Check this value: ${r.field}.` : 'Some numbers could not be read. Check them and try again.';
+  if (r.code === 'too_large') return 'This business case is too large to save. Shorten the notes.';
+  return 'Could not save. Try again.';
+}
+
+/** The file a Download makes: the plan's inputs, roi-plan-v1, with no ids or dates. */
+export function planFile(doc: PlanDoc): Blob {
+  return new Blob([JSON.stringify(doc, null, 2) + '\n'], { type: 'application/json' });
+}
+
+export function planFileName(title: string): string {
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  return `${slug || 'business-case'}.json`;
+}

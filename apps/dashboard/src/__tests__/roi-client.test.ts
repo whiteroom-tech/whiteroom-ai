@@ -1,0 +1,118 @@
+// @vitest-environment happy-dom
+// The business case's client behaviour (Agent ROI MVP §4, §5): the import's fragment hand-off
+// (off the address at once, into this tab's sessionStorage, to sign-in only when the link is
+// good) and the editor's guard against leaving with unsaved changes.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement as h } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => '/business-case' }));
+
+const { ImportView, SIGN_IN_FOR_IMPORT } = await import('@/components/business-case/ImportView');
+const { PlanEditor, LEAVE_WARNING } = await import('@/components/business-case/PlanEditor');
+const { toFragment, PENDING_ESTIMATE_KEY } = await import('@/lib/roi/fragment');
+
+const ESTIMATE = { version: 1, preset: 'claims', monthlyCases: 3000, beforeMin100: 1200, afterMin100: 600, rateCents: 5000, monthlyCents: 450000, setupCents: 1800000 } as const;
+
+let root: Root | null = null;
+let el: HTMLElement;
+async function mount(node: ReturnType<typeof h>) {
+  el = document.createElement('div');
+  document.body.appendChild(el);
+  await act(async () => { root = createRoot(el); root.render(node); });
+}
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  document.body.innerHTML = '';
+  window.sessionStorage.clear();
+  vi.restoreAllMocks();
+});
+
+describe('import: the fragment hand-off', () => {
+  let assign: ReturnType<typeof vi.fn>;
+  let replaceState: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    assign = vi.fn();
+    vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, hash: '', pathname: '/business-case/import', search: '', assign } as unknown as Location);
+    replaceState = vi.spyOn(window.history, 'replaceState');
+  });
+  const at = (hash: string) => vi.spyOn(window, 'location', 'get').mockReturnValue({ hash, pathname: '/business-case/import', search: '', assign } as unknown as Location);
+
+  it('a good link: into sessionStorage, off the address, then to sign-in', async () => {
+    at(`#e=${toFragment(ESTIMATE)}`);
+    await mount(h(ImportView, { signedIn: false, signUpOpen: true }));
+    expect(JSON.parse(window.sessionStorage.getItem(PENDING_ESTIMATE_KEY) ?? 'null')).toEqual(ESTIMATE);
+    expect(replaceState.mock.calls[0]?.slice(1)).toEqual(['', '/business-case/import']);
+    expect(assign).toHaveBeenCalledWith(SIGN_IN_FOR_IMPORT);
+  });
+
+  it('storage refused: no redirect that would lose the numbers; they stay on the page to download', async () => {
+    at(`#e=${toFragment(ESTIMATE)}`);
+    const full = { getItem: () => null, removeItem: () => {}, clear: () => {}, setItem: () => { throw new Error('QuotaExceededError'); } };
+    vi.spyOn(window, 'sessionStorage', 'get').mockReturnValue(full as unknown as Storage);
+    await mount(h(ImportView, { signedIn: false, signUpOpen: true }));
+    expect(replaceState).toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+    expect([...el.querySelectorAll('button')].map((b) => b.textContent)).toEqual(expect.arrayContaining([expect.stringMatching(/Download/)]));
+  });
+
+  it('a bad link: off the address, nothing stored, no redirect, says so', async () => {
+    at('#e=not-an-estimate');
+    await mount(h(ImportView, { signedIn: false, signUpOpen: true }));
+    expect(replaceState).toHaveBeenCalled();
+    expect(window.sessionStorage.getItem(PENDING_ESTIMATE_KEY)).toBeNull();
+    expect(assign).not.toHaveBeenCalled();
+    expect(el.textContent).toContain('could not be read');
+    expect(el.textContent).not.toContain('existing WhiteRoom accounts');
+  });
+
+  it('signed in with numbers in this tab: shows them with Save privately and Discard; Discard clears them', async () => {
+    window.sessionStorage.setItem(PENDING_ESTIMATE_KEY, JSON.stringify(ESTIMATE));
+    await mount(h(ImportView, { signedIn: true, signUpOpen: true }));
+    const buttons = [...el.querySelectorAll('button')].map((b) => b.textContent);
+    expect(buttons).toEqual(expect.arrayContaining(['Save privately', 'Discard']));
+    expect(replaceState).not.toHaveBeenCalled();
+    await act(async () => { [...el.querySelectorAll('button')].find((b) => b.textContent === 'Discard')!.click(); });
+    expect(window.sessionStorage.getItem(PENDING_ESTIMATE_KEY)).toBeNull();
+  });
+});
+
+describe('editor: leaving with unsaved changes', () => {
+  async function dirtyEditor() {
+    await mount(h(PlanEditor, { plan: null, preview: true }));
+    const title = el.querySelector('#bc-title') as HTMLInputElement;
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => { set.call(title, 'Claims intake pilot'); title.dispatchEvent(new Event('input', { bubbles: true })); });
+  }
+  const link = () => { const a = document.createElement('a'); a.href = '/home'; a.textContent = 'Overview'; document.body.appendChild(a); return a; };
+
+  it('asks before an in-app link, and stays when the answer is no', async () => {
+    await dirtyEditor();
+    const confirm = vi.fn(() => false); window.confirm = confirm;
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    link().dispatchEvent(click);
+    expect(confirm).toHaveBeenCalledWith(LEAVE_WARNING);
+    expect(click.defaultPrevented).toBe(true);
+  });
+
+  it('lets the link through when the answer is yes, and holds the page on reload or close', async () => {
+    await dirtyEditor();
+    window.confirm = vi.fn(() => true);
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    link().dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(false);
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+  });
+
+  it('asks nothing when there is nothing unsaved', async () => {
+    await mount(h(PlanEditor, { plan: null, preview: true }));
+    const confirm = vi.fn(() => true); window.confirm = confirm;
+    link().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    expect(confirm).not.toHaveBeenCalled();
+  });
+});

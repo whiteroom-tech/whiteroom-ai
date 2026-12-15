@@ -60,9 +60,14 @@ export interface SignInViewProps {
   freeSignUp?: boolean;
   /** Land on / rather than Fleet key when nothing else is asked for (FREE_PLAN on). */
   landOnRoot?: boolean;
+  /** Sent here by the business case import (Agent ROI MVP §4.5): the subtitle says what signing in is for. */
+  forBusinessCase?: boolean;
 }
 
-export function SignInView({ freeSignUp = false, landOnRoot = false }: SignInViewProps) {
+/** The subtitle when the business case import sent this sign-in. */
+export const BUSINESS_CASE_SUBHEADING = 'Sign in to save your business case. It stays private to you.';
+
+export function SignInView({ freeSignUp = false, landOnRoot = false, forBusinessCase = false }: SignInViewProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState('');
@@ -189,11 +194,13 @@ export function SignInView({ freeSignUp = false, landOnRoot = false }: SignInVie
     : (returning ? 'Welcome back' : 'Sign in to WhiteRoom');
   const subheading = enterprise
     ? 'This is the company console. Your team’s fleets stay in the workspace.'
-    : returning
-      ? 'Sign in to your dashboard.'
-      : freeSignUp
-        ? 'New here? Signing in creates your Free account and opens your Sandbox.'
-        : 'New here? Signing in creates your account and provisions your fleet.';
+    : forBusinessCase
+      ? BUSINESS_CASE_SUBHEADING
+      : returning
+        ? 'Sign in to your dashboard.'
+        : freeSignUp
+          ? 'New here? Signing in creates your Free account and opens your Sandbox.'
+          : 'New here? Signing in creates your account and provisions your fleet.';
 
   return (
     <ThemedShell className="min-h-screen font-sans flex flex-col">

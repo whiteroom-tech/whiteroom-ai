@@ -16,6 +16,11 @@ export const ROUTES = {
   fleetKey: '/fleet-key',
   settings: '/settings',
   organization: '/organization',
+  /** Business cases (Agent ROI MVP §5): outside the fleet layout, no fleet needed. */
+  businessCase: '/business-case',
+  businessCaseNew: '/business-case/new',
+  /** The calculator's hand-off (§4): reachable without a session. */
+  businessCaseImport: '/business-case/import',
   signOut: '/auth/sign-out',
 } as const;
 

@@ -88,6 +88,7 @@ jobs:
           docker exec pg createdb -h 127.0.0.1 -U postgres wr_dept_test
           docker exec pg createdb -h 127.0.0.1 -U postgres wr_dept_rules_test
           docker exec pg createdb -h 127.0.0.1 -U postgres wr_dept_access_test
+          docker exec pg createdb -h 127.0.0.1 -U postgres wr_roi_test
       - name: Migration runner against Postgres
         if: matrix.dir == 'apps/dashboard'
         working-directory: apps/dashboard
@@ -157,3 +158,13 @@ jobs:
           DB_USER: postgres
           PGUSER: postgres
         run: npx vitest run src/__tests__/org-department-access.db.test.ts
+      - name: Business cases against Postgres
+        if: matrix.dir == 'apps/dashboard'
+        working-directory: apps/dashboard
+        env:
+          WR_TEST_DATABASE: wr_roi_test
+          DB_HOST: 127.0.0.1
+          DB_PORT: "5432"
+          DB_USER: postgres
+          PGUSER: postgres
+        run: npx vitest run src/__tests__/roi-plans.db.test.ts

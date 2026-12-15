@@ -28,7 +28,8 @@ export function initAnalytics() {
       before_send: (event) => {
         if (window.location.pathname.startsWith('/auth/') ||
             window.location.pathname.startsWith('/settings/confirm-email') ||
-            window.location.pathname === '/sign-in') return null;
+            window.location.pathname === '/sign-in' ||
+            isPrivatePath(window.location.pathname)) return null;
         if (event?.properties) {
           event.properties = scrubAnalyticsProperties(event.properties);
         }
@@ -48,16 +49,29 @@ export const analytics = {
   identify(id: string, properties?: Record<string, unknown>) { void loaded?.then((p) => p.identify(id, properties)); },
 };
 
+/**
+ * Business cases (Agent ROI MVP §7): nothing is captured on these pages, and a path naming one
+ * (its plan id) is cut to the section, so no input or plan id reaches analytics from a
+ * referrer or a later page's URL either.
+ */
+const PRIVATE_PREFIX = '/business-case';
+export function isPrivatePath(pathname: string): boolean {
+  return pathname === PRIVATE_PREFIX || pathname.startsWith(PRIVATE_PREFIX + '/');
+}
+const safePath = (pathname: string) => (isPrivatePath(pathname) ? PRIVATE_PREFIX : pathname);
+
 export function scrubAnalyticsProperties(properties: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(properties).flatMap(([key, value]) => {
     if (/token|password|secret|api.?key/i.test(key)) return [];
     if (typeof value === 'string' && /^https?:\/\//i.test(value)) {
       try {
         const url = new URL(value);
-        value = `${url.origin}${url.pathname}`;
+        value = `${url.origin}${safePath(url.pathname)}`;
       } catch {
         value = '[invalid URL]';
       }
+    } else if (typeof value === 'string' && isPrivatePath(value.split(/[?#]/)[0])) {
+      value = PRIVATE_PREFIX;
     } else if (value && typeof value === 'object' && !Array.isArray(value)) {
       value = scrubAnalyticsProperties(value as Record<string, unknown>);
     }

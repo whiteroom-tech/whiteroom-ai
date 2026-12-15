@@ -371,3 +371,18 @@ describe('the matcher', () => {
     for (const path of ['/home', '/sign-in', '/api/auth/session']) expect(matched.test(path)).toBe(true);
   });
 });
+
+describe('business case planner gate', () => {
+  afterEach(() => { delete process.env.WR_ROI_PLANNER; delete process.env.FREE_PLAN; });
+  it('is absent while the planner is off, before any sign-in redirect', () => {
+    for (const path of ['/business-case', '/business-case/new', '/business-case/import']) {
+      expect(verdict(proxy(req(APP, path)))).toBe('notFound');
+    }
+    process.env.WR_ROI_PLANNER = 'on';
+    process.env.FREE_PLAN = 'invite';
+    expect(verdict(proxy(req(APP, '/business-case')))).toBe('notFound');
+    process.env.FREE_PLAN = 'public';
+    expect(verdict(proxy(req(APP, '/business-case')))).toBe('redirect:/sign-in');
+    expect(verdict(proxy(req(APP, '/business-case/import')))).toBe('pass');
+  });
+});
