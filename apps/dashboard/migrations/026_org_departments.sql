@@ -5,7 +5,7 @@
 -- WR_ORG_DEPARTMENTS on, except that every sync includes department rules
 -- that exist, whatever the flag, so turning it off never strips them.
 --
--- Needs 024 and 025. Apply it (with 027) before WR_ORG_DEPARTMENTS goes on,
+-- Needs 024 and 025. Apply it before WR_ORG_DEPARTMENTS goes on,
 -- and before deploying a dashboard whose org baseline sync reads these tables:
 -- from department rules on, every sync and the card read them, whatever the flag.
 --

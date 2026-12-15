@@ -138,6 +138,31 @@ describe('org console, People and fleets', () => {
     expect(text()).toContain('Delete department');
   });
 
+  it('departments: rename, the Manager switch and delete each call their action and say what happened', async () => {
+    const acts = await import('@/lib/organization-actions');
+    for (const f of [acts.renameOrgDepartment, acts.setOrgDepartmentManager, acts.deleteOrgDepartment]) vi.mocked(f).mockResolvedValue({ ok: true });
+    render({ mine: mineFor('owner'), departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: true }], rules: 1 }] });
+    act(() => (el.querySelector('button[aria-expanded]') as HTMLButtonElement).click());
+    const name = el.querySelector('input[aria-label="Name of Claims"]') as HTMLInputElement;
+    const renameBtn = () => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Rename')!;
+    expect(renameBtn().disabled).toBe(true);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, '  Claims   West ');
+      name.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => renameBtn().click());
+    expect(acts.renameOrgDepartment).toHaveBeenCalledWith('d1', '  Claims   West ');
+    expect(text()).toContain('Renamed to Claims West.');
+    await act(async () => (el.querySelector('input[role="switch"]') as HTMLInputElement).click());
+    expect(acts.setOrgDepartmentManager).toHaveBeenCalledWith('u2', false);
+    expect(text()).toContain('ana@acme.test no longer manages Claims.');
+    act(() => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Delete department')!.click());
+    expect(text()).toContain("Its rules come off its 1 fleet. The org's rules stay. Its 1 person stays in the org with no department.");
+    await act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Delete')!.click());
+    expect(acts.deleteOrgDepartment).toHaveBeenCalledWith('d1');
+    expect(text()).toContain("Claims deleted. 1 person has no department now; their 1 fleet gets only the org's rules.");
+  });
+
   it('shows a member the members list and Leave only, and no other tab', () => {
     render({ mine: mineFor('member') });
     expect(text()).toContain('Members');

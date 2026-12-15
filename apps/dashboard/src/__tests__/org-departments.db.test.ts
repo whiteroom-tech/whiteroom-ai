@@ -106,6 +106,19 @@ suite('departments against Postgres', () => {
     expect((await dept.readDepartments('t-o')).every((d) => d.people.length === 0)).toBe(true);
   });
 
+  it('refuses another org’s department by id, an invited member as manager, and logs nothing for a rename to the same name', async () => {
+    const theirs = await dept.createDepartment({ ...admin, actor: { id: 't-x', email: null }, orgId: 't-o2' }, 'Theirs');
+    await expect(dept.renameDepartment(admin, theirs, 'Mine now')).rejects.toThrow('That department no longer exists. Reload.');
+    await expect(dept.deleteDepartment(admin, theirs)).rejects.toThrow('That department no longer exists. Reload.');
+    await expect(dept.placeMember(admin, 't-mem', theirs)).rejects.toThrow();
+    expect((await q(`SELECT name FROM org_departments WHERE id = $1`, [theirs]))[0].name).toBe('Theirs');
+    await expect(dept.setManager(admin, 't-inv', true)).rejects.toThrow('No such member.');
+    const claims = await dept.createDepartment(admin, 'Claims');
+    await q(`DELETE FROM organization_audit_log`);
+    await dept.renameDepartment(admin, claims, ' Claims ');
+    expect(await q(`SELECT 1 FROM organization_audit_log`)).toHaveLength(0);
+  });
+
   it('logs a manager change once: setting the same value again writes nothing', async () => {
     const claims = await dept.createDepartment(admin, 'Claims');
     await dept.placeMember(admin, 't-mem', claims);
