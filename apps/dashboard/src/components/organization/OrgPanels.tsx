@@ -70,8 +70,8 @@ export function OrgSummary({ org }: { org: OrgDetail }) {
   const fleets = org.fleets ?? [];
   const live = org.usageWindowDays !== null;
   const agents = uniqueFleets(fleets).reduce((n, f) => n + (f.agentCount ?? 0), 0);
-  const calls = fleets.reduce((n, f) => n + (f.spend?.calls ?? 0), 0);
-  const cost = fleets.reduce((n, f) => n + (f.spend?.costMicros ?? 0), 0);
+  const calls = uniqueFleets(fleets).reduce((n, f) => n + (f.spend?.calls ?? 0), 0);
+  const cost = uniqueFleets(fleets).reduce((n, f) => n + (f.spend?.costMicros ?? 0), 0);
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
@@ -139,10 +139,10 @@ export const field: React.CSSProperties = {
   padding: '8px 10px', color: 'var(--tx)', fontSize: 'var(--fs-md)', fontFamily: 'inherit',
 };
 
-/** What a server action said: shown by StatusLine. */
 /** One row per fleet: a fleet listed under two owners counts once in totals. */
 export const uniqueFleets = (fleets: OrgFleetRow[]): OrgFleetRow[] => [...new Map(fleets.map((f) => [f.fleetId, f])).values()];
 
+/** What a server action said: shown by StatusLine. */
 export type ActionMessage = { tone: 'ok' | 'bad'; text: string } | null;
 
 /** The ▾ inside a .wr-select. */
