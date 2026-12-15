@@ -116,10 +116,9 @@ export function CardRow({ label, note, startOpen = false, className, heading = f
  * One section of the collapsed view as one card: its title (with an optional quiet line
  * and links on the right), then closed rows. A row that is its own `.wr-pcard` sits flush inside it.
  */
-export function PerfCard({ id, title, sub, aside, className, children }: {
+export function PerfCard({ id, title, aside, className, children }: {
   id: string;
   title: React.ReactNode;
-  sub?: React.ReactNode;
   aside?: React.ReactNode;
   className?: string;
   children: React.ReactNode;
@@ -128,7 +127,6 @@ export function PerfCard({ id, title, sub, aside, className, children }: {
     <section aria-labelledby={id} className={`wr-pgroup${className ? ` ${className}` : ''}`}>
       <div className="wr-pgroup__hd">
         <h2 id={id} className="wr-section-head__title">{title}</h2>
-        {sub && <span className="wr-cap">{sub}</span>}
         {aside && <span className="wr-cap wr-pgroup__aside">{aside}</span>}
       </div>
       {children}

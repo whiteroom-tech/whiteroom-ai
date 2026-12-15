@@ -154,7 +154,7 @@ describe('Rules: one card, By rule and Model routing as closed rows', () => {
     expect(rules).toContain('href="/runs?show=rules"');
     expect(rules).toContain('href="/controls"');
     expect(rules).not.toContain('aria-expanded="true"');
-    expect(row(rules, 'By rule')).toEqual({ expanded: false, text: '› By rule Model allowlist 40 · Spend cap 12 · 1 more' });
+    expect(row(rules, 'By rule')).toEqual({ expanded: false, text: '› By rule Model allowlist 40 · Spend cap 12 · 1 more · Blocked, paused or stopped 3' });
     expect(row(rules, 'Model routing')).toEqual({ expanded: false, text: '› Model routing Watch now · $5.00 saved (estimate)' });
     // Closed: no bars drawn.
     expect(rules).not.toContain('role="meter"');
@@ -166,6 +166,7 @@ describe('Rules: one card, By rule and Model routing as closed rows', () => {
     expect(byRuleNote([r('A', 3), r('B', 2)], 0, 0)).toBe('A 3 · B 2');
     expect(byRuleNote([r('A', 3000), r('B', 2), r('C', 1), r('D', 1)], 0, 0)).toBe('A 3,000 · B 2 · 2 more');
     expect(byRuleNote([], 4, 1)).toBe('Blocked, paused or stopped 4 · Alerts sent 1');
+    expect(byRuleNote([r('A', 3), r('B', 2), r('C', 1)], 4, 1)).toBe('A 3 · B 2 · 1 more · Blocked, paused or stopped 4 · Alerts sent 1');
     const could = { calls: 41, unpricedCalls: 0, baselineMicros: 0, costMicros: 0 };
     expect(routingNote([], null, could, null)).toBe('Off now · 41 calls could use a cheaper model');
     expect(routingNote(null, { micros: -500_000, measured: true, partial: false, partOfFleet: false }, null, null)).toBe('Mode not known · $0.500 more spent');

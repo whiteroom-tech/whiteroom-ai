@@ -194,14 +194,16 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
   );
 }
 
-/** By rule's closed line: the two rules that caught the most, each with its count, and how many more are inside. */
+/** By rule's closed line: the two rules that caught the most, each with its count, how many more are inside, then Blocked, paused or stopped and Alerts sent when non-zero. */
 export function byRuleNote(top: CaughtRow[], stopped: number, alerts: number): string {
-  if (top.length === 0) {
-    return [stopped > 0 && `Blocked, paused or stopped ${fmtCount(stopped)}`, alerts > 0 && `Alerts sent ${fmtCount(alerts)}`].filter(Boolean).join(' · ');
-  }
   const said = top.slice(0, 2).map((r) => `${r.label} ${fmtCount(r.blocked + r.wouldBlock)}`);
   const more = top.length - said.length;
-  return [...said, more > 0 ? `${more} more` : ''].filter(Boolean).join(' · ');
+  return [
+    ...said,
+    more > 0 && `${more} more`,
+    stopped > 0 && `Blocked, paused or stopped ${fmtCount(stopped)}`,
+    alerts > 0 && `Alerts sent ${fmtCount(alerts)}`,
+  ].filter(Boolean).join(' · ');
 }
 
 /**

@@ -89,7 +89,7 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
   priorHourly?: FleetHourlyResult | null;
   /** The range's "Saved by WhiteRoom" per local day, micros, from the audit read behind the Saved tile; null on older engines. */
   savedByDay?: Record<string, number> | null;
-  /** Every closed row starts open (Savings, the Rules rows, Recommendations' closed row): tests and the preview only. */
+  /** Opens Savings, By rule, Model routing (and its nested rows) and Recommendations' closed row; Spend by model and Cost prediction stay closed. Tests and the preview only. */
   startOpen?: boolean;
 }) {
   const s = data.summary;
