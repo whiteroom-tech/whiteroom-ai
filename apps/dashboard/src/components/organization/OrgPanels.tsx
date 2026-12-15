@@ -436,9 +436,7 @@ export function departmentText(e: OrgAuditEntry): string {
 /** The org console's filter chips on Membership activity (spec D2); `create` shows under All only. */
 export const AUDIT_FILTERS = {
   all: { label: 'All', actions: null },
-  joined: { label: 'Joined and left', actions: ['member.add', 'invite.accept', 'member.remove', 'member.leave'] },
-  roles: { label: 'Role changes', actions: ['member.role'] },
-  invitations: { label: 'Invitations', actions: ['member.invite', 'invite.revoke', 'invite.decline'] },
+  people: { label: 'People', actions: ['member.add', 'invite.accept', 'member.remove', 'member.leave', 'member.role', 'member.invite', 'invite.revoke', 'invite.decline'] },
   departments: { label: 'Departments', actions: ['department.create', 'department.rename', 'department.delete', 'department.member', 'department.manager'] },
 } as const satisfies Record<string, { label: string; actions: readonly string[] | null }>;
 export type AuditFilter = keyof typeof AUDIT_FILTERS;

@@ -221,7 +221,7 @@ export function OrgBaselineCard({ data, fleets, fleetIds, windowDays, actions = 
         })}
         <button type="button" className="wr-orgb-row" aria-pressed={pick === 'fleets'} onClick={() => setPick(pick === 'fleets' ? null : 'fleets')}>
           <span className="wr-orgb-row__name">Fleets</span>
-          <span className="wr-orgb-row__val">{fleetsWord(sum.covered)} · {sum.leftOut} left out · Sandbox fleets never included</span>
+          <span className="wr-orgb-row__val">{[fleetsWord(sum.covered), sum.leftOut > 0 && `${sum.leftOut} left out`, 'Sandbox fleets never included'].filter(Boolean).join(' · ')}</span>
           <span className="wr-orgb-row__chev" aria-hidden="true">›</span>
         </button>
         <button type="button" className="wr-orgb-row" aria-pressed={pick === 'changes'} onClick={() => setPick(pick === 'changes' ? null : 'changes')}>
@@ -238,7 +238,8 @@ export function OrgBaselineCard({ data, fleets, fleetIds, windowDays, actions = 
         )}
       </Panel>
 
-      <Panel id="org-baseline-side">
+      {/* The panel beside the card shows only with something in it: a picked row, or fleets that need attention. Idle, the card runs full width. */}
+      {(pick !== null || attention.length > 0) && <Panel id="org-baseline-side">
         {pick && pick !== 'attention' && pick !== 'fleets' && pick !== 'changes' && pick !== 'departments' ? (
           <RuleEditor key={`${pick}|${byType.get(pick)?.version ?? 0}`} type={pick} rule={byType.get(pick) ?? null} covered={cov.covered} fleets={fleets}
             windowDays={windowDays} start={data.setup} save={(r) => actions.save([r])} onClose={() => setPick(null)} onSaved={() => { setPick(null); router.refresh(); }} />
@@ -251,7 +252,7 @@ export function OrgBaselineCard({ data, fleets, fleetIds, windowDays, actions = 
         ) : (
           <AttentionPanel attention={attention} covered={sum.covered} actions={actions} onRetried={() => router.refresh()} />
         )}
-      </Panel>
+      </Panel>}
     </div>
   );
 }

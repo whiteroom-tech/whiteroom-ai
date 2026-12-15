@@ -83,6 +83,6 @@ describe('Membership activity, hydration', () => {
     const recoverable = vi.fn();
     await act(async () => { root = hydrateRoot(el, h(ActivityRow, { audit, members: [] }), { onRecoverableError: recoverable }); });
     expect(recoverable).not.toHaveBeenCalled();
-    expect(el.querySelector('#org-activity-button')!.textContent).toContain('· Dec 14');
+    expect(el.querySelector('#org-activity-button')!.textContent).toBe('›Membership activityLast change Dec 14');
   });
 });

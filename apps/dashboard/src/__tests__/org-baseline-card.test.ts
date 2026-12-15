@@ -256,6 +256,36 @@ describe('Org baseline card', () => {
     for (const s of ['24 hours', '7 days', '30 days', 'All fleets', 'Off where a regulation applies', 'Each control, in each fleet', 'What the controls caught']) expect(text()).toContain(s);
   });
 
+  it('nothing to do: no panel beside the card, no "0 left out"; picking a row brings the panel back', () => {
+    tab({ ...LIVE, excluded: [], statuses: [st('claims-intake'), st('lead-gen'), st('renewals'), st('qa-bench')] });
+    expect(document.querySelector('[aria-label="Org baseline totals"]')!.textContent).toContain('Every fleet is up to date');
+    expect(document.querySelector('#org-baseline-side')).toBeNull();
+    expect(row('Fleets')!.textContent).toBe('Fleets4 fleets · Sandbox fleets never included›');
+    click(row('Spend cap'));
+    expect(document.querySelector('#org-baseline-side')).not.toBeNull();
+    click(row('Spend cap'));
+    expect(document.querySelector('#org-baseline-side')).toBeNull();
+  });
+
+  it('the controls grid starts closed with how many controls are on; its key and side panel show once it is open', () => {
+    tab(LIVE);
+    const head = document.querySelector('#org-controls-grid-button') as HTMLButtonElement;
+    expect(head.getAttribute('aria-expanded')).toBe('false');
+    expect(head.textContent).toBe('›Each control, in each fleet2 of 6 controls on');
+    expect(document.querySelector('#org-controls-grid-panel')!.hasAttribute('hidden')).toBe(true);
+    expect(document.querySelector('.wr-org-modekey')).toBeNull();
+    click(head);
+    expect(head.getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelector('#org-controls-grid-panel')!.hasAttribute('hidden')).toBe(false);
+    expect(document.querySelector('.wr-org-modekey')!.textContent).toContain('Enforce stops');
+    expect(document.querySelector('#org-ctl-side')!.textContent).toContain('Pick a cell to see it');
+    // Tile captions don't repeat the window the switch above already names.
+    const totals = document.querySelector('section[aria-label="Totals"]')!.textContent!;
+    expect(totals).toContain('blocked, paused or stopped');
+    expect(totals).not.toContain('blocked, paused or stopped,');
+    expect(totals).toContain('Calls flagged38by any control');
+  });
+
   it('Retry shows progress and refreshes; the problem stays until the page says otherwise', async () => {
     tab(LIVE);
     click(btn('Retry'));

@@ -1,15 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Hint, Icon, Tag } from '@whiteroom/ui';
 import { Disclosure } from '@/components/agent/Disclosure';
 import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
 import { leaveOrg } from '@/lib/organization-actions';
 import type { OrgAuditEntry, OrgFleetRow, OrgMemberRow } from '@/lib/organizations';
-import { fmtCost, fmtCount, fmtDay, fmtTime, fmtTokens, plural } from '@/lib/format';
+import { fmtCost, fmtCount, fmtDay, fmtTime, plural } from '@/lib/format';
 import { useViewerZone } from '@/hooks/useViewerZone';
-import { AUDIT_FILTERS, StatusLine, ago, describeAudit, uniqueFleets, useAction, type AuditFilter } from './OrgPanels';
+import { AUDIT_FILTERS, StatusLine, ago, describeAudit, useAction, type AuditFilter } from './OrgPanels';
 import css from './rows.module.css';
 
 // The org console's closed rows under the People card (People and fleets
@@ -32,11 +32,14 @@ const DOT = (s: string) => (s === 'working' ? 'var(--ok)' : s === 'paused' || s 
 /** Working first, then paused and resting, then the rest in the engine's order. */
 const RANK = (s: string) => (s === 'working' ? 0 : s === 'paused' || s === 'resting' ? 1 : 2);
 
-/** Every status but idle, each a dot and a word ("2 handover out"); "All idle" when a fleet's agents are all idle. */
-function ActiveNow({ f }: { f: OrgFleetRow }) {
+const busyOf = (f: OrgFleetRow) => {
   const by = f.byStatus ?? {};
-  const busy = Object.keys(by).filter((s) => s !== 'idle' && by[s] > 0).sort((a, b) => RANK(a) - RANK(b));
-  if (busy.length === 0) return <span className={css.mute}>{(f.agentCount ?? 0) > 0 || Object.keys(by).length ? 'All idle' : '—'}</span>;
+  return Object.keys(by).filter((s) => s !== 'idle' && by[s] > 0).sort((a, b) => RANK(a) - RANK(b));
+};
+
+/** The busy statuses, each a dot and a word ("2 handover out"). */
+function ActiveNow({ f, busy }: { f: OrgFleetRow; busy: string[] }) {
+  const by = f.byStatus ?? {};
   return (
     <span className={css.active}>
       {busy.map((s) => (
@@ -46,23 +49,40 @@ function ActiveNow({ f }: { f: OrgFleetRow }) {
   );
 }
 
+/** A heartbeat this recent means the agents' statuses are live; older, the fleet shows when it was last seen. */
+const LIVE_MS = 15 * 60_000;
+
+/**
+ * Status: any agent not idle is shown whatever the heartbeat's age (the
+ * heartbeat is stamped only when a watch starts or a task ends, so a paused or
+ * long-running fleet's is old). All idle: "All idle" if seen in the last 15
+ * minutes, else when it was last seen; that part waits for the client to know now.
+ */
+function FleetStatus({ f, now }: { f: OrgFleetRow; now: number | null }) {
+  const busy = busyOf(f);
+  if (busy.length > 0) return <ActiveNow f={f} busy={busy} />;
+  if (now === null) return null;
+  const seen = f.lastHeartbeat ? new Date(f.lastHeartbeat).getTime() : NaN;
+  if (Number.isFinite(seen) && now - seen <= LIVE_MS) return <span className={css.mute}>All idle</span>;
+  return <span className={css.mute}>{Number.isFinite(seen) ? `Last seen ${ago(f.lastHeartbeat)}` : 'Never seen'}</span>;
+}
+
 const FLEETS_DOWN_HINT = 'Live state is unavailable right now — the engine could not be reached. Fleet ownership below is still current.';
 
-/** Fleets: one closed row ("6 fleets · 43 agents · 12.4K calls last 7 days"); the table and the people filter inside. */
-export function FleetsRow({ fleets, members, windowDays, fleetHref, defaultOpen = false }: {
+/** Fleets: one closed row ("6 fleets"; the tiles above carry the totals); the table and the people filter inside. */
+export function FleetsRow({ fleets, members, windowDays, fleetHref }: {
   fleets: OrgFleetRow[];
   members: OrgMemberRow[];
   /** Null when the engine couldn't be reached: ownership only. */
   windowDays: number | null;
   /** Each fleet id links here (Overview filtered to it). */
   fleetHref: (fleetId: string) => string;
-  /** A department's manager: the row starts open, as it is their main list. */
-  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(false);
   const [picked, setOwner] = useState('');
-  // Last seen is relative to now: it waits for the client (null while server-rendering), so hydration matches.
+  // Status is relative to now: it waits for the client (the zone is null while server-rendering), so hydration matches.
   const zone = useViewerZone();
+  const now = zone === null ? null : Date.now();
   const names = namesOf(members);
   const owners = [...new Map(fleets.map((f) => [f.ownerUserId, names.owner(f)]))].sort((a, b) => a[1].localeCompare(b[1]));
   // A pick whose owner no longer has a fleet (after a refresh) falls back to everyone, never an empty table.
@@ -70,11 +90,9 @@ export function FleetsRow({ fleets, members, windowDays, fleetHref, defaultOpen 
   const shown = owner ? fleets.filter((f) => f.ownerUserId === owner) : fleets;
   const count = new Set(fleets.map((f) => f.fleetId)).size;
   const down = windowDays === null;
-  const agents = uniqueFleets(fleets).reduce((n, f) => n + (f.agentCount ?? 0), 0);
-  const calls = uniqueFleets(fleets).reduce((n, f) => n + (f.spend?.calls ?? 0), 0);
   const summary = count === 0 ? 'No member has a fleet yet.'
     : down ? `${count} ${plural(count, 'fleet')} · usage couldn’t load, ownership is current`
-    : `${count} ${plural(count, 'fleet')} · ${fmtCount(agents)} ${plural(agents, 'agent')} · ${fmtTokens(calls)} ${plural(calls, 'call')} last ${windowDays} days`;
+    : `${count} ${plural(count, 'fleet')}`;
 
   const filter = open && owners.length > 1 ? (
     <span className="wr-select">
@@ -89,7 +107,7 @@ export function FleetsRow({ fleets, members, windowDays, fleetHref, defaultOpen 
   return (
     <Disclosure id="org-fleets" title="Fleets" summary={summary} tone={down && count > 0 ? 'warn' : undefined}
       open={open} onToggle={() => setOpen((v) => !v)} flush={count > 0}
-      actions={<><Hint text={down ? FLEETS_DOWN_HINT : `Fleets owned by active members. Calls and spend cover the last ${windowDays} days.`} />{filter}</>}>
+      actions={<><Hint text={down ? FLEETS_DOWN_HINT : `Fleets owned by active members. Spend covers the last ${windowDays} days.`} />{filter}</>}>
       {count === 0 ? (
         <p className={css.empty}>No member has a fleet yet.</p>
       ) : (
@@ -100,9 +118,8 @@ export function FleetsRow({ fleets, members, windowDays, fleetHref, defaultOpen 
                 <span role="columnheader">Fleet</span>
                 <span role="columnheader">Owner</span>
                 <span role="columnheader" className="is-right">Agents</span>
-                <span role="columnheader">Active now</span>
+                <span role="columnheader">Status</span>
                 <span role="columnheader" className="is-right">{down ? 'Spend' : `Spend, ${windowDays} days`}</span>
-                <span role="columnheader">Last seen</span>
               </div>
             </div>
             <div role="rowgroup">
@@ -115,12 +132,11 @@ export function FleetsRow({ fleets, members, windowDays, fleetHref, defaultOpen 
                     {f.exists ? (
                       <>
                         <span role="cell" className="is-right is-num">{fmtCount(f.agentCount ?? 0)}</span>
-                        <span role="cell" className={css.wrap}><ActiveNow f={f} /></span>
+                        <span role="cell" className={css.wrap}><FleetStatus f={f} now={now} /></span>
                         <span role="cell" className="is-right is-num">{fmtCost(f.spend?.costMicros ?? 0)}</span>
-                        <span role="cell" className={css.mute}>{zone === null ? '' : ago(f.lastHeartbeat)}</span>
                       </>
                     ) : (
-                      <span role="cell" aria-colspan={4} className={`${css.mute} ${css.span4}`}>
+                      <span role="cell" aria-colspan={3} className={`${css.mute} ${css.span3}`}>
                         {down ? 'Usage unavailable' : 'No activity recorded on the engine yet'}
                       </span>
                     )}
@@ -141,10 +157,17 @@ const ACTIVITY_HINT = (departments: boolean) =>
 /** "Dec 14, 9:05 pm". */
 const when = (iso: string) => [fmtDay(iso), fmtTime(iso)].filter(Boolean).join(', ');
 
-/** Membership activity: a closed row that says the newest entry; filter chips and the log inside. */
+/** How many log entries show before "Show all". */
+const FIRST = 10;
+
+/** Membership activity: a closed row that says when the last change was; filter chips and the log (latest 10, then Show all) inside. */
 export function ActivityRow({ audit, members }: { audit: OrgAuditEntry[]; members: OrgMemberRow[] }) {
   const [open, setOpen] = useState(false);
   const [picked, setFilter] = useState<AuditFilter>('all');
+  const [all, setAll] = useState(false);
+  const firstHidden = useRef<HTMLDivElement>(null);
+  // Show all moves the keyboard to the first entry it revealed (the button itself goes away).
+  useEffect(() => { if (all) firstHidden.current?.focus(); }, [all]);
   const names = namesOf(members);
   // Only an org that uses departments sees them named here.
   const departments = audit.some((e) => e.action.startsWith('department.'));
@@ -155,10 +178,9 @@ export function ActivityRow({ audit, members }: { audit: OrgAuditEntry[]; member
   const shown = actions ? audit.filter((e) => actions.includes(e.action)) : audit;
   // Dates wait for the viewer's zone (null while server-rendering), so hydration matches.
   const zone = useViewerZone();
-  const latest = audit[0] ? describeAudit(audit[0], names.email) : null;
-  const summary = latest
-    ? `Latest: ${[[latest.actor, latest.verb, latest.target, latest.dept].filter(Boolean).join(' '), zone === null ? '' : fmtDay(audit[0].createdAt)].filter(Boolean).join(' · ')}`
-    : 'Nothing yet.';
+  const day = audit[0] && zone !== null ? fmtDay(audit[0].createdAt) : '';
+  const summary = audit.length === 0 ? 'Nothing yet.' : day ? `Last change ${day}` : 'Last change';
+  const listed = all ? shown : shown.slice(0, FIRST);
 
   return (
     <Disclosure id="org-activity" title="Membership activity" summary={summary} open={open} onToggle={() => setOpen((v) => !v)} flush
@@ -166,16 +188,16 @@ export function ActivityRow({ audit, members }: { audit: OrgAuditEntry[]; member
       <div className={css.acthead}>
         <div className="wr-org-chips" role="group" aria-label="Show">
           {chips.map((k) => (
-            <button key={k} type="button" className="wr-org-chip" aria-pressed={filter === k} onClick={() => setFilter(k)}>{AUDIT_FILTERS[k].label}</button>
+            <button key={k} type="button" className="wr-org-chip" aria-pressed={filter === k} onClick={() => { setFilter(k); setAll(false); }}>{AUDIT_FILTERS[k].label}</button>
           ))}
         </div>
       </div>
       {shown.length === 0 ? (
         <p className={css.empty}>{audit.length === 0 ? 'Nothing yet.' : 'Nothing of this kind in the latest 30.'}</p>
-      ) : shown.map((e) => {
+      ) : listed.map((e, i) => {
         const d = describeAudit(e, names.email);
         return (
-          <div key={e.id} className={css.entry}>
+          <div key={e.id} className={css.entry} ref={i === FIRST ? firstHidden : undefined} tabIndex={i === FIRST ? -1 : undefined}>
             <time dateTime={e.createdAt}>{zone === null ? null : when(e.createdAt)}</time>
             <div>
               <b>{d.actor}</b>{d.staff && <> <Tag tone="ho">WhiteRoom support</Tag></>} <span>{d.verb}</span>
@@ -184,6 +206,9 @@ export function ActivityRow({ audit, members }: { audit: OrgAuditEntry[]; member
           </div>
         );
       })}
+      {!all && shown.length > FIRST && (
+        <div className={css.more}><Button variant="ghost" size={28} onClick={() => setAll(true)}>Show all ({shown.length})</Button></div>
+      )}
     </Disclosure>
   );
 }
