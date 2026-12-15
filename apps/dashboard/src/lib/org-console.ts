@@ -23,14 +23,18 @@ export const ORG_TAB_LABELS: Record<OrgTab, string> = {
   people: 'People and fleets',
 };
 
-/** The tabs this role sees: a member sees only People and fleets (members list and Leave), as today. */
-export function tabsFor(role: OrgRole | null): readonly OrgTab[] {
-  return role && canManage(role) ? ORG_TABS : ['people'];
+/**
+ * The tabs this role sees: a member sees only People and fleets (members list
+ * and Leave), as today; a department's manager (`deptManager`, department
+ * managers MVP §3.2) all four, over their department.
+ */
+export function tabsFor(role: OrgRole | null, deptManager = false): readonly OrgTab[] {
+  return deptManager || (role && canManage(role)) ? ORG_TABS : ['people'];
 }
 
 /** `?tab=`: an unknown or unseen tab falls back to the role's first. */
-export function pickTab(raw: string | string[] | undefined, role: OrgRole | null): OrgTab {
-  const seen = tabsFor(role);
+export function pickTab(raw: string | string[] | undefined, role: OrgRole | null, deptManager = false): OrgTab {
+  const seen = tabsFor(role, deptManager);
   return typeof raw === 'string' && (seen as readonly string[]).includes(raw) ? (raw as OrgTab) : seen[0];
 }
 
@@ -49,6 +53,9 @@ export function tabHref(tab: OrgTab, w: OrgWindow = 7, extra: Record<string, str
 /**
  * What a member's org owners and admins see once the member accepts (spec D3),
  * as it ends "…see …". Used by the invite card and the one-time notice, so the
- * two say the same.
+ * two say the same (with DEPARTMENT_VIEWERS for who sees it, departments on).
  */
 export const ORG_SHARES = 'the agent fleets you own: their usage, agent names, the models they call and where they run, risk ratings, compliance gaps and control settings';
+
+/** Who sees ORG_SHARES with departments on (department managers MVP §3.3): the member's department manager too. */
+export const DEPARTMENT_VIEWERS = 'org owners, admins and your department’s manager';

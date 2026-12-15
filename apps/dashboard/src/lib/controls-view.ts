@@ -9,7 +9,7 @@ import type {
 } from '@/lib/whiteroom/types';
 import { convertSpendCap, engineTakes, RULE_CATEGORY, tallyTotal, UNKNOWN_RULE, unhandledType, type GovernanceTally } from '@/lib/governance';
 import { MODE_LABEL, NOTIFY } from '@/lib/vocab';
-import { DAY_MS, fmtCount, fmtDay, ordinal, plural } from '@/lib/format';
+import { DAY_MS, fmtCount, fmtDay, ordinal, plural, possessive } from '@/lib/format';
 
 // ── Sentences ───────────────────────────────────────────────────────
 
@@ -351,11 +351,34 @@ export const ownRules = <R extends Pick<GovernanceRule, 'orgRuleId'>>(rules: rea
  * fleet's own cap: the org's cap of the same unit and period, both in
  * Enforce with the same response, is lower or higher. Null when there's no
  * such org cap, the caps are equal, or either only watches.
+ *
+ * With a department's cap of the same unit and period on the fleet
+ * (`sources` names it, department managers MVP §3.3), said on any of those
+ * caps: of the caps in Enforce, the lowest that stops calls applies; one that
+ * only alerts is never compared with one that blocks, so a lower alert says
+ * both; a department cap on Watch only records.
  */
-export function orgCapNote(rule: GovernanceRule, rules: readonly GovernanceRule[]): string | null {
+export function orgCapNote(rule: GovernanceRule, rules: readonly GovernanceRule[], sources: Readonly<Record<string, { kind: string; name: string }>> = {}): string | null {
+  if (rule.ruleType !== 'spend_cap') return null;
+  const deptOf = (r: GovernanceRule) => (r.orgRuleId && sources[r.orgRuleId]?.kind === 'department' ? sources[r.orgRuleId].name : null);
+  const p = rule.params as SpendCapParams;
+  const caps = rules.filter((o) => o.ruleType === 'spend_cap' && (o.params as SpendCapParams).unit === p.unit && (o.params as SpendCapParams).scope === p.scope);
+  if (caps.some(deptOf)) {
+    const who = (r: GovernanceRule, start = false) => { const d = deptOf(r); return d ? possessive(d) : r.orgRuleId ? `${start ? 'The' : 'the'} org’s` : start ? 'Your' : 'your'; };
+    const amount = (r: GovernanceRule) => money(r.params as SpendCapParams);
+    const lowest = (xs: GovernanceRule[]) => xs.sort((a, b) => (a.params as SpendCapParams).dailyCap - (b.params as SpendCapParams).dailyCap)[0];
+    const stops = caps.filter((r) => r.mode === 'enforce' && r.response !== 'notify');
+    const stop = lowest(stops);
+    const alert = lowest(caps.filter((r) => r.mode === 'enforce' && r.response === 'notify'));
+    const said = stop && alert && (alert.params as SpendCapParams).dailyCap < (stop.params as SpendCapParams).dailyCap
+      ? [`Alerts at ${amount(alert)} (${who(alert)} cap). Stops calls at ${amount(stop)} (${who(stop)} cap).`]
+      : stops.length > 1 ? [`${who(stop, true)} ${amount(stop)} cap is lower, so it applies.`] : [];
+    for (const w of caps.filter((r) => r.mode === 'watch' && deptOf(r))) said.push(`${possessive(deptOf(w)!)} ${amount(w)} cap is on Watch, so it only records.`);
+    return said.join(' ') || null;
+  }
   // Only caps that both act, the same way: in Watch neither applies, and an alert beside a block isn't the same cap.
-  if (rule.orgRuleId || rule.ruleType !== 'spend_cap' || rule.mode !== 'enforce') return null;
-  const own = rule.params as SpendCapParams;
+  if (rule.orgRuleId || rule.mode !== 'enforce') return null;
+  const own = p;
   const org = rules.find((o) => {
     if (!o.orgRuleId || o.ruleType !== 'spend_cap' || o.mode !== 'enforce' || (o.response ?? 'block') !== (rule.response ?? 'block')) return false;
     const p = o.params as SpendCapParams;

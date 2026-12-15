@@ -10,7 +10,8 @@ import { readBaselineData } from '@/lib/org-baseline';
 import { busiestAgentDayUsd, coverage, type BaselineData } from '@/lib/org-baseline-card-view';
 import { ORG_RULE_TYPES } from '@/lib/org-baseline-params';
 import { canManage } from '@/lib/org-roles';
-import { orgDepartmentsOn, readDepartments, type Department } from '@/lib/org-departments';
+import { readDepartments, type Department } from '@/lib/org-departments';
+import { orgDepartmentsOn } from '@/lib/org-departments-flag';
 import { OrganizationView } from './organization-view';
 import { OrgConsoleView } from './org-console-view';
 
@@ -42,27 +43,31 @@ export default async function OrganizationPage({
   const params = await searchParams;
   // Only People and fleets shows usage; Overview reads the snapshot instead.
   // (A manager's tab is what pickTab gives an owner; a member sees no fleets.)
-  const mine = await getMyOrganization({ ownedOnly: true, usage: pickTab(params.tab, 'owner') === 'people' });
+  // With departments on, a department's manager sees its fleets and people only (department managers MVP §5.6).
+  const departmentsOn = orgDepartmentsOn();
+  const mine = await getMyOrganization({ ownedOnly: true, usage: pickTab(params.tab, 'owner') === 'people', ...(departmentsOn && { department: true }) });
   const role = mine.membership?.role ?? null;
-  const tab = pickTab(params.tab, role);
+  const dept = mine.department ?? null;
+  const tab = pickTab(params.tab, role, !!dept);
   const windowDays = pickWindow(params.w);
 
   // Overview, Controls and Risk read the engine, the register and agent setup only for an owner
-  // or admin, and only for the fleets getMyOrganization just listed: those active members own.
+  // or admin, or a department's manager, and only for the fleets getMyOrganization just listed:
+  // those active members own (for a manager, their department's people).
   // Risk uses the snapshot's agents and packs, not its call numbers, but an agent with no
   // register entry is in it only if it called in the window, so the tab names the window. It
   // reads the same window as the tab the viewer came from, reusing that cached answer (60 s per fleet).
   let data = null;
   let baseline: BaselineData | null = null;
-  if (tab !== 'people' && role && canManage(role) && mine.org?.fleets) {
+  if (tab !== 'people' && role && (canManage(role) || dept) && mine.org?.fleets) {
     const ids = mine.org.fleets.map((f) => f.fleetId);
     const [snapshot, register, setup] = await Promise.all([fetchOrgSnapshot(ids, windowDays), readOrgRegister(ids), readOrgSetup(ids)]);
     // `?fleet=`: one of the org's fleets that the Overview lists (the engine knows it, or couldn't answer).
     const f = typeof params.fleet === 'string' ? params.fleet : null;
     const fleet = f && ids.includes(f) && (snapshot.fleets.get(f)?.exists || snapshot.unavailable.includes(f)) ? f : null;
     data = { fleets: [...snapshot.fleets.values()], unavailable: snapshot.unavailable, asOf: snapshot.asOf, register, setup, fleet };
-    // Org baseline (B-P3): the card above Controls, for owners and admins only, behind WR_ORG_BASELINE.
-    if (tab === 'controls' && orgBaselineOn() && mine.membership) baseline = await readBaseline(mine.membership.orgId, mine.org.fleets, snapshot.fleets, windowDays);
+    // Org baseline (B-P3): the card above Controls, for owners and admins, behind WR_ORG_BASELINE; a manager's Department rules.
+    if (tab === 'controls' && orgBaselineOn() && mine.membership) baseline = await readBaseline(mine.membership.orgId, mine.org.fleets, snapshot.fleets, windowDays, dept?.id ?? null);
   }
   // Departments (department managers MVP §3.1): on People and fleets, for owners and admins, behind WR_ORG_DEPARTMENTS.
   const departments: Department[] | null = tab === 'people' && role && canManage(role) && orgDepartmentsOn() && mine.membership
@@ -84,7 +89,8 @@ export default async function OrganizationPage({
       overviewV2={orgOverviewV2On()}
       baseline={baseline}
       departments={departments}
-      department={one(params.dept)}
+      department={dept?.id ?? one(params.dept)}
+      departmentsOn={departmentsOn}
     />
   );
 }
@@ -96,10 +102,10 @@ export default async function OrganizationPage({
  * tokens, at the blended rate). A failed read never takes the tab down: the
  * card says it couldn't load, and the grid shows no Org tags.
  */
-async function readBaseline(orgId: string, orgFleets: OrgFleetRow[], fleets: Map<string, SnapshotFleet>, windowDays: number): Promise<BaselineData> {
+async function readBaseline(orgId: string, orgFleets: OrgFleetRow[], fleets: Map<string, SnapshotFleet>, windowDays: number, department: string | null): Promise<BaselineData> {
   const ids = orgFleets.map((f) => f.fleetId);
   try {
-    const base = { ...await readBaselineData(orgId, orgFleets), ...(orgDepartmentsOn() && { departmentsOn: true as const }) };
+    const base = { ...await readBaselineData(orgId, orgFleets, department), ...(orgDepartmentsOn() && { departmentsOn: true as const }) };
     if (base.rules.length >= ORG_RULE_TYPES.length) return base;
     const { covered } = coverage(ids, base.excluded);
     const [models, month] = await Promise.all([

@@ -55,6 +55,9 @@ export function ordinal(n: number): string {
 }
 
 /** "run" or "runs": the singular only for exactly one, never for a lower bound ("1+ runs"). */
+/** "Claims’", "Sales’", "Legal’s". */
+export const possessive = (name: string) => (/s$/i.test(name) ? `${name}’` : `${name}’s`);
+
 export function plural(n: number, one: string, many = `${one}s`, atLeast = false): string {
   return n === 1 && !atLeast ? one : many;
 }

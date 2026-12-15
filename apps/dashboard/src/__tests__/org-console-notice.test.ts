@@ -91,6 +91,15 @@ describe('the notice and the invite', () => {
     expect(el.textContent).toBe('');
   });
 
+  it('with departments on: says the department’s manager sees it too (department managers MVP §3.5); the read says so only with the flag', async () => {
+    const read = vi.fn(async () => ({ orgName: 'Acme', departments: true as const }));
+    await mount(h(OrgConsoleNotice, { read, dismiss: vi.fn(async () => true) }));
+    expect(el.textContent).toContain(`In Acme, org owners, admins and your department’s manager can now see ${ORG_SHARES}.`);
+    expect(await readOrgConsoleNotice()).toEqual({ orgName: 'Acme' });
+    vi.stubEnv('WR_ORG_DEPARTMENTS', 'on');
+    expect(await readOrgConsoleNotice()).toEqual({ orgName: 'Acme', departments: true });
+  });
+
   it('asks nothing when the layout says the console is off or nobody is signed in', async () => {
     const read = vi.fn(async () => ({ orgName: 'Acme' }));
     await mount(h(Notice, { read }));

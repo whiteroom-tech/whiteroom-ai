@@ -9,12 +9,11 @@ import 'server-only';
 // or admin or this department's manager. The callable surface is
 // lib/org-baseline-actions.ts.
 
-import { db } from '@/lib/db';
 import { deptRuleProblem } from '@/lib/org-baseline-card-view';
 import { orgRuleInput, snapshot, SOMEONE_CHANGED } from '@/lib/org-baseline';
 import { ORG_RULE_TYPES } from '@/lib/org-baseline-params';
 import { bumpOrgGen, coveredAmong, ORG_RULE_COLUMNS, orgRuleOf, readOrgRules, type OrgRule } from '@/lib/org-rules-model';
-import { logOrgAction, mutateDepartment, orgFleets, OrgError, type MutationContext } from '@/lib/organizations';
+import { departmentFleets, logOrgAction, mutateDepartment, OrgError, type MutationContext } from '@/lib/organizations';
 
 /**
  * Saves rules for one department: each only if its version is still the one
@@ -71,7 +70,5 @@ export async function saveDepartmentRules(ctx: MutationContext, rawDepartmentId:
 
 /** The fleets a department's rules go on: those its active people own, covered by the org's baseline (not left out, not Sandbox). */
 export async function departmentFleetIds(orgId: string, departmentId: string): Promise<string[]> {
-  const { rows } = await db().query(`SELECT user_id FROM org_department_members WHERE org_id = $1 AND department_id = $2`, [orgId, departmentId]);
-  const people = new Set(rows.map((r) => r.user_id as string));
-  return coveredAmong(orgId, (await orgFleets(orgId, true)).filter((f) => people.has(f.user_id)).map((f) => f.fleet_id));
+  return coveredAmong(orgId, await departmentFleets(orgId, departmentId));
 }

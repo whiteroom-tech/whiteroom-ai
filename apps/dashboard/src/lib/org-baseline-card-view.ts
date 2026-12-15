@@ -7,7 +7,7 @@
 import { RESPONSE_LABEL, RULE_CATEGORY, RULE_LABELS } from '@/lib/governance';
 import { isSandboxFleetId } from '@/lib/fleet-helpers';
 import { isMarker } from '@/lib/controls-view';
-import { fmtCount } from '@/lib/format';
+import { fmtCount, possessive } from '@/lib/format';
 import { MODE_LABEL } from '@/lib/vocab';
 import { fleetRules, isOrgRuleType, keywordSet, ORG_RULE_TYPES, orgRuleParams, THRESHOLD_RANGE, type OrgRuleType } from '@/lib/org-baseline-params';
 import { defaultResponse } from '@/lib/org-rule-responses';
@@ -487,9 +487,6 @@ export function enforceConfirm(name: string, response: OrgRuleResponse, fleets: 
   if (opts.weaker) parts.push('This change also loosens its settings, so fleets that rely on it will be less protected.');
   return { title: `Enforce the ${name} in ${fleets} fleet${fleets === 1 ? '' : 's'}?`, body: parts.join(' ') };
 }
-
-/** "Claims’", "Sales’", "Legal’s". */
-export const possessive = (name: string) => (/s$/i.test(name) ? `${name}’` : `${name}’s`);
 
 /** A looser org rule, or (`dept`, its name) a looser department rule beside the org's. */
 export function weakerConfirm(name: string, fleets: number, dept?: string): { title: string; body: string } {

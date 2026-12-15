@@ -9,6 +9,7 @@
 
 import { auth } from '@/auth';
 import { orgConsoleOn } from '@/lib/org-console';
+import { orgDepartmentsOn } from '@/lib/org-departments-flag';
 import { dismissNotice, noticeFor } from '@/lib/org-console-notice-store';
 
 const signedIn = async () => (await auth().catch(() => null))?.user?.id ?? null;
@@ -19,11 +20,12 @@ const signedIn = async () => (await auth().catch(() => null))?.user?.id ?? null;
  * signed-in member has no notice), which the tab may remember; null when it
  * can't tell (signed out, or the read failed), which it mustn't. Never throws.
  */
-export async function readOrgConsoleNotice(): Promise<{ orgName: string } | 'none' | null> {
+export async function readOrgConsoleNotice(): Promise<{ orgName: string; departments?: true } | 'none' | null> {
   if (!orgConsoleOn()) return 'none';
   const userId = await signedIn();
   if (!userId) return null;
-  return noticeFor(userId).then((n) => n ?? 'none', () => null);
+  // `departments`: their department's manager sees them too (department managers MVP §3.3).
+  return noticeFor(userId).then((n) => (n ? { ...n, ...(orgDepartmentsOn() && { departments: true as const }) } : 'none'), () => null);
 }
 
 /** Got it: the signed-in member's notice won't show again. Only ever their own row. True once the server has recorded it. */

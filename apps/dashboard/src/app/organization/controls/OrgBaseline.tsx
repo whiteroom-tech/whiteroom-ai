@@ -17,13 +17,13 @@ import { Banner, Button, MeterBar, Panel, SegmentedControl, SplitBar, StatCard, 
 import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
 import { Chip, MarkerChip } from '@/app/(citadel)/controls/_components/pickers';
 import { isMarker, KEYWORD_MAX, KEYWORD_MAX_CHARS, keywordFits, newMarker } from '@/lib/controls-view';
-import { fmtCount } from '@/lib/format';
+import { fmtCount, possessive } from '@/lib/format';
 import { NOTIFY } from '@/lib/vocab';
 import { readOrgBaselineStatus, retryOrgBaselineFleet, saveOrgBaseline, setOrgBaselineExclusions } from '@/lib/org-baseline-actions';
 import type { SnapshotFleet } from '@/lib/org-snapshot';
 import {
   BLENDED_USD_PER_M, capHint, caughtByFleet, caughtLine, caughtVerb, changeLines, CHANGES_SHOWN, confirmedRules, coverage, departmentLine, departmentRulesByFleet,
-  deptRuleProblem, deptStartParams, enforceConfirm, firstSetup, isWeaker, needsAttention, offConfirm, ORG_MODELS_DAYS, paramsProblem, PENDING_MS, possessive,
+  deptRuleProblem, deptStartParams, enforceConfirm, firstSetup, isWeaker, needsAttention, offConfirm, ORG_MODELS_DAYS, paramsProblem, PENDING_MS,
   responseOf, RULE_CAT, RULE_NAME, starterParams, startingCap, summarize, valueLine, weakerConfirm, wouldHaveActed,
   type Attention, type BaselineData, type BaselineDepartment, type BaselineStart, type BaselineStatus,
   type ChangeLine, type RuleSnap,
@@ -51,14 +51,17 @@ export const POLL_MS = [2000, 4000, 8000, 15000] as const;
 /**
  * While a fleet is pending, reads org_rule_status again (only that, not the
  * page), backing off, and not while the tab is hidden. Starts over with each
- * page read.
+ * page read. A refusal that says the caller may no longer see it (`denied`:
+ * a manager unmarked) ends the poll, and is returned to say so.
  */
-export function useLiveStatuses(data: BaselineData, isPending: (statuses: readonly BaselineStatus[], now: number) => boolean, status: BaselineActions['status']): { statuses: BaselineStatus[]; readAt: string } {
+export function useLiveStatuses(data: BaselineData, isPending: (statuses: readonly BaselineStatus[], now: number) => boolean, status: BaselineActions['status']): { statuses: BaselineStatus[]; readAt: string; denied?: string } {
   const [live, setLive] = useState<{ statuses: BaselineStatus[]; readAt: string; of: string } | null>(null);
+  const [denied, setDenied] = useState<string | null>(null);
   const cur = live && live.of === data.readAt ? live : { statuses: data.statuses, readAt: data.readAt, of: data.readAt };
   const [polls, setPolls] = useState({ n: 0, of: data.readAt });
   const n = polls.of === data.readAt ? polls.n : 0;
-  const pending = data.rules.length > 0 && isPending(cur.statuses, Date.parse(cur.readAt));
+  const anyRules = data.rules.length > 0 || !!data.departments?.some((d) => d.rules.length > 0);
+  const pending = anyRules && !denied && isPending(cur.statuses, Date.parse(cur.readAt));
   useEffect(() => {
     if (!pending) return;
     let gone = false;
@@ -68,6 +71,7 @@ export function useLiveStatuses(data: BaselineData, isPending: (statuses: readon
       const r = await status().catch(() => null);
       if (gone) return;
       if (r?.ok) setLive({ statuses: r.statuses, readAt: r.readAt, of: data.readAt });
+      else if (r?.denied) setDenied(r.error);
       setPolls({ n: n + 1, of: data.readAt });
     };
     t = setTimeout(tick, POLL_MS[Math.min(n, POLL_MS.length - 1)]);
@@ -75,7 +79,7 @@ export function useLiveStatuses(data: BaselineData, isPending: (statuses: readon
     document.addEventListener('visibilitychange', onVis);
     return () => { gone = true; clearTimeout(t); document.removeEventListener('visibilitychange', onVis); };
   }, [pending, n, data.readAt, status]);
-  return cur;
+  return denied ? { ...cur, denied } : cur;
 }
 
 type Sel = OrgRuleType | 'attention' | 'fleets' | 'changes' | 'departments' | null;
@@ -256,7 +260,7 @@ function leftOutPending(leftOut: readonly string[], statuses: readonly BaselineS
   return statuses.some((s) => out.has(s.fleetId) && s.status === 'pending' && now - Date.parse(s.updatedAt) < PENDING_MS);
 }
 
-const attentionWhat = (a: Attention) => (a.kind === 'remove' ? 'Couldn’t take org rules off' : a.kind === 'stale' ? 'Removal failed' : a.rules.map((t) => RULE_NAME[t]).join(', '));
+export const attentionWhat = (a: Attention) => (a.kind === 'remove' ? 'Couldn’t take org rules off' : a.kind === 'stale' ? 'Removal failed' : a.rules.map((t) => RULE_NAME[t]).join(', '));
 
 /** "3 departments · 2 have rules". */
 function departmentsWord(departments: readonly BaselineDepartment[]): string {
@@ -298,36 +302,47 @@ function SideHead({ kick, title }: { kick: string; title: string }) {
   );
 }
 
-function AttentionPanel({ attention, covered, actions, onRetried }: { attention: Attention[]; covered: number; actions: BaselineActions; onRetried: () => void }) {
+/** Retry for the fleets in Needs attention: one at a time, each fleet's refusal kept beside it. */
+export function useRetry(retry: BaselineActions['retry'], onRetried: () => void) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<Record<string, string>>({});
-  const retry = async (fleetId: string) => {
+  const run = async (fleetId: string) => {
     setBusy(fleetId);
     // A rejected action (network drop, a deploy) must not leave every Retry disabled.
-    const r = await actions.retry(fleetId).catch(() => ({ ok: false as const, error: 'Couldn’t reach WhiteRoom. Try again.' }));
+    const r = await retry(fleetId).catch(() => ({ ok: false as const, error: 'Couldn’t reach WhiteRoom. Try again.' }));
     setBusy(null);
     if (!r.ok) setErr((e) => ({ ...e, [fleetId]: r.error }));
     else { setErr((e) => { const { [fleetId]: _, ...rest } = e; void _; return rest; }); onRetried(); }
   };
+  return { busy, err, run };
+}
+
+/** One fleet in Needs attention: what's wrong, the engine's reason, what to do, and Retry. */
+export function AttentionRow({ a, what, reason = a.reason, retry }: { a: Attention; what: string; reason?: string; retry: ReturnType<typeof useRetry> }) {
+  return (
+    <div className="wr-orgb-attn">
+      <div><b className="wr-org-mono">{a.fleetId}</b> · {what}</div>
+      <div style={{ color: 'var(--tx2)' }}>{reason}</div>
+      {a.next && <div className="wr-orgb-hint">{a.next}</div>}
+      {retry.err[a.fleetId] && <div style={{ color: 'var(--warn)', fontSize: 'var(--fs-sm)' }}>{retry.err[a.fleetId]}</div>}
+      {a.retry && (
+        <div>
+          {retry.busy === a.fleetId
+            ? <span role="status" className="wr-orgb-hint">Checking {a.fleetId}…</span>
+            : <Button size={32} onClick={() => retry.run(a.fleetId)} disabled={retry.busy !== null}>Retry</Button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AttentionPanel({ attention, covered, actions, onRetried }: { attention: Attention[]; covered: number; actions: BaselineActions; onRetried: () => void }) {
+  const retry = useRetry(actions.retry, onRetried);
   return (
     <div className="wr-orgb-side">
       <SideHead kick="Org baseline" title={attention.length ? 'Needs attention' : 'Every fleet is up to date'} />
       {attention.length === 0 && <p className="wr-orgb-hint">{covered === 0 ? 'No fleet gets org rules right now.' : covered === 1 ? 'Your 1 fleet has every org rule.' : `All ${covered} fleets have every org rule.`}</p>}
-      {attention.map((a) => (
-        <div key={a.fleetId} className="wr-orgb-attn">
-          <div><b className="wr-org-mono">{a.fleetId}</b> · {attentionWhat(a)}</div>
-          <div style={{ color: 'var(--tx2)' }}>{a.reason}</div>
-          {a.next && <div className="wr-orgb-hint">{a.next}</div>}
-          {err[a.fleetId] && <div style={{ color: 'var(--warn)', fontSize: 'var(--fs-sm)' }}>{err[a.fleetId]}</div>}
-          {a.retry && (
-            <div>
-              {busy === a.fleetId
-                ? <span role="status" className="wr-orgb-hint">Checking {a.fleetId}…</span>
-                : <Button size={32} onClick={() => retry(a.fleetId)} disabled={busy !== null}>Retry</Button>}
-            </div>
-          )}
-        </div>
-      ))}
+      {attention.map((a) => <AttentionRow key={a.fleetId} a={a} what={attentionWhat(a)} retry={retry} />)}
       <p className="wr-orgb-hint">Pick a rule to change it. Before you choose Enforce, you’ll see what it would have done.</p>
     </div>
   );

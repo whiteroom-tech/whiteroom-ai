@@ -161,4 +161,33 @@ describe('GET /api/organization/activity', () => {
     fetchMock.mockResolvedValueOnce(new Response('busy', { status: 503 }));
     expect((await GET()).status).toBe(503);
   });
+
+  it('a department manager gets only their department’s fleets, right after an admin filled the cache and while an admin’s read is in flight (department managers MVP test 1)', async () => {
+    who.org = { orgId: 'o1', fleetIds: ['claims-intake', 'renewals', 'sales-desk'] };
+    expect((await GET()).status).toBe(200);
+    who.userId = 'u-dana';
+    who.org = { orgId: 'o1', fleetIds: ['claims-intake', 'renewals'] };
+    const warm = await (await GET()).json() as { buckets: Array<{ fleetId: string }>; recent: Array<{ fleetId: string }> };
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(new Set([...warm.buckets, ...warm.recent].map((b) => b.fleetId))).toEqual(new Set(['claims-intake', 'renewals']));
+
+    vi.resetModules();
+    ({ GET } = await import('@/app/api/organization/activity/route'));
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const engine = fetchMock.getMockImplementation() as (url: string, init: RequestInit) => Promise<Response>;
+    fetchMock.mockImplementationOnce(async (url: string, init: RequestInit) => { await gate; return engine(url, init); });
+    who.userId = 'u-adm';
+    who.org = { orgId: 'o1', fleetIds: ['claims-intake', 'renewals', 'sales-desk'] };
+    const adminRead = GET();
+    await Promise.resolve();
+    who.userId = 'u-dana';
+    who.org = { orgId: 'o1', fleetIds: ['claims-intake', 'renewals'] };
+    const managerRead = GET();
+    release();
+    const [, mgr] = await Promise.all([adminRead, managerRead]);
+    const shared = await mgr.json() as { buckets: Array<{ fleetId: string }> };
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(new Set(shared.buckets.map((b) => b.fleetId))).toEqual(new Set(['claims-intake', 'renewals']));
+  });
 });

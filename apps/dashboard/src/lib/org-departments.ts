@@ -21,11 +21,6 @@ import { logOrgAction, mutate, OrgError, type MutationContext } from '@/lib/orga
 
 type Queryable = Pick<ReturnType<typeof db>, 'query'>;
 
-/** Behind WR_ORG_DEPARTMENTS. Read on the server only. */
-export function orgDepartmentsOn(): boolean {
-  return process.env.WR_ORG_DEPARTMENTS === 'on';
-}
-
 export const NAME_MAX = 80;
 
 export interface DepartmentPerson { userId: string; isManager: boolean }
@@ -48,6 +43,16 @@ export async function readDepartments(orgId: string, q: Queryable = db()): Promi
     people: people.filter((p) => p.department_id === d.id).map((p) => ({ userId: p.user_id as string, isManager: p.is_manager === true })),
     rules: Number(d.rules),
   }));
+}
+
+/** A department of this org, by name, and whether this member is marked its manager; null when there's no such department. */
+export async function departmentMark(orgId: string, departmentId: string, userId: string): Promise<{ name: string; manages: boolean } | null> {
+  const { rows } = await db().query(
+    `SELECT d.name, EXISTS (SELECT 1 FROM org_department_members m WHERE m.org_id = d.org_id AND m.department_id = d.id AND m.user_id = $3 AND m.is_manager) AS manages
+       FROM org_departments d WHERE d.org_id = $1 AND d.id = $2`,
+    [orgId, departmentId, userId],
+  );
+  return rows[0] ? { name: rows[0].name as string, manages: rows[0].manages === true } : null;
 }
 
 function nameOf(raw: unknown): string {
@@ -159,6 +164,12 @@ export async function placeMember(ctx: MutationContext, rawUserId: unknown, rawD
         `INSERT INTO org_department_members (org_id, user_id, department_id, added_by) VALUES ($1, $2, $3, $4)
          ON CONFLICT (org_id, user_id) DO UPDATE SET department_id = EXCLUDED.department_id, is_manager = false, added_by = EXCLUDED.added_by, created_at = now()`,
         [ctx.orgId, userId, to, ctx.actor.id],
+      );
+      // Their one-time notice of who manages their department (§3.3): again with each move, even if they'd dismissed it.
+      await q.query(
+        `INSERT INTO org_console_notice (user_id, org_id, kind) VALUES ($1, $2, 'department')
+         ON CONFLICT (user_id, kind) DO UPDATE SET org_id = EXCLUDED.org_id, created_at = now()`,
+        [userId, ctx.orgId],
       );
     } else {
       await q.query(`DELETE FROM org_department_members WHERE org_id = $1 AND user_id = $2`, [ctx.orgId, userId]);

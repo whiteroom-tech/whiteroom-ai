@@ -15,7 +15,7 @@ import type { OrgTabData } from '@/app/organization/shared';
 const nav = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: nav.refresh }), usePathname: () => '/organization', useSearchParams: () => new URLSearchParams('') }));
 const acts = vi.hoisted(() => ({ save: vi.fn(), exclude: vi.fn(), retry: vi.fn(), status: vi.fn(), dept: vi.fn() }));
-vi.mock('@/lib/org-baseline-actions', () => ({ saveOrgBaseline: acts.save, setOrgBaselineExclusions: acts.exclude, retryOrgBaselineFleet: acts.retry, readOrgBaselineStatus: acts.status, saveDepartmentBaseline: acts.dept }));
+vi.mock('@/lib/org-baseline-actions', () => ({ saveOrgBaseline: acts.save, setOrgBaselineExclusions: acts.exclude, retryOrgBaselineFleet: acts.retry, readOrgBaselineStatus: acts.status, saveDepartmentBaseline: acts.dept, readDepartmentBaselineStatus: acts.status, retryDepartmentBaselineFleet: acts.retry }));
 vi.mock('@/lib/organization-actions', () => ({
   acceptOrgInvitation: vi.fn(), declineOrgInvitation: vi.fn(), inviteOrgMember: vi.fn(), leaveOrg: vi.fn(), removeOrgMember: vi.fn(), setOrgMemberRole: vi.fn(),
   createOrgDepartment: vi.fn(), renameOrgDepartment: vi.fn(), deleteOrgDepartment: vi.fn(), setOrgMemberDepartment: vi.fn(), setOrgDepartmentManager: vi.fn(),
@@ -406,7 +406,7 @@ describe('departments on the card (department managers MVP §3.1, §3.2)', () =>
   });
 
   const page = (data: BaselineData = WITH_DEPTS) => {
-    act(() => { root = createRoot(el); root.render(h(DepartmentRules, { data, departmentId: 'd-claims', viewer: 'admin', fleets: DATA.fleets, fleetIds: FLEETS, windowDays: 7, actions: { save: acts.dept, status: acts.status } })); });
+    act(() => { root = createRoot(el); root.render(h(DepartmentRules, { data, departmentId: 'd-claims', viewer: 'admin', fleets: DATA.fleets, fleetIds: FLEETS, windowDays: 7, actions: { save: acts.dept, status: acts.status, retry: acts.retry } })); });
   };
 
   it('the Department rules page: marked for the admin, org and department side by side, Back to org Controls', () => {
@@ -442,6 +442,66 @@ describe('departments on the card (department managers MVP §3.1, §3.2)', () =>
     act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(cap, '60'); cap.dispatchEvent(new Event('input', { bubbles: true })); });
     expect(text()).toContain('Only stricter than the org’s $60.');
     expect((btn('Save for 1 fleet') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  // Claims' fleets: claims-intake and renewals.
+  const MINE: BaselineData = { ...WITH_DEPTS, fleetDepartment: { 'claims-intake': 'd-claims', renewals: 'd-claims', 'lead-gen': 'd-sales' } };
+  const asManager = (data: BaselineData = MINE) => {
+    act(() => { root = createRoot(el); root.render(h(DepartmentRules, { data, departmentId: 'd-claims', viewer: 'manager', fleets: DATA.fleets, fleetIds: FLEETS, windowDays: 7, actions: { save: acts.dept, status: acts.status, retry: acts.retry } })); });
+  };
+  const full = (f: string) => st(f, [...RULES, CLAIMS_CAP]);
+
+  it('as Claims’ manager: no way back to the org’s Controls, the Fleets in Claims tiles, Retry only for Claims’ fleet (department managers MVP §3.3)', async () => {
+    asManager({ ...MINE, statuses: [full('claims-intake'), { ...st('renewals'), status: 'failed', error: 'Engine unreachable.' }] });
+    expect(text()).toContain('Claims · Department manager · 2 people · 2 fleets');
+    expect(text()).not.toContain('Back to org Controls');
+    const tiles = document.querySelector('section[aria-label="Fleets in Claims"]')!.textContent!;
+    expect(tiles).toContain('Fully applied');
+    expect(tiles).toContain('Needs attention');
+    expect(text()).toContain('renewals');
+    click(btn('Retry'));
+    await flush();
+    expect(acts.retry).toHaveBeenCalledWith('d-claims', 'renewals');
+  });
+
+  it('a save’s progress: Adding to 1 of 2 fleets…, then Added to all 2 fleets. as the poll reads them', async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = { ...full('renewals'), status: 'pending' as const, updatedAt: AT };
+      asManager({ ...MINE, statuses: [full('claims-intake'), pending] });
+      expect(text()).toContain('Updating 1 of 2 fleets…');
+      click(row('Spend cap'));
+      const cap = document.querySelector('input[aria-label="Dollars per agent per day"]') as HTMLInputElement;
+      act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(cap, '4'); cap.dispatchEvent(new Event('input', { bubbles: true })); });
+      click(btn('Save for 2 fleets'));
+      await flush();
+      expect(text()).toContain('Adding to 1 of 2 fleets…');
+      acts.status.mockResolvedValue({ ok: true, statuses: [full('claims-intake'), full('renewals')], readAt: AT });
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+      expect(acts.status).toHaveBeenCalledWith('d-claims');
+      expect(text()).toContain('Added to all 2 fleets.');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a manager whose mark is removed: the poll is refused, says so, and stops', async () => {
+    vi.useFakeTimers();
+    try {
+      acts.status.mockResolvedValue({ ok: false, error: 'You no longer manage Claims. Reload.', denied: true });
+      asManager({ ...MINE, statuses: [full('claims-intake'), { ...full('renewals'), status: 'pending', updatedAt: AT }] });
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+      expect(document.querySelector('[role="alert"]')!.textContent).toBe('You no longer manage Claims. Reload.');
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(acts.status).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a removed Claims rule still on a fleet: Not set · still on renewals, and Removal failed with why', () => {
+    const removedAt = { id: '9', kind: 'save' as const, actor: 'Dana Lee', createdAt: AT, department: 'Claims', changes: [{ ruleType: 'spend_cap', ruleId: 'dr-cap', before: { mode: 'watch' as const, response: null, alsoNotify: false, params: CLAIMS_CAP.params }, after: null }] };
+    const data: BaselineData = { ...MINE, departments: [{ ...MINE.departments![0], rules: [] }, MINE.departments![1]], changes: [removedAt], statuses: [st('claims-intake'), { ...st('renewals'), on: ['or-a', 'or-c', 'dr-cap'] }] };
+    asManager(data);
+    expect(row('Spend cap')!.textContent).toContain('Not set · still on renewals');
+    expect(text()).toContain('Removal failed');
+    expect(text()).toContain('The old Claims rule is still on this fleet.');
   });
 
   it('turning a department rule Off asks first, then takes it away', async () => {

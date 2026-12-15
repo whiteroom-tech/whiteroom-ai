@@ -25,6 +25,10 @@ describe('org console routing', () => {
     expect(tabsFor('admin')).toHaveLength(4);
     expect(tabsFor('member')).toEqual(['people']);
     expect(tabsFor(null)).toEqual(['people']);
+    // A department's manager (department managers MVP §3.2): the four tabs, whatever their org role.
+    expect(tabsFor('member', true)).toEqual(['overview', 'controls', 'risk', 'people']);
+    expect(pickTab('controls', 'member', true)).toBe('controls');
+    expect(pickTab('controls', 'member')).toBe('people');
   });
 
   it('falls back to the first tab the role sees for an unknown or unseen tab', () => {

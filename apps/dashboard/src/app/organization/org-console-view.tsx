@@ -14,7 +14,7 @@ import type { Department } from '@/lib/org-departments';
 import { DepartmentPicker, DepartmentsPanel, departmentIndex, type DepartmentActions } from '@/components/organization/DepartmentsPanel';
 import type { MyOrganization } from '@/lib/organizations';
 import { canManage, ROLE_LABELS } from '@/lib/org-roles';
-import { ORG_SHARES, ORG_TAB_LABELS, tabHref, tabsFor, type OrgTab } from '@/lib/org-console';
+import { DEPARTMENT_VIEWERS, ORG_SHARES, ORG_TAB_LABELS, tabHref, tabsFor, type OrgTab } from '@/lib/org-console';
 import type { OrgWindow } from '@/lib/org-window';
 import { AuditPanel, FleetsPanel, MembersPanel, OrgSummary, Panel, Pill } from '@/components/organization/OrgPanels';
 import { InvitationCard, LeavePanel, permissionsFor } from './organization-view';
@@ -43,6 +43,7 @@ export function OrgConsoleView({
   baseline = null,
   departments = null,
   department = null,
+  departmentsOn = false,
 }: {
   mine: MyOrganization;
   viewerId: string;
@@ -60,8 +61,10 @@ export function OrgConsoleView({
   baseline?: BaselineData | null;
   /** WR_ORG_DEPARTMENTS on, an owner or admin on People and fleets: the org's departments. Null: the tab as before. */
   departments?: Department[] | null;
-  /** `?dept=` on Controls: that department's rules page, opened from the Departments row (WR_ORG_DEPARTMENTS on, owners and admins). */
+  /** `?dept=` on Controls: that department's rules page, opened from the Departments row (WR_ORG_DEPARTMENTS on, owners and admins); a department's manager's own. */
   department?: string | null;
+  /** WR_ORG_DEPARTMENTS: the invite names the department's manager among who sees what's shared. */
+  departmentsOn?: boolean;
 }) {
   const { membership, org, invitations } = mine;
   // Saves here (members) go round the engine client and can change the compliance status: leaving drops the shared read.
@@ -70,7 +73,9 @@ export function OrgConsoleView({
   const activeFleet = useOpenFleet(consoleMode);
   const role = membership?.role ?? null;
   const manager = role ? canManage(role) : false;
-  const tabs = org ? tabsFor(role) : [];
+  // A department's manager (department managers MVP §3.2): the four tabs over their department only, no member controls.
+  const deptManager = mine.department ?? null;
+  const tabs = org ? tabsFor(role, !!deptManager) : [];
   const nav = tabs.map((t) => ({ href: tabHref(t, windowDays), label: ORG_TAB_LABELS[t], active: t === tab }));
   const index = departments ? departmentIndex(departments, org?.fleets ?? []) : null;
 
@@ -81,15 +86,15 @@ export function OrgConsoleView({
       <Body style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
         <div style={{ maxWidth: tab === 'people' ? 1120 : 1440, margin: '0 auto', padding: '24px 24px 80px' }}>
           <h2 style={{ fontFamily: FONT_DISPLAY, fontSize: 'var(--fs-xl)', fontWeight: 700, margin: '0 0 16px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            {org?.name ?? 'Your organization'}
-            {membership && <Pill tone={membership.role === 'owner' ? 'ho' : 'muted'}>{ROLE_LABELS[membership.role]}</Pill>}
+            {deptManager && org ? `${deptManager.name} · Department manager · ${org.name}` : org?.name ?? 'Your organization'}
+            {membership && !deptManager && <Pill tone={membership.role === 'owner' ? 'ho' : 'muted'}>{ROLE_LABELS[membership.role]}</Pill>}
           </h2>
 
           {!consoleMode && tabs.length > 1 && <TabBar items={nav} />}
 
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
             {(tab === 'people' || !org) && invitations.map((inv) => (
-              <InvitationCard key={inv.orgId} invitation={inv} alreadyMember={Boolean(membership)} shares={ORG_SHARES} />
+              <InvitationCard key={inv.orgId} invitation={inv} alreadyMember={Boolean(membership)} shares={ORG_SHARES} {...(departmentsOn && { viewers: DEPARTMENT_VIEWERS })} />
             ))}
 
             {!org && invitations.length === 0 && (
@@ -134,6 +139,9 @@ export function OrgConsoleView({
                     {org.audit && <AuditPanel audit={org.audit} filters />}
                   </>
                 )}
+                {deptManager && org.fleets && (
+                  <FleetsPanel fleets={org.fleets} windowDays={org.usageWindowDays} fleetHref={(id) => tabHref('overview', windowDays, { fleet: id })} ownedOnly />
+                )}
                 {!manager && <MembersPanel members={org.members} viewerId={viewerId} />}
                 <LeavePanel />
               </>
@@ -143,8 +151,8 @@ export function OrgConsoleView({
               <OverviewTab key={`${data.fleet}|${agent}`} data={data} agent={agent} orgFleets={org.fleets} members={org.members.filter((m) => m.status === 'active').length} audit={org.audit ?? []} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} activeFleet={activeFleet} v2={overviewV2} />
             )}
 
-            {org && tab === 'controls' && data && org.fleets && (department && manager && baseline?.departmentsOn && !baseline.failed ? (
-              <DepartmentRules key={department} data={baseline} departmentId={department} viewer={role === 'owner' ? 'owner' : 'admin'} fleets={data.fleets} fleetIds={org.fleets.map((f) => f.fleetId)} windowDays={windowDays} />
+            {org && tab === 'controls' && data && org.fleets && (department && (manager || deptManager) && baseline?.departmentsOn && !baseline.failed ? (
+              <DepartmentRules key={department} data={baseline} departmentId={department} viewer={deptManager ? 'manager' : role === 'owner' ? 'owner' : 'admin'} fleets={data.fleets} fleetIds={org.fleets.map((f) => f.fleetId)} windowDays={windowDays} />
             ) : (
               <ControlsTab key={String(data.fleet)} data={data} orgFleets={org.fleets} windowDays={windowDays} viewerId={viewerId} consoleMode={consoleMode} activeFleet={activeFleet}
                 baseline={baseline && manager ? baseline : null} />

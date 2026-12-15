@@ -1,20 +1,21 @@
 'use client';
 
 // The org baseline's one-time notice (spec Rev 2, decision O1): a member is
-// told their org now sets rules on their fleets. The same pattern as the
-// console's notice (OrgConsoleNotice): asked once per page load, 'none' kept
-// for the tab's session, and gone for good once Got it reaches the server.
+// told their org now sets rules on their fleets. And a department's (department
+// managers MVP §3.3): a member is told who manages their department, again
+// whenever they're moved to another one. The same pattern as the console's
+// notice (useOneTimeNotice).
 
-import { useContext, useEffect, useState } from 'react';
+import { useContext } from 'react';
 import Link from 'next/link';
 import { Banner, Button, Tag } from '@whiteroom/ui';
 import { ROUTES } from '@/lib/routes';
-import { OrgBaselineNoticeFor } from '@/lib/org-notice-context';
+import { OrgBaselineNoticeFor, OrgDepartmentNoticeFor } from '@/lib/org-notice-context';
 import { OrgBaselineSourceCtx } from '@/lib/org-baseline-source';
-import { noNoticeThisSession, rememberNoNotice } from '@/lib/org-console-notice-memo';
+import { dismissOrgDepartmentNotice, readOrgDepartmentNotice, type DepartmentNotice } from '@/lib/org-baseline-notice';
+import { forgetNoticeAnswer, useOneTimeNotice } from './useOneTimeNotice';
 
 type Notice = { orgName: string; rules: number };
-let answer: { user: string; p: Promise<Notice | null> } | null = null;
 
 /** "Northwind Mutual now sets 5 rules on your fleets. …" */
 export const baselineNoticeText = (n: Notice) =>
@@ -22,31 +23,7 @@ export const baselineNoticeText = (n: Notice) =>
 
 export function OrgBaselineNotice(props: { read?: () => Promise<Notice | 'none' | null>; dismiss?: () => Promise<boolean> }) {
   const source = useContext(OrgBaselineSourceCtx);
-  const read = props.read ?? source.readNotice;
-  const dismiss = props.dismiss ?? source.dismissNotice;
-  const user = useContext(OrgBaselineNoticeFor);
-  const [notice, setNotice] = useState<Notice | null>(null);
-  useEffect(() => {
-    if (!user) return;
-    let live = true;
-    if (answer?.user !== user) {
-      answer = {
-        user,
-        p: noNoticeThisSession(user, 'baseline') ? Promise.resolve(null) : read().then((n) => {
-          if (n === 'none') { rememberNoNotice(user, 'baseline'); return null; }
-          return n;
-        }, () => null),
-      };
-    }
-    void answer.p.then((n) => { if (live && n) setNotice(n); });
-    return () => { live = false; };
-  }, [read, user]);
-  const gotIt = () => {
-    setNotice(null);
-    if (!user) return;
-    answer = { user, p: Promise.resolve(null) };
-    dismiss().then((recorded) => { if (recorded) rememberNoNotice(user, 'baseline'); }, () => {});
-  };
+  const [notice, gotIt] = useOneTimeNotice('baseline', useContext(OrgBaselineNoticeFor), props.read ?? source.readNotice, props.dismiss ?? source.dismissNotice);
   if (!notice) return null;
   return (
     <div style={{ padding: '12px 24px 0' }}>
@@ -67,5 +44,23 @@ export function OrgBaselineNotice(props: { read?: () => Promise<Notice | 'none' 
   );
 }
 
+/** "Dana Lee manages Claims, your department." */
+export function departmentNoticeHead(n: DepartmentNotice): string {
+  const who = n.managers.length === 1 ? `${n.managers[0]} manages` : `${n.managers.slice(0, -1).join(', ')} and ${n.managers[n.managers.length - 1]} manage`;
+  return `${who} ${n.department}, your department.`;
+}
+
+export function OrgDepartmentNotice({ read = readOrgDepartmentNotice, dismiss = dismissOrgDepartmentNotice }: { read?: typeof readOrgDepartmentNotice; dismiss?: typeof dismissOrgDepartmentNotice }) {
+  const [notice, gotIt] = useOneTimeNotice('department', useContext(OrgDepartmentNoticeFor), read, dismiss);
+  if (!notice) return null;
+  return (
+    <div style={{ padding: '12px 24px 0' }}>
+      <Banner variant="info" actions={<Button variant="primary" size={32} onClick={gotIt}>Got it</Button>}>
+        <b>{departmentNoticeHead(notice)}</b> They can see your fleets and set rules on them. Their rules are marked <Tag tone="brand">{notice.department}</Tag>.
+      </Banner>
+    </div>
+  );
+}
+
 /** For tests: lets the next mount ask again. */
-export function resetOrgBaselineNoticeForTest() { answer = null; }
+export function resetOrgBaselineNoticeForTest() { forgetNoticeAnswer('baseline'); forgetNoticeAnswer('department'); }

@@ -14,7 +14,7 @@ import { MODE_LABEL, modeTagText } from '@/lib/vocab';
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Banner, Button, FONT_MONO, Icon, Tag, Toast } from "@whiteroom/ui";
+import { Banner, Button, FONT_MONO, Icon, Toast } from "@whiteroom/ui";
 import { LiveStatus, PageHeader } from "@/components/citadel/PageChrome";
 import { SuggestionDraft } from "./_components/SuggestionDraft";
 import { RuleEditor, type SeenState } from "./_components/RuleEditor";
@@ -59,7 +59,7 @@ import { checkOrgRules } from "@/lib/org-baseline-heal";
 import { OrgBaselineSourceCtx, type OrgBaselineView } from "@/lib/org-baseline-source";
 import { OrgBaselineViewCtx, type OrgBaselineShown } from "@/lib/org-baseline-shown";
 import { OrgBaselineNoticeFor } from "@/lib/org-notice-context";
-import { OrgRulePanel } from "./_components/OrgRulePanel";
+import { OrgRulePanel, setBy, SourceTag } from "./_components/OrgRulePanel";
 import set from "./_components/settings.module.css";
 
 /** The org view when it couldn't be read: on, no org named, nobody labelled. */
@@ -246,7 +246,11 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   }, [orgFailed]);
   const orgView = orgRead?.fleetId === fleetId ? orgRead.view : null;
   const orgOn = orgFlagOn && (orgView ? orgView.on : true);
-  const orgShown: OrgBaselineShown | null = orgOn ? { on: true, orgName: orgView?.orgName ?? null, labels: orgView?.labels ?? {}, orgRuleIds } : null;
+  const orgShown: OrgBaselineShown | null = orgOn
+    ? { on: true, orgName: orgView?.orgName ?? null, labels: orgView?.labels ?? {}, orgRuleIds, sources: orgView?.sources ?? {}, updating: orgView?.updating ?? null }
+    : null;
+  /** Who set an org-managed rule: its department (departments on), else the org. */
+  const sourceOf = (r: Pick<GovernanceRule, "orgRuleId">) => (r.orgRuleId ? orgShown?.sources[r.orgRuleId] : undefined);
 
   // Trusted from the URL until the agents load, then only if it names one.
   const agentFilter = agentParam && (!loaded || agents.includes(agentParam)) ? agentParam : null;
@@ -1132,12 +1136,12 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     const count = rowCount(r, countCtx(r));
     const bar = meters?.byId[r.id];
     const org = isOrg(r);
-    // The fleet's own cap beside the org's: which one applies.
-    const note = orgOn ? orgCapNote(r, rules) : null;
+    // The fleet's own cap beside the org's (and its department's): which one applies.
+    const note = orgOn && !org ? orgCapNote(r, rules, orgShown?.sources) : null;
     return (
       <button key={key} type="button" className={`ctl-row${r.id === selectedId ? " is-on" : ""}${r.mode === "enforce" ? " is-block" : ""}`} onClick={() => openRule(r.id)} disabled={saving} aria-pressed={r.id === selectedId}>
         <span className="ctl-row__main">
-          {org ? <span className="ctl-cap ctl-org-name">{RULE_LABELS[r.ruleType]} <Tag tone="org">Org</Tag></span> : <span className="ctl-cap">{RULE_LABELS[r.ruleType]}</span>}
+          {org ? <span className="ctl-cap ctl-org-name">{RULE_LABELS[r.ruleType]} <SourceTag source={sourceOf(r)} /></span> : <span className="ctl-cap">{RULE_LABELS[r.ruleType]}</span>}
           {short
             ? <span title={c.pre + c.val + c.post}><span aria-hidden="true">{cond(short)}</span><span className="wr-sr-only">{c.pre + c.val + c.post}</span></span>
             : <span>{cond(c)}</span>}
@@ -1153,7 +1157,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
               : <span className={`ctl-row__count is-${count.tone}`}>{count.text}</span>)}
             {modeTag(r)}
             {org
-              ? <span className="ctl-row__lock" title={`Set by ${orgShown?.orgName ?? "your organization"}`}><Icon name="lock" size={13} /><span className="wr-sr-only">Set by {orgShown?.orgName ?? "your organization"}</span></span>
+              ? <span className="ctl-row__lock" title={setBy(orgShown?.orgName ?? null, sourceOf(r))}><Icon name="lock" size={13} /><span className="wr-sr-only">{setBy(orgShown?.orgName ?? null, sourceOf(r))}</span></span>
               : <span className="ctl-row__chev" aria-hidden="true"><Icon name="chevronDown" size={12} strokeWidth={2.5} /></span>}
           </span>
         </span>
@@ -1435,6 +1439,9 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                   key={edited.id}
                   rule={edited}
                   orgName={orgShown?.orgName ?? null}
+                  source={sourceOf(edited)}
+                  note={orgCapNote(edited, rules, orgShown?.sources)}
+                  updating={orgShown?.updating ?? null}
                   status={ruleStatus(edited, { week: weekOf(edited), wouldAct: wouldOf(edited), neverFirst: neverFirst(edited) })}
                   history={history.filter((h) => h.ruleId === edited.id)}
                   actors={actors}
@@ -1472,7 +1479,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                   fleetDailySpend={dailySpend}
                   agentSpend={spendAgents.flatMap((a) => (agentSpend[a] ? [{ agent: a, ...agentSpend[a]! }] : []))}
                   status={ruleStatus(edited, { week: weekOf(edited), wouldAct: wouldOf(edited), neverFirst: neverFirst(edited) })}
-                  orgNote={orgOn ? orgCapNote(edited, rules) : null}
+                  orgNote={orgOn ? orgCapNote(edited, rules, orgShown?.sources) : null}
                   ruleHistory={history}
                   startOpen={justAdded === edited.id || restoredEdit === edited.id}
                   onUndo={undo}

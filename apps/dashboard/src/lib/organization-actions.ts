@@ -29,7 +29,8 @@ import {
   type MutationContext,
   type OrgRole,
 } from '@/lib/organizations';
-import { createDepartment, deleteDepartment, orgDepartmentsOn, placeMember, renameDepartment, setManager } from '@/lib/org-departments';
+import { createDepartment, deleteDepartment, placeMember, renameDepartment, setManager } from '@/lib/org-departments';
+import { orgDepartmentsOn } from '@/lib/org-departments-flag';
 
 export type OrgResult = { ok: true } | { ok: false; error: string };
 

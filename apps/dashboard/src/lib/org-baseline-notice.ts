@@ -3,11 +3,13 @@
 // The org baseline's one-time notice (spec Rev 2, decision O1; migration 025,
 // org_console_notice kind 'baseline'): a member is told their org now sets
 // rules on their fleets. As the console's notice (lib/org-console-notice.ts):
-// reading changes nothing; it goes only on Got it.
+// reading changes nothing; it goes only on Got it. And a department's (kind
+// 'department', department managers MVP §3.3), with WR_ORG_DEPARTMENTS on.
 
 import { auth } from '@/auth';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
-import { baselineNoticeFor, dismissNotice } from '@/lib/org-console-notice-store';
+import { orgDepartmentsOn } from '@/lib/org-departments-flag';
+import { baselineNoticeFor, departmentNoticeFor, dismissNotice } from '@/lib/org-console-notice-store';
 
 const signedIn = async () => (await auth().catch(() => null))?.user?.id ?? null;
 
@@ -30,4 +32,22 @@ export async function dismissOrgBaselineNotice(): Promise<boolean> {
   const userId = await signedIn();
   if (!userId) return false;
   return dismissNotice(userId, 'baseline').then(() => true, () => false);
+}
+
+export interface DepartmentNotice { department: string; managers: string[] }
+
+/** The member's department and who manages it while they have its notice to see; 'none' / null as readOrgBaselineNotice. Never throws. */
+export async function readOrgDepartmentNotice(): Promise<DepartmentNotice | 'none' | null> {
+  if (!orgBaselineOn() || !orgDepartmentsOn()) return 'none';
+  const userId = await signedIn();
+  if (!userId) return null;
+  return departmentNoticeFor(userId).then((n) => n ?? 'none', () => null);
+}
+
+/** Got it on the department notice: shown again only once they're moved to another department. */
+export async function dismissOrgDepartmentNotice(): Promise<boolean> {
+  if (!orgBaselineOn() || !orgDepartmentsOn()) return false;
+  const userId = await signedIn();
+  if (!userId) return false;
+  return dismissNotice(userId, 'department').then(() => true, () => false);
 }

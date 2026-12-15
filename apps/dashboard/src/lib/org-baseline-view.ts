@@ -6,7 +6,9 @@
 // worked out here, so no org member's account id goes to the browser beyond
 // the ones the fleet's own history already names. Only for an account
 // holding the fleet (owner or linked). Kept in its own 'use server' file: the
-// Controls page imports it.
+// Controls page imports it. With WR_ORG_DEPARTMENTS on (department managers
+// MVP §3.3), also which rules the owner's department sets, who manages it,
+// and whether a change of its is still being applied.
 
 import { auth } from '@/auth';
 import { fleetOwners } from '@/lib/control-auth';
@@ -14,7 +16,12 @@ import { holdsFleet } from '@/lib/control-actions';
 import { db } from '@/lib/db';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
 import { ORG_SYNC_ACTION, validFleetId } from '@/lib/org-baseline-params';
+import { PENDING_MS } from '@/lib/org-baseline-card-view';
+import { orgDepartmentsOn } from '@/lib/org-departments-flag';
 import { getActiveMembership } from '@/lib/org-membership';
+
+/** Who set an org-managed rule: the org, or the owner's department (its name and who manages it, or null when no one does). */
+export interface RuleSource { kind: 'org' | 'department'; name: string; manager: string | null }
 
 export interface OrgBaselineView {
   /** WR_ORG_BASELINE. */
@@ -27,8 +34,13 @@ export interface OrgBaselineView {
    * or admin of the org now), "Priya Shah" (no longer one), "An org admin"
    * (no name), or "Your organization" (the fleet's own owner: the Controls
    * page putting the org's rules right, or taking them off on leaving).
+   * With departments on, "Dana Lee (Claims manager)" for a department's manager.
    */
   labels: Record<string, string>;
+  /** Departments on: who set each org-managed rule, by its orgRuleId. Empty otherwise: every such rule is the org's. */
+  sources?: Record<string, RuleSource>;
+  /** Departments on: the owner's department, while a change of its is still being applied to this fleet. */
+  updating?: string | null;
 }
 
 const OFF: OrgBaselineView = { on: false, orgName: null, labels: {} };
@@ -44,6 +56,7 @@ export async function readOrgBaselineView(fleetId: unknown, actorIds: unknown = 
     if (!(await holdsFleet(userId, fleetId))) return UNKNOWN;
     const owner = (await fleetOwners([fleetId])).get(fleetId) ?? null;
     const org = owner ? await getActiveMembership(owner) : null;
+    const departments = orgDepartmentsOn() && !!org;
     const asked = Array.isArray(actorIds)
       ? [...new Set(actorIds.filter((a): a is string => typeof a === 'string' && !!a && a.length <= 100))].slice(0, MAX_ACTORS)
       : [];
@@ -53,20 +66,60 @@ export async function readOrgBaselineView(fleetId: unknown, actorIds: unknown = 
       const { rows } = await db().query(
         `SELECT DISTINCT c.user_id, NULLIF(u.name, '') AS name,
                 EXISTS (SELECT 1 FROM organization_members a
-                         WHERE a.org_id = $3 AND a.user_id = c.user_id AND a.status = 'active' AND a.role IN ('owner', 'admin')) AS admin
+                         WHERE a.org_id = $3 AND a.user_id = c.user_id AND a.status = 'active' AND a.role IN ('owner', 'admin')) AS admin${departments ? `,
+                (SELECT d.name FROM org_department_members dm JOIN org_departments d ON d.org_id = dm.org_id AND d.id = dm.department_id
+                  WHERE dm.org_id = $3 AND dm.user_id = c.user_id AND dm.is_manager) AS manages` : ''}
            FROM control_actions c LEFT JOIN users u ON u.id = c.user_id
           WHERE c.fleet_id = $1 AND c.action = $4 AND c.user_id = ANY($2::text[])`,
         [fleetId, asked, org?.orgId ?? null, ORG_SYNC_ACTION],
       );
       for (const r of rows) {
         const id = String(r.user_id);
+        const role = r.admin ? 'org admin' : r.manages ? `${r.manages} manager` : null;
         labels[id] = id === owner ? 'Your organization'
-          : r.name ? `${r.name}${r.admin ? ' (org admin)' : ''}`
-          : 'An org admin';
+          : r.name ? `${r.name}${role ? ` (${role})` : ''}`
+          : r.manages && !r.admin ? `The ${role}` : 'An org admin';
       }
     }
-    return { on: true, orgName: org ? String(org.orgName) : null, labels };
+    const orgName = org ? String(org.orgName) : null;
+    return { on: true, orgName, labels, ...(departments && await departmentView(org.orgId, orgName!, owner!, fleetId)) };
   } catch {
     return UNKNOWN;
   }
+}
+
+/** Who set each of the fleet's org-managed rules, and whether its department's change is still on its way. Two reads, never one per rule. */
+async function departmentView(orgId: string, orgName: string, owner: string, fleetId: string): Promise<Pick<OrgBaselineView, 'sources' | 'updating'>> {
+  const [{ rows }, { rows: pending }] = await Promise.all([
+    db().query(
+      `SELECT r.id, 'org' AS kind, NULL::text AS name, NULL::text[] AS managers FROM org_rules r WHERE r.org_id = $1
+       UNION ALL
+       SELECT r.id, 'department', d.name,
+              ARRAY(SELECT COALESCE(NULLIF(u.name, ''), u.email) FROM org_department_members x JOIN users u ON u.id = x.user_id
+                     WHERE x.org_id = d.org_id AND x.department_id = d.id AND x.is_manager ORDER BY 1)
+         FROM org_department_members m
+         JOIN org_departments d ON d.org_id = m.org_id AND d.id = m.department_id
+         JOIN department_rules r ON r.org_id = d.org_id AND r.department_id = d.id
+        WHERE m.org_id = $1 AND m.user_id = $2`,
+      [orgId, owner],
+    ),
+    // Pending since a save of the department's rules: its own fan-out marks the fleet right after the save.
+    db().query(
+      `SELECT d.name FROM org_rule_status s
+         JOIN org_department_members m ON m.org_id = s.org_id AND m.user_id = $2
+         JOIN org_departments d ON d.org_id = m.org_id AND d.id = m.department_id
+        WHERE s.org_id = $1 AND s.fleet_id = $3 AND s.status = 'pending' AND s.updated_at > now() - make_interval(secs => $4)
+          AND EXISTS (SELECT 1 FROM organization_audit_log l WHERE l.org_id = s.org_id AND l.action = 'department_rules.save'
+                       AND l.details->>'departmentId' = d.id AND l.created_at BETWEEN s.updated_at - interval '1 minute' AND s.updated_at)`,
+      [orgId, owner, fleetId, PENDING_MS / 1000],
+    ),
+  ]);
+  const sources: Record<string, RuleSource> = {};
+  for (const r of rows) {
+    const managers = ((r.managers ?? []) as Array<string | null>).filter(Boolean);
+    sources[String(r.id)] = r.kind === 'department'
+      ? { kind: 'department', name: String(r.name), manager: managers.length ? managers.join(', ') : null }
+      : { kind: 'org', name: orgName, manager: null };
+  }
+  return { sources, updating: pending[0] ? String(pending[0].name) : null };
 }
