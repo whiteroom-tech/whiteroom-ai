@@ -10,10 +10,8 @@ export const allowedResponses = (t: OrgRuleType): GovernanceResponse[] => respon
 
 /**
  * The response a rule acts with when it has none (the engine's DEFAULT_RESPONSE):
- * Block, or for a type that can't block (Repeated blocks) its first choice, Pause.
+ * Block, or Pause for a type that can't block (Repeated blocks).
  */
 export function defaultResponse(t: string): GovernanceResponse {
-  if (!isOrgRuleType(t)) return 'block';
-  const allowed = allowedResponses(t);
-  return allowed.includes('block') ? 'block' : allowed[0];
+  return !isOrgRuleType(t) || allowedResponses(t).includes('block') ? 'block' : 'pause';
 }
