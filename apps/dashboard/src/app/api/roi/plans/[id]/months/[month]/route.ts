@@ -5,7 +5,7 @@
 // readable. Behind WR_ROI_ACTUALS.
 import { checkMonthEntry, MONTH_BODY_MAX_BYTES, monthToWire } from '@/lib/roi/actuals';
 import { saveMonth } from '@/lib/roi/actuals-store';
-import { actualsUser, fail, ok, readJson } from '@/lib/roi/http';
+import { actualsUser, engineReadLimit, fail, ok, readJson } from '@/lib/roi/http';
 import { linkedMonthGate, monthCostOrFail } from '@/lib/roi/month-access';
 
 export const runtime = 'nodejs';
@@ -23,6 +23,8 @@ export async function PUT(req: Request, { params }: Ctx) {
   if (!entry.ok) return fail(422, 'invalid', entry.field || null);
   const gate = await linkedMonthGate(who.userId, id, month);
   if ('error' in gate) return gate.error;
+  const limited = engineReadLimit(who.userId);
+  if (limited) return limited;
   const cost = await monthCostOrFail(gate.link, gate.token, month);
   if ('error' in cost) return cost.error;
   const saved = await saveMonth(who.userId, id, gate.link, month, entry.value, cost.cost, who.userId);

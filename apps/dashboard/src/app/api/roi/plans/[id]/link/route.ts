@@ -59,6 +59,8 @@ export async function POST(req: Request, { params }: Ctx) {
   const access = await fleetAccess(who.userId, fleetId);
   if (access.kind === 'denied') return fail(403, 'fleet_access', 'fleetId');
   if (access.kind === 'unavailable') return fail(503, 'access_unavailable');
+  const limited = engineReadLimit(who.userId);
+  if (limited) return limited;
   const known = await fleetAgentIds(fleetId, access.token);
   if (!known) return fail(503, 'access_unavailable');
   const bad = (agentIds as string[]).findIndex((a) => !known.includes(a));

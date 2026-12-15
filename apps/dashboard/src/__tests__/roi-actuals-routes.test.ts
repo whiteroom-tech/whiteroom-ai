@@ -286,13 +286,16 @@ describe('a month’s cost and record', () => {
 });
 
 describe('engine-backed reads are limited per account', () => {
-  it('a month’s cost and a fleet’s agents: 429 with a code and Retry-After past the limit, no engine read', async () => {
+  it('a month’s cost, a fleet’s agents, a month’s save and a link: 429 with a code and Retry-After past the limit, no engine read', async () => {
     linked();
     const agents = () => link.GET(req('GET', undefined, `http://app.test/api/roi/plans/${PLAN_ID}/link?fleetId=fleet-a`), ctx());
     for (let i = 0; i < 15; i++) expect((await cost.GET(req('GET'), mctx())).status).toBe(200);
     for (let i = 0; i < 15; i++) expect((await agents()).status).toBe(200);
     vi.mocked(readMonthCost).mockClear();
-    for (const res of [await cost.GET(req('GET'), mctx()), await agents()]) {
+    const save = () => month.PUT(req('PUT', ENTRY), mctx());
+    const relink = () => link.POST(req('POST', { fleetId: 'fleet-a', agentIds: ['claims-intake'] }), ctx());
+    // Saving a month and linking read the engine too: the same limit.
+    for (const res of [await cost.GET(req('GET'), mctx()), await agents(), await save(), await relink()]) {
       expect(res.status).toBe(429);
       expect(res.headers.get('retry-after')).toMatch(/^\d+$/);
       expect(await json(res)).toMatchObject({ code: 'rate_limited' });
