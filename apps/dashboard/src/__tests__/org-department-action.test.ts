@@ -43,6 +43,15 @@ describe('saveDepartmentBaseline', () => {
     expect(m.later).toHaveLength(0);
   });
 
+  it('the save committed but its fleets can’t be read: still saved, nothing marked, the error logged', async () => {
+    m.save.mockResolvedValueOnce({ departmentId: 'd1', rules: [] });
+    m.fleets.mockRejectedValueOnce(new Error('db down'));
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await saveDepartmentBaseline('d1', [])).toEqual({ ok: true, rules: [], fleets: 0 });
+    expect(err).toHaveBeenCalledWith('[org-baseline] department fleets not read:', 'db down');
+    err.mockRestore();
+  });
+
   it('a save marks the department’s fleets and syncs only them, naming who saved', async () => {
     m.save.mockResolvedValueOnce({ departmentId: 'd1', rules: [] });
     m.fleets.mockResolvedValueOnce(['f1', 'f2']);

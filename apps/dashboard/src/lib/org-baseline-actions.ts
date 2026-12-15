@@ -119,7 +119,11 @@ export async function saveDepartmentBaseline(departmentId: unknown, rules: unkno
     if (!orgDepartmentsOn()) throw new OrgAccessError();
     const ctx = await ownOrg();
     const saved = await saveDepartmentRules(ctx, departmentId, rules);
-    const fleets = await departmentFleetIds(ctx.orgId, saved.departmentId);
+    // The save has committed: a failed fleet read mustn't turn it into an error. The fleets catch up on their next sync.
+    const fleets = await departmentFleetIds(ctx.orgId, saved.departmentId).catch((err) => {
+      console.error('[org-baseline] department fleets not read:', (err as Error)?.message);
+      return [] as string[];
+    });
     await fanOutLater(ctx.orgId, fleets, ctx.actor.id);
     return { ok: true, rules: saved.rules, fleets: fleets.length };
   } catch (err) {
