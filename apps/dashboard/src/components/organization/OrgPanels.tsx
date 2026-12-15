@@ -69,7 +69,7 @@ export function OrgSummary({ org }: { org: OrgDetail }) {
   const invited = org.members.length - active;
   const fleets = org.fleets ?? [];
   const live = org.usageWindowDays !== null;
-  const agents = fleets.reduce((n, f) => n + (f.agentCount ?? 0), 0);
+  const agents = uniqueFleets(fleets).reduce((n, f) => n + (f.agentCount ?? 0), 0);
   const calls = fleets.reduce((n, f) => n + (f.spend?.calls ?? 0), 0);
   const cost = fleets.reduce((n, f) => n + (f.spend?.costMicros ?? 0), 0);
 
@@ -140,6 +140,9 @@ export const field: React.CSSProperties = {
 };
 
 /** What a server action said: shown by StatusLine. */
+/** One row per fleet: a fleet listed under two owners counts once in totals. */
+export const uniqueFleets = (fleets: OrgFleetRow[]): OrgFleetRow[] => [...new Map(fleets.map((f) => [f.fleetId, f])).values()];
+
 export type ActionMessage = { tone: 'ok' | 'bad'; text: string } | null;
 
 /** The ▾ inside a .wr-select. */

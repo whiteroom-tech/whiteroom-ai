@@ -8,7 +8,7 @@ import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
 import { leaveOrg } from '@/lib/organization-actions';
 import type { OrgAuditEntry, OrgFleetRow, OrgMemberRow } from '@/lib/organizations';
 import { fmtCost, fmtCount, fmtDay, fmtTime, fmtTokens, plural } from '@/lib/format';
-import { AUDIT_FILTERS, StatusLine, ago, describeAudit, useAction, type AuditFilter } from './OrgPanels';
+import { AUDIT_FILTERS, StatusLine, ago, describeAudit, uniqueFleets, useAction, type AuditFilter } from './OrgPanels';
 import css from './rows.module.css';
 
 // The org console's closed rows under the People card (People and fleets
@@ -59,14 +59,16 @@ export function FleetsRow({ fleets, members, windowDays, fleetHref, defaultOpen 
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
-  const [owner, setOwner] = useState('');
+  const [picked, setOwner] = useState('');
   const names = namesOf(members);
   const owners = [...new Map(fleets.map((f) => [f.ownerUserId, names.owner(f)]))].sort((a, b) => a[1].localeCompare(b[1]));
+  // A pick whose owner no longer has a fleet (after a refresh) falls back to everyone, never an empty table.
+  const owner = owners.some(([id]) => id === picked) ? picked : '';
   const shown = owner ? fleets.filter((f) => f.ownerUserId === owner) : fleets;
   const count = new Set(fleets.map((f) => f.fleetId)).size;
   const down = windowDays === null;
-  const agents = fleets.reduce((n, f) => n + (f.agentCount ?? 0), 0);
-  const calls = fleets.reduce((n, f) => n + (f.spend?.calls ?? 0), 0);
+  const agents = uniqueFleets(fleets).reduce((n, f) => n + (f.agentCount ?? 0), 0);
+  const calls = uniqueFleets(fleets).reduce((n, f) => n + (f.spend?.calls ?? 0), 0);
   const summary = count === 0 ? 'No member has a fleet yet.'
     : down ? `${count} ${plural(count, 'fleet')} · usage couldn’t load, ownership is current`
     : `${count} ${plural(count, 'fleet')} · ${fmtCount(agents)} ${plural(agents, 'agent')} · ${fmtTokens(calls)} ${plural(calls, 'call')} last ${windowDays} days`;
@@ -148,7 +150,7 @@ export function ActivityRow({ audit, members }: { audit: OrgAuditEntry[]; member
   const chips = (Object.keys(AUDIT_FILTERS) as AuditFilter[]).filter((k) => k !== 'departments' || departments);
   const latest = audit[0] ? describeAudit(audit[0], names.email) : null;
   const summary = latest
-    ? `Latest: ${[latest.actor, latest.verb, latest.target, latest.dept].filter(Boolean).join(' ')} · ${fmtDay(audit[0].createdAt)}`
+    ? `Latest: ${[[latest.actor, latest.verb, latest.target, latest.dept].filter(Boolean).join(' '), fmtDay(audit[0].createdAt)].filter(Boolean).join(' · ')}`
     : 'Nothing yet.';
 
   return (

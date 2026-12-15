@@ -414,6 +414,28 @@ describe('org console, People and fleets', () => {
     expect([...cell.querySelectorAll('i')].map((i) => i.style.background)).toEqual(['var(--warn)', 'var(--chart-neutral)']);
   });
 
+  it('Fleets: a fleet listed under two owners counts once in the totals', () => {
+    const mine = mineFor('owner');
+    const f = { ...mine.org!.fleets![0], agentCount: 3, spend: { calls: 1000, inputTokens: 1, outputTokens: 1, costMicros: 1_000_000 } };
+    mine.org!.fleets = [f, { ...f, ownerUserId: 'u1', ownerEmail: 'owner@acme.test' }];
+    render({ mine });
+    expect(el.querySelector('#org-fleets-button')!.textContent).toBe('›Fleets1 fleet · 3 agents · 1K calls last 7 days');
+    expect(tileText('Agents, now')).toMatch(/^Agents, now3/);
+  });
+
+  it('Departments: the summary names one or two departments with no manager, then counts them', () => {
+    const none = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `d${i}`, name: `Team ${i + 1}`, people: [], rules: 0 }));
+    const head = () => el.querySelector('#org-departments-button')!.textContent;
+    for (const [n, says] of [[2, '2 departments · Team 1 and Team 2 have no manager'], [3, '3 departments · 3 have no manager']] as const) {
+      render({ mine: mineFor('owner'), departments: none(n) });
+      expect(head()).toBe(`›Departments${says}`);
+      act(() => root!.unmount());
+      root = null;
+    }
+    render({ mine: mineFor('owner'), departments: [] });
+    expect(head()).toBe('›DepartmentsNo departments yet.');
+  });
+
   it('Fleets: an org with none says so', () => {
     const mine = mineFor('owner');
     mine.org!.fleets = [];

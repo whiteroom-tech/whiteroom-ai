@@ -6,6 +6,7 @@ import { FigureTile, figureStyles, type FigureTable } from '@/components/citadel
 import type { OrgDetail, OrgFleetRow } from '@/lib/organizations';
 import type { Department } from '@/lib/org-departments';
 import { fmtCost, fmtCount, fmtTokens } from '@/lib/format';
+import { uniqueFleets } from './OrgPanels';
 
 // The People and fleets tab's five tiles (org console restyle, Phase 1): the
 // totals the tab already read (members, fleets and their usage, departments),
@@ -78,15 +79,15 @@ export function OrgTiles({ org, departments = null, department = null }: {
   const fleetsOf = (people: Set<string>) => new Set(fleets.filter((f) => people.has(f.ownerUserId)).map((f) => f.fleetId)).size;
   const fleetParts = split ? byDepartment(split, (d) => fleetsOf(new Set(d.people.map((p) => p.userId))), new Set(fleets.filter((f) => !placed.has(f.ownerUserId)).map((f) => f.fleetId)).size) : [];
 
-  const agents = fleets.reduce((n, f) => n + (f.agentCount ?? 0), 0);
+  const agents = uniqueFleets(fleets).reduce((n, f) => n + (f.agentCount ?? 0), 0);
   const statuses = new Map<string, number>();
-  for (const f of fleets) for (const [s, n] of Object.entries(f.byStatus ?? {})) statuses.set(s, (statuses.get(s) ?? 0) + n);
+  for (const f of uniqueFleets(fleets)) for (const [s, n] of Object.entries(f.byStatus ?? {})) statuses.set(s, (statuses.get(s) ?? 0) + n);
   const statusParts: Part[] = [...statuses].filter(([, n]) => n > 0).sort((a, b) => STATUS_ORDER(a[0]) - STATUS_ORDER(b[0]))
     .map(([s, n]) => ({ label: s[0].toUpperCase() + s.slice(1).replace(/_/g, ' '), value: n, ...STATUS_PAINT(s) }));
-  const calls = fleets.reduce((n, f) => n + (f.spend?.calls ?? 0), 0);
-  const cost = fleets.reduce((n, f) => n + (f.spend?.costMicros ?? 0), 0);
-  const callParts = byFleet(fleets, (f) => f.spend?.calls ?? 0);
-  const costParts = byFleet(fleets, (f) => f.spend?.costMicros ?? 0);
+  const calls = uniqueFleets(fleets).reduce((n, f) => n + (f.spend?.calls ?? 0), 0);
+  const cost = uniqueFleets(fleets).reduce((n, f) => n + (f.spend?.costMicros ?? 0), 0);
+  const callParts = byFleet(uniqueFleets(fleets), (f) => f.spend?.calls ?? 0);
+  const costParts = byFleet(uniqueFleets(fleets), (f) => f.spend?.costMicros ?? 0);
 
   const peopleWords = [
     ...(invited ? [<Fragment key="i"><b>{fmtCount(invited)}</b> invited</Fragment>] : []),
