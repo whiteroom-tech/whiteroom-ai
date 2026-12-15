@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { isNavActive, isUnder, ROUTES } from '@/lib/routes';
+import { NAV } from '@/components/nav-items';
 
 describe('nav matching', () => {
   it('matches the page and pages under it, not shared prefixes', () => {
@@ -11,6 +12,14 @@ describe('nav matching', () => {
   it('highlights an item for its extra paths too', () => {
     expect(isNavActive('/fleet', ROUTES.home, ['/fleet'])).toBe(true);
     expect(isNavActive('/runs', ROUTES.home, ['/fleet'])).toBe(false);
+  });
+
+  it('lights Performance and Cost on every business case page (Agent ROI §6), and nothing else there', () => {
+    const items = NAV.flatMap((g) => g.items);
+    for (const path of ['/business-case', '/business-case/new', '/business-case/import', '/business-case/00000000-0000-4000-8000-000000000001']) {
+      expect(items.filter((i) => isNavActive(path, i.href, i.also)).map((i) => i.key)).toEqual(['performance']);
+    }
+    expect(items.filter((i) => isNavActive('/business-cases', i.href, i.also))).toEqual([]);
   });
 
   it('lights Compliance checks on its page, whatever review or pack it shows, and not Audit', () => {

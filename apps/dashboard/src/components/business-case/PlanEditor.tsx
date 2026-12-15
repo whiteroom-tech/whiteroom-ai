@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Banner, Button, SegmentedControl, StatCard } from '@whiteroom/ui';
@@ -15,6 +14,7 @@ import { createPlanApi, failureText, planFile, planFileName, readPlanApi, savePl
 import { saveBlob } from '@/lib/download';
 import { ROUTES } from '@/lib/routes';
 import { CashChart } from './CashChart';
+import { BusinessCaseCrumbs } from './Crumbs';
 import css from './business-case.module.css';
 
 export const PRINT_LINE = 'Estimate based on supplied assumptions.';
@@ -170,7 +170,7 @@ export function PlanEditor({ plan, preview = false }: PlanEditorProps) {
 
   return (
     <div className={css.printRoot}>
-      <PageHeader title={<span className={css.crumbs}><Link href={ROUTES.businessCase} className="wr-crumb">My business cases</Link><span aria-hidden="true">/</span><span>{title}</span></span>}>
+      <PageHeader title={<BusinessCaseCrumbs here={title} />}>
         {dirty && <span className={css.dirty} role="status">Unsaved changes</span>}
         <Button size={32} variant="ghost" onClick={() => window.print()} disabled={!expected}>Print</Button>
         <Button size={32} variant="ghost" onClick={download} disabled={!doc}>Download</Button>

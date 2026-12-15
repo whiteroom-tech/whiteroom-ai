@@ -24,6 +24,7 @@ import { RangeDates, RangeMenu } from '@/components/citadel/RangePicker';
 import { SNOOZE_DAYS } from '@/lib/diagnosis/copy';
 import { feedbackOrThrow, sendWithFindingRecovery } from '@/lib/diagnosis/feedback';
 import { IndexView, type FeedbackResult } from './IndexView';
+import type { BusinessCaseMarker } from '@/lib/roi/marker';
 import { EvidenceView } from './AgentEvidence';
 
 type ViewMode = 'index' | 'evidence';
@@ -34,9 +35,11 @@ const agentPage = (agentId: string) => `/agents/${encodeURIComponent(agentId)}`;
 /** Said when the engine can't read 30 days or a custom range yet. */
 const OLD_ENGINE_NOTE = '30 days and Custom aren’t available yet. Showing 7 days.';
 
-export function PerformancePage({ retentionDays }: {
+export function PerformancePage({ retentionDays, businessCase = null }: {
   /** How many days the account's plan keeps; bounds the Custom pickers. */
   retentionDays?: number;
+  /** Cost's business case row, read by the server component on load; never fetched here. Null: no row. */
+  businessCase?: BusinessCaseMarker | null;
 }) {
   const auth = useFleetAuth();
   const { fleetId, authKey, resetSession } = auth;
@@ -467,7 +470,7 @@ export function PerformancePage({ retentionDays }: {
         {overviewShown && <IndexView data={indexData} hourlyData={hourlyData} auditFailed={auditFailed} govSavings={govSavings} govCounts={govCounts} savingsDays={savingsDays} agentIds={agentIds} rangeLabel={rangeLabel} fleetId={fleetId!} authKey={authKey}
           workingHour={extra.workingHour} rules={extra.rules} unknownRules={extra.unknownRules} byRuleId={extra.byRuleId} weekHourly={extra.weekHourly} usdByDay={extra.usdByDay} cacheSaved={extra.cacheSaved ?? null} routeWatch={extra.routeWatch ?? null}
           span={dataSpan} savedByDay={extra.savedByDay ?? null} priorHourly={priorHourly && indexIsFleets && priorHourly.id === priorId ? priorHourly.data : null}
-          recsExpanded={recsExpanded} onRecsExpanded={setRecsExpanded} runsHref={rulesRunsHref(rangeView, dataMatches || !dataSpan ? null : dataSpan)}
+          recsExpanded={recsExpanded} onRecsExpanded={setRecsExpanded} businessCase={businessCase} runsHref={rulesRunsHref(rangeView, dataMatches || !dataSpan ? null : dataSpan)}
           onSelectAgent={openAgent} onSelectEvidence={(id, agent, recId) => { setSelectedAgent(agent); setSelectedFindingId(id); setSelectedRecId(recId ?? null); setView('evidence'); }} onFeedback={handleFeedback} feedbackLoading={feedbackLoading} feedbackError={feedbackError} />}
         {view === 'evidence' && evidenceData && <EvidenceView data={evidenceData} fleetId={fleetId} recommendationId={selectedRecId} authKey={authKey} />}
       </div>

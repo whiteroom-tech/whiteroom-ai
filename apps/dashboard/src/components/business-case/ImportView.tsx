@@ -13,6 +13,7 @@ import { saveBlob } from '@/lib/download';
 import { ROUTES } from '@/lib/routes';
 import { ImportFileButton } from './PlanList';
 import { Tiles } from './PlanEditor';
+import { BusinessCaseCrumbs } from './Crumbs';
 import css from './business-case.module.css';
 
 export const SIGN_IN_FOR_IMPORT = `/sign-in?callbackUrl=${encodeURIComponent(ROUTES.businessCaseImport)}`;
@@ -89,6 +90,8 @@ export function ImportView({ signedIn, signUpOpen, preview }: { signedIn: boolea
   const badLine = 'The numbers in that link could not be read. Open the calculator again, or import the estimate file.';
   return (
     <div className={css.page} style={{ maxWidth: 880 }}>
+      {/* Signed in, the page sits under Performance and Cost like the other business case pages; signed out, there is nowhere to go back to yet. */}
+      {signedIn && <p className={css.crumbLine}><BusinessCaseCrumbs here="Save your business case" /></p>}
       <h1 className={css.sectionTitle} style={{ fontSize: 'var(--fs-page)' }}>Save your business case</h1>
       {error && <Banner variant="error">{error}</Banner>}
       {shown.kind === 'reading' && <p className={css.lead} role="status">Reading your estimate…</p>}

@@ -12,6 +12,7 @@ import { TAG_LABEL, type PlanSummary } from '@/lib/roi/results';
 import { createPlanApi, deletePlanApi, failureText, planFile, planFileName, type PlanWire } from '@/lib/roi/client';
 import { saveBlob } from '@/lib/download';
 import { ROUTES } from '@/lib/routes';
+import { BusinessCaseCrumbs } from './Crumbs';
 import css from './business-case.module.css';
 
 /** `summary` is null for a plan whose stored inputs can't be read: it can only be deleted. */
@@ -78,7 +79,7 @@ export function PlanList({ plans, preview = false }: { plans: ListedPlan[]; prev
   }
 
   return <>
-    <PageHeader title="My business cases">
+    <PageHeader title={<BusinessCaseCrumbs />}>
       <ImportFileButton label="Import file" onFile={(f) => void importFile(f)} disabled={full || busy !== null} />
       <Link href={ROUTES.businessCaseNew} className="wr-btn wr-btn--primary wr-btn--h32" aria-disabled={full || undefined} onClick={(e) => { if (full) e.preventDefault(); }}>New</Link>
     </PageHeader>

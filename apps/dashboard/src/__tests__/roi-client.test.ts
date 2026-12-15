@@ -12,6 +12,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 
 const { ImportView, SIGN_IN_FOR_IMPORT } = await import('@/components/business-case/ImportView');
 const { PlanEditor, LEAVE_WARNING } = await import('@/components/business-case/PlanEditor');
+const { PlanList } = await import('@/components/business-case/PlanList');
 const { toFragment, PENDING_ESTIMATE_KEY } = await import('@/lib/roi/fragment');
 
 const ESTIMATE = { version: 1, preset: 'claims', monthlyCases: 3000, beforeMin100: 1200, afterMin100: 600, rateCents: 5000, monthlyCents: 450000, setupCents: 1800000 } as const;
@@ -114,5 +115,33 @@ describe('editor: leaving with unsaved changes', () => {
     const confirm = vi.fn(() => true); window.confirm = confirm;
     link().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
     expect(confirm).not.toHaveBeenCalled();
+  });
+});
+
+describe('breadcrumb: the business case pages sit under Performance and Cost', () => {
+  const crumbs = () => {
+    const h1 = el.querySelector('h1, p');
+    return { text: (el.querySelector('h1 > span, p > span')?.textContent ?? '').replace(/\s+/g, ' ').trim(), links: [...(h1?.parentElement ?? el).querySelectorAll('a.wr-crumb')].map((a) => [a.textContent, a.getAttribute('href')]) };
+  };
+  const SAVED = { id: '00000000-0000-4000-8000-000000000001', title: 'Claims intake pilot', workflow: 'claims', revision: 1, createdAt: '2026-12-15T15:00:00.000Z', updatedAt: '2026-12-15T15:00:00.000Z', scenarios: [{ key: 'expected' as const, estimate: { ...ESTIMATE }, monthlyLaborReductionCents: null, acceptanceBeforeBps: null, acceptanceAfterBps: null, notes: '' }] };
+
+  it('list: Performance and Cost / Business cases', async () => {
+    await mount(h(PlanList, { plans: [], preview: true }));
+    expect(crumbs()).toEqual({ text: 'Performance and Cost/Business cases', links: [['Performance and Cost', '/performance']] });
+  });
+  it('a plan: … / Business cases / its title; new: … / New business case', async () => {
+    await mount(h(PlanEditor, { plan: SAVED, preview: true }));
+    expect(crumbs()).toEqual({ text: 'Performance and Cost/Business cases/Claims intake pilot', links: [['Performance and Cost', '/performance'], ['Business cases', '/business-case']] });
+    await act(async () => root?.unmount());
+    await mount(h(PlanEditor, { plan: null, preview: true }));
+    expect(crumbs().text).toBe('Performance and Cost/Business cases/New business case');
+  });
+  it('import: the trail above its heading when signed in; none signed out', async () => {
+    await mount(h(ImportView, { signedIn: true, signUpOpen: true, preview: { kind: 'nothing' } }));
+    expect(crumbs()).toEqual({ text: 'Performance and Cost/Business cases/Save your business case', links: [['Performance and Cost', '/performance'], ['Business cases', '/business-case']] });
+    expect(el.querySelector('h1')!.textContent).toBe('Save your business case');
+    await act(async () => root?.unmount());
+    await mount(h(ImportView, { signedIn: false, signUpOpen: true, preview: { kind: 'nothing' } }));
+    expect(el.querySelectorAll('a.wr-crumb')).toHaveLength(0);
   });
 });
