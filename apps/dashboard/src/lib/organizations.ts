@@ -15,6 +15,8 @@ import { fetchFleetUsage, type FleetUsage } from '@/lib/fleet-usage';
 import { canManage, isOrgRole, ORG_ROLES, type OrgRole } from '@/lib/org-roles';
 import { fleetOwners } from '@/lib/control-auth';
 import { afterMembershipChange } from '@/lib/org-baseline-sync';
+import { getActiveMembership, type Membership } from '@/lib/org-membership';
+export { getActiveMembership, type Membership };
 import { bumpOrgGen } from '@/lib/org-rules-model';
 import { orgBaselineOn } from '@/lib/org-baseline-flag';
 
@@ -47,12 +49,6 @@ export interface OrgActor {
   email: string | null;
 }
 
-export interface Membership {
-  orgId: string;
-  orgName: string;
-  role: OrgRole;
-}
-
 /** The signed-in user, read back from the database so a deleted account is refused. */
 export async function currentActor(): Promise<OrgActor> {
   const session = await auth();
@@ -63,17 +59,6 @@ export async function currentActor(): Promise<OrgActor> {
   return { id: rows[0].id, email: rows[0].email ?? null };
 }
 
-export async function getActiveMembership(userId: string, q: Queryable = db()): Promise<Membership | null> {
-  const { rows } = await q.query(
-    `SELECT m.org_id, o.name, m.role
-     FROM organization_members m
-     JOIN organizations o ON o.id = m.org_id
-     WHERE m.user_id = $1 AND m.status = 'active'`,
-    [userId],
-  );
-  const r = rows[0];
-  return r ? { orgId: r.org_id, orgName: r.name, role: r.role } : null;
-}
 
 // -- Reads --
 

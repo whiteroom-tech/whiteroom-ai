@@ -26,7 +26,7 @@ import { orgBaselineOn } from '@/lib/org-baseline-flag';
 import { isCovered, keywordSet, ORG_SYNC_ACTION } from '@/lib/org-baseline-params';
 import { defaultResponse } from '@/lib/org-rule-responses';
 import { bumpOrgGen, coveredAmong, ORG_RULE_COLUMNS, orgRuleOf, readOrgRules, type OrgRule, type RuleResult } from '@/lib/org-rules-model';
-import { getActiveMembership } from '@/lib/organizations';
+import { getActiveMembership } from '@/lib/org-membership';
 
 type Queryable = Pick<ReturnType<typeof db>, 'query'>;
 
