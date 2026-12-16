@@ -50,7 +50,10 @@ export function ThisWeekCard({ days, loaded, failed, todayFailed = false }: { da
   const splits = hourSplitsDays(viewerZone(), Date.now() - 6 * 86_400_000, Date.now());
   return (
     <ChartCard<WeekChartDay>
-      title="This week"
+      // Drawn inside the This week row (the collapsed view), so its own title says what the chart is, one level down.
+      title="Model calls per day"
+      name="This week"
+      headingLevel={3}
       hint={`Model calls on each of the last 7 days, in your time zone. Today's bar is the Model calls figure above and moves with it.${anyFlagged ? ' A dot marks a day with flagged runs.' : ''}${splits ? ' In your time zone an hour can cross midnight: it counts on the day it starts, and the one that runs into today counts as today, as in the figures above.' : ''}`}
       legend={legend}
       table={{ columns, rows: days, rowKey: (d) => d.day }}

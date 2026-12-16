@@ -8,7 +8,8 @@
 import { useEffect, useId, useState } from "react";
 import { Button, FONT_MONO } from "@whiteroom/ui";
 import { ConfirmDialog } from "@/components/citadel/ConfirmDialog";
-import { fmtDay } from "@/lib/format";
+import { fmtDay, plural } from "@/lib/format";
+import { Disclosure } from "@/components/agent/Disclosure";
 import { RULE_LABELS } from "@/lib/governance";
 import { ruleConditionText } from "@/lib/controls-view";
 import { MODE_LABEL, modeTagText } from "@/lib/vocab";
@@ -25,21 +26,22 @@ function Mode({ r }: { r: GovernanceRule }) {
 }
 
 /** Rules by job role: like Rules for specific agents, one group per role, with Manage to open it. */
-export function RolesByRoleCard({ roles, rules, row, onManage }: {
+export function RolesByRoleCard({ roles, rules, row, onManage, open, onToggle }: {
   roles: readonly JobRole[];
   /** Each role's on rules, as the page groups them. */
   rules: ReadonlyMap<string, GovernanceRule[]>;
   row: (r: GovernanceRule, key: string) => React.ReactNode;
   onManage: (roleId: string) => void;
+  /** A closed row (the collapsed view): its line says the roles, their rules and how many are in Enforce. */
+  open: boolean;
+  onToggle: () => void;
 }) {
+  const all = roles.flatMap((role) => rules.get(role.id) ?? []);
+  const enforce = all.filter((r) => r.mode === "enforce").length;
+  const summary = `${roles.length} ${plural(roles.length, "job role")} · ${all.length} ${plural(all.length, "rule")}${enforce ? ` · ${enforce} ${MODE_LABEL.enforce}` : ""}`;
   return (
-    <section className="wr-panel ctl-card" aria-label="Rules by job role">
-      <div className="ctl-card__head">
-        <div style={{ minWidth: 0 }}>
-          <h2 className="wr-panel__title ctl-card__title">Rules by job role</h2>
-          <p className="ctl-cap" style={{ margin: "2px 0 0" }}>Each job role’s rules cover the agents in it.</p>
-        </div>
-      </div>
+    <Disclosure id="ctl-rules-roles" title="Rules by job role" summary={summary} open={open} onToggle={onToggle} flush keepMounted={false}>
+      <p className="ctl-cap" style={{ margin: 0, padding: "12px 18px" }}>Each job role’s rules cover the agents in it.</p>
       {roles.map((role) => {
         const rs = rules.get(role.id) ?? [];
         const n = role.agents.length;
@@ -54,7 +56,7 @@ export function RolesByRoleCard({ roles, rules, row, onManage }: {
           </div>
         );
       })}
-    </section>
+    </Disclosure>
   );
 }
 

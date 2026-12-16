@@ -93,12 +93,18 @@ afterEach(() => { globalThis.fetch = realFetch; });
 const { default: ControlsPage } = await import('@/app/(citadel)/controls/page');
 
 const settle = async () => { for (let i = 0; i < 12; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
-async function mount() {
+/** Mounts the page; unless `collapsed`, opens the Fleet settings rows (closed on arrival in the collapsed view) so their insides can be read. */
+async function mount({ collapsed = false }: { collapsed?: boolean } = {}) {
   const el = document.createElement('div');
   document.body.appendChild(el);
   const root = createRoot(el);
   await act(async () => { root.render(h(ControlsPage)); });
   await settle();
+  if (!collapsed) {
+    for (const b of el.querySelectorAll<HTMLButtonElement>('#ctl-set-route, #ctl-set-key')) {
+      if (b.getAttribute('aria-expanded') === 'false') { await act(async () => { b.click(); }); await settle(); }
+    }
+  }
   const click = async (b: Element | null | undefined) => { expect(b, 'button').toBeTruthy(); await act(async () => { (b as HTMLElement).click(); }); await settle(); };
   const disc = (title: string) => [...el.querySelectorAll('button[aria-controls$="-panel"]')].find((b) => b.children[1]?.textContent === title) as HTMLButtonElement | undefined;
   const summary = (title: string) => disc(title)?.children[2]?.textContent ?? null;
@@ -113,7 +119,7 @@ const actions = () => asked.map((b) => String(b.action));
 
 describe('Controls, top to bottom', () => {
   it('tiles first, then Fleet settings, the rules for all agents, the closed rows in order, and the footer', async () => {
-    const m = await mount();
+    const m = await mount({ collapsed: true });
     const main = m.el.querySelector('.ctl-main')!;
     const order = [...main.querySelectorAll('h2, :scope > p:last-child')].map((x) => x.textContent!.replace(/^›/, ''));
     expect(order).toEqual([
@@ -125,8 +131,12 @@ describe('Controls, top to bottom', () => {
       'One key per agent, by agent1 agent without its own key · 1 not seen yet · Mark retired · 1 retired · Undo',
       'Not covered: Claude Code signed in with OAuth.',
     ]);
-    // Only Rules for specific agents is open on first load, since it has rules; nothing else opens itself.
-    expect([...m.el.querySelectorAll('button[aria-controls$="-panel"]')].map((b) => b.getAttribute('aria-expanded'))).toEqual(['true', 'false', 'false', 'false']);
+    // The collapsed view: on a calm day only Rules for all agents is open; every other list and setting is a closed row.
+    expect([...m.el.querySelectorAll('button[aria-controls$="-panel"]')].map((b) => b.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false', 'false']);
+    expect([...m.settings()!.querySelectorAll('button.wr-disc')].map((b) => [b.textContent, b.getAttribute('aria-expanded')])).toEqual([
+      ['›Model routingnow Off', 'false'],
+      ['›One key per agentnow Watch · 4 calls without own key', 'false'],
+    ]);
     m.root.unmount();
   });
 
@@ -155,7 +165,7 @@ describe('Controls, top to bottom', () => {
     expect(m.el.textContent).toContain('No rules yet');
     expect(m.el.textContent).not.toContain('Rules by mode');
     expect(m.disc('Off and not set up')).toBeUndefined();
-    expect(m.settings()!.querySelectorAll('h3')).toHaveLength(2);
+    expect(m.settings()!.querySelectorAll('h3.wr-disc__h')).toHaveLength(2);
     m.root.unmount();
   });
 
@@ -181,6 +191,26 @@ describe('Controls, top to bottom', () => {
 });
 
 describe('Controls: One key per agent, in Fleet settings and its closed row', () => {
+  it('opens on arrival when Enforce is ready (a pending step), and its line says so; not otherwise', async () => {
+    fleet.readiness = { ...READINESS, ready: true, blockers: [] };
+    const m = await mount({ collapsed: true });
+    const key = m.el.querySelector('#ctl-set-key')!;
+    expect(key.getAttribute('aria-expanded')).toBe('true');
+    expect(key.textContent).toBe('›One key per agentnow Watch · 4 calls without own key · Enforce ready');
+    expect(m.keyRow()!.textContent).toContain('Ready. Calls without the agent’s own key will be refused.');
+    // Model routing has no step waiting: it stays closed.
+    expect(m.el.querySelector('#ctl-set-route')!.getAttribute('aria-expanded')).toBe('false');
+    // Closed by hand, it stays closed.
+    await m.click(key);
+    expect(key.getAttribute('aria-expanded')).toBe('false');
+    expect(m.keyRow()).toBeNull();
+    m.root.unmount();
+    fleet.readiness = READINESS;
+    const calm = await mount({ collapsed: true });
+    expect(calm.el.querySelector('#ctl-set-key')!.getAttribute('aria-expanded')).toBe('false');
+    calm.root.unmount();
+  });
+
   it('the row holds the switch, the count, the links and why Enforce isn’t open; the closed row holds the agents', async () => {
     const m = await mount();
     const row = m.keyRow()!;

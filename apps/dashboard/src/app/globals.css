@@ -1356,14 +1356,14 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-home-mid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; min-width: 0; }
 .wr-home-mid[data-wide] { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
 .wr-home-mid[data-wide] > .wr-home-mid__agents { grid-column: 1 / -1; }
-.wr-home-mid > .wr-chart-card { min-width: 0; }
+.wr-home-mid .wr-chart-card { min-width: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 /* Wide: the legend shares the day line's row (the day's words left, the legend right), so the agents start higher. */
-.wr-home-mid[data-wide] > .wr-chart-card { --week-legend: 15rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; }
-.wr-home-mid[data-wide] > .wr-chart-card > * { grid-column: 1 / -1; }
-.wr-home-mid[data-wide] > .wr-chart-card > .wr-chart-card__body { grid-row: 2; }
+.wr-home-mid[data-wide] .wr-chart-card { --week-legend: 15rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; }
+.wr-home-mid[data-wide] .wr-chart-card > * { grid-column: 1 / -1; }
+.wr-home-mid[data-wide] .wr-chart-card > .wr-chart-card__body { grid-row: 2; }
 /* The legend never grows past the room the day line leaves it (--week-legend): a longer one wraps inside it. */
-.wr-home-mid[data-wide] > .wr-chart-card > .wr-legend { grid-row: 2; grid-column: 2; align-self: start; z-index: 1; box-sizing: border-box; max-width: var(--week-legend); padding: 12px 18px 0; justify-content: flex-end; }
-.wr-home-mid[data-wide] > .wr-chart-card .wr-home-week__line { max-width: calc(100% - var(--week-legend)); }
+.wr-home-mid[data-wide] .wr-chart-card > .wr-legend { grid-row: 2; grid-column: 2; align-self: start; z-index: 1; box-sizing: border-box; max-width: var(--week-legend); padding: 12px 18px 0; justify-content: flex-end; }
+.wr-home-mid[data-wide] .wr-chart-card .wr-home-week__line { max-width: calc(100% - var(--week-legend)); }
 /* The page's blocks sit 32px apart; Today and the row under it a little closer. */
 .wr-home > .wr-home-today { margin-bottom: 24px; }
 .wr-home-mid .wr-section-head { margin-bottom: 12px; }
@@ -1447,8 +1447,6 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-home-table__name:hover { text-decoration: underline; }
 .wr-home-table__score { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-sm); white-space: nowrap; }
 .wr-home-changes { overflow: hidden; min-width: 0; box-shadow: var(--card-shadow, none); }
-.wr-home-changes__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 14px 18px 10px; }
-.wr-home-changes__title { margin: 0; font-size: var(--fs-card); line-height: 1.45; font-weight: 600; color: var(--tx); }
 .wr-home-changes__sub { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
 /* The owner sits on the name's line, quieter than the name. */
 .wr-home-table__owner { font-size: var(--fs-sm); font-weight: 500; color: var(--tx3); white-space: nowrap; }
