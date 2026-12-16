@@ -11,7 +11,7 @@ import type { ProviderKey } from '@/lib/whiteroom/types';
 import './support/dialog';
 
 const KEY: ProviderKey = { wrKey: 'sk-wr-placeholder...', provider: 'anthropic', keyHint: '5678', createdAt: '2026-11-01T00:00:00Z' };
-const api = vi.hoisted(() => ({ keys: [] as unknown[], usage: vi.fn(), names: vi.fn(async () => null) }));
+const api = vi.hoisted(() => ({ keys: [] as unknown[], usage: vi.fn(), names: vi.fn(async (): Promise<Record<string, string> | null> => null) }));
 
 vi.mock('@/auth', () => ({ auth: async () => null, signIn: vi.fn(), signOut: vi.fn(), handlers: {} }));
 vi.mock('@/lib/owner-credentials', () => ({ rotateApiKey: vi.fn(), replaceProxyUrls: vi.fn() }));
@@ -39,7 +39,7 @@ async function mount() {
   return { el, root };
 }
 
-beforeEach(() => { api.keys = []; api.usage.mockReset(); document.body.innerHTML = ''; });
+beforeEach(() => { api.keys = []; api.usage.mockReset(); api.names.mockReset(); api.names.mockResolvedValue(null); document.body.innerHTML = ''; });
 
 describe('Fleet key: when key_usage is read', () => {
   it('no provider keys (onboarding): nothing is asked and nothing new shows', async () => {
@@ -104,5 +104,64 @@ describe('Fleet key: when key_usage is read', () => {
     expect(api.usage).toHaveBeenCalledTimes(2);
     expect(seen.at(-1)!.usage).toEqual(empty);
     await act(async () => { root.unmount(); });
+  });
+});
+
+describe('useKeyUsage: refusals and agent names', () => {
+  const row = (agentId: string | null) => ({ keyPrefix: 'sk-wr-placeholder', credential: 'bound_key', agentId, calls: 3, lastAt: '2026-12-15T10:00:00Z' });
+  const usageOf = (...rows: ReturnType<typeof row>[]) => ({ from: null, to: null, truncated: false, rows });
+
+  async function probe() {
+    const seen: ReturnType<typeof useKeyUsage>[] = [];
+    function Probe() { seen.push(useKeyUsage('f', true)); return null; }
+    const root = createRoot(document.createElement('div'));
+    await act(async () => { root.render(h(Probe)); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    return { last: () => seen.at(-1)!, root };
+  }
+
+  it.each([
+    ['a sign-in that ran out (401)', Object.assign(new Error('HTTP 401'), { status: 401 })],
+    ['any other throw', new TypeError('boom')],
+  ])('%s: nothing new shows, and a later Retry recovers', async (_, err) => {
+    const ok = usageOf(row('a'));
+    api.usage.mockRejectedValueOnce(err).mockResolvedValueOnce(ok);
+    const { last, root } = await probe();
+    expect(last().usage).toBeNull();
+    expect(last().retrying).toBe(false);
+    await act(async () => { last().retry(); await new Promise((r) => setTimeout(r, 0)); });
+    expect(api.usage).toHaveBeenCalledTimes(2);
+    expect(last().usage).toEqual(ok);
+    expect(last().retrying).toBe(false);
+    await act(async () => { root.unmount(); });
+  });
+
+  it('asks for names only when a call has an agent name', async () => {
+    api.usage.mockResolvedValue(usageOf(row(null)));
+    const { root } = await probe();
+    expect(api.names).not.toHaveBeenCalled();
+    await act(async () => { root.unmount(); });
+    api.usage.mockResolvedValue(usageOf());
+    const again = await probe();
+    expect(api.names).not.toHaveBeenCalled();
+    await act(async () => { again.root.unmount(); });
+  });
+
+  it('shows display names for ids, and raw ids when the names lookup fails', async () => {
+    api.keys = [KEY];
+    api.usage.mockResolvedValue(usageOf(row('claims-intake'), row(null)));
+    api.names.mockResolvedValue({ 'claims-intake': 'Claims intake' });
+    const named = await mount();
+    expect(api.names).toHaveBeenCalledTimes(1);
+    expect(named.el.textContent).toContain('Claims intake 3');
+    expect(named.el.textContent).toContain('Unnamed agent 3');
+    await act(async () => { named.root.unmount(); });
+
+    document.body.innerHTML = '';
+    api.names.mockRejectedValue(new Error('names down'));
+    const raw = await mount();
+    expect(raw.el.textContent).toContain('claims-intake 3');
+    expect(raw.el.textContent).not.toContain('Claims intake');
+    await act(async () => { raw.root.unmount(); });
   });
 });
