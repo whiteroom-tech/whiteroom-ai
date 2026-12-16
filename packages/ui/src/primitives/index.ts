@@ -15,3 +15,5 @@ export * from './Skeleton';
 export * from './FoldedText';
 export * from './paging';
 export * from './Pager';
+export * from './Disclosure';
+export * from './SectionCard';

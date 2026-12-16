@@ -2,10 +2,9 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Banner, Button, SegmentedControl, StatCard } from '@whiteroom/ui';
+import { Banner, Button, SegmentedControl, StatCard, CardRow, SectionCard } from '@whiteroom/ui';
 import { PageHeader } from '@/components/citadel/PageChrome';
 import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
-import { CardRow, PerfCard } from '@/app/(citadel)/performance/_components/primitives';
 import { FieldSelect } from '@/app/(citadel)/controls/_components/pickers';
 import { calculateScenario, PRESETS, type NumericKey, type Preset, type ScenarioResult } from '@/lib/roi/calc';
 import { blankDraft, draftFrom, FIELD_SPECS, readDraft, readScenario, type Draft, type DraftScenario, type ScenarioRead, type TextKey } from '@/lib/roi/draft';
@@ -193,7 +192,7 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
             <Banner variant="info">Enter the numbers in Assumptions to see the result.</Banner>
           )}
 
-          <PerfCard id="bc-plan" title="Plan" className={css.plan}>
+          <SectionCard id="bc-plan" title="Plan" className={css.plan}>
             <CardRow heading id="bc-assumptions-button" bodyId="bc-assumptions-panel" keepMounted label="Assumptions" open={open.assumptions} onToggle={() => setOpen((o) => ({ ...o, assumptions: !o.assumptions }))}
               note={<span className={reads.some((r) => !r.ok) ? css.warnNote : undefined}>{expectedInput ? assumptionLine(expectedInput.estimate) : 'Not complete yet'}</span>}>
               <div className={css.rowBody}>
@@ -243,7 +242,7 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
               </div>
             </CardRow>
             <p className="wr-cap wr-pcard__foot">Staff hours released are capacity, not cash. Cash needs a spending change you enter. Blank means unknown; zero means zero. Cost per accepted case covers labor and this plan&rsquo;s costs only.</p>
-          </PerfCard>
+          </SectionCard>
           {saved && actuals && <Actuals planId={saved.id} view={actuals} preview={preview} />}
         </div>
       </div>

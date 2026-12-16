@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Banner, Hint, SplitBar } from '@whiteroom/ui';
+import { Banner, Hint, SplitBar, Disclosure } from '@whiteroom/ui';
 import { HELP } from '@/lib/metric-definitions';
 import { WATCH_DEFINITION } from '@/lib/diagnosis/copy';
 import type { FleetDiagnosis } from '@/lib/whiteroom/types';
@@ -10,7 +10,6 @@ import { diagnosisSummary, type DiagnosisState, type StatusLine } from '@/lib/di
 import { HEALTH_READ_FAILED, HEALTH_ROW_CAP, healthByAgent } from '@/lib/agent-health';
 import { pendingHealthRow, untrackedSignals, unusualRow } from '@/lib/performance-insights';
 import { checkGroups, healthCounts, healthHeadline } from '@/lib/performance-overview';
-import { Disclosure } from '@/app/(citadel)/performance/_components/primitives';
 import { ROUTES } from '@/lib/routes';
 import { fmtCount, plural } from '@/lib/format';
 import { DayBars, flaggedRunCount, weekday, type FlaggedRuns } from './UnusualBehaviour';

@@ -6,11 +6,11 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import type { RecommendationDetail } from '@/lib/whiteroom/types';
-import { SegmentedControl } from '@whiteroom/ui';
+import { SegmentedControl, CardRow } from '@whiteroom/ui';
 import { fmtDay, plural } from '@/lib/format';
 import { SNOOZE_DAYS, fixCheckLine } from '@/lib/diagnosis/copy';
 import { recCountSuffix, recEmptyText, recFeedback, recRowActions, recStatusLabel, recTitle, type RecRowAction, NO_FINDING_NOTE } from '@/lib/performance-insights';
-import { Badge, Btn, CardRow } from './primitives';
+import { Badge, Btn } from './primitives';
 import { DiagnosisRow, isDiagnosisRow } from './Diagnosis';
 
 /** Rows shown before "Show more". */
