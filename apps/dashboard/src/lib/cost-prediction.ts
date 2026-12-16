@@ -91,6 +91,16 @@ export function todayLine(f: AgentBudgetForecast, unit: string): string | null {
   return left != null ? `${spent} · ${allowsText(left, unit)} left` : spent;
 }
 
+/** Agents at 80% or more of today's budget (or over it): Cost prediction opens for them (the collapsed view's attention trigger). */
+export function nearBudget(agents: AgentBudgetForecast[]): AgentBudgetForecast[] {
+  return agents.filter((a) => a.budgetUsd != null && a.budgetUsd > 0 && a.spentTodayUsd >= 0.8 * a.budgetUsd);
+}
+
+/** The closed row's warning, from the agents nearBudget found: "1 agent at 80%+ of today's budget". */
+export function nearBudgetNote(near: readonly AgentBudgetForecast[]): string | null {
+  return near.length ? `${near.length} ${plural(near.length, 'agent')} at 80%+ of today’s budget` : null;
+}
+
 /** The closed row's note: how many agents have a budget. */
 export function budgetsNote(agents: AgentBudgetForecast[]): string {
   const n = agents.filter((a) => a.budgetUsd != null).length;

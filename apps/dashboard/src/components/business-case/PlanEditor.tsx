@@ -243,7 +243,7 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
             </CardRow>
             <p className="wr-cap wr-pcard__foot">Staff hours released are capacity, not cash. Cash needs a spending change you enter. Blank means unknown; zero means zero. Cost per accepted case covers labor and this plan&rsquo;s costs only.</p>
           </SectionCard>
-          {saved && actuals && <Actuals planId={saved.id} view={actuals} preview={preview} />}
+          {saved && actuals && <Actuals planId={saved.id} view={actuals} savedAt={saved.updatedAt} preview={preview} />}
         </div>
       </div>
       <div className={`${css.printOnly} ${css.footer}`}>{PRINT_LINE}</div>

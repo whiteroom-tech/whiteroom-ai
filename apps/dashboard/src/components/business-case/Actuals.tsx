@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Banner, Button, Tag, CardRow, SectionCard } from '@whiteroom/ui';
 import { FieldSelect, GroupPicker } from '@/app/(citadel)/controls/_components/pickers';
 import { div, parseNumber, parseSignedMoney } from '@/lib/roi/calc';
@@ -23,7 +23,25 @@ const dash = '—';
 const signedHours = (tenths: bigint) => `${tenths <= BigInt(-5) ? '−' : ''}${hours(tenths)}`;
 const minutes = (h100: bigint | null) => (h100 === null ? dash : `${(Number(h100) / 100).toFixed(1)} min`);
 
-export function Actuals({ planId, view, preview = false }: { planId: string; view: ActualsView; preview?: boolean }) {
+/** Record a month opens by itself (the collapsed view's attention trigger): in the first 10 days of a month, last month not recorded yet, on a linked plan with access. */
+export function recordMonthDue(view: Pick<ActualsView, 'link' | 'access' | 'recordable'>, recorded: readonly string[], now: number = Date.now()): boolean {
+  const last = view.recordable[0];
+  return !!view.link && view.access === 'ok' && !!last && !recorded.includes(last) && new Date(now).getUTCDate() <= 10;
+}
+
+/** Track actuals opens by itself: the plan was saved in the last 7 days, isn't linked, and there is a fleet to link. */
+export function trackActualsDue(view: Pick<ActualsView, 'link' | 'fleets'>, savedAt: string | undefined, now: number = Date.now()): boolean {
+  const at = savedAt ? Date.parse(savedAt) : NaN;
+  return !view.link && view.fleets.length > 0 && Number.isFinite(at) && now - at <= 7 * 86_400_000;
+}
+
+export function Actuals({ planId, view, savedAt, preview = false }: {
+  planId: string;
+  view: ActualsView;
+  /** When the plan was last saved: Track actuals opens by itself for a week after. */
+  savedAt?: string;
+  preview?: boolean;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState({ track: false, report: false, record: false });
   const [relinking, setRelinking] = useState(false);
@@ -34,16 +52,16 @@ export function Actuals({ planId, view, preview = false }: { planId: string; vie
   const latest = view.recordable[0];
   const latestRecorded = latest ? months.some((m) => m.month === latest) : false;
   const done = () => { if (!preview) router.refresh(); };
-  // Arriving from Performance's business case row (#actuals) with months recorded: By month opens,
-  // so the comparison is on screen. Read once, after mount, so the server's markup (all closed)
-  // matches and a later change (a first month saved, a re-link) never reopens a row the person closed.
+  // Once, after mount (the server's markup is all closed; a later save or re-link never reopens a row the
+  // person closed): #actuals with months recorded opens By month; Record a month and Track actuals open while due.
   const hasMonths = !!link && months.length > 0;
-  const arrived = useRef(false);
   useEffect(() => {
-    if (arrived.current) return;
-    arrived.current = true;
     if (hasMonths && window.location.hash === '#actuals') setOpen((o) => ({ ...o, report: true }));
-  }, [hasMonths]);
+    const now = Date.now();
+    if (recordMonthDue(view, months.map((m) => m.month), now)) setOpen((o) => ({ ...o, record: true }));
+    if (trackActualsDue(view, savedAt, now)) setOpen((o) => ({ ...o, track: true }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- first paint's values only, on purpose (see above)
+  }, []);
 
   const leadWarn = report?.lead && (report.lead.kind === 'quality' || report.lead.kind === 'partial');
   return (

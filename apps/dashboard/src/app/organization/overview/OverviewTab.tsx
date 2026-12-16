@@ -1,15 +1,16 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Panel, SegmentedControl, StatCard } from '@whiteroom/ui';
+import { Disclosure } from '@/components/agent/Disclosure';
 import { fmtCost, fmtTokens } from '@/lib/format';
 import { tabHref } from '@/lib/org-console';
 import type { OrgWindow } from '@/lib/org-window';
 import type { OrgAuditEntry, OrgFleetRow } from '@/lib/organizations';
 import {
-  buildMap, flowsOf, isColumnPick, riskStrip, RISK_GROUP_LABEL, samePick, tableRows, tiles,
+  barsOf, buildMap, flowsOf, NO_CALLS, isColumnPick, riskStrip, RISK_GROUP_LABEL, samePick, tableRows, tiles,
   type ColumnKey, type RiskGroup, type GroupBy, type Metric, type Pick, type Quick, type SortKey,
 } from '@/lib/org-overview';
 import { AlertTile, FleetChips, openInFleet, ScopeBanners, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
@@ -60,6 +61,15 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
   const [sort, setSort] = useState<SortKey>('spend');
   const [dir, setDir] = useState<1 | -1>(-1);
   const [page, setPage] = useState(0);
+  // The collapsed view: Breakdown and the agent table are closed rows. The table opens on ?agent=, "Show these agents",
+  // a pick (a group, bar or box) and the field's way to the table.
+  const [breakdownOpen, setBreakdownOpen] = useState(false);
+  const [tableOpen, setTableOpen] = useState(!!agentParam);
+  useEffect(() => { if (pick) setTableOpen(true); }, [pick]);
+  // Each way to the table bumps this: it scrolls once the table's row is open (after the render that opens it).
+  const [toTableTick, setToTableTick] = useState(0);
+  useEffect(() => { if (toTableTick) document.getElementById('org-agents')?.scrollIntoView({ behavior: 'smooth' }); }, [toTableTick]);
+  const scrollToTable = () => setToTableTick((n) => n + 1);
   const scoped = useMemo(() => (fleet ? all.filter((a) => a.fleetId === fleet) : all), [all, fleet]);
   const counts = useMemo(() => {
     const c = new Map<string, number>();
@@ -81,7 +91,7 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
   const asOf = data.asOf && local ? new Date(data.asOf).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : null;
   const reset = () => { setPick(null); setAgentKey(null); setPage(0); };
   const chooseFleet = (f: string | null) => { setFleet(f); setOpen(new Set()); reset(); };
-  const showNotTold = () => { setQuick('none'); reset(); document.getElementById('org-agents')?.scrollIntoView({ behavior: 'smooth' }); };
+  const showNotTold = () => { setQuick('none'); reset(); setTableOpen(true); scrollToTable(); };
   // Unnamed calls have no agent page: in the viewer's own fleet there's nothing to open; in someone else's, who owns it.
   const open = (a: { fleetId: string; agentId: string | null }) => {
     const mine = meta.get(a.fleetId)?.ownerUserId === viewerId;
@@ -89,10 +99,18 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
     return openInFleet({ meta, viewerId, consoleMode, activeFleet, nameOf }, a.fleetId, `/agents/${encodeURIComponent(a.agentId ?? '')}`, 'Open it');
   };
   const extra: Record<string, string> = fleet ? { fleet } : {};
+  // Breakdown's closed line: the largest model provider's share, by the metric in use, never the No calls bar.
+  // An agent calling two providers counts in both bars, so the agents share is out of the agents, not the bars' sum.
+  const topBars = v2 ? barsOf(scoped, 'provider', metric).filter((b) => b.key !== NO_CALLS) : [];
+  const top = topBars[0];
+  const share = !top ? 0 : metric === 'agents' ? top.agents / Math.max(1, scoped.length) : top.v / Math.max(1e-9, topBars.reduce((n, b) => n + b.v, 0));
+  const breakdownLine = top && share > 0
+    ? `${top.key} ${Math.round(share * 100)}% of ${metric === 'agents' ? 'agents' : metric === 'calls' ? 'calls' : 'spend'} · ${t.providers} ${t.providers === 1 ? 'provider' : 'providers'}`
+    : 'Nothing to show for this window';
   // Stable, so the field (memo) skips renders the table's paging and sorting cause.
   // The live feed counts the fleets the field shows: the one picked, and only those the snapshot could read.
   const inView = useCallback((f: string) => (!fleet || f === fleet) && !down.has(f), [fleet, down]);
-  const toTable = useCallback(() => document.getElementById('org-agents')?.scrollIntoView({ behavior: 'smooth' }), []);
+  const toTable = useCallback(() => { setTableOpen(true); setToTableTick((n) => n + 1); }, []);
   const pickOrClear = useCallback((p: Pick) => { setPick((cur) => (samePick(cur, p) ? null : p)); setAgentKey(null); setPage(0); }, []);
   const regroup = useCallback((g: GroupBy) => { setGroupBy(g); setTableGrouped(true); setPage(0); }, []);
   const search = useCallback((v: string) => { setQ(v); setPage(0); }, []);
@@ -165,10 +183,10 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
               hint={['Pick a square or a group', 'Each square is one agent. Change Group by to watch them move, or Colour by to see risk, providers or what’s busy.']}
             />
           </div>
-          <Panel title="Breakdown">
+          <Disclosure id="org-breakdown" title="Breakdown" summary={breakdownLine} open={breakdownOpen} onToggle={() => setBreakdownOpen((v) => !v)}>
             <BreakdownBars agents={scoped} fleets={fleet ? [fleet] : fleetIds} down={down} metric={metric}
               onMetric={(v) => { setMetric(v); setPage(0); }} pick={pick} onPick={pickOrClear} label={label} />
-          </Panel>
+          </Disclosure>
         </>
       ) : (
       <div className="wr-org-cols">
@@ -180,7 +198,7 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
           }
         >
           <p style={{ margin: '0 0 14px', fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>{VIEW_TEXT[view][1]}</p>
-          {view === 'map' && <FlowMapView map={map} metric={metric} pick={mapPick} onPick={(p) => { setPick(p); setAgentKey(null); setPage(0); }} onOpen={(c) => setOpen(new Set([...openCols, c]))} onRest={() => document.getElementById('org-agents')?.scrollIntoView({ behavior: 'smooth' })} />}
+          {view === 'map' && <FlowMapView map={map} metric={metric} pick={mapPick} onPick={(p) => { setPick(p); setAgentKey(null); setPage(0); }} onOpen={(c) => setOpen(new Set([...openCols, c]))} onRest={() => { setTableOpen(true); scrollToTable(); }} />}
           {view === 'fleets' && <FleetsView fleets={fleet ? [fleet] : fleetIds} unavailable={down} agents={scoped} metric={metric} label={label} onFleet={(f) => { setView('map'); chooseFleet(f); }} />}
           {view === 'providers' && <ProvidersView agents={scoped} metric={metric} onProvider={(p) => { setView('map'); setPick({ col: 'provider', key: p }); setAgentKey(null); setPage(0); }} />}
         </Panel>
@@ -201,6 +219,7 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
         sort={sort} dir={dir} onSort={(k) => { setDir(sort === k ? (dir === 1 ? -1 : 1) : k === 'name' ? 1 : -1); setSort(k); setPage(0); }}
         page={page} onPage={setPage} selected={agentKey} onOpen={setAgentKey} now={now}
         grouping={v2 ? { by: tableGrouped ? groupBy : 'none', onBy: (g) => { if (g === 'none') setTableGrouped(false); else regroup(g); }, fleetOrder: fleetIds, nameOf } : undefined}
+        row={{ open: tableOpen, onToggle: () => setTableOpen((v) => !v) }}
       />
 
       {audit.length > 0 && <ActivityRow audit={audit} windowDays={windowDays} local={local} />}

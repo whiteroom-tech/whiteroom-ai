@@ -47,12 +47,16 @@ export function DepartmentsPanel({ departments, members, fleets, actions }: {
   actions: DepartmentActions;
 }) {
   const { pending, message, run } = useAction();
-  const [shown, setShown] = useState(false);
+  // Opens by itself while a department has no manager (the collapsed view's attention trigger); by hand wins.
+  const unmanaged = departments.filter((d) => !d.people.some((p) => p.isManager)).length;
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const shown = chosen ?? unmanaged > 0;
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Department | null>(null);
   const byId = new Map(members.map((m) => [m.userId, m]));
+  // The line only counts them: "No manager" is said on the department's own row, which this opens to.
   const summary = departments.length === 0 ? 'No departments yet.' : `${departments.length} ${departments.length === 1 ? 'department' : 'departments'}`;
 
   return (
@@ -61,11 +65,11 @@ export function DepartmentsPanel({ departments, members, fleets, actions }: {
       title="Departments"
       summary={summary}
       open={shown}
-      onToggle={() => setShown((v) => !v)}
+      onToggle={() => setChosen(!shown)}
       flush
       actions={<>
         <Hint text={HINT} />
-        {!adding && <Button onClick={() => { setAdding(true); setShown(true); }}>Add department</Button>}
+        {!adding && <Button onClick={() => { setAdding(true); setChosen(true); }}>Add department</Button>}
       </>}
     >
       {adding && (

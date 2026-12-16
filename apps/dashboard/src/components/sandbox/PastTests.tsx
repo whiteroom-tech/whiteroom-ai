@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ROUTES } from '@/lib/routes';
-import { DataTable, Hint, Panel, Tag, FONT_MONO } from '@whiteroom/ui';
+import { CardRow, DataTable, Tag, FONT_MONO } from '@whiteroom/ui';
 import { getHistory, getPastReport, type PastTest } from '@/lib/sandbox/api';
 import { pastTestReport, saveReportFile } from '@/lib/sandbox/report';
 import { analytics } from '@/lib/analytics';
@@ -157,12 +157,14 @@ export function pastRows(tests: PastTest[], practice: PracticeRunRow[] = []): Ro
  * so when there are none yet. It mounts on the start step, so returning there
  * after a test reloads the list. Practice tests, when given, are rows too.
  */
-export function PastTests({ preview, previewOpen, previewShowAll, practice }: {
+export function PastTests({ preview, previewOpen, previewShowAll, startOpen = false, practice }: {
   preview?: PastTest[];
   /** /dev/sandbox and tests: the test whose row starts open. */
   previewOpen?: string;
   /** Tests: start with every row shown. */
   previewShowAll?: boolean;
+  /** Tests: the closed row starts open. */
+  startOpen?: boolean;
   /** The owner's practice tests; open ones aren't listed. */
   practice?: PracticeRunRow[];
 }) {
@@ -183,15 +185,17 @@ export function PastTests({ preview, previewOpen, previewShowAll, practice }: {
   const hidden = all.filter(hiddenByDefault).length;
   // A row opened from the list stays shown.
   const rows = showAll ? all : all.filter((r) => !hiddenByDefault(r) || r.key === open);
+  // The title's ⓘ text, as a quiet line in the row (a hint can't sit inside the row's button).
+  const about = <p className="wr-cap" style={{ margin: '0 20px 12px' }}>{HELP.pastTests}</p>;
+  // A closed row (the collapsed view), open when there are none yet: its next step is the sample report.
   if (!all.length) {
     return (
-      <div style={{ marginTop: 24 }}>
-        <Panel title={<>Past tests<Hint text={HELP.pastTests} /></>}>
-          <p className={s.pastEmpty}>
-            No tests yet. <Link className={s.linkBtn} href={ROUTES.practiceDemo}>See a sample report</Link> to see what you’ll get.
-          </p>
-        </Panel>
-      </div>
+      <CardRow key="empty" note="None yet" heading className={s.pastRow} label="Past tests" startOpen>
+        {about}
+        <p className={s.pastEmpty} style={{ padding: '0 20px 16px' }}>
+          No tests yet. <Link className={s.linkBtn} href={ROUTES.practiceDemo}>See a sample report</Link> to see what you’ll get.
+        </p>
+      </CardRow>
     );
   }
   const close = () => {
@@ -201,8 +205,8 @@ export function PastTests({ preview, previewOpen, previewShowAll, practice }: {
     requestAnimationFrame(() => table.current?.querySelectorAll<HTMLElement>('[role="row"][tabindex]')[i]?.focus());
   };
   return (
-    <div style={{ marginTop: 24 }}>
-      <Panel title={<>Past tests<Hint text={HELP.pastTests} /></>} count={String(rows.length)} bodyPadding={0}>
+    <CardRow key="list" note={pastNote(all, hidden)} heading className={s.pastRow} label="Past tests" startOpen={startOpen || !!previewOpen || !!previewShowAll}>
+        {about}
         <div ref={table}>
           {rows.length === 0 && <p className={s.pastEmpty} style={{ padding: '16px 18px' }}>Only demos and tests that never started so far.</p>}
           {rows.length > 0 && <DataTable<Row>
@@ -232,7 +236,16 @@ export function PastTests({ preview, previewOpen, previewShowAll, practice }: {
             </div>
           )}
         </div>
-      </Panel>
-    </div>
+    </CardRow>
   );
+}
+
+/** Past tests' closed line: how many, and the newest shown one's result and date; demos and tests that never started only count. */
+export function pastNote(all: Row[], hidden: number): string {
+  const visible = all.filter((r) => !hiddenByDefault(r));
+  const more = hidden ? ` · ${hidden} more under Show all` : '';
+  const newest = visible[0];
+  if (!newest) return `Only demos and tests that never started${more}`;
+  const shown = newest.test ? RESULT[pastResult(newest.test)] : practiceResult(newest.practice);
+  return `${visible.length} ${visible.length === 1 ? 'test' : 'tests'} · latest ${shown?.label ?? 'ended'} ${ended(newest.at)}${more}`;
 }

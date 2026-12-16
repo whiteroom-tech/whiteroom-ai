@@ -17,7 +17,7 @@ vi.mock('@/components/performance/UnusualBehaviour', async (orig) => ({
 
 const { IndexView } = await import('@/app/(citadel)/performance/_components/IndexView');
 const { RecommendationsCard, recsQuiet } = await import('@/app/(citadel)/performance/_components/Recommendations');
-const { RulesSummary, byRuleNote, routingNote } = await import('@/app/(citadel)/performance/_components/RulesSummary');
+const { RulesSummary, byRuleNote, enforceActed, routingNote } = await import('@/app/(citadel)/performance/_components/RulesSummary');
 const { savingsNote } = await import('@/components/performance/SavingsPanels');
 
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -147,17 +147,25 @@ describe('Cost: one card of closed rows', () => {
 });
 
 describe('Rules: one card, By rule and Model routing as closed rows', () => {
-  it('keeps the line and the ways to Audit and Controls in its header; both rows closed, each saying its value', () => {
+  it('keeps the line and the ways to Audit and Controls in its header; By rule open (an Enforce rule acted), Model routing closed, each saying its value', () => {
     const rules = section(view(), 'id="perf-rules"');
     const t = text(rules);
     expect(t).toMatch(/>Rules See in Audit → · Manage in Controls → 2 blocked · 57 would have acted · 1 paused/);
     expect(rules).toContain('href="/runs?show=rules"');
     expect(rules).toContain('href="/controls"');
-    expect(rules).not.toContain('aria-expanded="true"');
-    expect(row(rules, 'By rule')).toEqual({ expanded: false, text: '› By rule Model allowlist 40 · Spend cap 12 · 1 more · Blocked, paused or stopped 3' });
+    expect(row(rules, 'By rule')).toEqual({ expanded: true, text: '› By rule Model allowlist 40 · Spend cap 12 · 1 more · Blocked, paused or stopped 3' });
     expect(row(rules, 'Model routing')).toEqual({ expanded: false, text: '› Model routing Watch now · $5.00 saved (estimate)' });
-    // Closed: no bars drawn.
-    expect(rules).not.toContain('role="meter"');
+    // Watch only ("would have acted" is a normal day): By rule stays closed, no bars drawn.
+    const watch = section(view({ govCounts: { blocks: 0, wouldBlocks: 57, paused: 0, byAgent: {}, byRule: {} }, byRuleId: { gr_allow: acts(0, 40), gr_cap: acts(0, 10), gr_kw: acts(0, 7) } }), 'id="perf-rules"');
+    expect(row(watch, 'By rule')!.expanded).toBe(false);
+    expect(watch).not.toContain('role="meter"');
+  });
+
+  it('By rule opens only when a rule acted in Enforce: blocked, paused, stopped or alerted', () => {
+    expect(enforceActed([{ blocked: 0 }], 0, 0)).toBe(false);
+    expect(enforceActed([{ blocked: 2 }], 0, 0)).toBe(true);
+    expect(enforceActed([], 1, 0)).toBe(true);
+    expect(enforceActed([], 0, 3)).toBe(true);
   });
 
   it('the notes: two rules and how many more; routing’s mode now and what it saved, or its calls', () => {

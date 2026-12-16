@@ -200,3 +200,66 @@ describe('Cost prediction card', () => {
     m.root.unmount();
   });
 });
+
+describe('Cost prediction opens while an agent is near its budget (the collapsed view)', () => {
+  it('counts agents at 80% or more of today’s budget, or over it', async () => {
+    const { nearBudget, nearBudgetNote } = await import('@/lib/cost-prediction');
+    const list = [agent('a', { budgetUsd: 10, spentTodayUsd: 7.9 }), agent('b', { budgetUsd: 10, spentTodayUsd: 8 }), agent('c', { budgetUsd: 2, spentTodayUsd: 3 }), agent('d')];
+    expect(nearBudget(list).map((a) => a.agentId)).toEqual(['b', 'c']);
+    expect(nearBudgetNote(nearBudget(list))).toBe('2 agents at 80%+ of today’s budget');
+    expect(nearBudgetNote(nearBudget([agent('d')]))).toBeNull();
+  });
+
+  it('stays closed on a calm day; opens on the agent near its budget, says so in its line, and closes by hand', async () => {
+    const calm = await mount(fakeApi(res([agent('a', { budgetUsd: 10, spentTodayUsd: 1 })])));
+    expect(calm.button('Cost prediction').getAttribute('aria-expanded')).toBe('false');
+    act(() => calm.root.unmount());
+    const near = await mount(fakeApi(res([agent('a', { budgetUsd: 10, spentTodayUsd: 1 }), agent('b', { budgetUsd: 10, spentTodayUsd: 9 })])));
+    const row = near.button('Cost prediction');
+    expect(row.getAttribute('aria-expanded')).toBe('true');
+    expect(row.textContent).toContain('1 agent at 80%+ of today’s budget');
+    expect(near.text()).toContain('$9.00 spent today');
+    await act(async () => { row.click(); });
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+    act(() => near.root.unmount());
+  });
+});
+
+describe('Cost prediction keeps its agent while who is near the budget changes', () => {
+  it('a save on the near agent keeps it shown; a poll that changes who is near doesn’t switch agent or clear what is typed', async () => {
+    const api = fakeApi(res([agent('a', { budgetUsd: 10, spentTodayUsd: 9 }), agent('b', { budgetUsd: 10, spentTodayUsd: 9.5 })]));
+    const m = await mount(api);
+    const select = () => (m.el.querySelector('select') as HTMLSelectElement).value;
+    expect(select()).toBe('a');
+    // A higher budget for a: only b is near it now, but a stays shown.
+    await m.type(m.inputs()[0], '100');
+    await act(async () => { m.button('Save for').click(); });
+    await m.flush();
+    expect(api.setBudget).toHaveBeenCalledWith('f1', 'a', 100, undefined, null);
+    expect(select()).toBe('a');
+    expect(m.inputs()[0].value).toBe('100');
+    // A poll in which a is near again and b isn't: the form stays on a, with what is typed.
+    await m.type(m.inputs()[0], '42');
+    api.list.mockResolvedValue(res([agent('a', { budgetUsd: 100, spentTodayUsd: 1 }), agent('b', { budgetUsd: 10, spentTodayUsd: 1 }), agent('c', { budgetUsd: 1, spentTodayUsd: 5 })]));
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await m.flush();
+    expect(api.list.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(select()).toBe('a');
+    expect(m.inputs()[0].value).toBe('42');
+    m.root.unmount();
+  });
+});
+
+describe('Cost prediction follows the near agent until the person interacts', () => {
+  it('a calm first load, then a poll that puts b near its budget: the row opens on b', async () => {
+    const api = fakeApi(res([agent('a', { budgetUsd: 10, spentTodayUsd: 1 }), agent('b', { budgetUsd: 10, spentTodayUsd: 1 })]));
+    const m = await mount(api);
+    expect(m.button('Cost prediction').getAttribute('aria-expanded')).toBe('false');
+    api.list.mockResolvedValue(res([agent('a', { budgetUsd: 10, spentTodayUsd: 1 }), agent('b', { budgetUsd: 10, spentTodayUsd: 9 })]));
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await m.flush();
+    expect(m.button('Cost prediction').getAttribute('aria-expanded')).toBe('true');
+    expect((m.el.querySelector('select') as HTMLSelectElement).value).toBe('b');
+    m.root.unmount();
+  });
+});

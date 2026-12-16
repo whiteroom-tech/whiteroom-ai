@@ -75,16 +75,25 @@ describe('the right-hand cards follow the step', () => {
     expect([...document.querySelectorAll('aside li .wr-link, aside li button')]).toHaveLength(0);
   });
 
+  it('Change key on a connected Sandbox: the key form’s What we check stays closed (open only before any key is connected)', async () => {
+    await render('just-connected');
+    await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Change key')!.click(); });
+    const folds = [...document.querySelectorAll<HTMLDetailsElement>('aside details')];
+    expect(folds.length).toBeGreaterThan(0);
+    expect(folds.every((d) => !d.open)).toBe(true);
+    expect(document.getElementById('sandbox-connect')).not.toBeNull();
+  });
+
   it('on a phone What we check starts closed, under the step', async () => {
     wide = false;
     await render('sample-offer');
     expect((document.querySelector('aside details') as HTMLDetailsElement).open).toBe(false);
   });
 
-  it('Waiting: Your Sandbox, What we check (open), Sandbox rules', async () => {
+  it('Waiting: Your Sandbox, What we check (closed: the collapsed view opens it only before a key is connected), Sandbox rules', async () => {
     await render('just-connected');
     expect(cards()).toEqual(['Your Sandbox', 'What we check', 'Sandbox rules']);
-    expect((document.querySelector('aside details') as HTMLDetailsElement).open).toBe(true);
+    expect((document.querySelector('aside details') as HTMLDetailsElement).open).toBe(false);
     expect(text()).toContain('Waiting for your agent’s first call');
     // What a full check takes, so a short task isn't a surprise.
     expect(text()).toContain('A full check needs at least 12 calls from your agent.');
@@ -164,7 +173,8 @@ describe('the right-hand cards follow the step', () => {
   it('What we check follows the page’s width as it changes (ResizeObserver), across 860 px', async () => {
     let fire = () => {};
     vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { fire = cb; } observe() {} disconnect() {} });
-    await render('just-connected');
+    // Never connected: the only step it starts open on.
+    await render('sample-offer');
     const fold = () => document.querySelector('aside details') as HTMLDetailsElement;
     expect(fold().open).toBe(true);
     wide = false;

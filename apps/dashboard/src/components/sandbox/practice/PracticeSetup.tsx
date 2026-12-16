@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { FONT_DISPLAY, SegmentedControl } from '@whiteroom/ui';
+import { CardRow, FONT_DISPLAY, SegmentedControl } from '@whiteroom/ui';
 import { practiceCapabilities, sourceModel } from '@/lib/sandbox/practice/api';
 import {
   ADAPTER_EXPLAINER, ADAPTER_HELP_URL, callEstimate, CATALOG, cliAtLeast, CLI_VERSION, INDUSTRY_MIN_CLI, industryMinCli, choiceOf, CLOUD_MODEL_FIELD, controlCalls, costLine, defaultAgent, directChoice, DISCLAIMER, INDUSTRY_REFUSALS, isIndustryTask, KEY_REFUSALS, keyLine, keyOptions,
-  planRows, practiceBlock, PRACTICE_QUICK_SUMMARY, PRACTICE_SUMMARY, providerKeyLabel, SAMPLE_AGENT, usualMinutes, SAMPLE_MODELS, UNSUPPORTED_FLEET, WILL_CHECK, ROW_STATUS_LABEL, type PracticeKeyChoice, type Scenario,
+  planRows, planSummary, practiceBlock, PRACTICE_QUICK_SUMMARY, PRACTICE_SUMMARY, providerKeyLabel, SAMPLE_AGENT, usualMinutes, SAMPLE_MODELS, UNSUPPORTED_FLEET, WILL_CHECK, ROW_STATUS_LABEL, type PracticeKeyChoice, type Scenario,
 } from '@/lib/sandbox/practice/model';
-import type { PracticeCapabilities, PracticeControlCheck, PracticeProfile, PracticeSource, PracticeStart } from '@/lib/sandbox/practice/types';
+import type { PracticeCapabilities, PracticeProfile, PracticeSource, PracticeStart } from '@/lib/sandbox/practice/types';
 import { ROUTES } from '@/lib/routes';
 import { RowGroups, type RowItem } from './PreflightRows';
 import { IndustryRecommendation, type IndustryPick, type ToolsRead } from './IndustryRecommendation';
@@ -28,9 +28,9 @@ function KeyLine({ choice, fleet, sample, className }: { choice: PracticeKeyChoi
   return <p className={className}>{l.before}<code>{l.keyVar}</code>{l.after}</p>;
 }
 
-/** Step 2's rows: what each of the eight will do, from the catalog and the engine's planned control checks (null: couldn't be read). */
-export function planItems(controls: PracticeControlCheck[] | null, profile: PracticeProfile | null = null, sandbox = false): RowItem[] {
-  return planRows(controls, profile, sandbox).map((x) => ({
+/** Step 2's rows: what each of the eight will do, from the catalog and the engine's planned control checks. */
+function itemsOf(rows: ReturnType<typeof planRows>): RowItem[] {
+  return rows.map((x) => ({
     row: x.row,
     tone: 'muted',
     label: x.status === 'will_check' ? WILL_CHECK : ROW_STATUS_LABEL[x.status],
@@ -77,7 +77,7 @@ const cloudKey = (src: PracticeSource | undefined, prefix: string | null) => {
  * started from the computer the agent runs on, so on a phone the Start
  * button gives way to a note saying so.
  */
-export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities, previewTools, previewIndustry, previewCliVersion, sandboxAgent, refresh = 0, ownAgent = false, askedIndustry, askedAgent, onStart }: {
+export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities, previewTools, previewIndustry, previewCliVersion, sandboxAgent, refresh = 0, ownAgent = false, askedIndustry, askedAgent, startOpen = false, onStart }: {
   fleet: string;
   data: SetupData;
   busy: boolean;
@@ -101,6 +101,8 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
   previewIndustry?: IndustryPick;
   /** /dev/practice and tests: the CLI release the commands name, instead of CLI_VERSION. */
   previewCliVersion?: string;
+  /** Tests: What we'll test and Industry start open. On the page they are closed rows. */
+  startOpen?: boolean;
   onStart: (start: PracticeStart, key: PracticeKeyChoice | null) => void;
 }) {
   // Your agent needs an agent the fleet knows: one that has called through WhiteRoom.
@@ -118,6 +120,8 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
   const [capsTry, setCapsTry] = useState(0);
   const [profile, setProfile] = useState<PracticeProfile>(previewIndustry || askedIndustry ? 'deep' : 'quick');
   // The optional industry and agent type: a deep test of the agent sends them, and plays the industry test too.
+  // Picked by a link (or the preview): its closed row starts open, so the pick is on screen.
+  const industryAsked = !!(previewIndustry || askedIndustry);
   const [industryPick, setIndustryPick] = useState<IndustryPick>(previewIndustry ?? askedIndustry ?? { industry: '', typeId: '' });
   // An industry test link that named no agent type: once the engine says the pack tests only one, that one (once, so clearing it sticks).
   const typeDefaulted = useRef(false);
@@ -215,6 +219,13 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
   </>;
   const changeLink = <> · <button type="button" className={s.linkBtn} onClick={change}>Change</button></>;
   const keyChoices = options.keys.length + (options.direct ? 1 : 0);
+  const plan = planRows(controls, sent, !!sandboxAgent);
+  // Industry's closed line: the pick, and whether the test plays it (why not is the line inside); else that it's optional.
+  const pickedPack = industryPick.industry ? findPack(industryPick.industry) : undefined;
+  const pickedType = pickedPack?.agentTypes.find((t) => t.id === industryPick.typeId);
+  const industryNote = pickedPack
+    ? [pickedPack.name, pickedType?.label, industry && (industry.ok ? 'industry test included' : 'industry test not included')].filter(Boolean).join(' · ')
+    : 'Optional · none picked';
 
   return (
     <div className={p.wrap}>
@@ -305,32 +316,37 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
             : <p className={s.small}>Looking up the model {agent} uses…</p>}
         </div>
 
+        {/* Start test sits right under step 1 (the collapsed view): what it checks and costs is the closed row below. */}
+        <div className={s.formGroup} style={{ marginBottom: 0 }}>
+          {sandboxAgent && !sample ? <p className={s.small}>Run it where your agent’s key is set: the same key you connected to your Sandbox.</p>
+            : !blocked && <KeyLine choice={keyChoice} fleet={fleet} sample={sample} className={s.small} />}
+          <div className={`${s.btnRow} ${p.desktopOnly}`} style={{ marginTop: 12 }}>
+            <button type="button" className={`${s.btn} ${s.btnPrimary}`} disabled={busy || !!blocked || (!!cloudField && !model) || caps === undefined || sandboxNeedsCaps || (!sample && !agent)} onClick={start}>{busy ? 'Starting…' : 'Start test'}</button>
+          </div>
+          {sandboxNeedsCaps && (
+            <p className={`${s.small} ${p.desktopOnly}`} role="status">
+              {capsFailed ? <>Couldn’t reach practice tests just now. <button type="button" className={s.linkBtn} onClick={() => setCapsTry((n) => n + 1)}>Try again</button></>
+                : 'Practice tests from your Sandbox aren’t available yet.'}
+            </p>
+          )}
+          {cloudField && !model && !blocked && <p className={`${s.small} ${p.desktopOnly}`}>{cloudField.missing}</p>}
+          <p className={`${s.notice} ${p.phoneOnly}`}>Start from your computer: open this page on the computer where your agent runs.</p>
+        </div>
       </div>
 
-      {/* Optional. The recommendation is information only; a deep test of the agent sends the pick (Industry checks, Phase 2).
-          Above the plan and Start test, so the pick is made before starting. */}
-      <IndustryRecommendation fleet={fleet} offered={caps?.industry?.packs.map((x) => x.id)} previewTools={previewTools !== undefined ? previewTools : preview ? [] : undefined} pick={industryPick} onPick={setIndustryPick}
-        test={industry && (industry.ok ? `The deep test adds the industry test: ${industry.checks.join(', ')}.` : industry.why)} />
-
-      <section className={s.card} aria-labelledby="practice-plan-title">
-        <h3 id="practice-plan-title" className={s.sectionTitle}>2. What we’ll test</h3>
-        <RowGroups items={planItems(controls, sent, !!sandboxAgent)} />
+      {/* What the test checks and costs: a closed row whose line keeps the estimate. */}
+      <CardRow heading className={p.row} id="practice-plan-title" label="2. What we’ll test" note={planSummary(plan, est)} startOpen={startOpen}>
+        <div className={p.rowBody}>
+        <RowGroups items={itemsOf(plan)} />
         {industryTest && <p className={s.small} style={{ marginTop: 12 }} data-testid="setup-industry-test">Industry test: {industryTest.label} · {industryTest.checks.join(', ')}</p>}
         <p className={s.small} style={{ marginTop: 12 }}>{costLine(est, sample || quick ? 1 : runs)}</p>
-        {sandboxAgent && !sample ? <p className={s.small}>Run it where your agent’s key is set: the same key you connected to your Sandbox.</p>
-          : !blocked && <KeyLine choice={keyChoice} fleet={fleet} sample={sample} className={s.small} />}
-        <div className={`${s.btnRow} ${p.desktopOnly}`} style={{ marginTop: 12 }}>
-          <button type="button" className={`${s.btn} ${s.btnPrimary}`} disabled={busy || !!blocked || (!!cloudField && !model) || caps === undefined || sandboxNeedsCaps || (!sample && !agent)} onClick={start}>{busy ? 'Starting…' : 'Start test'}</button>
         </div>
-        {sandboxNeedsCaps && (
-          <p className={`${s.small} ${p.desktopOnly}`} role="status">
-            {capsFailed ? <>Couldn’t reach practice tests just now. <button type="button" className={s.linkBtn} onClick={() => setCapsTry((n) => n + 1)}>Try again</button></>
-              : 'Practice tests from your Sandbox aren’t available yet.'}
-          </p>
-        )}
-        {cloudField && !model && !blocked && <p className={`${s.small} ${p.desktopOnly}`}>{cloudField.missing}</p>}
-        <p className={`${s.notice} ${p.phoneOnly}`}>Start from your computer: open this page on the computer where your agent runs.</p>
-      </section>
+      </CardRow>
+      {/* Optional. The recommendation is information only; a deep test of the agent sends the pick (Industry checks, Phase 2). */}
+      <CardRow heading keepMounted className={p.row} label="Industry" note={industryNote} startOpen={startOpen || industryAsked}>
+        <IndustryRecommendation bare fleet={fleet} offered={caps?.industry?.packs.map((x) => x.id)} previewTools={previewTools !== undefined ? previewTools : preview ? [] : undefined} pick={industryPick} onPick={setIndustryPick}
+          test={industry && (industry.ok ? `The deep test adds the industry test: ${industry.checks.join(', ')}.` : industry.why)} />
+      </CardRow>
       <p className={s.small}>{DISCLAIMER}</p>
     </div>
   );

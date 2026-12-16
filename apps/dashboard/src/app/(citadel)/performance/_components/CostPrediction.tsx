@@ -15,7 +15,7 @@ import { agentBudgetSet, agentBudgetsGet, governanceCreateRule, governanceList }
 import type { AgentBudgetsResult, GovernanceRule } from '@/lib/whiteroom/types';
 import { capRuleFor, existingCap, MAX_AGENT_BUDGET_USD, parseBudget, refusalText } from '@/lib/agent-budgets';
 import {
-  agentCostLine, allowsText, budgetsNote, defaultAgent, firstToRunOut, hasPrediction, MAX_AGENT_BUDGET_TOKENS, parseTokenBudget,
+  agentCostLine, allowsText, budgetsNote, defaultAgent, firstToRunOut, hasPrediction, MAX_AGENT_BUDGET_TOKENS, nearBudget, nearBudgetNote, parseTokenBudget,
   pickableAgents, todayLine, unitsAllowed, unitWord,
 } from '@/lib/cost-prediction';
 import { fmtCost, fmtCount } from '@/lib/format';
@@ -54,7 +54,8 @@ export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly,
   const [data, setData] = useState<AgentBudgetsResult | null>(null);
   const [unsupported, setUnsupported] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [open, setOpen] = useState(startOpen);
+  // Open or closed by hand wins; until then it opens while an agent is at 80%+ of today's budget.
+  const [chosen, setChosen] = useState<boolean | null>(startOpen ? true : null);
   const [picked, setPicked] = useState('');
   const [usd, setUsd] = useState('');
   const [tok, setTok] = useState('');
@@ -86,7 +87,11 @@ export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly,
   const { refresh } = usePoll(load, { intervalMs: 5 * 60_000 });
 
   const agents = useMemo(() => (data ? pickableAgents(data, agentIds) : []), [data, agentIds]);
-  const agent = picked && agents.some((a) => a.agentId === picked) ? picked : defaultAgent(agents);
+  const near = nearBudget(agents);
+  const open = chosen ?? near.length > 0;
+  // Opened for an agent near its budget: that agent is shown first, following each poll until the person picks an
+  // agent, types or saves. From then on it is pinned (`picked`), so nothing typed is ever switched away.
+  const agent = picked && agents.some((a) => a.agentId === picked) ? picked : near[0]?.agentId ?? defaultAgent(agents);
   const f = agents.find((a) => a.agentId === agent) ?? null;
 
   // The boxes show the picked agent's saved figures; a poll never overwrites what's being typed.
@@ -117,6 +122,8 @@ export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly,
   async function save() {
     if (!f) return;
     const name = f.agentId;
+    // The agent saved for stays shown, whatever the refreshed figures say about who is near the budget.
+    setPicked(name);
     if (usd.trim() !== '' && usdVal === null) { setError({ text: `Enter a daily budget in dollars, above 0 and up to ${fmtCount(MAX_AGENT_BUDGET_USD)}, or leave it empty.`, field: 'usd' }); return; }
     if (predicted && tok.trim() !== '' && tokVal === null) { setError({ text: `Enter a whole number of tokens, above 0 and up to ${fmtCount(MAX_AGENT_BUDGET_TOKENS)}, or leave it empty.`, field: 'tok' }); return; }
     const newTok = predicted ? (tok.trim() === '' ? null : tokVal) : undefined;
@@ -152,7 +159,7 @@ export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly,
 
   return (
     <div className="wr-pcard" style={{ overflow: 'hidden' }}>
-      <Disclosure label="Cost prediction" note={predictionNote(fleetHourly, data ? budgetsNote(agents) : loadFailed ? 'couldn’t load, retrying' : undefined)} open={open} onToggle={() => setOpen((v) => !v)} controls={bodyId} first>
+      <Disclosure label="Cost prediction" note={<>{predictionNote(fleetHourly, data ? budgetsNote(agents) : loadFailed ? 'couldn’t load, retrying' : undefined)}{near.length > 0 && <span style={{ color: 'var(--warn-tx)' }}> · {nearBudgetNote(near)}</span>}</>} open={open} onToggle={() => setChosen(!open)} controls={bodyId} first>
         <div className="wr-pred">
           {agents.length === 0 ? (
             <p className="wr-cap" style={{ margin: 0 }}>{data ? 'Agents show up here once they’ve made calls.' : loadFailed ? 'Couldn’t load the cost prediction. Retrying…' : 'Loading…'}</p>
@@ -166,7 +173,7 @@ export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly,
                 <label className="wr-pred__field" htmlFor={usdId}>
                   <span className="wr-lbl">Daily budget ($)</span>
                   <input id={usdId} className="wr-input" inputMode="decimal" value={usd} placeholder="e.g. 20"
-                    onChange={(e) => { setUsd(e.target.value); if (error) setError(null); }}
+                    onChange={(e) => { setPicked(agent); setUsd(e.target.value); if (error) setError(null); }}
                     aria-invalid={error?.field === 'usd' || undefined} aria-describedby={error?.field === 'usd' ? errId : undefined} />
                   <span className="wr-cap">{byUsd != null ? `${allowsText(byUsd, unit)} a day` : usdVal != null ? noRate : `Enter a budget to see how many ${unit}s it allows.`}</span>
                 </label>
@@ -174,7 +181,7 @@ export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly,
                   <label className="wr-pred__field" htmlFor={tokId}>
                     <span className="wr-lbl">Token limit <span className="wr-cap" style={{ fontWeight: 400 }}>a day, optional</span></span>
                     <input id={tokId} className="wr-input" inputMode="numeric" value={tok} placeholder="e.g. 10000000"
-                      onChange={(e) => { setTok(e.target.value); if (error) setError(null); }}
+                      onChange={(e) => { setPicked(agent); setTok(e.target.value); if (error) setError(null); }}
                       aria-invalid={error?.field === 'tok' || undefined} aria-describedby={error?.field === 'tok' ? errId : undefined} />
                     <span className="wr-cap">{byTokens != null ? `${allowsText(byTokens, unit)} a day` : tokVal != null ? noRate : `Enter a token limit to see how many ${unit}s it allows.`}</span>
                   </label>

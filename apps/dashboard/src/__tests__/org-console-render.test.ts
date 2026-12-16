@@ -34,6 +34,7 @@ vi.mock('@/components/SidebarPreferences', () => ({ SidebarPreferences: () => h(
 vi.mock('@/components/AccountClosingBanner', () => ({ AccountClosingBanner: () => null }));
 
 const { OrgConsoleView } = await import('@/app/organization/org-console-view');
+const { controlsCaughtLine } = await import('@/app/organization/controls/ControlsTab');
 type Mine = import('@/lib/organizations').MyOrganization;
 
 const now = '2026-12-12T10:00:00Z';
@@ -62,12 +63,20 @@ let el: HTMLElement;
 beforeEach(() => { el = document.createElement('div'); document.body.append(el); });
 afterEach(() => { act(() => root?.unmount()); root = null; el.remove(); });
 
-function render(props: Partial<Parameters<typeof OrgConsoleView>[0]> & { mine: Mine }) {
+function render(props: Partial<Parameters<typeof OrgConsoleView>[0]> & { mine: Mine }, o: { closed?: boolean } = {}) {
   act(() => {
     root = createRoot(el);
     root.render(h(OrgConsoleView, { viewerId: 'u1', consoleMode: false, tab: 'people', windowDays: 7, ...props }));
   });
+  // The collapsed view's closed rows (Overview's Breakdown and agent table, Controls' What the controls caught, Risk's grid
+  // and Regulations): opened, as a person would, so these tests read what they hold. `closed` keeps the first paint.
+  if (!o.closed) for (const id of COLLAPSED_ROWS) {
+    const b = el.querySelector<HTMLButtonElement>(`#${id}-button`);
+    if (b?.getAttribute('aria-expanded') === 'false') act(() => b.click());
+  }
 }
+const COLLAPSED_ROWS = ['org-breakdown', 'org-agents-row', 'org-controls-caught', 'org-risk-grid', 'org-risk-regs'];
+const expanded = (id: string) => el.querySelector(`#${id}-button`)?.getAttribute('aria-expanded');
 const text = () => el.textContent ?? '';
 const hrefs = () => [...el.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')!);
 
@@ -138,9 +147,10 @@ describe('org console, People and fleets', () => {
     act(() => root!.unmount());
     root = null;
     render({ mine, departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: true }], rules: 0 }, { id: 'd2', name: 'Sales', people: [], rules: 2 }] });
-    // A closed row that counts them; Add department beside it. "No manager" is said once, on the department's own row.
+    // A row that counts them; Add department beside it. "No manager" is said once, on the department's own row.
+    // Sales has no manager, so the row opens by itself (the collapsed view's attention trigger).
     const deptHead = el.querySelector('#org-departments-button') as HTMLButtonElement;
-    expect(deptHead.getAttribute('aria-expanded')).toBe('false');
+    expect(deptHead.getAttribute('aria-expanded')).toBe('true');
     expect(deptHead.textContent).toBe('›Departments2 departments');
     expect(deptHead.querySelector('[class*="warn"]')).toBeNull();
     expect(deptHead.closest('section')!.querySelector('button:not([aria-expanded])')!.textContent).toBe('Add department');
@@ -498,6 +508,19 @@ describe('org console, People and fleets', () => {
     expect(head()).toBe('›DepartmentsNo departments yet.');
   });
 
+  it('Departments opens by itself only while a department has no manager; closed when each has one', () => {
+    const expanded = () => el.querySelector('#org-departments-button')!.getAttribute('aria-expanded');
+    render({ mine: mineFor('owner'), departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: true }], rules: 0 }] });
+    expect(expanded()).toBe('false');
+    act(() => root!.unmount());
+    root = null;
+    render({ mine: mineFor('owner'), departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: false }], rules: 0 }] });
+    expect(expanded()).toBe('true');
+    // Closed by hand, it stays closed.
+    act(() => { (el.querySelector('#org-departments-button') as HTMLButtonElement).click(); });
+    expect(expanded()).toBe('false');
+  });
+
   it('Fleets: an org with none says so', () => {
     const mine = mineFor('owner');
     mine.org!.fleets = [];
@@ -569,6 +592,33 @@ describe('org console, Overview', () => {
       expect(text()).toContain(s);
     }
     expect(text()).not.toContain('Coming next');
+  });
+
+  it('Breakdown’s closed line: an agent calling two providers counts once in the agents share, never the No calls bar', () => {
+    const d = overview();
+    const f = d.fleets[0] as Extract<(typeof d.fleets)[number], { exists: true }>;
+    // Both called agents use Anthropic, one also OpenAI: Anthropic is 2 of the 3 agents, not 2 of the 3 bars' agents.
+    f.agents = [...f.agents, { agentId: 'drafter', lastCallHour: '2026-12-12T09:00:00Z', models: [model('anthropic', 'claude-haiku-5-5', 5)] }];
+    render({ mine: mineFor('owner'), tab: 'overview', data: d, overviewV2: true }, { closed: true });
+    expect(el.querySelector('#org-breakdown-button')!.textContent).toBe('›BreakdownAnthropic 67% of agents · 2 providers');
+  });
+
+  it('Overview: Breakdown sized by calls or spend says its share of those; a search names itself in the table’s line', () => {
+    const d = overview();
+    render({ mine: mineFor('owner'), tab: 'overview', data: d, overviewV2: true });
+    const line = () => el.querySelector('#org-breakdown-button')!.textContent;
+    const sizeBy = (label: string) => act(() => [...el.querySelectorAll<HTMLButtonElement>('#org-breakdown-panel button')].find((b) => b.textContent === label)!.click());
+    sizeBy('Calls');
+    // triage: 30 Anthropic calls, 10 OpenAI.
+    expect(line()).toBe('›BreakdownAnthropic 75% of calls · 2 providers');
+    sizeBy('Spend');
+    expect(line()).toMatch(/^›BreakdownAnthropic 75% of spend/);
+    const search = el.querySelector<HTMLInputElement>('#org-agents input[type="search"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'tri');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(el.querySelector('#org-agents-row-button')!.textContent).toMatch(/ · matching “tri”$/);
   });
 
   it('the agent panel counts its fleet’s Alert only controls apart from enforced ones', () => {
@@ -1166,5 +1216,76 @@ describe('org console, Controls and Risk', () => {
     act(() => root?.unmount()); root = null;
     render({ mine: mineFor('owner'), tab: 'overview', data: { ...data(), fleet: 'fleet-claims' } });
     expect(el.querySelector('.wr-org-detail')!.textContent).toContain('Pick something to trace');
+  });
+
+  describe('the collapsed view', () => {
+    const low = () => ({ ...data(), register: data().register.map((r) => ({ ...r, riskRating: r.riskRating === 'high' ? 'low' : r.riskRating })) });
+
+    it('Overview: Breakdown and the agent table are closed rows saying their value; the table opens on ?agent= and "Show these agents"', () => {
+      render({ mine: mineFor('owner'), tab: 'overview', data: data(), overviewV2: true }, { closed: true });
+      expect(expanded('org-breakdown')).toBe('false');
+      // These agents made no calls: the line never leads with the No calls bar.
+      expect(el.querySelector('#org-breakdown-button')!.textContent).toBe('›BreakdownNothing to show for this window');
+      expect(expanded('org-agents-row')).toBe('false');
+      expect(el.querySelector('#org-agents-row-button')!.textContent).toMatch(/^›All agents\d+ agents? · \d+ high risk$/);
+      expect(el.querySelector('[role="row"]')).toBeNull();
+      // "Show these agents" (agents not told where they run) opens the table.
+      act(() => btn((b) => b.textContent?.includes('Show these agents') ?? false).click());
+      expect(expanded('org-agents-row')).toBe('true');
+      // Filtered: the line names the filter, so its count never reads as every agent.
+      expect(el.querySelector('#org-agents-row-button')!.textContent).toMatch(/ · Not told yet$/);
+      act(() => root?.unmount()); root = null;
+      render({ mine: mineFor('owner'), tab: 'overview', data: { ...data(), fleet: 'fleet-claims' }, agent: 'triage' }, { closed: true });
+      expect(expanded('org-agents-row')).toBe('true');
+    });
+
+    it('Overview: a group pick in the field opens the agent table; closed by hand, "Show in table" opens it again', () => {
+      const scroll = vi.fn();
+      const had = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+      Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scroll, configurable: true, writable: true });
+      try {
+        render({ mine: mineFor('owner'), tab: 'overview', data: data(), overviewV2: true }, { closed: true });
+        expect(expanded('org-agents-row')).toBe('false');
+        act(() => btn((b) => b.classList.contains('wr-org-field__label')).click());
+        expect(expanded('org-agents-row')).toBe('true');
+        act(() => (el.querySelector('#org-agents-row-button') as HTMLButtonElement).click());
+        expect(expanded('org-agents-row')).toBe('false');
+        act(() => btn((b) => b.textContent === 'Show in table').click());
+        expect(expanded('org-agents-row')).toBe('true');
+        expect(scroll).toHaveBeenCalled();
+      } finally {
+        if (had) Object.defineProperty(Element.prototype, 'scrollIntoView', had); else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      }
+    });
+
+    it('Controls: the caught line leaves out "most by" when nothing was caught', () => {
+      expect(controlsCaughtLine([{ r: { label: 'Spend cap' }, c: { blocked: 0, flagged: 0 } }], 'last 7 days')).toBe('0 blocked · 0 flagged · last 7 days');
+      expect(controlsCaughtLine([{ r: { label: 'Spend cap' }, c: { blocked: 2, flagged: null } }, { r: { label: 'Keywords' }, c: { blocked: 1, flagged: 4 } }], 'last 24 hours')).toBe('3 blocked · 4 flagged · most by Keywords · last 24 hours');
+    });
+
+    it('Risk: with no regulation, the Regulations line says None yet and the row has no By agent caption', () => {
+      const none = { ...data(), fleets: data().fleets.map((f) => ({ ...f, packs: [] })) };
+      render({ mine: mineFor('owner'), tab: 'risk', data: none });
+      expect(el.querySelector('#org-risk-regs-button')!.textContent).toBe('›Regulations that applyNone yet');
+      expect(el.querySelector('#org-risk-regs-panel')!.textContent).not.toContain('By agent, from each fleet');
+      expect(el.querySelector('#org-risk-regs-panel')!.textContent).toContain('no regulation applies yet');
+    });
+
+    it('Controls: What the controls caught is a closed row with its totals in one line', () => {
+      render({ mine: mineFor('owner'), tab: 'controls', data: data() }, { closed: true });
+      expect(expanded('org-controls-caught')).toBe('false');
+      expect(el.querySelector('#org-controls-caught-button')!.textContent).toBe('›What the controls caught12 blocked · 7 flagged · most by Keywords · last 7 days');
+    });
+
+    it('Risk: the grid opens only while an agent is high risk; Regulations starts closed', () => {
+      render({ mine: mineFor('owner'), tab: 'risk', data: data() }, { closed: true });
+      expect(expanded('org-risk-grid')).toBe('true');
+      expect(expanded('org-risk-regs')).toBe('false');
+      expect(el.querySelector('#org-risk-regs-button')!.textContent).toMatch(/^›Regulations that apply2 regulations apply · /);
+      act(() => root?.unmount()); root = null;
+      render({ mine: mineFor('owner'), tab: 'risk', data: low() }, { closed: true });
+      expect(expanded('org-risk-grid')).toBe('false');
+      expect(el.querySelector('#org-risk-grid-button')!.textContent).toContain('from agent registers');
+    });
   });
 });

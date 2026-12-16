@@ -38,6 +38,8 @@ type Confirm = { kind: 'end'; id: string } | { kind: 'rerun'; start: PracticeSta
 /** /dev/practice: a fixed state instead of the engine. */
 export interface PracticePreview {
   fleet: string;
+  /** Tests: setup's closed rows start open, so their contents render. */
+  rowsOpen?: boolean;
   setup?: SetupData;
   /** Which test setup starts on: the guardrails test unless a state shows the own-agent one. */
   test?: 'guardrails' | 'agent';
@@ -367,7 +369,7 @@ export function PracticeTest({ preview }: { preview?: PracticePreview }) {
           <StepsRail steps={PREFLIGHT_STEPS} current={preflightStep(view, run)} label="Pre-flight steps" />
           <div className={s.body}>
             {view === 'setup' && fleet && setup && <>
-              <PracticeSetup fleet={fleet} data={setup} busy={busy} preview={previewSrc} previewCapabilities={preview ? preview.capabilities ?? null : undefined} sandboxAgent={sandboxAgent ?? undefined} ownAgent={preview?.test === 'agent'} askedIndustry={askedIndustry ? { industry: askedIndustry, typeId: askedType ?? '' } : undefined} askedAgent={askedAgent ?? undefined} previewIndustry={preview?.industry} previewCliVersion={preview?.cliVersion} refresh={refreshKeys} onStart={(st, key) => { void start(st, key); }} />
+              <PracticeSetup fleet={fleet} data={setup} busy={busy} preview={previewSrc} previewCapabilities={preview ? preview.capabilities ?? null : undefined} sandboxAgent={sandboxAgent ?? undefined} ownAgent={preview?.test === 'agent'} askedIndustry={askedIndustry ? { industry: askedIndustry, typeId: askedType ?? '' } : undefined} askedAgent={askedAgent ?? undefined} previewIndustry={preview?.industry} previewCliVersion={preview?.cliVersion} startOpen={preview?.rowsOpen} refresh={refreshKeys} onStart={(st, key) => { void start(st, key); }} />
               <PastTests preview={preview ? [] : undefined} practice={rows ?? undefined} />
             </>}
             {view === 'run' && run && (

@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button, Legend, Panel, SegmentedControl, SplitBar, StatCard, Tag, type TagTone } from '@whiteroom/ui';
+import { Button, Legend, SegmentedControl, SplitBar, StatCard, Tag, type TagTone } from '@whiteroom/ui';
 import { counted, fmtCount } from '@/lib/format';
 import { Disclosure } from '@/components/agent/Disclosure';
 import { tabHref } from '@/lib/org-console';
@@ -47,6 +47,8 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
   const [pick, setPick] = useState<CellPick>(null);
   // The grid starts closed, so the tab opens on its totals; picking a gap from the tile opens it.
   const [gridOpen, setGridOpen] = useState(false);
+  // What the controls caught: a closed row (the collapsed view); its line says the totals.
+  const [caughtOpen, setCaughtOpen] = useState(false);
 
   const cols = fleet ? [fleet] : fleetIds;
   const liveCols = cols.map((id) => byId.get(id)).filter((f): f is LiveFleet => Boolean(f?.exists));
@@ -219,7 +221,8 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
       </div>
       </Disclosure>
 
-      <Panel title="What the controls caught" actions={<span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>{winLabel}</span>}>
+      <Disclosure id="org-controls-caught" title="What the controls caught" open={caughtOpen} onToggle={() => setCaughtOpen((v) => !v)} keepMounted={false}
+        summary={controlsCaughtLine(caught, winLabel)}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {caught.map(({ r, c }) => {
             const parts = [
@@ -245,7 +248,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
             <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>One key per agent shows its mode only: the calls it refuses aren&apos;t counted here.</p>
           )}
         </div>
-      </Panel>
+      </Disclosure>
 
       <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx3)', maxWidth: '80ch' }}>
         {baseline
@@ -254,6 +257,15 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
       </p>
     </div>
   );
+}
+
+/** What the controls caught, in one line: "12 blocked · 40 flagged · most by Spend cap · last 7 days". */
+export function controlsCaughtLine(caught: Array<{ r: Pick<ControlRow, 'label'>; c: { blocked?: number | null; flagged?: number | null } }>, winLabel: string): string {
+  const blocked = caught.reduce((n, { c }) => n + (c.blocked ?? 0), 0);
+  const flagged = caught.reduce((n, { c }) => n + (c.flagged ?? 0), 0);
+  const top = [...caught].sort((a, b) => ((b.c.blocked ?? 0) + (b.c.flagged ?? 0)) - ((a.c.blocked ?? 0) + (a.c.flagged ?? 0)))[0];
+  const most = top && (top.c.blocked ?? 0) + (top.c.flagged ?? 0) > 0 ? ` · most by ${top.r.label}` : '';
+  return `${fmtCount(blocked)} blocked · ${fmtCount(flagged)} flagged${most} · ${winLabel}`;
 }
 
 function CellDetail({ fleet, row, label, owner, winLabel, open, onClear, org = false }: {

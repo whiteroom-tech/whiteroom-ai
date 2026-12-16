@@ -1,17 +1,18 @@
 'use client';
 
 import { useState } from 'react';
-import { DataTable, MeterBar, pageOf, Pager, Panel, SegmentedControl, type Column } from '@whiteroom/ui';
+import { DataTable, MeterBar, pageOf, Pager, SegmentedControl, type Column } from '@whiteroom/ui';
 import { fmtCost, fmtCount } from '@/lib/format';
 import { groupKeyOf, GROUP_BY_LABEL, lastCallText, riskGroupOf, type GroupBy, type OverviewAgent, type Quick, type SortKey } from '@/lib/org-overview';
 import { groupsOf } from '@/lib/org-field';
+import { Disclosure } from '@/components/agent/Disclosure';
 import { ProviderDot, SourceTag } from './bits';
 
 const QUICK: Array<[Quick, string]> = [['all', 'All'], ['none', 'Not told yet'], ['inferred', 'Inferred'], ['multi', 'More than one model'], ['high', 'High risk']];
 const PER = 10;
 
 /** The agent table (spec §3.2.7): every agent, 10 a page, quick filters, search and sort. */
-export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, dir, onSort, page, onPage, selected, onOpen, now, grouping }: {
+export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, dir, onSort, page, onPage, selected, onOpen, now, grouping, row }: {
   title: string;
   rows: OverviewAgent[];
   quick: Quick;
@@ -28,6 +29,8 @@ export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, di
   now: number;
   /** Group by (agent field spec §3.4), shared with the field; absent: today's flat table. */
   grouping?: { by: GroupBy | 'none'; onBy: (g: GroupBy | 'none') => void; fleetOrder: readonly string[]; nameOf: (fleetId: string) => string };
+  /** A closed row (the collapsed view): its line says how many, the filters and search sit inside it. */
+  row: { open: boolean; onToggle: () => void };
 }) {
   const shown = pageOf(rows, page, PER);
   const head = (k: SortKey, label: string) => (
@@ -66,51 +69,56 @@ export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, di
     { key: 'last', header: head('last', 'Last call'), width: '100px', render: (a) => <span style={{ color: 'var(--tx2)', whiteSpace: 'nowrap' }}>{lastCallText(a.lastCallHour, now)}</span> },
   ];
 
+  const actions = (
+    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+      <div role="group" aria-label="Show" className="wr-org-chips">
+        {QUICK.map(([v, label]) => (
+          <button key={v} type="button" className="wr-org-chip" aria-pressed={quick === v} onClick={() => onQuick(v)}>{label}</button>
+        ))}
+      </div>
+      <input type="search" className="wr-input" aria-label="Find an agent or model" placeholder="Find an agent or model" value={q} onChange={(e) => onSearch(e.target.value)} style={{ width: 210 }} />
+    </div>
+  );
+  const body = <>
+    {grouping && (
+      <div style={{ padding: '12px 16px 4px' }}>
+        <SegmentedControl<GroupBy | 'none'> label="Group the table by" size={34} value={grouping.by} onChange={grouping.onBy}
+          options={[{ value: 'none', label: 'No grouping' }, ...(Object.keys(GROUP_BY_LABEL) as GroupBy[]).map((g) => ({ value: g, label: GROUP_BY_LABEL[g] }))]} />
+      </div>
+    )}
+    {grouping && grouping.by !== 'none' && rows.length > 0 ? (
+      <GroupedRows rows={rows} by={grouping.by} now={now} fleetOrder={grouping.fleetOrder} nameOf={grouping.nameOf} columns={columns} selected={selected} onOpen={onOpen} />
+    ) : (
+      <>
+        <div style={{ overflowX: 'auto' }}>
+          <div style={{ minWidth: 1080 }}>
+            <DataTable
+              caption="Agents"
+              columns={columns}
+              rows={shown.rows}
+              rowKey={(a) => a.key}
+              onOpen={(a) => onOpen(a.key)}
+              selectedKey={selected ?? undefined}
+              rowHeight={64}
+              empty={<span style={{ color: 'var(--tx2)' }}>No agents match. Clear the search or filters.</span>}
+            />
+          </div>
+        </div>
+        {rows.length > PER && <Pager page={page} total={rows.length} per={PER} onPage={onPage} label="Agents" one="agent" anchorId="org-agents" />}
+      </>
+    )}
+  </>;
+  const high = rows.filter((a) => riskGroupOf(a, now) === 'high').length;
+  // A quick filter or a search narrows the count: the line says so, so it never reads as every agent.
+  const filtered = [quick !== 'all' && ` · ${QUICK.find(([v]) => v === quick)?.[1]}`, q.trim() && ` · matching “${q.trim()}”`].filter(Boolean).join('');
   return (
-    <Panel
-      id="org-agents"
-      title={title}
-      count={rows.length}
-      bodyPadding={0}
-      actions={
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div role="group" aria-label="Show" className="wr-org-chips">
-            {QUICK.map(([v, label]) => (
-              <button key={v} type="button" className="wr-org-chip" aria-pressed={quick === v} onClick={() => onQuick(v)}>{label}</button>
-            ))}
-          </div>
-          <input type="search" className="wr-input" aria-label="Find an agent or model" placeholder="Find an agent or model" value={q} onChange={(e) => onSearch(e.target.value)} style={{ width: 210 }} />
-        </div>
-      }
-    >
-      {grouping && (
-        <div style={{ padding: '12px 16px 4px' }}>
-          <SegmentedControl<GroupBy | 'none'> label="Group the table by" size={34} value={grouping.by} onChange={grouping.onBy}
-            options={[{ value: 'none', label: 'No grouping' }, ...(Object.keys(GROUP_BY_LABEL) as GroupBy[]).map((g) => ({ value: g, label: GROUP_BY_LABEL[g] }))]} />
-        </div>
-      )}
-      {grouping && grouping.by !== 'none' && rows.length > 0 ? (
-        <GroupedRows rows={rows} by={grouping.by} now={now} fleetOrder={grouping.fleetOrder} nameOf={grouping.nameOf} columns={columns} selected={selected} onOpen={onOpen} />
-      ) : (
-        <>
-          <div style={{ overflowX: 'auto' }}>
-            <div style={{ minWidth: 1080 }}>
-              <DataTable
-                caption="Agents"
-                columns={columns}
-                rows={shown.rows}
-                rowKey={(a) => a.key}
-                onOpen={(a) => onOpen(a.key)}
-                selectedKey={selected ?? undefined}
-                rowHeight={64}
-                empty={<span style={{ color: 'var(--tx2)' }}>No agents match. Clear the search or filters.</span>}
-              />
-            </div>
-          </div>
-          {rows.length > PER && <Pager page={page} total={rows.length} per={PER} onPage={onPage} label="Agents" one="agent" anchorId="org-agents" />}
-        </>
-      )}
-    </Panel>
+    <div id="org-agents">
+      <Disclosure id="org-agents-row" title={title} tone={high > 0 ? 'bad' : undefined} open={row.open} onToggle={row.onToggle} flush keepMounted={false}
+        summary={`${rows.length} ${rows.length === 1 ? 'agent' : 'agents'}${high > 0 ? ` · ${high} high risk` : ''}${filtered}`}>
+        <div style={{ padding: '12px 16px 0' }}>{actions}</div>
+        {body}
+      </Disclosure>
+    </div>
   );
 }
 
