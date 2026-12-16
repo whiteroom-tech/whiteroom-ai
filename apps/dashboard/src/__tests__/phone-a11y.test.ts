@@ -237,7 +237,7 @@ describe('Undo after a Pause', () => {
 
 describe('Home fact line', () => {
   const hold = { state: 'stopped' as const, by: 'user:u1', reason: null, at: '2026-10-27T10:00:00Z' };
-  const facts = (onResumed = () => {}) => h(HomeFacts, { agents: [], holds: { 'old-scraper': hold }, holdsKnown: true, flaggedToday: 2, todayRules: null, fleet: { fleetId: 'f1' }, onResumed });
+  const facts = (onResumed = () => {}) => h(HomeFacts, { agents: [], holds: { 'old-scraper': hold }, holdsKnown: true, flaggedToday: 2, fleet: { fleetId: 'f1' }, onResumed });
   const resumeButton = () => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Resume') as HTMLButtonElement;
 
   it('resumes an agent removed while held, and says so', async () => {
@@ -259,7 +259,7 @@ describe('Home fact line', () => {
     await render(h(HomeFacts, {
       agents: [{ agentId: 'code-reviewer', status: 'idle', hold: paused }],
       holds: { 'code-reviewer': paused, 'old-scraper': hold, 'gone-too': { ...hold, at: '2026-10-27T11:00:00Z' } },
-      holdsKnown: true, flaggedToday: null, todayRules: null, fleet: { fleetId: 'f1' },
+      holdsKnown: true, flaggedToday: null, fleet: { fleetId: 'f1' },
     }));
     expect(el.textContent).toContain('3 agents on hold: code-reviewer (paused), old-scraper (removed, stopped) Resume, gone-too (removed, stopped) Resume');
     const resumes = () => [...el.querySelectorAll('button')].filter((b) => /Resum/.test(b.textContent ?? '')) as HTMLButtonElement[];
