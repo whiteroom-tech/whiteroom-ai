@@ -25,7 +25,7 @@ import { AUDIT_KEPT } from '@/lib/plans';
  */
 export function AuditIntegritySection({ preview, checkReport = false, onAuthError, unsupportedLine, row = false }: {
   preview?: AuditIntegrity;
-  /** Settings: a closed row (the collapsed view), open while a gap is recorded or the last check is stale. */
+  /** Settings: a closed row, open while a gap is recorded or the last check is stale. */
   row?: boolean;
   /** Audit trail view: after a check, offer its report (result and integrity summary) as its own download. */
   checkReport?: boolean;
@@ -245,7 +245,7 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
 }
 
 /** A check older than this reads as stale on Settings. */
-export const AUDIT_CHECK_STALE_MS = 7 * 86_400_000;
+const AUDIT_CHECK_STALE_MS = 7 * 86_400_000;
 
 /** The audit trail's last complete check is over a week old. */
 export function auditCheckStale(i: AuditIntegrity, now: number = Date.now()): boolean {

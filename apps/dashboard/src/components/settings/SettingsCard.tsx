@@ -4,7 +4,7 @@ import { CardRow } from '@whiteroom/ui';
 import { useRowOpen, type Attention } from '@/hooks/useRowOpen';
 import css from './SettingsCard.module.css';
 
-/** A card's closed-row form (the collapsed view): its one-line value, when it opens itself, and the links that open it. */
+/** A card's closed-row form: its one-line value, when it opens itself, and the links that open it. */
 export type SettingsRow = {
   /** The row's value in one line; a warning is flagged in it (`warn`). */
   note: React.ReactNode;

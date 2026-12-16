@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { isEmptyTest, PastTestDetail, PastTests as Closed, pastResult } from "@/components/sandbox/PastTests";
 
-// Past tests is a closed row (the collapsed view) unless empty: these render it opened, as startOpen does.
+// Past tests is a closed row unless empty: these render it opened, as startOpen does.
 const PastTests = (p: Parameters<typeof Closed>[0]) => createElement(Closed, { startOpen: true, ...p });
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");

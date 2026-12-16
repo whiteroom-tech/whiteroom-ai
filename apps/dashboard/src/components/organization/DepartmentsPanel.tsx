@@ -48,7 +48,7 @@ export function DepartmentsPanel({ departments, members, fleets, actions }: {
   actions: DepartmentActions;
 }) {
   const { pending, message, run } = useAction();
-  // Opens when a department has no manager (the collapsed view's attention trigger; useRowOpen: never shut by itself).
+  // Opens when a department has no manager (useRowOpen: never shut by itself).
   const unmanaged = departments.filter((d) => !d.people.some((p) => p.isManager)).length;
   const [shown, toggleShown, setShown] = useRowOpen([], unmanaged > 0);
   const [adding, setAdding] = useState(false);
@@ -56,14 +56,15 @@ export function DepartmentsPanel({ departments, members, fleets, actions }: {
   const [open, setOpen] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Department | null>(null);
   const byId = new Map(members.map((m) => [m.userId, m]));
-  // The line only counts them: "No manager" is said on the department's own row, which this opens to.
-  const summary = departments.length === 0 ? 'No departments yet.' : `${departments.length} ${departments.length === 1 ? 'department' : 'departments'}`;
+  const summary = departments.length === 0 ? 'No departments yet'
+    : `${departments.length} ${departments.length === 1 ? 'department' : 'departments'}${unmanaged > 0 ? ` · ${unmanaged} without a manager` : ''}`;
 
   return (
     <Disclosure
       id="org-departments"
       title="Departments"
       summary={summary}
+      tone={unmanaged > 0 ? 'warn' : undefined}
       open={shown}
       onToggle={toggleShown}
       flush

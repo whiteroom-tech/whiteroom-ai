@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The collapsed view (spec collapsed-view-defaults Rev 1 §2) on Sandbox practice setup and the
+// The collapsed view on Sandbox practice setup and the
 // business case: What we'll test is a closed row whose line keeps the cost estimate, Start test
 // sits under step 1, Industry is a closed row (open on an industry link); Record a month and
 // Track actuals open by themselves only when they need attention.

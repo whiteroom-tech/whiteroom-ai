@@ -316,7 +316,7 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
             : <p className={s.small}>Looking up the model {agent} uses…</p>}
         </div>
 
-        {/* Start test sits right under step 1 (the collapsed view): what it checks and costs is the closed row below. */}
+        {/* Start test sits right under step 1: what it checks and costs is the closed row below. */}
         <div className={s.formGroup} style={{ marginBottom: 0 }}>
           {sandboxAgent && !sample ? <p className={s.small}>Run it where your agent’s key is set: the same key you connected to your Sandbox.</p>
             : !blocked && <KeyLine choice={keyChoice} fleet={fleet} sample={sample} className={s.small} />}

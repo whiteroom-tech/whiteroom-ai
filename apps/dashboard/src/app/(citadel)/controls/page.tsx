@@ -12,6 +12,7 @@ import { RecentChanges } from "./_components/RecentChanges";
 // (Fleet settings' Model routing and One key per agent) is @whiteroom/ui's, named FoldRow here so the two don't share a name.
 import { Disclosure } from "@/components/agent/Disclosure";
 import { useRowOpen } from "@/hooks/useRowOpen";
+import { useLinkedSection } from "@/hooks/useLinkedSection";
 import { undoFor, type Undo } from "@/lib/rule-history";
 import { MODE_LABEL, modeTagText } from '@/lib/vocab';
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -158,6 +159,9 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const [actionsDone, setActionsDone] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const fleetRef = useRef(fleetId);
+  // A link to a Fleet settings row (/controls#ctl-set-key) lands on it once the rules and the setting have loaded.
+  const mainRef = useRef<HTMLDivElement>(null);
+  useLinkedSection(mainRef);
   fleetRef.current = fleetId;
   const ruleOpened = useRef<string | null>(null);
   const openRuleRef = useRef<(id: string | null) => void>(() => {});
@@ -194,7 +198,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const [skippedOpen, setSkippedOpen] = useState(false);
   const [routeOpen, setRouteOpen] = useState(false);
   const [keyOpen, setKeyOpen] = useState(false);
-  // The collapsed view: Suggestions and each Fleet settings row start closed and open when they need attention (a warning
+  // Suggestions and each Fleet settings row start closed and open when they need attention (a warning
   // suggestion, a pending step: useRowOpen, further down). Rules by job role starts closed.
   const [rolesOpen, setRolesOpen] = useState(false);
   // One key per agent, read once for its setting's row and its closed row; the reads start once the rules are in.
@@ -1300,10 +1304,10 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   // Each setting is a closed row that says its mode now; it opens when it has a step waiting.
   const routeMode = routeRow ? switchMode(rules) : null;
   const routeMore = routeMode && routeMode !== "off" ? agentsAdded(switchSteps(routeMode, routePlan, rules), rules).length : 0;
-  const [routeSetShown, toggleRouteSet] = useRowOpen([], routeMore > 0);
+  const [routeSetShown, toggleRouteSet] = useRowOpen(["ctl-set-route"], routeMore > 0);
   const keyData = oneKey.data;
   const keyReady = keyData?.mode === "watch" && !!oneKey.readiness?.ready;
-  const [keySetShown, toggleKeySet] = useRowOpen([], keyReady);
+  const [keySetShown, toggleKeySet] = useRowOpen(["ctl-set-key"], keyReady);
   const keyUnbound = keyData?.summary?.recorded ? keyData.summary.unboundCalls : 0;
   const keyNote = keyData ? [`now ${MODE_LABEL[keyData.mode]}`, ...(keyUnbound > 0 ? [`${keyUnbound.toLocaleString("en-US")} ${plural(keyUnbound, "call")} without own key`] : []), ...(keyReady ? ["Enforce ready"] : [])].join(" · ") : "";
 
@@ -1351,7 +1355,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     <div style={{ display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0, flex: 1 }}>
       <div className="wr-page-body ctl-body">
         <div className="ctl-layout">
-          <div className="ctl-main">
+          <div className="ctl-main" ref={mainRef}>
             <PageHeader title="Controls" fleetId={fleetId} badge={listed ? <LiveStatus at={listedAt} failing={listFailed} /> : undefined}>
               <label className="ctl-cover-label" htmlFor="ctl-cover">Which rules cover</label>
               <span className="wr-select ctl-cover">

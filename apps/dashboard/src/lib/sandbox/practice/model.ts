@@ -371,7 +371,7 @@ export function costLine(e: CallEstimate, runs: number): string {
 }
 
 /**
- * What we'll test's closed line (the collapsed view): how many of the eight rows will be checked, then the
+ * What we'll test's closed line: how many of the eight rows will be checked, then the
  * estimate in costLine's own words: "7 of 8 will be checked · usually 40–60 model calls (≈ $0.30–$0.45 at list price)".
  */
 export function planSummary(rows: Pick<RowPlan, 'status'>[], e: CallEstimate): string {

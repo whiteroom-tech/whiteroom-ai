@@ -51,8 +51,6 @@ export function RouteSwitch({ rules, plan, routeEnforce, busy, onSwitch, onChoos
   return (
     <div className={css.row} role="group" aria-label={RULE_LABELS.model_route}>
       <div className={css.what}>
-        {/* The mode is the setting's own, now: never a count of what happened in a range. */}
-        <h3 className={css.name}>{RULE_LABELS.model_route} <span className={css.now}>· now {routeNowWord(mode)}</span></h3>
         <p className="ctl-cap" style={{ margin: 0 }}>{mode ? SWITCH_SAYS[mode] : plan ? SWITCH_MIXED : SWITCH_MIXED_NO_PLAN}{mode === 'off' && hasRules && ` ${SWITCH_KEPT}`}</p>
         {confirming !== null && (
           <div className="ctl-warnbox" role="alert" style={{ margin: 0 }}>

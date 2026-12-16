@@ -904,6 +904,12 @@ a.wr-agent-name:hover { color: var(--brand); text-decoration: underline; }
 .wr-rules-fold .wr-disc__body > p:last-child { margin-bottom: 0; }
 /* The title wraps inside the row; it never drops under its chevron (12px mark + 12px gap). */
 .wr-rules-fold .wr-disc > :nth-child(2) { white-space: normal; max-width: calc(100% - 24px); text-align: left; }
+/* Each is a CardRow under the bars, ruled off from what's above it like a row in a list. */
+.wr-pcard.wr-rules-fold { background: none; }
+.wr-rules-fold > .wr-disc--first { border-top: 1px solid var(--line); }
+/* Data and Risk › Footprint: "What the footprint doesn't show", a CardRow at the card's foot, edge to edge. */
+.wr-pcard.wr-fp-limits { margin: 0 -20px -16px; border: 0; border-radius: 0; background: none; }
+.wr-fp-limits > .wr-disc--first { border-top: 1px solid var(--line); }
 .wr-rules-now { margin: 0; padding: 0 20px 12px; }
 .wr-rules-mode { display: inline-flex; align-items: center; gap: 6px; }
 /* Each row's bar, full width under its words, on the card's one scale (C2). */
@@ -929,7 +935,7 @@ a.wr-ctrl__row:hover .wr-ctrl__name { color: var(--brand); text-decoration: unde
 /* Four tiles (no failed calls): two by two, then one row. */
 .wr-perf-strip.wr-perf-strip--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 @container (min-width: 800px) { .wr-perf-strip.wr-perf-strip--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-/* The collapsed view (@whiteroom/ui SectionCard): one card per section (Cost, Agent health, Rules), a header then closed one-line rows. */
+/* @whiteroom/ui SectionCard: one card per section (Cost, Agent health, Rules), a header then closed one-line rows. */
 .wr-pgroup { margin-top: 24px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; min-width: 0; }
 .wr-pgroup__hd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 16px 20px; }
 .wr-pgroup__aside { margin-left: auto; }

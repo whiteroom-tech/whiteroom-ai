@@ -25,7 +25,7 @@ const { DEMO_REPORT, DEMO_RESULT, DEMO_RUN } = await import('@/lib/sandbox/pract
 const { sandboxDestination } = await import('@/components/sandbox/SandboxEntry');
 const { PracticeTest } = await import('@/components/sandbox/practice/PracticeTest');
 const { PracticeSetup: SetupRows } = await import('@/components/sandbox/practice/PracticeSetup');
-// Setup's What we'll test and Industry are closed rows on the page (the collapsed view): these tests read them opened.
+// Setup's What we'll test and Industry are closed rows on the page: these tests read them opened.
 const PracticeSetup = (p: Parameters<typeof SetupRows>[0]) => createElement(SetupRows, { startOpen: true, ...p });
 const { PRACTICE_STATES } = await import('@/app/dev/practice/states');
 

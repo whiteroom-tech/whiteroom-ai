@@ -110,7 +110,7 @@ async function mount({ collapsed = false }: { collapsed?: boolean } = {}) {
   const summary = (title: string) => disc(title)?.children[2]?.textContent ?? null;
   const panel = (title: string) => el.querySelector(`#${disc(title)!.getAttribute('aria-controls')}`) as HTMLElement;
   const settings = () => el.querySelector('section[aria-labelledby="ctl-fleet-settings"]');
-  const keyRow = () => el.querySelector('[role="group"][aria-labelledby="one-key-heading"]');
+  const keyRow = () => el.querySelector('[role="group"][aria-label="One key per agent"]');
   const button = (label: string, within: Element = el) => [...within.querySelectorAll('button')].find((b) => b.textContent?.trim() === label) as HTMLButtonElement | undefined;
   const row = (needle: string) => [...el.querySelectorAll('button.ctl-row')].find((b) => b.textContent?.includes(needle)) as HTMLButtonElement;
   return { el, root, click, disc, summary, panel, settings, keyRow, button, row };
@@ -131,7 +131,7 @@ describe('Controls, top to bottom', () => {
       'One key per agent, by agent1 agent without its own key · 1 not seen yet · Mark retired · 1 retired · Undo',
       'Not covered: Claude Code signed in with OAuth.',
     ]);
-    // The collapsed view: on a calm day only Rules for all agents is open; every other list and setting is a closed row.
+    // On a calm day only Rules for all agents is open; every other list and setting is a closed row.
     expect([...m.el.querySelectorAll('button[aria-controls$="-panel"]')].map((b) => b.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false', 'false']);
     expect([...m.settings()!.querySelectorAll('button.wr-disc')].map((b) => [b.textContent, b.getAttribute('aria-expanded')])).toEqual([
       ['›Model routingnow Off', 'false'],
@@ -191,6 +191,32 @@ describe('Controls, top to bottom', () => {
 });
 
 describe('Controls: One key per agent, in Fleet settings and its closed row', () => {
+  it('a link to a Fleet settings row (/controls#ctl-set-key, #ctl-set-route) opens it and lands on it once it has loaded', async () => {
+    // Every observer on the page (charts too): a resize calls them all.
+    const observers = new Set<() => void>();
+    const onResize = () => { for (const cb of observers) cb(); };
+    const RO = globalThis.ResizeObserver;
+    vi.stubGlobal('ResizeObserver', class { cb: () => void; constructor(cb: () => void) { this.cb = cb; } observe() { observers.add(this.cb); } unobserve() {} disconnect() { observers.delete(this.cb); } });
+    const scrolled: string[] = [];
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { scrolled.push(this.id); });
+    try {
+      for (const id of ['ctl-set-key', 'ctl-set-route']) {
+        window.location.hash = `#${id}`;
+        scrolled.length = 0;
+        const m = await mount({ collapsed: true });
+        expect(m.el.querySelector(`#${id}`)!.getAttribute('aria-expanded')).toBe('true');
+        // The row is drawn only after the rules (and the setting) load: the page's growth brings it into view.
+        await act(async () => { onResize(); });
+        expect(scrolled).toContain(id);
+        m.root.unmount();
+      }
+    } finally {
+      spy.mockRestore();
+      vi.stubGlobal('ResizeObserver', RO);
+      window.location.hash = '';
+    }
+  });
+
   it('opens on arrival when Enforce is ready (a pending step), and its line says so; not otherwise', async () => {
     fleet.readiness = { ...READINESS, ready: true, blockers: [] };
     const m = await mount({ collapsed: true });
@@ -214,7 +240,9 @@ describe('Controls: One key per agent, in Fleet settings and its closed row', ()
   it('the row holds the switch, the count, the links and why Enforce isn’t open; the closed row holds the agents', async () => {
     const m = await mount();
     const row = m.keyRow()!;
-    expect(row.querySelector('h3')!.textContent).toBe('One key per agent · now Watch');
+    // The row's own line names it and its mode; the body doesn't repeat them.
+    expect(row.querySelector('h3')).toBeNull();
+    expect(m.el.querySelector('#ctl-set-key')!.textContent).toContain('now Watch');
     expect(row.textContent).toContain('Each agent needs its own WhiteRoom key. In Watch, calls without one are counted, not blocked.');
     expect(row.textContent).toContain('Since Nov 20, 4 calls came in without the agent’s own key.');
     expect(row.querySelector('a[href="/fleet-key#provider-keys"]')!.textContent).toContain('Create agent keys on Fleet key');
@@ -236,7 +264,7 @@ describe('Controls: One key per agent, in Fleet settings and its closed row', ()
     expect(body.querySelector('a[href="/agents/day-desk"]')).toBeTruthy();
     expect([...body.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Mark retired', 'Undo']);
     // One setting on the page, never two copies of it.
-    expect(m.el.querySelectorAll('#one-key-heading')).toHaveLength(1);
+    expect(m.el.querySelectorAll('[role="group"][aria-label="One key per agent"]')).toHaveLength(1);
     m.root.unmount();
   });
 
@@ -276,7 +304,7 @@ describe('Controls: One key per agent, in Fleet settings and its closed row', ()
     // Off counts the last 7 days, in today's words.
     fleet.key = { ...KEY, mode: 'off', since: null };
     const off = await mount();
-    expect(off.keyRow()!.querySelector('h3')!.textContent).toBe('One key per agent · now Off');
+    expect(off.el.querySelector('#ctl-set-key')!.textContent).toContain('now Off');
     expect(off.keyRow()!.textContent).toContain('In the last 7 days, 4 calls came in without the agent’s own key.');
     off.root.unmount();
   });

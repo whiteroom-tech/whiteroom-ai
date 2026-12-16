@@ -399,19 +399,29 @@ describe('the Exam export row', () => {
 });
 
 describe('the Tools that need a person row', () => {
-  it('a link to a closed row opens it; one to an open row leaves it open', async () => {
+  it('a link to a row moves focus to its heading and leaves opening it to the row', async () => {
     const b = document.createElement('button');
     b.id = 'row-button';
     b.setAttribute('aria-expanded', 'false');
-    b.onclick = () => b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
+    const clicked = vi.fn();
+    b.onclick = clicked;
     document.body.appendChild(b);
     const link = Object.assign(document.createElement('a'), { href: '#row-button' });
-    const follow = () => new Promise<void>((done) => { focusLinkTarget({ currentTarget: link }); requestAnimationFrame(() => done()); });
-    await follow();
-    expect([b.getAttribute('aria-expanded'), document.activeElement]).toEqual(['true', b]);
-    await follow();
-    expect(b.getAttribute('aria-expanded')).toBe('true');
+    await new Promise<void>((done) => { focusLinkTarget({ currentTarget: link }); requestAnimationFrame(() => done()); });
+    expect(document.activeElement).toBe(b);
+    expect(clicked).not.toHaveBeenCalled();
     b.remove();
+  });
+
+  it('a gap’s “See the tools” link opens the closed row', async () => {
+    await mount(h(ToolTags, { fleetId: 'f1', agents: ['a1'] }));
+    await flush();
+    expect(row('Tools that need a person')!.open).toBe(false);
+    const link = Object.assign(document.createElement('a'), { href: '#tools-person-button' });
+    document.body.appendChild(link);
+    await act(async () => { link.click(); });
+    expect(row('Tools that need a person')!.open).toBe(true);
+    link.remove();
   });
 
   it('says its value while closed, keeps both actions in the header, and opens when one is used', async () => {

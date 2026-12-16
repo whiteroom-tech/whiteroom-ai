@@ -38,7 +38,7 @@ describe('Settings as in the mockup', () => {
   it('has the lead line, the card sub-lines and the Audit trail card', () => {
     const t = view(2);
     expect(t).toContain('Profile, plan, data, alerts and sign-in.');
-    // Profile and Audit trail are closed rows (the collapsed view): title, its one-line value, then the sub-line in the body.
+    // Profile and Audit trail are closed rows: title, its one-line value, then the sub-line in the body.
     expect(t).toContain('Profile A · Browser time zone (your local zone) How you appear across the dashboard');
     expect(t).toContain('Plan Limits apply to every fleet on the account');
     expect(t).toMatch(/Audit trail 939 of 2,045 events checked \(45%\) · .{1,20} · nothing recorded missing Every event is linked to the one before it/);

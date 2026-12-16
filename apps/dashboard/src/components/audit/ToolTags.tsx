@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Banner, Button, FONT_MONO, SegmentedControl } from '@whiteroom/ui';
 import { Disclosure } from '@/components/agent/Disclosure';
+import { useRowOpen } from '@/hooks/useRowOpen';
 import { GroupPicker } from '@/app/(citadel)/controls/_components/pickers';
 import {
   changeFailureText, governanceCreateRule, governanceList, TOOL_NAME_MAX, toolsSeen, toolTagsGet, toolTagsSet,
@@ -78,7 +79,8 @@ export function ToolTags({ fleetId, agents, deps = DEFAULT_DEPS, onSaved, previe
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
   const [drafting, setDrafting] = useState(false);
-  const [open, setOpen] = useState(false);
+  // A gap's "See the tools" link (#tools-person-button) opens it.
+  const [open, toggleOpen, setOpen] = useRowOpen([`${TOOLS_ROW_ID}-button`]);
   const current = useRef(fleetId);
   current.current = fleetId;
 
@@ -130,7 +132,7 @@ export function ToolTags({ fleetId, agents, deps = DEFAULT_DEPS, onSaved, previe
     : `${loaded.tools.length ? `${counted(loaded.tools.length, 'tool')} tagged` : 'No tools tagged yet'}. ${TAGGING_NOTE}`);
 
   return (
-    <Disclosure id={TOOLS_ROW_ID} title="Tools that need a person" summary={summary} tone={bad ? 'bad' : underWay ? 'warn' : undefined} open={open} onToggle={() => setOpen((o) => !o)}
+    <Disclosure id={TOOLS_ROW_ID} title="Tools that need a person" summary={summary} tone={bad ? 'bad' : underWay ? 'warn' : undefined} open={open} onToggle={toggleOpen}
       actions={failed ? <Button size={28} onClick={() => void load()}>Try again</Button> : idle && <>
         <Button size={28} onClick={() => { setDraft(loaded.tools); setNote(null); setOpen(true); }}>Edit tools</Button>
         {loaded.tools.length > 0 && <Button size={28} onClick={() => { setDrafting(true); setOpen(true); }}>Draft a Block tools rule</Button>}

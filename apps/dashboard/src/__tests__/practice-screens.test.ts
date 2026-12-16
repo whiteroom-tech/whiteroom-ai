@@ -17,7 +17,7 @@ const { PracticeTest: PracticePage } = await import('@/components/sandbox/practi
 const PracticeTest = (p: Parameters<typeof PracticePage>[0]) => createElement(PracticePage, { ...p, preview: p.preview && { ...p.preview, rowsOpen: true } });
 const { PracticeCard } = await import('@/components/sandbox/practice/PracticeCard');
 const { PracticeSetup: SetupRows } = await import('@/components/sandbox/practice/PracticeSetup');
-// Setup's What we'll test and Industry are closed rows on the page (the collapsed view): these tests read them opened.
+// Setup's What we'll test and Industry are closed rows on the page: these tests read them opened.
 const PracticeSetup = (p: Parameters<typeof SetupRows>[0]) => createElement(SetupRows, { startOpen: true, ...p });
 const { PastTests: PastRow } = await import('@/components/sandbox/PastTests');
 // Past tests is a closed row unless empty: read opened.

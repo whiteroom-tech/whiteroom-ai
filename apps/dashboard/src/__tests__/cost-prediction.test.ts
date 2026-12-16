@@ -201,7 +201,7 @@ describe('Cost prediction card', () => {
   });
 });
 
-describe('Cost prediction opens while an agent is near its budget (the collapsed view)', () => {
+describe('Cost prediction opens while an agent is near its budget', () => {
   it('counts agents at 80% or more of today’s budget, or over it', async () => {
     const { nearBudget, nearBudgetNote } = await import('@/lib/cost-prediction');
     const list = [agent('a', { budgetUsd: 10, spentTodayUsd: 7.9 }), agent('b', { budgetUsd: 10, spentTodayUsd: 8 }), agent('c', { budgetUsd: 2, spentTodayUsd: 3 }), agent('d')];

@@ -666,7 +666,7 @@ describe('rows don’t move under the pointer', () => {
 describe('the Footprint row (collapsed view)', () => {
   const head = () => el.querySelector('[data-footprint] button.wr-disc') as HTMLButtonElement;
   const line = () => el.querySelector('[data-footprint-line]')!.textContent;
-  const limits = () => el.querySelector('[data-footprint-limits]');
+  const limits = () => el.querySelector('.wr-fp-limits');
 
   it('a tool with no guard opens it, and its line says so; Tools asked for, the Why line and the Register stay open', async () => {
     await mount({ agent: 'lead-agent-bench' });
@@ -677,9 +677,10 @@ describe('the Footprint row (collapsed view)', () => {
     expect(text()).toContain(TOOLS_CAPTION);
     expect(text()).toContain('Register');
     // "What the footprint doesn't show" is a closed row inside, opened from its button.
-    expect(limits()!.getAttribute('data-footprint-limits')).toBe('closed');
+    expect(limits()!.querySelector('button')!.getAttribute('aria-expanded')).toBe('false');
     expect(limits()!.querySelector('li')).toBeNull();
     await act(async () => { (limits()!.querySelector('button') as HTMLButtonElement).click(); });
+    expect(limits()!.querySelector('button')!.getAttribute('aria-expanded')).toBe('true');
     expect(limits()!.querySelectorAll('li').length).toBeGreaterThan(0);
   });
 

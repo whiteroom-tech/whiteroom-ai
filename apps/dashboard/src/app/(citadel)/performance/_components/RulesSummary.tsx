@@ -1,13 +1,12 @@
 'use client';
 
 /**
- * Performance › Rules: what the rules caught, read only, as one card (the collapsed view).
+ * Performance › Rules: what the rules caught, read only, as one card.
  * Its header has one line (blocked, would have acted) and the ways to Audit and Controls. Then
  * two closed rows: By rule (the five rules that caught the most, each with a bar on one scale;
  * each rule and its settings are in Controls) and Model routing (its rows, its mode now, then its
  * detail: list prices, compared, measured, as closed rows that each say their line).
  */
-import { useId, useState, type ReactNode } from 'react';
 import { useRowOpen } from '@/hooks/useRowOpen';
 import Link from 'next/link';
 import type { GovernanceRule, RouteAgreement, RouteNet, RouteNetArm, RuleActionCounts, UnknownGovernanceRule } from '@/lib/whiteroom/types';
@@ -18,7 +17,7 @@ import { fmtCost, fmtCount, partialMark, plural } from '@/lib/format';
 import { ROUTES } from '@/lib/routes';
 import { switchMode } from '@/lib/route-switch';
 import { MODE_LABEL } from '@/lib/vocab';
-import { Legend, MeterBar, type ChartToken, type LegendItem, CardRow, Disclosure, SectionCard } from '@whiteroom/ui';
+import { Legend, MeterBar, type ChartToken, type LegendItem, CardRow, SectionCard } from '@whiteroom/ui';
 import { ModeTag } from './primitives';
 
 /** How many rules the card lists. */
@@ -51,13 +50,6 @@ export function routingNow(rules: GovernanceRule[] | null): string {
   if (!rules) return 'not known';
   const mode = switchMode(rules);
   return mode ? MODE_LABEL[mode] : 'Mixed';
-}
-
-/** A closed row under the bars: closed until asked for, its body drawn only while open. */
-function Fold({ label, note, children, startOpen = false }: { label: string; note: ReactNode; children: ReactNode; startOpen?: boolean }) {
-  const [open, setOpen] = useState(startOpen);
-  const bodyId = useId();
-  return <div className="wr-rules-fold"><Disclosure label={label} note={note} open={open} onToggle={() => setOpen((v) => !v)} controls={bodyId}>{children}</Disclosure></div>;
 }
 
 /** A routing row's dollars: the same usage at each model's list price. Null when no call in the row has a price. */
@@ -177,19 +169,19 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
           {(couldRoute || didRoute) && <p className="wr-cap wr-rules-now">{RULE_LABELS.model_route} is now: <strong className="wr-strong">{routingNow(rules)}</strong>.</p>}
           {/* The dollars under each routing row: a closed row each, named with the mode its calls were made in. */}
           {couldRoute && listPriceLine(couldRoute, 'watch') && (
-            <Fold startOpen={startOpen} label={`${RULE_LABELS.model_route}, at list prices · ${MODE_LABEL.watch}`} note={listPriceLine(couldRoute, 'watch')}>
+            <CardRow className="wr-rules-fold" startOpen={startOpen} label={`${RULE_LABELS.model_route}, at list prices · ${MODE_LABEL.watch}`} note={listPriceLine(couldRoute, 'watch')}>
               <p className="wr-cap">The same usage at list prices. Nothing was changed, so this isn’t a saving.</p>
-            </Fold>
+            </CardRow>
           )}
           {didRoute && listPriceLine(didRoute, 'enforce') && (
-            <Fold startOpen={startOpen} label={`${RULE_LABELS.model_route}, at list prices · ${MODE_LABEL.enforce}`} note={listPriceLine(didRoute, 'enforce')}>
+            <CardRow className="wr-rules-fold" startOpen={startOpen} label={`${RULE_LABELS.model_route}, at list prices · ${MODE_LABEL.enforce}`} note={listPriceLine(didRoute, 'enforce')}>
               <p className="wr-cap">The same usage at list prices.{measured ? '' : ' Until enough runs are measured, the difference is the estimate in Saved in total, under Cost.'}</p>
-            </Fold>
+            </CardRow>
           )}
           {agreement && (
-            <Fold startOpen={startOpen} label={`${RULE_LABELS.model_route} · compared`} note={agreement}>
+            <CardRow className="wr-rules-fold" startOpen={startOpen} label={`${RULE_LABELS.model_route} · compared`} note={agreement}>
               <p className="wr-cap">The same request sent to two models on your list. Two models can agree and both be wrong.</p>
-            </Fold>
+            </CardRow>
           )}
           {net && <RouteNetRow net={net} startOpen={startOpen} />}
         </CardRow>
@@ -312,7 +304,7 @@ function RouteNetRow({ net, startOpen }: { net: RouteNet; startOpen: boolean }) 
     </>
   );
   return (
-    <Fold startOpen={startOpen} label={`${RULE_LABELS.model_route} · measured`} note={status}>
+    <CardRow className="wr-rules-fold" startOpen={startOpen} label={`${RULE_LABELS.model_route} · measured`} note={status}>
       {/* Beside the cost: whether the work got done, and whether calls failed, on each side. Shown once there is something to say. */}
       {worked.length > 0 && <p className="wr-cap">Reported jobs: {worked.join(' · ')}.</p>}
       {size.length > 0 && <p className="wr-cap">A job that worked took: {size.join(' · ')}.</p>}
@@ -324,7 +316,7 @@ function RouteNetRow({ net, startOpen }: { net: RouteNet; startOpen: boolean }) 
       )}
       {leftOut > 0 && <p className="wr-cap">{savedMicros !== null ? 'Left out: agents whose jobs aren’t each sent as one run. ' : ''}Give every job its own x-whiteroom-run value to compare it.</p>}
       <p className="wr-cap">What routed runs cost against runs left on the model asked for.{savedMicros !== null && ' It is in Saved in total, under Cost, and not in Saved by WhiteRoom.'}</p>
-    </Fold>
+    </CardRow>
   );
 }
 

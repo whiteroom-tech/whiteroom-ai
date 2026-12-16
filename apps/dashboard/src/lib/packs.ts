@@ -216,18 +216,15 @@ export function scoreGap(a: PackAgentItem): string {
 export const questionTileId = (questionId: string) => `q-${questionId}`;
 
 /**
- * A link to a question's tile: after the browser jumps to it, focus moves to
- * the tile too (it has tabIndex -1), so a keyboard or screen reader user
- * lands where the page scrolled to, not back at the link.
+ * A link to a question's tile or a row's heading: after the browser jumps to it, focus moves
+ * there too (a tile has tabIndex -1), so a keyboard or screen reader user lands where the page
+ * scrolled to, not back at the link. A closed row opens itself from the link (useRowOpen).
  */
 export function focusLinkTarget(e: { currentTarget: HTMLAnchorElement }): void {
   const id = e.currentTarget.hash.slice(1);
   if (!id || typeof document === 'undefined') return;
   requestAnimationFrame(() => {
-    const target = document.getElementById(decodeURIComponent(id));
-    // A closed row's heading: the link opens it, so the viewer lands on what they asked for.
-    if (target?.getAttribute('aria-expanded') === 'false') target.click();
-    target?.focus({ preventScroll: true });
+    document.getElementById(decodeURIComponent(id))?.focus({ preventScroll: true });
   });
 }
 

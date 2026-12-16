@@ -368,7 +368,7 @@ const GAPS_SHOWN = 3;
 /**
  * Protection gaps: every row that didn't pass, once, from the reply's checks.
  * `linkOf`: a gap's link to where it is fixed, or null (a reviewer gets none).
- * A closed row that says its counts (collapsed view Rev 1), opened when a
+ * A closed row that says its counts, opened when a
  * check didn't pass (useRowOpen: never shut by itself).
  */
 function ProtectionGaps({ checks, linkOf }: { checks: PackCheckResult[]; linkOf: (c: PackCheckResult) => ReturnType<typeof gapLink> }) {

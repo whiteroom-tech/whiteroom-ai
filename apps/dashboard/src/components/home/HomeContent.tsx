@@ -516,7 +516,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
       </p>
     </section>
   );
-  // The collapsed view: This week and Latest changes are closed rows, each saying its value in one line.
+  // This week and Latest changes are closed rows, each saying its value in one line.
   // (Latest changes would open for a change someone else made in the last 24 h, but the page doesn't know who is viewing.)
   const changesLine = changes === null
     ? (changesFailing ? 'Couldn’t load changes. Retrying…' : 'Loading…')
