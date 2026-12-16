@@ -165,3 +165,35 @@ describe('saved dates are UTC days, so the server and the browser agree', () => 
     expect(el.textContent).toContain('saved Dec 16, 2026');
   });
 });
+
+describe('editor: remove-scenario wording and the notes error', () => {
+  const scen = (key: 'expected' | 'conservative' | 'upside') => ({ key, estimate: { ...ESTIMATE }, monthlyLaborReductionCents: null, acceptanceBeforeBps: null, acceptanceAfterBps: null, notes: '' });
+  const plan = (keys: Array<'expected' | 'conservative' | 'upside'>) => ({ id: '00000000-0000-4000-8000-000000000001', title: 'Claims intake pilot', workflow: 'claims', revision: 1, createdAt: '2026-12-15T15:00:00.000Z', updatedAt: '2026-12-15T15:00:00.000Z', scenarios: keys.map(scen) });
+  const button = (label: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === label)!;
+  const page = () => document.body.textContent ?? '';
+
+  it('two scenarios: "Expected stays."; three: Expected and the other one stay', async () => {
+    await mount(h(PlanEditor, { plan: plan(['expected', 'conservative']), preview: true }));
+    await act(async () => { button('Remove conservative').click(); });
+    expect(page()).toContain('Its numbers go when you save. Expected stays.');
+    expect(page()).not.toContain('the other scenario');
+    await act(async () => root?.unmount());
+    document.body.innerHTML = '';
+    await mount(h(PlanEditor, { plan: plan(['expected', 'conservative', 'upside']), preview: true }));
+    await act(async () => { button('Remove upside').click(); });
+    expect(page()).toContain('Its numbers go when you save. Expected and the other scenario stay.');
+  });
+
+  it('a pasted control character in notes: Save is refused and the error shows under Notes', async () => {
+    await mount(h(PlanEditor, { plan: plan(['expected']), preview: true }));
+    const notes = el.querySelector('#bc-expected-notes') as HTMLTextAreaElement;
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+    await act(async () => { set.call(notes, 'pasted\u0007text'); notes.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => { button('Save').click(); });
+    expect(page()).toContain('Some inputs need fixing before you can save.');
+    const err = document.getElementById('bc-expected-notes-err');
+    expect(err?.textContent).toMatch(/hidden character/);
+    expect(notes.getAttribute('aria-invalid')).toBe('true');
+    expect(notes.getAttribute('aria-describedby')).toBe('bc-expected-notes-err');
+  });
+});
