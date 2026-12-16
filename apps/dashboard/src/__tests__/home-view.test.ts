@@ -7,7 +7,7 @@ import { Window } from "happy-dom";
 vi.mock('@/auth', () => ({ auth: async () => null, signIn: vi.fn(), signOut: vi.fn(), handlers: {} }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 
-import { HomeView, weekRules, weekSentence } from "@/components/home/HomeContent";
+import { HomeView } from "@/components/home/HomeContent";
 import type { AgentInfo, FleetReport } from "@/lib/whiteroom/types";
 import type { ChangeRow } from "@/lib/home-changes";
 
@@ -33,11 +33,24 @@ const home = (over: Partial<Parameters<typeof HomeView>[0]> = {}) => renderToSta
 const text = (html: string) => { const el = new Window().document.createElement("div"); el.innerHTML = html; return el.textContent ?? ""; };
 
 describe("Home (mockup parity)", () => {
-  it("opens with the fact line, not Needs you", () => {
-    const t = text(home({ today: { calls: 5, costUsd: 0.1 } }));
-    expect(t).toContain("No agents on hold · 0 flagged runs today · Last 7 days →");
+  it("on a busy day with nothing on hold or flagged, the line says so in one part", () => {
+    const t = text(home({ today: { calls: 5, costUsd: 0.1 }, todayRules: tally(1, 4) }));
+    expect(t).toMatch(/\S+Nothing on hold or flagged today · Last 7 days →/);
+    // Today's rule counts are on the Control activity tile, not in the line.
     expect(t).not.toContain("rules caught");
     expect(t).not.toContain("Nothing needs you");
+    // Only the part the engine reports.
+    expect(text(home({ today: { calls: 5, costUsd: 0.1 }, flaggedToday: null }))).toMatch(/\S+No agents on hold · Last 7 days →/);
+    expect(text(home({ today: { calls: 5, costUsd: 0.1 }, report: { ...REPORT, holds: undefined } }))).toMatch(/\S+Nothing flagged today · Last 7 days →/);
+  });
+
+  it("calls the top-right tile Control activity, with today's counts", () => {
+    const el = new Window().document.createElement("div");
+    el.innerHTML = home({ today: { calls: 5, costUsd: 0.1 }, todayRules: tally(2, 3) });
+    const tiles = [...el.querySelectorAll(".wr-home-strip > *")].map((t) => t.textContent ?? "");
+    expect(tiles[3]).toMatch(/^Control activity/);
+    expect(tiles[3]).toContain("2 blocked · 3 would have acted");
+    expect(text(el.innerHTML)).not.toMatch(/Rule activity\d/);
   });
 
   it("names held agents in the fact line, with a link each", () => {
@@ -47,13 +60,18 @@ describe("Home (mockup parity)", () => {
     expect(html).toContain('href="/agents/code-reviewer"');
   });
 
-  it("on a quiet day the lead line keeps the facts, then the quiet sentence in today's words, then both links", () => {
-    expect(text(home())).toContain("No agents on hold · 0 flagged runs today. Quiet so far today. Last activity Sat, Oct 24: 47 runs. This week: $3.17 spent, rules would have acted 120 times. Open Audit → · Last 7 days →");
-    // Nothing known but the quiet day: the sentence stands alone, with no stray separator before it.
+  it("on a quiet day the lead line is the quiet part and the week link; the week's figures are on the This week row", () => {
+    const el = new Window().document.createElement("div");
+    el.innerHTML = home({ week: { ...WEEK, rules: tally(12, 399), partial: true, days: {} } });
+    expect(el.querySelector(".wr-home-facts__line")!.textContent).toBe("Quiet today · last activity Sat, Oct 24 (47 runs) · Last 7 days →");
+    expect(text(el.innerHTML)).not.toMatch(/This week:|Open Audit → · Last 7/);
+    expect(text(el.innerHTML)).toContain("0 model calls · $3.17+ spent · 12 blocked");
+    expect(text(el.innerHTML)).not.toContain("would have acted 399");
+    // Last activity unknown: the quiet part alone, with no stray separator before it.
     const bare = text(home({ report: { ...REPORT, holds: undefined }, flaggedToday: null, lastActive: null, week: null }));
     // The heading's caption ends in the viewer's zone, whatever it is; the line starts right after it.
-    expect(bare).toMatch(/\S+Quiet so far today\. Open Audit → · Last 7 days →/);
-    expect(bare).not.toMatch(/[·.] Quiet so far today/);
+    expect(bare).toMatch(/\S+Quiet today · Last 7 days →/);
+    expect(bare).not.toMatch(/[·.] Quiet today/);
   });
 
   it("Today is one block: the heading, one lead line, then the tiles; the quiet box is gone", () => {
@@ -75,13 +93,14 @@ describe("Home (mockup parity)", () => {
     const el = new Window().document.createElement("div");
     el.innerHTML = html;
     const line = el.querySelector(".wr-home-facts__line")!;
-    expect(line.textContent).toBe("2 agents on hold: code-reviewer (paused), old-scraper (removed, paused) Resume · 2 flagged runs today · rules caught 49 times today, 2 blocked · Last 7 days →");
+    expect(line.textContent).toBe("2 agents on hold: code-reviewer (paused), old-scraper (removed, paused) Resume · 2 flagged runs today · Last 7 days →");
     expect([...line.querySelectorAll("[style*=warn]")].map((x) => x.textContent)).toEqual(["2 agents on hold:"]);
     // A held agent is a link to its page (its Resume there asks about a held call); only the removed one has a Resume here.
     expect(line.querySelector('a[href="/agents/code-reviewer"]')).not.toBeNull();
     expect([...line.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Resume"]);
     expect(line.querySelector('a[href="/runs?show=flagged&range=today"]')!.textContent).toBe("2 flagged runs today");
-    expect(text(html)).not.toContain("Quiet so far today");
+    expect(text(html)).not.toContain("Quiet today");
+    expect(text(html)).not.toContain("Nothing on hold");
   });
 
   it("the table says the owner on the name's line, in the three forms; cards keep it under the name", () => {
@@ -137,24 +156,13 @@ describe("Home (mockup parity)", () => {
     expect(t).not.toMatch(/break|handover|notes|resting|saving progress/i);
   });
 
-  it("words the week's rules", () => {
-    expect(weekRules(tally(2, 0))).toBe("rules blocked 2 calls");
-    expect(weekRules(tally(0, 0))).toBe("no rule activity");
-    // Calls that went to a cheaper model are activity, never "caught": said on their own, and left out beside a block.
-    expect(weekRules({ ...tally(0, 0), routed: 12 })).toBe("12 calls went to a cheaper model");
-    expect(weekRules({ ...tally(2, 0), routed: 12 })).toBe("rules blocked 2 calls");
-    // Spend and rules are said each when known.
-    expect(weekSentence({ ...WEEK, costUsd: null })).toBe("rules would have acted 120 times");
-    expect(weekSentence({ ...WEEK, rules: null })).toBe("$3.17 spent");
-    expect(weekSentence({ ...WEEK, costUsd: null, rules: null })).toBe("");
-    expect(weekRules({ blocks: 0, wouldBlocks: 0, paused: 2, stopped: 0, toldYou: 1 })).toBe("rules acted 3 times");
-  });
-
-  it("counts only calls as calls in the fact line", () => {
-    const t = text(home({ todayRules: { blocks: 1, wouldBlocks: 4, paused: 2, stopped: 0, toldYou: 1 } }));
-    expect(t).toContain("rules caught 5 times today, 1 blocked, and acted 3 other times");
-    expect(text(home({ todayRules: tally(0, 4), today: { calls: 9, costUsd: 0 } }))).toContain("rules caught 4 times today, 0 blocked ·");
-    // No calls caught but a pause today: the line stays, so the pause is not hidden.
-    expect(text(home({ todayRules: { blocks: 0, wouldBlocks: 0, paused: 2, stopped: 0, toldYou: 0 } }))).toContain("rules caught 0 times today, and acted 2 other times");
+  it("the This week row says spend and rules each when known", () => {
+    const row = (w: Record<string, unknown>) => { const el = new Window().document.createElement("div"); el.innerHTML = home({ week: { ...WEEK, days: {}, ...w } as never }); return text(el.innerHTML) ?? ""; };
+    // One line beside Latest changes: blocked only; would have acted is in the chart and on Performance.
+    expect(row({ rules: tally(12, 399) })).toContain("0 model calls · $3.17 spent · 12 blocked");
+    expect(row({ rules: tally(12, 399) })).not.toContain("399");
+    expect(row({ costUsd: null, rules: tally(2, 0) })).toContain("0 model calls · 2 blocked");
+    expect(row({ rules: null })).toContain("0 model calls · $3.17 spent");
+    expect(row({})).not.toMatch(/spent ·/);
   });
 });

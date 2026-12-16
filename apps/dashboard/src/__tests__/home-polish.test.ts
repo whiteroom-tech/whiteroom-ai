@@ -184,7 +184,7 @@ describe('This week, Latest changes and the agents', () => {
       .toEqual({ week: 'Couldn’t load this week', changes: 'Couldn’t load changes. Retrying…', changesTone: null });
     // Read, and nothing there yet.
     expect(await lines({ week: { ...base.week!, days: {} }, today: { calls: 0, costUsd: 0 }, changes: [] }))
-      .toEqual({ week: '0 model calls', changes: 'No rule or agent changes yet', changesTone: null });
+      .toEqual({ week: '0 model calls · $0.10 spent', changes: 'No rule or agent changes yet', changesTone: null });
     // Nothing yet, and the latest refresh failed: still said, in amber.
     expect((await lines({ changes: [], changesFailing: true })).changes).toBe('No rule or agent changes yet · couldn’t refresh');
   });
@@ -204,7 +204,7 @@ describe('This week, Latest changes and the agents', () => {
     const changes = el.querySelector<HTMLButtonElement>('#home-changes-button')!;
     // Closed on arrival (the page can't tell who is viewing, so a teammate's change doesn't open it).
     expect([week.getAttribute('aria-expanded'), changes.getAttribute('aria-expanded')]).toEqual(['false', 'false']);
-    expect(week.children[2].textContent).toBe('3 model calls');
+    expect(week.children[2].textContent).toBe('3 model calls · $0.10 spent');
     expect(changes.children[2].textContent).toBe('10:30 am: Loop breaker rule added by a teammate');
     const panel = el.querySelector<HTMLElement>('#home-changes-panel')!;
     expect(panel.hidden).toBe(true);

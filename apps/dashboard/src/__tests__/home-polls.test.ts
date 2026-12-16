@@ -153,19 +153,19 @@ describe('Home polls', () => {
 
   it('a failed today read keeps today’s rule activity; an engine without rule actions clears it', async () => {
     const m = await mount();
-    expect(m.text()).toContain('Rule activity2');
+    expect(m.text()).toContain('Control activity2');
     expect(m.text()).toContain('1K input sent · 5 blocked');
     api.rules.mockImplementation(async (_f: string, q: { fromDay: string; toDay: string }) => {
       if (isToday(q)) throw new Error('down');
       return { fleetId: 'f1', totals: counts(5), byAgent: { 'lead-agent': counts(5) } };
     });
     await m.advance(60_000);
-    expect(m.text()).toContain('Rule activity2');
+    expect(m.text()).toContain('Control activity2');
     api.rules.mockImplementation(async (_f: string, q: { fromDay: string; toDay: string }) => (isToday(q)
       ? { unsupported: true }
       : { fleetId: 'f1', totals: counts(5), byAgent: { 'lead-agent': counts(5) } }));
     await m.advance(60_000);
-    expect(m.text()).toContain('Rule activity—not available yet');
+    expect(m.text()).toContain('Control activity—not available yet');
     expect(m.text()).toContain('1K input sent · 5 blocked');
     m.root.unmount();
   });
@@ -240,7 +240,7 @@ describe('Home request count', () => {
     await flush();
     // The first week read had already finished without the agent list (still waiting, it would have been the only
     // read); once the agents are known, one more read fetches their input.
-    expect(m.text()).toContain('Rule activity');
+    expect(m.text()).toContain('Control activity');
     expect(api.audit).toHaveBeenCalledTimes(2);
     expect(api.agent.mock.calls.map((c) => c[1])).toEqual(['lead-agent']);
     m.root.unmount();
@@ -263,7 +263,7 @@ describe('Home fact line, last active day and latest changes', () => {
     expect(types).toEqual(['agent_paused', 'agent_resumed', 'agent_stopped', 'deregister', 'governance_rule_changed', 'register']);
     expect(m.text()).toContain('Spend cap rule added through the API');
     expect(m.text()).toContain('3 flagged runs today');
-    expect(m.text()).toContain('Last activity Sat, Oct 24: 47 runs.');
+    expect(m.text()).toContain('last activity Sat, Oct 24 (47 runs)');
     m.root.unmount();
   });
 
@@ -356,7 +356,7 @@ describe('Home conditional polls', () => {
     await flush();
     expect(lastActiveReads()).toBe(0);
     expect(api.days.mock.calls.length).toBe(dotReads());
-    expect(busy.text()).not.toContain('Last activity');
+    expect(busy.text()).not.toContain('last activity');
     busy.root.unmount();
   });
 
@@ -376,11 +376,11 @@ describe('Home conditional polls', () => {
 describe('Home last active day', () => {
   it('keeps the last day through a failed read', async () => {
     const m = await mount();
-    expect(m.text()).toContain('Last activity Sat, Oct 24: 47 runs.');
+    expect(m.text()).toContain('last activity Sat, Oct 24 (47 runs)');
     api.days.mockRejectedValue(new Error('down'));
     await m.advance(5 * 60_000);
     expect(lastActiveReads()).toBeGreaterThan(1);
-    expect(m.text()).toContain('Last activity Sat, Oct 24: 47 runs.');
+    expect(m.text()).toContain('last activity Sat, Oct 24 (47 runs)');
     m.root.unmount();
   });
 
@@ -391,13 +391,13 @@ describe('Home last active day', () => {
     api.days.mockImplementation(async (_f: string, q: { fromDay: string; toDay: string }) => ({ fleetId: 'f1', days: [{ day: q.fromDay === addDays(q.toDay, -6) ? addDays(q.toDay, -1) : '2026-10-24', runs: 47, flagged: 2 }] }));
     const m = await mountWith();
     const dots = () => document.querySelectorAll('.wr-bars__mark').length;
-    expect(m.text()).toContain('Last activity Sat, Oct 24: 47 runs.');
+    expect(m.text()).toContain('last activity Sat, Oct 24 (47 runs)');
     // Yesterday's dot from the 7-day read, today's from the fact line's count (3 flagged runs today).
     expect(dots()).toBe(2);
     api.days.mockRejectedValue(new Error('down'));
     await m.advance(5 * 60_000);
     expect(dotReads()).toBe(2);
-    expect(m.text()).toContain('Last activity Sat, Oct 24: 47 runs.');
+    expect(m.text()).toContain('last activity Sat, Oct 24 (47 runs)');
     expect(dots()).toBe(1);
     expect(m.text()).toContain('3 flagged runs today');
     expect(m.text()).toContain('· 3 flagged');
@@ -498,12 +498,12 @@ describe('Home after midnight', () => {
     fakeClock('2026-10-27T23:59:00');
     api.hourly.mockResolvedValue({ hourly: [] });
     const m = await mountWith();
-    expect(m.text()).toContain('Rule activity2');
+    expect(m.text()).toContain('Control activity2');
     expect(m.text()).toContain('Model calls0');
     // Past midnight, before any poll: yesterday's figures aren't shown as today's.
     vi.setSystemTime(new Date('2026-10-28T00:00:30'));
     await m.render(0);
-    expect(m.text()).toContain('Rule activity—');
+    expect(m.text()).toContain('Control activity—');
     expect(m.text()).toContain('Model calls—');
     m.root.unmount();
   });
