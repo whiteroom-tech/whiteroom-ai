@@ -4,7 +4,7 @@ import { useContext } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { isNavActive } from '@/lib/routes';
-import { NAV, NavIcon, type NavKey } from '@/components/nav-items';
+import { NAV, NavIcon, navFor, type NavKey } from '@/components/nav-items';
 import { BusinessCaseOn } from '@/lib/business-case-nav';
 
 /**
@@ -25,9 +25,11 @@ export const MORE = ITEMS.filter((i) => !TAB_KEYS.includes(i.key));
  */
 export function PhoneTabBar({ menuOpen, onMore }: { menuOpen: boolean; onMore: () => void }) {
   const pathname = usePathname();
-  // A hidden item (Business case with WR_ROI_NAV off) isn't in the menu, so its page doesn't light More.
-  const businessCase = useContext(BusinessCaseOn);
-  const moreActive = MORE.some((i) => (businessCase || i.key !== 'businessCase') && isNavActive(pathname, i.href, i.also));
+  // Only a page the menu offers lights More, by the sidebar's own rule (navFor). Compliance
+  // checks and Data and Risk are always in it on their own page (useNavCaps), so only the
+  // app-wide switches decide here: Business case is left out while WR_ROI_NAV is off.
+  const shown = navFor({ compliance: true, dataRisk: true, businessCase: useContext(BusinessCaseOn) }).flatMap((g) => g.items);
+  const moreActive = shown.some((i) => !TAB_KEYS.includes(i.key) && isNavActive(pathname, i.href, i.also));
   return (
     <nav className="wr-tabbar" aria-label="Main pages">
       {TABS.map((item) => {

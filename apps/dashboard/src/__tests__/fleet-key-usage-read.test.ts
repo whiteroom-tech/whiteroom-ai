@@ -133,6 +133,18 @@ describe('useKeyUsage: refusals and agent names', () => {
     await act(async () => { root.unmount(); });
   });
 
+  it('a read that throws without a status (network down): nothing new shows, and a later Retry recovers', async () => {
+    const ok = usageOf(row('a'));
+    api.usage.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(ok);
+    const { last, root } = await probe();
+    expect(last().usage).toBeNull();
+    expect(last().retrying).toBe(false);
+    await act(async () => { last().retry(); await new Promise((r) => setTimeout(r, 0)); });
+    expect(api.usage).toHaveBeenCalledTimes(2);
+    expect(last().usage).toEqual(ok);
+    await act(async () => { root.unmount(); });
+  });
+
   it('asks for names only when a call has an agent name', async () => {
     api.usage.mockResolvedValue(usageOf(row(null)));
     const { root } = await probe();
