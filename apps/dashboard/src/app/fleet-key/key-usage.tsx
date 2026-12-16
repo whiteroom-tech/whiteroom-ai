@@ -1,0 +1,145 @@
+'use client';
+
+// Which agent uses which key (Fleet key): tiles, "Keys and agents", and the
+// closed row of agents calling without their own key. One read of the
+// engine's key_usage on page load; an engine without it shows none of this.
+
+import { useEffect, useMemo, useState } from 'react';
+import { DataTable, StatCard, Tag, type Column } from '@whiteroom/ui';
+import { SettingsCard } from '@/components/settings/SettingsCard';
+import { agentNamesGet, keyUsage, type FleetAuth } from '@/lib/whiteroom/client';
+import { agentDisplay, credentialWords } from '@/lib/agent-identity';
+import { KEY_USAGE_DAYS, KEY_USAGE_MAX_ROWS, keyRollups, keyUsageTotals, sharedKeyAgents, type KeyRollup, type KeyUsage, type KeyUsageState, type SharedKeyAgent } from '@/lib/key-usage';
+import { PROVIDER_LABELS } from '@/lib/provider-key-form';
+import { fmtCount, fmtDay, fmtWhen, plural, timeAgo } from '@/lib/format';
+import { ROUTES } from '@/lib/routes';
+import type { ProviderKey } from '@/lib/whiteroom/types';
+import css from './key-usage.module.css';
+
+type Names = Readonly<Record<string, string>> | null;
+
+/** What the preview and tests pass instead of reading: `usage: null` is an engine without key_usage, `error` a failed read. */
+export interface KeyUsagePreview {
+  usage: KeyUsageState;
+  names?: Record<string, string>;
+}
+
+/** The usage (undefined while loading, null when the engine has none, `error` when the read failed) and agent names. */
+export function useKeyUsage(fleetId: string, preview?: KeyUsagePreview): { usage: KeyUsageState | undefined; names: Names } {
+  const auth = useMemo<FleetAuth>(() => ({ fleetId }), [fleetId]);
+  const [usage, setUsage] = useState<KeyUsageState | undefined>(preview ? preview.usage : undefined);
+  const [names, setNames] = useState<Names>(preview?.names ?? null);
+  useEffect(() => {
+    if (preview) return;
+    let live = true;
+    keyUsage(auth, KEY_USAGE_DAYS).then(async (u) => {
+      if (!live) return;
+      setUsage(u);
+      // Names only when there are agents to name.
+      if (u && u !== 'error' && u.rows.some((r) => r.agentId)) {
+        const n = await agentNamesGet(fleetId).catch(() => null);
+        if (live) setNames(n);
+      }
+    }, () => { if (live) setUsage('error'); });
+    return () => { live = false; };
+  }, [auth, fleetId, preview]);
+  return { usage, names };
+}
+
+const WINDOW = `in ${KEY_USAGE_DAYS} days`;
+/** Calls with no agent name found. */
+export const UNNAMED_AGENT = 'Unnamed agent';
+const agentName = (id: string | null, names: Names) => (id === null ? UNNAMED_AGENT : agentDisplay(id, names).name ?? id);
+
+/** "Anthropic …4f2c", or "Removed key sk-wr-ab12…" for one gone from the list. */
+export function keyLabel(r: KeyRollup): string {
+  if (!r.key) return `Removed key ${r.prefix}…`;
+  return `${PROVIDER_LABELS[r.key.provider] ?? r.key.provider} …${r.key.keyHint}`;
+}
+
+/** "claims-intake 412 · triage 3", or "None". */
+export function usedByLine(r: KeyRollup, names: Names): string {
+  return r.usedBy.length ? r.usedBy.map((u) => `${agentName(u.agentId, names)} ${fmtCount(u.calls)}`).join(' · ') : 'None';
+}
+
+/** The closed row's line: "2 agents · 57 calls in 7 days", or "None in 7 days". */
+export function sharedNote(agents: SharedKeyAgent[]): string {
+  if (agents.length === 0) return `None ${WINDOW}`;
+  const calls = agents.reduce((s, a) => s + a.calls, 0);
+  return `${agents.length} ${plural(agents.length, 'agent')} · ${fmtCount(calls)} ${plural(calls, 'call')} ${WINDOW}`;
+}
+
+/** The tile row at the top of the page. */
+export function KeyUsageTiles({ keys, usage, now = Date.now() }: { keys: ProviderKey[]; usage: KeyUsage; now?: number }) {
+  const t = keyUsageTotals(usage);
+  const bound = keys.filter((k) => k.agentId).length;
+  return (
+    <div className={`wr-home-strip ${css.tiles}`}>
+      <StatCard variant="card" label="Keys" value={fmtCount(keys.length)} sub={bound ? `${bound} tied to one agent` : 'None tied to one agent'} />
+      <StatCard variant="card" label="Agents calling" value={fmtCount(t.agentsCalling)} sub={WINDOW} />
+      <StatCard variant="card" label="On a shared key" value={<span className={t.onSharedKey ? css.warn : undefined}>{fmtCount(t.onSharedKey)}</span>} sub={t.onSharedKey ? 'without their own key' : 'Every agent has its own key'} />
+      <StatCard variant="card" label="Last call" value={t.lastAt ? fmtWhen(t.lastAt, now) : 'None'} sub={t.lastAt ? timeAgo(t.lastAt, now) : WINDOW} />
+    </div>
+  );
+}
+
+/** "Keys and agents": one row per provider key, newest created first, with who used it. A failed read says so here only. */
+export function KeysAndAgentsCard({ keys, usage, names, now = Date.now() }: { keys: ProviderKey[]; usage: KeyUsage | 'error'; names: Names; now?: number }) {
+  const rows = usage === 'error' ? [] : keyRollups(keys, usage);
+  const columns: Column<KeyRollup>[] = [
+    {
+      key: 'key', header: 'Key', width: 'minmax(190px, 1.1fr)',
+      render: (r) => (
+        <span className={css.keyCell}>
+          <span className={css.keyName}>{keyLabel(r)}</span>
+          {r.key && <span className={css.quiet}>Created {fmtDay(r.key.createdAt, now)}</span>}
+          {(r.unused || r.otherAgents.length > 0) && (
+            <span className={css.tags}>
+              {r.unused && <Tag>Not used {WINDOW}</Tag>}
+              {r.otherAgents.length > 0 && <Tag tone="warn">Used by other agents</Tag>}
+            </span>
+          )}
+        </span>
+      ),
+    },
+    { key: 'tied', header: 'Tied to', width: 'minmax(120px, 0.8fr)', render: (r) => (r.key ? (r.boundTo ? agentName(r.boundTo, names) : 'Any agent') : '—') },
+    { key: 'used', header: `Used by ${WINDOW}`, width: 'minmax(180px, 1.4fr)', render: (r) => <span className={r.usedBy.length ? undefined : css.quiet}>{usedByLine(r, names)}</span> },
+    { key: 'last', header: 'Last used', width: 'minmax(110px, 0.6fr)', render: (r) => (r.lastAt ? timeAgo(r.lastAt, now) : <span className={css.quiet}>—</span>) },
+  ];
+  return (
+    <SettingsCard id="keys-agents" anchor title="Keys and agents" sub="Which of your agents called on each provider key.">
+      {usage === 'error' ? (
+        <p className={css.line}>Couldn’t load key usage. Try again.</p>
+      ) : usage.rows.length === 0 ? (
+        <p className={css.line}>No calls in the last {KEY_USAGE_DAYS} days.</p>
+      ) : (
+        <div className={css.stack}>
+          <DataTable caption="Keys and agents" columns={columns} rows={rows} rowKey={(r) => (r.key ? `${r.key.wrKey}-${r.key.createdAt}` : `removed-${r.prefix}`)} rowHeight={64} />
+          {usage.truncated && <p className={css.line}>Showing the busiest {KEY_USAGE_MAX_ROWS}.</p>}
+        </div>
+      )}
+    </SettingsCard>
+  );
+}
+
+/** "Agents without their own key": a closed row that opens when one shows up. */
+export function SharedKeyAgentsCard({ usage, names, now = Date.now() }: { usage: KeyUsage; names: Names; now?: number }) {
+  const agents = sharedKeyAgents(usage);
+  const columns: Column<SharedKeyAgent>[] = [
+    { key: 'agent', header: 'Agent', width: 'minmax(140px, 1fr)', render: (a) => agentName(a.agentId, names) },
+    { key: 'how', header: 'How it called', width: 'minmax(160px, 1.2fr)', render: (a) => a.credentials.map(credentialWords).join(', ') },
+    { key: 'calls', header: 'Calls', width: '80px', numeric: true, render: (a) => fmtCount(a.calls) },
+    { key: 'last', header: 'Last call', width: 'minmax(110px, 0.6fr)', render: (a) => (a.lastAt ? timeAgo(a.lastAt, now) : '—') },
+  ];
+  return (
+    <SettingsCard id="shared-key-agents" anchor title="Agents without their own key" sub="Give each its own provider key, tied to that agent."
+      row={{ note: sharedNote(agents), warn: agents.length > 0, attention: agents.length > 0 }}>
+      <div className={css.stack}>
+        {agents.length > 0
+          ? <DataTable caption="Agents without their own key" columns={columns} rows={agents} rowKey={(a) => a.agentId ?? ''} />
+          : <p className={css.line}>Every agent called on its own key {WINDOW}.</p>}
+        <p className={css.line}>To require it, turn on <a href={`${ROUTES.controls}#ctl-set-key`} className="wr-link">One key per agent</a> in Controls.</p>
+      </div>
+    </SettingsCard>
+  );
+}

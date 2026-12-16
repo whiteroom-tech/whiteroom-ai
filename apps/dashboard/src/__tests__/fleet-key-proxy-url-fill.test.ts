@@ -97,10 +97,10 @@ describe('Fleet key: one setup card', () => {
     const point = el.querySelector('section#point')!;
     expect(point.querySelector('section#provider-keys')).not.toBeNull();
     const cards = [...el.querySelectorAll('.wr-scard__title, .wr-disc__h')].map((h) => h.textContent?.replace('›', '').trim());
-    // Gateway signing keys is a closed row between them.
+    // Gateway signing keys is a closed row after them.
     expect(cards[0]).toBe('Point your agent at WhiteRoom');
-    expect(cards[1]).toMatch(/^Gateway signing keys/);
-    expect(cards[2]).toBe('Your WhiteRoom fleet key');
+    expect(cards[1]).toBe('Your WhiteRoom fleet key');
+    expect(cards[2]).toMatch(/^Gateway signing keys/);
     expect(cards).toHaveLength(3);
     await act(async () => { root.unmount(); });
   });

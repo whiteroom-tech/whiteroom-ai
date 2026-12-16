@@ -8,7 +8,8 @@ export const metadata = { title: 'Fleet key preview' };
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (process.env.NODE_ENV === 'production') notFound();
-  const { keys, plan } = await searchParams;
+  const { keys, plan, usage } = await searchParams;
+  // ?usage=calm | shared | removed | quiet | error (with ?keys=1): which agent used which key; left out, an engine without key_usage.
   // ?plan=free | suspended | live (app/dev/plan-banners/states.ts): the plan banner, the caveat, or "You're live".
-  return <PlanPreview name={plan} fleetKey><FleetKeyPreview withKeys={keys === '1'} /></PlanPreview>;
+  return <PlanPreview name={plan} fleetKey><FleetKeyPreview withKeys={keys === '1'} usage={typeof usage === 'string' ? usage : undefined} /></PlanPreview>;
 }

@@ -1,0 +1,10 @@
+/* Fleet key's "which agent uses which key" (key-usage.tsx). */
+.tiles { margin: 0; }
+.warn { color: var(--warn); }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.line { margin: 0; font-size: var(--fs-sm); color: var(--tx2); }
+.quiet { color: var(--tx2); }
+.keyCell { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 6px 0; }
+.keyName { font-weight: 600; }
+.keyCell > .quiet { font-size: var(--fs-sm); }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
