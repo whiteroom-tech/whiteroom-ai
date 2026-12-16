@@ -56,6 +56,9 @@ export function GatewayKeysCard({ fleetId, preview }: {
   const [revokingKid, setRevokingKid] = useState<string | null>(null);
   // A refused change (not the owner): the list stays, the controls go.
   const [readOnly, setReadOnly] = useState(false);
+  // Failed adds and revokes so far: each one opens the row, even after it was closed.
+  const [failures, setFailures] = useState(0);
+  useEffect(() => { if (error) setFailures((n) => n + 1); }, [error]);
 
   const refresh = useCallback(async () => {
     const res = await gatewayKeysGet(auth);
@@ -119,7 +122,7 @@ export function GatewayKeysCard({ fleetId, preview }: {
 
   return (
     // A closed row (the collapsed view); an add or revoke that failed keeps it open.
-    <SettingsCard id="gateway-keys" anchor title="Gateway signing keys" row={{ note: gatewayKeysNote(keys, loadError), warn: loadError || !!error, attention: !!error }} sub="For agents behind one gateway: it signs each agent’s name, so they don’t each need a key.">
+    <SettingsCard id="gateway-keys" anchor title="Gateway signing keys" row={{ note: gatewayKeysNote(keys, loadError), warn: loadError || !!error, attention: failures }} sub="For agents behind one gateway: it signs each agent’s name, so they don’t each need a key.">
       <div className="wr-gw">
         {keys === null ? (
           <p className="wr-gw__note">Loading gateway keys&hellip;</p>

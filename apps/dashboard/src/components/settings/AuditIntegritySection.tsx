@@ -202,9 +202,11 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
     : `${info.gaps.count} ${plural(info.gaps.count, 'gap')} recorded where events may be missing`;
 
   // A recorded gap or a stale check opens the row: Run check now is inside.
-  const attention = info.gaps.count > 0 || auditCheckStale(info);
+  const gapFound = info.gaps.count > 0;
+  const stale = auditCheckStale(info);
+  const attention = gapFound || stale;
   return (
-    <SettingsCard id="audit" title="Audit trail" sub={AUDIT_SUB} row={asRow({ note: tracked ? `${checked} · ${gaps}` : 'History tracking hasn’t started', warn: attention, attention: failures || attention })}>
+    <SettingsCard id="audit" title="Audit trail" sub={AUDIT_SUB} row={asRow({ note: tracked ? `${checked} · ${gaps}` : 'History tracking hasn’t started', warn: attention, attention: [failures, gapFound, stale] })}>
       {tracked ? (
         <p id="audit-integrity-status" style={{ fontSize: 'var(--fs-md)', margin: '0 0 6px' }}><strong style={{ fontWeight: 600 }}>{checked}</strong> · {gaps}</p>
       ) : (

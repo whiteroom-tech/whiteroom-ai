@@ -63,7 +63,7 @@ export function AlertsSection({ preview }: { preview?: AlertsStatus } = {}) {
   return (
     // No channel connected opens it: Connect is inside.
     <SettingsCard id="alerts" title="Alerts" sub={`A ${channels.length > 1 ? 'Slack or Teams' : 'Slack'} message when a rule alerts, pauses or stops an agent, or blocks a call you asked about. Each links to the run.`}
-      row={{ note: alertsLine(status), warn: !hasChannel(status), attention: failures || !hasChannel(status) }}>
+      row={{ note: alertsLine(status), warn: !hasChannel(status), attention: [failures, !hasChannel(status)] }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {/* Each row takes only its own channel from a reply, so a late Slack reply can't undo a newer Teams change. */}
         {channels.map((c) => <ChannelRow key={`${fleetId}:${c}`} fleetId={fleetId} channel={c} ending={status[c]?.ending ?? null} onStatus={(s) => setStatus((prev) => (prev ? { ...prev, [c]: s[c] } : s))} preview={!!preview} onFail={addFailure} />)}

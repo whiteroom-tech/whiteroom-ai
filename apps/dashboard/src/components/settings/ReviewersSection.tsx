@@ -37,6 +37,9 @@ export function ReviewersSection() {
   const [pick, setPick] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // Failed changes so far: each one opens the row, even after it was closed.
+  const [failures, setFailures] = useState(0);
+  useEffect(() => { if (note) setFailures((n) => n + 1); }, [note]);
   // The fleet on screen now: a reply that lands after a fleet switch is dropped.
   const current = useRef(fleetId);
   current.current = fleetId;
@@ -81,7 +84,7 @@ export function ReviewersSection() {
   if (!owner && !ownerFailed && fleets.length === 0 && !fleetsFailed) return null;
 
   return (
-    <SettingsCard id="reviewers" anchor title="Reviewers" row={{ note: reviewersLine(owner?.reviewers.length ?? null, !!ownerFailed || !!fleetsFailed, reviewing?.ok ? reviewing.total : 0), warn: !!ownerFailed || !!fleetsFailed || !!note, attention: !!ownerFailed || !!fleetsFailed || !!note }} sub={owner || ownerFailed
+    <SettingsCard id="reviewers" anchor title="Reviewers" row={{ note: reviewersLine(owner?.reviewers.length ?? null, !!ownerFailed || !!fleetsFailed, reviewing?.ok ? reviewing.total : 0), warn: !!ownerFailed || !!fleetsFailed || !!note, attention: [!!ownerFailed, !!fleetsFailed, failures] }} sub={owner || ownerFailed
       ? 'People who can read this fleet’s compliance checks and reviews and sign off. They can’t change rules, tags or keys.'
       : 'Fleets whose compliance checks and reviews you can read and sign off.'}>
       <div style={{ display: 'grid', gap: 12 }}>

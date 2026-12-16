@@ -1,7 +1,7 @@
 'use client';
 
 import { CardRow } from '@whiteroom/ui';
-import { useRowOpen } from '@/hooks/useRowOpen';
+import { useRowOpen, type Attention } from '@/hooks/useRowOpen';
 import css from './SettingsCard.module.css';
 
 /** A card's closed-row form (the collapsed view): its one-line value, when it opens itself, and the links that open it. */
@@ -10,8 +10,11 @@ export type SettingsRow = {
   note: React.ReactNode;
   /** The line is a warning: shown in the warning colour. */
   warn?: boolean;
-  /** Opens on its own when it turns true (something to act on inside), or when a count of failures goes up. */
-  attention?: boolean | number;
+  /**
+   * Opens it when something new needs it (something to act on inside): each cause, side by side, with a
+   * failure count as one cause, so a second failure opens it again. Falsy causes are calm.
+   */
+  attention?: Attention;
   /** Other #ids that open it: a wrapper's or one inside its body. Its own `id` always does. */
   anchors?: string[];
 };

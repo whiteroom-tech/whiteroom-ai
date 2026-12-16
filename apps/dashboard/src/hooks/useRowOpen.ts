@@ -1,17 +1,30 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+/** What needs a row's attention: one cause, or several side by side. A falsy cause is calm; a count of failures is one cause. */
+export type Attention = AttentionCause | readonly AttentionCause[];
+type AttentionCause = boolean | number | string | null | undefined;
+
+/** Each cause that isn't calm, by its place: "0:2" is the first cause at 2 (its second failure). */
+export function attentionTokens(a: Attention): string[] {
+  const causes = Array.isArray(a) ? a : [a as AttentionCause];
+  return causes.flatMap((c, i) => (c ? [`${i}:${String(c)}`] : []));
+}
 
 /**
  * A closed row of the collapsed view (Settings, Fleet key) and when it opens:
  * - on arrival or a later jump, when the address's #id names it (`anchors`: its own id and
  *   any id inside it or on a wrapper), including a click on a link to the #id it already has;
- * - when it comes to need attention (`attention` turns truthy, or a count of failures goes up), even
- *   after the person closed it; while it stays so, a row they closed stays closed.
+ * - when something new needs attention: a cause turns on, or a count of failures goes up (a second
+ *   failure too), even after the person closed it. While nothing new comes, a row they closed stays
+ *   closed, and a cause clearing never opens it.
  * Never remembered between visits.
  */
-export function useRowOpen(anchors: string[], attention: boolean | number = false): [boolean, () => void] {
+export function useRowOpen(anchors: string[], attention: Attention = false): [boolean, () => void] {
   const [open, setOpen] = useState(false);
+  const seen = useRef<string[]>([]);
+  const causes = attentionTokens(attention).join('|');
   const key = anchors.join(' ');
 
   useEffect(() => {
@@ -35,7 +48,11 @@ export function useRowOpen(anchors: string[], attention: boolean | number = fals
   }, [key]);
 
   // Runs only when it changes, so a row closed by hand stays closed until something new needs it.
-  useEffect(() => { if (attention) setOpen(true); }, [attention]);
+  useEffect(() => {
+    const now = causes ? causes.split('|') : [];
+    if (now.some((t) => !seen.current.includes(t))) setOpen(true);
+    seen.current = now;
+  }, [causes]);
 
   const toggle = useCallback(() => setOpen((o) => !o), []);
   return [open, toggle];

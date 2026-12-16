@@ -23,7 +23,7 @@ vi.mock('@/hooks/useFleetAuth', () => ({ FleetAuthProvider: ({ children }: { chi
 vi.mock('@/hooks/useViewerZone', () => ({ useViewerZone: () => 'UTC', useSavedViewerZone: () => null }));
 const client = vi.hoisted(() => ({
   auditIntegrity: vi.fn(), verifyAudit: vi.fn(), dataSettingsGet: vi.fn(), dataSettingsSet: vi.fn(), compressionPreview: vi.fn(), compressionModeSet: vi.fn(),
-  alertsGet: vi.fn(), alertsTest: vi.fn(), gatewayKeysGet: vi.fn(), gatewayKeyAdd: vi.fn(),
+  alertsGet: vi.fn(), alertsTest: vi.fn(), alertsSetSlack: vi.fn(), alertsSetHealth: vi.fn(), gatewayKeysGet: vi.fn(), gatewayKeyAdd: vi.fn(), gatewayKeyRevoke: vi.fn(),
 }));
 vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<object>()), ...client }));
 const reviewers = vi.hoisted(() => ({ reviewersView: vi.fn(), fleetsIReview: vi.fn(), dropReviewer: vi.fn(), addReviewer: vi.fn() }));
@@ -31,6 +31,7 @@ vi.mock('@/lib/reviewer-actions', () => reviewers);
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: React.ReactNode }) => children }));
 
 const { SettingsView } = await import('@/app/settings/settings-view');
+const { attentionTokens } = await import('@/hooks/useRowOpen');
 const { limitsFor } = await import('@/lib/plans');
 const { AlertsSection, alertsLine } = await import('@/components/settings/AlertsSection');
 const { AuditIntegritySection, auditCheckStale } = await import('@/components/settings/AuditIntegritySection');
@@ -185,6 +186,15 @@ describe('Settings: a link opens the row it targets', () => {
   });
 });
 
+describe('attention causes', () => {
+  it('names each cause that is not calm by its place, so a second failure is a new cause', () => {
+    expect(attentionTokens(false)).toEqual([]);
+    expect(attentionTokens([0, false, null])).toEqual([]);
+    expect(attentionTokens([2, true])).toEqual(['0:2', '1:true']);
+    expect(attentionTokens(1)).not.toEqual(attentionTokens(2));
+  });
+});
+
 describe('row lines', () => {
   it('say each value in one line', () => {
     expect(alertsLine({ slack: { ending: 'aaaa' }, teams: { ending: 'bbbb' }, health: { frequency: 'live', tz: 'UTC' } })).toBe('Slack …aaaa · Teams …bbbb · Health check alerts as they happen');
@@ -228,79 +238,125 @@ describe('Fleet key: Gateway signing keys is a closed row', () => {
   });
 });
 
-describe('a failure inside a closed row opens it', () => {
+describe('a failure inside a closed row opens it, each time', () => {
   const settle = () => act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); });
-  const byText = (el: Element, t: string) => [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === t) as HTMLButtonElement;
+  const buttons = (t: string) => [...document.querySelectorAll('button')].filter((b) => b.textContent?.trim() === t) as HTMLButtonElement[];
+  const click = async (b: HTMLElement) => { await act(async () => { b.click(); }); };
   const type = async (field: HTMLTextAreaElement, v: string) => {
     const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
     await act(async () => { set.call(field, v); field.dispatchEvent(new Event('input', { bubbles: true })); });
   };
+  const choose = async (select: HTMLSelectElement, v: string) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!;
+    await act(async () => { set.call(select, v); select.dispatchEvent(new Event('change', { bubbles: true })); });
+  };
   const DOWN = new Error('down');
+  const KEY = { kid: '0000000000000a01', addedAt: '2026-11-20T00:00:00Z', lastUsedAt: null };
   const cases: Array<{ name: string; setup: () => void; node: () => React.ReactElement; fail: (el: HTMLElement) => Promise<void>; says: string }> = [
     {
-      name: 'Data and privacy: a save that failed',
+      name: 'Data and privacy: a save',
       setup: () => { client.dataSettingsGet.mockResolvedValue({ handover_persistence: true, content_capture: false, personal_data: 'keep', handover_max_age_hours: 72 }); client.dataSettingsSet.mockRejectedValue(DOWN); },
       node: () => h(DataPrivacySection),
-      fail: async (el) => { await act(async () => { (el.querySelector('[role=switch][aria-label="Live feed"]') as HTMLButtonElement).click(); }); },
+      fail: (el) => click(el.querySelector('[role=switch][aria-label="Live feed"]') as HTMLButtonElement),
       says: 'down',
     },
     {
-      name: 'Smaller context: a save that failed',
+      name: 'Smaller context: a save',
       setup: () => { client.compressionPreview.mockResolvedValue({ compression_mode: 'dry_run', days: 14, cleared: [], items: {} }); client.compressionModeSet.mockRejectedValue(DOWN); },
       node: () => h(SmallerHandoversSection),
-      fail: async (el) => { await act(async () => { ([...el.querySelectorAll('[role=radio]')].find((b) => b.textContent === 'Off') as HTMLButtonElement).click(); }); },
+      fail: (el) => click([...el.querySelectorAll('[role=radio]')].find((b) => b.textContent === 'Off') as HTMLButtonElement),
       says: 'down',
     },
     {
-      name: 'Alerts: a test message that failed',
+      name: 'Alerts: a test message',
       setup: () => { client.alertsGet.mockResolvedValue({ slack: { ending: 'x9Qa' }, teams: null }); client.alertsTest.mockRejectedValue(DOWN); },
       node: () => h(AlertsSection),
-      fail: async (el) => { await act(async () => { byText(el, 'Send a test').click(); }); },
+      fail: () => click(buttons('Send a test')[0]),
       says: 'down',
     },
     {
-      name: 'Reviewers: a removal that failed',
+      name: 'Alerts: a health check alerts save',
+      setup: () => { client.alertsGet.mockResolvedValue({ slack: { ending: 'x9Qa' }, teams: null, health: { frequency: 'daily', tz: 'UTC' } }); client.alertsSetHealth.mockRejectedValue(DOWN); },
+      node: () => h(AlertsSection),
+      fail: (el) => choose(el.querySelector('select') as HTMLSelectElement, 'weekly'),
+      says: 'down',
+    },
+    {
+      name: 'Reviewers: a removal',
       setup: () => {
         reviewers.reviewersView.mockResolvedValue({ ok: true, reviewers: [{ userId: 'r1', email: 'r@example.test', name: null, eligible: true }], candidates: [] });
         reviewers.fleetsIReview.mockResolvedValue({ ok: true, fleets: [], listed: 0, total: 0 });
         reviewers.dropReviewer.mockResolvedValue({ ok: false, error: 'Couldn’t remove them.' });
       },
       node: () => h(ReviewersSection),
-      fail: async (el) => { await act(async () => { byText(el, 'Remove').click(); }); },
+      fail: () => click(buttons('Remove')[0]),
       says: 'Couldn’t remove them.',
     },
     {
-      name: 'Gateway signing keys: an add that failed',
+      name: 'Gateway signing keys: an add',
       setup: () => { client.gatewayKeysGet.mockResolvedValue({ keys: [], max: 2 }); client.gatewayKeyAdd.mockRejectedValue(DOWN); },
       node: () => h(GatewayKeysCard, { fleetId: 'f' }),
-      fail: async (el) => { await type(el.querySelector('#gateway-key-text') as HTMLTextAreaElement, 'PUBLIC-KEY-PLACEHOLDER'); await act(async () => { byText(el, 'Add key').click(); }); },
+      fail: async (el) => { await type(el.querySelector('#gateway-key-text') as HTMLTextAreaElement, 'PUBLIC-KEY-PLACEHOLDER'); await click(buttons('Add key')[0]); },
       says: 'The key wasn’t added',
     },
     {
-      name: 'Audit trail: a check that failed',
+      name: 'Gateway signing keys: a revoke',
+      setup: () => { client.gatewayKeysGet.mockResolvedValue({ keys: [KEY], max: 2 }); client.gatewayKeyRevoke.mockRejectedValue(DOWN); },
+      node: () => h(GatewayKeysCard, { fleetId: 'f' }),
+      // The row's Revoke, then the dialog's (the last one on the page).
+      fail: async () => { await click(buttons('Revoke')[0]); await click(buttons('Revoke').at(-1)!); },
+      says: 'The key wasn’t revoked',
+    },
+    {
+      name: 'Audit trail: a check',
       setup: () => { client.auditIntegrity.mockResolvedValue(audit()); client.verifyAudit.mockRejectedValue(DOWN); },
       node: () => h(AuditIntegritySection as (p: { row: boolean }) => React.ReactNode, { row: true }),
-      fail: async (el) => { await act(async () => { byText(el, 'Run check now').click(); }); },
+      fail: () => click(buttons('Run check now')[0]),
       says: 'The check didn’t run',
     },
   ];
 
-  it.each(cases)('$name', async ({ setup, node, fail, says }) => {
-    setup();
+  async function render(node: React.ReactElement) {
     const el = document.createElement('div');
     document.body.appendChild(el);
     const root = createRoot(el);
-    await act(async () => { root.render(node()); });
+    await act(async () => { root.render(node); });
     await settle();
     const toggle = el.querySelector('button.wr-disc') as HTMLButtonElement;
-    // Opened and closed by hand first: the failure still opens it.
-    await act(async () => { toggle.click(); });
-    await act(async () => { toggle.click(); });
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    await fail(el);
+    return { el, root, toggle, open: () => toggle.getAttribute('aria-expanded') === 'true' };
+  }
+
+  it.each(cases)('$name: fails, is closed, fails again', async ({ setup, node, fail, says }) => {
+    setup();
+    const r = await render(node());
+    expect(r.open()).toBe(false);
+    await fail(r.el);
     await settle();
-    expect(el.textContent).toContain(says);
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    await act(async () => { root.unmount(); });
+    expect(r.el.textContent).toContain(says);
+    expect(r.open()).toBe(true);
+    // Closed by hand: it stays closed until the next failure, which opens it again.
+    await click(r.toggle);
+    await settle();
+    expect(r.open()).toBe(false);
+    await fail(r.el);
+    await settle();
+    expect(r.open()).toBe(true);
+    await act(async () => { r.root.unmount(); });
+  });
+
+  it('Alerts: after a failed test, removing the last channel opens the row for "No channel connected"', async () => {
+    client.alertsGet.mockResolvedValue({ slack: { ending: 'x9Qa' }, teams: null });
+    client.alertsTest.mockRejectedValue(DOWN);
+    client.alertsSetSlack.mockResolvedValue({ slack: null, teams: null });
+    const r = await render(h(AlertsSection));
+    await click(buttons('Send a test')[0]);
+    await settle();
+    await click(r.toggle);
+    expect(r.open()).toBe(false);
+    await click(buttons('Remove')[0]);
+    await settle();
+    expect(r.el.querySelector('.wr-disc__note')?.textContent).toBe('No channel connected');
+    expect(r.open()).toBe(true);
+    await act(async () => { r.root.unmount(); });
   });
 });

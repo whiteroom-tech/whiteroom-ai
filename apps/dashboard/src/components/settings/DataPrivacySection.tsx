@@ -58,6 +58,9 @@ export function DataPrivacySection({ preview }: { preview?: DataSettings } = {})
   const [retry, setRetry] = useState<Partial<DataSettings> | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [reloading, setReloading] = useState(false);
+  // Failed saves so far: each one opens the row, even after it was closed.
+  const [failures, setFailures] = useState(0);
+  useEffect(() => { if (note) setFailures((n) => n + 1); }, [note]);
   // The fleet on screen now: a save that finishes after a fleet switch is dropped.
   const current = useRef(fleetId);
   current.current = fleetId;
@@ -134,7 +137,7 @@ export function DataPrivacySection({ preview }: { preview?: DataSettings } = {})
   return (
     // A failed save (Try again) opens it.
     <SettingsCard id="data-privacy" anchor title="Data and privacy" sub="What WhiteRoom keeps for this fleet, and for how long. Credentials are always removed first."
-      row={{ note: dataPrivacyLine(settings), warn: !!note, attention: !!note }}>
+      row={{ note: dataPrivacyLine(settings), warn: !!note, attention: failures }}>
       <Row
         title="Save agents’ progress"
         text={settings.handover_persistence
