@@ -211,7 +211,7 @@ describe('cards', () => {
       row({ calls: 412 }),
       row({ keyPrefix: 'sk-wr-cccc3333', credential: 'signed_name', agentId: 'fraud-check', calls: 7 }),
       row({ keyPrefix: 'sk-wr-dead0000', calls: 5 }),
-    ], true) })));
+    ]) })));
     expect(t).toContain('Keys and agents');
     expect(t).toContain('OpenAI …b7e1 Created Dec 14 Not used in 7 days Any agent None');
     expect(t).toContain('Anthropic …91aa Created Oct 28 Used by other agents Claims triage fraud-check 7');
@@ -219,7 +219,42 @@ describe('cards', () => {
     expect(t).toContain('Removed key sk-wr-dead0000… — claims-intake 5');
     expect(t.indexOf('…b7e1')).toBeLessThan(t.indexOf('…91aa'));
     expect(t.indexOf('…4f2c')).toBeLessThan(t.indexOf('Removed key'));
+    expect(t).not.toContain('Showing the busiest');
+  });
+
+  it('rows cut (truncated): said under the table, and no key is called unused', () => {
+    const t = text(renderToStaticMarkup(h(KeysAndAgentsCard, { keys: KEYS, names: null, now: NOW, usage: usage([row({ calls: 412 })], true) })));
     expect(t).toContain('Showing the busiest 500.');
+    expect(t).not.toContain('Not used in 7 days');
+  });
+
+  it('tiles: no calls say so, not that every agent has its own key', () => {
+    const t = text(renderToStaticMarkup(h(KeyUsageTiles, { keys: KEYS, now: NOW, usage: usage([]) })));
+    expect(t).toContain('On a shared key — No calls in 7 days');
+    expect(t).toContain('Agents calling 0 in 7 days');
+    expect(t).toContain('Last call None in 7 days');
+    expect(t).not.toContain('Every agent');
+  });
+
+  it('tiles: rows cut give lower bounds and never claim every agent', () => {
+    const some = text(renderToStaticMarkup(h(KeyUsageTiles, { keys: KEYS, now: NOW, usage: usage([
+      row({ calls: 9 }), row({ keyPrefix: null, credential: 'fleet_key', agentId: 'qa', calls: 2 }),
+    ], true) })));
+    expect(some).toContain('Agents calling 2+ in 7 days');
+    expect(some).toContain('On a shared key 1+ without their own key');
+    expect(some).toContain('among the busiest 500');
+    const none = text(renderToStaticMarkup(h(KeyUsageTiles, { keys: KEYS, now: NOW, usage: usage([row({ calls: 9 })], true) })));
+    expect(none).toContain('On a shared key 0+ among the busiest 500');
+    expect(none).not.toContain('Every agent');
+  });
+
+  it('the closed row with rows cut: lower bounds, and no claim about every agent', () => {
+    const cut = usage([row({ keyPrefix: null, credential: 'fleet_key', agentId: 'qa', calls: 2 })], true);
+    expect(sharedNote(sharedKeyAgents(cut), true)).toBe('1+ agents · 2+ calls in 7 days');
+    expect(sharedNote([], true)).toBe('None among the busiest 500');
+    const t = text(renderToStaticMarkup(h(SharedKeyAgentsCard, { names: null, now: NOW, usage: usage([row({})], true) })));
+    expect(t).toContain('None among the busiest 500.');
+    expect(t).not.toContain('Every agent');
   });
 
   it('Keys and agents: no calls, and a failed read said in the card only', () => {

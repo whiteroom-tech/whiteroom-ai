@@ -54,22 +54,31 @@ export function useKeyUsage(fleetId: string, enabled: boolean, preview?: KeyUsag
   useEffect(() => {
     if (preview || !enabled || done.current === attempt) return;
     let live = true;
-    keyUsage(auth, KEY_USAGE_DAYS).then(async (u) => {
+    keyUsage(auth, KEY_USAGE_DAYS).then((u) => {
       if (!live) return;
       done.current = attempt;
       setUsage(u);
       setRetrying(false);
-      // Names only when there are agents to name.
-      if (u && u !== 'error' && u.rows.some((r) => r.agentId)) {
-        const n = await agentNamesGet(fleetId).catch(() => null);
-        if (live) setNames(n);
-      }
     }, () => {
       // A sign-in that ran out (401): the page's other reads show nothing new for it either, so neither does this.
       if (live) { done.current = attempt; setUsage(null); setRetrying(false); }
     });
     return () => { live = false; };
   }, [auth, fleetId, preview, enabled, attempt]);
+
+  // Names only when there are agents to name, once per answer. Like the read above, marked when they land,
+  // so a lookup dropped on the way (the effect ran again) is asked again. A failed lookup lands as no names: ids show.
+  const namedFor = useRef<KeyUsageState | undefined>(undefined);
+  useEffect(() => {
+    if (preview || !usage || usage === 'error' || namedFor.current === usage || !usage.rows.some((r) => r.agentId)) return;
+    let live = true;
+    agentNamesGet(fleetId).catch(() => null).then((n) => {
+      if (!live) return;
+      namedFor.current = usage;
+      setNames(n);
+    });
+    return () => { live = false; };
+  }, [fleetId, preview, usage]);
   const retry = useCallback(() => { setRetrying(true); setAttempt((n) => n + 1); }, []);
   return { usage, names, retry, retrying };
 }
@@ -88,6 +97,8 @@ export function KeyUsageTilesLoading() {
 }
 
 const WINDOW = `in ${KEY_USAGE_DAYS} days`;
+/** Where only the busiest rows came back (truncated), what a line can still say. */
+const BUSIEST = `among the busiest ${KEY_USAGE_MAX_ROWS}`;
 /** Calls with no agent name found. */
 export const UNNAMED_AGENT = 'Unnamed agent';
 const agentName = (id: string | null, names: Names) => (id === null ? UNNAMED_AGENT : agentDisplay(id, names).name ?? id);
@@ -104,22 +115,26 @@ export function usedByLine(r: KeyRollup, names: Names): string {
 }
 
 /** The closed row's line: "2 agents · 57 calls in 7 days", or "None in 7 days". */
-export function sharedNote(agents: SharedKeyAgent[]): string {
-  if (agents.length === 0) return `None ${WINDOW}`;
+export function sharedNote(agents: SharedKeyAgent[], cut = false): string {
+  if (agents.length === 0) return cut ? `None ${BUSIEST}` : `None ${WINDOW}`;
   const calls = agents.reduce((s, a) => s + a.calls, 0);
-  return `${agents.length} ${plural(agents.length, 'agent')} · ${fmtCount(calls)} ${plural(calls, 'call')} ${WINDOW}`;
+  return `${fmtCount(agents.length, cut)} ${plural(agents.length, 'agent', 'agents', cut)} · ${fmtCount(calls, cut)} ${plural(calls, 'call', 'calls', cut)} ${WINDOW}`;
 }
 
 /** The tile row at the top of the page. */
 export function KeyUsageTiles({ keys, usage, now = Date.now() }: { keys: ProviderKey[]; usage: KeyUsage; now?: number }) {
   const t = keyUsageTotals(usage);
   const bound = keys.filter((k) => k.agentId).length;
+  // Cut rows (truncated): counts are lower bounds ("12+"), and nothing is said about every agent.
+  const cut = usage.truncated;
+  const quiet = t.calls === 0;
   return (
     <div className={`wr-home-strip ${css.tiles}`}>
       <StatCard variant="card" label="Keys" value={fmtCount(keys.length)} sub={bound ? `${bound} tied to one agent` : 'None tied to one agent'} />
-      <StatCard variant="card" label="Agents calling" value={fmtCount(t.agentsCalling)} sub={WINDOW} />
-      <StatCard variant="card" label="On a shared key" value={<span className={t.onSharedKey ? css.warn : undefined}>{fmtCount(t.onSharedKey)}</span>} sub={t.onSharedKey ? 'without their own key' : 'Every agent has its own key'} />
-      <StatCard variant="card" label="Last call" value={t.lastAt ? fmtWhen(t.lastAt, now) : 'None'} sub={t.lastAt ? timeAgo(t.lastAt, now) : WINDOW} />
+      <StatCard variant="card" label="Agents calling" value={fmtCount(t.agentsCalling, cut)} sub={WINDOW} />
+      <StatCard variant="card" label="On a shared key" value={quiet ? '—' : <span className={t.onSharedKey ? css.warn : undefined}>{fmtCount(t.onSharedKey, cut)}</span>}
+        sub={quiet ? `No calls ${WINDOW}` : t.onSharedKey ? 'without their own key' : cut ? BUSIEST : 'Every agent has its own key'} />
+      <StatCard variant="card" label="Last call" value={t.lastAt ? fmtWhen(t.lastAt, now) : 'None'} sub={t.lastAt ? (cut ? BUSIEST : timeAgo(t.lastAt, now)) : WINDOW} />
     </div>
   );
 }
@@ -132,6 +147,8 @@ export function KeysAndAgentsCard({ keys, usage, names, now = Date.now(), onRetr
   retrying?: boolean;
 }) {
   const rows = usage === 'error' ? [] : keyRollups(keys, usage);
+  // With rows cut (truncated), a key without calls here may still have had some: it isn't called unused.
+  const unused = (r: KeyRollup) => r.unused && !(usage !== 'error' && usage.truncated);
   const columns: Column<KeyRollup>[] = [
     {
       key: 'key', header: 'Key', width: 'minmax(190px, 1.1fr)',
@@ -139,9 +156,9 @@ export function KeysAndAgentsCard({ keys, usage, names, now = Date.now(), onRetr
         <span className={css.keyCell}>
           <span className={css.keyName}>{keyLabel(r)}</span>
           {r.key && <span className={css.quiet}>Created {fmtDay(r.key.createdAt, now)}</span>}
-          {(r.unused || r.otherAgents.length > 0) && (
+          {(unused(r) || r.otherAgents.length > 0) && (
             <span className={css.tags}>
-              {r.unused && <Tag>Not used {WINDOW}</Tag>}
+              {unused(r) && <Tag>Not used {WINDOW}</Tag>}
               {r.otherAgents.length > 0 && <Tag tone="warn">Used by other agents</Tag>}
             </span>
           )}
@@ -182,11 +199,11 @@ export function SharedKeyAgentsCard({ usage, names, now = Date.now() }: { usage:
   ];
   return (
     <SettingsCard id="shared-key-agents" anchor title="Agents without their own key" sub="Give each its own provider key, tied to that agent."
-      row={{ note: sharedNote(agents), warn: agents.length > 0, attention: agents.length > 0 }}>
+      row={{ note: sharedNote(agents, usage.truncated), warn: agents.length > 0, attention: agents.length > 0 }}>
       <div className={css.stack}>
         {agents.length > 0
           ? <DataTable caption="Agents without their own key" columns={columns} rows={agents} rowKey={(a) => a.agentId ?? ''} />
-          : <p className={css.line}>Every agent called on its own key {WINDOW}.</p>}
+          : <p className={css.line}>{usage.truncated ? `None ${BUSIEST}.` : `Every agent called on its own key ${WINDOW}.`}</p>}
         <p className={css.line}>To require it, turn on <a href={`${ROUTES.controls}#ctl-set-key`} className="wr-link">One key per agent</a> in Controls.</p>
       </div>
     </SettingsCard>

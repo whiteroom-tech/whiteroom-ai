@@ -164,4 +164,25 @@ describe('useKeyUsage: refusals and agent names', () => {
     expect(raw.el.textContent).not.toContain('Claims intake');
     await act(async () => { raw.root.unmount(); });
   });
+
+  it('a names lookup dropped on the way is asked again, and its names shown when they land', async () => {
+    const first = usageOf(row('claims-intake'));
+    const second = usageOf(row('claims-intake'));
+    const pending: ((v: Record<string, string> | null) => void)[] = [];
+    api.names.mockImplementation(() => new Promise((r) => { pending.push(r); }));
+    api.usage.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+    const { last, root } = await probe();
+    expect(api.names).toHaveBeenCalledTimes(1);
+    // A Retry lands a new answer while the first lookup is on its way: the first lookup's names are dropped.
+    await act(async () => { last().retry(); await new Promise((r) => setTimeout(r, 0)); });
+    await act(async () => { pending[0]({ 'claims-intake': 'Stale name' }); });
+    expect(last().names).toBeNull();
+    expect(api.names).toHaveBeenCalledTimes(2);
+    await act(async () => { pending[1]({ 'claims-intake': 'Claims intake' }); });
+    expect(last().names).toEqual({ 'claims-intake': 'Claims intake' });
+    // Landed: nothing asked again.
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(api.names).toHaveBeenCalledTimes(2);
+    await act(async () => { root.unmount(); });
+  });
 });
