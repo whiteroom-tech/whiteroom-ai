@@ -51,7 +51,6 @@ export function DepartmentsPanel({ departments, members, fleets, actions }: {
   const unmanaged = departments.filter((d) => !d.people.some((p) => p.isManager)).length;
   const [chosen, setChosen] = useState<boolean | null>(null);
   const shown = chosen ?? unmanaged > 0;
-  const setShown = (v: boolean) => setChosen(v);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [open, setOpen] = useState<string | null>(null);
@@ -66,11 +65,11 @@ export function DepartmentsPanel({ departments, members, fleets, actions }: {
       title="Departments"
       summary={summary}
       open={shown}
-      onToggle={() => setShown(!shown)}
+      onToggle={() => setChosen(!shown)}
       flush
       actions={<>
         <Hint text={HINT} />
-        {!adding && <Button onClick={() => { setAdding(true); setShown(true); }}>Add department</Button>}
+        {!adding && <Button onClick={() => { setAdding(true); setChosen(true); }}>Add department</Button>}
       </>}
     >
       {adding && (

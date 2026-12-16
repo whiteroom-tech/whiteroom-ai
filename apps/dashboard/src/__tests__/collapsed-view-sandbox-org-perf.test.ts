@@ -3,8 +3,9 @@
 // business case: What we'll test is a closed row whose line keeps the cost estimate, Start test
 // sits under step 1, Industry is a closed row (open on an industry link); Record a month and
 // Track actuals open by themselves only when they need attention.
-import { describe, expect, it, vi } from 'vitest';
-import { createElement as h } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement as h } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: unknown }) => h('a', { href, ...rest }, children as never) }));
@@ -13,7 +14,9 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 const M = await import('@/lib/sandbox/practice/model');
 const { PracticeSetup } = await import('@/components/sandbox/practice/PracticeSetup');
 const { PRACTICE_STATES } = await import('@/app/dev/practice/states');
-const { recordMonthDue, trackActualsDue } = await import('@/components/business-case/Actuals');
+const { Actuals, recordMonthDue, trackActualsDue } = await import('@/components/business-case/Actuals');
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ');
 
@@ -75,5 +78,49 @@ describe('business case triggers', () => {
     expect(trackActualsDue({ ...open, fleets: [] }, '2026-12-10T00:00:00Z', at('2026-12-15T00:00:00Z'))).toBe(false);
     expect(trackActualsDue(linked, '2026-12-10T00:00:00Z', at('2026-12-15T00:00:00Z'))).toBe(false);
     expect(trackActualsDue(open, undefined, at('2026-12-15T00:00:00Z'))).toBe(false);
+  });
+});
+
+describe('business case triggers on the page (read once after mount, with the browser’s date)', () => {
+  const EST = { version: 1, preset: 'claims', monthlyCases: 3000, beforeMin100: 1200, afterMin100: 600, rateCents: 5000, monthlyCents: 450000, setupCents: 1800000 } as const;
+  const FORECAST = { key: 'expected', estimate: { ...EST }, monthlyLaborReductionCents: 750000, acceptanceBeforeBps: 9400, acceptanceAfterBps: 9400, notes: '' } as const;
+  const LINKED = { link: { fleetId: 'f', fleetLabel: 'Claims fleet', agentIds: ['a'], linkedAt: '2026-11-02T00:00:00Z', forecast: FORECAST as never }, access: 'ok' as const, months: [], recordable: ['2026-11', '2026-10'], fleets: [{ id: 'f', label: 'Claims fleet' }] };
+  const UNLINKED = { link: null, access: null, months: [], recordable: ['2026-11'], fleets: [{ id: 'f', label: 'Claims fleet' }] };
+  afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ''; });
+
+  async function mount(view: object, savedAt: string, today: string) {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(today));
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const root = createRoot(el);
+    await act(async () => { root.render(h(Actuals, { planId: 'p1', view: view as never, savedAt, preview: true })); });
+    const expanded = (id: string) => el.querySelector(`#${id}`)?.getAttribute('aria-expanded');
+    return { el, root, expanded };
+  }
+
+  it('Record a month opens on day 10 with last month unrecorded (linked, access ok), not on day 11; a close holds', async () => {
+    const m = await mount(LINKED, '2026-11-01T00:00:00Z', '2026-12-10T12:00:00Z');
+    expect(m.expanded('bc-record-button')).toBe('true');
+    await act(async () => { (m.el.querySelector('#bc-record-button') as HTMLButtonElement).click(); });
+    expect(m.expanded('bc-record-button')).toBe('false');
+    await act(async () => { m.root.render(h(Actuals, { planId: 'p1', view: { ...LINKED } as never, savedAt: '2026-11-01T00:00:00Z', preview: true })); });
+    expect(m.expanded('bc-record-button')).toBe('false');
+    act(() => m.root.unmount());
+    const late = await mount(LINKED, '2026-11-01T00:00:00Z', '2026-12-11T12:00:00Z');
+    expect(late.expanded('bc-record-button')).toBe('false');
+    act(() => late.root.unmount());
+  });
+
+  it('Track actuals opens within 7 days of saving while unlinked with fleets; older stays closed; a close holds', async () => {
+    const m = await mount(UNLINKED, '2026-12-12T00:00:00Z', '2026-12-15T12:00:00Z');
+    expect(m.expanded('bc-track-button')).toBe('true');
+    await act(async () => { (m.el.querySelector('#bc-track-button') as HTMLButtonElement).click(); });
+    await act(async () => { m.root.render(h(Actuals, { planId: 'p1', view: { ...UNLINKED } as never, savedAt: '2026-12-12T00:00:00Z', preview: true })); });
+    expect(m.expanded('bc-track-button')).toBe('false');
+    act(() => m.root.unmount());
+    const old = await mount(UNLINKED, '2026-12-01T00:00:00Z', '2026-12-15T12:00:00Z');
+    expect(old.expanded('bc-track-button')).toBe('false');
+    act(() => old.root.unmount());
   });
 });
