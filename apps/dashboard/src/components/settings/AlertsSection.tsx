@@ -31,6 +31,9 @@ export function AlertsSection({ preview }: { preview?: AlertsStatus } = {}) {
   const [attempt, setAttempt] = useState(0);
   const [retrying, setRetrying] = useState(false);
   const retry = useRef(false);
+  // A failed save, test or removal so far: each opens the row, even after it was closed.
+  const [failures, setFailures] = useState(0);
+  const addFailure = () => setFailures((n) => n + 1);
 
   useEffect(() => {
     if (preview) return;
@@ -49,7 +52,7 @@ export function AlertsSection({ preview }: { preview?: AlertsStatus } = {}) {
   if (!fleetId) return null;
   if (failed) {
     return (
-      <SettingsCard id="alerts" title="Alerts" sub="A Slack or Teams message when a rule alerts, pauses or stops an agent.">
+      <SettingsCard id="alerts" title="Alerts" sub="A Slack or Teams message when a rule alerts, pauses or stops an agent." row={{ note: 'Couldn’t load', warn: true, attention: true }}>
         <LoadFailed what="alert settings" busy={retrying} onRetry={() => { retry.current = true; setRetrying(true); setAttempt((n) => n + 1); }} />
       </SettingsCard>
     );
@@ -58,14 +61,29 @@ export function AlertsSection({ preview }: { preview?: AlertsStatus } = {}) {
   const channels: AlertChannel[] = status.teams === undefined ? ['slack'] : ['slack', 'teams'];
 
   return (
-    <SettingsCard id="alerts" title="Alerts" sub={`A ${channels.length > 1 ? 'Slack or Teams' : 'Slack'} message when a rule alerts, pauses or stops an agent, or blocks a call you asked about. Each links to the run.`}>
+    // No channel connected opens it: Connect is inside.
+    <SettingsCard id="alerts" title="Alerts" sub={`A ${channels.length > 1 ? 'Slack or Teams' : 'Slack'} message when a rule alerts, pauses or stops an agent, or blocks a call you asked about. Each links to the run.`}
+      row={{ note: alertsLine(status), warn: !hasChannel(status), attention: [failures, !hasChannel(status)] }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {/* Each row takes only its own channel from a reply, so a late Slack reply can't undo a newer Teams change. */}
-        {channels.map((c) => <ChannelRow key={`${fleetId}:${c}`} fleetId={fleetId} channel={c} ending={status[c]?.ending ?? null} onStatus={(s) => setStatus((prev) => (prev ? { ...prev, [c]: s[c] } : s))} preview={!!preview} />)}
-        {status.health && <HealthRow key={fleetId} fleetId={fleetId} frequency={status.health.frequency} onStatus={(s) => setStatus((prev) => (prev ? { ...prev, health: s.health } : s))} preview={!!preview} />}
+        {channels.map((c) => <ChannelRow key={`${fleetId}:${c}`} fleetId={fleetId} channel={c} ending={status[c]?.ending ?? null} onStatus={(s) => setStatus((prev) => (prev ? { ...prev, [c]: s[c] } : s))} preview={!!preview} onFail={addFailure} />)}
+        {status.health && <HealthRow key={fleetId} fleetId={fleetId} frequency={status.health.frequency} onStatus={(s) => setStatus((prev) => (prev ? { ...prev, health: s.health } : s))} preview={!!preview} onFail={addFailure} />}
       </div>
     </SettingsCard>
   );
+}
+
+const HEALTH_LINE: Record<HealthAlertFrequency, string> = { daily: 'daily', weekly: 'weekly', live: 'as they happen', off: 'off' };
+
+/** A Slack or Teams webhook is saved. */
+export const hasChannel = (s: AlertsStatus) => !!(s.slack?.ending || s.teams?.ending);
+
+/** The closed row's line: "Slack …x9Qa · Health check alerts once a day", or "No channel connected". */
+export function alertsLine(s: AlertsStatus): string {
+  const connected = (['slack', 'teams'] as const).filter((c) => s[c]?.ending).map((c) => `${CHANNELS[c].short} …${s[c]!.ending}`);
+  if (connected.length === 0) return 'No channel connected';
+  const health = s.health ? HEALTH_LINE[s.health.frequency] : undefined;
+  return [...connected, ...(health ? [`Health check alerts ${health}`] : [])].join(' · ');
 }
 
 export const HEALTH_FREQUENCY_OPTIONS: Array<{ value: HealthAlertFrequency; label: string }> = [
@@ -83,7 +101,7 @@ const browserZone = () => { try { return Intl.DateTimeFormat().resolvedOptions()
  * problems go to the channels above. Shown only on engines that have them.
  * Saved as soon as it changes, with the browser's zone for the 9am message.
  */
-function HealthRow({ fleetId, frequency, onStatus, preview = false }: { fleetId: string; frequency: HealthAlertFrequency; onStatus: (s: AlertsStatus) => void; preview?: boolean }) {
+function HealthRow({ fleetId, frequency, onStatus, preview = false, onFail }: { fleetId: string; frequency: HealthAlertFrequency; onStatus: (s: AlertsStatus) => void; preview?: boolean; onFail?: () => void }) {
   const [value, setValue] = useState(frequency);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -104,6 +122,7 @@ function HealthRow({ fleetId, frequency, onStatus, preview = false }: { fleetId:
     } catch (e) {
       setValue(before);
       setNote({ ok: false, text: e instanceof Error ? e.message : 'That didn’t save. Try again.' });
+      onFail?.();
     } finally {
       setBusy(false);
     }
@@ -121,7 +140,7 @@ function HealthRow({ fleetId, frequency, onStatus, preview = false }: { fleetId:
   );
 }
 
-function ChannelRow({ fleetId, channel, ending, onStatus, preview = false }: { fleetId: string; channel: AlertChannel; ending: string | null; onStatus: (s: AlertsStatus) => void; preview?: boolean }) {
+function ChannelRow({ fleetId, channel, ending, onStatus, preview = false, onFail }: { fleetId: string; channel: AlertChannel; ending: string | null; onStatus: (s: AlertsStatus) => void; preview?: boolean; onFail?: () => void }) {
   const c = CHANNELS[channel];
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState<'save' | 'test' | 'remove' | null>(null);
@@ -137,6 +156,7 @@ function ChannelRow({ fleetId, channel, ending, onStatus, preview = false }: { f
       setNote({ ok: true, text: done });
     } catch (e) {
       setNote({ ok: false, text: e instanceof Error ? e.message : 'That didn’t work. Try again.' });
+      onFail?.();
     } finally {
       setBusy(null);
     }

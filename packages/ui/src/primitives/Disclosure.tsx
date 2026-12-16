@@ -10,7 +10,7 @@ import type React from 'react';
  * A row that folds a section open (the mockup's disclosure): chevron, label,
  * and a quiet note on the right. Closed by default; the body follows it.
  */
-export function Disclosure({ label, note, open, onToggle, controls, first = false, id, heading = false, keepMounted = false, children }: {
+export function Disclosure({ label, note, open, onToggle, controls, first = false, id, heading = false, level = 3, keepMounted = false, children }: {
   label: React.ReactNode;
   note?: React.ReactNode;
   open: boolean;
@@ -23,6 +23,8 @@ export function Disclosure({ label, note, open, onToggle, controls, first = fals
   id?: string;
   /** The row stands for a section: its button sits in an h3, so heading navigation still finds it while closed. */
   heading?: boolean;
+  /** With `heading`: the heading's level. Default 3 (a row inside a section); 2 for a row that is a page's section itself. */
+  level?: 2 | 3;
   /** The body stays in the page while closed (hidden), so its typing is kept and print can show it. Default false: drawn only while open. */
   keepMounted?: boolean;
   children: React.ReactNode;
@@ -36,7 +38,7 @@ export function Disclosure({ label, note, open, onToggle, controls, first = fals
   );
   return (
     <>
-      {heading ? <h3 className="wr-disc__h">{button}</h3> : button}
+      {heading ? (level === 2 ? <h2 className="wr-disc__h">{button}</h2> : <h3 className="wr-disc__h">{button}</h3>) : button}
       <div id={controls} hidden={!open} className="wr-disc__body">{(open || keepMounted) && children}</div>
     </>
   );
@@ -47,7 +49,7 @@ export function Disclosure({ label, note, open, onToggle, controls, first = fals
  * closed unless `startOpen` (tests and the dev preview). Its body is drawn only while open, unless
  * `keepMounted`. Pass `open` and `onToggle` to hold its state outside (a form that opens it on an error).
  */
-export function CardRow({ label, note, startOpen = false, className, heading = false, id, cardId, open, onToggle, keepMounted = false, bodyId, children }: {
+export function CardRow({ label, note, startOpen = false, className, heading = false, level = 3, id, cardId, open, onToggle, keepMounted = false, bodyId, children }: {
   label: React.ReactNode;
   note?: React.ReactNode;
   startOpen?: boolean;
@@ -55,6 +57,8 @@ export function CardRow({ label, note, startOpen = false, className, heading = f
   className?: string;
   /** The row stands for a section: its button sits in an h3. */
   heading?: boolean;
+  /** With `heading`: h3 by default, or h2 for a row that is a page's section itself. */
+  level?: 2 | 3;
   /** The row's own id (on its button). */
   id?: string;
   /** The card's id, for a link or a scroll that lands on it. */
@@ -73,7 +77,7 @@ export function CardRow({ label, note, startOpen = false, className, heading = f
   const isOpen = open ?? own;
   return (
     <div id={cardId} className={`wr-pcard${className ? ` ${className}` : ''}`}>
-      <Disclosure first heading={heading} id={id} label={label} note={note} open={isOpen} onToggle={onToggle ?? (() => setOwn((v) => !v))} controls={bodyId ?? auto} keepMounted={keepMounted}>{children}</Disclosure>
+      <Disclosure first heading={heading} level={level} id={id} label={label} note={note} open={isOpen} onToggle={onToggle ?? (() => setOwn((v) => !v))} controls={bodyId ?? auto} keepMounted={keepMounted}>{children}</Disclosure>
     </div>
   );
 }

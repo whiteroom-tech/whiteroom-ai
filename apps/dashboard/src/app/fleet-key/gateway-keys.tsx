@@ -28,6 +28,17 @@ export function gatewayKeyLine(k: GatewayKey, now = Date.now()): string {
   return `Added ${fmtDay(k.addedAt, now)} · ${k.lastUsedAt ? `Last used ${timeAgo(k.lastUsedAt, now)}` : 'Never used'}`;
 }
 
+/** The closed row's line: "2 keys · last used 21 days ago", "1 key · never used", or "None". */
+export function gatewayKeysNote(keys: GatewayKey[] | null, loadError = false, now = Date.now()): string {
+  if (loadError) return 'Couldn’t load';
+  if (keys === null) return 'Loading…';
+  if (keys.length === 0) return 'None';
+  // The latest by time, not by text: the engine's timestamps needn't share one format.
+  const times = keys.map((k) => (k.lastUsedAt ? Date.parse(k.lastUsedAt) : NaN)).filter((t) => Number.isFinite(t));
+  const last = times.length ? Math.max(...times) : null;
+  return `${keys.length} ${keys.length === 1 ? 'key' : 'keys'} · ${last !== null ? `last used ${timeAgo(last, now)}` : 'never used'}`;
+}
+
 export function GatewayKeysCard({ fleetId, preview }: {
   fleetId: string;
   /** /dev/fleet-key: sample keys, and nothing is fetched or changed. */
@@ -45,6 +56,9 @@ export function GatewayKeysCard({ fleetId, preview }: {
   const [revokingKid, setRevokingKid] = useState<string | null>(null);
   // A refused change (not the owner): the list stays, the controls go.
   const [readOnly, setReadOnly] = useState(false);
+  // Failed adds and revokes so far: each one opens the row, even after it was closed.
+  const [failures, setFailures] = useState(0);
+  useEffect(() => { if (error) setFailures((n) => n + 1); }, [error]);
 
   const refresh = useCallback(async () => {
     const res = await gatewayKeysGet(auth);
@@ -107,7 +121,8 @@ export function GatewayKeysCard({ fleetId, preview }: {
   const pasted = pastedKeyProblem(text);
 
   return (
-    <SettingsCard id="gateway-keys" anchor title="Gateway signing keys" sub="For agents behind one gateway: it signs each agent’s name, so they don’t each need a key.">
+    // A closed row (the collapsed view); an add or revoke that failed keeps it open.
+    <SettingsCard id="gateway-keys" anchor title="Gateway signing keys" row={{ note: gatewayKeysNote(keys, loadError), warn: loadError || !!error, attention: failures }} sub="For agents behind one gateway: it signs each agent’s name, so they don’t each need a key.">
       <div className="wr-gw">
         {keys === null ? (
           <p className="wr-gw__note">Loading gateway keys&hellip;</p>

@@ -1,0 +1,5 @@
+/* A Settings or Fleet key card shown as a closed row: the body keeps the card's own padding. */
+.row :global(.wr-disc__body) { padding: 16px 20px 20px; }
+.sub { margin: 0 0 12px; }
+.warn { color: var(--warn-tx); }
+.danger { border-color: var(--bad); }
