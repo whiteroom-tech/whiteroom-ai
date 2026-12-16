@@ -23,7 +23,7 @@ const { weekWindow } = await import('@/lib/home-agents');
 const RULE: GovernanceRule = { id: 'r9', fleetId: 'f', changedBy: 'x', changedAt: '2026-10-01T00:00:00Z', version: 1, response: 'block', ruleType: 'call_rate', mode: 'enforce', appliesTo: 'all', params: { maxCalls: 60 } };
 
 describe('agent page layout', () => {
-  it('shows the tiles first, then all six rows in order, each a closed button that says its value', async () => {
+  it('shows the tiles first, then all six rows in order, Recent runs open and the rest closed, each a button that says its value', async () => {
     const el = document.createElement('div');
     document.body.appendChild(el);
     const root = createRoot(el);
@@ -48,9 +48,10 @@ describe('agent page layout', () => {
     const lastTile = el.querySelector('[data-c5="tiles"]')!;
     for (const b of rows) {
       expect(lastTile.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      // Closed for every agent, its body there but hidden, and a value beside the title.
-      expect(b.getAttribute('aria-expanded')).toBe('false');
-      expect(document.getElementById(b.getAttribute('aria-controls')!)?.hidden).toBe(true);
+      // Recent runs open on arrival; the rest closed for every agent, the body there but hidden. Each says a value beside the title.
+      const runs = b.id === 'agent-runs-button';
+      expect(b.getAttribute('aria-expanded')).toBe(runs ? 'true' : 'false');
+      expect(document.getElementById(b.getAttribute('aria-controls')!)?.hidden).toBe(!runs);
       expect(b.querySelector('span:nth-child(3)')?.textContent?.trim()).not.toBe('');
     }
     expect(rows[1].textContent).toMatch(/Waiting for work[^·]* · 3 tasks/);

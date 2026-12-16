@@ -56,9 +56,9 @@ describe('Agent detail recent runs', () => {
     const m = await mount();
     expect(api.runs).toHaveBeenCalledTimes(1);
     expect(m.el.querySelector('#agent-now-panel a[href="/runs/scout~4"]')?.textContent).toBe('#4');
-    // The closed Recent runs row says the newest run.
+    // The Recent runs row says the newest run, and starts open.
     expect(m.el.querySelector('#agent-runs-button')?.textContent).toContain('Last run #4 · ');
-    expect(m.el.querySelector('#agent-runs-button')?.getAttribute('aria-expanded')).toBe('false');
+    expect(m.el.querySelector('#agent-runs-button')?.getAttribute('aria-expanded')).toBe('true');
     m.root.unmount();
   });
 

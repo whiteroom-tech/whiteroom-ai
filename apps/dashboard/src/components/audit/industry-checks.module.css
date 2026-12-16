@@ -46,8 +46,10 @@
 @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
 
 /* Protection gaps: each row that didn't pass once, fleet settings first. */
-.gaps { padding: 12px 20px; display: flex; flex-direction: column; gap: 4px; min-width: 0; border-radius: 14px; }
-.gapsTitle { margin: 0; font-size: var(--fs-card); font-weight: 600; }
+.gaps { padding: 0 20px 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+/* Protection gaps as a closed row in its own card (collapsed view Rev 1). */
+.gapsRow { min-width: 0; }
+.gapsRow :global(.wr-disc__body) { padding-top: 12px; }
 .bucket { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--tx2); }
 .gapList { margin: 0; padding: 0; list-style: none; }
 .gap { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; padding: 6px 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); min-width: 0; }

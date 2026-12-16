@@ -24,7 +24,7 @@ import { checkDataRiskAccess, type RegisterView } from '@/lib/agent-register-act
 import { RISK_LABEL, riskInputsOf, toolLabelsOf, TOLD, type RiskRating } from '@/lib/agent-register';
 import type { RiskAgent } from '@/lib/data-risk';
 import {
-  DATA_RISK_LEAD, DATA_RISK_PLAN_LINE, DATA_RISK_TITLE, dataRiskHref, DIFFERENT_THINGS, FOOTPRINT_NEEDS_NEWER, needsNewerServerLine, NO_AGENTS, NOT_RATED, ORDER_NOTE, ORDER_NOTE_ALL, ORDER_NOTE_WAITING, orderRows, OWN_FLEET_LINE, OWNER_ONLY_LINE, pageSettled,
+  DATA_RISK_LEAD, DATA_RISK_PLAN_LINE, DATA_RISK_TITLE, dataRiskHref, DIFFERENT_THINGS, firstPick, FOOTPRINT_NEEDS_NEWER, footprintRow, needsNewerServerLine, NO_AGENTS, NOT_RATED, ORDER_NOTE, ORDER_NOTE_ALL, ORDER_NOTE_WAITING, orderRows, OWN_FLEET_LINE, OWNER_ONLY_LINE, pageSettled,
   packChoice, RATINGS_UNREAD, ratingDiffers, REGISTER_UNREAD, REGISTERED_ONLY_NOT_OFFERED, REGISTERED_ONLY_OFF, REVIEWER_LINE, SCROLL_NOTE, SEEN_USING_NOTE, seenUsingText, type PackChoice,
 } from '@/lib/data-risk-view';
 import { SAW, type FootprintLoad } from '@/lib/footprint';
@@ -71,9 +71,13 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
 }) {
   const pack: PackChoice = packChoice(packs, fleetId, storedPackPick(fleetId));
   // The order the rows settled on, by the rows it covers: one page's, or the whole fleet's when it is read whole.
-  const [kept, setKept] = useState<{ key: string; ids: string[] } | null>(null);
-  const d = useDataRisk({ fleetId, userId, pack, selectedParam, order: kept, reads });
-  const register = useAgentRegister(fleetId, d.selected, !d.registerOffered, readRegister);
+  // `pick`: the agent the detail opens on with none in the address (its first row with a gap, else its top row).
+  const [kept, setKept] = useState<{ key: string; ids: string[]; pick: string | null } | null>(null);
+  const d = useDataRisk({ fleetId, userId, pack, selectedParam, order: kept, pick: kept && { key: kept.key, id: kept.pick }, reads });
+  // With no agent in the address, the selected agent's register waits for the settled order of the rows shown (which
+  // may move the selection to its pick): on a first load, a new page or another pack, it is read once, for the agent
+  // the page lands on.
+  const register = useAgentRegister(fleetId, d.selected, !d.registerOffered || !d.pickKnown, readRegister);
   const { registerRead, footprintOf, yourRisk, selected } = d;
   // The register's form, open for one agent at a time. Held here so the footprint's "Use as label" can open it.
   const [editing, setEditing] = useState<string | null>(null);
@@ -110,13 +114,16 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
   const pageRows = d.page.rows.map(rowOf);
   // Both by name: the page's rows as the hook cut them, or the whole fleet's.
   const orderedRows = d.wholeFleet ? d.agents.map(rowOf) : pageRows;
-  const pageKey = d.wholeFleet ? d.orderKey : `${fleetId}\u0000${pack.kind === 'on' ? pack.packId : pack.kind}\u0000${orderedRows.map((r) => r.agent.agentId).join('\u0000')}`;
+  const pageKey = d.pageKey;
   const settled = !!d.list && orderedRows.length > 0 && pageSettled(orderedRows);
-  const settledIds = settled ? orderRows(orderedRows).map((r) => r.agent.agentId).join('\u0000') : null;
+  const settledRows = settled ? orderRows(orderedRows) : null;
+  const settledIds = settledRows ? settledRows.map((r) => r.agent.agentId).join('\u0000') : null;
+  const settledPick = settledRows ? firstPick(settledRows) : null;
   useEffect(() => {
     if (settledIds === null) return;
-    setKept((k) => (k?.key === pageKey ? k : { key: pageKey, ids: settledIds.split('\u0000') }));
-  }, [pageKey, settledIds]);
+    // Worked out once per order, so the detail moves at most once, when the order lands; never after a pick (the address wins).
+    setKept((k) => (k?.key === pageKey ? k : { key: pageKey, ids: settledIds.split('\u0000'), pick: settledPick }));
+  }, [pageKey, settledIds, settledPick]);
 
   if (pack.kind === 'error') {
     return <Banner variant="error" actions={<Button size={28} onClick={onRetryPacks}>Try again</Button>}>Couldn’t load Data and Risk.</Banner>;
@@ -213,7 +220,9 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
                 <Panel bodyPadding={0}>
                   {selFootprint.kind !== 'error' && <div style={{ padding: '16px 20px 4px' }}><ToolsAskedFor load={selFootprint} role="owner" /></div>}
                   <div className={selFootprint.kind === 'error' ? styles.print : undefined}>
-                    <FootprintSection load={selFootprint} onRetry={() => d.retryFootprint(sel.agent.agentId)} labels={labels} onUseAsLabel={onUseAsLabel} />
+                    {/* A closed row that opens by itself when something in it needs a look; each agent starts afresh. */}
+                    <FootprintSection key={sel.agent.agentId} load={selFootprint} onRetry={() => d.retryFootprint(sel.agent.agentId)} labels={labels} onUseAsLabel={onUseAsLabel}
+                      row={{ ...footprintRow(selFootprint), first: selFootprint.kind === 'error' }} />
                   </div>
                 </Panel>
               )}

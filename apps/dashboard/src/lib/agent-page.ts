@@ -138,14 +138,14 @@ export function latestHistoryDay(cells: HistoryCell[]): string | null {
 
 // ── Rows ───────────────────────────────────────────────────────────────────
 
-/** What the closed Recent runs row says: the newest run, and amber when it was flagged. */
+/** What the Recent runs row says: the newest run, amber when it had any rule activity (a flag, a block, or a Watch rule that would have acted). */
 export function runsRowSummary(state: { kind: 'loading' | 'failed' | 'unsupported' } | { kind: 'ok'; runs: RunSummary[] }): { text: string; warn: boolean } {
   if (state.kind !== 'ok') return { text: state.kind === 'loading' ? 'Loading…' : state.kind === 'failed' ? 'Couldn’t load' : 'Not available yet', warn: false };
   const r = state.runs[0];
   if (!r) return { text: 'No runs in the last 7 days', warn: false };
   const stood = standOut(r);
-  const flagged = stood.tone === 'flag';
-  return { text: `${flagged ? '⚠ ' : ''}Last run #${r.shift} · ${fmtStarted(r.startedAt)}${stood.tone === 'clean' ? '' : ` · ${stood.text.replace(' (Watch)', '')}`}`, warn: flagged };
+  const warn = stood.tone === 'flag' || stood.tone === 'blocked' || stood.tone === 'rule';
+  return { text: `${warn ? '⚠ ' : ''}Last run #${r.shift} · ${fmtStarted(r.startedAt)}${stood.tone === 'clean' ? '' : ` · ${stood.text.replace(' (Watch)', '')}`}`, warn };
 }
 
 export interface SetupPart { label: string; value: string; warn?: boolean }

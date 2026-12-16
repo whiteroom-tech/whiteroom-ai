@@ -36,6 +36,7 @@ const { AGENTS_PER_PAGE } = await import('@/lib/agent-paging');
 const { pageOf } = await import('@whiteroom/ui/paging');
 const { FOOTPRINTS_AT_ONCE, SUGGESTED_LABEL } = await import('@/lib/suggested-risk');
 const { SAMPLE_FLEET, SAMPLE_USER, SAMPLES, sampleAgents, samplePacks, sampleReads } = await import('@/app/dev/data-risk/sample');
+const { SAMPLE_FOOTPRINT } = await import('@/app/dev/industry/review-samples');
 type SampleState = import('@/app/dev/data-risk/sample').SampleState;
 type Opts = Parameters<typeof sampleReads>[0] & { agent?: string | null; registerDeps?: Parameters<typeof DataRiskPage>[0]['registerDeps'] };
 
@@ -256,7 +257,8 @@ describe('states, each with its own line', () => {
   });
 
   it('an engine without the count of places kept elsewhere: never “No warning signs seen”', async () => {
-    await mount({ state: 'no-elsewhere' });
+    // An agent that would read "No warning signs seen" with the count: its reason says why it doesn't.
+    await mount({ state: 'no-elsewhere', agent: 'doc-router' });
     expect(all('[data-suggested="no_signs"]')).toHaveLength(0);
     expect(text()).toContain('Needs a newer WhiteRoom server');
   });
@@ -421,6 +423,20 @@ describe('a fleet within one read: read once, ordered across its pages', () => {
     await mount({ agents: 20, agent: target });
     await settle();
     expect(rowOf(target).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('30 agents, Next with no agent in the address: the new page’s register is read once, for the agent it lands on', async () => {
+    const reg: string[] = [];
+    await mount({ agents: 30 }, (s) => { const real = s.readRegister; s.readRegister = (f, a) => { reg.push(a); return real(f, a); }; });
+    expect(reg).toHaveLength(1);
+    await next();
+    await settle();
+    // One more read, for the selected row of page 2 once its order settled, and the selection is that row.
+    expect(reg).toHaveLength(2);
+    const sel = all('[role="row"][aria-selected="true"]');
+    expect(sel).toHaveLength(1);
+    expect(sel[0].textContent).toContain(reg[1]);
+    expect(sel[0]).toBe(all('[role="row"]').filter((r) => r.querySelector('[data-suggested]'))[0]);
   });
 
   it('30 agents: a page at a time, ordered within the page, and the footnote says so', async () => {
@@ -589,6 +605,51 @@ describe('rows don’t move under the pointer', () => {
       const sel = all('[role="row"][aria-selected="true"]');
       expect(sel).toHaveLength(1);
     });
+
+    it('with no agent in the address, the detail opens on the first row with a gap once the order lands, not the first by name', async () => {
+      const pending: Pending[] = [];
+      const reg: string[] = [];
+      await mount({}, (s) => { held(pending)(s); const real = s.readRegister; s.readRegister = (f, a) => { reg.push(a); return real(f, a); }; });
+      const firstByName = view.byName(SAMPLES.map((x) => x.agent))[0];
+      // Nothing of the register is read before the order lands.
+      expect(reg).toEqual([]);
+      // While loading: the first by name.
+      expect(el.querySelector('[data-why] p')!.textContent).toMatch(new RegExp(`^${firstByName.name}:`));
+      await landAll(pending);
+      expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
+      const body = all('[role="row"]').filter((r) => r.querySelector('[data-suggested]'));
+      const sel = all('[role="row"][aria-selected="true"]');
+      expect(sel).toHaveLength(1);
+      // The top row, and it has a gap (the order puts gaps first).
+      expect(sel[0]).toBe(body[0]);
+      expect(sel[0].querySelector('[data-gap]')!.className).toMatch(/gapWarn/);
+      const name = SAMPLES.find((x) => sel[0].textContent!.includes(x.agent.agentId))!.agent.name;
+      expect(name).not.toBe(firstByName.name);
+      expect(el.querySelector('[data-why] p')!.textContent).toMatch(new RegExp(`^${name}:`));
+      // Its register is read once, for the agent the page lands on.
+      expect(reg).toEqual([SAMPLES.find((x) => x.agent.name === name)!.agent.agentId]);
+      expect(el.querySelector('[data-why] p')!.textContent).toContain('your rating');
+    });
+
+    it('with no row with a gap, the detail opens on the top row', async () => {
+      const rows = [{ agent: { agentId: 'b' }, gap: { kind: 'none' } }, { agent: { agentId: 'a' }, gap: { kind: 'not_enough' } }] as unknown as Parameters<typeof view.firstPick>[0];
+      expect(view.firstPick(rows)).toBe('b');
+      expect(view.firstPick([...rows, { agent: { agentId: 'c' }, gap: { kind: 'unguarded', tools: 1 } } as never])).toBe('c');
+      expect(view.firstPick([])).toBeNull();
+    });
+
+    it('an agent the viewer picked (in the address) stays selected when the order lands', async () => {
+      const pending: Pending[] = [];
+      const reg: string[] = [];
+      await mount({ agent: 'renewals' }, (s) => { held(pending)(s); const real = s.readRegister; s.readRegister = (f, a) => { reg.push(a); return real(f, a); }; });
+      // A linked agent's register doesn't wait for the order: it is read straight away, and only once.
+      expect(reg).toEqual(['renewals']);
+      await landAll(pending);
+      expect(reg).toEqual(['renewals']);
+      expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
+      expect(el.querySelector('[data-why] p')!.textContent).toMatch(/^Renewals:/);
+      expect(all('[role="row"][aria-selected="true"]')[0].textContent).toContain('renewals');
+    });
   });
 
   it('a new page starts in name order again', async () => {
@@ -599,6 +660,86 @@ describe('rows don’t move under the pointer', () => {
     await act(async () => { all('button').find((b) => b.textContent === 'Next ›')!.click(); });
     await settle();
     expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('by-name');
+  });
+});
+
+describe('the Footprint row (collapsed view)', () => {
+  const head = () => el.querySelector('[data-footprint] button.wr-disc') as HTMLButtonElement;
+  const line = () => el.querySelector('[data-footprint-line]')!.textContent;
+  const limits = () => el.querySelector('[data-footprint-limits]');
+
+  it('a tool with no guard opens it, and its line says so; Tools asked for, the Why line and the Register stay open', async () => {
+    await mount({ agent: 'lead-agent-bench' });
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    expect(line()).toBe('2 models · 2 tools · 0 places off the list · 1 unguarded');
+    expect(el.querySelector('[data-footprint]')!.textContent).toContain('Places its tools sent to');
+    expect(el.querySelector('[data-why]')).not.toBeNull();
+    expect(text()).toContain(TOOLS_CAPTION);
+    expect(text()).toContain('Register');
+    // "What the footprint doesn't show" is a closed row inside, opened from its button.
+    expect(limits()!.getAttribute('data-footprint-limits')).toBe('closed');
+    expect(limits()!.querySelector('li')).toBeNull();
+    await act(async () => { (limits()!.querySelector('button') as HTMLButtonElement).click(); });
+    expect(limits()!.querySelectorAll('li').length).toBeGreaterThan(0);
+  });
+
+  it('a place off the list opens it; so does a footprint that may be incomplete, said in the line', async () => {
+    await mount({ agent: 'quote-assist' });
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    expect(line()).toContain('1 place off the list');
+    act(() => root?.unmount()); el.remove();
+    await mount({ agent: 'batch-summarizer' });
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    expect(line()).toMatch(/may be incomplete$/);
+  });
+
+  it('a calm footprint is a closed row that says its counts, opened from its button', async () => {
+    await mount({ agent: 'doc-router' });
+    expect(head().getAttribute('aria-expanded')).toBe('false');
+    expect(line()).toBe('1 model · 2 tools · 0 places off the list');
+    expect(el.querySelector('[data-footprint]')!.textContent).not.toContain('Places its tools sent to');
+    await act(async () => { head().click(); });
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('[data-footprint]')!.textContent).toContain('Places its tools sent to');
+  });
+
+  it('footprintRow: loading, failed (in red) and hidden reads, and no calls yet', () => {
+    expect(view.footprintRow({ kind: 'loading' })).toEqual({ line: 'Loading…', attention: false });
+    expect(view.footprintRow({ kind: 'error' })).toEqual({ line: 'Couldn’t load', attention: true, tone: 'bad' });
+    expect(view.footprintRow({ kind: 'hidden' })).toEqual({ line: 'Not available', attention: false });
+    expect(view.footprintRow({ kind: 'ok', footprint: { ...SAMPLE_FOOTPRINT, calls: { ...SAMPLE_FOOTPRINT.calls, read: 0 } } })).toEqual({ line: 'No calls yet', attention: false });
+  });
+
+  it('footprintRow: no calls read but the read may be incomplete still says so, amber and open', () => {
+    const none = { ...SAMPLE_FOOTPRINT, calls: { ...SAMPLE_FOOTPRINT.calls, read: 0 } };
+    expect(view.footprintRow({ kind: 'ok', footprint: { ...none, mayBeIncomplete: true } })).toEqual({ line: 'No calls yet · may be incomplete', attention: true, tone: 'warn' });
+  });
+
+  it('footprintRow: a cut list reads "N+", singular words for one, and an incomplete read with tools all guarded still opens', () => {
+    const guarded = SAMPLE_FOOTPRINT.tools.slice(0, 1).map((t) => ({ ...t, guards: ['blocked' as const] }));
+    const f = { ...SAMPLE_FOOTPRINT, models: SAMPLE_FOOTPRINT.models.slice(0, 1), tools: guarded, destinations: SAMPLE_FOOTPRINT.destinations, modelsCut: true, toolsCut: true, destinationsCut: true };
+    expect(view.footprintRow({ kind: 'ok', footprint: f })).toEqual({ line: '1+ model · 1+ tool · 1+ place off the list', attention: true, tone: 'warn' });
+    expect(view.footprintRow({ kind: 'ok', footprint: { ...f, destinations: [], destinationsCut: false, modelsCut: false, toolsCut: false, mayBeIncomplete: true } }))
+      .toEqual({ line: '1 model · 1 tool · 0 places off the list · may be incomplete', attention: true, tone: 'warn' });
+  });
+
+  it('a failed footprint read on the page: the row is first in its card, open, red, with Try again', async () => {
+    await mount({ agent: 'ria-client-chat' });
+    const head = el.querySelector('[data-footprint] button.wr-disc') as HTMLButtonElement;
+    expect([head.getAttribute('aria-expanded'), head.className]).toEqual(['true', 'wr-disc wr-disc--first']);
+    expect([line(), el.querySelector('[data-footprint-line]')!.getAttribute('data-tone')]).toEqual(['Couldn’t load', 'bad']);
+    expect(el.querySelector('[data-footprint]')!.textContent).toContain('Try again');
+  });
+
+  it('footprintRow counts unguarded tools as the Gap does: only tools asked for, and none while rules are off', () => {
+    const calm = { ...SAMPLE_FOOTPRINT, destinations: [] };
+    // deny_claim and read_claim are asked for with no guard; web_search is run by the provider with no guard too.
+    expect(view.footprintRow({ kind: 'ok', footprint: calm }).line).toMatch(/ · 3 unguarded$/);
+    // Offered but never asked for, with no guard: not counted.
+    const offeredOnly = { ...calm, tools: calm.tools.map((t) => ({ ...t, guards: t.requested > 0 ? ['blocked' as const] : [] })) };
+    expect(view.footprintRow({ kind: 'ok', footprint: offeredOnly })).toEqual({ line: '2 models · 5 tools · 0 places off the list', attention: false });
+    // Rules off: no tool reads as unguarded, so the row stays closed and plain.
+    expect(view.footprintRow({ kind: 'ok', footprint: { ...calm, rulesOn: false } })).toEqual({ line: '2 models · 5 tools · 0 places off the list', attention: false });
   });
 });
 
