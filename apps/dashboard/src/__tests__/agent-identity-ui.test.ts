@@ -383,8 +383,8 @@ describe('One key per agent card', () => {
   it('the setting’s row holds the switch, counts, links and reasons; the closed row holds the agents and their actions', () => {
     const r = ready({ blockers: [{ kind: 'unbound_calls', calls: 4 }, { kind: 'agents_not_seen', agentIds: ['a2'] }], retired: [{ agentId: 'old-bot', retiredAt: 'x', retiredBy: 'dashboard' }] });
     const row = setting(data(), r), body = byAgent(data(), { a1: 'Billing bot' }, r);
-    expect(row).toContain('One key per agent <span');
-    expect(row).toContain('· now Watch');
+    // The name and mode are on the Fleet settings row's own line, not repeated in its body.
+    expect(row).not.toContain('<h3');
     expect(row).toContain('Not ready yet.');
     expect(row).toContain('4 calls in the last 7 days came in without the agent’s own key.');
     expect(row).not.toContain('Mark retired');

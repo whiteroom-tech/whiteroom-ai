@@ -36,7 +36,7 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
   const [pick, setPick] = useState<RiskPick>(null);
   const [show, setShow] = useState<RiskShow>(pickShow(initialShow));
   const [more, setMore] = useState(false);
-  // The collapsed view: Regulations starts closed; the grid opens when an agent is high risk (useRowOpen, below).
+  // Regulations starts closed; the grid opens when an agent is high risk (useRowOpen, below).
   const [regsOpen, setRegsOpen] = useState(false);
 
   const scoped = useMemo(() => (fleet ? all.filter((a) => a.fleetId === fleet) : all), [all, fleet]);

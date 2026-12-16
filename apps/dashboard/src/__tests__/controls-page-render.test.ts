@@ -238,7 +238,7 @@ const choose = async (select: HTMLSelectElement, value: string) => {
 describe('Controls page', () => {
   it('reads each rule as its kind and condition, in cards by who it covers, with counts, mode tags and the overlap', async () => {
     const collapsed = await mount({ collapsed: true });
-    // The other lists are closed rows that say what they hold (the collapsed view): Rules for specific agents too,
+    // The other lists are closed rows that say what they hold: Rules for specific agents too,
     // its line flagging the Enforce rule inside.
     expect(collapsed.disc('Rules for specific agents')!.getAttribute('aria-expanded')).toBe('false');
     expect(collapsed.summary('Rules for specific agents')).toBe('Only lead-agent, market-researcher have extra rules · 1 Enforce');
@@ -296,7 +296,7 @@ describe('Controls page', () => {
   it('the other rule lists are closed rows: each says its value while closed, and draws its rows only while open', async () => {
     const m = await mount({ collapsed: true });
     const panel = (title: string) => m.el.querySelector(`#${m.disc(title)!.getAttribute('aria-controls')}`) as HTMLElement;
-    // Rules for specific agents starts closed (the collapsed view), opens from its heading and closes again.
+    // Rules for specific agents starts closed, opens from its heading and closes again.
     expect(panel('Rules for specific agents').hidden).toBe(true);
     await m.openRow('Rules for specific agents');
     expect(panel('Rules for specific agents').hidden).toBe(false);
@@ -3187,8 +3187,9 @@ describe('Controls: Repeated blocks and Old tool results', () => {
       none.root.unmount();
       api.ruleTypes = TYPES; api.routePlan = plan;
       const m = await mount();
-      // The row is labelled with its mode now, and says what that mode does.
-      expect(card(m)!.querySelector('h3')!.textContent).toBe('Model routing · now Off');
+      // The row's line says its mode now; the open body says what that mode does, without repeating the name.
+      expect(m.el.querySelector('#ctl-set-route')!.textContent).toContain('now Off');
+      expect(card(m)!.querySelector('h3')).toBeNull();
       expect(card(m)!.textContent).toContain('Every call uses the model the agent asks for.');
       expect(card(m)!.textContent).toContain('Choose agents and models');
       // The per-model sentences are behind a closed row whose one line gives the counts.
@@ -3302,7 +3303,8 @@ describe('Controls: Repeated blocks and Old tool results', () => {
     api.created.push(route('mr-a', 'watch', 'lead-agent'), route('mr-b', 'enforce', 'market-researcher'));
     const m = await mount();
     const row = m.el.querySelector('[role="group"][aria-label="Model routing"]')!;
-    expect(row.querySelector('h3')!.textContent).toBe('Model routing · now Mixed');
+    expect(row.querySelector('h3')).toBeNull();
+    expect(m.el.querySelector('#ctl-set-route')!.textContent).toContain('now Mixed');
     expect(row.textContent).toContain('Choosing one here sets them all, and adds the agents in “Model routing, by agent” that have none.');
     expect(row.textContent).not.toContain('agents below');
     expect(m.disc('Model routing, by agent')).toBeTruthy();

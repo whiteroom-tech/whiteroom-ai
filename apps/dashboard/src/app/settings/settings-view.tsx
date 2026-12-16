@@ -86,7 +86,7 @@ function Section({
   description?: string;
   children: React.ReactNode;
   tone?: 'default' | 'danger';
-  /** Shown as a closed row (the collapsed view): every section but Plan. */
+  /** Shown as a closed row: every section but Plan. */
   row?: SettingsRow;
 }) {
   const id = `settings-${title.toLowerCase().replace(/[^a-z]+/g, '-')}`;
@@ -279,7 +279,7 @@ function ProfileSection({
 }
 
 /** Profile's closed row: "R. Haque · America/New_York", from what's saved. */
-export function profileLine(name: string | null, zone: string | null, browserZone: string): string {
+function profileLine(name: string | null, zone: string | null, browserZone: string): string {
   return `${name?.trim() || 'No display name'} · ${zone ?? `Browser time zone (${browserZone})`}`;
 }
 

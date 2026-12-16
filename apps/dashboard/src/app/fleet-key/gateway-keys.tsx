@@ -120,7 +120,7 @@ export function GatewayKeysCard({ fleetId, preview }: {
   const pasted = pastedKeyProblem(text);
 
   return (
-    // A closed row (the collapsed view); an add or revoke that failed keeps it open.
+    // A closed row; an add or revoke that failed keeps it open.
     <SettingsCard id="gateway-keys" anchor title="Gateway signing keys" row={{ note: gatewayKeysNote(keys, loadError), warn: loadError || !!error, attention: error }} sub="For agents behind one gateway: it signs each agent’s name, so they don’t each need a key.">
       <div className="wr-gw">
         {keys === null ? (

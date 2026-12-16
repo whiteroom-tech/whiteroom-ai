@@ -61,7 +61,7 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
   const [sort, setSort] = useState<SortKey>('spend');
   const [dir, setDir] = useState<1 | -1>(-1);
   const [page, setPage] = useState(0);
-  // The collapsed view: Breakdown and the agent table are closed rows. The table opens on ?agent=, "Show these agents",
+  // Breakdown and the agent table are closed rows. The table opens on ?agent=, "Show these agents",
   // a pick (a group, bar or box) and the field's way to the table.
   const [breakdownOpen, setBreakdownOpen] = useState(false);
   const [tableOpen, setTableOpen] = useState(!!agentParam);

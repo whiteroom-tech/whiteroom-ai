@@ -13,14 +13,10 @@ export function attentionTokens(a: Attention): string[] {
 }
 
 /**
- * A closed row of the collapsed view and when it opens. The one open rule for every page's rows: attention only ever
- * opens a row, never shuts it, so acting inside a row (Try again, Remove one, Enforce) never closes it under the pointer.
- * - on arrival or a later jump, when the address's #id names it (`anchors`: its own id and
- *   any id inside it or on a wrapper), including a click on a link to the #id it already has;
- * - when something new needs attention: a cause turns on (a failure's note: actions clear it before a retry, so a
- *   second failure turns it on again) or a count goes up, even after the person closed it. While nothing new comes, a row they closed stays
- *   closed, and a cause clearing never opens it.
- * Never remembered between visits. The third value sets it outright, for a row its own action opens or closes (Add department, a link made).
+ * Whether a closed row is open, and when it opens. Attention only opens a row, never shuts it.
+ * - The address's #id names one of `anchors` (on arrival, a hashchange, or a click on a same-page link to it).
+ * - A cause turns on or a count goes up, even after the row was closed by hand; a cause clearing leaves it as it is.
+ * Returns [open, toggle, set].
  */
 export function useRowOpen(anchors: string[], attention: Attention = false): [boolean, () => void, (open: boolean) => void] {
   const causes = attentionTokens(attention).join('|');
@@ -34,10 +30,11 @@ export function useRowOpen(anchors: string[], attention: Attention = false): [bo
     if (ids.length === 0) return;
     const named = (hash: string) => { try { return ids.includes(decodeURIComponent(hash.slice(1))); } catch { return false; } };
     const fromHash = () => { if (named(window.location.hash)) setOpen(true); };
-    // A link to the #id the address already has fires no hashchange.
+    // A link to the #id the address already has fires no hashchange, and a Next <Link> (preventDefault, then
+    // pushState) fires none either, so a same-page link to the row opens it even when its click was prevented.
     const onClick = (e: MouseEvent) => {
       // Opened in another tab or window: this page doesn't move.
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const a = (e.target as Element | null)?.closest?.('a[href*="#"]') as HTMLAnchorElement | null;
       if (a && (!a.target || a.target === '_self') && a.pathname === window.location.pathname && named(a.hash)) setOpen(true);
     };

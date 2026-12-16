@@ -350,7 +350,7 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
         </div>
       </section>
 
-      {/* The collapsed view: one card per section, each a header and closed one-line rows. */}
+      {/* One card per section, each a header and closed one-line rows. */}
       <SectionCard id="perf-cost" title="Cost">
         {unnamed > 0 && (
           <p className="wr-cap wr-pgroup__note" style={{ color: 'var(--warn-tx)' }}>

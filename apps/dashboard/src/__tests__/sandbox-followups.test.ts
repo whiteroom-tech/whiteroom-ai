@@ -58,7 +58,7 @@ describe('Past tests open under the clicked row', () => {
   it('shows no details while every row is closed', () => {
     const html = renderToStaticMarkup(createElement(PastTests, { preview: tests, previewShowAll: true }));
     expect(html).not.toContain('wr-table__expanded');
-    // The only aria-controls is the Past tests row's own (the collapsed view); no table row controls a detail.
+    // The only aria-controls is the Past tests row's own; no table row controls a detail.
     expect(html.match(/aria-controls/g)).toHaveLength(1);
     expect(html.match(/aria-expanded="false"/g)).toHaveLength(3);
   });

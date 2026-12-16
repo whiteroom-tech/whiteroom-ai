@@ -214,5 +214,5 @@
 .pastDetailList dt { color:var(--tx3); }
 .pastDetailList dd { margin:0; color:var(--tx); }
 
-/* Past tests as a closed row (the collapsed view): spaced from the setup above it. */
+/* Past tests as a closed row: spaced from the setup above it. */
 .pastRow { margin-top:24px; overflow:hidden; }

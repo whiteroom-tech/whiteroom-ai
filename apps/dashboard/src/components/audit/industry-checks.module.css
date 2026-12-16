@@ -47,7 +47,7 @@
 
 /* Protection gaps: each row that didn't pass once, fleet settings first. */
 .gaps { padding: 0 20px 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-/* Protection gaps as a closed row in its own card (collapsed view Rev 1). */
+/* Protection gaps as a closed row in its own card. */
 .gapsRow { min-width: 0; }
 .gapsRow :global(.wr-disc__body) { padding-top: 12px; }
 .bucket { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--tx2); }

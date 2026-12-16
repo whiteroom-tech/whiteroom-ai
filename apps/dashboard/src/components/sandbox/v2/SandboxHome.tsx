@@ -394,7 +394,7 @@ export function SandboxHome({ fleet, preview, onUnavailable, planLine, secondary
       onNewUrl={() => setConfirm('rotate')} onChangeKey={() => setReplacing(true)} onReset={() => setConfirm('reset')} />
   );
   const rulesCard = <SandboxRulesCard state={rules.state} loadFailed={rules.failed} onEdit={editRules} />;
-  // The right-hand cards for each phase of the check (mockup Rev 3). What we check is closed once a key is connected, waiting included (the collapsed view).
+  // The right-hand cards for each phase of the check (mockup Rev 3). What we check is closed once a key is connected, waiting included.
   // Run practice tasks opens them in the page (not for the sample agent's Sandbox: its report leads to your own key).
   const onPractice = connected && !sample ? openPractice : undefined;
   const aside = (phase: CheckPhase) => <>

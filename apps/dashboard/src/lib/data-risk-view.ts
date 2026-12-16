@@ -109,7 +109,7 @@ export function seenUsingText(load: FootprintLoad): string | null {
 }
 
 /**
- * The Footprint row on Data and Risk (collapsed view Rev 1): its closed line, the table's "Seen using" words
+ * The Footprint row on Data and Risk: its closed line, the table's "Seen using" words
  * (seenUsingText), with "N unguarded" and "may be incomplete" when so, and whether it needs attention: the footprint may
  * be incomplete, a tool asked for has no rule guarding it (as the Gap counts it: none while rules are off), a place is
  * off the list, or the read failed (its Try again is inside; said in red).

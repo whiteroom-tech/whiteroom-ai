@@ -129,6 +129,9 @@ export function PerformancePage({ retentionDays, businessCase = null, linkedCase
   // until its own land, so the audit log's counts (no paused, stopped or alerted) never stand in for a moment and
   // flip what the Rules card says, or reopen By rule after it was closed.
   const durable = useRef<{ fleetId: string; key: string; counts: GovernanceCounts; byRuleId: OverviewExtras['byRuleId'] } | null>(null);
+  // The last rule counts shown for a fleet and range: a failed read of the same range keeps them, so By rule's
+  // trigger doesn't clear and the next good read doesn't reopen it after it was closed.
+  const lastCounts = useRef<{ fleetId: string; key: string; counts: GovernanceCounts } | null>(null);
   const evidenceReq = useRef(0);
   // When the last read succeeded, for the poll's pace.
   const lastGoodRead = useRef(0);
@@ -209,7 +212,7 @@ export function PerformancePage({ retentionDays, businessCase = null, linkedCase
         hourlyData: hourlyShown,
         savingsDays: daysShown,
         govSavings: audit?.savingsBuckets ? savingsDollars(audit.savingsBuckets, audit.savings) : null,
-        govCounts: kept?.counts ?? fromAudit,
+        govCounts: kept?.counts ?? fromAudit ?? (lastCounts.current?.fleetId === fleetId && lastCounts.current.key === key ? lastCounts.current.counts : null),
         agentIds: audit?.savingsBuckets ? agentTotalsFromBuckets(audit.savingsBuckets).map((t) => t.agent) : null,
         auditFailed: !audit?.savingsBuckets,
         loadedAt: loadedNow,
@@ -221,6 +224,7 @@ export function PerformancePage({ retentionDays, businessCase = null, linkedCase
       setSavingsDays(snapshot.savingsDays);
       setGovSavings(snapshot.govSavings);
       setGovCounts(snapshot.govCounts);
+      if (snapshot.govCounts) lastCounts.current = { fleetId, key, counts: snapshot.govCounts };
       setAgentIds(snapshot.agentIds);
       setAuditFailed(snapshot.auditFailed);
       setExtra(extras);
@@ -236,6 +240,7 @@ export function PerformancePage({ retentionDays, businessCase = null, linkedCase
             if (stale() || 'unsupported' in d) return;
             const counts = countsFromRuleActions(d, fromAudit.byRule);
             durable.current = { fleetId, key, counts, byRuleId: d.byRuleId };
+            lastCounts.current = { fleetId, key, counts };
             setGovCounts(counts);
             const withIds = { ...extras, byRuleId: d.byRuleId };
             setExtra(withIds);

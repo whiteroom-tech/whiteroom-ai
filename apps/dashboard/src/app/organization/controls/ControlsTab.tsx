@@ -47,7 +47,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
   const [pick, setPick] = useState<CellPick>(null);
   // The grid starts closed, so the tab opens on its totals; picking a gap from the tile opens it.
   const [gridOpen, setGridOpen] = useState(false);
-  // What the controls caught: a closed row (the collapsed view); its line says the totals.
+  // What the controls caught: a closed row; its line says the totals.
   const [caughtOpen, setCaughtOpen] = useState(false);
 
   const cols = fleet ? [fleet] : fleetIds;

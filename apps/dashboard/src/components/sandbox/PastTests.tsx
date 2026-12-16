@@ -187,7 +187,7 @@ export function PastTests({ preview, previewOpen, previewShowAll, startOpen = fa
   const rows = showAll ? all : all.filter((r) => !hiddenByDefault(r) || r.key === open);
   // The title's ⓘ text, as a quiet line in the row (a hint can't sit inside the row's button).
   const about = <p className="wr-cap" style={{ margin: '0 20px 12px' }}>{HELP.pastTests}</p>;
-  // A closed row (the collapsed view), open when there are none yet: its next step is the sample report.
+  // A closed row, open when there are none yet: its next step is the sample report.
   if (!all.length) {
     return (
       <CardRow key="empty" note="None yet" heading className={s.pastRow} label="Past tests" startOpen>
@@ -241,7 +241,7 @@ export function PastTests({ preview, previewOpen, previewShowAll, startOpen = fa
 }
 
 /** Past tests' closed line: how many, and the newest shown one's result and date; demos and tests that never started only count. */
-export function pastNote(all: Row[], hidden: number): string {
+function pastNote(all: Row[], hidden: number): string {
   const visible = all.filter((r) => !hiddenByDefault(r));
   const more = hidden ? ` · ${hidden} more under Show all` : '';
   const newest = visible[0];

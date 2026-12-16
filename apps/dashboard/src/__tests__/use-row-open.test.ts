@@ -71,4 +71,24 @@ describe('useRowOpen', () => {
     await render(false, ['mine']);
     expect(expanded()).toBe('true');
   });
+
+  it('a same-page link to it opens it even when its click was prevented (a Next <Link> uses pushState, no hashchange)', async () => {
+    await render(false, ['mine']);
+    expect(expanded()).toBe('false');
+    const a = document.createElement('a');
+    a.href = `${window.location.pathname}#mine`;
+    a.addEventListener('click', (e) => e.preventDefault());
+    document.body.appendChild(a);
+    try {
+      await act(async () => { a.click(); });
+      expect(expanded()).toBe('true');
+      // A link to another id, or another page, leaves it as it is.
+      await press('row');
+      a.href = `${window.location.pathname}#other`;
+      await act(async () => { a.click(); });
+      a.href = '/elsewhere#mine';
+      await act(async () => { a.click(); });
+      expect(expanded()).toBe('false');
+    } finally { a.remove(); }
+  });
 });

@@ -36,7 +36,7 @@ function weekday(day: string): string {
 const tokensOrDash = (n: number | null) => (n == null ? '—' : fmtTokens(n));
 
 /**
- * Cost › Savings, a closed row (the collapsed view): what was saved, in one line; Input sent
+ * Cost › Savings, a closed row: what was saved, in one line; Input sent
  * and Saved in total open inside it. `whiteRoomMicros` is the Saved tile's figure; with a
  * routing figure the line says the total, as Saved in total does, else the tile's figure.
  * `lessInput` is the tile's "65%" ("—" when unknown: left out).

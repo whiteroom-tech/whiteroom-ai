@@ -32,7 +32,7 @@ export function RolesByRoleCard({ roles, rules, row, onManage, open, onToggle }:
   rules: ReadonlyMap<string, GovernanceRule[]>;
   row: (r: GovernanceRule, key: string) => React.ReactNode;
   onManage: (roleId: string) => void;
-  /** A closed row (the collapsed view): its line says the roles, their rules and how many are in Enforce. */
+  /** A closed row: its line says the roles, their rules and how many are in Enforce. */
   open: boolean;
   onToggle: () => void;
 }) {

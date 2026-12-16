@@ -29,7 +29,7 @@ export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, di
   now: number;
   /** Group by (agent field spec §3.4), shared with the field; absent: today's flat table. */
   grouping?: { by: GroupBy | 'none'; onBy: (g: GroupBy | 'none') => void; fleetOrder: readonly string[]; nameOf: (fleetId: string) => string };
-  /** A closed row (the collapsed view): its line says how many, the filters and search sit inside it. */
+  /** A closed row: its line says how many, the filters and search sit inside it. */
   row: { open: boolean; onToggle: () => void };
 }) {
   const shown = pageOf(rows, page, PER);

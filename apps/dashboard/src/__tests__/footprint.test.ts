@@ -197,7 +197,7 @@ describe('as a closed row (Data and Risk)', () => {
     act(() => root!.unmount()); el.remove();
     await mount(h(FootprintSection, { load: ok() }));
     expect(el.querySelector('[data-footprint] h4')!.textContent).toBe('Footprint');
-    expect(el.querySelector('[data-footprint-limits]')).toBeNull();
+    expect(el.querySelector('.wr-fp-limits')).toBeNull();
     expect(text()).toContain('What the footprint doesn’t show');
     expect(el.querySelectorAll('[data-footprint] li').length).toBeGreaterThan(0);
   });

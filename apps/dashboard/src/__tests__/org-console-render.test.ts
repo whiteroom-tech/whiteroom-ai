@@ -147,12 +147,11 @@ describe('org console, People and fleets', () => {
     act(() => root!.unmount());
     root = null;
     render({ mine, departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: true }], rules: 0 }, { id: 'd2', name: 'Sales', people: [], rules: 2 }] });
-    // A row that counts them; Add department beside it. "No manager" is said once, on the department's own row.
-    // Sales has no manager, so the row opens by itself (the collapsed view's attention trigger).
+    // A row that counts them and how many have no manager; Add department beside it.
+    // Sales has no manager, so the row opens by itself.
     const deptHead = el.querySelector('#org-departments-button') as HTMLButtonElement;
     expect(deptHead.getAttribute('aria-expanded')).toBe('true');
-    expect(deptHead.textContent).toBe('›Departments2 departments');
-    expect(deptHead.querySelector('[class*="warn"]')).toBeNull();
+    expect(deptHead.textContent).toBe('›Departments2 departments · 1 without a manager');
     expect(deptHead.closest('section')!.querySelector('button:not([aria-expanded])')!.textContent).toBe('Add department');
     const rows = [...el.querySelectorAll('#org-departments-panel button[aria-expanded]')].map((b) => b.textContent);
     expect(rows[0]).toBe('›Claims1 person · Manager: ana@acme.test · 1 fleet');
@@ -494,18 +493,29 @@ describe('org console, People and fleets', () => {
     expect(tileText('Agents, now')).toMatch(/^Agents, now3/);
   });
 
-  it('Departments: the summary only counts them; each department row says it has no manager', () => {
+  it('Departments: the closed line counts them and says, in amber, how many have no manager', () => {
     const none = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `d${i}`, name: `Team ${i + 1}`, people: [], rules: 0 }));
     const head = () => el.querySelector('#org-departments-button')!.textContent;
-    for (const [n, says] of [[1, '1 department'], [3, '3 departments']] as const) {
+    const tone = () => el.querySelector('#org-departments-button')!.closest('section')!.getAttribute('data-tone');
+    for (const [n, says] of [[1, '1 department · 1 without a manager'], [3, '3 departments · 3 without a manager']] as const) {
       render({ mine: mineFor('owner'), departments: none(n) });
       expect(head()).toBe(`›Departments${says}`);
+      expect(tone()).toBe('warn');
       expect([...el.querySelectorAll('#org-departments-panel button[aria-expanded]')].every((b) => b.textContent!.includes('No manager'))).toBe(true);
       act(() => root!.unmount());
       root = null;
     }
+    render({ mine: mineFor('owner'), departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: true }], rules: 0 }, ...none(1)] });
+    expect(head()).toBe('›Departments2 departments · 1 without a manager');
+    act(() => root!.unmount());
+    root = null;
+    render({ mine: mineFor('owner'), departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: true }], rules: 0 }] });
+    expect(head()).toBe('›Departments1 department');
+    expect(tone()).toBeNull();
+    act(() => root!.unmount());
+    root = null;
     render({ mine: mineFor('owner'), departments: [] });
-    expect(head()).toBe('›DepartmentsNo departments yet.');
+    expect(head()).toBe('›DepartmentsNo departments yet');
   });
 
   it('Departments opens by itself only while a department has no manager; closed when each has one', () => {

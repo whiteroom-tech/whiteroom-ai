@@ -50,7 +50,7 @@ export function ThisWeekCard({ days, loaded, failed, todayFailed = false }: { da
   const splits = hourSplitsDays(viewerZone(), Date.now() - 6 * 86_400_000, Date.now());
   return (
     <ChartCard<WeekChartDay>
-      // Drawn inside the This week row (the collapsed view), so its own title says what the chart is, one level down.
+      // Drawn inside the This week row, so its own title says what the chart is, one level down.
       title="Model calls per day"
       name="This week"
       headingLevel={3}

@@ -12,7 +12,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PracticeSetup as SetupRows } from '@/components/sandbox/practice/PracticeSetup';
-// Setup's What we'll test and Industry are closed rows on the page (the collapsed view): these tests read them opened.
+// Setup's What we'll test and Industry are closed rows on the page: these tests read them opened.
 const PracticeSetup = (p: Parameters<typeof SetupRows>[0]) => createElement(SetupRows, { startOpen: true, ...p });
 import { type CatalogAgentType, hintForms, INDUSTRY_CATALOG, isPracticeCheck, nameSegments, NOT_TESTED_FOR_TYPE, RECOMMENDATION_DISCLAIMER, recommendedByQuestion, suggestTools, SUGGESTION_SOURCE } from '@/lib/sandbox/industry/recommend';
 import { PRACTICE_STATES } from '@/app/dev/practice/states';

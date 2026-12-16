@@ -14,7 +14,7 @@
 // in the register's form. Nothing is saved for the owner.
 
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Banner, Button, DataTable, Disclosure, FONT_MONO, Tag, type Column } from '@whiteroom/ui';
+import { Banner, Button, CardRow, DataTable, Disclosure, FONT_MONO, Tag, type Column } from '@whiteroom/ui';
 import { useRowOpen } from '@/hooks/useRowOpen';
 import { agentFootprint, ControlDeniedError, isUnknownAction, UnsupportedAgentIdError, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { PLAN_REQUIRED } from '@/lib/industry-plan-words';
@@ -184,18 +184,6 @@ export function FootprintSection({ load, onRetry, labels = {}, onUseAsLabel, row
   );
 }
 
-/** "What the footprint doesn't show" as a closed row at the foot of the footprint (Data and Risk), edge to edge. */
-function LimitsRow({ children }: { children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div style={{ margin: '0 -20px -16px' }} data-footprint-limits={open ? 'open' : 'closed'}>
-      <Disclosure label="What the footprint doesn’t show" open={open} onToggle={() => setOpen((o) => !o)} controls="footprint-limits">
-        <div style={{ padding: '0 20px 16px' }}>{children}</div>
-      </Disclosure>
-    </div>
-  );
-}
-
 function FootprintBody({ f, labels, onUseAsLabel, limitsClosed = false }: { f: AgentFootprint; labels: ToolLabels; onUseAsLabel?: UseAsLabel; limitsClosed?: boolean }) {
   const incomplete = incompleteText(f);
   // Only when the read carries places or kinds of data seen: without them the table is as it was.
@@ -270,7 +258,12 @@ function FootprintBody({ f, labels, onUseAsLabel, limitsClosed = false }: { f: A
       {label('Places its tools sent to')}
       <DataTable caption="Places its tools sent to" columns={places} rows={f.destinations} rowKey={(d) => `${d.tool}\u0000${d.domain}`} empty="No places seen." />
       {note('destinations')}
-      {limitsClosed ? <LimitsRow>{limits}</LimitsRow> : (
+      {limitsClosed ? (
+        // At the foot of the footprint, edge to edge.
+        <CardRow className="wr-fp-limits" label="What the footprint doesn’t show" bodyId="footprint-limits">
+          <div style={{ padding: '0 20px 16px' }}>{limits}</div>
+        </CardRow>
+      ) : (
         <div style={{ display: 'grid', gap: 4 }}>
           {label('What the footprint doesn’t show')}
           {limits}

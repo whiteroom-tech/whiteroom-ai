@@ -155,7 +155,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
   const [runs, setRuns] = useState<RecentRunsState>(preview ? preview.runsState ?? { kind: 'ok', runs: preview.runs ?? [] } : { kind: 'loading' });
   // Runs per day, the chart over Recent runs: its own read, so it never holds the page or the list back.
   const [days, setDays] = useState<RunDaysState>(preview ? preview.runDays ?? { kind: 'unsupported' } : { kind: 'loading' });
-  // Recent runs is the page's main job and starts open (collapsed view Rev 1); every other row starts closed, for
+  // Recent runs is the page's main job and starts open; every other row starts closed, for
   // every agent. Nothing about it is kept between visits.
   const [setupOpen, setSetupOpen] = useState(false);
   const [runsOpen, setRunsOpen] = useState(true);

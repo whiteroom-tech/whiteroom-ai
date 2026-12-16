@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Settings and Fleet key in the collapsed view (collapsed-view spec Rev 1, §2):
+// Settings and Fleet key in the collapsed view:
 // Plan stays open; every other Settings section is a closed row with its value
 // in one line, opening on its own only for something to act on inside (no alert
 // channel, an audit gap or stale check, an email change pending, a deletion
