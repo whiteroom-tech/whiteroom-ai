@@ -129,7 +129,8 @@ describe('This week, Latest changes and the agents', () => {
     report: REPORT, agents: [AGENT], changes: [{ key: '1', time: '10:30 am', text: 'Loop breaker rule added by a teammate', href: '/controls?rule=gr_1' }],
     today: { calls: 3, costUsd: 0.1 }, failing: false, view: 'table', onViewChange: () => {}, liveFeed: null, week: { calls: 3, costUsd: 0.1, partial: false, rules: null, agents: {}, days: {} },
   });
-  const order = (el: HTMLElement) => [...el.querySelector('.wr-home-mid')!.children].map((c) => c.querySelector('h2')!.textContent!.replace(/\d+$/, '').trim());
+  // A closed row's h2 holds its button: its title is the button's second span (the first is the chevron, the third the line).
+  const order = (el: HTMLElement) => [...el.querySelector('.wr-home-mid')!.children].map((c) => { const h2 = c.querySelector('h2')!; return (h2.querySelector('button > span:nth-child(2)') ?? h2).textContent!.replace(/\d+$/, '').trim(); });
   const paneIs = (px: number) => vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(px);
 
   it('a wide pane: This week, Latest changes beside it, then the agents', async () => {
@@ -167,12 +168,23 @@ describe('This week, Latest changes and the agents', () => {
     expect(pane.disconnect).toHaveBeenCalledTimes(1);
   });
 
-  it('Latest changes keeps its heading id, its caption and its links in both places', async () => {
+  it('This week and Latest changes are closed rows: each line says its value, and opening shows the chart, the caption and the links', async () => {
     paneIs(WIDE_PANE_PX);
     const { el } = await mount(view());
-    const card = el.querySelector('section[aria-labelledby=home-changes]')!;
-    expect(card.querySelector('h2#home-changes')!.textContent).toBe('Latest changes');
-    expect(text(card)).toContain('Rule and agent changes, newest first.');
-    expect(card.querySelector('a[href="/controls?rule=gr_1"]')).not.toBeNull();
+    const week = el.querySelector<HTMLButtonElement>('#home-week-button')!;
+    const changes = el.querySelector<HTMLButtonElement>('#home-changes-button')!;
+    // Closed on arrival (the page can't tell who is viewing, so a teammate's change doesn't open it).
+    expect([week.getAttribute('aria-expanded'), changes.getAttribute('aria-expanded')]).toEqual(['false', 'false']);
+    expect(week.children[2].textContent).toBe('3 model calls · $0.10 spent');
+    expect(changes.children[2].textContent).toBe('Newest 10:30 am: Loop breaker rule added by a teammate');
+    const panel = el.querySelector<HTMLElement>('#home-changes-panel')!;
+    expect(panel.hidden).toBe(true);
+    await act(async () => { changes.click(); });
+    expect(panel.hidden).toBe(false);
+    expect(text(panel)).toContain('Rule and agent changes, newest first.');
+    expect(panel.querySelector('a[href="/controls?rule=gr_1"]')).not.toBeNull();
+    await act(async () => { week.click(); });
+    expect(el.querySelector<HTMLElement>('#home-week-panel')!.hidden).toBe(false);
+    expect(el.querySelector('#home-week-panel')!.textContent).toContain('This week');
   });
 });

@@ -23,6 +23,7 @@ import {
   afterFanOut, agentState, inferredNameNote, fanOutDue, FANOUT_START, hasUnknownAgents, mergeFanOut, overlayStatuses, reportStatuses, hoursSinceLocalMidnight, runLine, runRest, todayLeadMinutes, savedByWhiteRoom, savedByWhiteRoomHint, stateSummary, todayTotals
 } from '@/lib/home';
 import { LiveFeedPanel } from './LiveFeedPanel';
+import { Disclosure } from '@/components/agent/Disclosure';
 import { dayLabel, fmtCount, fmtTokens, partialMark, plural, usd } from '@/lib/format';
 import { RULE_ACTIVITY } from '@/lib/vocab';
 import { auditViewUrl } from '@/lib/audit-view';
@@ -357,6 +358,8 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   const router = useRouter();
   const pane = useRef<HTMLDivElement>(null);
   const wide = useWidePane(pane);
+  const [weekOpen, setWeekOpen] = useState(false);
+  const [changesOpen, setChangesOpen] = useState(false);
   const view: AgentsView = viewPref ?? (agents.length > TABLE_FROM ? 'table' : 'cards');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<AgentSort>('attention');
@@ -513,12 +516,15 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
       </p>
     </section>
   );
+  // The collapsed view: This week and Latest changes are closed rows, each saying its value in one line.
+  // (Latest changes would open for a change someone else made in the last 24 h, but the page doesn't know who is viewing.)
+  const changesLine = changes === null
+    ? (changesFailing ? 'Couldn’t load changes. Retrying…' : 'Loading…')
+    : changes.length === 0 ? 'No rule or agent changes yet' : `Newest ${changes[0].time}: ${changes[0].text}`;
   const changesCard = (
-    <section key="changes" aria-labelledby="home-changes" className="wr-home-card wr-home-changes">
-      <div className="wr-home-changes__head">
-        <h2 id="home-changes" className="wr-home-changes__title">Latest changes</h2>
-        <p className="wr-home-changes__sub">Rule and agent changes, newest first.</p>
-      </div>
+    <Disclosure key="changes" id="home-changes" title="Latest changes" summary={changesLine} open={changesOpen} onToggle={() => setChangesOpen((v) => !v)} flush>
+      <div className="wr-home-changes">
+        <p className="wr-home-changes__sub" style={{ padding: '12px 18px 4px' }}>Rule and agent changes, newest first.</p>
       {changes !== null && changesFailing && <p role="status" className="wr-home-empty">Couldn&rsquo;t refresh changes. Showing the last ones loaded; retrying&hellip;</p>}
       {changes === null
         ? <LoadingLine>{changesFailing ? 'Couldn’t load changes. Retrying…' : 'Loading…'}</LoadingLine>
@@ -531,7 +537,20 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
               <span aria-hidden="true" className="wr-home-muted">&rarr;</span>
             </Link>
           ))}
-    </section>
+      </div>
+    </Disclosure>
+  );
+  const weekCalls = chartDays.reduce((n, d) => n + (d.calls ?? 0), 0);
+  const weekFlagged = chartDays.reduce((n, d) => n + (d.flagged ?? 0), 0);
+  const weekLine = week === null ? 'Loading…' : !week.days ? 'Couldn’t load this week' : [
+    `${fmtCount(weekCalls)} model ${plural(weekCalls, 'call')}`,
+    ...(weekFlagged ? [`${fmtCount(weekFlagged)} flagged ${plural(weekFlagged, 'run')}`] : []),
+    ...(weekSentence(week) ? [weekSentence(week)] : []),
+  ].join(' · ');
+  const weekRow = (
+    <Disclosure key="week" id="home-week" title="This week" summary={weekLine} open={weekOpen} onToggle={() => setWeekOpen((v) => !v)} flush>
+      <ThisWeekCard days={chartDays} loaded={week !== null} failed={!!week && !week.days} todayFailed={todayFailing} />
+    </Disclosure>
   );
 
   return (
@@ -574,9 +593,9 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
 
         {/* This week sits above the agents with Latest changes beside it; on a narrow pane Latest changes goes below the agents.
             The order on the page is the order in the document, so the keyboard follows what is seen. */}
-        <div className="wr-home-mid" data-wide={wide || undefined}>
+        <div className="wr-home-mid" data-wide={wide || undefined} style={{ alignItems: 'start' }}>
           {[
-            <ThisWeekCard key="week" days={chartDays} loaded={week !== null} failed={!!week && !week.days} todayFailed={todayFailing} />,
+            weekRow,
             wide && changesCard,
             agentsSection,
             !wide && changesCard,

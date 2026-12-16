@@ -14,12 +14,13 @@ import { MODE_LABEL, modeTagText } from '@/lib/vocab';
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Banner, Button, FONT_MONO, Icon, Toast } from "@whiteroom/ui";
+import { Banner, Button, Disclosure as Row, FONT_MONO, Icon, Toast } from "@whiteroom/ui";
+import { plural } from "@/lib/format";
 import { LiveStatus, PageHeader } from "@/components/citadel/PageChrome";
 import { SuggestionDraft } from "./_components/SuggestionDraft";
 import { RuleEditor, type SeenState } from "./_components/RuleEditor";
 import { RouteByAgent, RouteSwitch } from "./_components/RouteSwitch";
-import { planCounts, ROUTE_BY_AGENT, switchSteps } from "@/lib/route-switch";
+import { agentsAdded, planCounts, ROUTE_BY_AGENT, switchMode, switchSteps } from "@/lib/route-switch";
 import { AddRuleDialog } from "./_components/AddRuleDialog";
 import { RuleCategory } from "./_components/RuleCategory";
 import { ChoiceDialog } from "./_components/ChoiceDialog";
@@ -168,11 +169,12 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     if (linked) {
       // A link to a rule in a closed row opens that row, once, so the rule is in view beside its editor.
       // Whichever row holds it: Off and not set up, the rules for all agents (folded, or "Also covered by…" with one agent picked), or Rules for specific agents.
-      // A rule that follows a job role is under its role's card, which is always in view: nothing to open.
+      // A rule that follows a job role is under Rules by job role, a closed row: that opens too.
       const list = ruleListOf(linked);
       if (list === "off") setOffOpen(true);
       else if (list === "all") { setAllOpen(true); setAlsoOpen(true); }
       else if (list === "own") setOwnOpen(true);
+      else if (list === "role") setRolesOpen(true);
       openRuleRef.current(ruleParam);
     } else if (unknownRules.some((r) => r.id === ruleParam)) setOtherOpen(true);
     else if (skippedRules.some((r) => r.id === ruleParam)) setSkippedOpen(true);
@@ -188,6 +190,12 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const [skippedOpen, setSkippedOpen] = useState(false);
   const [routeOpen, setRouteOpen] = useState(false);
   const [keyOpen, setKeyOpen] = useState(false);
+  // The collapsed view: Suggestions and each Fleet settings row start closed unless they need attention
+  // (a warning suggestion, a pending step); null: not pressed yet, so it follows that. Rules by job role starts closed.
+  const [suggOpen, setSuggOpen] = useState<boolean | null>(null);
+  const [routeSetOpen, setRouteSetOpen] = useState<boolean | null>(null);
+  const [keySetOpen, setKeySetOpen] = useState<boolean | null>(null);
+  const [rolesOpen, setRolesOpen] = useState(false);
   // One key per agent, read once for its setting's row and its closed row; the reads start once the rules are in.
   const oneKey = useOneKeyPerAgent({ fleetId, authKey, onAuthError, enabled: listed });
   /** Whether alerts have somewhere to go (Slack or Teams); null while unknown or unreadable. */
@@ -200,8 +208,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const showToast = useCallback((message: string, undo?: () => void) => setToastState({ id: ++toastId.current, message, undo }), []);
   /** "Also covered by N rules for all agents", while one agent is picked. */
   const [alsoOpen, setAlsoOpen] = useState(false);
-  // Rules for all agents starts open. Rules for specific agents is a closed row that starts open when it has rules
-  // (null: not pressed yet, so it follows whether there are any).
+  // Rules for all agents starts open. Rules for specific agents is a closed row (null: not pressed yet).
   const [allOpen, setAllOpen] = useState(true);
   const [ownOpen, setOwnOpen] = useState<boolean | null>(null);
   /** Each agent's average daily spend (14 days), for a spend cap on specific agents; null: couldn't read. */
@@ -1082,6 +1089,9 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const dups = duplicateRules(fleetOwnShown);
   const kwGaps = keywordGaps(shown, agents);
   const suggestionCount = kwGaps.length + dups.length + (overlap ? 1 : 0) + (allowlistSuggestion ? 1 : 0) + (suggestions.noCaching ? 1 : 0);
+  // The warning-type ones (the amber triangle): Suggestions opens for these alone.
+  const suggestionWarnings = kwGaps.length + dups.length + (overlap ? 1 : 0);
+  const suggestionsShown = suggOpen ?? suggestionWarnings > 0;
 
   // Each covered agent's own daily spend, beside a dollars-a-day cap for specific agents.
   const spendAgents = draft && draft.ruleType === "spend_cap" && (draft.params as SpendCapParams).unit === "dollars" && (draft.params as SpendCapParams).scope === "day" && draft.appliesTo !== "all"
@@ -1223,13 +1233,14 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const meterKey = (rs: GovernanceRule[], meters: Meters) => rs.map((r) => `${r.id}@${r.version}:${rowCount(r, countCtx(r)).text}:${meters.byId[r.id] ?? ""}`).join("|");
   const allMeters = rowMeters(groups.all, countCtx);
   const ownMeters = rowMeters(groups.byAgent.flatMap((g) => g.rules), countCtx);
-  const ownWords = groups.byAgent.length ? `Only ${groups.byAgent.map((g) => g.agent).join(", ")} ${groups.byAgent.length > 1 ? "have" : "has"} extra rules` : "No agent has extra rules.";
-  const ownShown = ownOpen ?? groups.byAgent.length > 0;
+  const ownEnforce = groups.byAgent.flatMap((g) => g.rules).filter((r) => r.mode === "enforce").length;
+  const ownWords = groups.byAgent.length ? `Only ${groups.byAgent.map((g) => g.agent).join(", ")} ${groups.byAgent.length > 1 ? "have" : "has"} extra rules${ownEnforce ? ` · ${ownEnforce} ${MODE_LABEL.enforce}` : ""}` : "No agent has extra rules.";
+  const ownShown = ownOpen ?? false;
   const rolesCard = (() => {
     if (!roles) return null;
     const mine = agentFilter ? roleOfAgent(roles, agentFilter) : null;
     const theirs = agentFilter ? (mine ? [mine] : []) : roles;
-    return theirs.length > 0 ? <RolesByRoleCard roles={theirs} rules={groups.byRole} row={(r, key) => row(r, false, key)} onManage={(id) => showRoles({ kind: "role", roleId: id })} /> : null;
+    return theirs.length > 0 ? <RolesByRoleCard roles={theirs} rules={groups.byRole} row={(r, key) => row(r, false, key)} onManage={(id) => showRoles({ kind: "role", roleId: id })} open={rolesOpen} onToggle={() => setRolesOpen((v) => !v)} /> : null;
   })();
   const orgAllCount = groups.all.filter(isOrg).length;
   // The rules that are on, open: for all agents, or the picked agent's own with the rules for all agents folded under them.
@@ -1286,6 +1297,20 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   // narrowed to one agent, since it sets every agent) and One key per agent (where the rule applies).
   const routeRow = !agentFilter && !!ruleTypes?.includes("model_route");
   const keyRow = !!oneKey.data?.applies;
+  // Each setting is a closed row that says its mode now; it opens when it has a step waiting.
+  const routeMode = routeRow ? switchMode(rules) : null;
+  const routeMore = routeMode && routeMode !== "off" ? agentsAdded(switchSteps(routeMode, routePlan, rules), rules).length : 0;
+  const routeSetShown = routeSetOpen ?? routeMore > 0;
+  const keyData = oneKey.data;
+  const keyReady = keyData?.mode === "watch" && !!oneKey.readiness?.ready;
+  const keySetShown = keySetOpen ?? keyReady;
+  const keyUnbound = keyData?.summary?.recorded ? keyData.summary.unboundCalls : 0;
+  // Once a row has opened for attention it stays open: acting inside it (Add them, Enforce) clears the trigger, and the row
+  // shouldn't shut under the pointer. Suggestions likewise, after Remove one.
+  useEffect(() => { if (routeSetOpen === null && routeMore > 0) setRouteSetOpen(true); }, [routeSetOpen, routeMore]);
+  useEffect(() => { if (keySetOpen === null && keyReady) setKeySetOpen(true); }, [keySetOpen, keyReady]);
+  useEffect(() => { if (suggOpen === null && suggestionWarnings > 0) setSuggOpen(true); }, [suggOpen, suggestionWarnings]);
+  const keyNote = keyData ? [`now ${MODE_LABEL[keyData.mode]}`, ...(keyUnbound > 0 ? [`${keyUnbound.toLocaleString("en-US")} ${plural(keyUnbound, "call")} without own key`] : []), ...(keyReady ? ["Enforce ready"] : [])].join(" · ") : "";
 
   const lead = leadCounts(shown);
   const warnIcon = <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style={{ flex: "none", color: "var(--warn)" }}><path d="M9 2l7.5 13h-15z" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M9 7v4M9 13v.5" stroke="currentColor" strokeWidth="1.6" /></svg>;
@@ -1304,11 +1329,22 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
           <p className="ctl-cap" style={{ margin: "2px 0 0" }}>These cover every agent. They are not rules.</p>
         </div>
       </div>
-      {routeRow && (
-        <RouteSwitch rules={rules} plan={routePlan} routeEnforce={routeEnforce} busy={saving}
-          onSwitch={(m) => guard(() => void switchRouting(m))} onChoose={() => guard(chooseRouting)} />
-      )}
-      <OneKeySetting data={oneKey.data} note={oneKey.note} readiness={oneKey.readiness} busy={oneKey.busy} onChange={oneKey.change} />
+      <div className={set.fold}>
+        {routeRow && (
+          <Row heading id="ctl-set-route" controls="ctl-set-route-body" label={RULE_LABELS.model_route}
+            note={`now ${routeMode ? MODE_LABEL[routeMode] : "Mixed"}${routeMore ? ` · ${routeMore} more ${plural(routeMore, "agent")} can be added` : ""}`}
+            open={routeSetShown} onToggle={() => setRouteSetOpen(!routeSetShown)}>
+            <RouteSwitch rules={rules} plan={routePlan} routeEnforce={routeEnforce} busy={saving}
+              onSwitch={(m) => guard(() => void switchRouting(m))} onChoose={() => guard(chooseRouting)} />
+          </Row>
+        )}
+        {keyRow && (
+          <Row heading id="ctl-set-key" controls="ctl-set-key-body" label="One key per agent" note={keyNote}
+            open={keySetShown} onToggle={() => setKeySetOpen(!keySetShown)}>
+            <OneKeySetting data={oneKey.data} note={oneKey.note} readiness={oneKey.readiness} busy={oneKey.busy} onChange={oneKey.change} />
+          </Row>
+        )}
+      </div>
     </section>
   );
 
@@ -1363,8 +1399,9 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                 {!agentFilter && fleetCard}
 
                 {suggestionCount > 0 && (
-                  <section className="wr-panel ctl-card" aria-labelledby="gov-suggestions">
-                    <div className="ctl-card__head"><h2 id="gov-suggestions" className="wr-panel__title ctl-card__title">Suggestions <span className="wr-panel__count">{suggestionCount}</span></h2></div>
+                  <Disclosure id="gov-suggestions" title="Suggestions" flush tone={suggestionWarnings ? "warn" : undefined}
+                    summary={`${suggestionCount}${suggestionWarnings ? ` · ${suggestionWarnings} ${plural(suggestionWarnings, "warning")}` : ""}`}
+                    open={suggestionsShown} onToggle={() => setSuggOpen(!suggestionsShown)}>
                     {kwGaps.map((r) => suggestion(`kw:${r.id}`, warnIcon,
                       <>{keywordsShort(r.params as KeywordParams)} rule covers only {r.appliesTo === "all" ? "" : r.appliesTo.length > 2 ? `${r.appliesTo.length} agents` : r.appliesTo.join(", ")} ({r.appliesTo === "all" ? 0 : r.appliesTo.length} of {agents.length}).</>,
                       <Button onClick={() => guard(() => setDialog({ kind: "kwall", rule: r }))} disabled={saving}>Cover all agents…</Button>))}
@@ -1386,7 +1423,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                     {suggestions.noCaching && suggestion("cache", infoIcon,
                       <>None of your fleet’s input is cached, so agents pay full price for repeated context. Caching is turned on in your client.</>,
                       <a href="https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching" target="_blank" rel="noopener noreferrer" className="wr-btn wr-btn--secondary wr-btn--h32">How to turn on caching</a>)}
-                  </section>
+                  </Disclosure>
                 )}
 
                 {orgShown?.updating && <p className="ctl-cap" role="status" style={{ margin: 0 }}>{orgShown.updating} is updating a rule; this page shows what is on the fleet now.</p>}
