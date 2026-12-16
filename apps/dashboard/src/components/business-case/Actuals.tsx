@@ -61,7 +61,7 @@ export function Actuals({ planId, view, savedAt, preview = false }: {
     if (arrived.current) return;
     arrived.current = true;
     if (hasMonths && window.location.hash === '#actuals') setOpen((o) => ({ ...o, report: true }));
-    // Open while it needs attention (read once, after mount, like the arrival above: today's date is the browser's).
+    // Open while it needs attention (read once, after mount, like the arrival above: the clock is the browser's, the day of the month is UTC like the months themselves).
     const now = Date.now();
     if (recordMonthDue(view, months.map((m) => m.month), now)) setOpen((o) => ({ ...o, record: true }));
     if (trackActualsDue(view, savedAt, now)) setOpen((o) => ({ ...o, track: true }));
