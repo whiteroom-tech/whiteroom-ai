@@ -124,3 +124,20 @@ describe('business case triggers on the page (read once after mount, with the br
     act(() => old.root.unmount());
   });
 });
+
+describe('Past tests: open only while there are none', () => {
+  it('starts closed once tests arrive after an empty first render', async () => {
+    const { PastTests } = await import('@/components/sandbox/PastTests');
+    const { PRACTICE_ROWS } = await import('@/app/dev/practice/states');
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const root = createRoot(el);
+    const expanded = () => el.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded');
+    await act(async () => { root.render(h(PastTests, { preview: [], practice: [] })); });
+    expect(expanded()).toBe('true');
+    await act(async () => { root.render(h(PastTests, { preview: [], practice: PRACTICE_ROWS })); });
+    expect(expanded()).toBe('false');
+    await act(async () => { root.unmount(); });
+    el.remove();
+  });
+});

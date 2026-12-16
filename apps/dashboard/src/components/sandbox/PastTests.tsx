@@ -190,7 +190,7 @@ export function PastTests({ preview, previewOpen, previewShowAll, startOpen = fa
   const about = <p className="wr-cap" style={{ margin: '0 20px 12px' }}>{HELP.pastTests}</p>;
   if (!all.length) {
     return (
-      <CardRow note="None yet" heading className={s.pastRow} label="Past tests" startOpen>
+      <CardRow key="empty" note="None yet" heading className={s.pastRow} label="Past tests" startOpen>
         {about}
         <p className={s.pastEmpty} style={{ padding: '0 20px 16px' }}>
           No tests yet. <Link className={s.linkBtn} href={ROUTES.practiceDemo}>See a sample report</Link> to see what you’ll get.
@@ -205,7 +205,7 @@ export function PastTests({ preview, previewOpen, previewShowAll, startOpen = fa
     requestAnimationFrame(() => table.current?.querySelectorAll<HTMLElement>('[role="row"][tabindex]')[i]?.focus());
   };
   return (
-    <CardRow note={pastNote(all)} heading className={s.pastRow} label="Past tests" startOpen={startOpen || !!previewOpen || !!previewShowAll}>
+    <CardRow key="list" note={pastNote(all)} heading className={s.pastRow} label="Past tests" startOpen={startOpen || !!previewOpen || !!previewShowAll}>
         {about}
         <div ref={table}>
           {rows.length === 0 && <p className={s.pastEmpty} style={{ padding: '16px 18px' }}>Only demos and tests that never started so far.</p>}
