@@ -1447,8 +1447,6 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-home-table__name:hover { text-decoration: underline; }
 .wr-home-table__score { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-sm); white-space: nowrap; }
 .wr-home-changes { overflow: hidden; min-width: 0; box-shadow: var(--card-shadow, none); }
-.wr-home-changes__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 14px 18px 10px; }
-.wr-home-changes__title { margin: 0; font-size: var(--fs-card); line-height: 1.45; font-weight: 600; color: var(--tx); }
 .wr-home-changes__sub { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
 /* The owner sits on the name's line, quieter than the name. */
 .wr-home-table__owner { font-size: var(--fs-sm); font-weight: 500; color: var(--tx3); white-space: nowrap; }
