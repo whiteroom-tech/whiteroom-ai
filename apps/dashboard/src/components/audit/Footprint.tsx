@@ -14,7 +14,7 @@
 // in the register's form. Nothing is saved for the owner.
 
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Banner, Button, DataTable, FONT_MONO, Tag, type Column } from '@whiteroom/ui';
+import { Banner, Button, DataTable, Disclosure, FONT_MONO, Tag, type Column } from '@whiteroom/ui';
 import { agentFootprint, ControlDeniedError, isUnknownAction, UnsupportedAgentIdError, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import type { AgentFootprint, FootprintData, FootprintSeen } from '@/lib/whiteroom/types';
@@ -127,7 +127,7 @@ function SeenData({ tool, data, onUse }: { tool: string; data: FootprintData; on
 }
 
 /** The footprint block for a loaded (or loading) read. Pure, so /dev and the tests render it with sample data. */
-export function FootprintSection({ load, onRetry, labels = {}, onUseAsLabel }: {
+export function FootprintSection({ load, onRetry, labels = {}, onUseAsLabel, row }: {
   load: FootprintLoad; onRetry?: () => void;
   /** The owner's tool labels from the agent register, by tool name. */
   labels?: ToolLabels;
@@ -137,22 +137,54 @@ export function FootprintSection({ load, onRetry, labels = {}, onUseAsLabel }: {
    * the register is offered. Absent: no button.
    */
   onUseAsLabel?: UseAsLabel;
+  /**
+   * Data and Risk's collapsed view: the block is one row that says `line` while closed, open by itself while
+   * `attention` (until the viewer opens or closes it), with "What the footprint doesn't show" a closed row inside.
+   * `first`: nothing above it in its card. Left out (a review): the block as it always was. One per page (its ids are fixed).
+   */
+  row?: { line: string; attention: boolean; first?: boolean };
 }) {
+  const [picked, setPicked] = useState<boolean | null>(null);
   if (load.kind === 'hidden') return null;
+  const content = load.kind === 'loading' ? <p style={cap}>Loading the footprint…</p>
+    : load.kind === 'error' ? <Banner variant="error" actions={onRetry && <Button size={28} onClick={onRetry}>Try again</Button>}>Couldn’t load the footprint.</Banner>
+      : <FootprintBody f={load.footprint} labels={labels} onUseAsLabel={onUseAsLabel} limitsClosed={!!row} />;
+  if (row) {
+    const open = picked ?? row.attention;
+    return (
+      <div aria-label={FOOTPRINT_TITLE} role="region" data-footprint data-footprint-row={open ? 'open' : 'closed'}>
+        <Disclosure heading first={row.first} controls="footprint-body" open={open} onToggle={() => setPicked(!open)}
+          label={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>{FOOTPRINT_TITLE}<Tag tone="muted">{SAW}</Tag></span>}
+          note={<span data-footprint-line style={row.attention ? { color: 'var(--warn-tx)' } : undefined}>{row.line}</span>}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, padding: '0 20px 16px' }}>{content}</div>
+        </Disclosure>
+      </div>
+    );
+  }
   return (
     <div aria-label={FOOTPRINT_TITLE} role="region" data-footprint style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, padding: '14px 20px 16px', borderTop: '1px solid var(--line)' }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
         <h4 style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 600 }}>{FOOTPRINT_TITLE}</h4>
         <Tag tone="muted">{SAW}</Tag>
       </div>
-      {load.kind === 'loading' ? <p style={cap}>Loading the footprint…</p>
-        : load.kind === 'error' ? <Banner variant="error" actions={onRetry && <Button size={28} onClick={onRetry}>Try again</Button>}>Couldn’t load the footprint.</Banner>
-          : <FootprintBody f={load.footprint} labels={labels} onUseAsLabel={onUseAsLabel} />}
+      {content}
     </div>
   );
 }
 
-function FootprintBody({ f, labels, onUseAsLabel }: { f: AgentFootprint; labels: ToolLabels; onUseAsLabel?: UseAsLabel }) {
+/** "What the footprint doesn't show" as a closed row at the foot of the footprint (Data and Risk), edge to edge. */
+function LimitsRow({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ margin: '0 -20px -16px' }} data-footprint-limits={open ? 'open' : 'closed'}>
+      <Disclosure label="What the footprint doesn’t show" open={open} onToggle={() => setOpen((o) => !o)} controls="footprint-limits">
+        <div style={{ padding: '0 20px 16px' }}>{children}</div>
+      </Disclosure>
+    </div>
+  );
+}
+
+function FootprintBody({ f, labels, onUseAsLabel, limitsClosed = false }: { f: AgentFootprint; labels: ToolLabels; onUseAsLabel?: UseAsLabel; limitsClosed?: boolean }) {
   const incomplete = incompleteText(f);
   // Only when the read carries places or kinds of data seen: without them the table is as it was.
   const seenShown = hasSeen(f);
@@ -205,6 +237,13 @@ function FootprintBody({ f, labels, onUseAsLabel }: { f: AgentFootprint; labels:
   ];
   const note = (list: 'models' | 'tools' | 'destinations') => { const n = cutNote(f, list); return n ? <p style={cap}>{n}</p> : null; };
   const label = (text: string) => <span style={{ fontWeight: 600, fontSize: 'var(--fs-sm)' }}>{text}</span>;
+  const limits = (
+    <ul style={{ margin: 0, paddingLeft: 18, fontSize: 'var(--fs-sm)', color: 'var(--tx2)', display: 'grid', gap: 4 }}>
+      {footprintLimits(f).map((l) => <li key={l}>{l}</li>)}
+      {seenShown && <li data-seen-limit>{SEEN_LIMIT}</li>}
+      {dataShown && <li data-data-limit>{DATA_LIMIT}</li>}
+    </ul>
+  );
   return (
     <>
       <p style={cap}>What this agent used through WhiteRoom. A list, not a check. {scopeText(f)}</p>
@@ -219,14 +258,12 @@ function FootprintBody({ f, labels, onUseAsLabel }: { f: AgentFootprint; labels:
       {label('Places its tools sent to')}
       <DataTable caption="Places its tools sent to" columns={places} rows={f.destinations} rowKey={(d) => `${d.tool}\u0000${d.domain}`} empty="No places seen." />
       {note('destinations')}
-      <div style={{ display: 'grid', gap: 4 }}>
-        {label('What the footprint doesn’t show')}
-        <ul style={{ margin: 0, paddingLeft: 18, fontSize: 'var(--fs-sm)', color: 'var(--tx2)', display: 'grid', gap: 4 }}>
-          {footprintLimits(f).map((l) => <li key={l}>{l}</li>)}
-          {seenShown && <li data-seen-limit>{SEEN_LIMIT}</li>}
-          {dataShown && <li data-data-limit>{DATA_LIMIT}</li>}
-        </ul>
-      </div>
+      {limitsClosed ? <LimitsRow>{limits}</LimitsRow> : (
+        <div style={{ display: 'grid', gap: 4 }}>
+          {label('What the footprint doesn’t show')}
+          {limits}
+        </div>
+      )}
     </>
   );
 }

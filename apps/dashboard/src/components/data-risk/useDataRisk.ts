@@ -59,7 +59,7 @@ type Keyed<T> = { key: string; value: T } | null;
 type Flight = { scope: string; agentIds: string[] };
 type Landed = { load: FootprintLoad; older: boolean };
 
-export function useDataRisk({ fleetId, userId, pack, selectedParam, order = null, reads = DATA_RISK_READS }: {
+export function useDataRisk({ fleetId, userId, pack, selectedParam, order = null, pick = null, reads = DATA_RISK_READS }: {
   fleetId: string;
   /** The signed-in user, so a reply for another session is dropped. */
   userId: string;
@@ -71,6 +71,11 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, order = null
    * worked out for. An order for another fleet, pack or agent list is not used.
    */
   order?: { key: string; ids: readonly string[] } | null;
+  /**
+   * With no agent in the address: the agent the page settled on (its first row with a gap, else its top row, once the
+   * gap-first order lands). Used only while it is on the page shown.
+   */
+  pick?: string | null;
   reads?: DataRiskReads;
 }) {
   const packKey = pack.kind === 'on' ? `on:${pack.packId}` : pack.kind;
@@ -130,11 +135,12 @@ export function useDataRisk({ fleetId, userId, pack, selectedParam, order = null
   const readAgents = wholeFleet ? agents : page.rows;
   const visibleKey = readAgents.map((a) => a.agentId).join('\u0000');
   const visibleIds = useMemo(() => (visibleKey ? visibleKey.split('\u0000') : []), [visibleKey]);
-  // Selected: the address's agent, else a row on the page shown, so the panels always have an agent to show: the
-  // page's first by name while it is on the page (so the order landing doesn't change it), else the page's first row.
-  // An id the list doesn't hold (an old link) is never read.
+  // Selected: the address's agent, else a row on the page shown, so the panels always have an agent to show: once the
+  // order has settled, the page's pick (its first row with a gap, else its top row); before that, the page's first by
+  // name while it is on the page, else the page's first row. An id the list doesn't hold (an old link) is never read.
   const byNameFirst = pageOf(agents, page.page, AGENTS_PER_PAGE).rows[0]?.agentId;
-  const firstRow = (page.rows.some((a) => a.agentId === byNameFirst) ? byNameFirst : page.rows[0]?.agentId) ?? null;
+  const firstRow = (pick && page.rows.some((a) => a.agentId === pick) ? pick
+    : page.rows.some((a) => a.agentId === byNameFirst) ? byNameFirst : page.rows[0]?.agentId) ?? null;
   const selected = selectedParam && agents.some((a) => a.agentId === selectedParam) ? selectedParam : firstRow;
 
   // 2. The register summary (once per view) and the risk inputs (once per page). Read again after a register save.

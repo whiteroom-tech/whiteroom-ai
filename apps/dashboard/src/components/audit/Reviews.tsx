@@ -159,11 +159,23 @@ const REVIEWS_ROW = 'reviews';
  * Reviews on Compliance checks, from one read: the line at the top when a
  * review needs action, and the closed row at the foot that lists them. While
  * the read is out or has failed there is no line, and the row says which. The
- * row opens only when the viewer opens it or follows the line's link.
+ * row opens only when the viewer opens it, follows the line's link, or
+ * arrives on a link to it (#reviews).
  */
 export function useReviewsSection(fleetId: string, { reviewFleet, reviewer = false, preview }: { reviewFleet?: string; reviewer?: boolean; preview?: ReviewsLoad } = {}): { line: React.ReactNode; row: React.ReactNode } {
   const live = useReviews(fleetId, reviewsList, !!preview);
   const [open, setOpen] = useState(false);
+  // A link to the row from another page (…#reviews or #reviews-button) opens it on arrival, and again if only the hash changes.
+  useEffect(() => {
+    const go = () => {
+      if (window.location.hash !== `#${REVIEWS_ROW}` && window.location.hash !== `#${REVIEWS_ROW}-button`) return;
+      setOpen(true);
+      requestAnimationFrame(() => document.getElementById(`${REVIEWS_ROW}-button`)?.scrollIntoView({ block: 'start' }));
+    };
+    go();
+    window.addEventListener('hashchange', go);
+    return () => window.removeEventListener('hashchange', go);
+  }, []);
   const load = preview ?? live.load;
   if (load.kind === 'hidden') return { line: null, row: null };
   const waiting = load.kind === 'ok' ? load.reviews.filter((r) => r.state === 'review_required') : [];

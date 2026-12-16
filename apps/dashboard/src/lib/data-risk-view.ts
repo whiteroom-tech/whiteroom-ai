@@ -108,6 +108,36 @@ export function seenUsingText(load: FootprintLoad): string | null {
   return parts.join(' · ');
 }
 
+/**
+ * The Footprint row on Data and Risk (collapsed view Rev 1): its closed line, "2 models · 5 tools · 1 place off the
+ * list", with "N unguarded" and "may be incomplete" when so, and whether it opens by itself: the footprint may be
+ * incomplete, a tool has no rule guarding it, a place is off the list, or the read failed (its Try again is inside).
+ */
+export function footprintRow(load: FootprintLoad): { line: string; attention: boolean } {
+  if (load.kind === 'loading') return { line: 'Loading…', attention: false };
+  if (load.kind === 'error') return { line: 'Couldn’t load', attention: true };
+  if (load.kind === 'hidden') return { line: 'Not available', attention: false };
+  const f = load.footprint;
+  const plus = (text: string, cut: boolean) => (cut ? text.replace(/^(\S+)/, '$1+') : text);
+  const unguarded = f.tools.filter((t) => t.guards.length === 0).length;
+  const parts = [
+    plus(n(f.models.length, 'model', 'models'), f.modelsCut),
+    plus(n(f.tools.length, 'tool', 'tools'), f.toolsCut),
+    plus(n(f.destinations.length, 'place off the list', 'places off the list'), f.destinationsCut),
+  ];
+  if (unguarded > 0) parts.push(`${count(unguarded)} unguarded`);
+  if (f.mayBeIncomplete) parts.push('may be incomplete');
+  return { line: parts.join(' · '), attention: f.mayBeIncomplete || unguarded > 0 || f.destinations.length > 0 };
+}
+
+/**
+ * The agent Data and Risk opens on when the address names none: once the rows have settled in their gap-first
+ * order, the first row with a gap, else the top row. Null with no rows.
+ */
+export function firstPick<T extends { agent: RiskAgent; gap: Gap }>(ordered: readonly T[]): string | null {
+  return (ordered.find((r) => hasGap(r.gap)) ?? ordered[0])?.agent.agentId ?? null;
+}
+
 /** The owner's rating and the suggestion name different levels: only High and Medium are compared, and only with a rating. */
 export function ratingDiffers(level: SuggestedLevel, rating: RiskRating | null): boolean {
   return rating !== null && (level === 'high' || level === 'medium') && rating !== level;

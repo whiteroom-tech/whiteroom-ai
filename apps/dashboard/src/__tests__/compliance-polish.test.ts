@@ -55,7 +55,8 @@ beforeEach(async () => {
   api.toolsSeen.mockReset().mockResolvedValue([]);
   api.packExport.mockReset();
 });
-afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); });
+// A link followed in one test leaves its hash in the address: each test starts without one.
+afterEach(() => { act(() => root?.unmount()); root = null; el?.remove(); history.replaceState(null, '', location.pathname); });
 
 const check = (id: string, x: Partial<Check>): Check => ({
   id, check: id, evidence: 'configuration', scope: 'agent', evaluatedBy: 'engine', status: 'not_passed', label: `Row ${id}`, fix: `Fix ${id}.`,
@@ -146,7 +147,8 @@ describe('Protection gaps: the card', () => {
 
   it('lists fleet settings first, then agent gaps, three lines, then "N more gaps", which opens the rest', async () => {
     await mount(status(many, { tools: h('div') }));
-    expect([...gapsCard()!.querySelectorAll('h3')].map((x) => x.textContent)).toEqual(['Fleet settings', 'Agent gaps']);
+    // The row's own heading, then its two groups.
+    expect([...gapsCard()!.querySelectorAll('h3')].map((x) => x.textContent)).toEqual(['›Protection gaps2 fleet settings · 5 agent gaps · 3 didn’t pass', 'Fleet settings', 'Agent gaps']);
     expect(gapRows().map((r) => r.getAttribute('data-gap'))).toEqual(['own_key_enforced', 'tools_tagged', 'tagged_tools_blocked']);
     const more = button('›4 more gaps')!;
     expect(more.getAttribute('aria-expanded')).toBe('false');
@@ -170,6 +172,29 @@ describe('Protection gaps: the card', () => {
     await mount(status(many));
     expect(gapsCard()!.previousElementSibling!.getAttribute('aria-label')).toBe('By question');
     expect(gapsCard()!.nextElementSibling!.getAttribute('aria-label')).toBe('By agent');
+  });
+
+  it('opens by itself while a check didn’t pass; otherwise a closed row that says its counts, opened from its button', async () => {
+    await mount(status(many));
+    const head = () => gapsCard()!.querySelector('button.wr-disc') as HTMLButtonElement;
+    expect([gapsCard()!.getAttribute('data-protection-gaps'), head().getAttribute('aria-expanded')]).toEqual(['open', 'true']);
+    // The viewer can close it.
+    await click(head());
+    expect(head().getAttribute('aria-expanded')).toBe('false');
+    expect(gapRows()).toHaveLength(0);
+    act(() => root!.unmount()); el.remove();
+
+    const calm = [
+      check('tools_tagged', { scope: 'fleet', status: 'not_set_up', label: 'Tools that need a person are tagged' }),
+      check('send_limit_enforced', { status: 'not_set_up', label: 'A send rule blocks' }),
+      check('agent_contact', { status: 'not_checked', label: 'The agent has a contact', fix: null }),
+    ];
+    await mount(status(calm));
+    expect([gapsCard()!.getAttribute('data-protection-gaps'), head().getAttribute('aria-expanded')]).toEqual(['closed', 'false']);
+    expect(head().textContent).toBe('›Protection gaps1 fleet setting · 2 agent gaps');
+    expect(gapRows()).toHaveLength(0);
+    await click(head());
+    expect(gapRows()).toHaveLength(3);
   });
 
   it('a reviewer sees the same gaps with no link in the card', async () => {
@@ -218,6 +243,15 @@ describe('the reviews: one read for the line at the top and the row', () => {
     expect(row('Reviews')!.open).toBe(false);
     expect(line()!.querySelector('a')!.getAttribute('href')).toBe('#reviews-button');
     await click(line()!.querySelector('a'));
+    expect(row('Reviews')!.open).toBe(true);
+    expect(row('Reviews')!.panel.hidden).toBe(false);
+  });
+
+  it('a link from another page to the row (#reviews) opens it on arrival', async () => {
+    api.reviewsList.mockResolvedValue({ fleetId: 'f1', reviews: SAMPLE_REVIEWS, limit: 50 });
+    history.replaceState(null, '', `${location.pathname}#reviews`);
+    await mount(body(async () => sampleView()));
+    await flush();
     expect(row('Reviews')!.open).toBe(true);
     expect(row('Reviews')!.panel.hidden).toBe(false);
   });

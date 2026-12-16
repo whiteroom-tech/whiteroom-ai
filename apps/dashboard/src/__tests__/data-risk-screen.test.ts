@@ -256,7 +256,8 @@ describe('states, each with its own line', () => {
   });
 
   it('an engine without the count of places kept elsewhere: never “No warning signs seen”', async () => {
-    await mount({ state: 'no-elsewhere' });
+    // An agent that would read "No warning signs seen" with the count: its reason says why it doesn't.
+    await mount({ state: 'no-elsewhere', agent: 'doc-router' });
     expect(all('[data-suggested="no_signs"]')).toHaveLength(0);
     expect(text()).toContain('Needs a newer WhiteRoom server');
   });
@@ -589,6 +590,43 @@ describe('rows don’t move under the pointer', () => {
       const sel = all('[role="row"][aria-selected="true"]');
       expect(sel).toHaveLength(1);
     });
+
+    it('with no agent in the address, the detail opens on the first row with a gap once the order lands, not the first by name', async () => {
+      const pending: Pending[] = [];
+      await mount({}, held(pending));
+      const firstByName = view.byName(SAMPLES.map((x) => x.agent))[0];
+      // While loading: the first by name.
+      expect(el.querySelector('[data-why] p')!.textContent).toMatch(new RegExp(`^${firstByName.name}:`));
+      await landAll(pending);
+      expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
+      const body = all('[role="row"]').filter((r) => r.querySelector('[data-suggested]'));
+      const sel = all('[role="row"][aria-selected="true"]');
+      expect(sel).toHaveLength(1);
+      // The top row, and it has a gap (the order puts gaps first).
+      expect(sel[0]).toBe(body[0]);
+      expect(sel[0].querySelector('[data-gap]')!.className).toMatch(/gapWarn/);
+      const name = SAMPLES.find((x) => sel[0].textContent!.includes(x.agent.agentId))!.agent.name;
+      expect(name).not.toBe(firstByName.name);
+      expect(el.querySelector('[data-why] p')!.textContent).toMatch(new RegExp(`^${name}:`));
+      // Its register is read once, for the agent the page lands on.
+      expect(el.querySelector('[data-why] p')!.textContent).toContain('your rating');
+    });
+
+    it('with no row with a gap, the detail opens on the top row', async () => {
+      const rows = [{ agent: { agentId: 'b' }, gap: { kind: 'none' } }, { agent: { agentId: 'a' }, gap: { kind: 'not_enough' } }] as unknown as Parameters<typeof view.firstPick>[0];
+      expect(view.firstPick(rows)).toBe('b');
+      expect(view.firstPick([...rows, { agent: { agentId: 'c' }, gap: { kind: 'unguarded', tools: 1 } } as never])).toBe('c');
+      expect(view.firstPick([])).toBeNull();
+    });
+
+    it('an agent the viewer picked (in the address) stays selected when the order lands', async () => {
+      const pending: Pending[] = [];
+      await mount({ agent: 'renewals' }, held(pending));
+      await landAll(pending);
+      expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('settled');
+      expect(el.querySelector('[data-why] p')!.textContent).toMatch(/^Renewals:/);
+      expect(all('[role="row"][aria-selected="true"]')[0].textContent).toContain('renewals');
+    });
   });
 
   it('a new page starts in name order again', async () => {
@@ -599,6 +637,53 @@ describe('rows don’t move under the pointer', () => {
     await act(async () => { all('button').find((b) => b.textContent === 'Next ›')!.click(); });
     await settle();
     expect(el.querySelector('[data-ordered]')!.getAttribute('data-ordered')).toBe('by-name');
+  });
+});
+
+describe('the Footprint row (collapsed view)', () => {
+  const head = () => el.querySelector('[data-footprint] button.wr-disc') as HTMLButtonElement;
+  const line = () => el.querySelector('[data-footprint-line]')!.textContent;
+  const limits = () => el.querySelector('[data-footprint-limits]');
+
+  it('a tool with no guard opens it, and its line says so; Tools asked for, the Why line and the Register stay open', async () => {
+    await mount({ agent: 'lead-agent-bench' });
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    expect(line()).toBe('2 models · 2 tools · 0 places off the list · 1 unguarded');
+    expect(el.querySelector('[data-footprint]')!.textContent).toContain('Places its tools sent to');
+    expect(el.querySelector('[data-why]')).not.toBeNull();
+    expect(text()).toContain(TOOLS_CAPTION);
+    expect(text()).toContain('Register');
+    // "What the footprint doesn't show" is a closed row inside, opened from its button.
+    expect(limits()!.getAttribute('data-footprint-limits')).toBe('closed');
+    expect(limits()!.querySelector('li')).toBeNull();
+    await act(async () => { (limits()!.querySelector('button') as HTMLButtonElement).click(); });
+    expect(limits()!.querySelectorAll('li').length).toBeGreaterThan(0);
+  });
+
+  it('a place off the list opens it; so does a footprint that may be incomplete, said in the line', async () => {
+    await mount({ agent: 'quote-assist' });
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    expect(line()).toContain('1 place off the list');
+    act(() => root?.unmount()); el.remove();
+    await mount({ agent: 'batch-summarizer' });
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    expect(line()).toMatch(/may be incomplete$/);
+  });
+
+  it('a calm footprint is a closed row that says its counts, opened from its button', async () => {
+    await mount({ agent: 'doc-router' });
+    expect(head().getAttribute('aria-expanded')).toBe('false');
+    expect(line()).toBe('1 model · 2 tools · 0 places off the list');
+    expect(el.querySelector('[data-footprint]')!.textContent).not.toContain('Places its tools sent to');
+    await act(async () => { head().click(); });
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('[data-footprint]')!.textContent).toContain('Places its tools sent to');
+  });
+
+  it('footprintRow: loading, failed and hidden reads', () => {
+    expect(view.footprintRow({ kind: 'loading' })).toEqual({ line: 'Loading…', attention: false });
+    expect(view.footprintRow({ kind: 'error' })).toEqual({ line: 'Couldn’t load', attention: true });
+    expect(view.footprintRow({ kind: 'hidden' })).toEqual({ line: 'Not available', attention: false });
   });
 });
 
