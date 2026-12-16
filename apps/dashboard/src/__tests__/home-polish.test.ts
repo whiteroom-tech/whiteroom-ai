@@ -168,6 +168,27 @@ describe('This week, Latest changes and the agents', () => {
     expect(pane.disconnect).toHaveBeenCalledTimes(1);
   });
 
+  it('each closed line says its state: loading, a failed read, and nothing yet', async () => {
+    paneIs(WIDE_PANE_PX);
+    const base = view().props as React.ComponentProps<typeof HomeView>;
+    const lines = async (over: Partial<React.ComponentProps<typeof HomeView>>) => {
+      const { el } = await mount(h(HomeView, { ...base, ...over }));
+      const line = (id: string) => el.querySelector(`#${id}-button`)!.children[2].textContent;
+      const tone = (id: string) => el.querySelector(`#${id}-button`)!.closest('section')!.getAttribute('data-tone');
+      return { week: line('home-week'), changes: line('home-changes'), changesTone: tone('home-changes') };
+    };
+    // Still loading: neither read is in.
+    expect(await lines({ week: null, changes: null })).toEqual({ week: 'Loading…', changes: 'Loading…', changesTone: null });
+    // The first read failed: the week says so; changes say they are retrying, with nothing older to show (so no amber).
+    expect(await lines({ week: { ...base.week!, days: undefined }, changes: null, changesFailing: true }))
+      .toEqual({ week: 'Couldn’t load this week', changes: 'Couldn’t load changes. Retrying…', changesTone: null });
+    // Read, and nothing there yet.
+    expect(await lines({ week: { ...base.week!, days: {} }, today: { calls: 0, costUsd: 0 }, changes: [] }))
+      .toEqual({ week: '0 model calls', changes: 'No rule or agent changes yet', changesTone: null });
+    // Nothing yet, and the latest refresh failed: still said, in amber.
+    expect((await lines({ changes: [], changesFailing: true })).changes).toBe('No rule or agent changes yet · couldn’t refresh');
+  });
+
   it('Latest changes says on its closed line, in amber, when the last refresh failed', async () => {
     paneIs(WIDE_PANE_PX);
     const { el } = await mount(h(HomeView, { ...(view().props as React.ComponentProps<typeof HomeView>), changesFailing: true }));
