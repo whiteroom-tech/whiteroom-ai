@@ -37,7 +37,6 @@ export function ReviewersSection() {
   const [pick, setPick] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  // Failed changes so far: each one opens the row, even after it was closed.
   // The fleet on screen now: a reply that lands after a fleet switch is dropped.
   const current = useRef(fleetId);
   current.current = fleetId;

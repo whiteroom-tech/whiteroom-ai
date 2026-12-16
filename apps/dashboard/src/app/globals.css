@@ -808,6 +808,8 @@ a.wr-agent-name:hover { color: var(--brand); text-decoration: underline; }
 /* A note that needs a look (the `tone` prop), as the agent page's rows say it: amber or red, bolder. */
 .wr-disc__note[data-tone="warn"] { color: var(--warn); font-weight: 600; }
 .wr-disc__note[data-tone="bad"] { color: var(--bad); font-weight: 600; }
+/* Part of a note that needs a look (Cost prediction's " · N near budget"): said as a warn tone is. */
+.wr-disc__warn { color: var(--warn); font-weight: 600; }
 .wr-disc__body { border-top: 1px solid var(--line); padding-top: 16px; }
 /* A row that stands for a section keeps a heading around its button (heading navigation). */
 .wr-disc__h { margin: 0; font: inherit; }

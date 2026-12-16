@@ -148,17 +148,19 @@ export function FootprintSection({ load, onRetry, labels = {}, onUseAsLabel, row
 }) {
   const [open, toggle] = useRowOpen([], row?.attention ?? false);
   // Try again pressed: once the read answers, the keyboard goes back to Try again (another failure) or to the row (it loaded).
+  // Only a change of what the read came to moves the keyboard, so a render while it is still failing does nothing.
   const retried = useRef(false);
+  const tryAgain = useRef<HTMLButtonElement>(null);
   const retry = onRetry && (() => { retried.current = true; onRetry(); });
-  const settled = load.kind === 'ok' || load.kind === 'hidden';
   useEffect(() => {
-    if (!settled || !retried.current) return;
+    if (!retried.current || load.kind === 'loading') return;
     retried.current = false;
-    document.getElementById('footprint-row')?.focus();
-  }, [settled]);
+    if (load.kind === 'error') tryAgain.current?.focus();
+    else if (load.kind === 'ok') document.getElementById('footprint-row')?.focus();
+  }, [load.kind]);
   if (load.kind === 'hidden') return null;
   const content = load.kind === 'loading' ? <p style={cap}>Loading the footprint…</p>
-    : load.kind === 'error' ? <Banner variant="error" actions={retry && <Button size={28} ref={(b) => { if (b && retried.current) { retried.current = false; b.focus(); } }} onClick={retry}>Try again</Button>}>Couldn’t load the footprint.</Banner>
+    : load.kind === 'error' ? <Banner variant="error" actions={retry && <Button size={28} ref={tryAgain} onClick={retry}>Try again</Button>}>Couldn’t load the footprint.</Banner>
       : <FootprintBody f={load.footprint} labels={labels} onUseAsLabel={onUseAsLabel} limitsClosed={!!row} />;
   if (row) {
     return (

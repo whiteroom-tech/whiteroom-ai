@@ -161,13 +161,13 @@ const REVIEWS_ROW = 'reviews';
  * review needs action, and the closed row at the foot that lists them. While
  * the read is out or has failed there is no line, and the row says which. The
  * row opens only when the viewer opens it, follows the line's link, or
- * arrives on a link to it (#reviews).
+ * arrives on a link to it (#reviews-button).
  */
 export function useReviewsSection(fleetId: string, { reviewFleet, reviewer = false, preview }: { reviewFleet?: string; reviewer?: boolean; preview?: ReviewsLoad } = {}): { line: React.ReactNode; row: React.ReactNode } {
   const live = useReviews(fleetId, reviewsList, !!preview);
-  // A link to the row (…#reviews or #reviews-button, from this page or another) opens it; the page holding it
+  // A link to the row (…#reviews-button, from this page or another) opens it; the page holding it
   // lands on it as content above loads (useLinkedSection).
-  const [open, toggle] = useRowOpen([REVIEWS_ROW, `${REVIEWS_ROW}-button`]);
+  const [open, toggle] = useRowOpen([`${REVIEWS_ROW}-button`]);
   const load = preview ?? live.load;
   if (load.kind === 'hidden') return { line: null, row: null };
   const waiting = load.kind === 'ok' ? load.reviews.filter((r) => r.state === 'review_required') : [];

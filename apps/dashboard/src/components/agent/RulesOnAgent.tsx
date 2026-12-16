@@ -61,11 +61,11 @@ export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules, onSu
   const controlsLink = `${ROUTES.controls}?agent=${encodeURIComponent(agentId)}`;
   const body = (<>
       {!rules ? (
-        <p role={failed ? 'status' : undefined} style={{ margin: 0, padding: '14px 18px', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
+        <p role={failed ? 'status' : undefined} style={{ margin: 0, padding: '14px 20px', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
           {failed ? 'Couldn’t load the rules. Retrying…' : 'Loading rules…'}
         </p>
       ) : on.length + unknownOn.length === 0 ? (
-        <p style={{ margin: 0, padding: '14px 18px', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
+        <p style={{ margin: 0, padding: '14px 20px', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
           No rules are on for this agent.{rest ? ` ${rest}` : ''}
         </p>
       ) : (
@@ -94,7 +94,7 @@ export function RulesOnAgent({ fleetId, authKey, agentId, preview, onRules, onSu
             ))}
           </ul>
           {rest && (
-            <p style={{ margin: 0, padding: '10px 18px', borderTop: '1px solid var(--line)', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
+            <p style={{ margin: 0, padding: '10px 20px', borderTop: '1px solid var(--line)', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
               Also {rest}
             </p>
           )}

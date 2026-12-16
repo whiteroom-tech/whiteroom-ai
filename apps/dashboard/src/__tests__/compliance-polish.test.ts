@@ -256,16 +256,15 @@ describe('the reviews: one read for the line at the top and the row', () => {
     expect(row('Reviews')!.panel.hidden).toBe(false);
   });
 
-  it('a link from another page to the row (#reviews) opens it on arrival', async () => {
+  it('the bare #reviews (nothing links to it, no element has that id) leaves it closed', async () => {
     api.reviewsList.mockResolvedValue({ fleetId: 'f1', reviews: SAMPLE_REVIEWS, limit: 50 });
     history.replaceState(null, '', `${location.pathname}#reviews`);
     await mount(body(async () => sampleView()));
     await flush();
-    expect(row('Reviews')!.open).toBe(true);
-    expect(row('Reviews')!.panel.hidden).toBe(false);
+    expect(row('Reviews')!.open).toBe(false);
   });
 
-  it('the -button form of the link (#reviews-button) opens it on arrival too', async () => {
+  it('a link from another page to the row (#reviews-button) opens it on arrival', async () => {
     api.reviewsList.mockResolvedValue({ fleetId: 'f1', reviews: SAMPLE_REVIEWS, limit: 50 });
     history.replaceState(null, '', `${location.pathname}#reviews-button`);
     await mount(body(async () => sampleView()));
@@ -273,7 +272,7 @@ describe('the reviews: one read for the line at the top and the row', () => {
     expect(row('Reviews')!.open).toBe(true);
   });
 
-  it('another hash leaves it closed; a hash change to #reviews while on the page opens it, also after the viewer closed it', async () => {
+  it('another hash leaves it closed; a hash change to #reviews-button while on the page opens it, also after the viewer closed it', async () => {
     api.reviewsList.mockResolvedValue({ fleetId: 'f1', reviews: SAMPLE_REVIEWS, limit: 50 });
     history.replaceState(null, '', `${location.pathname}#tools-person-button`);
     await mount(body(async () => sampleView()));
@@ -283,10 +282,11 @@ describe('the reviews: one read for the line at the top and the row', () => {
       history.replaceState(null, '', `${location.pathname}${hash}`);
       await act(async () => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
     };
-    await go('#reviews');
+    await go('#reviews-button');
     expect(row('Reviews')!.open).toBe(true);
     await click(row('Reviews')!.head);
     expect(row('Reviews')!.open).toBe(false);
+    await go('#tools-person-button');
     await go('#reviews-button');
     expect(row('Reviews')!.open).toBe(true);
     // Leaving the page drops the listener: a later hash change reaches nothing.
