@@ -25,12 +25,6 @@ import type { AgentBudgetForecast, DiagnosisFinding, FleetDiagnosis, GovernanceR
 import { RecommendationsCard } from '@/app/(citadel)/performance/_components/Recommendations';
 import { CostPredictionSection, type CostPredictionApi } from '@/app/(citadel)/performance/_components/CostPrediction';
 import { RulesSummary } from '@/app/(citadel)/performance/_components/RulesSummary';
-import { BusinessCaseRow } from '@/components/business-case/BusinessCaseRow';
-import { planHeadline } from '@/lib/roi/headline';
-import type { BusinessCaseMarker } from '@/lib/roi/marker';
-import { linkedLine, type MonthRecord } from '@/lib/roi/actuals';
-import { scenarioFrom } from '@/lib/roi/plan';
-import type { Estimate } from '@/lib/roi/calc';
 import { capRuleFor } from '@/lib/agent-budgets';
 
 const flagged = (agentId: string, daysAgo: number, flags: RunSummary['flags']): RunSummary => ({
@@ -266,37 +260,10 @@ function sampleSaved(span: DaySpan, totalMicros: number) {
   return savedLine(byDay, span, totalMicros);
 }
 
-/** Cost's business case row, every state it has (Agent ROI §6): a plan's headline, and a linked fleet's month. */
-type CaseSample = 'off' | 'none' | 'pays' | 'unknown' | 'quality' | 'linked' | 'linked-open' | 'linked-quality' | 'linked-partial';
-const CASE_SAMPLES: Array<{ value: CaseSample; label: string }> = [
-  { value: 'pays', label: 'Plan' }, { value: 'unknown', label: 'Cash unknown' }, { value: 'quality', label: 'Quality falls' }, { value: 'none', label: 'No plan' },
-  { value: 'linked', label: 'Linked' }, { value: 'linked-open', label: 'Not recorded' }, { value: 'linked-quality', label: 'Linked, quality fell' }, { value: 'linked-partial', label: 'Linked, partial' }, { value: 'off', label: 'Off' },
-];
-const CASE_ESTIMATE: Estimate = { version: 1, preset: 'claims', monthlyCases: 3000, beforeMin100: 1200, afterMin100: 600, rateCents: 5000, monthlyCents: 450000, setupCents: 1800000 };
-const caseMarker = (title: string, s: Parameters<typeof planHeadline>[0]): BusinessCaseMarker => ({ kind: 'plan', id: '00000000-0000-4000-8000-000000000001', title, ...planHeadline(s) });
-const CASE_MARKERS: Record<CaseSample, BusinessCaseMarker | null> = {
-  off: null,
-  none: { kind: 'none' },
-  pays: caseMarker('Claims business case', { ...scenarioFrom(CASE_ESTIMATE), monthlyLaborReductionCents: 750000 }),
-  unknown: caseMarker('Claims business case', scenarioFrom(CASE_ESTIMATE)),
-  quality: caseMarker('Claims business case', { ...scenarioFrom(CASE_ESTIMATE), monthlyLaborReductionCents: 750000, acceptanceBeforeBps: 9500, acceptanceAfterBps: 9400 }),
-  linked: linkedMarker({ accepted: 2820 }),
-  'linked-open': linkedMarker(null),
-  'linked-quality': linkedMarker({ accepted: 2600 }),
-  'linked-partial': linkedMarker({ accepted: 2820, costPartial: { unpriced: true, dropped: false, retention: false } }),
-};
-
-function linkedMarker(o: Partial<MonthRecord> | null): BusinessCaseMarker {
-  const forecast = { ...scenarioFrom(CASE_ESTIMATE), monthlyLaborReductionCents: 750000, acceptanceBeforeBps: 9400, acceptanceAfterBps: 9400 };
-  const row: MonthRecord | null = o && { month: '2026-11', agentCostMicros: BigInt(61_200_000), costPartial: null, cases: 3000, accepted: 2820, humanSeconds: 1_100_000, otherCostCents: 443_880, spendReductionCents: 700_000, ...o };
-  return { kind: 'linked', id: '00000000-0000-4000-8000-000000000001', title: 'Claims business case', ...linkedLine(forecast, '2026-11', row) };
-}
-
 export function PerformancePreview() {
   // One sample at a time, so each card shows once, as on the real page.
   const [sample, setSample] = useState<Sample>('quiet');
   const [health, setHealth] = useState<HealthSample>('week');
-  const [caseSample, setCaseSample] = useState<CaseSample>('pays');
   const startOpen = useStartOpen();
   const empty = sample === 'empty';
   const failed = sample === 'problem' ? 6 : 0;
@@ -321,7 +288,6 @@ export function PerformancePreview() {
       <PageHeader title="Performance and Cost" fleetId="acme-claims-prod" badge={<LiveStatus at={Date.now()} />}>
         <SegmentedControl<Sample> label="Sample week" value={sample} onChange={setSample} options={[{ value: 'quiet', label: 'Quiet week' }, { value: 'problem', label: 'Has a problem', dot: 'warn' }, { value: 'empty', label: 'No data' }]} />
         <SegmentedControl<HealthSample> label="Agent health sample" value={health} onChange={setHealth} options={HEALTH_SAMPLES} />
-        <SegmentedControl<CaseSample> label="Business case sample" value={caseSample} onChange={setCaseSample} options={CASE_SAMPLES} />
         <RangeMenu value={range.range} onChange={(r) => { const d = runsDays('30d'); setRange(r === 'custom' ? { range: r, day: null, from: d.fromDay, to: d.toDay } : { range: r, day: null }); }} />
       </PageHeader>
       {range.range === 'custom' && (
@@ -355,7 +321,6 @@ export function PerformancePreview() {
           </SavingsRow>
           {!empty && <SpendByModel models={MODELS} pricesNote={pricesFrom('2026-10-19')} trend={`spend per call ↓21% vs ${prior}`} stale={sample === 'problem' ? 'They are 9 days old.' : null} />}
           {!empty && <CostPredictionSection key={`pred-${sample}`} fleetId="acme-claims-prod" agentIds={null} fleetHourly={{ usdPerHour: CARDS.perHourMicros / 1_000_000, lookbackHours: 336 }} api={previewPredictionApi(sample === 'problem')} />}
-          <BusinessCaseRow marker={CASE_MARKERS[caseSample]} />
         </SectionCard>
         {!empty && (
           <>

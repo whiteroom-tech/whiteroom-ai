@@ -9,12 +9,12 @@ export function roiPlannerOn(): boolean {
 }
 
 /**
- * The business case row in Performance → Cost (§6, §13 `roi_perf_line`): behind
- * WR_ROI_PERF_LINE, off by default, and only where the planner itself is on. Its own flag so
- * it can be hidden first on a rollback, before Save and the planner. Read on the server only.
+ * Links to the business case from the app (the sidebar item and Sandbox's "My business cases"):
+ * behind WR_ROI_NAV, off by default, and only where the planner itself is on. Off, the pages still
+ * answer at their address, but nothing in the app points to them. Read on the server only.
  */
-export function roiPerfLineOn(): boolean {
-  return process.env.WR_ROI_PERF_LINE === 'on' && roiPlannerOn();
+export function roiNavOn(): boolean {
+  return process.env.WR_ROI_NAV === 'on' && roiPlannerOn();
 }
 
 /**

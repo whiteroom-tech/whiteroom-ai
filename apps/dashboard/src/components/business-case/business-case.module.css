@@ -34,7 +34,8 @@
 .form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 14px 16px; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: var(--fs-md); }
 /* As .wr-lbl and .wr-cap. */
-.field > label, .fieldLabel { font-size: var(--fs-sm); line-height: 1.5; color: var(--tx2); font-weight: 600; }
+.labelRow { display: inline-flex; align-items: center; }
+.field > label, .labelRow > label, .fieldLabel { font-size: var(--fs-sm); line-height: 1.5; color: var(--tx2); font-weight: 600; }
 .wide { grid-column: 1 / -1; }
 /* With .wr-input: full width in its field, tabular figures. */
 .input { box-sizing: border-box; width: 100%; min-width: 0; font: inherit; font-size: var(--fs-md); font-variant-numeric: tabular-nums; }

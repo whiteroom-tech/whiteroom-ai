@@ -3,6 +3,7 @@ import { Chakra_Petch, IBM_Plex_Mono, Inter, Jost } from 'next/font/google';
 import { TEXT_SIZE_BOOT } from '@/lib/text-size';
 import './globals.css';
 import { AnalyticsInit } from './analytics-init';
+import { roiNavOn } from '@/lib/roi/flag';
 import { Providers } from './providers';
 import { headers } from 'next/headers';
 import { auth } from '@/auth';
@@ -53,7 +54,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body className="bg-navy-950 text-navy-50 antialiased">
         <Providers session={session} timeZone={timeZone} orgNoticeFor={orgConsoleOn() ? session?.user?.id ?? null : null} orgBaselineFor={orgBaselineOn() ? session?.user?.id ?? null : null}
-          orgDepartmentFor={orgBaselineOn() && orgDepartmentsOn() ? session?.user?.id ?? null : null}>
+          orgDepartmentFor={orgBaselineOn() && orgDepartmentsOn() ? session?.user?.id ?? null : null} businessCaseOn={roiNavOn()}>
           <AnalyticsInit />
           {children}
         </Providers>

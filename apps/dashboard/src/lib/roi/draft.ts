@@ -20,16 +20,24 @@ export interface Draft {
   scenarios: DraftScenario[];
 }
 
-interface FieldSpec { label: string; decimals: 0 | 2; money: boolean; help: string; unit?: string; /** Blank reads as 0. */ optional?: true }
+interface FieldSpec { label: string; decimals: 0 | 2; money: boolean; help: string; /** The plain explanation behind the ⓘ. */ explain: string; unit?: string; /** Blank reads as 0. */ optional?: true }
 
 export const FIELD_SPECS: Record<NumericKey, FieldSpec> = {
-  monthlyCases: { label: 'Cases per month', decimals: 0, money: false, help: 'Enter a whole number from 1 to 10,000,000.' },
-  beforeMin100: { label: 'Minutes per case today', decimals: 2, money: false, help: 'Enter minutes from 0 to 1,440, with up to two decimals.', unit: 'min' },
-  afterMin100: { label: 'Minutes per case with AI', decimals: 2, money: false, help: 'Enter minutes from 0 to 1,440, with up to two decimals.', unit: 'min' },
-  rateCents: { label: 'Loaded hourly cost', decimals: 2, money: true, help: 'Enter an amount from $0 to $10,000, with up to two decimals.' },
-  monthlyCents: { label: 'Running cost a month', decimals: 2, money: true, help: 'Enter an amount from $0 to $100,000,000, with up to two decimals.' },
-  setupCents: { label: 'Setup cost', decimals: 2, money: true, help: 'Enter an amount from $0 to $1,000,000,000, with up to two decimals.', optional: true },
+  monthlyCases: { label: 'Cases per month', decimals: 0, money: false, help: 'Enter a whole number from 1 to 10,000,000.', explain: 'How many cases this work handles in a month, including the ones the agent hands back to people.' },
+  beforeMin100: { label: 'Minutes per case today', decimals: 2, money: false, help: 'Enter minutes from 0 to 1,440, with up to two decimals.', explain: 'Time people spend on one case today, including fixing mistakes.', unit: 'min' },
+  afterMin100: { label: 'Minutes per case with AI', decimals: 2, money: false, help: 'Enter minutes from 0 to 1,440, with up to two decimals.', explain: 'Time people still spend on one case with the agent: checking its work, fixing it and handling exceptions. It can be more than today.', unit: 'min' },
+  rateCents: { label: 'Staff cost per hour', decimals: 2, money: true, help: 'Enter an amount from $0 to $10,000, with up to two decimals.', explain: 'What an hour of the people doing this work costs you: pay plus benefits and overhead, averaged.' },
+  monthlyCents: { label: 'Running cost a month', decimals: 2, money: true, help: 'Enter an amount from $0 to $100,000,000, with up to two decimals.', explain: 'What the agent costs each month: AI model, hosting, tools, licences and the people who look after it.' },
+  setupCents: { label: 'Setup cost', decimals: 2, money: true, help: 'Enter an amount from $0 to $1,000,000,000, with up to two decimals.', explain: 'One-time cost to get started: building, connecting, testing and training. Leave blank if there is none; blank counts as $0.', optional: true },
 };
+
+/** What the optional fields mean, behind their ⓘ. */
+export const EXPLAIN = {
+  reduction: 'Spending that will really go down because of the agent, like fewer contractors, less overtime or less outsourcing. Saved time is not money until a bill gets smaller. Leave blank if you don’t know yet.',
+  acceptance: 'The share of cases that pass review without being redone, before and with the agent. Use the same rule for both. Used for cost per accepted case.',
+  workflow: 'The kind of work. It only sets the default name.',
+  name: 'Leave blank to use the workflow’s name.',
+} as const;
 
 export const REDUCTION_HELP = 'Enter an amount up to $100,000,000 either way, or leave it blank if unknown.';
 export const ACCEPTANCE_HELP = 'Enter both rates as percents from 0 to 100, or leave both blank.';
