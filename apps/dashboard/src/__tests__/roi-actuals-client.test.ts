@@ -168,8 +168,9 @@ describe('re-linking', () => {
     expect(api.linkFleet).toHaveBeenCalledWith(ID, 'fleet-a', ['claims-intake', 'claims-review']);
     expect(router.refresh).toHaveBeenCalledTimes(1);
     expect(button('Change fleet or agents')).toBeDefined();
-    // Linked: the row closes, its line naming the fleet.
+    // Linked: the row closes, its line naming the fleet, and the keyboard stays on that row.
     expect($('#bc-track-button').getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe($('#bc-track-button'));
   });
 
   it('Cancel goes back without sending anything', async () => {
@@ -179,5 +180,26 @@ describe('re-linking', () => {
     await click(button('Cancel'));
     expect(api.linkFleet).not.toHaveBeenCalled();
     expect(el.textContent).toContain('Agents: claims-intake');
+  });
+});
+
+describe('arriving from Performance (#actuals)', () => {
+  afterEach(() => { window.history.replaceState(null, '', '/business-case'); });
+  const expanded = (id: string) => $(`#${id}`).getAttribute('aria-expanded');
+
+  it('with months recorded, By month opens; the other rows stay closed', async () => {
+    window.history.replaceState(null, '', `/business-case/${ID}#actuals`);
+    await mount(view());
+    expect(expanded('bc-report-button')).toBe('true');
+    expect(expanded('bc-track-button')).toBe('false');
+    expect(expanded('bc-record-button')).toBe('false');
+  });
+  it('without the hash, or with nothing recorded, every row starts closed', async () => {
+    await mount(view());
+    expect(expanded('bc-report-button')).toBe('false');
+    await act(async () => root?.unmount());
+    window.history.replaceState(null, '', `/business-case/${ID}#actuals`);
+    await mount(view({ months: [] }));
+    expect(expanded('bc-report-button')).toBe('false');
   });
 });

@@ -6,6 +6,7 @@ import { ThemedShell } from '@/components/ThemedShell';
 import { ImportView } from '@/components/business-case/ImportView';
 import { roiPlannerOn } from '@/lib/roi/flag';
 import { freePlanMode } from '@/lib/plans';
+import css from '@/components/business-case/business-case.module.css';
 
 export const metadata: Metadata = { title: 'Save your business case', referrer: 'no-referrer' };
 export const dynamic = 'force-dynamic';
@@ -22,6 +23,6 @@ export default async function BusinessCaseImportPage() {
   const signedIn = !!(await auth().catch(() => null))?.user?.id;
   const view = <ImportView signedIn={signedIn} signUpOpen={freePlanMode() === 'public'} />;
   return signedIn
-    ? <AppShell><div style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>{view}</div></AppShell>
+    ? <AppShell><div className={css.scroll}>{view}</div></AppShell>
     : <ThemedShell>{view}</ThemedShell>;
 }

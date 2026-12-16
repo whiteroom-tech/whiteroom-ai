@@ -6,7 +6,6 @@
 .page { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 /* A section card's own 24px gap above it, as on Performance, not the page's 16px on top. */
 .page > :global(.wr-pgroup) { margin-top: 8px; }
-.narrow { max-width: 880px; }
 .lead { margin: 0; color: var(--tx2); font-size: var(--fs-md); }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .crumbs > span { overflow-wrap: anywhere; }
@@ -49,6 +48,10 @@ textarea.input { min-height: 5rem; padding: 8px 12px; resize: vertical; }
 .fieldset > legend { padding: 0; margin-bottom: 6px; }
 @media (pointer: coarse), (max-width: 720px) {
   .input:not(textarea) { min-height: 44px; }
+}
+/* Desktop: a select as tall as the inputs beside it (.wr-input, 2.125rem). Phones keep the shared 44px. */
+@media (pointer: fine) and (min-width: 721px) {
+  .rowBody :global(.gov-select) select { min-height: 2.125rem; }
 }
 
 /* With .wr-ptable: row labels are <th scope="row">, set as body text, not as a header. */

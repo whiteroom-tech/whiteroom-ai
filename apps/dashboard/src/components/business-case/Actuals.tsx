@@ -35,6 +35,12 @@ export function Actuals({ planId, view, preview = false }: { planId: string; vie
   const latest = view.recordable[0];
   const latestRecorded = latest ? months.some((m) => m.month === latest) : false;
   const done = () => { if (!preview) router.refresh(); };
+  // Arriving from Performance's business case row (#actuals) with months recorded: By month opens,
+  // so the comparison is on screen. Read after mount, so the server's markup (all closed) matches.
+  const hasMonths = !!link && months.length > 0;
+  useEffect(() => {
+    if (hasMonths && window.location.hash === '#actuals') setOpen((o) => ({ ...o, report: true }));
+  }, [hasMonths]);
 
   const leadWarn = report?.lead && (report.lead.kind === 'quality' || report.lead.kind === 'partial');
   return (
@@ -56,7 +62,12 @@ export function Actuals({ planId, view, preview = false }: { planId: string; vie
           ) : (
             // Linked: the row closes, its one line now naming the fleet.
             <LinkPicker planId={planId} view={view} relink={!!link} preview={preview} onCancel={link ? () => setRelinking(false) : undefined}
-              onLinked={() => { setRelinking(false); setOpen((o) => ({ ...o, track: false })); done(); }} />
+              onLinked={() => {
+                setRelinking(false); setOpen((o) => ({ ...o, track: false }));
+                // The button that was pressed is now hidden: keep the keyboard on the row it closed.
+                document.getElementById('bc-track-button')?.focus();
+                done();
+              }} />
           )}
         </div>
       </CardRow>

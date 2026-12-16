@@ -54,6 +54,9 @@ const radio = (el: HTMLElement, label: string) => [...el.querySelectorAll<HTMLBu
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
+  // Midday: the tests step the clock six minutes at a time, and the prior read is once per day, so a
+  // run started just before local midnight crossed into a new day and read again (a CI flake).
+  { const d = new Date(); d.setHours(12, 0, 0, 0); vi.setSystemTime(d); }
   // The reads this test doesn't stage (health check, flagged runs) never leave the test.
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })));
   for (const f of [nav.replace, nav.push, api.index, api.hourly, api.audit, api.recs]) f.mockReset();
