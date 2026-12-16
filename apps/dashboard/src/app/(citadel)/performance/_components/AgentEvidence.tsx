@@ -66,7 +66,7 @@ export function EvidenceView({ data, fleetId, recommendationId, authKey }: { dat
   const finding = recDetail?.finding;
   const f = data.finding;
 
-  if (!f && !rec) return <div style={{ color: 'var(--tx3)', fontSize: 'var(--fs-md)' }}>Finding not found or evidence has expired.</div>;
+  if (!f && !rec) return <div style={{ color: 'var(--tx3)', fontSize: 'var(--fs-md)' }}>Finding not found, or its evidence has expired.</div>;
 
   return (
     <>

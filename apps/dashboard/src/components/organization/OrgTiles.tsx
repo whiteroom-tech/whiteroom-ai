@@ -17,7 +17,7 @@ type Row = { key: string; name: string; value: string };
 
 const SERIES: ChartToken[] = ['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5'];
 const NO_DEPARTMENT = 'No department';
-const UNREACHABLE = 'Couldn’t reach the engine';
+const UNREACHABLE = 'Couldn’t reach WhiteRoom';
 
 const tableOf = (first: string, second: string, parts: Part[], fmt: (v: number) => string): FigureTable<Row> => ({
   columns: [

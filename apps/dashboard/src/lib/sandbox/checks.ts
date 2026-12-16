@@ -233,7 +233,7 @@ export function activityLine(state: CheckState, now = Date.now(), sample = false
       : { calling, text: `${Who} stopped calling · ${last} · ${checked}. The check carries on when it calls again.` };
   }
   return calling
-    ? { calling, text: `Your agent is calling the Sandbox · ${last}. This check has finished; its next run starts a new one.` }
+    ? { calling, text: `Your agent is calling the Sandbox · ${last}. This check has finished. Its next run starts a new one.` }
     : { calling, text: `Your agent’s ${last}. A new check starts on its next run.` };
 }
 

@@ -102,9 +102,9 @@ export function IndustryRecommendation({ fleet, offered, previewTools, pick, onP
           <p className={s.small}>Tools that could make {type.decision} on their own.</p>
           {tools === undefined ? <p className={s.small}>Looking up the tools seen on your production calls…</p>
             : tools === 'owner' ? <p className={s.small}>Only the fleet’s owner sees tool suggestions.</p>
-            : tools === null ? <p className={s.small}>Couldn’t read the tools seen on your production calls, so there are no suggestions.{previewTools === undefined && <> <button type="button" className={s.linkBtn} onClick={readAgain}>Try again</button></>}</p>
-            : tools.length === 0 ? <p className={s.small}>No tools seen on your production calls yet, so there are no suggestions.</p>
-            : suggestions.length === 0 ? <p className={s.small}>None of the tools seen on your production calls look like this kind of agent’s, so there are no suggestions.</p>
+            : tools === null ? <p className={s.small}>Couldn’t read the tools seen on your production calls.{previewTools === undefined && <> <button type="button" className={s.linkBtn} onClick={readAgain}>Try again</button></>}</p>
+            : tools.length === 0 ? <p className={s.small}>No tools seen on your production calls yet.</p>
+            : suggestions.length === 0 ? <p className={s.small}>None of the tools seen on your production calls fit this kind of agent.</p>
             : <>
               <ul className={p.list}>{suggestions.map((t) => <li key={t}><code>{t}</code> <span className={p.meta}>· {SUGGESTION_SOURCE}</span></li>)}</ul>
               <p className={s.small}>Nothing is tagged here. Tag tools in <Link href={TAG_HREF}>Compliance checks</Link>.</p>

@@ -122,7 +122,7 @@ export function AccountClosingBanner() {
       if (res.ok) window.dispatchEvent(new Event(CLOSING_CHANGED));
       else setError(res.error);
     } catch {
-      setError('Could not cancel the deletion. Try again.');
+      setError('Couldn’t cancel the deletion. Try again.');
     } finally {
       setBusy(false);
     }

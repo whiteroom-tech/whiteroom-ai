@@ -15,7 +15,7 @@ export const ENOUGH_CALLS = 5;
 
 /** The line above a too-few-calls report's rows, on the page and in Copy summary: the rows still show. */
 export const tooFewNote = (calls: number) =>
-  `${calls === 0 ? 'No calls reached your Sandbox' : `Only ${calls === 1 ? '1 call' : `${calls} calls`}`} this time, so the live checks couldn’t run. Run a longer task, or run your agent again. Checks start by themselves.`;
+  `${calls === 0 ? 'No calls reached your Sandbox' : `Only ${calls === 1 ? '1 call' : `${calls} calls`}`} this time, so the live checks couldn’t run. Run a longer task, or run your agent again.`;
 
 /**
  * How the engine words a check it couldn't finish because it restarted mid-check. Sync point: engine

@@ -252,7 +252,7 @@ describe('run detail rows', () => {
     expect(ruleActivityRow({ at: '', ruleId: 'r', ruleType: 'model_route', response: 'route', mode: 'enforce', occurrences: 3, ruleName: 'Model routing' })).toEqual({ lead: 'Model routing:', count: 3, tail: 'calls went to a cheaper model' });
     expect(ruleActivityRow({ ...a, ruleType: 'spend_cap', response: 'pause', mode: 'enforce', occurrences: 1, reason: null }).lead).toBe('Spend cap paused the agent');
     expect(ruleActivityFooter([a])).toBe('These rules are in Watch, so the calls went through.');
-    expect(ruleActivityFooter([a, { ...a, mode: 'enforce' }])).toBe('Rules in Watch let their calls through; rules set to Enforce acted.');
+    expect(ruleActivityFooter([a, { ...a, mode: 'enforce' }])).toBe('Rules in Watch let their calls through. Rules in Enforce acted.');
     expect(ruleActivityLink([a, a])).toEqual({ href: '/controls?rule=gr_1', text: 'Open Model allowlist in Controls' });
     expect(ruleActivityLink([a, { ...a, ruleId: 'gr_2' }]).href).toBe('/controls');
   });

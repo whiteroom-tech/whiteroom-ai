@@ -413,7 +413,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     const id = setInterval(tick, 2000);
     const giveUp = setTimeout(() => {
       setPending(null);
-      setActionError({ text: 'WhiteRoom accepted the request but hasn’t confirmed the new status yet. It may still change; refresh in a moment.', retry: refresh });
+      setActionError({ text: 'WhiteRoom accepted the request but hasn’t confirmed the new status yet. Refresh in a moment.', retry: refresh });
     }, 20_000);
     return () => { clearInterval(id); clearTimeout(giveUp); };
   }, [pending, refresh, tick]);

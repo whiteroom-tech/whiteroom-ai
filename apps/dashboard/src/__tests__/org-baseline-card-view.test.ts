@@ -164,7 +164,7 @@ describe('confirms', () => {
     expect(enforceConfirm('Spend cap', 'block', 3, hit, 7, { wasOff: true }).body).toBe('When it acts, it will block the call. It was off, so there’s nothing to go by.');
     expect(enforceConfirm('Spend cap', 'block', 3, hit, 7, { paramsEdited: true }).body)
       .toBe('When it acts, it will block the call. In the last 7 days it would have acted 4 times in 1 fleet: f1 (4). These are for the current settings.');
-    expect(enforceConfirm('Spend cap', 'block', 3, hit, 7, { weaker: true }).body).toContain('This change also loosens its settings, so fleets that rely on it will be less protected.');
+    expect(enforceConfirm('Spend cap', 'block', 3, hit, 7, { weaker: true }).body).toContain('It also loosens the settings, so fleets that rely on it are less protected.');
   });
 
   it('weaker: a lower mode, a softer response, a higher cap or count, more models, fewer keywords', () => {

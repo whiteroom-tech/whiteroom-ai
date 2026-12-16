@@ -79,7 +79,7 @@ describe('Org baseline card', () => {
   it('empty: says so, and the setup sheet starts every rule ticked with the counts from the fleet list', async () => {
     tab(EMPTY);
     expect(text()).toContain('No org rules yet.');
-    expect(text()).toContain('Set them once and every fleet gets them. They start in Watch, so nothing is blocked until you choose.');
+    expect(text()).toContain('Set them once and every fleet gets them. They start in Watch until you choose Enforce.');
     click(btn('Set up baseline'));
     const sheet = document.querySelector('dialog.wr-orgb-sheet')!;
     expect(sheet.hasAttribute('open')).toBe(true);
@@ -333,7 +333,7 @@ describe('Org baseline card', () => {
     click(btn('Save for 3 fleets'));
     expect(dialogs()).toContain('Enforce the Model allowlist in 3 fleets?');
     expect(dialogs()).toContain('These are for the current settings.');
-    expect(dialogs()).toContain('This change also loosens its settings');
+    expect(dialogs()).toContain('It also loosens the settings');
   });
 
   it('Enforce on a rule that was Off: nothing to go by', () => {

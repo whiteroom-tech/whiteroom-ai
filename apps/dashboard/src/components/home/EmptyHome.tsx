@@ -25,21 +25,21 @@ export function EmptyHome() {
             <div>
               <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: 'var(--fs-card)', fontWeight: 600 }}>No agents connected yet</h2>
               <p style={{ margin: '6px 0 0', fontSize: 'var(--fs-md)', lineHeight: 1.55, color: 'var(--tx2)' }}>
-                Point an agent at the WhiteRoom proxy and it appears here on its first call. Nothing else changes in your code for agents with a system prompt.
+                Point an agent at the WhiteRoom proxy. It shows up here on its first call. If your agent has a system prompt, nothing else in your code changes.
               </p>
             </div>
             <ol className="wr-steps">
               <li>
-                <span>Change one URL so your agent&rsquo;s calls go through WhiteRoom.</span>
+                <span>Change one URL to send your agent&rsquo;s calls through WhiteRoom.</span>
                 <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
                   {Object.values(SETUP_LINES).map((l) => <CopyChip key={l} text={l} />)}
                   <ConnectCaveat caveat={caveat} />
                   <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
-                    Get your proxy URL on <Link prefetch={false} href={ROUTES.fleetKey} className="wr-link">Fleet key</Link> by connecting your Anthropic or OpenAI key. Each provider key gets its own. Your agent keeps sending its own key.
+                    Get your proxy URL on <Link prefetch={false} href={ROUTES.fleetKey} className="wr-link">Fleet key</Link> after you connect your Anthropic or OpenAI key. Each provider key gets its own URL. Your agent still sends its own key.
                   </p>
                 </div>
               </li>
-              <li><span>Run your agent exactly as before. No CLI commands needed.</span></li>
+              <li><span>Run your agent as before. No CLI commands needed.</span></li>
             </ol>
             <AgentNaming />
             <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>

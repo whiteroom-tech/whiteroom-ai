@@ -159,7 +159,7 @@ export async function updateProfile(input: {
 
   const timezone = input.timezone?.trim() || null;
   if (timezone && !isValidTimezone(timezone)) {
-    return { ok: false, error: 'That is not a recognised timezone.' };
+    return { ok: false, error: 'That isn’t a known time zone.' };
   }
 
   await db().query(
@@ -230,7 +230,7 @@ export async function requestEmailChange(newEmailRaw: string): Promise<ActionRes
   const userId = await requireUserId();
   const newEmail = newEmailRaw.trim().toLowerCase();
 
-  if (!isValidEmail(newEmail)) return { ok: false, error: 'That does not look like an email address.' };
+  if (!isValidEmail(newEmail)) return { ok: false, error: 'That doesn’t look like an email address.' };
 
   const { rows: userRows } = await db().query(`SELECT email FROM users WHERE id = $1`, [userId]);
   const currentEmail: string | null = userRows[0]?.email ?? null;

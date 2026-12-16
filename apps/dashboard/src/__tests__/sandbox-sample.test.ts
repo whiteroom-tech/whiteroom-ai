@@ -145,7 +145,7 @@ describe('Sandbox sample agent: the page', () => {
     answer = () => { throw new TypeError('Failed to fetch'); };
     await click('Try a sample agent');
     expect(capture).toHaveBeenCalledWith('sandbox_v2_sample_refused', { reason: 'network' });
-    answer = () => Response.json({ error: 'The Sandbox couldn’t do that right now. Try again in a moment.' }, { status: 502 });
+    answer = () => Response.json({ error: 'The Sandbox couldn’t do that. Try again in a moment.' }, { status: 502 });
     await click('Try a sample agent');
     expect(capture).toHaveBeenCalledWith('sandbox_v2_sample_refused', { reason: 'engine' });
   });

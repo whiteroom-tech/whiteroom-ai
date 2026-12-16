@@ -44,7 +44,7 @@ it('an hourly network failure leaves the overview up, without the chart and with
   api.hourly.mockRejectedValue(new Error('hourly unavailable'));
   await mount();
   expect(shown()).toBe('700 calls; chart off');
-  expect(el.textContent).not.toContain('Failed to load performance data.');
+  expect(el.textContent).not.toContain('Couldn’t load performance data.');
 });
 
 it('an hourly error payload still leaves the overview up (unchanged)', async () => {

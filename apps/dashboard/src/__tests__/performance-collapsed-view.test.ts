@@ -273,7 +273,7 @@ describe('No data lost: every inventory item is still on the page, on show or in
     ['Tile: Typical response', /Typical response .*1\.9s ↓ 50% faster/],
     ['Cost header', 'Cost'],
     ['Input sent: two bars and head note', /Savings .*3\.18M fewer tokens · about 65% less Without WhiteRoom, est\. .* With WhiteRoom/],
-    ['Input sent: caption', 'The input your agents sent to the models in the last 24 h'],
+    ['Input sent: caption', 'Input your agents sent to the models in the last 24 h'],
     ['By day · last 7 days, closed', 'By day · last 7 days'],
     ['Saved in total', /Saved in total \$7\.34 · \$2\.34 from less input sent and caching · \$5\.00 from Model routing \(estimate\)/],
     ['Spend by model', /Spend by model 1 model · spend per call/],

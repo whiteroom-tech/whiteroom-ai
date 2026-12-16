@@ -1120,7 +1120,7 @@ describe('Controls page, editing', () => {
     await type(m.el.querySelector('input[aria-label="Spend limit"]') as HTMLInputElement, '150');
     const before = api.lists;
     await m.click(m.button('Save'));
-    expect(m.text()).toContain('This rule changed somewhere else, so your edit wasn’t saved.');
+    expect(m.text()).toContain('This rule was changed elsewhere, so your edit wasn’t saved.');
     expect(api.lists).toBeGreaterThan(before);
     // The stale edit is gone, so a second Save can't overwrite the other change.
     expect(m.el.querySelector('aside[aria-label="Edit rule"]')!.textContent).toContain('Spends more than $190 in a day');
@@ -1481,7 +1481,7 @@ describe('Controls page, links in', () => {
   it('says so when the linked rule has been removed', async () => {
     nav.params = new URLSearchParams('rule=gr_gone');
     const m = await mount();
-    expect(m.text()).toContain('That rule isn’t here any more; it may have been removed.');
+    expect(m.text()).toContain('That rule isn’t here any more.');
     expect(m.el.querySelector('aside[aria-label="Edit rule"]')).toBeNull();
     nav.params = new URLSearchParams();
     m.root.unmount();
@@ -1527,7 +1527,7 @@ describe('Controls page, change log', () => {
     const m = await mount();
     await m.click(m.button('Add it back'));
     expect(api.create).toHaveBeenCalledWith('f1', expect.objectContaining({ ruleType: 'spend_cap', mode: 'watch', response: 'block', params: { dailyCap: 500, scope: 'day', unit: 'dollars' }, appliesTo: 'all' }), 'k');
-    expect(m.el.querySelector('.wr-toast')!.textContent).toContain('Spend cap is back, in Watch. Turn on Enforce when you’re ready.');
+    expect(m.el.querySelector('.wr-toast')!.textContent).toContain('Spend cap is back, in Watch. It was in Enforce. Switch it back if you need to.');
     // Gone at once, before the log's own "added" line arrives: it can't be added twice.
     expect(m.button('Add it back')).toBeUndefined();
     m.root.unmount();
@@ -1980,7 +1980,7 @@ describe('Controls page, mockup suggestions and toasts', () => {
     await m.click(m.button('Save'));
     await m.click(m.button('Undo'));
     expect(api.update).toHaveBeenCalledTimes(2);
-    expect(m.el.querySelector('.wr-toast')!.textContent).toContain('This rule changed again since, so Undo left it as it is.');
+    expect(m.el.querySelector('.wr-toast')!.textContent).toContain('This rule has changed since, so it wasn’t undone.');
     m.root.unmount();
   });
 
@@ -2047,7 +2047,7 @@ describe('Controls page, mockup suggestions and toasts', () => {
     api.created[0] = { ...api.created[0], version: api.created[0].version + 1 };
     await m.click(m.button('Undo'));
     expect(api.remove).not.toHaveBeenCalled();
-    expect(m.el.querySelector('.wr-toast')!.textContent).toContain('This rule changed again since, so Undo left it as it is.');
+    expect(m.el.querySelector('.wr-toast')!.textContent).toContain('This rule has changed since, so it wasn’t undone.');
     m.root.unmount();
   });
 
@@ -2095,7 +2095,7 @@ describe('Controls page, mockup suggestions and toasts', () => {
     await m.open('Only claude');
     await m.click(m.button('Add to allowlist…'));
     await m.click(m.button('Allow for all agents'));
-    expect(m.text()).toContain('Your Model allowlist changed somewhere else, so the suggestion wasn’t added.');
+    expect(m.text()).toContain('Your Model allowlist was changed elsewhere, so the suggestion wasn’t added.');
     expect(m.el.querySelector('aside[aria-label="Edit rule"]')).toBeTruthy();
     m.root.unmount();
   });
@@ -2113,7 +2113,7 @@ describe('Controls page, mockup suggestions and toasts', () => {
     await m.click(m.button('Cover all agents'));
     await m.click(m.button('Undo'));
     expect(api.remove).not.toHaveBeenCalled();
-    expect(m.el.querySelector('.wr-toast')!.textContent).toContain('This rule changed again since, so Undo left it as it is.');
+    expect(m.el.querySelector('.wr-toast')!.textContent).toContain('This rule has changed since, so it wasn’t undone.');
     m.root.unmount();
   });
 
@@ -2142,7 +2142,7 @@ describe('Controls page, mockup suggestions and toasts', () => {
     await m.click(m.button('Allow for all agents'));
     await m.click(m.button('Undo'));
     expect(api.update).toHaveBeenCalledTimes(2);
-    expect(m.el.querySelector('.wr-toast')!.textContent).toContain('This rule changed again since, so Undo left it as it is.');
+    expect(m.el.querySelector('.wr-toast')!.textContent).toContain('This rule has changed since, so it wasn’t undone.');
     m.root.unmount();
   });
 
@@ -2437,7 +2437,7 @@ describe('Controls › an unsaved edit comes back', () => {
     await type(m.el.querySelector('input[aria-label="Spend limit"]') as HTMLInputElement, '150');
     expect(saved()).not.toBeNull();
     await m.click(m.button('Save'));
-    expect(m.text()).toContain('This rule changed somewhere else');
+    expect(m.text()).toContain('This rule was changed elsewhere');
     expect(saved()).toBeNull();
     m.root.unmount();
   });
@@ -3413,7 +3413,7 @@ describe('Controls: Repeated blocks and Old tool results', () => {
       api.update.mockImplementation(async () => { throw new WhiteRoomApiError('HTTP 409', 409, 'changed'); });
       const m = await open(routeRule({ mode: 'enforce', params: { ladder: ['claude-opus-5-5', 'claude-sonnet-5-5'], suspended: true } }));
       await m.click(m.button('Turn back on'));
-      expect(m.text()).toContain('This rule changed somewhere else. It’s been reloaded: try again.');
+      expect(m.text()).toContain('This rule was changed elsewhere and has been reloaded. Try again.');
       m.root.unmount();
     });
   });

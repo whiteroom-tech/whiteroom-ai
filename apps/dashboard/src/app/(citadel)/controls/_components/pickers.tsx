@@ -210,7 +210,7 @@ export function ScopeField({ scope, agents, onChange, namedOnly = false, roles, 
           </FieldSelect>
           <p style={{ margin: 0, fontSize: 'var(--fs-sm)', lineHeight: 1.5, color: 'var(--tx2)' }}>
             {!role ? 'Covers the agents it had.'
-              : role.agents.length === 0 ? 'No agents in this job role yet, so the rule won’t run until one is added.'
+              : role.agents.length === 0 ? 'No agents in this job role yet. The rule runs once one is added.'
               : `${role.agents.length} ${role.agents.length === 1 ? 'agent' : 'agents'} now. Follows who’s in the job role.`}
           </p>
         </>

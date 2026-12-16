@@ -25,7 +25,7 @@ export function AdminRoster({ orgId, members }: { orgId: string; members: OrgMem
         remove: (userId) => adminRemoveOrgMember(orgId, userId),
         setRole: (userId, role) => adminSetOrgMemberRole(orgId, userId, role),
       }}
-      addHint="People added here join immediately, with no invitation to accept — use it for the first owner or when a customer asks. Customers adding people themselves go through an invitation."
+      addHint="People added here join right away, with no invitation. Use it for the first owner or when a customer asks."
     />
   );
 }

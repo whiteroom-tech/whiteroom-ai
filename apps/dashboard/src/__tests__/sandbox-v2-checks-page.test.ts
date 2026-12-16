@@ -162,7 +162,7 @@ describe('Check your agent', () => {
     vi.useFakeTimers();
     await render(checksEl());
     expect(text()).toContain('Waiting for your agent’s first call');
-    expect(text()).toContain('Run your agent as you normally do. Checks start by themselves.');
+    expect(text()).toContain('Run your agent as usual. Checks start on its first call.');
     // A status row, not a box that looks like a field; no repeat of "your live agents aren't touched".
     expect(document.querySelector('[role="status"]')?.textContent).toBe('Waiting for your agent’s first call');
     expect(text()).not.toContain('aren’t touched');
@@ -185,7 +185,7 @@ describe('Check your agent', () => {
     expect(activityLine(st(null, false, null), now)).toBeNull();
     expect(activityLine(st('observe', false, at(4_000)), now)).toEqual({ calling: true, text: 'Your agent is calling · last call 4 s ago · 12 calls checked' });
     expect(activityLine(st('enforce', false, at(5 * 60_000)), now)).toEqual({ calling: false, text: 'Your agent stopped calling · last call 5 min ago · 12 calls checked. The check carries on when it calls again.' });
-    expect(activityLine(st('done', true, at(3_000)), now)?.text).toBe('Your agent is calling the Sandbox · last call 3 s ago. This check has finished; its next run starts a new one.');
+    expect(activityLine(st('done', true, at(3_000)), now)?.text).toBe('Your agent is calling the Sandbox · last call 3 s ago. This check has finished. Its next run starts a new one.');
     expect(activityLine(st('done', true, at(10 * 60_000)), now)?.text).toBe('Your agent’s last call 10 min ago. A new check starts on its next run.');
     expect(activityLine(st('observe', false, at(59_900)), now)?.text).toContain('last call 59 s ago');
     expect(activityLine(st('enforce', false, at(60_000)), now)?.text).toContain('last call 1 min ago');
@@ -728,7 +728,7 @@ describe('Stale Sandbox vs state conflicts, overtaken answers, and parent re-ren
     await render(helperEl(onStale));
     await typeIn(document.getElementById('sandbox-v2-prompt') as HTMLTextAreaElement, 'Summarize tickets');
     const ids = () => calls().filter((c) => c.url === '/api/sandbox/helper/run').map((c) => c.body.requestId as string);
-    once('/api/sandbox/helper/run', () => Response.json({ error: 'The Sandbox couldn’t do that right now.' }, { status: 502 }));
+    once('/api/sandbox/helper/run', () => Response.json({ error: 'The Sandbox couldn’t do that.' }, { status: 502 }));
     await click('Run agent');
     once('/api/sandbox/helper/run', () => Response.json({ error: 'Server error' }, { status: 500 }));
     await click('Run agent');

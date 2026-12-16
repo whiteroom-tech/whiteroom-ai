@@ -114,7 +114,7 @@ export function PastTestDetail({ test, onClose, onDownload = downloadPastReport 
         <dt>Kind</dt><dd>{testKind(test)}</dd>
         <dt>Test ID</dt><dd style={{ fontFamily: FONT_MONO, overflowWrap: 'anywhere' }}>{test.sandboxId}</dd>
       </dl>
-      {test.hasReport ? <DownloadReport state={download} onClick={() => { void startDownload(download, () => onDownload(test), setDownload); }} /> : <p className={s.small} style={{ margin: '10px 0 0' }}>Each check’s result and the activity aren’t kept after a test ends. To keep them, download the report before you end a test.</p>}
+      {test.hasReport ? <DownloadReport state={download} onClick={() => { void startDownload(download, () => onDownload(test), setDownload); }} /> : <p className={s.small} style={{ margin: '10px 0 0' }}>Check results and activity aren’t kept after a test ends. Download the report first to keep them.</p>}
     </div>
   );
 }
@@ -193,7 +193,7 @@ export function PastTests({ preview, previewOpen, previewShowAll, startOpen = fa
       <CardRow key="empty" note="None yet" heading className={s.pastRow} label="Past tests" startOpen>
         {about}
         <p className={s.pastEmpty} style={{ padding: '0 20px 16px' }}>
-          No tests yet. <Link className={s.linkBtn} href={ROUTES.practiceDemo}>See a sample report</Link> to see what you’ll get.
+          No tests yet. <Link className={s.linkBtn} href={ROUTES.practiceDemo}>See a sample report</Link>.
         </p>
       </CardRow>
     );
@@ -210,7 +210,7 @@ export function PastTests({ preview, previewOpen, previewShowAll, startOpen = fa
         <div ref={table}>
           {rows.length === 0 && <p className={s.pastEmpty} style={{ padding: '16px 18px' }}>Only demos and tests that never started so far.</p>}
           {rows.length > 0 && <DataTable<Row>
-            caption="Past tests, newest first. Open a row for what’s kept about that test."
+            caption="Past tests, newest first. Open a row for details."
             rows={rows}
             rowKey={(r) => r.key}
             rowHeight={40}

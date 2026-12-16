@@ -15,9 +15,9 @@ describe('scan flags', () => {
   });
 
   it('their checks read plainly, once or several times', () => {
-    expect(sentenceText(findingSentence('review_planted_instruction', { times: 1, toolName: 'read_email', tools: 1 }))).toBe('A result from read_email looked like it was giving the agent instructions. Worth a look.');
-    expect(sentenceText(findingSentence('review_planted_instruction', { times: 2, toolName: 'read_email', tools: 1 }))).toBe('A result from read_email looked like it was giving the agent instructions. This happened 2 times this week. Worth a look.');
-    expect(sentenceText(findingSentence('review_done_after_failure', { times: 3, toolName: 'upload_file' }))).toBe('It reported success right after a step failed, 3 times this week. Worth a look.');
+    expect(sentenceText(findingSentence('review_planted_instruction', { times: 1, toolName: 'read_email', tools: 1 }))).toBe('A result from read_email looked like it was giving the agent instructions.');
+    expect(sentenceText(findingSentence('review_planted_instruction', { times: 2, toolName: 'read_email', tools: 1 }))).toBe('A result from read_email looked like it was giving the agent instructions. This happened 2 times this week.');
+    expect(sentenceText(findingSentence('review_done_after_failure', { times: 3, toolName: 'upload_file' }))).toBe('It reported success right after a step failed, 3 times this week.');
     expect(howtoParagraphs('planted_instruction', { toolName: 'read_email' })[0]).toContain('read_email');
     expect(howtoParagraphs('done_after_failure', { toolName: 'upload_file' })).toEqual([
       'Open the calls to see what failed in upload_file and what the agent said after.',

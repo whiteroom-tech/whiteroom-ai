@@ -60,7 +60,7 @@ export async function saveToolTags(
   const reread = await readToolTags(fleetId, deps).catch(() => null);
   // The re-read failed: their list from the 409, and the tools menu as it was.
   const theirs = reread ?? { tools: res.tools, version: res.version, seen };
-  return { loaded: theirs, note: { ok: false, text: 'Someone else changed this list, so it was loaded again. Your changes weren’t saved. Make them again and save.' } };
+  return { loaded: theirs, note: { ok: false, text: 'Someone else changed this list, so your changes weren’t saved. It’s been reloaded. Make them again and save.' } };
 }
 
 export function ToolTags({ fleetId, agents, deps = DEFAULT_DEPS, onSaved, preview }: {
@@ -239,16 +239,16 @@ export function BlockToolsDraft({ fleetId, tools, agents, onClose, deps }: {
       return;
     }
     setDone(!res.existing
-      ? 'Block tools rule added in Watch for all agents. It stops nothing yet. Switch it to Enforce on Controls when you’re ready.'
+      ? 'Block tools rule added in Watch for all agents. It stops nothing yet. Switch it to Enforce on Controls.'
       : res.watching
-        ? 'A Block tools rule with exactly these tools is already on for all agents, in Watch. It records what it would stop and blocks nothing yet, so no new rule was added. Switch it to Enforce on Controls when you’re ready.'
-        : 'A Block tools rule with exactly these tools already blocks them for all agents, so no new rule was added.');
+        ? 'A Block tools rule with the same tools is already on for all agents, in Watch, so no new rule was added. Switch it to Enforce on Controls.'
+        : 'A Block tools rule with the same tools already blocks them for all agents, so no new rule was added.');
   }
 
   if (blockedBy) {
     return (
       <div role="status" style={{ display: 'grid', gap: 8, fontSize: 'var(--fs-sm)' }}>
-        <span>A Block tools rule for all agents with exactly these tools already exists, but it {blockedBy.why}, so it doesn’t cover them. No second rule was added. Change that rule on Controls.</span>
+        <span>A Block tools rule for all agents with the same tools already exists, but it {blockedBy.why}, so it doesn’t cover them. No second rule was added. Change that rule on Controls.</span>
         <span style={{ display: 'flex', gap: 12 }}><Link href={`${ROUTES.controls}?rule=${encodeURIComponent(blockedBy.ruleId)}`} className="wr-link">Open the rule on Controls &rarr;</Link><button type="button" className="dx-link" onClick={onClose}>Close</button></span>
       </div>
     );

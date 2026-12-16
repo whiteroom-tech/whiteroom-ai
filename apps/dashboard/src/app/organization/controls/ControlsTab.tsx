@@ -252,7 +252,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
 
       <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx3)', maxWidth: '80ch' }}>
         {baseline
-          ? <>Org rules are changed in Org baseline above. Each fleet&apos;s own rules are changed on that fleet&apos;s Controls page.</>
+          ? <>Change org rules in Org baseline above. Change a fleet&apos;s own rules on its Controls page.</>
           : <>Read only. Each fleet&apos;s owner sets its controls on that fleet&apos;s Controls page.</>}
       </p>
     </div>

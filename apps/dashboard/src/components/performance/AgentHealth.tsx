@@ -72,7 +72,7 @@ export function AgentHealthHeader({ line, onCheck, onReport }: {
           {onReport && (
             <button
               type="button" className="wr-link" disabled={report.busy}
-              onClick={() => { setReport({ busy: true, error: null }); void onReport().then((error) => setReport({ busy: false, error }), () => setReport({ busy: false, error: 'The report couldn’t be made. Try again.' })); }}
+              onClick={() => { setReport({ busy: true, error: null }); void onReport().then((error) => setReport({ busy: false, error }), () => setReport({ busy: false, error: 'Couldn’t make the report. Try again.' })); }}
             >{report.busy ? 'Preparing…' : 'Download report'}</button>
           )}
         </div>

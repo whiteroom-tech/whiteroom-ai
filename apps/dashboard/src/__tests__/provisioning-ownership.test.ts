@@ -200,7 +200,7 @@ describe('saveProvisioning (fleet-key page)', () => {
   it('keeps an existing account on its fleet and reports the refusal', async () => {
     const a = actions();
     a.upsertUserProvisioning.mockResolvedValue(TAKEN);
-    expect(await saveProvisioning(input, false, a)).toEqual({ error: `Fleet provisioning failed: ${TAKEN.error}` });
+    expect(await saveProvisioning(input, false, a)).toEqual({ error: `Couldn’t set up your fleet: ${TAKEN.error}` });
     expect(a.createFleet).not.toHaveBeenCalled();
   });
 
@@ -208,7 +208,7 @@ describe('saveProvisioning (fleet-key page)', () => {
     const a = actions();
     a.upsertUserProvisioning.mockResolvedValue(TAKEN);
     a.createFleet.mockResolvedValue({ error: 'HTTP 401' });
-    expect(await saveProvisioning(input, true, a)).toEqual({ error: `Fleet provisioning failed: ${TAKEN.error}` });
+    expect(await saveProvisioning(input, true, a)).toEqual({ error: `Couldn’t set up your fleet: ${TAKEN.error}` });
     expect(a.upsertUserProvisioning).toHaveBeenCalledTimes(1);
   });
 
@@ -216,7 +216,7 @@ describe('saveProvisioning (fleet-key page)', () => {
     const a = actions();
     a.upsertUserProvisioning.mockResolvedValue(TAKEN);
     a.createFleet.mockResolvedValue({ fleetToken: 'wr_fallback' });
-    expect(await saveProvisioning(input, true, a)).toEqual({ error: `Fleet provisioning failed: ${TAKEN.error}` });
+    expect(await saveProvisioning(input, true, a)).toEqual({ error: `Couldn’t set up your fleet: ${TAKEN.error}` });
     expect(a.upsertUserProvisioning).toHaveBeenCalledTimes(2);
   });
 
@@ -224,7 +224,7 @@ describe('saveProvisioning (fleet-key page)', () => {
     const a = actions();
     a.upsertUserProvisioning.mockResolvedValueOnce(TAKEN).mockRejectedValueOnce(new Error('db down'));
     a.createFleet.mockResolvedValue({ fleetToken: 'wr_fallback' });
-    expect(await saveProvisioning(input, true, a)).toEqual({ error: `Fleet provisioning failed: ${TAKEN.error}` });
+    expect(await saveProvisioning(input, true, a)).toEqual({ error: `Couldn’t set up your fleet: ${TAKEN.error}` });
   });
 
   it('saves the fleet as is when it is free', async () => {
@@ -257,7 +257,7 @@ describe('resyncFleetToken (fleet-key page re-sync)', () => {
 
   it('turns a refusal into the error to show, with no token', async () => {
     const save = vi.fn().mockResolvedValue(TAKEN);
-    expect(await resyncFleetToken(input, save)).toEqual({ kind: 'error', error: `Fleet provisioning failed: ${TAKEN.error}` });
+    expect(await resyncFleetToken(input, save)).toEqual({ kind: 'error', error: `Couldn’t set up your fleet: ${TAKEN.error}` });
   });
 });
 
@@ -291,7 +291,7 @@ describe('finishSignIn (fleet-key page sign-in)', () => {
     const a = actions();
     a.createFleet.mockResolvedValue({ error: 'HTTP 401' });
     expect(await finishSignIn({ ...base, fleetToken: null, registered: false, regError: 'HTTP 401' }, a))
-      .toEqual({ kind: 'error', error: 'Fleet provisioning failed: HTTP 401' });
+      .toEqual({ kind: 'error', error: 'Couldn’t set up your fleet: HTTP 401' });
     expect(a.upsertUserProvisioning).not.toHaveBeenCalled();
   });
 
@@ -299,7 +299,7 @@ describe('finishSignIn (fleet-key page sign-in)', () => {
     const a = actions();
     a.upsertUserProvisioning.mockResolvedValue(TAKEN);
     const out = await finishSignIn({ ...base, isNew: false, stored: { fleetId: 'f1', fleetToken: 'wr_old' } }, a);
-    expect(out).toEqual({ kind: 'error', error: `Fleet provisioning failed: ${TAKEN.error}` });
+    expect(out).toEqual({ kind: 'error', error: `Couldn’t set up your fleet: ${TAKEN.error}` });
     expect(a.createFleet).not.toHaveBeenCalled();
   });
 

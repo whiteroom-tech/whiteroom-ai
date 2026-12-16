@@ -604,7 +604,7 @@ export function Onboarding({ name, email, keyMask, fleetId, isNew, revealKey = r
           <PageLead>Connect an agent to WhiteRoom.</PageLead>
           <div className="wr-setup-narrow">
           {isNew && (
-            <Banner variant="info" icon="check">Welcome, {name}. Your account is ready: point an agent at WhiteRoom below and it appears on <a href={ROUTES.home} className="wr-link">Overview</a> on its first call.</Banner>
+            <Banner variant="info" icon="check">Welcome, {name}. Point an agent at WhiteRoom below and it shows up on <a href={ROUTES.home} className="wr-link">Overview</a> after its first call.</Banner>
           )}
 
           {/* While the read is on its way the tiles' place is held, so the cards under them don't move. */}
@@ -666,7 +666,7 @@ export function Onboarding({ name, email, keyMask, fleetId, isNew, revealKey = r
                   <ClientSetup urlState={urlState}>
                     <RecipeStep label={proxyUrlStepLabel(urlState)} code={withProxyUrl(`export AZURE_OPENAI_ENDPOINT=${PROXY_KEY_URL}`, PROXY_KEY_URL, urlState)} />
                     <RecipeStep label="Your Azure API key stays the same" code="export AZURE_OPENAI_API_KEY=<your-azure-api-key>" />
-                    <RecipeStep label="The AzureOpenAI client picks both up; nothing else changes" code={`from openai import AzureOpenAI\n\nclient = AzureOpenAI(\n    api_version="2024-10-21",  # your usual api-version\n    ${AGENT_PY_HEADERS},  # optional if your agent has a system prompt\n)\nclient.chat.completions.create(\n    model="<your-deployment-name>",\n    messages=[{"role": "user", "content": "Hello"}],\n)`} />
+                    <RecipeStep label="The AzureOpenAI client picks up both" code={`from openai import AzureOpenAI\n\nclient = AzureOpenAI(\n    api_version="2024-10-21",  # your usual api-version\n    ${AGENT_PY_HEADERS},  # optional if your agent has a system prompt\n)\nclient.chat.completions.create(\n    model="<your-deployment-name>",\n    messages=[{"role": "user", "content": "Hello"}],\n)`} />
                     <RecipeStep label="Or with the OpenAI SDK against Azure's v1 API" code={withProxyUrl(`from openai import OpenAI\n\nclient = OpenAI(\n    base_url="${PROXY_KEY_URL}/openai/v1",\n    api_key="<your-azure-api-key>",\n    ${AGENT_PY_HEADERS},  # optional if your agent has a system prompt\n)`, PROXY_KEY_URL, urlState)} />
                   </ClientSetup>
                   {urlState.kind === 'issued' && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{KEY_HEADER_LINE}</span>}
@@ -818,7 +818,7 @@ function BedrockRoleRecipe({ linked }: { linked: boolean }) {
   return (
     <>
       <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>
-        Create an IAM role in your AWS account that trusts WhiteRoom, then connect it under <Below to="bedrock-role" linked={linked}>Cross-account role below</Below>. No API key — your agent authenticates with its own AWS credentials; WhiteRoom verifies the call and assumes this role to reach Bedrock on its behalf.
+        Create an IAM role in your AWS account that trusts WhiteRoom, then connect it under <Below to="bedrock-role" linked={linked}>Cross-account role below</Below>. No API key needed. Your agent uses its own AWS credentials. WhiteRoom checks each call and assumes this role to reach Bedrock.
       </p>
       <RecipeStep
         label="1. Create the role's trust policy, with the external ID you'll use below"

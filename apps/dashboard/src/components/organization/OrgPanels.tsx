@@ -77,7 +77,7 @@ export function OrgSummary({ org }: { org: OrgDetail }) {
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
       <Stat label="Members" value={String(active)} hint={invited ? `${invited} invited` : undefined} />
       <Stat label="Fleets" value={String(new Set(fleets.map((f) => f.fleetId)).size)} />
-      <Stat label="Agents" value={live ? String(agents) : '—'} hint={live ? 'across all fleets' : 'engine unreachable'} />
+      <Stat label="Agents" value={live ? String(agents) : '—'} hint={live ? 'across all fleets' : 'live state unavailable'} />
       <Stat label={`Calls · ${org.usageWindowDays ?? 7}d`} value={live ? fmtTokens(calls) : '—'} />
       <Stat label={`Est. spend · ${org.usageWindowDays ?? 7}d`} value={live ? fmtCost(cost) : '—'} />
     </div>
@@ -312,7 +312,7 @@ export function MembersPanel({
       )}
       {editable && (
         <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)', margin: '8px 0 0' }}>
-          {addHint ?? 'They need a WhiteRoom account first — ask them to sign in once, then invite them.'}
+          {addHint ?? 'They need a WhiteRoom account first. Ask them to sign in once, then invite them.'}
         </p>
       )}
       <StatusLine message={message} />
@@ -344,7 +344,7 @@ export function FleetsPanel({
       title="Agent fleets"
       subtitle={
         windowDays === null
-          ? 'Live state is unavailable right now — the engine could not be reached. Fleet ownership below is still current.'
+          ? 'Couldn’t reach WhiteRoom, so live state isn’t shown. Fleet ownership below is current.'
           : `Every fleet belonging to an active member. Calls and spend cover the last ${windowDays} days.`
       }
       action={
@@ -392,7 +392,7 @@ export function FleetsPanel({
                 </>
               ) : (
                 <td colSpan={6} style={{ ...td, color: 'var(--tx3)', fontSize: 'var(--fs-sm)' }}>
-                  {windowDays === null ? 'Usage unavailable' : 'No activity recorded on the engine yet'}
+                  {windowDays === null ? 'Usage unavailable' : 'No activity yet'}
                 </td>
               )}
             </tr>

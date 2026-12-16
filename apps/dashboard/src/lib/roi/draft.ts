@@ -33,7 +33,7 @@ export const FIELD_SPECS: Record<NumericKey, FieldSpec> = {
 
 /** What the optional fields mean, behind their ⓘ. */
 export const EXPLAIN = {
-  reduction: 'Spending that will really go down because of the agent, like fewer contractors, less overtime or less outsourcing. Saved time is not money until a bill gets smaller. Leave blank if you don’t know yet.',
+  reduction: 'Spending that will go down because of the agent, like fewer contractors, less overtime or less outsourcing. Saved time isn’t money until a bill gets smaller. Leave blank if you don’t know yet.',
   acceptance: 'The share of cases that pass review without being redone, before and with the agent. Use the same rule for both. Used for cost per accepted case.',
   workflow: 'The kind of work. It only sets the default name.',
   name: 'Leave blank to use the workflow’s name.',

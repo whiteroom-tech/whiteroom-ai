@@ -21,7 +21,7 @@ export function AddRuleDialog({ open, busy, ruleTypes, onPick, onCancel }: {
     <DialogFrame open={open} busy={busy} onCancel={onCancel} labelledBy="add-rule-title">
       <div style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <h2 id="add-rule-title" style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 700 }}>Add a rule</h2>
-        <p style={{ margin: 0, fontSize: 'var(--fs-md)', lineHeight: 1.55, color: 'var(--tx2)' }}>New rules start in Watch, so nothing is blocked until you say so.</p>
+        <p style={{ margin: 0, fontSize: 'var(--fs-md)', lineHeight: 1.55, color: 'var(--tx2)' }}>New rules start in Watch, which only records.</p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {offeredTemplates(ruleTypes).map((t) => (
             <button key={t.type} type="button" disabled={busy} onClick={() => onPick(t.type)} className="gov-template">

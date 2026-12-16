@@ -30,7 +30,7 @@ const { SandboxSecondary } = await import('@/components/sandbox/SandboxEntry');
 
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
 const FREE = 'New here? Signing in creates your Free account and opens your Sandbox.';
-const TODAY = 'New here? Signing in creates your account and provisions your fleet.';
+const TODAY = 'New here? Signing in creates your account and sets up your fleet.';
 
 /** The ImportView element inside the page's shell. */
 function importProps(el: ReactElement): { signedIn: boolean } {

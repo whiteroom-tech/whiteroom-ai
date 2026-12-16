@@ -178,7 +178,7 @@ export function DataPrivacySection({ preview }: { preview?: DataSettings } = {})
       <Row
         title="Live feed"
         text={settings.content_capture
-          ? 'What your agents said and did, credentials removed. Deleted after a short time (the live feed shows how long); never in the audit record.'
+          ? 'What your agents said and did, with credentials removed. Deleted after a short time (the live feed shows how long). Never in the audit record.'
           : liveFeedLocked(settings)
             ? 'Live feed is off. It can’t be turned on while personal details are removed.'
             : 'Live feed is off for this fleet. Turning it on starts recording from now; nothing earlier comes back.'}

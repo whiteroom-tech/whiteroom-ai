@@ -96,8 +96,8 @@ export function FleetLogin({ auth }: { auth: FleetAuthState }) {
         </form>
 
         <p style={{ color: 'var(--tx3)', fontSize: 'var(--fs-sm)', textAlign: 'center', marginTop: 24, lineHeight: 1.6 }}>
-          Your key is never stored or sent to any third party.<br />
-          It is used only to identify your fleet in this session.
+          We never store your key or send it to a third party.<br />
+          It only identifies your fleet for this session.
         </p>
       </div>
     </div>

@@ -157,7 +157,7 @@ export function refusalResponse(status: number, data: unknown, retryAfter: strin
   if (status >= 500 || !error) {
     const words = code ? refusalWords({ status, code }, 'other', Date.now()) : null;
     // Only a Sandbox code keeps its status (503: busy or paused); anything else is the generic 502/5xx.
-    if (!words) return fail(status >= 500 ? status : 502, 'The Sandbox couldn’t do that right now. Try again in a moment.');
+    if (!words) return fail(status >= 500 ? status : 502, 'The Sandbox couldn’t do that. Try again in a moment.');
     body = { error: words, reason: name(d.reason) ?? code, code };
   } else {
     // The pin refusal has no reason of its own: named here so the page can tell it from a state conflict.

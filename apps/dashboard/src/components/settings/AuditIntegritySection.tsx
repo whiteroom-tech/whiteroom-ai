@@ -164,7 +164,7 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
       setNote(file.events !== null
         ? { tone: file.signature === 'verified' ? 'ok' : 'neutral', text: `Downloaded ${fmtCount(file.events)} events. ${SIGNATURE_LINE[file.signature]}` }
         // The older export: signed, but only the most recent events.
-        : { tone: 'neutral', text: `Downloaded the shorter signed export, with the most recent events only. ${SIGNATURE_LINE[file.signature]}` });
+        : { tone: 'neutral', text: `Downloaded the shorter signed export (recent events only). ${SIGNATURE_LINE[file.signature]}` });
     } catch (e) {
       if (!current()) return;
       if (onAuthError && isAuthError(e)) { onAuthError(); return; }
@@ -254,7 +254,7 @@ export function auditCheckStale(i: AuditIntegrity, now: number = Date.now()): bo
   return now - Date.parse(i.verifiedAt) > AUDIT_CHECK_STALE_MS;
 }
 
-const AUDIT_SUB = 'Every event is linked to the one before it, so a changed or deleted event shows up when checked.';
+const AUDIT_SUB = 'Each event is linked to the one before it, so a check shows any change or deletion.';
 
 /**
  * How much of the history the last complete check covered: "939 of 2,045

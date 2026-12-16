@@ -88,8 +88,8 @@ export function SuggestionDraft({ fleetId, authKey, recId, existingRule, onDone,
     setSaving(false);
     if (result.ok) {
       onDone(result.ruleId, result.existing
-        ? `This suggestion's ${RULE_LABEL[ruleType]} was already added in Watch for ${rec.agentId}, so it was kept as it is. Change its number in the list if you need to.`
-        : `${RULE_TITLE[ruleType]} added in Watch for ${rec.agentId}. It stops nothing yet. The recommendation shows what it would have done; switch the rule to Enforce when you're ready.`);
+        ? `This suggestion's ${RULE_LABEL[ruleType]} was already added in Watch for ${rec.agentId}, so it was left as is. You can change its number in the list.`
+        : `${RULE_TITLE[ruleType]} added in Watch for ${rec.agentId}. It stops nothing yet. The recommendation shows what it would have done.`);
     } else {
       // A timeout can hide a rule the engine did create; retrying is safe either way.
       setFailure("Couldn't confirm the rule was added. Try again.");
@@ -117,7 +117,7 @@ export function SuggestionDraft({ fleetId, authKey, recId, existingRule, onDone,
           {' '}<span style={{ color: 'var(--tx2)', whiteSpace: 'nowrap' }}>{loaded.text.suffix}</span>
           {amount !== '' && !valid && <span style={{ display: 'block', fontSize: 'var(--fs-sm)', color: 'var(--bad)', marginTop: 6 }}>Enter a whole number from 1 to {fmtCount(field.max)}.</span>}
           {farAbove && !existingRule && <span style={{ display: 'block', fontSize: 'var(--fs-sm)', color: 'var(--tx2)', marginTop: 6 }}>That&apos;s over 10× the suggested {fmtCount(loaded.suggested)}.</span>}
-          {existingRule && <span id="suggestion-existing" style={{ display: 'block', fontSize: 'var(--fs-sm)', color: 'var(--tx2)', marginTop: 6 }}>This suggestion already has a rule. Its number is changed on the rule itself.</span>}
+          {existingRule && <span id="suggestion-existing" style={{ display: 'block', fontSize: 'var(--fs-sm)', color: 'var(--tx2)', marginTop: 6 }}>This suggestion already has a rule. Change the number on the rule.</span>}
         </dd>
         <dt style={{ color: 'var(--tx2)' }}>Mode</dt>
         <dd style={{ margin: 0 }}>

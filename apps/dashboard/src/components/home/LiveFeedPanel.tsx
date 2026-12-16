@@ -114,7 +114,7 @@ export function LiveFeedPanel({ fleetId, authKey, refreshSignal, preview, previe
       onToggle={() => (open ? hide() : reveal())}
       flush
       keepMounted={false}
-      buttonTitle={open ? undefined : 'Opens the private detail, with credentials removed. Nothing is loaded until you click.'}
+      buttonTitle={open ? undefined : 'Shows full detail, credentials removed. Loads only when you open it.'}
       actions={<Hint text={liveFeedHelp(ttlHours)} />}
     >
       <div className="wr-home-livefeed__bar">

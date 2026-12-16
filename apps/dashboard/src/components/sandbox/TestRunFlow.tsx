@@ -134,7 +134,7 @@ export function KeyField({ credential, showKey, provider, onChange, onToggleShow
         <button type="button" className={s.keyShow} onClick={onToggleShow}>{showKey ? 'Hide' : 'Show'}</button>
       </div>
       <p id="sandbox-key-hint" className={s.small} style={{ marginTop: 6 }} aria-live="polite">
-        {keyKind === 'empty' && `Use the same key your agent uses, so we can match its calls to this test. ${KEY_HELP[provider]}`}
+        {keyKind === 'empty' && `Use the same key your agent uses. ${KEY_HELP[provider]}`}
         {keyKind === 'anthropic' && <span style={{ color: 'var(--ok)' }}>Anthropic key. Ready to start.</span>}
         {keyKind === 'openai' && <span style={{ color: 'var(--ok)' }}>OpenAI key. Ready to start.</span>}
         {keyKind === 'fleet' && 'An older WhiteRoom fleet key (wr_…). Pick Anthropic or OpenAI above for your agent’s provider.'}
@@ -200,8 +200,8 @@ export function shownSetup(picked: Setup, provider: SandboxProvider): Setup {
  */
 export function endTestText(run: Pick<RunStatusResult, 'reportsKept'> | null): string {
   return run?.reportsKept
-    ? 'The result and its report stay in Past tests. Ending doesn’t stop your agent; its calls just stop being part of this test.'
-    : 'The result stays in Past tests. The full report, with each check and the activity, can only be downloaded while the test is open. Ending doesn’t stop your agent; its calls just stop being part of this test.';
+    ? 'The result and its report stay in Past tests. Ending doesn’t stop your agent. Its calls just stop counting toward this test.'
+    : 'The result stays in Past tests. The full report can only be downloaded while the test is open. Ending doesn’t stop your agent. Its calls just stop counting toward this test.';
 }
 
 function connectionVerified(status: RunStatusResult | null) {
@@ -272,7 +272,7 @@ export function checkGuidance(controlId: string, status: string | undefined, run
     const left = Math.max(0, (total - worked) * 60);
     return {
       detail: left > 0 ? `About ${formatCountdown(left)} until the long-task check.` : 'Ready for the long-task check. It happens on your agent’s next call.',
-      action: 'Keep your agent making calls. The check runs on its own.',
+      action: 'Keep your agent making calls.',
       progress: { current: Math.min(worked, total), total, label: `${formatCountdown(Math.min(worked, total) * 60)} of ${total}:00` },
     };
   }
@@ -758,7 +758,7 @@ export function TestRunFlow({ previewUserId, previewPastTests, previewRun, previ
         if (st.error) throw new Error('unavailable');
         if (!st.sandboxId) {
           clearSandboxToken();
-          setError('This test session is no longer available. You can start another test; previously exported results remain on your device.');
+          setError('This test is no longer available. Start a new one. Reports you downloaded are still on your device.');
           ending.current = 'other';
           setRun(null); setPhase('start'); return;
         }
@@ -918,7 +918,7 @@ export function TestRunFlow({ previewUserId, previewPastTests, previewRun, previ
     <div className={s.content}>
       <h2 className={s.pageTitle} style={{ fontFamily: FONT_DISPLAY }}>Test your agent</h2>
       <div className={`${s.card} ${s.cardBrand}`} style={{ maxWidth: 460 }}>
-        <p className={s.pageSub}>Sandbox uses your WhiteRoom account sign-in, so sign in to create and manage your test environments.</p>
+        <p className={s.pageSub}>Sign in to WhiteRoom to run a test.</p>
         <div className={s.btnRow} style={{ marginTop: 16 }}>
           <a className={`${s.btn} ${s.btnPrimary}`} href={`/sign-in?callbackUrl=${encodeURIComponent(ROUTES.sandbox)}`} style={{ textDecoration: 'none' }}>Sign in →</a>
         </div>
@@ -962,7 +962,7 @@ export function TestRunFlow({ previewUserId, previewPastTests, previewRun, previ
     const limit = activityExpanded ? allEntries.length : 20;
     const entries = allEntries.slice(0, limit);
     const hasMore = allEntries.length > limit;
-    if (!entries.length) return <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)', textAlign: 'center', padding: '32px 0' }}>{'Nothing yet. Events appear here as soon as your agent makes a call.'}</p>;
+    if (!entries.length) return <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)', textAlign: 'center', padding: '32px 0' }}>{'Nothing yet. Events show up when your agent makes a call.'}</p>;
     return (
       <><ul className={s.activity}>{entries.map(e => {
         const type = e.type;
@@ -1002,12 +1002,12 @@ export function TestRunFlow({ previewUserId, previewPastTests, previewRun, previ
       <StepsRail steps={SANDBOX_STEPS} current={sandboxStep(phase, { stage, allPassed, expired: !!expired })} />
       <div className={s.body}>
       {error && <div className={s.error}>{error} <button className={s.btn} onClick={() => { setError(''); setPollTick(v => v + 1); }} style={{ marginLeft: 8, minHeight: 28, padding: '4px 12px', fontSize: 'var(--fs-sm)' }}>Retry</button></div>}
-      {reconnecting && <div className={s.notice}>Reconnecting. Your last received results are shown. <button className={`${s.btn} ${s.btnSecondary}`} onClick={() => setPollTick(v => v + 1)} style={{ marginLeft: 8, minHeight: 28, padding: '4px 12px', fontSize: 'var(--fs-sm)' }}>Check now</button></div>}
+      {reconnecting && <div className={s.notice}>Reconnecting. Showing the last results we got. <button className={`${s.btn} ${s.btnSecondary}`} onClick={() => setPollTick(v => v + 1)} style={{ marginLeft: 8, minHeight: 28, padding: '4px 12px', fontSize: 'var(--fs-sm)' }}>Check now</button></div>}
 
       {booting ? <SkeletonCard label="Checking for an existing test…" style={{ maxWidth: 480 }} /> : phase === 'start' ? <>
         {/* ═══ START ═══ */}
         <h2 ref={heading} tabIndex={-1} className={s.pageTitle} style={{ fontFamily: FONT_DISPLAY }}>Test your agent</h2>
-        <p className={s.pageSub}>Check your agent works through WhiteRoom before you use it for real. About 3 minutes; it doesn’t touch your live fleet. The test link lasts 30 minutes.</p>
+        <p className={s.pageSub}>Check your agent works through WhiteRoom before it goes live. It takes about 3 minutes and doesn’t touch your live fleet. The test link lasts 30 minutes.</p>
 
         <CheckPreview />
 
@@ -1021,8 +1021,8 @@ export function TestRunFlow({ previewUserId, previewPastTests, previewRun, previ
         {/* ═══ SETUP ═══ */}
         <h2 ref={heading} tabIndex={-1} className={s.pageTitle} style={{ fontFamily: FONT_DISPLAY }}>Start your test</h2>
         <p className={s.pageSub}>{cloud
-          ? 'Tell us where your agent’s model runs. Your agent keeps its own key; this test gives it a URL to call through.'
-          : 'Paste the provider key your agent uses. We only use it to link this test to your agent’s calls; the key itself is never stored.'}</p>
+          ? 'Pick where your agent’s model runs. Your agent keeps its own key and calls through a test URL.'
+          : 'Paste the provider key your agent uses. We use it only to match your agent’s calls, and never store it.'}</p>
         <div className={`${s.card} ${s.cardBrand}`} style={{ maxWidth: 480 }}>
           <ProviderChoices value={provider} unsupported={unsupported} disabled={busy} followsKey={!cloud && (keyKind === 'anthropic' || keyKind === 'openai')} lastUsed={lastUsed} onPick={pickProvider} />
           {cloud ? (
@@ -1043,7 +1043,7 @@ export function TestRunFlow({ previewUserId, previewPastTests, previewRun, previ
         </div>
       </> : <>
         {/* ═══ WORKSPACE ═══ */}
-        {expired && <div className={s.notice}>This test has ended (the test link lasts 30 minutes). Your results are below. Download them before you start a new test.</div>}
+        {expired && <div className={s.notice}>This test has ended. Test links last 30 minutes. Download your results below before you start a new test.</div>}
 
         {/* Summary banner */}
         {run && (() => {
@@ -1092,13 +1092,13 @@ export function TestRunFlow({ previewUserId, previewPastTests, previewRun, previ
 
           <>
             <h3 className={s.sectionTitle} style={{ fontFamily: FONT_DISPLAY, marginTop: 20 }}>2. Run your agent</h3>
-            <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Run one normal task. This updates as soon as its calls arrive.</p>
+            <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Run one normal task. This updates as calls arrive.</p>
             <div className={s.diag}>
               {[
                 { label: 'WhiteRoom is ready', sub: stage >= 1 ? 'Ready for your agent' : 'Checking…', at: 1 },
                 // Done as soon as any call arrives (even before one succeeds); in progress while waiting.
                 { ...recognizedStep(run, agentId), at: 2, done: callArrived(run) },
-                { label: 'Its first call went through', sub: stage >= 3 ? `Passed through WhiteRoom${failed ? ` · ${callCount(failed.count)} failed` : ''}` : 'Waiting — run one normal task', at: 3, fail: failNotice },
+                { label: 'Its first call went through', sub: stage >= 3 ? `Passed through WhiteRoom${failed ? ` · ${callCount(failed.count)} failed` : ''}` : 'Waiting. Run one normal task', at: 3, fail: failNotice },
                 { label: 'It got a normal reply', sub: stage >= 4 ? 'Your provider answered as usual' : 'Checks your provider answered', at: 4 },
               ].map((d, i) => (
                 <div className={s.diagStep} key={i}>
@@ -1149,7 +1149,7 @@ export function TestRunFlow({ previewUserId, previewPastTests, previewRun, previ
                 {!liveCloud && <CopyButton text={language === 'env' ? SETUP_LINES[directProvider] : liveRecipe(directProvider, agentId, codeLanguage)} />}
                 <button className={`${s.btn} ${s.btnSecondary}`} onClick={() => { void downloadReport(); }} disabled={busy} style={{ fontSize: 'var(--fs-sm)' }}>Download report</button>
               </div>
-              {practice.rows && <p style={{ marginTop: 10 }}>Want more confidence before going live? <Link className={s.linkBtn} href={ROUTES.practiceTest}>Run a practice test</Link>: {PRACTICE_SUMMARY}.</p>}
+              {practice.rows && <p style={{ marginTop: 10 }}>Want to test more before going live? <Link className={s.linkBtn} href={ROUTES.practiceTest}>Run a practice test</Link>: {PRACTICE_SUMMARY}.</p>}
             </div>
           )}
 

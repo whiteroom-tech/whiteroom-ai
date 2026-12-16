@@ -148,12 +148,12 @@ export function ScopeBanners({ unavailable, capped, nameOf }: { unavailable: num
     <>
       {unavailable > 0 && (
         <Banner variant="warn">
-          {unavailable === 1 ? '1 fleet is' : `${unavailable} fleets are`} not available right now, so {unavailable === 1 ? 'it isn’t' : 'they aren’t'} counted here. Reload in a minute.
+          {unavailable === 1 ? '1 fleet isn’t' : `${unavailable} fleets aren’t`} available, so {unavailable === 1 ? 'it isn’t' : 'they aren’t'} counted here. Reload in a minute.
         </Banner>
       )}
       {capped.length > 0 && (
         <Banner variant="info">
-          {capped.map(nameOf).join(', ')} {capped.length === 1 ? 'has' : 'have'} more agents than this page lists: it shows the busiest in each, so totals here are lower than the real ones.
+          {capped.map(nameOf).join(', ')} {capped.length === 1 ? 'has' : 'have'} more agents than this page lists. Only the busiest are counted, so totals here are lower than the real ones.
         </Banner>
       )}
     </>

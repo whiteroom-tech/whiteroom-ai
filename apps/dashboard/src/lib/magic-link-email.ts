@@ -72,7 +72,7 @@ function transactionalEmail({ heading, body, cta, url, footer }: TransactionalEm
 export function magicLinkEmail(url: string): { html: string; text: string } {
   return transactionalEmail({
     heading: 'Sign in to WhiteRoom',
-    body: 'Click below to finish signing in. This link expires in 24 hours and can only be used once.',
+    body: 'Click below to finish signing in. The link works once and expires in 24 hours.',
     cta: 'Confirm sign-in',
     url,
     footer: "If you didn't request this, you can ignore this email.",
@@ -82,10 +82,10 @@ export function magicLinkEmail(url: string): { html: string; text: string } {
 export function emailChangeEmail(url: string, currentEmail: string): { html: string; text: string } {
   return transactionalEmail({
     heading: 'Confirm your new email',
-    body: `Confirm this address to move your WhiteRoom account from ${currentEmail}. The link expires in 1 hour and can only be used once. Until you confirm, sign-in stays on your current address.`,
+    body: `Confirm this address to move your WhiteRoom account from ${currentEmail}. The link works once and expires in 1 hour. Until you confirm, sign-in stays on your current address.`,
     cta: 'Confirm new email',
     url,
-    footer: "If you didn't request this, you can ignore this email — nothing will change.",
+    footer: "If you didn't request this, ignore this email and nothing will change.",
   });
 }
 

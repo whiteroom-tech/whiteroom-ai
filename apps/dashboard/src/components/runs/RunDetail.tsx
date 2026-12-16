@@ -237,7 +237,7 @@ export function RunDetail({ fleetId, authKey, runId, eventId, onAuthError, previ
         <div className="wr-page-body" style={{ padding: 24 }}>
           <Panel title="Run not found">
             <p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)', lineHeight: 1.55 }}>
-              There&rsquo;s no run <span style={{ fontFamily: FONT_MONO, color: 'var(--tx)' }}>{shift === null ? runId : `${agentId} · ${shift}`}</span> in this fleet. It may be older than your plan keeps; <Link href={ROUTES.settings} className="wr-link">see your plan &rarr;</Link>
+              There&rsquo;s no run <span style={{ fontFamily: FONT_MONO, color: 'var(--tx)' }}>{shift === null ? runId : `${agentId} · ${shift}`}</span> in this fleet. It may be older than your plan keeps. <Link href={ROUTES.settings} className="wr-link">See your plan &rarr;</Link>
             </p>
           </Panel>
         </div>
@@ -312,7 +312,7 @@ export function RunDetail({ fleetId, authKey, runId, eventId, onAuthError, previ
         )}
         {failing && data && <RefreshFailed since={updatedAt} />}
         {run?.ruleActionsUnavailable && actions.length === 0 && (
-          <p className="wr-run-flags">Rule activity for this run couldn&rsquo;t be read just now.</p>
+          <p className="wr-run-flags">Couldn&rsquo;t load rule activity for this run.</p>
         )}
         {actions.length > 0 && link && (
           <section className="wr-panel" aria-labelledby="run-rule-activity" style={{ overflow: 'hidden' }}>
@@ -347,7 +347,7 @@ export function RunDetail({ fleetId, authKey, runId, eventId, onAuthError, previ
           {!data ? (
             failing ? <LoadingLine>Couldn&rsquo;t load this run yet. Retrying&hellip;</LoadingLine> : <LoadingLine />
           ) : rows.length === 0 ? (
-            <p style={{ margin: 0, padding: '14px 20px', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{kind === 'events' ? 'No events in this run; switch to Everything to see its calls.' : 'Nothing recorded for this run.'}</p>
+            <p style={{ margin: 0, padding: '14px 20px', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{kind === 'events' ? 'No events in this run. Switch to Everything to see its calls.' : 'Nothing recorded for this run.'}</p>
           ) : (
             <ol className="wr-timeline" aria-label="What happened, oldest first">
               {rows.map((r) => (

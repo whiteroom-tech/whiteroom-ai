@@ -76,7 +76,7 @@ export function failedCallReason(f: FailedCalls, provider: SandboxProvider): str
 
 /** Checks › Your agent connects, before any call has come back: "1 call failed — Azure OpenAI refused the key (HTTP 401)." */
 export function failedCallsCheckDetail(f: FailedCalls, provider: SandboxProvider): string {
-  return `${callCount(f.count)} failed — ${failedCallReason(f, provider)}.`;
+  return `${callCount(f.count)} failed: ${failedCallReason(f, provider)}.`;
 }
 
 /**

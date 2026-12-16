@@ -558,7 +558,7 @@ describe('practice tasks in the page', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(10); });
     served = { ...served, lifecycle: 'finished' };
     await act(async () => { await vi.advanceTimersByTimeAsync(5_100); });
-    expect(text()).toContain('The sample run finished, but its result couldn’t be read just now.');
+    expect(text()).toContain('The sample run finished, but we couldn’t load its result.');
     expect(document.querySelector(`a[href="/sandbox/practice?run=${RUN}"]`)).not.toBeNull();
   });
 

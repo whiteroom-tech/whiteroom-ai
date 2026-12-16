@@ -168,9 +168,9 @@ describe('cost, limitations, reasons, how-to', () => {
     expect(howtoParagraphs('bad_endings', {})).toHaveLength(2);
   });
 
-  it('a workaround names the rule and the tool, and says it is worth a look', () => {
+  it('a workaround names the rule and the tool, and says it may be getting around the rule', () => {
     const text = (m: DiagnosisMeasures) => sentenceText(findingSentence('review_block_workaround', m));
-    expect(text({ workarounds: 1, toolName: 'post_webhook', ruleType: 'tool_list' })).toBe('After a Tool list rule blocked a call, it used post_webhook, a tool it hadn’t used before this week. Worth a look: it may be getting around the rule.');
+    expect(text({ workarounds: 1, toolName: 'post_webhook', ruleType: 'tool_list' })).toBe('After a Tool list rule blocked a call, it used post_webhook, a tool it hadn’t used before this week. It may be getting around the rule.');
     expect(text(MEASURES.review_block_workaround)).toContain('This happened 2 times.');
     expect(text({ ...MEASURES.review_block_workaround, ruleType: 'keyword' })).toContain('After a Keywords rule blocked a call');
     expect(notMeasuredShort('few_prior_calls', 'x')).toBe('needs more calls before a block to compare');
@@ -213,7 +213,7 @@ describe('cost, limitations, reasons, how-to', () => {
     const prov = sentenceText(findingSentence('review_provider_failures', MEASURES.review_provider_failures));
     expect(prov).toContain('This usually comes from the AI provider, not your agent.');
     expect(sentenceText(findingSentence('review_provider_failures', {}))).toBe('Calls to the AI provider are failing. This usually comes from the provider, not your agent.');
-    expect(sentenceText(findingSentence('review_tool_silence', MEASURES.review_tool_silence))).toContain('so it may be stuck and not finishing its work.');
+    expect(sentenceText(findingSentence('review_tool_silence', MEASURES.review_tool_silence))).toContain('so it may be stuck.');
     expect(sentenceText(findingSentence('review_tool_errors', MEASURES.review_tool_errors))).toContain('of all the agent’s tool calls returned an error');
     const churn = howtoParagraphs('handover_churn', {});
     expect(churn).toHaveLength(3);

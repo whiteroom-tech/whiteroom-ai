@@ -98,8 +98,8 @@ export function SavedInTotal({ whiteRoomMicros, partial, route }: { whiteRoomMic
       )}
       <p className="wr-cap" style={{ margin: '6px 0 0' }}>
         {route.measured
-          ? `Model routing is measured against runs left on the model asked for, over whole days, so it can cover a little more than the range shown.${route.partOfFleet ? ' It covers part of your fleet so far: the rest needs more runs.' : ''}`
-          : 'Model routing is an estimate until enough runs are measured: the same calls at the two models’ list prices.'}
+          ? `Model routing is measured against runs that stayed on the requested model, over whole days. It can cover a little more than the range shown.${route.partOfFleet ? ' It covers part of your fleet so far. The rest needs more runs.' : ''}`
+          : 'Model routing is an estimate until enough runs are measured. It compares the same calls at both models’ list prices.'}
         {' '}WhiteRoom doesn’t charge for it.
       </p>
     </div>
@@ -155,7 +155,7 @@ export function TokensCompare({ days, usdByDay, range, unavailable = false, star
             <div className="wr-tokens__track"><div className="wr-tokens__bar wr-tokens__bar--with" style={{ width: `calc((100% - 72px) * ${(used / without).toFixed(3)})` }} /><strong>{fmtTokens(used)}</strong></div>
           </div>
           <p className="wr-cap" style={{ margin: 0, padding: '4px 20px 12px' }}>
-            {!fewer && 'Nothing saved in this range. '}The input your agents sent to the models {inRange(label)}, with WhiteRoom and an estimate without it. Includes cached input; output isn’t counted.
+            {!fewer && 'Nothing saved in this range. '}Input your agents sent to the models {inRange(label)}, with WhiteRoom and estimated without it. Includes cached input, not output.
             {energy && <> About {energy.replace(/^≈/, '')} less energy, estimated from the tokens saved.</>}
           </p>
         </>

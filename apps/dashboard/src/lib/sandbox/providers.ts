@@ -73,7 +73,7 @@ export const CLOUD_FIELDS: Record<CloudProvider, {
     endpointLabel: 'AWS region',
     endpointPlaceholder: 'us-east-1',
     endpointHelp: 'The region your Claude models run in, as shown in the Bedrock console.',
-    keyNote: 'This test needs a Bedrock API key (Bedrock console → API keys). IAM credentials aren’t supported here. Your agent keeps its key; you don’t paste it here.',
+    keyNote: 'This test needs a Bedrock API key (Bedrock console → API keys). IAM credentials aren’t supported here. Your agent keeps its key. You don’t paste it here.',
   },
 };
 

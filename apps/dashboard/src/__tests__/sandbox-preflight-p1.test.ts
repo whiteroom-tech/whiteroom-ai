@@ -25,7 +25,7 @@ describe('a live connection test', () => {
 
   it('says the 30 minutes is the test link’s lifetime: the timer’s title and the ended notice', () => {
     expect(render(run({}))).toContain('title="The test link lasts 30 minutes, then the test ends. Results stay in Past tests."');
-    expect(render(run({ expiresInSeconds: 0 }))).toContain('This test has ended (the test link lasts 30 minutes). Your results are below.');
+    expect(render(run({ expiresInSeconds: 0 }))).toContain('This test has ended. Test links last 30 minutes. Download your results below');
   });
 });
 

@@ -138,9 +138,9 @@ export function SettingsView({
   useLinkedSection(sections);
   const [banner, setBanner] = useState<Notice>(
     billingResult === 'success'
-      ? { tone: 'ok', text: 'Subscription active. It can take a moment for new limits to reach your fleets.' }
+      ? { tone: 'ok', text: 'Subscription active. New limits can take a moment to reach your fleets.' }
       : billingResult === 'cancelled'
-        ? { tone: 'bad', text: 'Checkout cancelled — nothing was charged.' }
+        ? { tone: 'bad', text: 'Checkout cancelled. You weren\'t charged.' }
         : null,
   );
 
@@ -518,7 +518,7 @@ function Meter({ label, used, limit, over }: { label: string; used: number; limi
       <div className="wr-settings-stat__num" style={{ color: over ? 'var(--warn)' : undefined }}>{used} / {limit}</div>
       {over
         ? <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 500, color: 'var(--warn)' }}>{over}</div>
-        : used >= limit && <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 500, color: 'var(--tx2)' }}>At the limit: another one is refused</div>}
+        : used >= limit && <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 500, color: 'var(--tx2)' }}>At the limit. New ones are refused.</div>}
     </div>
   );
 }

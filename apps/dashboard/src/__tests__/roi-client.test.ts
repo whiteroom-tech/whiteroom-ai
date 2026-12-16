@@ -67,7 +67,7 @@ describe('import: the fragment hand-off', () => {
     expect(replaceState).toHaveBeenCalled();
     expect(window.sessionStorage.getItem(PENDING_ESTIMATE_KEY)).toBeNull();
     expect(assign).not.toHaveBeenCalled();
-    expect(el.textContent).toContain('could not be read');
+    expect(el.textContent).toContain('couldn’t be read');
     expect(el.textContent).not.toContain('existing WhiteRoom accounts');
   });
 
@@ -201,7 +201,7 @@ describe('editor: remove-scenario wording and the notes error', () => {
     const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
     await act(async () => { set.call(notes, 'pasted\u0007text'); notes.dispatchEvent(new Event('input', { bubbles: true })); });
     await act(async () => { button('Save').click(); });
-    expect(page()).toContain('Some inputs need fixing before you can save.');
+    expect(page()).toContain('Fix the inputs marked in Assumptions before saving.');
     const err = document.getElementById('bc-expected-notes-err');
     expect(err?.textContent).toMatch(/hidden character/);
     expect(notes.getAttribute('aria-invalid')).toBe('true');

@@ -80,8 +80,8 @@ export function scoreParts(a: Pick<AgentScore, 'completeRate' | 'costDiligence' 
   const [clean, cost, speed] = scoreWedges(a);
   return [
     { label: clean.label, value: clean.value, measures: 'Share of its calls that finished cleanly: not failed, blocked, cancelled or cut off.', missing: 'No calls in the last 7 days.' },
-    { label: speed.label, value: speed.value, measures: 'Its typical response time compared with your fleet’s. 10 means as fast or faster; lower the slower it is.', missing: 'Too few calls to time.' },
-    { label: cost.label, value: cost.value, measures: 'What it spends compared with the typical cost for its task type. 10 at or under; lower the more it overspends.', missing: 'Needs a task type and a finished call.' },
+    { label: speed.label, value: speed.value, measures: 'Its typical response time against your fleet’s. 10 is as fast or faster; slower scores lower.', missing: 'Too few calls to time.' },
+    { label: cost.label, value: cost.value, measures: 'What it spends against the typical cost for its task type. 10 is at or under; overspending scores lower.', missing: 'Needs a task type and a finished call.' },
   ];
 }
 

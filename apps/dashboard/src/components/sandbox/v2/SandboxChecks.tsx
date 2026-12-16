@@ -72,7 +72,7 @@ export const practiceHref = (agentId: string | null | undefined) =>
 /** While a practice test of this agent is open, the report reads practice runs again this often. */
 const PRACTICE_REREAD_MS = 10_000;
 const PRACTICE_REREAD_HIDDEN_MS = 30_000;
-export const RUN_NOW = 'Run your agent as you normally do. Checks start by themselves.';
+export const RUN_NOW = 'Run your agent as usual. Checks start on its first call.';
 /** The current step's card: the page moves focus to its heading when the step changes. */
 export const STEP_CARD_ID = 'sandbox-step';
 /** The usual fixes show after this long with no call. */
@@ -400,7 +400,7 @@ export function SandboxChecks({ fleet, sandboxFleetId, preview, onStale, onState
                 <p className={v.status}><span className={v.still} aria-hidden="true" />{isSample ? 'The sample agent stopped calling' : 'Your agent stopped calling'}</p>
                 <p className={v.text}>
                   Last call {lastCallAt ? timeAgo(lastCallAt, now) : 'a while ago'}, {decidedCount(state)} of {SCORED_CHECKS.length} checks done.
-                  {' '}{isSample ? 'Finish now to see what we have.' : 'Run your agent again to carry on, or finish now to see what we have.'}
+                  {' '}{isSample ? 'Finish now to see results.' : 'Run your agent again to carry on, or finish now to see results.'}
                 </p>
                 <div className={v.actions}><Button size={32} variant="primary" onClick={finish} busy={busy} busyLabel="Finishing…">Finish now</Button></div>
               </div>
@@ -542,7 +542,7 @@ export function SuspendedNext({ canBuy }: { canBuy: boolean }) {
 /** Under the title while the sample runs. */
 export const SAMPLE_RUNNING = 'A small support agent working through customer tickets. Checks start on its first call.';
 /** Above the sample's verdict. */
-export const SAMPLE_NOTE = 'It retries too fast on purpose, so you can see what a fix looks like.';
+export const SAMPLE_NOTE = 'It retries too fast on purpose, to show what a fix looks like.';
 
 /** What the sample's report offers: connecting your own key (the next step), and running the sample again. */
 export interface SampleActions {

@@ -280,7 +280,7 @@ describe('Agent health › Download report', () => {
     const link = () => [...m.el.querySelectorAll('button')].find((b) => /report|Preparing/.test(b.textContent ?? '')) as HTMLButtonElement;
     await act(async () => { link().click(); });
     await flush();
-    expect(m.el.querySelector('[role="alert"]')?.textContent).toBe('The report couldn’t be made. Try again.');
+    expect(m.el.querySelector('[role="alert"]')?.textContent).toBe('Couldn’t make the report. Try again.');
     expect(link().textContent).toBe('Download report');
     expect(link().disabled).toBe(false);
     m.root.unmount();

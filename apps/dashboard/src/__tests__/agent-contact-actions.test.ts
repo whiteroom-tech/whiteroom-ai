@@ -65,7 +65,7 @@ describe('agent contact actions', () => {
 
   it('says so when the fleet keeps as many contacts as it can', async () => {
     m.write.mockResolvedValueOnce(false);
-    expect(await setAgentContact('f1', 'a1', 'mate')).toEqual({ ok: false, error: 'This fleet has as many contacts as it can keep. Clear one first.' });
+    expect(await setAgentContact('f1', 'a1', 'mate')).toEqual({ ok: false, error: 'This fleet is at its contact limit. Clear one first.' });
   });
 
   it('refuse a person outside the owner’s organization, and a bad agent id', async () => {

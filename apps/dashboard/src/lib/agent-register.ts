@@ -127,7 +127,7 @@ export const TOLD = 'You told us';
 export const REGISTER_TITLE = 'Register';
 export const REGISTER_NOTE = 'What you tell us about this agent. Each answer is marked “You told us”. WhiteRoom doesn’t check it.';
 export const REGISTER_NOTE_REVIEWER = 'What the owner told us about this agent. WhiteRoom doesn’t check it.';
-export const NOT_NOTED = 'Saved. Not in the audit trail yet: this WhiteRoom server can’t record it yet.';
+export const NOT_NOTED = 'Saved. This WhiteRoom server can’t add it to the audit trail yet.';
 export const NOTE_FAILED = 'Saved, but it isn’t in the audit trail yet.';
 /** The engine answered 404 agent_not_found: it doesn't know the agent yet (never registered, no production call). */
 export const NOTE_AGENT_NOT_FOUND = 'Saved, but not in the audit trail yet: WhiteRoom hasn’t seen this agent. Save again after it makes a call.';
@@ -180,7 +180,7 @@ export function checkEntry(input: unknown, agentId: string, today = new Date(Dat
   if (typeof e.useCase !== 'string') return fail('Use case must be text.');
   const useCase = e.useCase.trim();
   if (useCase.length > LIMITS.useCase) return fail(`Use case can be at most ${LIMITS.useCase} characters.`);
-  if (CONTROL_BUT_LINES.test(useCase)) return fail('Use case has a character it can’t keep.');
+  if (CONTROL_BUT_LINES.test(useCase)) return fail('Use case has a character that can’t be saved.');
   if (!nullOr(e.area, (v): v is Area => oneOf(AREAS, v))) return fail('Pick an operational area from the list.');
   if (!nullOr(e.consumerImpact, isBool) || !nullOr(e.financialImpact, isBool)) return fail('Impact is Yes, No or not answered.');
   if (!nullOr(e.decisionRole, (v): v is DecisionRole => oneOf(DECISION_ROLES, v))) return fail('Pick a role in decisions from the list.');
@@ -193,7 +193,7 @@ export function checkEntry(input: unknown, agentId: string, today = new Date(Dat
     const what = t.what.trim();
     if (!isPastDate(t.on, today)) return fail('Last tested needs a real date, not in the future.');
     if (what.length > LIMITS.testedWhat) return fail(`What was tested can be at most ${LIMITS.testedWhat} characters.`);
-    if (CONTROL_BUT_LINES.test(what)) return fail('What was tested has a character it can’t keep.');
+    if (CONTROL_BUT_LINES.test(what)) return fail('What was tested has a character that can’t be saved.');
     lastTested = { on: t.on, what };
   }
 
@@ -209,7 +209,7 @@ export function checkEntry(input: unknown, agentId: string, today = new Date(Dat
     if (!name || !where) return fail('Each piece of evidence needs a name and where to find it.');
     if (name.length > LIMITS.evidenceName) return fail(`An evidence name can be at most ${LIMITS.evidenceName} characters.`);
     if (where.length > LIMITS.evidenceWhere) return fail(`Where to find evidence can be at most ${LIMITS.evidenceWhere} characters.`);
-    if (CONTROL.test(name) || CONTROL.test(where)) return fail('Evidence has a character it can’t keep.');
+    if (CONTROL.test(name) || CONTROL.test(where)) return fail('Evidence has a character that can’t be saved.');
     if (LINKISH.test(where) && !isHttpsLink(where)) return fail('An evidence link must start with https:// and have no spaces.');
     evidence.push({ name, where });
   }
@@ -227,7 +227,7 @@ export function checkEntry(input: unknown, agentId: string, today = new Date(Dat
     if (!tool) return fail('A tool label needs the tool’s name.');
     if (tool.length > LIMITS.tool) return fail(`A tool name can be at most ${LIMITS.tool} characters.`);
     if (system.length > LIMITS.system) return fail(`A system can be at most ${LIMITS.system} characters.`);
-    if (CONTROL.test(tool) || CONTROL.test(system)) return fail('A tool label has a character it can’t keep.');
+    if (CONTROL.test(tool) || CONTROL.test(system)) return fail('A tool label has a character that can’t be saved.');
     if (seen.has(tool)) return fail(`${tool} is labeled twice.`);
     seen.add(tool);
     if (!x.dataTypes.every((d) => typeof d === 'string' && DATA_TYPE_SET.has(d))) return fail('Pick data types from the list.');

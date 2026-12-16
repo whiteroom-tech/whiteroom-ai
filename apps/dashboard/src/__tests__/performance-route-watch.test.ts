@@ -120,7 +120,7 @@ describe('Model routing on Performance', () => {
     it('says what routing saved against the runs it left alone, and where that figure is counted', () => {
       const t = text(render(net(40, 30, 12_400_000)));
       expect(t).toContain('Model routing · measured $12.40 saved · 40 routed runs, 30 left on the model asked for');
-      expect(t).toContain('What routed runs cost against runs left on the model asked for. It is in Saved in total, under Cost, and not in Saved by WhiteRoom.');
+      expect(t).toContain('What routed runs cost against runs left on the model asked for. It counts in Saved in total, under Cost, not in Saved by WhiteRoom.');
     });
 
     it('says how far calls with missing usage could move the figure, in the figure\'s own words', () => {
@@ -340,7 +340,7 @@ describe('Saved in total: Saved by WhiteRoom with what Model routing saved', () 
   it('adds the two and shows each part, the estimate said as one', () => {
     const t = row(5_000_000, watch({ routed: { calls: 10, unpricedCalls: 0, baselineMicros: 9_000_000, costMicros: 3_000_000 } }));
     expect(t).toContain('Saved in total $11.00 · $5.00 from less input sent and caching · $6.00 from Model routing (estimate)');
-    expect(t).toContain('Model routing is an estimate until enough runs are measured: the same calls at the two models’ list prices. WhiteRoom doesn’t charge for it.');
+    expect(t).toContain('Model routing is an estimate until enough runs are measured. It compares the same calls at both models’ list prices. WhiteRoom doesn’t charge for it.');
   });
 
   it('marks the figure as a lower bound when some routed calls or runs had no price', () => {
@@ -354,7 +354,7 @@ describe('Saved in total: Saved by WhiteRoom with what Model routing saved', () 
   it('says so when the measured figure covers only part of the fleet', () => {
     const part = watch({ net: { routed: arm(40), control: arm(30), unpricedPeriods: 0, savedMicros: 4_000_000, groups: { measured: 1, waiting: 2 } } });
     expect(routeSaved(part)).toMatchObject({ measured: true, partOfFleet: true });
-    expect(row(5_000_000, part)).toContain('It covers part of your fleet so far: the rest needs more runs. WhiteRoom doesn’t charge for it.');
+    expect(row(5_000_000, part)).toContain('It covers part of your fleet so far. The rest needs more runs. WhiteRoom doesn’t charge for it.');
     const whole = watch({ net: { routed: arm(40), control: arm(30), unpricedPeriods: 0, savedMicros: 4_000_000, groups: { measured: 3, waiting: 0 } } });
     expect(row(5_000_000, whole)).not.toContain('part of your fleet');
   });
@@ -364,7 +364,7 @@ describe('Saved in total: Saved by WhiteRoom with what Model routing saved', () 
     const t = row(5_000_000, net(-2_000_000));
     expect(t).toContain('Saved in total $3.00 · $5.00 from less input sent and caching · $2.00 more spent by Model routing');
     expect(t).not.toContain('(estimate)');
-    expect(t).toContain('Model routing is measured against runs left on the model asked for, over whole days, so it can cover a little more than the range shown. WhiteRoom doesn’t charge for it.');
+    expect(t).toContain('Model routing is measured against runs that stayed on the requested model, over whole days. It can cover a little more than the range shown. WhiteRoom doesn’t charge for it.');
     expect(row(1_000_000, net(-4_000_000))).toContain('Saved in total −$3.00 ·');
   });
 });

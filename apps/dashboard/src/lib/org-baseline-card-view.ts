@@ -485,7 +485,7 @@ export function enforceConfirm(name: string, response: OrgRuleResponse, fleets: 
     : `${when} it would have acted ${fmtCount(total)} time${total === 1 ? '' : 's'} in ${hit.length} fleet${hit.length === 1 ? '' : 's'}: ${hit.map((x) => `${x.fleetId} (${fmtCount(x.n)})`).join(', ')}.`;
   const parts = [`When it acts, it will ${ACTS[response]}.`, past];
   if (opts.paramsEdited && !opts.wasOff) parts.push(CURRENT);
-  if (opts.weaker) parts.push('This change also loosens its settings, so fleets that rely on it will be less protected.');
+  if (opts.weaker) parts.push('It also loosens the settings, so fleets that rely on it are less protected.');
   return { title: `Enforce the ${name} in ${fleets} fleet${fleets === 1 ? '' : 's'}?`, body: parts.join(' ') };
 }
 

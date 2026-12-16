@@ -67,7 +67,7 @@ function FleetStatus({ f, now }: { f: OrgFleetRow; now: number | null }) {
   return <span className={css.mute}>{Number.isFinite(seen) ? `Last seen ${ago(f.lastHeartbeat)}` : 'Never seen'}</span>;
 }
 
-const FLEETS_DOWN_HINT = 'Live state is unavailable right now — the engine could not be reached. Fleet ownership below is still current.';
+const FLEETS_DOWN_HINT = 'Couldn’t reach WhiteRoom, so live state isn’t shown. Fleet ownership below is current.';
 
 /** Fleets: one closed row ("6 fleets"; the tiles above carry the totals); the table and the people filter inside. */
 export function FleetsRow({ fleets, members, windowDays, fleetHref }: {
@@ -137,7 +137,7 @@ export function FleetsRow({ fleets, members, windowDays, fleetHref }: {
                       </>
                     ) : (
                       <span role="cell" aria-colspan={3} className={`${css.mute} ${css.span3}`}>
-                        {down ? 'Usage unavailable' : 'No activity recorded on the engine yet'}
+                        {down ? 'Usage unavailable' : 'No activity yet'}
                       </span>
                     )}
                   </div>

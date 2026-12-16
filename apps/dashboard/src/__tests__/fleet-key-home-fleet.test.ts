@@ -67,9 +67,9 @@ it('the cleared line survives a reload, only for the fleet that replaced the ret
 });
 
 it('an error from the server is shown with Retry, and no fleet page', async () => {
-  m.open.mockResolvedValue({ kind: 'error', error: 'Could not load your fleet. Please reload and try again.' });
+  m.open.mockResolvedValue({ kind: 'error', error: 'Couldn’t load your fleet. Reload to try again.' });
   await mount();
-  expect(el.textContent).toContain('Could not load your fleet. Please reload and try again.');
+  expect(el.textContent).toContain('Couldn’t load your fleet. Reload to try again.');
   expect(el.textContent).toContain('Retry');
   expect(seen.props).toBeNull();
 });
@@ -77,7 +77,7 @@ it('an error from the server is shown with Retry, and no fleet page', async () =
 it('a failed call to the server shows the load error', async () => {
   m.open.mockRejectedValue(new Error('network'));
   await mount();
-  expect(el.textContent).toContain('Could not load your fleet. Please reload and try again.');
+  expect(el.textContent).toContain('Couldn’t load your fleet. Reload to try again.');
 });
 
 it('over the sign-up cap: says when the Sandbox opens', async () => {

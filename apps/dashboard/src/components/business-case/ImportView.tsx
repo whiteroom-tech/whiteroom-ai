@@ -87,7 +87,7 @@ export function ImportView({ signedIn, preview }: { signedIn: boolean; preview?:
     setError(''); keep(e); setShown({ kind: 'estimate', estimate: e });
   };
 
-  const badLine = 'The numbers in that link could not be read. Open the calculator again, or import the estimate file.';
+  const badLine = 'The numbers in that link couldn’t be read. Open the calculator again, or import the estimate file.';
   return (
     // The standard page body, as the list and plan pages: centred, padded 24px.
     <div className="wr-page-body wr-page-body--pad">

@@ -62,10 +62,10 @@ describe('§3.10: the Sandbox refusal codes in the dashboard’s words', () => {
     expect(plain(R.practiceLimitLine(RESET, NOW, KOL))).toBe("You've used today's practice runs. You can start more tomorrow at 5:30 AM your time.");
     expect(plain(R.callsLimitLine(RESET, NOW, NY))).toBe("Your Sandbox hit today's limit of 1,000 calls. It takes calls again at 8:00 PM your time.");
     expect(plain(R.callsLimitLine(RESET, NOW, KOL))).toBe("Your Sandbox hit today's limit of 1,000 calls. It takes calls again tomorrow at 5:30 AM your time.");
-    expect(plain(R.FREE_PAUSED_LINE)).toBe("Sandbox isn't taking new runs right now. Nothing you set up is lost. Try again later.");
-    expect(plain(R.FREE_PAUSED_STOPPED)).toBe("Stopped: Sandbox isn't taking runs right now. Run it again later.");
+    expect(plain(R.FREE_PAUSED_LINE)).toBe("Sandbox isn't taking new runs. Your setup is kept. Try again later.");
+    expect(plain(R.FREE_PAUSED_STOPPED)).toBe("Stopped: Sandbox isn't taking runs. Run it again later.");
     expect(R.SANDBOX_BUSY_LINE).toBe('Sandbox is busy. Try again in a moment.');
-    expect(plain(R.DB_UNAVAILABLE_LINE)).toBe("Sandbox can't take calls right now. Try again in a moment.");
+    expect(plain(R.DB_UNAVAILABLE_LINE)).toBe("Sandbox can't take calls. Try again in a moment.");
     expect(R.SAMPLE_BUDGET_LINE).toBe('Our sample agent is done for today. You can still use your own key.');
     expect(plain(R.NETWORK_LINE)).toBe("That didn't work. Check your connection and try again.");
   });
@@ -103,7 +103,7 @@ describe('§3.10: the Sandbox refusal codes in the dashboard’s words', () => {
     expect(await refusalResponse(503, { error: 'x', reason: 'free_paused' }, null).json()).toEqual({ error: R.FREE_PAUSED_LINE, reason: 'free_paused', code: 'free_paused' });
     const other = refusalResponse(503, { error: 'Couldn’t start the sample right now.', reason: 'sandbox' }, '5');
     expect(other.status).toBe(503);
-    expect(await other.json()).toEqual({ error: 'The Sandbox couldn’t do that right now. Try again in a moment.' });
+    expect(await other.json()).toEqual({ error: 'The Sandbox couldn’t do that. Try again in a moment.' });
     // A resetAt that isn't an ISO time, or on a code that isn't a daily limit, is dropped; unknown codes too.
     expect(await refusalResponse(402, { error: 'x', code: 'sandbox_daily_limit', resetAt: 'tomorrow' }, null).json()).toEqual({ error: 'x', code: 'sandbox_daily_limit' });
     expect(await refusalResponse(400, { error: 'x', code: 'made_up', resetAt: RESET }, null).json()).toEqual({ error: 'x' });

@@ -275,7 +275,7 @@ describe('replaceProxyUrls', () => {
 
   it('a request that went out unanswered says the outcome is unknown', async () => {
     fetchMock.mockRejectedValue(new Error('timeout'));
-    expect(await replaceProxyUrls({ disconnect: [], reissueCloudIdentityKeys: false })).toMatchObject({ ok: false, error: expect.stringMatching(/isn’t known whether the URLs changed/) });
+    expect(await replaceProxyUrls({ disconnect: [], reissueCloudIdentityKeys: false })).toMatchObject({ ok: false, error: expect.stringMatching(/unclear whether the URLs changed/) });
   });
 
   it('tells a restart from a refusal', async () => {
