@@ -9,7 +9,7 @@ import type { RiskAgent } from '@/lib/data-risk';
 import { count, type FootprintLoad } from '@/lib/footprint';
 import { AGENT_ID_UNSUPPORTED } from '@/lib/engine-agent-id';
 import { PLANS } from '@/lib/plans';
-import { hasGap, type Gap, type SuggestedLevel } from '@/lib/suggested-risk';
+import { hasGap, unguardedTools, type Gap, type SuggestedLevel } from '@/lib/suggested-risk';
 import { packOnPick, type PacksLoad } from '@/lib/packs';
 
 export const DATA_RISK_TITLE = 'Data and Risk';
@@ -111,15 +111,17 @@ export function seenUsingText(load: FootprintLoad): string | null {
 /**
  * The Footprint row on Data and Risk (collapsed view Rev 1): its closed line, "2 models · 5 tools · 1 place off the
  * list", with "N unguarded" and "may be incomplete" when so, and whether it opens by itself: the footprint may be
- * incomplete, a tool has no rule guarding it, a place is off the list, or the read failed (its Try again is inside).
+ * incomplete, a tool asked for has no rule guarding it (as the Gap counts it: none while rules are off), a place is
+ * off the list, or the read failed (its Try again is inside; said in red).
  */
-export function footprintRow(load: FootprintLoad): { line: string; attention: boolean } {
+export function footprintRow(load: FootprintLoad): { line: string; attention: boolean; tone?: 'warn' | 'bad' } {
   if (load.kind === 'loading') return { line: 'Loading…', attention: false };
-  if (load.kind === 'error') return { line: 'Couldn’t load', attention: true };
+  if (load.kind === 'error') return { line: 'Couldn’t load', attention: true, tone: 'bad' };
   if (load.kind === 'hidden') return { line: 'Not available', attention: false };
   const f = load.footprint;
+  if (f.calls.read === 0) return { line: 'No calls yet', attention: false };
   const plus = (text: string, cut: boolean) => (cut ? text.replace(/^(\S+)/, '$1+') : text);
-  const unguarded = f.tools.filter((t) => t.guards.length === 0).length;
+  const unguarded = unguardedTools(f).length;
   const parts = [
     plus(n(f.models.length, 'model', 'models'), f.modelsCut),
     plus(n(f.tools.length, 'tool', 'tools'), f.toolsCut),
@@ -127,7 +129,8 @@ export function footprintRow(load: FootprintLoad): { line: string; attention: bo
   ];
   if (unguarded > 0) parts.push(`${count(unguarded)} unguarded`);
   if (f.mayBeIncomplete) parts.push('may be incomplete');
-  return { line: parts.join(' · '), attention: f.mayBeIncomplete || unguarded > 0 || f.destinations.length > 0 };
+  const attention = f.mayBeIncomplete || unguarded > 0 || f.destinations.length > 0;
+  return attention ? { line: parts.join(' · '), attention, tone: 'warn' } : { line: parts.join(' · '), attention };
 }
 
 /**

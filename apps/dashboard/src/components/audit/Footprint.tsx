@@ -138,11 +138,11 @@ export function FootprintSection({ load, onRetry, labels = {}, onUseAsLabel, row
    */
   onUseAsLabel?: UseAsLabel;
   /**
-   * Data and Risk's collapsed view: the block is one row that says `line` while closed, open by itself while
+   * Data and Risk's collapsed view: the block is one row that says `line` (in `tone`'s colour) while closed, open by itself while
    * `attention` (until the viewer opens or closes it), with "What the footprint doesn't show" a closed row inside.
    * `first`: nothing above it in its card. Left out (a review): the block as it always was. One per page (its ids are fixed).
    */
-  row?: { line: string; attention: boolean; first?: boolean };
+  row?: { line: string; attention: boolean; tone?: 'warn' | 'bad'; first?: boolean };
 }) {
   const [picked, setPicked] = useState<boolean | null>(null);
   if (load.kind === 'hidden') return null;
@@ -155,7 +155,7 @@ export function FootprintSection({ load, onRetry, labels = {}, onUseAsLabel, row
       <div aria-label={FOOTPRINT_TITLE} role="region" data-footprint data-footprint-row={open ? 'open' : 'closed'}>
         <Disclosure heading first={row.first} controls="footprint-body" open={open} onToggle={() => setPicked(!open)}
           label={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>{FOOTPRINT_TITLE}<Tag tone="muted">{SAW}</Tag></span>}
-          note={<span data-footprint-line style={row.attention ? { color: 'var(--warn-tx)' } : undefined}>{row.line}</span>}>
+          note={<span data-footprint-line data-tone={row.tone} style={row.tone ? { color: row.tone === 'bad' ? 'var(--bad)' : 'var(--warn-tx)' } : undefined}>{row.line}</span>}>
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, padding: '0 20px 16px' }}>{content}</div>
         </Disclosure>
       </div>

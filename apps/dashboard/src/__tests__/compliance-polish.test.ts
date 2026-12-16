@@ -147,8 +147,10 @@ describe('Protection gaps: the card', () => {
 
   it('lists fleet settings first, then agent gaps, three lines, then "N more gaps", which opens the rest', async () => {
     await mount(status(many, { tools: h('div') }));
-    // The row's own heading, then its two groups.
-    expect([...gapsCard()!.querySelectorAll('h3')].map((x) => x.textContent)).toEqual(['›Protection gaps2 fleet settings · 5 agent gaps · 3 didn’t pass', 'Fleet settings', 'Agent gaps']);
+    // The row's own heading (h3), then its two groups under it (h4).
+    expect([...gapsCard()!.querySelectorAll('h3')].map((x) => x.textContent)).toEqual(['›Protection gaps2 fleet settings · 5 agent gaps · 3 didn’t pass']);
+    expect([...gapsCard()!.querySelectorAll('h4')].map((x) => x.textContent)).toEqual(['Fleet settings', 'Agent gaps']);
+    expect(gapsCard()!.getAttribute('aria-label')).toBe('Protection gaps');
     expect(gapRows().map((r) => r.getAttribute('data-gap'))).toEqual(['own_key_enforced', 'tools_tagged', 'tagged_tools_blocked']);
     const more = button('›4 more gaps')!;
     expect(more.getAttribute('aria-expanded')).toBe('false');

@@ -36,6 +36,7 @@ const { AGENTS_PER_PAGE } = await import('@/lib/agent-paging');
 const { pageOf } = await import('@whiteroom/ui/paging');
 const { FOOTPRINTS_AT_ONCE, SUGGESTED_LABEL } = await import('@/lib/suggested-risk');
 const { SAMPLE_FLEET, SAMPLE_USER, SAMPLES, sampleAgents, samplePacks, sampleReads } = await import('@/app/dev/data-risk/sample');
+const { SAMPLE_FOOTPRINT } = await import('@/app/dev/industry/review-samples');
 type SampleState = import('@/app/dev/data-risk/sample').SampleState;
 type Opts = Parameters<typeof sampleReads>[0] & { agent?: string | null; registerDeps?: Parameters<typeof DataRiskPage>[0]['registerDeps'] };
 
@@ -424,6 +425,20 @@ describe('a fleet within one read: read once, ordered across its pages', () => {
     expect(rowOf(target).getAttribute('aria-selected')).toBe('true');
   });
 
+  it('30 agents, Next with no agent in the address: the new page’s register is read once, for the agent it lands on', async () => {
+    const reg: string[] = [];
+    await mount({ agents: 30 }, (s) => { const real = s.readRegister; s.readRegister = (f, a) => { reg.push(a); return real(f, a); }; });
+    expect(reg).toHaveLength(1);
+    await next();
+    await settle();
+    // One more read, for the selected row of page 2 once its order settled, and the selection is that row.
+    expect(reg).toHaveLength(2);
+    const sel = all('[role="row"][aria-selected="true"]');
+    expect(sel).toHaveLength(1);
+    expect(sel[0].textContent).toContain(reg[1]);
+    expect(sel[0]).toBe(all('[role="row"]').filter((r) => r.querySelector('[data-suggested]'))[0]);
+  });
+
   it('30 agents: a page at a time, ordered within the page, and the footnote says so', async () => {
     const calls = newCalls();
     await mount({ agents: 30, calls });
@@ -680,10 +695,22 @@ describe('the Footprint row (collapsed view)', () => {
     expect(el.querySelector('[data-footprint]')!.textContent).toContain('Places its tools sent to');
   });
 
-  it('footprintRow: loading, failed and hidden reads', () => {
+  it('footprintRow: loading, failed (in red) and hidden reads, and no calls yet', () => {
     expect(view.footprintRow({ kind: 'loading' })).toEqual({ line: 'Loading…', attention: false });
-    expect(view.footprintRow({ kind: 'error' })).toEqual({ line: 'Couldn’t load', attention: true });
+    expect(view.footprintRow({ kind: 'error' })).toEqual({ line: 'Couldn’t load', attention: true, tone: 'bad' });
     expect(view.footprintRow({ kind: 'hidden' })).toEqual({ line: 'Not available', attention: false });
+    expect(view.footprintRow({ kind: 'ok', footprint: { ...SAMPLE_FOOTPRINT, calls: { ...SAMPLE_FOOTPRINT.calls, read: 0 } } })).toEqual({ line: 'No calls yet', attention: false });
+  });
+
+  it('footprintRow counts unguarded tools as the Gap does: only tools asked for, and none while rules are off', () => {
+    const calm = { ...SAMPLE_FOOTPRINT, destinations: [] };
+    // deny_claim and read_claim are asked for with no guard; web_search is run by the provider with no guard too.
+    expect(view.footprintRow({ kind: 'ok', footprint: calm }).line).toMatch(/ · 3 unguarded$/);
+    // Offered but never asked for, with no guard: not counted.
+    const offeredOnly = { ...calm, tools: calm.tools.map((t) => ({ ...t, guards: t.requested > 0 ? ['blocked' as const] : [] })) };
+    expect(view.footprintRow({ kind: 'ok', footprint: offeredOnly })).toEqual({ line: '2 models · 5 tools · 0 places off the list', attention: false });
+    // Rules off: no tool reads as unguarded, so the row stays closed and plain.
+    expect(view.footprintRow({ kind: 'ok', footprint: { ...calm, rulesOn: false } })).toEqual({ line: '2 models · 5 tools · 0 places off the list', attention: false });
   });
 });
 

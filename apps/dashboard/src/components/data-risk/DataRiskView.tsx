@@ -73,11 +73,11 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
   // The order the rows settled on, by the rows it covers: one page's, or the whole fleet's when it is read whole.
   // `pick`: the agent the detail opens on with none in the address (its first row with a gap, else its top row).
   const [kept, setKept] = useState<{ key: string; ids: string[]; pick: string | null } | null>(null);
-  const d = useDataRisk({ fleetId, userId, pack, selectedParam, order: kept, pick: kept?.pick ?? null, reads });
-  // With no agent in the address, the selected agent's register waits for the first settled order (which may move the
-  // selection to its pick), so it is read once, for the agent the page lands on.
-  const waitPick = !kept && !(selectedParam && d.agents.some((a) => a.agentId === selectedParam));
-  const register = useAgentRegister(fleetId, d.selected, !d.registerOffered || waitPick, readRegister);
+  const d = useDataRisk({ fleetId, userId, pack, selectedParam, order: kept, pick: kept && { key: kept.key, id: kept.pick }, reads });
+  // With no agent in the address, the selected agent's register waits for the settled order of the rows shown (which
+  // may move the selection to its pick): on a first load, a new page or another pack, it is read once, for the agent
+  // the page lands on.
+  const register = useAgentRegister(fleetId, d.selected, !d.registerOffered || !d.pickKnown, readRegister);
   const { registerRead, footprintOf, yourRisk, selected } = d;
   // The register's form, open for one agent at a time. Held here so the footprint's "Use as label" can open it.
   const [editing, setEditing] = useState<string | null>(null);
@@ -114,7 +114,7 @@ export function DataRiskPage({ fleetId, userId, packs, onRetryPacks, selectedPar
   const pageRows = d.page.rows.map(rowOf);
   // Both by name: the page's rows as the hook cut them, or the whole fleet's.
   const orderedRows = d.wholeFleet ? d.agents.map(rowOf) : pageRows;
-  const pageKey = d.wholeFleet ? d.orderKey : `${fleetId}\u0000${pack.kind === 'on' ? pack.packId : pack.kind}\u0000${orderedRows.map((r) => r.agent.agentId).join('\u0000')}`;
+  const pageKey = d.pageKey;
   const settled = !!d.list && orderedRows.length > 0 && pageSettled(orderedRows);
   const settledRows = settled ? orderRows(orderedRows) : null;
   const settledIds = settledRows ? settledRows.map((r) => r.agent.agentId).join('\u0000') : null;
