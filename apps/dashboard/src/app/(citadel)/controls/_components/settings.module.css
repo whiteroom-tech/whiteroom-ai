@@ -20,3 +20,8 @@
 .more:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
 @media (pointer: coarse) { .more { min-height: 44px; } }
 @media (max-width: 720px) { .row { padding-left: 16px; padding-right: 16px; } }
+/* Fleet settings as closed rows (the collapsed view): each setting's row is the body of its own row, edge to edge. */
+.fold :global(.wr-disc__body) { padding-top: 0; }
+.fold .row { border-top: 0; }
+/* The rows' side padding matches the page's other closed rows (18px), so the chevrons line up. */
+.fold :global(.wr-disc) { padding-left: 18px; padding-right: 18px; }

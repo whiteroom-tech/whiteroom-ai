@@ -155,12 +155,21 @@ const { RULE_TEMPLATES } = await import('@/lib/controls-view');
 const { WhiteRoomApiError } = await import('@/lib/whiteroom/client');
 
 const flush = () => act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
-async function mount() {
+/**
+ * Mounts the page. The collapsed view closes Rules for specific agents, Rules by job role and each Fleet settings row
+ * on arrival; unless `collapsed`, they are opened here, so a test about what is inside them can reach it.
+ */
+async function mount({ collapsed = false }: { collapsed?: boolean } = {}) {
   const el = document.createElement('div');
   document.body.appendChild(el);
   const root = createRoot(el);
   await act(async () => { root.render(h(ControlsPage)); });
   await flush();
+  if (!collapsed) {
+    for (const b of el.querySelectorAll<HTMLButtonElement>('#ctl-rules-own-button, #ctl-rules-roles-button, #ctl-set-route, #ctl-set-key')) {
+      if (b.getAttribute('aria-expanded') === 'false') { await act(async () => { b.click(); }); await flush(); }
+    }
+  }
   const text = () => el.textContent ?? '';
   const button = (label: string) => [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === label) as HTMLButtonElement | undefined;
   const row = (needle: string) => [...el.querySelectorAll('button.ctl-row')].find((b) => b.textContent?.includes(needle)) as HTMLButtonElement;
@@ -182,7 +191,11 @@ async function mount() {
     await choose(action()!, o!.value);
   };
   /** Opens a rule, with When expanded for editing. */
-  const open = async (needle: string) => { await click(row(needle)); const c = button('Change'); if (c) await click(c); };
+  // A rule in a closed row (Rules for specific agents, Rules by job role: closed on arrival) opens that row first.
+  const open = async (needle: string) => {
+    for (const title of ['Rules for specific agents', 'Rules by job role']) { const d = disc(title); if (!row(needle) && d?.getAttribute('aria-expanded') === 'false') await click(d); }
+    await click(row(needle)); const c = button('Change'); if (c) await click(c);
+  };
   /** A closed row's heading button, by its title ("Off and not set up"). */
   const disc = (title: string) => [...el.querySelectorAll('button[aria-controls$="-panel"]')].find((b) => b.children[1]?.textContent?.startsWith(title)) as HTMLButtonElement | undefined;
   /** A closed row's one-line summary, beside its title. */
@@ -224,12 +237,15 @@ const choose = async (select: HTMLSelectElement, value: string) => {
 
 describe('Controls page', () => {
   it('reads each rule as its kind and condition, in cards by who it covers, with counts, mode tags and the overlap', async () => {
+    const collapsed = await mount({ collapsed: true });
+    // The other lists are closed rows that say what they hold (the collapsed view): Rules for specific agents too,
+    // its line flagging the Enforce rule inside.
+    expect(collapsed.disc('Rules for specific agents')!.getAttribute('aria-expanded')).toBe('false');
+    expect(collapsed.summary('Rules for specific agents')).toBe('Only lead-agent, market-researcher have extra rules · 1 Enforce');
+    collapsed.root.unmount();
     const m = await mount();
     const titles = [...m.el.querySelectorAll('.ctl-card__title')].map((t) => t.textContent);
     expect(titles).toEqual(['Rules for all agents']);
-    // The other lists are closed rows that say what they hold. Rules for specific agents starts open, since it has rules.
-    expect(m.disc('Rules for specific agents')!.getAttribute('aria-expanded')).toBe('true');
-    expect(m.summary('Rules for specific agents')).toBe('Only lead-agent, market-researcher have extra rules');
     expect(m.disc('Off and not set up')!.getAttribute('aria-expanded')).toBe('false');
     expect(m.summary('Off and not set up')).toBe('1 · 1 not set up: tool list');
     // Enforce rules come first in a card, with the one filled tag and the accent; Watch is a hollow dot.
@@ -278,16 +294,18 @@ describe('Controls page', () => {
   });
 
   it('the other rule lists are closed rows: each says its value while closed, and draws its rows only while open', async () => {
-    const m = await mount();
+    const m = await mount({ collapsed: true });
     const panel = (title: string) => m.el.querySelector(`#${m.disc(title)!.getAttribute('aria-controls')}`) as HTMLElement;
-    // Rules for specific agents opens by default when it has rules, and closes from its heading.
+    // Rules for specific agents starts closed (the collapsed view), opens from its heading and closes again.
+    expect(panel('Rules for specific agents').hidden).toBe(true);
+    await m.openRow('Rules for specific agents');
     expect(panel('Rules for specific agents').hidden).toBe(false);
     expect(panel('Rules for specific agents').querySelectorAll('.ctl-row')).toHaveLength(2);
     await m.openRow('Rules for specific agents');
     expect(m.disc('Rules for specific agents')!.getAttribute('aria-expanded')).toBe('false');
     expect(panel('Rules for specific agents').hidden).toBe(true);
     expect(panel('Rules for specific agents').querySelectorAll('.ctl-row')).toHaveLength(0);
-    expect(m.summary('Rules for specific agents')).toBe('Only lead-agent, market-researcher have extra rules');
+    expect(m.summary('Rules for specific agents')).toBe('Only lead-agent, market-researcher have extra rules · 1 Enforce');
     // Off and not set up starts closed; a heading is one button, never a button inside another.
     expect(panel('Off and not set up').hidden).toBe(true);
     expect(panel('Off and not set up').querySelectorAll('.ctl-row')).toHaveLength(0);
@@ -298,7 +316,7 @@ describe('Controls page', () => {
     // With no rule for one agent it stays closed, and says so.
     api.saved.r2 = { ...RULES[1], appliesTo: 'all' };
     api.saved.r5 = { ...RULES[4], appliesTo: 'all' };
-    const none = await mount();
+    const none = await mount({ collapsed: true });
     expect(none.disc('Rules for specific agents')!.getAttribute('aria-expanded')).toBe('false');
     expect(none.summary('Rules for specific agents')).toBe('No agent has extra rules.');
     none.root.unmount();
@@ -349,14 +367,15 @@ describe('Controls page', () => {
     api.saved.r4 = { ...RULES[3], mode: 'enforce' };
     const m = await mount();
     expect(m.row('$200').textContent).toContain('Never triggers ($190 cap first)');
-    const section = m.el.querySelector('section[aria-labelledby="gov-suggestions"]')!;
-    expect(section.querySelector('h2')!.textContent).toBe('Suggestions 1');
-    expect(section.textContent).toContain('$200 cap never triggers.');
+    // A warning-type suggestion: Suggestions opens on arrival, its line counting the warnings.
+    expect(m.summary('Suggestions')).toBe('1 · 1 warning');
+    expect(m.disc('Suggestions')!.getAttribute('aria-expanded')).toBe('true');
+    expect(m.el.querySelector('#gov-suggestions-panel')!.textContent).toContain('$200 cap never triggers.');
     m.root.unmount();
     api.saved.r4 = { ...RULES[3], mode: 'off' };
     delete api.saved.r3;
     const none = await mount();
-    expect(none.el.querySelector('section[aria-labelledby="gov-suggestions"]')).toBeNull();
+    expect(none.disc('Suggestions')).toBeUndefined();
     none.root.unmount();
   });
 
@@ -645,15 +664,21 @@ describe('Controls page', () => {
     on.root.unmount();
   });
 
-  it('a link to a rule that follows a job role opens no closed row: the rule is under its role’s card, already in view', async () => {
+  it('a link to a rule that follows a job role opens Rules by job role, and no other closed row', async () => {
     api.roles = [{ id: 'jr_1', name: 'Researchers', note: null, agents: [{ id: 'lead-agent', since: '2026-12-01T00:00:00Z' }] }];
     // No agent has a rule of its own, so Rules for specific agents starts closed; the only rule naming agents follows the role.
     for (const r of RULES) if (r.appliesTo !== 'all') api.saved[r.id] = { ...r, mode: 'off' };
     api.created.push({ ...base, id: 'rr1', ruleType: 'spend_cap', mode: 'watch', response: 'block', appliesTo: ['lead-agent'], roleId: 'jr_1', params: { dailyCap: 75, scope: 'day', unit: 'dollars' } } as GovernanceRule);
+    // Without a link, Rules by job role is a closed row whose line counts the roles and their rules.
+    const calm = await mount({ collapsed: true });
+    expect(calm.disc('Rules by job role')!.getAttribute('aria-expanded')).toBe('false');
+    expect(calm.summary('Rules by job role')).toBe('1 job role · 1 rule');
+    calm.root.unmount();
     nav.params = new URLSearchParams('rule=rr1');
-    const m = await mount();
+    const m = await mount({ collapsed: true });
     expect(m.el.querySelector('aside[aria-label="Edit rule"]')).toBeTruthy();
-    expect(m.text()).toContain('Rules by job role');
+    expect(m.disc('Rules by job role')!.getAttribute('aria-expanded')).toBe('true');
+    expect(m.el.querySelector('#ctl-rules-roles-panel button.ctl-row')).toBeTruthy();
     expect(m.disc('Rules for specific agents')!.getAttribute('aria-expanded')).toBe('false');
     nav.params = new URLSearchParams();
     m.root.unmount();
@@ -1183,6 +1208,18 @@ describe('Controls page, suggestions, removing and filtering', () => {
     expect(dialog.textContent).toContain('It stops right away.');
     await m.click([...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Remove rule'));
     expect(api.remove).toHaveBeenCalledWith('f1', 'r4', 'k');
+    m.root.unmount();
+  });
+
+  it('Suggestions with no warning-type tip is a closed row whose line counts them', async () => {
+    api.models = ['gpt-4o'];
+    api.saved.r2 = { ...RULES[1], appliesTo: 'all' };
+    const m = await mount();
+    expect(m.summary('Suggestions')).toBe('1');
+    expect(m.disc('Suggestions')!.getAttribute('aria-expanded')).toBe('false');
+    expect((m.el.querySelector('#gov-suggestions-panel') as HTMLElement).hidden).toBe(true);
+    await m.openRow('Suggestions');
+    expect(m.el.querySelector('#gov-suggestions-panel')!.textContent).toContain('Allowlist is missing gpt-4o');
     m.root.unmount();
   });
 
@@ -3212,7 +3249,10 @@ describe('Controls: Repeated blocks and Old tool results', () => {
         api.created = [saved];
         return { rule: saved };
       });
-      const m = await mount();
+      // A step waiting (an agent to add): Model routing opens on arrival, its line saying so, and stays open once it's done.
+      const m = await mount({ collapsed: true });
+      expect(m.el.querySelector('#ctl-set-route')!.getAttribute('aria-expanded')).toBe('true');
+      expect(m.el.querySelector('#ctl-set-route')!.textContent).toBe('›Model routingnow Watch · 1 more agent can be added');
       expect(card(m)!.textContent).toContain('1 more agent can be added.');
       await m.click(m.button('Add it in Watch'));
       expect(api.update).toHaveBeenCalledWith('f1', 'mr-more', { appliesTo: ['lead-agent', 'market-researcher'], ifVersion: 1 }, 'k');

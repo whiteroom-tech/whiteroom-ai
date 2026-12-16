@@ -274,7 +274,8 @@ describe('a blocked deletion (the window ended, something stops the removal)', (
     const closing = { reason: 'deleted' as const, closesAt: past };
     const m = await mount(h(DangerSection, { account: ACCOUNT, closing, pending: false }));
     expect(m.text()).toContain('Your account is being deleted.');
-    expect(m.el.querySelectorAll('button')).toHaveLength(0);
+    // Only the row's own toggle: no action in its body.
+    expect(m.el.querySelectorAll('.wr-disc__body button')).toHaveLength(0);
   });
 
   it('the email says the same thing as the banner', async () => {

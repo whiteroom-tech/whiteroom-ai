@@ -52,7 +52,7 @@ export function RouteSwitch({ rules, plan, routeEnforce, busy, onSwitch, onChoos
     <div className={css.row} role="group" aria-label={RULE_LABELS.model_route}>
       <div className={css.what}>
         {/* The mode is the setting's own, now: never a count of what happened in a range. */}
-        <h3 className={css.name}>{RULE_LABELS.model_route} <span className={css.now}>· now {mode ? MODE_LABEL[mode] : 'Mixed'}</span></h3>
+        <h3 className={css.name}>{RULE_LABELS.model_route} <span className={css.now}>· now {routeNowWord(mode)}</span></h3>
         <p className="ctl-cap" style={{ margin: 0 }}>{mode ? SWITCH_SAYS[mode] : plan ? SWITCH_MIXED : SWITCH_MIXED_NO_PLAN}{mode === 'off' && hasRules && ` ${SWITCH_KEPT}`}</p>
         {confirming !== null && (
           <div className="ctl-warnbox" role="alert" style={{ margin: 0 }}>
@@ -80,6 +80,11 @@ export function RouteSwitch({ rules, plan, routeEnforce, busy, onSwitch, onChoos
       </div>
     </div>
   );
+}
+
+/** The word the switch shows for its mode now: the mode, or Mixed when its rules are in different modes. Its closed row says the same. */
+export function routeNowWord(mode: GovernanceMode | null): string {
+  return mode ? MODE_LABEL[mode] : 'Mixed';
 }
 
 /** The body of "Model routing, by agent": what each group of agents asks for and the cheaper model it can use, in the plan's own words. */

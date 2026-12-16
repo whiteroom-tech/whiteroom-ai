@@ -10,7 +10,7 @@ import { AuditIntegritySection } from '@/components/settings/AuditIntegritySecti
 import { ReviewersSection } from '@/components/settings/ReviewersSection';
 import { useRouter } from 'next/navigation';
 import { PageHeader, PageLead } from '@/components/citadel/PageChrome';
-import { SettingsCard } from '@/components/settings/SettingsCard';
+import { SettingsCard, type SettingsRow } from '@/components/settings/SettingsCard';
 import { FleetAuthProvider, useFleetAuth } from '@/hooks/useFleetAuth';
 import { AppShell } from '@/components/AppShell';
 import { Banner, Button, FONT_MONO } from '@whiteroom/ui';
@@ -80,14 +80,17 @@ function Section({
   description,
   children,
   tone = 'default',
+  row,
 }: {
   title: string;
   description?: string;
   children: React.ReactNode;
   tone?: 'default' | 'danger';
+  /** Shown as a closed row (the collapsed view): every section but Plan. */
+  row?: SettingsRow;
 }) {
   const id = `settings-${title.toLowerCase().replace(/[^a-z]+/g, '-')}`;
-  return <SettingsCard id={id} anchor title={tone === 'danger' ? <span style={{ color: 'var(--bad)' }}>{title}</span> : title} sub={description} tone={tone}>{children}</SettingsCard>;
+  return <SettingsCard id={id} anchor title={tone === 'danger' ? <span style={{ color: 'var(--bad)' }}>{title}</span> : title} sub={description} tone={tone} row={row}>{children}</SettingsCard>;
 }
 
 const labelStyle: React.CSSProperties = {
@@ -176,7 +179,7 @@ export function SettingsView({
           <DataPrivacySection preview={samples?.data} />
           <SmallerHandoversSection sample={samples?.smaller} />
           <div id="alerts"><AlertsSection preview={samples?.alerts} /></div>
-          <div id="audit-integrity"><AuditIntegritySection preview={samples?.audit} /></div>
+          <div id="audit-integrity"><AuditIntegritySection preview={samples?.audit} row /></div>
           {!samples && <ReviewersSection />}
           <EmailSection account={account} pending={pending} run={run} />
           <MethodsSection account={account} pending={pending} run={run} />
@@ -245,7 +248,7 @@ function ProfileSection({
   const dirty = name !== (account.name ?? '') || timezone !== (account.timezone ?? '');
 
   return (
-    <Section title="Profile" description="How you appear across the dashboard">
+    <Section title="Profile" description="How you appear across the dashboard" row={{ note: `${profileLine(account.name, account.timezone, browserZone)}${dirty ? ' · unsaved changes' : ''}`, warn: dirty }}>
       <div className="wr-settings-pair">
         <div>
           <label htmlFor="name" style={labelStyle}>Display name</label>
@@ -273,6 +276,11 @@ function ProfileSection({
       </Button>
     </Section>
   );
+}
+
+/** Profile's closed row: "R. Haque · America/New_York", from what's saved. */
+export function profileLine(name: string | null, zone: string | null, browserZone: string): string {
+  return `${name?.trim() || 'No display name'} · ${zone ?? `Browser time zone (${browserZone})`}`;
 }
 
 /**
@@ -535,6 +543,10 @@ function EmailSection({
     <Section
       title="Email address"
       description="The address you sign in with. A change must be confirmed from the new inbox."
+      // A change waiting on confirmation opens it: Cancel is inside.
+      row={account.pendingEmailChange
+        ? { note: `Change to ${account.pendingEmailChange.newEmail} waiting on confirmation`, warn: true, attention: true }
+        : { note: `${account.email ?? 'No email'}${account.emailVerified ? ' · verified' : ''}` }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
         <span>Current: <span style={{ fontFamily: FONT_MONO }}>{account.email}</span></span>
@@ -616,7 +628,7 @@ function MethodsSection({
   run: (a: () => Promise<{ ok: boolean; error?: string }>, s: string) => void;
 }) {
   return (
-    <Section title="Sign-in methods" description="At least one has to stay">
+    <Section title="Sign-in methods" description="At least one has to stay" row={{ note: account.methods.map((m) => PROVIDER_LABELS[m.provider] ?? m.provider).join(', ') || 'None', anchors: ['settings-email-address'] }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {account.methods.map((m) => {
           const same = account.methods.filter((o) => o.provider === m.provider);
@@ -663,6 +675,7 @@ function SessionsSection({ pending }: { pending: boolean }) {
     <Section
       title="Active sessions"
       description="Signs you out on every device, including this one"
+      row={{ note: 'Sign out on every device' }}
     >
       <Button
         variant="secondary"
@@ -721,9 +734,14 @@ export function DangerSection({ account, closing, pending }: { account: AccountO
     }
   }
 
+  // #delete-account is the wrapper's id on the page.
+  const dangerRow = { anchors: ['delete-account'] };
+  // A deletion under way opens the row: Keep my account or Cancel deletion is inside.
+  const scheduledRow: SettingsRow = { ...dangerRow, note: 'Deletion scheduled', warn: true, attention: true };
+
   if (closing === 'unknown') {
     return (
-      <Section title="Delete account" tone="danger">
+      <Section title="Delete account" tone="danger" row={{ ...dangerRow, note: 'Couldn’t check your account status', warn: true }}>
         {text("Couldn't check your account status. Reload the page to try again.")}
       </Section>
     );
@@ -739,7 +757,7 @@ export function DangerSection({ account, closing, pending }: { account: AccountO
   if (deleting && !isClosingOpen(deleting)) {
     const waiting = !!deleting.deleteAfter && new Date(deleting.deleteAfter).getTime() > Date.now();
     return (
-      <Section title="Delete account" tone="danger">
+      <Section title="Delete account" tone="danger" row={scheduledRow}>
         {text(closingMessage(deleting, Date.now(), timeZone))}
         {errorLine}
         {(deleting.blocked || waiting) && (
@@ -754,7 +772,7 @@ export function DangerSection({ account, closing, pending }: { account: AccountO
 
   if (deleting) {
     return (
-      <Section title="Delete account" tone="danger">
+      <Section title="Delete account" tone="danger" row={scheduledRow}>
         {text(<>{closingMessage(deleting, Date.now(), timeZone)} Until then you can {exportLink} or cancel. The audit trail is kept for {AUDIT_KEPT}.</>)}
         {errorLine}
         <Button variant="secondary" disabled={pending || busy} onClick={() => void act(cancelAccountDeletion, 'Could not cancel the deletion.')}>
@@ -768,6 +786,7 @@ export function DangerSection({ account, closing, pending }: { account: AccountO
     <Section
       title="Delete account"
       tone="danger"
+      row={{ ...dangerRow, note: open ? 'Waiting for you to confirm' : 'Not scheduled' }}
       description={`Deletes your account after ${CLOSE_WINDOW_DAYS} days and closes your ${fleets}. Cancel any paid subscription first, and hand over any organization you solely own.`}
     >
       {!open ? (

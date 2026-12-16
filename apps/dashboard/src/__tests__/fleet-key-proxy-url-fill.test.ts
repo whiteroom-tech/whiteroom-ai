@@ -96,8 +96,12 @@ describe('Fleet key: one setup card', () => {
     const { el, root } = await mount();
     const point = el.querySelector('section#point')!;
     expect(point.querySelector('section#provider-keys')).not.toBeNull();
-    const cards = [...el.querySelectorAll('.wr-scard__title')].map((h) => h.textContent);
-    expect(cards).toEqual(['Point your agent at WhiteRoom', 'Gateway signing keys', 'Your WhiteRoom fleet key']);
+    const cards = [...el.querySelectorAll('.wr-scard__title, .wr-disc__h')].map((h) => h.textContent?.replace('›', '').trim());
+    // Gateway signing keys is a closed row between them.
+    expect(cards[0]).toBe('Point your agent at WhiteRoom');
+    expect(cards[1]).toMatch(/^Gateway signing keys/);
+    expect(cards[2]).toBe('Your WhiteRoom fleet key');
+    expect(cards).toHaveLength(3);
     await act(async () => { root.unmount(); });
   });
 

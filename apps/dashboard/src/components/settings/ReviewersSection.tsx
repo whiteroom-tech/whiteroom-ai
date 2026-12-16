@@ -12,6 +12,15 @@ type Person = { userId: string; email: string | null; name: string | null };
 const label = (p: Person) => (p.name ? `${p.name}${p.email ? ` (${p.email})` : ''}` : p.email ?? p.userId);
 const errorLine = (text: string) => <p role="alert" style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>{text}</p>;
 
+/** The closed row's line: "2 reviewers · You review 1 fleet", "No reviewers yet", or a failed read. */
+export function reviewersLine(reviewers: number | null, failed: boolean, reviewed: number): string {
+  if (failed) return 'Couldn’t load';
+  const parts: string[] = [];
+  if (reviewers !== null) parts.push(reviewers === 0 ? 'No reviewers yet' : `${reviewers} ${reviewers === 1 ? 'reviewer' : 'reviewers'}`);
+  if (reviewed > 0) parts.push(`You review ${reviewed} ${reviewed === 1 ? 'fleet' : 'fleets'}`);
+  return parts.join(' · ');
+}
+
 /**
  * Settings › Reviewers (industry checks build spec Rev 10, N7). The owner of
  * the signed-in fleet picks members of their organization who may read its
@@ -28,6 +37,9 @@ export function ReviewersSection() {
   const [pick, setPick] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // Failed changes so far: each one opens the row, even after it was closed.
+  const [failures, setFailures] = useState(0);
+  useEffect(() => { if (note) setFailures((n) => n + 1); }, [note]);
   // The fleet on screen now: a reply that lands after a fleet switch is dropped.
   const current = useRef(fleetId);
   current.current = fleetId;
@@ -72,7 +84,7 @@ export function ReviewersSection() {
   if (!owner && !ownerFailed && fleets.length === 0 && !fleetsFailed) return null;
 
   return (
-    <SettingsCard id="reviewers" anchor title="Reviewers" sub={owner || ownerFailed
+    <SettingsCard id="reviewers" anchor title="Reviewers" row={{ note: reviewersLine(owner?.reviewers.length ?? null, !!ownerFailed || !!fleetsFailed, reviewing?.ok ? reviewing.total : 0), warn: !!ownerFailed || !!fleetsFailed || !!note, attention: [!!ownerFailed, !!fleetsFailed, failures] }} sub={owner || ownerFailed
       ? 'People who can read this fleet’s compliance checks and reviews and sign off. They can’t change rules, tags or keys.'
       : 'Fleets whose compliance checks and reviews you can read and sign off.'}>
       <div style={{ display: 'grid', gap: 12 }}>
