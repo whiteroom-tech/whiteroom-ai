@@ -140,6 +140,18 @@ describe('This week, Latest changes and the agents', () => {
     expect(order(el)).toEqual(['This week', 'Latest changes', 'Agents']);
   });
 
+  it('This week’s closed line is amber when it says flagged runs, and plain without them', async () => {
+    paneIs(WIDE_PANE_PX);
+    const week = (flaggedToday: number) => h(HomeView, { ...(view().props as object), flaggedToday } as never);
+    const row = (el: HTMLElement) => el.querySelector('#home-week-button')!.closest('section')!;
+    const flagged = await mount(week(2));
+    expect(row(flagged.el).querySelector('h2')!.textContent).toContain('2 flagged runs');
+    expect(row(flagged.el).getAttribute('data-tone')).toBe('warn');
+    const calm = await mount(week(0));
+    expect(row(calm.el).querySelector('h2')!.textContent).not.toContain('flagged');
+    expect(row(calm.el).hasAttribute('data-tone')).toBe(false);
+  });
+
   it('under 1180 px of pane: Latest changes drops below the agents, and the document order follows', async () => {
     paneIs(WIDE_PANE_PX - 1);
     const { el } = await mount(view());

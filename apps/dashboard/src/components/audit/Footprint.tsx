@@ -15,6 +15,7 @@
 
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Banner, Button, DataTable, Disclosure, FONT_MONO, Tag, type Column } from '@whiteroom/ui';
+import { useRowOpen } from '@/hooks/useRowOpen';
 import { agentFootprint, ControlDeniedError, isUnknownAction, UnsupportedAgentIdError, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import type { AgentFootprint, FootprintData, FootprintSeen } from '@/lib/whiteroom/types';
@@ -138,24 +139,35 @@ export function FootprintSection({ load, onRetry, labels = {}, onUseAsLabel, row
    */
   onUseAsLabel?: UseAsLabel;
   /**
-   * Data and Risk's collapsed view: the block is one row that says `line` (in `tone`'s colour) while closed, open by itself while
-   * `attention` (until the viewer opens or closes it), with "What the footprint doesn't show" a closed row inside.
+   * Data and Risk's collapsed view: the block is one row that says `line` (in `tone`'s colour) while closed, opened by
+   * `attention` (useRowOpen: it never shuts by itself, so Try again stays under the pointer), with "What the footprint
+   * doesn't show" a closed row inside.
    * `first`: nothing above it in its card. Left out (a review): the block as it always was. One per page (its ids are fixed).
    */
   row?: { line: string; attention: boolean; tone?: 'warn' | 'bad'; first?: boolean };
 }) {
-  const [picked, setPicked] = useState<boolean | null>(null);
+  const [open, toggle] = useRowOpen([], row?.attention ?? false);
+  // Try again pressed: once the read answers, the keyboard goes back to Try again (another failure) or to the row (it loaded).
+  // Only a change of what the read came to moves the keyboard, so a render while it is still failing does nothing.
+  const retried = useRef(false);
+  const tryAgain = useRef<HTMLButtonElement>(null);
+  const retry = onRetry && (() => { retried.current = true; onRetry(); });
+  useEffect(() => {
+    if (!retried.current || load.kind === 'loading') return;
+    retried.current = false;
+    if (load.kind === 'error') tryAgain.current?.focus();
+    else if (load.kind === 'ok') document.getElementById('footprint-row')?.focus();
+  }, [load.kind]);
   if (load.kind === 'hidden') return null;
   const content = load.kind === 'loading' ? <p style={cap}>Loading the footprint…</p>
-    : load.kind === 'error' ? <Banner variant="error" actions={onRetry && <Button size={28} onClick={onRetry}>Try again</Button>}>Couldn’t load the footprint.</Banner>
+    : load.kind === 'error' ? <Banner variant="error" actions={retry && <Button size={28} ref={tryAgain} onClick={retry}>Try again</Button>}>Couldn’t load the footprint.</Banner>
       : <FootprintBody f={load.footprint} labels={labels} onUseAsLabel={onUseAsLabel} limitsClosed={!!row} />;
   if (row) {
-    const open = picked ?? row.attention;
     return (
       <div aria-label={FOOTPRINT_TITLE} role="region" data-footprint data-footprint-row={open ? 'open' : 'closed'}>
-        <Disclosure heading first={row.first} controls="footprint-body" open={open} onToggle={() => setPicked(!open)}
+        <Disclosure heading first={row.first} id="footprint-row" controls="footprint-body" open={open} onToggle={toggle}
           label={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>{FOOTPRINT_TITLE}<Tag tone="muted">{SAW}</Tag></span>}
-          note={<span data-footprint-line data-tone={row.tone} style={row.tone ? { color: row.tone === 'bad' ? 'var(--bad)' : 'var(--warn-tx)' } : undefined}>{row.line}</span>}>
+          tone={row.tone} note={<span data-footprint-line>{row.line}</span>}>
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, padding: '0 20px 16px' }}>{content}</div>
         </Disclosure>
       </div>

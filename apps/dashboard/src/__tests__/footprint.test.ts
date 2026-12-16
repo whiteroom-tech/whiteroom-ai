@@ -136,7 +136,9 @@ describe('the footprint block', () => {
 
 describe('as a closed row (Data and Risk)', () => {
   const head = () => el.querySelector('[data-footprint] button.wr-disc') as HTMLButtonElement;
+  // The line's text, and the row's note that carries its tone (the shared row's `tone`).
   const note = () => el.querySelector('[data-footprint-line]') as HTMLElement;
+  const tone = () => note().closest('.wr-disc__note')!.getAttribute('data-tone');
   const row = (load: Parameters<typeof footprintRow>[0], first = false) => h(FootprintSection, { load, onRetry: retry, row: { ...footprintRow(load), first } });
   const retry = vi.fn();
 
@@ -144,7 +146,7 @@ describe('as a closed row (Data and Risk)', () => {
     await mount(row({ kind: 'error' }, true));
     expect(head().getAttribute('aria-expanded')).toBe('true');
     expect(head().className).toBe('wr-disc wr-disc--first');
-    expect([note().textContent, note().getAttribute('data-tone'), note().style.color]).toEqual(['Couldn’t load', 'bad', 'var(--bad)']);
+    expect([note().textContent, tone(), note().style.color]).toEqual(['Couldn’t load', 'bad', '']);
     expect(block()!.getAttribute('data-footprint-row')).toBe('open');
     await act(async () => { ([...el.querySelectorAll('button')].find((b) => b.textContent === 'Try again') as HTMLButtonElement).click(); });
     expect(retry).toHaveBeenCalledTimes(1);
@@ -154,7 +156,7 @@ describe('as a closed row (Data and Risk)', () => {
     await mount(row({ kind: 'loading' }));
     expect(head().getAttribute('aria-expanded')).toBe('false');
     expect(head().className).toBe('wr-disc');
-    expect([note().textContent, note().getAttribute('data-tone'), note().style.color]).toEqual(['Loading…', null, '']);
+    expect([note().textContent, tone(), note().style.color]).toEqual(['Loading…', null, '']);
     expect(text()).not.toContain('Loading the footprint…');
     await act(async () => { head().click(); });
     expect(text()).toContain('Loading the footprint…');
@@ -163,19 +165,23 @@ describe('as a closed row (Data and Risk)', () => {
   it('a calm read: closed, plain; one that needs a look: open, amber', async () => {
     await mount(row(ok({ destinations: [], tools: SAMPLE_FOOTPRINT.tools.map((t) => ({ ...t, guards: ['blocked' as const] })) })));
     expect(head().getAttribute('aria-expanded')).toBe('false');
-    expect([note().textContent, note().getAttribute('data-tone')]).toEqual(['2 models · 5 tools · 0 places off the list', null]);
+    expect([note().textContent, tone()]).toEqual(['2 models · 5 tools', null]);
     act(() => root!.unmount()); el.remove();
     await mount(row(ok()));
     expect(head().getAttribute('aria-expanded')).toBe('true');
-    expect([note().getAttribute('data-tone'), note().style.color]).toEqual(['warn', 'var(--warn-tx)']);
+    expect([tone(), note().style.color]).toEqual(['warn', '']);
   });
 
-  it('the viewer’s open or close wins over the trigger once the read lands', async () => {
-    // Closed by the viewer while loading; the read lands needing a look: it stays closed.
+  it('the read landing needing a look opens it; the viewer’s close then holds while nothing new needs it', async () => {
+    // Closed by the viewer while loading; the read lands needing a look: that is new, so it opens.
     await mount(row({ kind: 'loading' }));
     await act(async () => { head().click(); });
     await act(async () => { head().click(); });
     expect(head().getAttribute('aria-expanded')).toBe('false');
+    await act(async () => { root!.render(row(ok())); });
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    // Closed by the viewer now, it stays closed as the same read renders again.
+    await act(async () => { head().click(); });
     await act(async () => { root!.render(row(ok())); });
     expect(head().getAttribute('aria-expanded')).toBe('false');
     act(() => root!.unmount()); el.remove();

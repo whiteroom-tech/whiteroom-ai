@@ -125,6 +125,10 @@ export function PerformancePage({ retentionDays, businessCase = null, linkedCase
   const indexReq = useRef(0);
   // By day's week of hourly rows, kept a few minutes per fleet (WEEK_READ_TTL_MS).
   const weekRead = useRef<{ fleetId: string; at: number; data: FleetHourlyResult } | null>(null);
+  // The last durable rule counts (engine rule_actions) for a fleet and range: a refresh of the same range keeps them
+  // until its own land, so the audit log's counts (no paused, stopped or alerted) never stand in for a moment and
+  // flip what the Rules card says, or reopen By rule after it was closed.
+  const durable = useRef<{ fleetId: string; key: string; counts: GovernanceCounts; byRuleId: OverviewExtras['byRuleId'] } | null>(null);
   const evidenceReq = useRef(0);
   // When the last read succeeded, for the poll's pace.
   const lastGoodRead = useRef(0);
@@ -187,12 +191,13 @@ export function PerformancePage({ retentionDays, businessCase = null, linkedCase
       const daysShown = week?.savingsBuckets ? dailySavingsFromBuckets(week.savingsBuckets, 7, loadedNow) : null;
       // The engine's savings (audit M07): per agent-day, each agent at its own input price.
       const fromAudit = audit?.savingsBuckets ? governanceFromSummary(audit.governance) : null;
+      const kept = fromAudit && durable.current?.fleetId === fleetId && durable.current.key === key ? durable.current : null;
       const extras: OverviewExtras = {
         workingHour: forecast && !forecast.error && typeof forecast.burnRateUsdPerHour === 'number'
           ? { usdPerHour: forecast.burnRateUsdPerHour, lookbackHours: forecast.burnLookbackHours ?? null, unpriced: !!forecast.costUnavailable } : null,
         rules: gov?.rules ?? null,
         unknownRules: gov?.unknownRules,
-        byRuleId: undefined,
+        byRuleId: kept?.byRuleId,
         weekHourly: weekHourlyFrom(holdsWeek, hourlyShown, weekHourlyRead ? weekHourlyOwn : cachedWeek),
         usdByDay: week?.savingsByDay ? savedByDay(week.savingsByDay, week.cacheByDay) : null,
         cacheSaved: cacheSavedTotal(audit?.cacheByDay),
@@ -204,7 +209,7 @@ export function PerformancePage({ retentionDays, businessCase = null, linkedCase
         hourlyData: hourlyShown,
         savingsDays: daysShown,
         govSavings: audit?.savingsBuckets ? savingsDollars(audit.savingsBuckets, audit.savings) : null,
-        govCounts: fromAudit,
+        govCounts: kept?.counts ?? fromAudit,
         agentIds: audit?.savingsBuckets ? agentTotalsFromBuckets(audit.savingsBuckets).map((t) => t.agent) : null,
         auditFailed: !audit?.savingsBuckets,
         loadedAt: loadedNow,
@@ -230,6 +235,7 @@ export function PerformancePage({ retentionDays, businessCase = null, linkedCase
           (d) => {
             if (stale() || 'unsupported' in d) return;
             const counts = countsFromRuleActions(d, fromAudit.byRule);
+            durable.current = { fleetId, key, counts, byRuleId: d.byRuleId };
             setGovCounts(counts);
             const withIds = { ...extras, byRuleId: d.byRuleId };
             setExtra(withIds);

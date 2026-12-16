@@ -13,22 +13,25 @@ export function attentionTokens(a: Attention): string[] {
 }
 
 /**
- * A closed row of the collapsed view (Settings, Fleet key) and when it opens:
+ * A closed row of the collapsed view and when it opens. The one open rule for every page's rows: attention only ever
+ * opens a row, never shuts it, so acting inside a row (Try again, Remove one, Enforce) never closes it under the pointer.
  * - on arrival or a later jump, when the address's #id names it (`anchors`: its own id and
  *   any id inside it or on a wrapper), including a click on a link to the #id it already has;
- * - when something new needs attention: a cause turns on, or a count of failures goes up (a second
- *   failure too), even after the person closed it. While nothing new comes, a row they closed stays
+ * - when something new needs attention: a cause turns on (a failure's note: actions clear it before a retry, so a
+ *   second failure turns it on again) or a count goes up, even after the person closed it. While nothing new comes, a row they closed stays
  *   closed, and a cause clearing never opens it.
- * Never remembered between visits.
+ * Never remembered between visits. The third value sets it outright, for a row its own action opens or closes (Add department, a link made).
  */
-export function useRowOpen(anchors: string[], attention: Attention = false): [boolean, () => void] {
-  const [open, setOpen] = useState(false);
-  const seen = useRef<string[]>([]);
+export function useRowOpen(anchors: string[], attention: Attention = false): [boolean, () => void, (open: boolean) => void] {
   const causes = attentionTokens(attention).join('|');
+  // Already needing attention on the first render: open from the first paint (the server's markup too), not after it.
+  const [open, setOpen] = useState(causes !== '');
+  const seen = useRef<string[]>(causes ? causes.split('|') : []);
   const key = anchors.join(' ');
 
   useEffect(() => {
-    const ids = key.split(' ');
+    const ids = key.split(' ').filter(Boolean);
+    if (ids.length === 0) return;
     const named = (hash: string) => { try { return ids.includes(decodeURIComponent(hash.slice(1))); } catch { return false; } };
     const fromHash = () => { if (named(window.location.hash)) setOpen(true); };
     // A link to the #id the address already has fires no hashchange.
@@ -55,5 +58,5 @@ export function useRowOpen(anchors: string[], attention: Attention = false): [bo
   }, [causes]);
 
   const toggle = useCallback(() => setOpen((o) => !o), []);
-  return [open, toggle];
+  return [open, toggle, setOpen];
 }

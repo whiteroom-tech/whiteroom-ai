@@ -22,6 +22,7 @@ import type { ReviewDetail, ReviewListItem, ReviewOutcome, ReviewRowResult, Revi
 import { complianceHref, coverageText, DRAFT_LABEL, EVIDENCE_LABEL, isDraft, focusLinkTarget, rowFix, PASSED_ROW_NOTE, reviewerIndustryHref } from '@/lib/packs';
 import { counted } from '@/lib/format';
 import { Disclosure } from '@/components/agent/Disclosure';
+import { useRowOpen } from '@/hooks/useRowOpen';
 import {
   allRows, checkSignoff, EXCEPTION_ERROR, EXCEPTION_LIMITS, exceptionWindow, failingRows, FORM_ERROR, groupReviewRows, OUTCOME_LABEL, ownerConfirmedText, ownerStatementText, requiredReasonText,
   reviewDay as day, REVIEW_ID_RE, reviewPageHref, reviewRefusal, reviewTitle, rowCounts, SIGNOFF_NOTE, signerText, STATE_LABEL, STATE_TONE, type ExceptionDraft, type SignoffCheck, type SignoffDraft,
@@ -160,22 +161,13 @@ const REVIEWS_ROW = 'reviews';
  * review needs action, and the closed row at the foot that lists them. While
  * the read is out or has failed there is no line, and the row says which. The
  * row opens only when the viewer opens it, follows the line's link, or
- * arrives on a link to it (#reviews).
+ * arrives on a link to it (#reviews-button).
  */
 export function useReviewsSection(fleetId: string, { reviewFleet, reviewer = false, preview }: { reviewFleet?: string; reviewer?: boolean; preview?: ReviewsLoad } = {}): { line: React.ReactNode; row: React.ReactNode } {
   const live = useReviews(fleetId, reviewsList, !!preview);
-  const [open, setOpen] = useState(false);
-  // A link to the row from another page (…#reviews or #reviews-button) opens it on arrival, and again if only the hash changes.
-  useEffect(() => {
-    const go = () => {
-      if (window.location.hash !== `#${REVIEWS_ROW}` && window.location.hash !== `#${REVIEWS_ROW}-button`) return;
-      setOpen(true);
-      requestAnimationFrame(() => document.getElementById(`${REVIEWS_ROW}-button`)?.scrollIntoView({ block: 'start' }));
-    };
-    go();
-    window.addEventListener('hashchange', go);
-    return () => window.removeEventListener('hashchange', go);
-  }, []);
+  // A link to the row (…#reviews-button, from this page or another) opens it; the page holding it
+  // lands on it as content above loads (useLinkedSection).
+  const [open, toggle] = useRowOpen([`${REVIEWS_ROW}-button`]);
   const load = preview ?? live.load;
   if (load.kind === 'hidden') return { line: null, row: null };
   const waiting = load.kind === 'ok' ? load.reviews.filter((r) => r.state === 'review_required') : [];
@@ -198,12 +190,12 @@ export function useReviewsSection(fleetId: string, { reviewFleet, reviewer = fal
         <strong style={{ fontWeight: 600 }}>{counted(waiting.length, 'review')} {needs}.</strong>
         {waiting.length === 1
           ? <Link href={reviewPageHref(waiting[0].id, reviewFleet)} className="wr-link">Open the review</Link>
-          : <a href={`#${REVIEWS_ROW}-button`} className="wr-link" onClick={(e) => { setOpen(true); focusLinkTarget(e); }}>See the reviews</a>}
+          : <a href={`#${REVIEWS_ROW}-button`} className="wr-link" onClick={focusLinkTarget}>See the reviews</a>}
       </p>
     ),
     row: (
       <Disclosure id={REVIEWS_ROW} title="Reviews" summary={summary} tone={load.kind === 'error' || refused ? 'bad' : said.length ? 'warn' : undefined} flush={load.kind === 'ok'}
-        open={open} onToggle={() => setOpen((o) => !o)}
+        open={open} onToggle={toggle}
         actions={load.kind === 'error' && <Button size={28} onClick={() => void live.reload()}>Try again</Button>}>
         {load.kind === 'ok' ? <ReviewsList fleetId={fleetId} reviewFleet={reviewFleet} reviewer={reviewer} preview={load} /> : <p style={cap}>{summary}</p>}
       </Disclosure>

@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
+import { useRowOpen } from '@/hooks/useRowOpen';
 import { Banner, Button, Tag, CardRow, SectionCard } from '@whiteroom/ui';
 import { FieldSelect, GroupPicker } from '@/app/(citadel)/controls/_components/pickers';
 import { div, parseNumber, parseSignedMoney, REDUCTION_LIMIT } from '@/lib/roi/calc';
@@ -43,7 +44,6 @@ export function Actuals({ planId, view, savedAt, preview = false }: {
   preview?: boolean;
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState({ track: false, report: false, record: false });
   const [relinking, setRelinking] = useState(false);
   const link = view.link;
   const months = useMemo(() => view.months.map(monthFromWire), [view.months]);
@@ -52,16 +52,20 @@ export function Actuals({ planId, view, savedAt, preview = false }: {
   const latest = view.recordable[0];
   const latestRecorded = latest ? months.some((m) => m.month === latest) : false;
   const done = () => { if (!preview) router.refresh(); };
-  // Once, after mount (the server's markup is all closed; a later save or re-link never reopens a row the
-  // person closed): #actuals with months recorded opens By month; Record a month and Track actuals open while due.
+  // Record a month and Track actuals open when due (useRowOpen: nothing shuts a row by itself). Once, on arrival:
+  // #actuals with months recorded opens By month (a month saved later, the hash still there, doesn't).
+  // "Due" depends on the clock, so it is read only after mount: the server's markup and the first client render are
+  // the same (all closed), and the rows open right after.
   const hasMonths = !!link && months.length > 0;
+  const [now, setNow] = useState<number | null>(null);
+  const [reportOpen, toggleReport, setReportOpen] = useRowOpen([]);
   useEffect(() => {
-    if (hasMonths && window.location.hash === '#actuals') setOpen((o) => ({ ...o, report: true }));
-    const now = Date.now();
-    if (recordMonthDue(view, months.map((m) => m.month), now)) setOpen((o) => ({ ...o, record: true }));
-    if (trackActualsDue(view, savedAt, now)) setOpen((o) => ({ ...o, track: true }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- first paint's values only, on purpose (see above)
+    setNow(Date.now());
+    if (hasMonths && window.location.hash === '#actuals') setReportOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on arrival only, on purpose (see above)
   }, []);
+  const [recordOpen, toggleRecord] = useRowOpen([], now !== null && recordMonthDue(view, months.map((m) => m.month), now));
+  const [trackOpen, toggleTrack, setTrackOpen] = useRowOpen([], now !== null && trackActualsDue(view, savedAt, now));
 
   const leadWarn = report?.lead && (report.lead.kind === 'quality' || report.lead.kind === 'partial');
   return (
@@ -69,8 +73,8 @@ export function Actuals({ planId, view, savedAt, preview = false }: {
       {lost && <p className={`wr-cap wr-pgroup__note ${css.warnNote}`} role="status">{ACCESS_LOST}. Recorded months stay here; new months can&rsquo;t be recorded.</p>}
       {report?.lead && <p className={`wr-cap wr-pgroup__note${leadWarn ? ` ${css.warnNote}` : ''}`} role="status">{report.lead.text}</p>}
 
-      <CardRow heading id="bc-track-button" bodyId="bc-track-panel" keepMounted label={link ? 'Tracking' : 'Track actuals'} open={open.track} onToggle={() => setOpen((o) => ({ ...o, track: !o.track }))}
-        note={<span className={lost ? css.warnNote : undefined}>{link ? `${link.fleetLabel} · ${link.agentIds.length} ${link.agentIds.length === 1 ? 'agent' : 'agents'} · since ${shortDate(link.linkedAt)}` : 'Not tracking yet'}</span>}>
+      <CardRow heading id="bc-track-button" bodyId="bc-track-panel" keepMounted label={link ? 'Tracking' : 'Track actuals'} open={trackOpen} onToggle={toggleTrack}
+        tone={lost ? 'warn' : undefined} note={link ? `${link.fleetLabel} · ${link.agentIds.length} ${link.agentIds.length === 1 ? 'agent' : 'agents'} · since ${shortDate(link.linkedAt)}` : 'Not tracking yet'}>
         <div className={css.rowBody}>
           {link && !relinking ? (
             <>
@@ -87,7 +91,7 @@ export function Actuals({ planId, view, savedAt, preview = false }: {
             // Linked: the row closes, its one line now naming the fleet.
             <LinkPicker planId={planId} view={view} fleets={view.fleets} relink={!!link} preview={preview} onCancel={link ? () => setRelinking(false) : undefined}
               onLinked={() => {
-                setRelinking(false); setOpen((o) => ({ ...o, track: false }));
+                setRelinking(false); setTrackOpen(false);
                 // The button that was pressed is now hidden: keep the keyboard on the row it closed.
                 document.getElementById('bc-track-button')?.focus();
                 done();
@@ -97,8 +101,8 @@ export function Actuals({ planId, view, savedAt, preview = false }: {
       </CardRow>
 
       {link && report && (
-        <CardRow heading id="bc-report-button" bodyId="bc-report-panel" keepMounted label="By month" open={open.report} onToggle={() => setOpen((o) => ({ ...o, report: !o.report }))}
-          note={<span className={report.lead?.kind === 'quality' ? css.warnNote : undefined}>{report.ytd ? report.ytd.label : 'Nothing recorded yet'}</span>}>
+        <CardRow heading id="bc-report-button" bodyId="bc-report-panel" keepMounted label="By month" open={reportOpen} onToggle={toggleReport}
+          tone={report.lead?.kind === 'quality' ? 'warn' : undefined} note={report.ytd ? report.ytd.label : 'Nothing recorded yet'}>
           <div className={css.rowBody}>
             {report.ytd ? <ReportTables rows={report.rows} ytd={report.ytd} /> : <p className="wr-cap">Record a month to compare it with the plan.</p>}
           </div>
@@ -107,7 +111,7 @@ export function Actuals({ planId, view, savedAt, preview = false }: {
 
       {link && (
         // Closed, the form isn't mounted, so it reads no month's cost until it is opened.
-        <CardRow heading id="bc-record-button" bodyId="bc-record-panel" label="Record a month" open={open.record} onToggle={() => setOpen((o) => ({ ...o, record: !o.record }))}
+        <CardRow heading id="bc-record-button" bodyId="bc-record-panel" label="Record a month" open={recordOpen} onToggle={toggleRecord}
           note={lost ? 'Not available' : latest ? `${monthLabel(latest, true)} ${latestRecorded ? 'recorded' : 'not recorded yet'}` : dash}>
           {/* Access lost: the line above says so; nothing to record here. */}
           {!lost && <div className={css.rowBody}><RecordForm planId={planId} view={view} preview={preview} onSaved={done} /></div>}

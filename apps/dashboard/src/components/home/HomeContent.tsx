@@ -551,7 +551,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
     ...(weekFlagged ? [`${fmtCount(weekFlagged)} flagged ${plural(weekFlagged, 'run')}`] : []),
   ].join(' · ');
   const weekRow = (
-    <Disclosure key="week" id="home-week" title="This week" summary={weekLine} open={weekOpen} onToggle={() => setWeekOpen((v) => !v)} flush>
+    <Disclosure key="week" id="home-week" title="This week" summary={weekLine} tone={week?.days && weekFlagged > 0 ? 'warn' : undefined} open={weekOpen} onToggle={() => setWeekOpen((v) => !v)} flush>
       <ThisWeekCard days={chartDays} loaded={week !== null} failed={!!week && !week.days} todayFailed={todayFailing} />
     </Disclosure>
   );
