@@ -116,7 +116,7 @@ export function stopBlockedReason(ruleId: string, history: GovernanceHistoryEntr
   const h = longestWatchHours(ruleId, history, currentMode, now);
   if (h >= STOP_WATCH_HOURS) return null;
   const ran = h < 1 ? 'less than an hour' : `${Math.floor(h)} ${plural(Math.floor(h), 'hour')}`;
-  return `Run this rule in Watch for ${STOP_WATCH_HOURS} hours before it can ${what} first. It has run in Watch for ${ran}.`;
+  return `Run this rule in Watch for ${STOP_WATCH_HOURS} hours before it can ${what}. It has run in Watch for ${ran}.`;
 }
 
 /**
