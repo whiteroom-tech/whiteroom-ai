@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Banner, Button, Tag } from '@whiteroom/ui';
 import { CardRow, PerfCard } from '@/app/(citadel)/performance/_components/primitives';
 import { FieldSelect, GroupPicker } from '@/app/(citadel)/controls/_components/pickers';
@@ -36,9 +36,13 @@ export function Actuals({ planId, view, preview = false }: { planId: string; vie
   const latestRecorded = latest ? months.some((m) => m.month === latest) : false;
   const done = () => { if (!preview) router.refresh(); };
   // Arriving from Performance's business case row (#actuals) with months recorded: By month opens,
-  // so the comparison is on screen. Read after mount, so the server's markup (all closed) matches.
+  // so the comparison is on screen. Read once, after mount, so the server's markup (all closed)
+  // matches and a later change (a first month saved, a re-link) never reopens a row the person closed.
   const hasMonths = !!link && months.length > 0;
+  const arrived = useRef(false);
   useEffect(() => {
+    if (arrived.current) return;
+    arrived.current = true;
     if (hasMonths && window.location.hash === '#actuals') setOpen((o) => ({ ...o, report: true }));
   }, [hasMonths]);
 

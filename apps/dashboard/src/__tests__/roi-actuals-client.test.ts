@@ -202,4 +202,11 @@ describe('arriving from Performance (#actuals)', () => {
     await mount(view({ months: [] }));
     expect(expanded('bc-report-button')).toBe('false');
   });
+  it('only on arrival: a first month saved later (hash still there) doesn’t open it', async () => {
+    window.history.replaceState(null, '', `/business-case/${ID}#actuals`);
+    await mount(view({ months: [] }));
+    expect(expanded('bc-report-button')).toBe('false');
+    await rerender(view());
+    expect(expanded('bc-report-button')).toBe('false');
+  });
 });
