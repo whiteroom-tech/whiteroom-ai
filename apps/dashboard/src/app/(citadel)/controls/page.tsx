@@ -19,7 +19,7 @@ import { plural } from "@/lib/format";
 import { LiveStatus, PageHeader } from "@/components/citadel/PageChrome";
 import { SuggestionDraft } from "./_components/SuggestionDraft";
 import { RuleEditor, type SeenState } from "./_components/RuleEditor";
-import { RouteByAgent, RouteSwitch } from "./_components/RouteSwitch";
+import { RouteByAgent, RouteSwitch, routeNowWord } from "./_components/RouteSwitch";
 import { agentsAdded, planCounts, ROUTE_BY_AGENT, switchMode, switchSteps } from "@/lib/route-switch";
 import { AddRuleDialog } from "./_components/AddRuleDialog";
 import { RuleCategory } from "./_components/RuleCategory";
@@ -1332,7 +1332,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       <div className={set.fold}>
         {routeRow && (
           <Row heading id="ctl-set-route" controls="ctl-set-route-body" label={RULE_LABELS.model_route}
-            note={`now ${routeMode ? MODE_LABEL[routeMode] : "Mixed"}${routeMore ? ` · ${routeMore} more ${plural(routeMore, "agent")} can be added` : ""}`}
+            note={`now ${routeNowWord(routeMode)}${routeMore ? ` · ${routeMore} more ${plural(routeMore, "agent")} can be added` : ""}`}
             open={routeSetShown} onToggle={() => setRouteSetOpen(!routeSetShown)}>
             <RouteSwitch rules={rules} plan={routePlan} routeEnforce={routeEnforce} busy={saving}
               onSwitch={(m) => guard(() => void switchRouting(m))} onChoose={() => guard(chooseRouting)} />

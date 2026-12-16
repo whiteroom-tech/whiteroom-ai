@@ -23,3 +23,5 @@
 /* Fleet settings as closed rows (the collapsed view): each setting's row is the body of its own row, edge to edge. */
 .fold :global(.wr-disc__body) { padding-top: 0; }
 .fold .row { border-top: 0; }
+/* The rows' side padding matches the page's other closed rows (18px), so the chevrons line up. */
+.fold :global(.wr-disc) { padding-left: 18px; padding-right: 18px; }

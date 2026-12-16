@@ -520,9 +520,9 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   // (Latest changes would open for a change someone else made in the last 24 h, but the page doesn't know who is viewing.)
   const changesLine = changes === null
     ? (changesFailing ? 'Couldn’t load changes. Retrying…' : 'Loading…')
-    : changes.length === 0 ? 'No rule or agent changes yet' : `Newest ${changes[0].time}: ${changes[0].text}`;
+    : `${changes.length === 0 ? 'No rule or agent changes yet' : `${changes[0].time}: ${changes[0].text}`}${changesFailing ? ' · couldn’t refresh' : ''}`;
   const changesCard = (
-    <Disclosure key="changes" id="home-changes" title="Latest changes" summary={changesLine} open={changesOpen} onToggle={() => setChangesOpen((v) => !v)} flush>
+    <Disclosure key="changes" id="home-changes" title="Latest changes" summary={changesLine} tone={changes !== null && changesFailing ? 'warn' : undefined} open={changesOpen} onToggle={() => setChangesOpen((v) => !v)} flush>
       <div className="wr-home-changes">
         <p className="wr-home-changes__sub" style={{ padding: '12px 18px 4px' }}>Rule and agent changes, newest first.</p>
       {changes !== null && changesFailing && <p role="status" className="wr-home-empty">Couldn&rsquo;t refresh changes. Showing the last ones loaded; retrying&hellip;</p>}
@@ -542,10 +542,10 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   );
   const weekCalls = chartDays.reduce((n, d) => n + (d.calls ?? 0), 0);
   const weekFlagged = chartDays.reduce((n, d) => n + (d.flagged ?? 0), 0);
+  // Calls and flagged runs only: spend and rule activity are in the fact line and the tiles.
   const weekLine = week === null ? 'Loading…' : !week.days ? 'Couldn’t load this week' : [
     `${fmtCount(weekCalls)} model ${plural(weekCalls, 'call')}`,
     ...(weekFlagged ? [`${fmtCount(weekFlagged)} flagged ${plural(weekFlagged, 'run')}`] : []),
-    ...(weekSentence(week) ? [weekSentence(week)] : []),
   ].join(' · ');
   const weekRow = (
     <Disclosure key="week" id="home-week" title="This week" summary={weekLine} open={weekOpen} onToggle={() => setWeekOpen((v) => !v)} flush>
@@ -593,7 +593,8 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
 
         {/* This week sits above the agents with Latest changes beside it; on a narrow pane Latest changes goes below the agents.
             The order on the page is the order in the document, so the keyboard follows what is seen. */}
-        <div className="wr-home-mid" data-wide={wide || undefined} style={{ alignItems: 'start' }}>
+        {/* Both rows closed: side by side they share one height. One open: each keeps its own, so the closed one doesn't stretch. */}
+        <div className="wr-home-mid" data-wide={wide || undefined} style={{ alignItems: weekOpen || changesOpen ? 'start' : undefined }}>
           {[
             weekRow,
             wide && changesCard,

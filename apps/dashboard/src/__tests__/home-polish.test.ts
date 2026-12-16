@@ -168,6 +168,14 @@ describe('This week, Latest changes and the agents', () => {
     expect(pane.disconnect).toHaveBeenCalledTimes(1);
   });
 
+  it('Latest changes says on its closed line, in amber, when the last refresh failed', async () => {
+    paneIs(WIDE_PANE_PX);
+    const { el } = await mount(h(HomeView, { ...(view().props as React.ComponentProps<typeof HomeView>), changesFailing: true }));
+    const changes = el.querySelector<HTMLButtonElement>('#home-changes-button')!;
+    expect(changes.children[2].textContent).toBe('10:30 am: Loop breaker rule added by a teammate · couldn’t refresh');
+    expect(changes.closest('section')!.getAttribute('data-tone')).toBe('warn');
+  });
+
   it('This week and Latest changes are closed rows: each line says its value, and opening shows the chart, the caption and the links', async () => {
     paneIs(WIDE_PANE_PX);
     const { el } = await mount(view());
@@ -175,8 +183,8 @@ describe('This week, Latest changes and the agents', () => {
     const changes = el.querySelector<HTMLButtonElement>('#home-changes-button')!;
     // Closed on arrival (the page can't tell who is viewing, so a teammate's change doesn't open it).
     expect([week.getAttribute('aria-expanded'), changes.getAttribute('aria-expanded')]).toEqual(['false', 'false']);
-    expect(week.children[2].textContent).toBe('3 model calls · $0.10 spent');
-    expect(changes.children[2].textContent).toBe('Newest 10:30 am: Loop breaker rule added by a teammate');
+    expect(week.children[2].textContent).toBe('3 model calls');
+    expect(changes.children[2].textContent).toBe('10:30 am: Loop breaker rule added by a teammate');
     const panel = el.querySelector<HTMLElement>('#home-changes-panel')!;
     expect(panel.hidden).toBe(true);
     await act(async () => { changes.click(); });
@@ -185,6 +193,8 @@ describe('This week, Latest changes and the agents', () => {
     expect(panel.querySelector('a[href="/controls?rule=gr_1"]')).not.toBeNull();
     await act(async () => { week.click(); });
     expect(el.querySelector<HTMLElement>('#home-week-panel')!.hidden).toBe(false);
-    expect(el.querySelector('#home-week-panel')!.textContent).toContain('This week');
+    // The chart inside says what it draws, one heading level down: no second "This week".
+    expect(el.querySelector('#home-week-panel h3')!.textContent).toBe('Model calls per day');
+    expect(el.querySelector('#home-week-panel h2')).toBeNull();
   });
 });
