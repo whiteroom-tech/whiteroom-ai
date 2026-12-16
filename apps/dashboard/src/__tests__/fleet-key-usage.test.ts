@@ -98,6 +98,24 @@ describe('keyUsage (client)', () => {
     reply(503, { error: 'Key usage couldn’t be read. Try again in a minute.' });
     expect(await keyUsage({ fleetId: 'f1' })).toBe('error');
   });
+
+  it('only an unknown action or a refusal means not available; a busy or timed-out engine is a failed read', async () => {
+    const { keyUsage } = await import('@/lib/whiteroom/client');
+    const cases: [number, unknown, 'error' | null][] = [
+      [400, { error: 'Unknown action.' }, null],
+      [403, { error: 'This action is only available from the WhiteRoom dashboard.' }, null],
+      [429, { error: 'Too many requests.' }, 'error'],
+      [408, { error: 'Request timeout.' }, 'error'],
+      [400, { error: 'days must be a whole number from 1 to 30.' }, 'error'],
+      [500, { error: 'boom' }, 'error'],
+    ];
+    for (const [status, body, want] of cases) {
+      reply(status, body);
+      expect(await keyUsage({ fleetId: 'f1' }), `${status} ${JSON.stringify(body)}`).toBe(want);
+    }
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network'); }));
+    expect(await keyUsage({ fleetId: 'f1' })).toBe('error');
+  });
 });
 
 describe('rollup', () => {

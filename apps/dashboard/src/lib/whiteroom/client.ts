@@ -612,19 +612,23 @@ export function listProviderKeys(auth: FleetAuth): Promise<ListKeysResult> {
  * Which agent called on which key over the last `days` (1–30), production
  * calls only. Dashboard only: it goes through the BFF's owner check, which
  * adds the dashboard's service credential (as tools_seen does); the engine
- * caches it for a few minutes. Null when there's nothing to show from it: an
- * engine without key_usage (an older one refuses the action), a refusal (403:
- * not the owner, or the engine won't), or a reply this build can't read; the
- * page then stays as it was. `error` when the engine has it but couldn't read
- * it just now (5xx, or no answer). A sign-in that has run out is still thrown.
+ * caches it for a few minutes.
+ * - null: nothing to show, the page stays as it was. An older engine's
+ *   "Unknown action." (400), a refusal (403: not the owner, or the engine
+ *   won't), or a reply this build can't read.
+ * - `error`: it couldn't be read just now (5xx, 429, 408, any other 4xx, or
+ *   no answer); the card offers Retry.
+ * - A sign-in that has run out (401) is thrown, as on the page's other reads.
  */
 export async function keyUsage(auth: FleetAuth, days: number = KEY_USAGE_DAYS): Promise<KeyUsageState> {
   try {
     return parseKeyUsage(await keyCall<unknown>(auth, { action: 'key_usage', days: Math.min(30, Math.max(1, Math.round(days))) }));
   } catch (e) {
-    const status = e instanceof WhiteRoomApiError ? e.status : undefined;
-    if (status === 401) throw e;
-    return status !== undefined && status >= 400 && status < 500 ? null : 'error';
+    if (!(e instanceof WhiteRoomApiError)) return 'error';
+    if (e.status === 401) throw e;
+    if (e.status === 403) return null;
+    if (e.status === 400 && /unknown action/i.test(e.reason ?? '')) return null;
+    return 'error';
   }
 }
 

@@ -4,7 +4,7 @@
 // closed row of agents calling without their own key. One read of the
 // engine's key_usage on page load; an engine without it shows none of this.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, DataTable, Skeleton, StatCard, Tag, type Column } from '@whiteroom/ui';
 import { SettingsCard } from '@/components/settings/SettingsCard';
 import { agentNamesGet, keyUsage, type FleetAuth } from '@/lib/whiteroom/client';
@@ -38,15 +38,21 @@ export interface KeyUsageRead {
   retrying: boolean;
 }
 
-/** One key_usage read on page load, and again only when Retry asks. */
-export function useKeyUsage(fleetId: string, preview?: KeyUsagePreview): KeyUsageRead {
+/**
+ * One key_usage read, made only once `enabled` (the page will show what it reads: it has
+ * provider keys), and again only when Retry asks.
+ */
+export function useKeyUsage(fleetId: string, enabled: boolean, preview?: KeyUsagePreview): KeyUsageRead {
   const auth = useMemo<FleetAuth>(() => ({ fleetId }), [fleetId]);
   const [usage, setUsage] = useState<KeyUsageState | undefined>(preview ? preview.usage : undefined);
   const [names, setNames] = useState<Names>(preview?.names ?? null);
   const [attempt, setAttempt] = useState(0);
   const [retrying, setRetrying] = useState(false);
+  // Whether the read has gone: keys coming and going later don't ask again.
+  const asked = useRef(-1);
   useEffect(() => {
-    if (preview) return;
+    if (preview || !enabled || asked.current === attempt) return;
+    asked.current = attempt;
     let live = true;
     keyUsage(auth, KEY_USAGE_DAYS).then(async (u) => {
       if (!live) return;
@@ -62,7 +68,7 @@ export function useKeyUsage(fleetId: string, preview?: KeyUsagePreview): KeyUsag
       if (live) { setUsage(null); setRetrying(false); }
     });
     return () => { live = false; };
-  }, [auth, fleetId, preview, attempt]);
+  }, [auth, fleetId, preview, enabled, attempt]);
   const retry = useCallback(() => { setRetrying(true); setAttempt((n) => n + 1); }, []);
   return { usage, names, retry, retrying };
 }

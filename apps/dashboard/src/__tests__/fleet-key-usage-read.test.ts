@@ -1,0 +1,81 @@
+// @vitest-environment happy-dom
+// Fleet key reads key_usage only when it will show it: with provider keys.
+// With none (onboarding), nothing is asked. A failed read offers Retry.
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { act, createElement as h } from 'react';
+import { createRoot } from 'react-dom/client';
+import type { ProviderKey } from '@/lib/whiteroom/types';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+import './support/dialog';
+
+const KEY: ProviderKey = { wrKey: 'sk-wr-placeholder...', provider: 'anthropic', keyHint: '5678', createdAt: '2026-11-01T00:00:00Z' };
+const api = vi.hoisted(() => ({ keys: [] as unknown[], usage: vi.fn(), names: vi.fn(async () => null) }));
+
+vi.mock('@/auth', () => ({ auth: async () => null, signIn: vi.fn(), signOut: vi.fn(), handlers: {} }));
+vi.mock('@/lib/owner-credentials', () => ({ rotateApiKey: vi.fn(), replaceProxyUrls: vi.fn() }));
+vi.mock('@/lib/byok', () => ({ setByok: vi.fn(async () => {}) }));
+vi.mock('@/lib/proxy-keys', () => ({ revealableProxyKeys: async () => [], rememberProxyKey: vi.fn(), dropProxyKey: vi.fn(), revealProxyKey: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }), useSearchParams: () => new URLSearchParams() }));
+vi.mock('@/lib/whiteroom/client', async (orig) => ({
+  ...(await orig<typeof import('@/lib/whiteroom/client')>()),
+  listProviderKeys: async () => ({ success: true, keys: api.keys }),
+  gatewayKeysGet: async () => ({ keys: [], max: 2 }),
+  getBedrockRoleStatus: async () => ({ success: true, configured: false }),
+  keyUsage: api.usage,
+  agentNamesGet: api.names,
+}));
+
+const { Onboarding } = await import('@/app/fleet-key/onboarding');
+
+async function mount() {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  await act(async () => { root.render(h(Onboarding, { name: 'Test', email: 'test@example.invalid', keyMask: 'sk-wr-…lder', fleetId: 'f', isNew: false })); });
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  return { el, root };
+}
+
+beforeEach(() => { api.keys = []; api.usage.mockReset(); document.body.innerHTML = ''; });
+
+describe('Fleet key: when key_usage is read', () => {
+  it('no provider keys (onboarding): nothing is asked and nothing new shows', async () => {
+    const { el, root } = await mount();
+    expect(api.usage).not.toHaveBeenCalled();
+    expect(el.textContent).not.toContain('Keys and agents');
+    await act(async () => { root.unmount(); });
+  });
+
+  it('with keys: asked once, and what it reads is shown', async () => {
+    api.keys = [KEY];
+    api.usage.mockResolvedValue({ from: null, to: null, truncated: false, rows: [] });
+    const { el, root } = await mount();
+    expect(api.usage).toHaveBeenCalledTimes(1);
+    expect(el.textContent).toContain('No calls in the last 7 days.');
+    await act(async () => { root.unmount(); });
+  });
+
+  it('an engine without it: asked once, the page as before', async () => {
+    api.keys = [KEY];
+    api.usage.mockResolvedValue(null);
+    const { el, root } = await mount();
+    expect(api.usage).toHaveBeenCalledTimes(1);
+    expect(el.textContent).not.toContain('Keys and agents');
+    expect(el.querySelector('[aria-label="Loading key usage"]')).toBeNull();
+    await act(async () => { root.unmount(); });
+  });
+
+  it('a failed read: Retry asks again and shows what comes back', async () => {
+    api.keys = [KEY];
+    api.usage.mockResolvedValueOnce('error').mockResolvedValueOnce({ from: null, to: null, truncated: false, rows: [] });
+    const { el, root } = await mount();
+    expect(el.textContent).toContain('Couldn’t load key usage.');
+    const retry = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Retry')!;
+    await act(async () => { retry.click(); await new Promise((r) => setTimeout(r, 0)); });
+    expect(api.usage).toHaveBeenCalledTimes(2);
+    expect(el.textContent).toContain('No calls in the last 7 days.');
+    await act(async () => { root.unmount(); });
+  });
+});

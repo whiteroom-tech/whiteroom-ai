@@ -576,9 +576,10 @@ export function Onboarding({ name, email, keyMask, fleetId, isNew, revealKey = r
   const roleMode = tab === 'aws' && bedrockMode === 'role';
   const urlState: ProxyUrlState = rotated ? { kind: 'none' } : proxyUrlState(tab, issued, keys, saved);
   // Which agent uses which key: shown once there are keys and the engine has key_usage; not after a rotation (the old token is gone).
-  const { usage, names, retry, retrying } = useKeyUsage(fleetId, previewKeys ? (previewUsage ?? NO_KEY_USAGE) : undefined);
-  const usageNow = previewUsage?.now;
   const usageKeys = !rotated && keys && keys.length > 0 ? keys : null;
+  // Read only when it will be shown: no provider keys (onboarding) or after a rotation, nothing is asked.
+  const { usage, names, retry, retrying } = useKeyUsage(fleetId, !!usageKeys, previewKeys ? (previewUsage ?? NO_KEY_USAGE) : undefined);
+  const usageNow = previewUsage?.now;
 
   async function toggleKey() {
     if (shownKey) { setShownKey(null); return; }
