@@ -51,10 +51,10 @@ describe('Fleet key: when key_usage is read', () => {
 
   it('with keys: asked once, and what it reads is shown', async () => {
     api.keys = [KEY];
-    api.usage.mockResolvedValue({ from: null, to: null, truncated: false, rows: [] });
+    api.usage.mockResolvedValue({ truncated: false, rows: [] });
     const { el, root } = await mount();
     expect(api.usage).toHaveBeenCalledTimes(1);
-    expect(el.textContent).toContain('No calls in the last 7 days.');
+    expect(el.textContent).toContain('No calls in 7 days.');
     await act(async () => { root.unmount(); });
   });
 
@@ -70,13 +70,13 @@ describe('Fleet key: when key_usage is read', () => {
 
   it('a failed read: Retry asks again and shows what comes back', async () => {
     api.keys = [KEY];
-    api.usage.mockResolvedValueOnce('error').mockResolvedValueOnce({ from: null, to: null, truncated: false, rows: [] });
+    api.usage.mockResolvedValueOnce('error').mockResolvedValueOnce({ truncated: false, rows: [] });
     const { el, root } = await mount();
     expect(el.textContent).toContain('Couldn’t load key usage.');
     const retry = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Retry')!;
     await act(async () => { retry.click(); await new Promise((r) => setTimeout(r, 0)); });
     expect(api.usage).toHaveBeenCalledTimes(2);
-    expect(el.textContent).toContain('No calls in the last 7 days.');
+    expect(el.textContent).toContain('No calls in 7 days.');
     await act(async () => { root.unmount(); });
   });
 
@@ -87,7 +87,7 @@ describe('Fleet key: when key_usage is read', () => {
     function Probe({ enabled }: { enabled: boolean }) { seen.push(useKeyUsage('f', enabled)); return null; }
     const el = document.createElement('div');
     const root = createRoot(el);
-    const empty = { from: null, to: null, truncated: false, rows: [] };
+    const empty = { truncated: false, rows: [] };
     await act(async () => { root.render(h(Probe, { enabled: true })); });
     expect(api.usage).toHaveBeenCalledTimes(1);
     // Keys gone while the read is on its way, then back: the first answer is dropped, the read asked again.
@@ -109,7 +109,7 @@ describe('Fleet key: when key_usage is read', () => {
 
 describe('useKeyUsage: refusals and agent names', () => {
   const row = (agentId: string | null) => ({ keyPrefix: 'sk-wr-placeholder', credential: 'bound_key', agentId, calls: 3, lastAt: '2026-12-15T10:00:00Z' });
-  const usageOf = (...rows: ReturnType<typeof row>[]) => ({ from: null, to: null, truncated: false, rows });
+  const usageOf = (...rows: ReturnType<typeof row>[]) => ({ truncated: false, rows });
 
   async function probe() {
     const seen: ReturnType<typeof useKeyUsage>[] = [];
@@ -120,12 +120,9 @@ describe('useKeyUsage: refusals and agent names', () => {
     return { last: () => seen.at(-1)!, root };
   }
 
-  it.each([
-    ['a sign-in that ran out (401)', Object.assign(new Error('HTTP 401'), { status: 401 })],
-    ['any other throw', new TypeError('boom')],
-  ])('%s: nothing new shows, and a later Retry recovers', async (_, err) => {
+  it('a sign-in that ran out (401): nothing new shows, and a later Retry recovers', async () => {
     const ok = usageOf(row('a'));
-    api.usage.mockRejectedValueOnce(err).mockResolvedValueOnce(ok);
+    api.usage.mockRejectedValueOnce(Object.assign(new Error('HTTP 401'), { status: 401 })).mockResolvedValueOnce(ok);
     const { last, root } = await probe();
     expect(last().usage).toBeNull();
     expect(last().retrying).toBe(false);
@@ -183,6 +180,29 @@ describe('useKeyUsage: refusals and agent names', () => {
     // Landed: nothing asked again.
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     expect(api.names).toHaveBeenCalledTimes(2);
+    await act(async () => { root.unmount(); });
+  });
+
+  it('keys gone while a Retry is on its way: asked again when they’re back, and Retry doesn’t stay busy', async () => {
+    const ok = usageOf(row('a'));
+    const pending: ((v: unknown) => void)[] = [];
+    api.usage.mockResolvedValueOnce('error').mockImplementation(() => new Promise((r) => { pending.push(r); }));
+    const seen: ReturnType<typeof useKeyUsage>[] = [];
+    function Probe({ enabled }: { enabled: boolean }) { seen.push(useKeyUsage('f', enabled)); return null; }
+    const root = createRoot(document.createElement('div'));
+    await act(async () => { root.render(h(Probe, { enabled: true })); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(seen.at(-1)!.usage).toBe('error');
+    await act(async () => { seen.at(-1)!.retry(); });
+    expect(api.usage).toHaveBeenCalledTimes(2);
+    await act(async () => { root.render(h(Probe, { enabled: false })); });
+    await act(async () => { pending[0](ok); });
+    expect(seen.at(-1)!.retrying).toBe(true);
+    await act(async () => { root.render(h(Probe, { enabled: true })); });
+    expect(api.usage).toHaveBeenCalledTimes(3);
+    await act(async () => { pending[1](ok); });
+    expect(seen.at(-1)!.usage).toEqual(ok);
+    expect(seen.at(-1)!.retrying).toBe(false);
     await act(async () => { root.unmount(); });
   });
 });

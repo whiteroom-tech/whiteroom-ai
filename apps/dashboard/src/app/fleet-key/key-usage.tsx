@@ -4,7 +4,7 @@
 // closed row of agents calling without their own key. One read of the
 // engine's key_usage on page load; an engine without it shows none of this.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, DataTable, Skeleton, StatCard, Tag, type Column } from '@whiteroom/ui';
 import { SettingsCard } from '@/components/settings/SettingsCard';
 import { agentNamesGet, keyUsage, type FleetAuth } from '@/lib/whiteroom/client';
@@ -40,47 +40,34 @@ export interface KeyUsageRead {
 
 /**
  * One key_usage read, made only once `enabled` (the page will show what it reads: it has
- * provider keys), and again only when Retry asks.
+ * provider keys), and again only when Retry asks. An answer that comes after the read was
+ * dropped (keys gone meanwhile) isn't used; the read is asked again when they're back.
  */
 export function useKeyUsage(fleetId: string, enabled: boolean, preview?: KeyUsagePreview): KeyUsageRead {
+  // The page's fleet doesn't change while it's open, so nothing here resets on it.
   const auth = useMemo<FleetAuth>(() => ({ fleetId }), [fleetId]);
   const [usage, setUsage] = useState<KeyUsageState | undefined>(preview ? preview.usage : undefined);
-  const [names, setNames] = useState<Names>(preview?.names ?? null);
-  const [attempt, setAttempt] = useState(0);
   const [retrying, setRetrying] = useState(false);
-  // The attempt whose answer was applied: keys coming and going later don't ask again. Marked on the
-  // answer, not the ask, so a read dropped on the way (keys gone, then back) is asked again.
-  const done = useRef(-1);
   useEffect(() => {
-    if (preview || !enabled || done.current === attempt) return;
+    if (preview || !enabled || (usage !== undefined && !retrying)) return;
     let live = true;
-    keyUsage(auth, KEY_USAGE_DAYS).then((u) => {
-      if (!live) return;
-      done.current = attempt;
-      setUsage(u);
-      setRetrying(false);
-    }, () => {
-      // A sign-in that ran out (401): the page's other reads show nothing new for it either, so neither does this.
-      if (live) { done.current = attempt; setUsage(null); setRetrying(false); }
-    });
+    // A refusal that throws (a sign-in that ran out, 401) shows nothing new, like the page's other reads.
+    const land = (u: KeyUsageState) => { if (live) { setUsage(u); setRetrying(false); } };
+    keyUsage(auth, KEY_USAGE_DAYS).then(land, () => land(null));
     return () => { live = false; };
-  }, [auth, fleetId, preview, enabled, attempt]);
+  }, [auth, preview, enabled, usage, retrying]);
 
-  // Names only when there are agents to name, once per answer. Like the read above, marked when they land,
-  // so a lookup dropped on the way (the effect ran again) is asked again. A failed lookup lands as no names: ids show.
-  const namedFor = useRef<KeyUsageState | undefined>(undefined);
+  // Names for the answer shown, when it has agents to name; a failed lookup is no names (ids show).
+  const [named, setNamed] = useState<{ for: KeyUsageState | undefined; names: Names }>({ for: preview?.usage, names: preview?.names ?? null });
   useEffect(() => {
-    if (preview || !usage || usage === 'error' || namedFor.current === usage || !usage.rows.some((r) => r.agentId)) return;
+    if (preview || !usage || usage === 'error' || named.for === usage || !usage.rows.some((r) => r.agentId)) return;
     let live = true;
-    agentNamesGet(fleetId).catch(() => null).then((n) => {
-      if (!live) return;
-      namedFor.current = usage;
-      setNames(n);
-    });
+    agentNamesGet(fleetId).catch(() => null).then((names) => { if (live) setNamed({ for: usage, names }); });
     return () => { live = false; };
-  }, [fleetId, preview, usage]);
-  const retry = useCallback(() => { setRetrying(true); setAttempt((n) => n + 1); }, []);
-  return { usage, names, retry, retrying };
+  }, [fleetId, preview, usage, named.for]);
+
+  const retry = useCallback(() => setRetrying(true), []);
+  return { usage, names: named.for === usage ? named.names : null, retry, retrying };
 }
 
 /** The tile row's place while key usage loads, the same size, so what's under it doesn't move when it arrives. */
@@ -97,8 +84,8 @@ export function KeyUsageTilesLoading() {
 }
 
 const WINDOW = `in ${KEY_USAGE_DAYS} days`;
-/** Where only the busiest rows came back (truncated), what a line can still say. */
-const BUSIEST = `among the busiest ${KEY_USAGE_MAX_ROWS}`;
+/** What was counted when the engine cut its rows (truncated). */
+const BUSIEST = `the ${KEY_USAGE_MAX_ROWS} busiest key–agent pairs`;
 /** Calls with no agent name found. */
 export const UNNAMED_AGENT = 'Unnamed agent';
 const agentName = (id: string | null, names: Names) => (id === null ? UNNAMED_AGENT : agentDisplay(id, names).name ?? id);
@@ -116,10 +103,14 @@ export function usedByLine(r: KeyRollup, names: Names): string {
 
 /** The closed row's line: "2 agents · 57 calls in 7 days", or "None in 7 days". */
 export function sharedNote(agents: SharedKeyAgent[], cut = false): string {
-  if (agents.length === 0) return cut ? `None ${BUSIEST}` : `None ${WINDOW}`;
+  if (agents.length === 0) return cut ? `None in ${BUSIEST}` : `None ${WINDOW}`;
   const calls = agents.reduce((s, a) => s + a.calls, 0);
   return `${fmtCount(agents.length, cut)} ${plural(agents.length, 'agent', 'agents', cut)} · ${fmtCount(calls, cut)} ${plural(calls, 'call', 'calls', cut)} ${WINDOW}`;
 }
+
+/** Tile captions, in sentence case like the dashboard's other stat cards. */
+const IN_WINDOW = `In ${KEY_USAGE_DAYS} days`;
+const OF_BUSIEST = `Of ${BUSIEST}`;
 
 /** The tile row at the top of the page. */
 export function KeyUsageTiles({ keys, usage, now = Date.now() }: { keys: ProviderKey[]; usage: KeyUsage; now?: number }) {
@@ -131,10 +122,10 @@ export function KeyUsageTiles({ keys, usage, now = Date.now() }: { keys: Provide
   return (
     <div className={`wr-home-strip ${css.tiles}`}>
       <StatCard variant="card" label="Keys" value={fmtCount(keys.length)} sub={bound ? `${bound} tied to one agent` : 'None tied to one agent'} />
-      <StatCard variant="card" label="Agents calling" value={fmtCount(t.agentsCalling, cut)} sub={WINDOW} />
+      <StatCard variant="card" label="Agents calling" value={fmtCount(t.agentsCalling, cut)} sub={IN_WINDOW} />
       <StatCard variant="card" label="On a shared key" value={quiet ? '—' : <span className={t.onSharedKey ? css.warn : undefined}>{fmtCount(t.onSharedKey, cut)}</span>}
-        sub={quiet ? `No calls ${WINDOW}` : t.onSharedKey ? 'without their own key' : cut ? BUSIEST : 'Every agent has its own key'} />
-      <StatCard variant="card" label="Last call" value={t.lastAt ? fmtWhen(t.lastAt, now) : 'None'} sub={t.lastAt ? (cut ? BUSIEST : timeAgo(t.lastAt, now)) : WINDOW} />
+        sub={quiet ? `No calls ${WINDOW}` : t.onSharedKey ? 'Without their own key' : cut ? OF_BUSIEST : 'Every agent has its own key'} />
+      <StatCard variant="card" label="Last call" value={t.lastAt ? fmtWhen(t.lastAt, now) : 'None'} sub={t.lastAt ? (cut ? OF_BUSIEST : timeAgo(t.lastAt, now)) : IN_WINDOW} />
     </div>
   );
 }
@@ -143,12 +134,13 @@ export function KeyUsageTiles({ keys, usage, now = Date.now() }: { keys: Provide
 export function KeysAndAgentsCard({ keys, usage, names, now = Date.now(), onRetry, retrying = false }: {
   keys: ProviderKey[]; usage: KeyUsage | 'error'; names: Names; now?: number;
   /** After a failed read: asks again. */
-  onRetry?: () => void;
+  onRetry: () => void;
   retrying?: boolean;
 }) {
   const rows = usage === 'error' ? [] : keyRollups(keys, usage);
   // With rows cut (truncated), a key without calls here may still have had some: it isn't called unused.
-  const unused = (r: KeyRollup) => r.unused && !(usage !== 'error' && usage.truncated);
+  const cut = usage !== 'error' && usage.truncated;
+  const unused = (r: KeyRollup) => r.calls === 0 && !cut;
   const columns: Column<KeyRollup>[] = [
     {
       key: 'key', header: 'Key', width: 'minmax(190px, 1.1fr)',
@@ -174,14 +166,14 @@ export function KeysAndAgentsCard({ keys, usage, names, now = Date.now(), onRetr
       {usage === 'error' ? (
         <div className={css.retry}>
           <p className={css.line}>Couldn’t load key usage.</p>
-          {onRetry && <Button size={28} onClick={onRetry} busy={retrying} busyLabel="Retrying…">Retry</Button>}
+          <Button size={28} onClick={onRetry} busy={retrying} busyLabel="Retrying…">Retry</Button>
         </div>
       ) : usage.rows.length === 0 ? (
-        <p className={css.line}>No calls in the last {KEY_USAGE_DAYS} days.</p>
+        <p className={css.line}>No calls {WINDOW}.</p>
       ) : (
         <div className={css.stack}>
           <DataTable caption="Keys and agents" columns={columns} rows={rows} rowKey={(r) => (r.key ? `${r.key.wrKey}-${r.key.createdAt}` : `removed-${r.prefix}`)} rowHeight={64} />
-          {usage.truncated && <p className={css.line}>Showing the busiest {KEY_USAGE_MAX_ROWS}.</p>}
+          {cut && <p className={css.line}>Counted from {BUSIEST} only.</p>}
         </div>
       )}
     </SettingsCard>
@@ -203,7 +195,7 @@ export function SharedKeyAgentsCard({ usage, names, now = Date.now() }: { usage:
       <div className={css.stack}>
         {agents.length > 0
           ? <DataTable caption="Agents without their own key" columns={columns} rows={agents} rowKey={(a) => a.agentId ?? ''} />
-          : <p className={css.line}>{usage.truncated ? `None ${BUSIEST}.` : `Every agent called on its own key ${WINDOW}.`}</p>}
+          : <p className={css.line}>{usage.truncated ? `None in ${BUSIEST}.` : `Every agent called on its own key ${WINDOW}.`}</p>}
         <p className={css.line}>To require it, turn on <a href={`${ROUTES.controls}#ctl-set-key`} className="wr-link">One key per agent</a> in Controls.</p>
       </div>
     </SettingsCard>

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { GatewayKeysCard, gatewayKeyLine, newestGatewayKeysFirst, pastedKeyProblem } from '@/app/fleet-key/gateway-keys';
+import { GatewayKeysCard, gatewayKeyLine, pastedKeyProblem } from '@/app/fleet-key/gateway-keys';
 
 const NOW = Date.parse('2026-11-25T12:00:00Z');
 const key = (kid: string, lastUsedAt: string | null) => ({ kid, addedAt: '2026-11-25T09:00:00Z', lastUsedAt });
@@ -48,7 +48,6 @@ describe('gateway signing keys card', () => {
   it('lists keys newest created first', () => {
     const older = { kid: '0000000000000a01', addedAt: '2026-11-20T10:00:00Z', lastUsedAt: null };
     const newer = { kid: '0000000000000b02', addedAt: '2026-11-25T09:00:00Z', lastUsedAt: null };
-    expect(newestGatewayKeysFirst([older, newer]).map((k) => k.kid)).toEqual(['0000000000000b02', '0000000000000a01']);
     const html = card([older, newer]);
     expect(html.indexOf('0000000000000b02')).toBeLessThan(html.indexOf('0000000000000a01'));
   });

@@ -6,11 +6,11 @@
 //   - no key -> unauthenticated (e.g. token_login)
 
 import { complianceWords } from '@/lib/packs';
-import { KEY_USAGE_DAYS, parseKeyUsage, type KeyUsageState } from '@/lib/key-usage';
+import { parseKeyUsage, type KeyUsageState } from '@/lib/key-usage';
 import { readCodes } from '@/lib/where';
 import { checkSignature, type SignatureCheck, type TrustedKeys } from '@/lib/export-verify';
 import { BAD_SIGNATURE_TEXT, exportRefusal, LEFT_OUT_HEADER, leftOutOf, readSignedExport, type ExportRefusal, type LeftOut, type SignedExport } from '@/lib/industry-export';
-import { AGENT_KEY_MODES, IDENTITY_CREDENTIALS, IDENTITY_NAME_SOURCES, UNBOUND_CREDENTIALS, type AgentKeyMode, type AgentKeyReadiness, type AgentKeyRuleResult, type IdentityMixRow, type ReadinessBlocker, type UnboundCredential } from '@/lib/agent-identity';
+import { AGENT_KEY_MODES, IDENTITY_NAME_SOURCES, identityCredential, isUnboundCredential, type AgentKeyMode, type AgentKeyReadiness, type AgentKeyRuleResult, type IdentityMixRow, type ReadinessBlocker, type UnboundCredential } from '@/lib/agent-identity';
 import type {
   HeldCall,
   HeldReply,
@@ -609,8 +609,8 @@ export function listProviderKeys(auth: FleetAuth): Promise<ListKeysResult> {
 }
 
 /**
- * Which agent called on which key over the last `days` (1–30), production
- * calls only. Dashboard only: it goes through the BFF's owner check, which
+ * Which agent called on which key over the last `days` (the engine takes 1–30),
+ * production calls only. Dashboard only: it goes through the BFF's owner check, which
  * adds the dashboard's service credential (as tools_seen does); the engine
  * caches it for a few minutes.
  * - null: nothing to show, the page stays as it was. An older engine's
@@ -620,9 +620,9 @@ export function listProviderKeys(auth: FleetAuth): Promise<ListKeysResult> {
  *   no answer); the card offers Retry.
  * - A sign-in that has run out (401) is thrown, as on the page's other reads.
  */
-export async function keyUsage(auth: FleetAuth, days: number = KEY_USAGE_DAYS): Promise<KeyUsageState> {
+export async function keyUsage(auth: FleetAuth, days: number): Promise<KeyUsageState> {
   try {
-    return parseKeyUsage(await keyCall<unknown>(auth, { action: 'key_usage', days: Math.min(30, Math.max(1, Math.round(days))) }));
+    return parseKeyUsage(await keyCall<unknown>(auth, { action: 'key_usage', days }));
   } catch (e) {
     if (!(e instanceof WhiteRoomApiError)) return 'error';
     if (e.status === 401) throw e;
@@ -1127,8 +1127,7 @@ export async function identityMix(fleetId: string, target: { agentId: string } |
   return Array.isArray(res.rows) ? res.rows.flatMap((r) => {
     const row = r as Partial<Record<keyof IdentityMixRow, unknown>> | null;
     if (!row || typeof row.calls !== 'number' || !Number.isFinite(row.calls) || row.calls < 0) return [];
-    // A value from a newer engine shows as "Other", never as another value's words.
-    const credential = (IDENTITY_CREDENTIALS as readonly unknown[]).includes(row.credential) ? row.credential as IdentityMixRow['credential'] : 'other';
+    const credential = identityCredential(row.credential);
     const nameSource = (IDENTITY_NAME_SOURCES as readonly unknown[]).includes(row.nameSource) ? row.nameSource as IdentityMixRow['nameSource'] : 'unresolved';
     return [{ credential, nameSource, calls: row.calls, lastAt: typeof row.lastAt === 'string' ? row.lastAt : null }];
   }) : [];
@@ -1142,7 +1141,7 @@ function countsOnly(v: unknown): Record<string, number> {
 
 /** Unbound credentials in order, a value this build doesn't know as `other`, each once. */
 function knownUnbound(list: readonly unknown[]): UnboundCredential[] {
-  return [...new Set(list.map((c) => ((UNBOUND_CREDENTIALS as readonly unknown[]).includes(c) ? c as UnboundCredential : 'other')))];
+  return [...new Set(list.map((c) => (isUnboundCredential(c) ? c : 'other')))];
 }
 
 /** "One key per agent": its mode, and the production calls that came in without the agent's own key. */

@@ -13,6 +13,16 @@ export type IdentityCredential = (typeof IDENTITY_CREDENTIALS)[number];
 export type IdentityNameSource = (typeof IDENTITY_NAME_SOURCES)[number];
 export type UnboundCredential = (typeof UNBOUND_CREDENTIALS)[number];
 
+/** A credential as this build knows it: a value from a newer engine is `other`, never another value's words. */
+export function identityCredential(v: unknown): IdentityCredential {
+  return (IDENTITY_CREDENTIALS as readonly unknown[]).includes(v) ? v as IdentityCredential : 'other';
+}
+
+/** Whether "One key per agent" counts a credential as unbound (not the agent's own key). */
+export function isUnboundCredential(v: unknown): v is UnboundCredential {
+  return (UNBOUND_CREDENTIALS as readonly unknown[]).includes(v);
+}
+
 export interface IdentityMixRow {
   credential: IdentityCredential;
   nameSource: IdentityNameSource;
