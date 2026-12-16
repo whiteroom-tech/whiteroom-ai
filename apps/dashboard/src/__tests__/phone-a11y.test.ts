@@ -72,6 +72,14 @@ describe('phone tab bar', () => {
     expect(el.querySelector('button')!.className).toContain('is-active');
   });
 
+  it('Data and Risk and Compliance checks light More on their own pages (always in the menu there)', async () => {
+    for (const path of ['/data-risk', '/compliance']) {
+      nav.path = path;
+      await render(h(PhoneTabBar, { menuOpen: false, onMore: () => {} }));
+      expect(el.querySelector('button')!.className).toContain('is-active');
+    }
+  });
+
   it('More toggles the menu, and nothing else reads as current while it is open', async () => {
     nav.path = '/home';
     const onMore = vi.fn();
