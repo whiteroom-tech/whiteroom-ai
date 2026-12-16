@@ -53,6 +53,17 @@ describe('practice setup', () => {
     expect(html).toMatch(/<div id="[^"]+" hidden=""[^>]*><section[^>]*aria-labelledby="practice-industry-label"/);
   });
 
+  it('Industry’s line with a pick: whether the test includes it, in a short fragment', () => {
+    const CAPS = { profiles: ['quick', 'deep'] as ('quick' | 'deep')[], industry: { profile: 'deep' as const, testVersion: 6, packs: [{ id: 'insurance', version: 1, task: 'E', agentTypes: ['claims'] }] } };
+    const line = (typeId: string) => {
+      const html = setup({ previewCapabilities: CAPS, previewIndustry: { industry: 'insurance', typeId }, previewCliVersion: M.INDUSTRY_MIN_CLI });
+      const button = html.slice(html.lastIndexOf('<button', html.indexOf('>Industry<')), html.indexOf('</button>', html.indexOf('>Industry<')));
+      return text(button).trim();
+    };
+    expect(line('claims')).toBe('› Industry Insurance · Claims · industry test included');
+    expect(line('underwriting')).toBe('› Industry Insurance · Underwriting and pricing · industry test not included');
+  });
+
   it('an industry link opens the Industry row with the pick in its line', () => {
     const html = setup({ previewIndustry: { industry: 'insurance', typeId: 'claims' } });
     expect(html).toContain('id="practice-industry"');

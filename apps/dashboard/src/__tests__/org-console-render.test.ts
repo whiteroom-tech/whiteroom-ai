@@ -34,6 +34,7 @@ vi.mock('@/components/SidebarPreferences', () => ({ SidebarPreferences: () => h(
 vi.mock('@/components/AccountClosingBanner', () => ({ AccountClosingBanner: () => null }));
 
 const { OrgConsoleView } = await import('@/app/organization/org-console-view');
+const { controlsCaughtLine } = await import('@/app/organization/controls/ControlsTab');
 type Mine = import('@/lib/organizations').MyOrganization;
 
 const now = '2026-12-12T10:00:00Z';
@@ -600,6 +601,24 @@ describe('org console, Overview', () => {
     f.agents = [...f.agents, { agentId: 'drafter', lastCallHour: '2026-12-12T09:00:00Z', models: [model('anthropic', 'claude-haiku-5-5', 5)] }];
     render({ mine: mineFor('owner'), tab: 'overview', data: d, overviewV2: true }, { closed: true });
     expect(el.querySelector('#org-breakdown-button')!.textContent).toBe('›BreakdownAnthropic 67% of agents · 2 providers');
+  });
+
+  it('Overview: Breakdown sized by calls or spend says its share of those; a search names itself in the table’s line', () => {
+    const d = overview();
+    render({ mine: mineFor('owner'), tab: 'overview', data: d, overviewV2: true });
+    const line = () => el.querySelector('#org-breakdown-button')!.textContent;
+    const sizeBy = (label: string) => act(() => [...el.querySelectorAll<HTMLButtonElement>('#org-breakdown-panel button')].find((b) => b.textContent === label)!.click());
+    sizeBy('Calls');
+    // triage: 30 Anthropic calls, 10 OpenAI.
+    expect(line()).toBe('›BreakdownAnthropic 75% of calls · 2 providers');
+    sizeBy('Spend');
+    expect(line()).toMatch(/^›BreakdownAnthropic 75% of spend/);
+    const search = el.querySelector<HTMLInputElement>('#org-agents input[type="search"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'tri');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(el.querySelector('#org-agents-row-button')!.textContent).toMatch(/ · matching “tri”$/);
   });
 
   it('the agent panel counts its fleet’s Alert only controls apart from enforced ones', () => {
@@ -1218,6 +1237,38 @@ describe('org console, Controls and Risk', () => {
       act(() => root?.unmount()); root = null;
       render({ mine: mineFor('owner'), tab: 'overview', data: { ...data(), fleet: 'fleet-claims' }, agent: 'triage' }, { closed: true });
       expect(expanded('org-agents-row')).toBe('true');
+    });
+
+    it('Overview: a group pick in the field opens the agent table; closed by hand, "Show in table" opens it again', () => {
+      const scroll = vi.fn();
+      const had = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+      Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scroll, configurable: true, writable: true });
+      try {
+        render({ mine: mineFor('owner'), tab: 'overview', data: data(), overviewV2: true }, { closed: true });
+        expect(expanded('org-agents-row')).toBe('false');
+        act(() => btn((b) => b.classList.contains('wr-org-field__label')).click());
+        expect(expanded('org-agents-row')).toBe('true');
+        act(() => (el.querySelector('#org-agents-row-button') as HTMLButtonElement).click());
+        expect(expanded('org-agents-row')).toBe('false');
+        act(() => btn((b) => b.textContent === 'Show in table').click());
+        expect(expanded('org-agents-row')).toBe('true');
+        expect(scroll).toHaveBeenCalled();
+      } finally {
+        if (had) Object.defineProperty(Element.prototype, 'scrollIntoView', had); else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      }
+    });
+
+    it('Controls: the caught line leaves out "most by" when nothing was caught', () => {
+      expect(controlsCaughtLine([{ r: { label: 'Spend cap' }, c: { blocked: 0, flagged: 0 } }], 'last 7 days')).toBe('0 blocked · 0 flagged · last 7 days');
+      expect(controlsCaughtLine([{ r: { label: 'Spend cap' }, c: { blocked: 2, flagged: null } }, { r: { label: 'Keywords' }, c: { blocked: 1, flagged: 4 } }], 'last 24 hours')).toBe('3 blocked · 4 flagged · most by Keywords · last 24 hours');
+    });
+
+    it('Risk: with no regulation, the Regulations line says None yet and the row has no By agent caption', () => {
+      const none = { ...data(), fleets: data().fleets.map((f) => ({ ...f, packs: [] })) };
+      render({ mine: mineFor('owner'), tab: 'risk', data: none });
+      expect(el.querySelector('#org-risk-regs-button')!.textContent).toBe('›Regulations that applyNone yet');
+      expect(el.querySelector('#org-risk-regs-panel')!.textContent).not.toContain('By agent, from each fleet');
+      expect(el.querySelector('#org-risk-regs-panel')!.textContent).toContain('no regulation applies yet');
     });
 
     it('Controls: What the controls caught is a closed row with its totals in one line', () => {

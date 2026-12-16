@@ -75,6 +75,15 @@ describe('the right-hand cards follow the step', () => {
     expect([...document.querySelectorAll('aside li .wr-link, aside li button')]).toHaveLength(0);
   });
 
+  it('Change key on a connected Sandbox: the key form’s What we check stays closed (open only before any key is connected)', async () => {
+    await render('just-connected');
+    await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Change key')!.click(); });
+    const folds = [...document.querySelectorAll<HTMLDetailsElement>('aside details')];
+    expect(folds.length).toBeGreaterThan(0);
+    expect(folds.every((d) => !d.open)).toBe(true);
+    expect(document.getElementById('sandbox-connect')).not.toBeNull();
+  });
+
   it('on a phone What we check starts closed, under the step', async () => {
     wide = false;
     await render('sample-offer');
