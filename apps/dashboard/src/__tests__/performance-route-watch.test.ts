@@ -30,7 +30,8 @@ async function inner(routeWatch: RW): Promise<string> {
   const root = createRoot(el);
   await act(async () => { root.render(h(RulesSummary, { counts: COUNTS, rules: [route('gr_route')], unavailable: false, routeWatch })); });
   // The card's own rows (By rule, Model routing), not the routing detail inside them.
-  for (const b of [...el.querySelectorAll<HTMLButtonElement>('.wr-rules-row > .wr-disc')]) await act(async () => { b.click(); });
+  // By rule may already be open (an Enforce rule acted: its attention trigger).
+  for (const b of [...el.querySelectorAll<HTMLButtonElement>('.wr-rules-row > .wr-disc[aria-expanded="false"]')]) await act(async () => { b.click(); });
   const html = el.innerHTML;
   act(() => root.unmount());
   return html;
@@ -261,7 +262,8 @@ describe('Model routing on Performance', () => {
     const rw = { calls: 41, unpricedCalls: 0, baselineMicros: 12_400_000, costMicros: 6_200_000, routed: { calls: 12, unpricedCalls: 0, baselineMicros: 8_000_000, costMicros: 3_000_000 }, net: { routed: { periods: 40, calls: 400, costMicros: 1 }, control: { periods: 30, calls: 300, costMicros: 1 }, unpricedPeriods: 0, savedMicros: 12_400_000 } };
     const html = closed(rw);
     const t = text(html);
-    expect(html).not.toContain('aria-expanded="true"');
+    // Only By rule is open (3 blocked: an Enforce rule acted); Model routing is closed.
+    expect(html.match(/aria-expanded="true"/g)).toHaveLength(1);
     expect(t).toContain('Model routing Watch now · $12.40 saved');
     expect(t).not.toContain('41 calls could use a cheaper model');
     expect(t).not.toContain('Model routing is now');

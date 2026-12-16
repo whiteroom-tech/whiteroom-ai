@@ -298,7 +298,7 @@ describe('Past tests: hide demos and tests that never started', () => {
     const el = document.createElement('div');
     document.body.appendChild(el);
     const root = createRoot(el);
-    await act(async () => { root.render(h(PastTests, { preview: tests, practice: [PRACTICE_ROWS[0], never] })); });
+    await act(async () => { root.render(h(PastTests, { preview: tests, practice: [PRACTICE_ROWS[0], never], startOpen: true })); });
     const dataRows = () => el.querySelectorAll('[role="row"][tabindex]').length;
     expect(dataRows()).toBe(2);
     expect(el.textContent).not.toContain('Connection test (demo)');
@@ -315,7 +315,7 @@ describe('Past tests: hide demos and tests that never started', () => {
     const el = document.createElement('div');
     document.body.appendChild(el);
     const root = createRoot(el);
-    await act(async () => { root.render(h(PastTests, { preview: tests, practice: [PRACTICE_ROWS[0]] })); });
+    await act(async () => { root.render(h(PastTests, { preview: tests, practice: [PRACTICE_ROWS[0]], startOpen: true })); });
     const dataRows = () => [...el.querySelectorAll<HTMLElement>('[role="row"][tabindex]')];
     await act(async () => { [...el.querySelectorAll('button')].find((b) => b.textContent === 'Show all (3)')!.click(); });
     const demo = dataRows().find((r) => r.textContent?.includes('Connection test (demo)'))!;
@@ -351,7 +351,7 @@ describe('Past tests: hide demos and tests that never started', () => {
   });
 
   it('says so when only hidden tests exist', () => {
-    const html = renderToStaticMarkup(h(PastTests, { preview: [tests[1]] }));
+    const html = renderToStaticMarkup(h(PastTests, { preview: [tests[1]], startOpen: true }));
     expect(html).toContain('Only demos and tests that never started so far.');
     expect(html).toContain('Show all (1)');
   });

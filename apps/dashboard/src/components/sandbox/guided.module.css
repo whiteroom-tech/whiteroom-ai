@@ -213,3 +213,6 @@
 .pastDetailList { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 16px; margin:0; font-size: var(--fs-sm); }
 .pastDetailList dt { color:var(--tx3); }
 .pastDetailList dd { margin:0; color:var(--tx); }
+
+/* Past tests as a closed row (the collapsed view): spaced from the setup above it. */
+.pastRow { margin-top:24px; overflow:hidden; }

@@ -38,7 +38,7 @@ export interface IndustryPick { industry: string; typeId: string }
  * Only the industries the engine offers (`offered`, its capabilities reply) are
  * listed: none until it answers, and none from an engine that names none.
  */
-export function IndustryRecommendation({ fleet, offered, previewTools, pick, onPick, test }: {
+export function IndustryRecommendation({ fleet, offered, previewTools, pick, onPick, test, bare = false }: {
   fleet: string;
   /** The pack ids the engine's capabilities reply offers (undefined: no reply). */
   offered: readonly string[] | undefined;
@@ -49,6 +49,8 @@ export function IndustryRecommendation({ fleet, offered, previewTools, pick, onP
   onPick?: (p: IndustryPick) => void;
   /** Whether the industry test runs with this setup, in a line. */
   test?: React.ReactNode;
+  /** Inside setup's closed row: no card of its own. */
+  bare?: boolean;
 }) {
   const [own, setOwn] = useState<IndustryPick>({ industry: '', typeId: '' });
   const { industry, typeId } = pick ?? own;
@@ -74,7 +76,7 @@ export function IndustryRecommendation({ fleet, offered, previewTools, pick, onP
   const suggestions = type && Array.isArray(tools) ? suggestTools(tools, type) : [];
 
   return (
-    <section className={s.card} aria-labelledby="practice-industry-label">
+    <section className={bare ? p.rowBody : s.card} aria-labelledby="practice-industry-label">
       <div className={s.formGroup}>
         <label id="practice-industry-label" className={s.formLabel} htmlFor="practice-industry">Working in a regulated industry? <span className={s.formLabelHint}>· optional</span></label>
         <select id="practice-industry" className={s.formInput} value={pack?.id ?? ''} onChange={(e) => setIndustry(e.target.value)}>

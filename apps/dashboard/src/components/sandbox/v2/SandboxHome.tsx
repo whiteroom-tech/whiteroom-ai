@@ -394,13 +394,13 @@ export function SandboxHome({ fleet, preview, onUnavailable, planLine, secondary
       onNewUrl={() => setConfirm('rotate')} onChangeKey={() => setReplacing(true)} onReset={() => setConfirm('reset')} />
   );
   const rulesCard = <SandboxRulesCard state={rules.state} loadFailed={rules.failed} onEdit={editRules} />;
-  // The right-hand cards for each phase of the check (mockup Rev 3): What we check open while waiting (closed on a phone, where it stacks under the step).
+  // The right-hand cards for each phase of the check (mockup Rev 3). What we check is closed once a key is connected, waiting included (the collapsed view).
   // Run practice tasks opens them in the page (not for the sample agent's Sandbox: its report leads to your own key).
   const onPractice = connected && !sample ? openPractice : undefined;
   const aside = (phase: CheckPhase) => <>
     {yourSandbox}
     {connected && !sample && <IndustryTestCard industries={industries} href={href} />}
-    {phase !== 'results' && <WhatWeCheckCard open={phase === 'waiting' && wide} practiceHref={href} onPractice={onPractice && (() => onPractice())} />}
+    {phase !== 'results' && <WhatWeCheckCard open={false} practiceHref={href} onPractice={onPractice && (() => onPractice())} />}
     {rulesCard}
   </>;
 
@@ -450,7 +450,8 @@ export function SandboxHome({ fleet, preview, onUnavailable, planLine, secondary
               </section>
             </div>
             <aside className={v.rcol} aria-label="About your Sandbox">
-              <WhatWeCheckCard open={wide} />
+              {/* Open only for a Sandbox never connected (closed on a phone, where it stacks under the step); closed while changing a key. */}
+              <WhatWeCheckCard open={wide && !connected} />
             </aside>
           </div>
         )}

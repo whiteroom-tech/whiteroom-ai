@@ -1,7 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { isEmptyTest, PastTestDetail, PastTests, pastResult } from "@/components/sandbox/PastTests";
+import { isEmptyTest, PastTestDetail, PastTests as Closed, pastResult } from "@/components/sandbox/PastTests";
+
+// Past tests is a closed row (the collapsed view) unless empty: these render it opened, as startOpen does.
+const PastTests = (p: Parameters<typeof Closed>[0]) => createElement(Closed, { startOpen: true, ...p });
 
 describe("Past tests", () => {
   it("hides a test with nothing tested, no tasks and no report", () => {
@@ -27,7 +30,7 @@ describe("Past tests", () => {
       { sandboxId: "s1", destroyedAt: "2026-10-01T10:00:00Z", overall: "partial", totalTasks: 0, isTrial: false },
       { sandboxId: "s2", destroyedAt: "2026-10-01T11:00:00Z", overall: "partial", totalTasks: 2, isTrial: false },
     ] }));
-    expect(html).toContain('wr-panel__count">1<');
+    expect(html).toContain("1 test · latest Didn&#x27;t pass");
     expect(html).toContain("Didn&#x27;t pass");
     expect(html).not.toContain("Some checks passed");
   });
@@ -53,7 +56,7 @@ describe("Past tests", () => {
     expect(html).toContain('wr-tag--brand">Passed<');
     expect(html).toContain('wr-tag--warn">Didn&#x27;t pass<');
     expect(html.match(/wr-tag--muted">Not checked</g)).toHaveLength(2);
-    expect(html).toContain('wr-panel__count">4<');
+    expect(html).toContain("4 tests · latest Passed");
   });
 
   it("makes rows openable from the keyboard", () => {
@@ -62,6 +65,19 @@ describe("Past tests", () => {
     ] }));
     expect(html).toContain('role="grid"');
     expect(html).toMatch(/role="row" tabindex="0"/);
+  });
+
+  it("is a closed row whose line says how many and the latest result; open when there are none yet", () => {
+    const closed = renderToStaticMarkup(createElement(Closed, { preview: [
+      { sandboxId: "a", destroyedAt: "2026-10-14T10:00:00Z", overall: "pass", totalTasks: 3, isTrial: false },
+      { sandboxId: "b", destroyedAt: "2026-10-13T10:00:00Z", overall: "fail", totalTasks: 1, isTrial: true },
+    ] }));
+    expect(closed).toContain('aria-expanded="false"');
+    expect(closed).toContain("1 test (2 with demos) · latest Passed");
+    expect(closed).not.toContain('role="grid"');
+    const empty = renderToStaticMarkup(createElement(Closed, { preview: [] }));
+    expect(empty).toContain('aria-expanded="true"');
+    expect(empty).toContain("None yet");
   });
 
   it("says when there are no tests yet, and links the sample report (the demo, §7)", () => {

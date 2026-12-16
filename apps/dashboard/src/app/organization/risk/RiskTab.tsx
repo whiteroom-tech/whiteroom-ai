@@ -13,6 +13,7 @@ import {
   LEVEL_LABEL, LEVELS, levelOf, pickShow, regulationRows, RISK_SHOW, riskGrid, riskList, riskTiles, testedText,
   type Level, type RiskPick, type RiskShow,
 } from '@/lib/org-risk';
+import { Disclosure } from '@/components/agent/Disclosure';
 import { AlertTile, FleetChips, ScopeBanners, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
 
 const PER = 10;
@@ -34,6 +35,9 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
   const [pick, setPick] = useState<RiskPick>(null);
   const [show, setShow] = useState<RiskShow>(pickShow(initialShow));
   const [more, setMore] = useState(false);
+  // The collapsed view: the grid opens by itself while any agent is high risk; Regulations starts closed. By hand wins.
+  const [gridChosen, setGridChosen] = useState<boolean | null>(null);
+  const [regsOpen, setRegsOpen] = useState(false);
 
   const scoped = useMemo(() => (fleet ? all.filter((a) => a.fleetId === fleet) : all), [all, fleet]);
   // Counted as the tiles, grid and list count: named agents that aren't retired.
@@ -57,6 +61,12 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
     if (next.show) setShow(next.show);
     setMore(false);
   };
+
+  const gridOpen = gridChosen ?? t.high > 0;
+  const levelCounts = LEVELS.map((l) => [l, [...grid.values()].reduce((n, r) => n + r[l], 0)] as const);
+  const gridLine = levelCounts.filter(([, n]) => n > 0).map(([l, n]) => `${n} ${LEVEL_LABEL[l].toLowerCase()}`).join(' · ') || 'No agents rated';
+  const regGaps = regs.reduce((n, r) => n + r.gaps, 0);
+  const regsLine = regs.length === 0 ? 'None yet' : `${counted(regs.length, 'regulation')} ${regs.length === 1 ? 'applies' : 'apply'} · ${regGaps ? counted(regGaps, 'gap') : 'no gaps'}`;
 
   const regName = pick?.kind === 'regulation' ? regs.find((r) => r.id === pick.id)?.name ?? pick.id : null;
   const base = pick?.kind === 'cell' ? `${LEVEL_LABEL[pick.level]} risk in ${nameOf(pick.fleetId)}`
@@ -104,8 +114,9 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
           count={(f) => perFleet.get(f) ?? 0} total={ratedAll.length} />
       )}
 
-      <div className="wr-org-pair">
-        <Panel title="Risk rating by fleet" actions={<span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>From agent registers</span>}>
+      <>
+        <Disclosure id="org-risk-grid" title="Risk rating by fleet" summary={`${gridLine} · from agent registers`} tone={t.high > 0 ? 'bad' : undefined}
+          open={gridOpen} onToggle={() => setGridChosen(!gridOpen)} keepMounted={false}>
           <div style={{ overflowX: 'auto' }}>
             <table className="wr-org-heat">
               <caption className="wr-sr-only">Agents by fleet and risk rating. Pick a cell to list them.</caption>
@@ -140,9 +151,11 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
               </tbody>
             </table>
           </div>
-        </Panel>
+        </Disclosure>
 
-        <Panel title="Regulations that apply" actions={<span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>By agent, from each fleet</span>}>
+        <Disclosure id="org-risk-regs" title="Regulations that apply" summary={regsLine} tone={regGaps > 0 ? 'warn' : undefined}
+          open={regsOpen} onToggle={() => setRegsOpen((v) => !v)} keepMounted={false}>
+          <p style={{ margin: '0 0 8px', fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>By agent, from each fleet</p>
           {regs.length === 0 ? (
             <p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>No fleet here has an industry pack on, so no regulation applies yet.</p>
           ) : regs.map((r) => {
@@ -158,8 +171,8 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
               </button>
             );
           })}
-        </Panel>
-      </div>
+        </Disclosure>
+      </>
 
       <Panel
         id="org-risk-list"

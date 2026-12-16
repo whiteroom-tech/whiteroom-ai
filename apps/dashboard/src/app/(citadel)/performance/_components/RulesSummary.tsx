@@ -128,7 +128,8 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
       </p>
       {counts && !anyCaught && <p className="wr-cap wr-rules-empty">Nothing caught in this range.</p>}
       {counts && anyCaught && (
-        <CardRow className="wr-rules-row" label="By rule" note={byRuleNote(top, stopped, alerts)} startOpen={startOpen}>
+        // Opens while a rule acted for real in the range (Enforce: blocked, paused, stopped or alerted), never for Watch alone.
+        <CardRow key={enforceActed(top, stopped, alerts) ? 'acted' : 'calm'} className="wr-rules-row" label="By rule" note={byRuleNote(top, stopped, alerts)} startOpen={startOpen || enforceActed(top, stopped, alerts)}>
           <div className="wr-rules-legend"><Legend items={rulesLegend([...top.map(caughtToken), ...(stopped + alerts > 0 ? ['chart-2' as const] : [])])} /></div>
           <div className="wr-rules-top">
             {top.map((r, i) => {
@@ -195,6 +196,11 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
 }
 
 /** By rule's closed line: the two rules that caught the most, each with its count, how many more are inside, then Blocked, paused or stopped and Alerts sent when non-zero. */
+/** By rule's attention trigger: a rule acted in Enforce in the range. "Would have acted" (Watch) is a normal day and never opens it. */
+export function enforceActed(top: Pick<CaughtRow, 'blocked'>[], stopped: number, alerts: number): boolean {
+  return stopped > 0 || alerts > 0 || top.some((r) => r.blocked > 0);
+}
+
 export function byRuleNote(top: CaughtRow[], stopped: number, alerts: number): string {
   const said = top.slice(0, 2).map((r) => `${r.label} ${fmtCount(r.blocked + r.wouldBlock)}`);
   const more = top.length - said.length;

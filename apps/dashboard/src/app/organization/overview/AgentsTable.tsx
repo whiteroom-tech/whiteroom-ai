@@ -5,13 +5,14 @@ import { DataTable, MeterBar, pageOf, Pager, Panel, SegmentedControl, type Colum
 import { fmtCost, fmtCount } from '@/lib/format';
 import { groupKeyOf, GROUP_BY_LABEL, lastCallText, riskGroupOf, type GroupBy, type OverviewAgent, type Quick, type SortKey } from '@/lib/org-overview';
 import { groupsOf } from '@/lib/org-field';
+import { Disclosure } from '@/components/agent/Disclosure';
 import { ProviderDot, SourceTag } from './bits';
 
 const QUICK: Array<[Quick, string]> = [['all', 'All'], ['none', 'Not told yet'], ['inferred', 'Inferred'], ['multi', 'More than one model'], ['high', 'High risk']];
 const PER = 10;
 
 /** The agent table (spec §3.2.7): every agent, 10 a page, quick filters, search and sort. */
-export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, dir, onSort, page, onPage, selected, onOpen, now, grouping }: {
+export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, dir, onSort, page, onPage, selected, onOpen, now, grouping, row }: {
   title: string;
   rows: OverviewAgent[];
   quick: Quick;
@@ -28,6 +29,8 @@ export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, di
   now: number;
   /** Group by (agent field spec §3.4), shared with the field; absent: today's flat table. */
   grouping?: { by: GroupBy | 'none'; onBy: (g: GroupBy | 'none') => void; fleetOrder: readonly string[]; nameOf: (fleetId: string) => string };
+  /** A closed row (the collapsed view): its line says how many, the filters and search sit inside it. */
+  row?: { open: boolean; onToggle: () => void };
 }) {
   const shown = pageOf(rows, page, PER);
   const head = (k: SortKey, label: string) => (
@@ -66,13 +69,7 @@ export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, di
     { key: 'last', header: head('last', 'Last call'), width: '100px', render: (a) => <span style={{ color: 'var(--tx2)', whiteSpace: 'nowrap' }}>{lastCallText(a.lastCallHour, now)}</span> },
   ];
 
-  return (
-    <Panel
-      id="org-agents"
-      title={title}
-      count={rows.length}
-      bodyPadding={0}
-      actions={
+  const actions = (
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <div role="group" aria-label="Show" className="wr-org-chips">
             {QUICK.map(([v, label]) => (
@@ -81,8 +78,8 @@ export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, di
           </div>
           <input type="search" className="wr-input" aria-label="Find an agent or model" placeholder="Find an agent or model" value={q} onChange={(e) => onSearch(e.target.value)} style={{ width: 210 }} />
         </div>
-      }
-    >
+  );
+  const body = <>
       {grouping && (
         <div style={{ padding: '12px 16px 4px' }}>
           <SegmentedControl<GroupBy | 'none'> label="Group the table by" size={34} value={grouping.by} onChange={grouping.onBy}
@@ -110,6 +107,22 @@ export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, di
           {rows.length > PER && <Pager page={page} total={rows.length} per={PER} onPage={onPage} label="Agents" one="agent" anchorId="org-agents" />}
         </>
       )}
+  </>;
+  if (row) {
+    const high = rows.filter((a) => riskGroupOf(a, now) === 'high').length;
+    return (
+      <div id="org-agents">
+        <Disclosure id="org-agents-row" title={title} tone={high > 0 ? 'bad' : undefined} open={row.open} onToggle={row.onToggle} flush keepMounted={false}
+          summary={`${rows.length} ${rows.length === 1 ? 'agent' : 'agents'}${high > 0 ? ` · ${high} high risk` : ''}`}>
+          <div style={{ padding: '12px 16px 0' }}>{actions}</div>
+          {body}
+        </Disclosure>
+      </div>
+    );
+  }
+  return (
+    <Panel id="org-agents" title={title} count={rows.length} bodyPadding={0} actions={actions}>
+      {body}
     </Panel>
   );
 }

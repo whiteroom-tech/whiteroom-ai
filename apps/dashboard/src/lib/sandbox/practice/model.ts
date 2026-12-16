@@ -370,6 +370,18 @@ export function costLine(e: CallEstimate, runs: number): string {
   return `On the key you test with: ${usualCalls(e)}. Never more than ${cap}${billing(e)}${included ? ', including control checks' : ''}.`;
 }
 
+/**
+ * What we'll test's closed line (the collapsed view): how many of the eight rows will be checked, and
+ * the cost estimate costLine gives in full: "7 of 8 will be checked · about 40–60 calls (≈ $0.30–$0.45)".
+ * On Azure, only the cap, as costLine.
+ */
+export function planSummary(rows: Pick<RowPlan, 'status'>[], e: CallEstimate): string {
+  const checked = rows.filter((r) => r.status === 'will_check').length;
+  const calls = e.billedBy === 'Azure' ? `never more than ${e.cap} calls`
+    : `about ${e.low}–${e.high} calls${e.cost ? ` (≈ ${dollars(e.cost[0])}–${dollars(e.cost[1])})` : ''}`;
+  return `${checked} of ${rows.length} will be checked · ${calls}`;
+}
+
 /** The industry's task a report or run played, when it was an industry test. */
 export function industryTaskOf(x: { industry?: { packId: string } | null } | null | undefined): Scenario | null {
   if (!x?.industry) return null;

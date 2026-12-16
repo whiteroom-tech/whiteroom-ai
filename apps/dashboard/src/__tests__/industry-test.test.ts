@@ -22,9 +22,12 @@ vi.mock('@/lib/origin-check', () => ({ checkSameOrigin: async () => null }));
 const M = await import('@/lib/sandbox/practice/model');
 const { refusalText, PracticeError } = await import('@/lib/sandbox/practice/api');
 const { industryTestOfReport } = await import('@/lib/sandbox/industry/test');
-const { industryTestOf, PracticeSetup } = await import('@/components/sandbox/practice/PracticeSetup');
+const { industryTestOf, PracticeSetup: SetupRows } = await import('@/components/sandbox/practice/PracticeSetup');
+// Setup's What we'll test and Industry are closed rows on the page (the collapsed view): these tests read them opened.
+const PracticeSetup = (p: Parameters<typeof SetupRows>[0]) => h(SetupRows, { startOpen: true, ...p });
 const { PracticeResults } = await import('@/components/sandbox/practice/PracticeResults');
-const { PracticeTest } = await import('@/components/sandbox/practice/PracticeTest');
+const { PracticeTest: PracticePage } = await import('@/components/sandbox/practice/PracticeTest');
+const PracticeTest = (p: Parameters<typeof PracticePage>[0]) => h(PracticePage, { ...p, preview: p.preview && { ...p.preview, rowsOpen: true } });
 const { PRACTICE_STATES } = await import('@/app/dev/practice/states');
 const { POST } = await import('@/app/api/sandbox/practice/[[...path]]/route');
 type Report = import('@/lib/sandbox/practice/types').PracticeReport;
@@ -214,10 +217,10 @@ describe('the industry choice on setup', () => {
       root.render(h(PracticeSetup, { fleet: st.fleet, data: st.setup!, busy: false, preview: { model: 'claude-haiku-4-5', provider: 'direct-anthropic', directKey: true, blocked: null, providerKeys: [], controls: { checks: [], calls: 0 } }, previewCapabilities: CAPS, previewTools: [], previewIndustry: pick, previewCliVersion: M.INDUSTRY_MIN_CLI, ownAgent: true, onStart: (s) => { started.push(s); } }));
     });
     const startBtn = () => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Start test')!;
-    // The industry pick sits above the plan and Start test, so it is made before starting.
+    // The collapsed view: Start test sits right under step 1, then the What we'll test and Industry rows (the pick's row line says it).
     const plan = el.querySelector('#practice-plan-title')!;
-    expect(el.querySelector('#practice-industry')!.compareDocumentPosition(plan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(el.querySelector('#practice-industry')!.compareDocumentPosition(startBtn()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(startBtn().compareDocumentPosition(plan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(plan.compareDocumentPosition(el.querySelector('#practice-industry')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await act(async () => { startBtn().click(); });
     expect(started[0]).toMatchObject({ profile: 'deep', packId: 'insurance', agentType: 'claims' });
     const sel = el.querySelector<HTMLSelectElement>('#practice-industry')!;

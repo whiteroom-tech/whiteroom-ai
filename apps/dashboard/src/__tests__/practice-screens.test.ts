@@ -12,10 +12,16 @@ import type { PracticeControlCheck } from '@/lib/sandbox/practice/types';
 vi.mock('next-auth/react', () => ({ useSession: () => ({ data: null, status: 'unauthenticated' }) }));
 vi.mock('@/lib/analytics', () => ({ analytics: { capture: () => {} } }));
 
-const { PracticeTest } = await import('@/components/sandbox/practice/PracticeTest');
+const { PracticeTest: PracticePage } = await import('@/components/sandbox/practice/PracticeTest');
+// Setup's closed rows read opened (rowsOpen); the rest of the page as it is.
+const PracticeTest = (p: Parameters<typeof PracticePage>[0]) => createElement(PracticePage, { ...p, preview: p.preview && { ...p.preview, rowsOpen: true } });
 const { PracticeCard } = await import('@/components/sandbox/practice/PracticeCard');
-const { PracticeSetup } = await import('@/components/sandbox/practice/PracticeSetup');
-const { PastTests } = await import('@/components/sandbox/PastTests');
+const { PracticeSetup: SetupRows } = await import('@/components/sandbox/practice/PracticeSetup');
+// Setup's What we'll test and Industry are closed rows on the page (the collapsed view): these tests read them opened.
+const PracticeSetup = (p: Parameters<typeof SetupRows>[0]) => createElement(SetupRows, { startOpen: true, ...p });
+const { PastTests: PastRow } = await import('@/components/sandbox/PastTests');
+// Past tests is a closed row unless empty: read opened.
+const PastTests = (p: Parameters<typeof PastRow>[0]) => createElement(PastRow, { startOpen: true, ...p });
 const { TestRunFlow } = await import('@/components/sandbox/TestRunFlow');
 const { PRACTICE_ROWS, PRACTICE_STATES } = await import('@/app/dev/practice/states');
 
@@ -363,7 +369,7 @@ describe('the Sandbox screens practice tests are added to', () => {
     // A connection test shows its task count, as its detail does.
     expect(t).toMatch(/Oct 11, \d{1,2}:00 [ap]m Passed 4 Connection test/);
     expect(t).toMatch(/Passed 6 Connection test \(demo\)/);
-    expect(t).toContain('Past tests 6');
+    expect(t).toContain('Past tests 5 tests (6 with demos)');
     expect(t).toContain('Show fewer');
     const open = renderToStaticMarkup(createElement(PastTests, { preview: sandboxOnly, practice: rows, previewOpen: PRACTICE_ROWS[0].id }));
     expect(text(open)).toMatch(/Practice test ended .* 12 of 12 checks passed .* WhiteRoom keeps each practice test’s full details for 7 days and its result for 30 days\. Open the result/);

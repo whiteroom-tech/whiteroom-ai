@@ -5,7 +5,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import { PracticeSetup } from '@/components/sandbox/practice/PracticeSetup';
+import { PracticeSetup as SetupRows } from '@/components/sandbox/practice/PracticeSetup';
+// Setup's What we'll test and Industry are closed rows on the page (the collapsed view): these tests read them opened.
+const PracticeSetup = (p: Parameters<typeof SetupRows>[0]) => createElement(SetupRows, { startOpen: true, ...p });
 import { PRACTICE_STATES } from '@/app/dev/practice/states';
 
 afterEach(() => { document.body.innerHTML = ''; vi.unstubAllGlobals(); });

@@ -62,12 +62,20 @@ let el: HTMLElement;
 beforeEach(() => { el = document.createElement('div'); document.body.append(el); });
 afterEach(() => { act(() => root?.unmount()); root = null; el.remove(); });
 
-function render(props: Partial<Parameters<typeof OrgConsoleView>[0]> & { mine: Mine }) {
+function render(props: Partial<Parameters<typeof OrgConsoleView>[0]> & { mine: Mine }, o: { closed?: boolean } = {}) {
   act(() => {
     root = createRoot(el);
     root.render(h(OrgConsoleView, { viewerId: 'u1', consoleMode: false, tab: 'people', windowDays: 7, ...props }));
   });
+  // The collapsed view's closed rows (Overview's Breakdown and agent table, Controls' What the controls caught, Risk's grid
+  // and Regulations): opened, as a person would, so these tests read what they hold. `closed` keeps the first paint.
+  if (!o.closed) for (const id of COLLAPSED_ROWS) {
+    const b = el.querySelector<HTMLButtonElement>(`#${id}-button`);
+    if (b?.getAttribute('aria-expanded') === 'false') act(() => b.click());
+  }
 }
+const COLLAPSED_ROWS = ['org-breakdown', 'org-agents-row', 'org-controls-caught', 'org-risk-grid', 'org-risk-regs'];
+const expanded = (id: string) => el.querySelector(`#${id}-button`)?.getAttribute('aria-expanded');
 const text = () => el.textContent ?? '';
 const hrefs = () => [...el.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')!);
 
@@ -138,9 +146,10 @@ describe('org console, People and fleets', () => {
     act(() => root!.unmount());
     root = null;
     render({ mine, departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: true }], rules: 0 }, { id: 'd2', name: 'Sales', people: [], rules: 2 }] });
-    // A closed row that counts them; Add department beside it. "No manager" is said once, on the department's own row.
+    // A row that counts them; Add department beside it. "No manager" is said once, on the department's own row.
+    // Sales has no manager, so the row opens by itself (the collapsed view's attention trigger).
     const deptHead = el.querySelector('#org-departments-button') as HTMLButtonElement;
-    expect(deptHead.getAttribute('aria-expanded')).toBe('false');
+    expect(deptHead.getAttribute('aria-expanded')).toBe('true');
     expect(deptHead.textContent).toBe('›Departments2 departments');
     expect(deptHead.querySelector('[class*="warn"]')).toBeNull();
     expect(deptHead.closest('section')!.querySelector('button:not([aria-expanded])')!.textContent).toBe('Add department');
@@ -496,6 +505,19 @@ describe('org console, People and fleets', () => {
     }
     render({ mine: mineFor('owner'), departments: [] });
     expect(head()).toBe('›DepartmentsNo departments yet.');
+  });
+
+  it('Departments opens by itself only while a department has no manager; closed when each has one', () => {
+    const expanded = () => el.querySelector('#org-departments-button')!.getAttribute('aria-expanded');
+    render({ mine: mineFor('owner'), departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: true }], rules: 0 }] });
+    expect(expanded()).toBe('false');
+    act(() => root!.unmount());
+    root = null;
+    render({ mine: mineFor('owner'), departments: [{ id: 'd1', name: 'Claims', people: [{ userId: 'u2', isManager: false }], rules: 0 }] });
+    expect(expanded()).toBe('true');
+    // Closed by hand, it stays closed.
+    act(() => { (el.querySelector('#org-departments-button') as HTMLButtonElement).click(); });
+    expect(expanded()).toBe('false');
   });
 
   it('Fleets: an org with none says so', () => {
@@ -1166,5 +1188,41 @@ describe('org console, Controls and Risk', () => {
     act(() => root?.unmount()); root = null;
     render({ mine: mineFor('owner'), tab: 'overview', data: { ...data(), fleet: 'fleet-claims' } });
     expect(el.querySelector('.wr-org-detail')!.textContent).toContain('Pick something to trace');
+  });
+
+  describe('the collapsed view', () => {
+    const low = () => ({ ...data(), register: data().register.map((r) => ({ ...r, riskRating: r.riskRating === 'high' ? 'low' : r.riskRating })) });
+
+    it('Overview: Breakdown and the agent table are closed rows saying their value; the table opens on ?agent= and "Show these agents"', () => {
+      render({ mine: mineFor('owner'), tab: 'overview', data: data(), overviewV2: true }, { closed: true });
+      expect(expanded('org-breakdown')).toBe('false');
+      expect(el.querySelector('#org-breakdown-button')!.textContent).toMatch(/^›Breakdown.+% of agents · \d+ providers?$/);
+      expect(expanded('org-agents-row')).toBe('false');
+      expect(el.querySelector('#org-agents-row-button')!.textContent).toMatch(/^›All agents\d+ agents? · \d+ high risk$/);
+      expect(el.querySelector('[role="row"]')).toBeNull();
+      // "Show these agents" (agents not told where they run) opens the table.
+      act(() => btn((b) => b.textContent?.includes('Show these agents') ?? false).click());
+      expect(expanded('org-agents-row')).toBe('true');
+      act(() => root?.unmount()); root = null;
+      render({ mine: mineFor('owner'), tab: 'overview', data: { ...data(), fleet: 'fleet-claims' }, agent: 'triage' }, { closed: true });
+      expect(expanded('org-agents-row')).toBe('true');
+    });
+
+    it('Controls: What the controls caught is a closed row with its totals in one line', () => {
+      render({ mine: mineFor('owner'), tab: 'controls', data: data() }, { closed: true });
+      expect(expanded('org-controls-caught')).toBe('false');
+      expect(el.querySelector('#org-controls-caught-button')!.textContent).toBe('›What the controls caught12 blocked · 7 flagged · most by Keywords · last 7 days');
+    });
+
+    it('Risk: the grid opens only while an agent is high risk; Regulations starts closed', () => {
+      render({ mine: mineFor('owner'), tab: 'risk', data: data() }, { closed: true });
+      expect(expanded('org-risk-grid')).toBe('true');
+      expect(expanded('org-risk-regs')).toBe('false');
+      expect(el.querySelector('#org-risk-regs-button')!.textContent).toMatch(/^›Regulations that apply2 regulations apply · /);
+      act(() => root?.unmount()); root = null;
+      render({ mine: mineFor('owner'), tab: 'risk', data: low() }, { closed: true });
+      expect(expanded('org-risk-grid')).toBe('false');
+      expect(el.querySelector('#org-risk-grid-button')!.textContent).toContain('from agent registers');
+    });
   });
 });
