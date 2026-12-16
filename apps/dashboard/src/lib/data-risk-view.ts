@@ -119,7 +119,8 @@ export function footprintRow(load: FootprintLoad): { line: string; attention: bo
   if (load.kind === 'error') return { line: 'Couldn’t load', attention: true, tone: 'bad' };
   if (load.kind === 'hidden') return { line: 'Not available', attention: false };
   const f = load.footprint;
-  if (f.calls.read === 0) return { line: 'No calls yet', attention: false };
+  // No calls read: nothing to count. A read that may be incomplete still says so, and opens.
+  if (f.calls.read === 0) return f.mayBeIncomplete ? { line: 'No calls yet · may be incomplete', attention: true, tone: 'warn' } : { line: 'No calls yet', attention: false };
   const plus = (text: string, cut: boolean) => (cut ? text.replace(/^(\S+)/, '$1+') : text);
   const unguarded = unguardedTools(f).length;
   const parts = [

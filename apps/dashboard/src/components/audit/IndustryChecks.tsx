@@ -397,7 +397,7 @@ function ProtectionGaps({ checks, linkOf }: { checks: PackCheckResult[]; linkOf:
   return (
     <section aria-label="Protection gaps" className={css.gapsRow} data-protection-gaps={open ? 'open' : 'closed'}>
       <CardRow heading id="protection-gaps-h" bodyId="protection-gaps-body" label="Protection gaps" open={open} onToggle={() => setPicked(!open)}
-        note={<span style={{ color: failed > 0 ? 'var(--bad)' : 'var(--warn-tx)' }}>{line}</span>}>
+        note={<span data-tone={failed > 0 ? 'bad' : 'warn'} style={{ color: failed > 0 ? 'var(--bad)' : 'var(--warn-tx)' }}>{line}</span>}>
         <div className={css.gaps}>
           <div id="protection-gaps-list">
           {groups.map((g) => (

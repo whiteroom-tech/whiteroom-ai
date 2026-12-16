@@ -179,7 +179,11 @@ describe('Protection gaps: the card', () => {
   it('opens by itself while a check didn’t pass; otherwise a closed row that says its counts, opened from its button', async () => {
     await mount(status(many));
     const head = () => gapsCard()!.querySelector('button.wr-disc') as HTMLButtonElement;
+    const note = () => head().querySelector('.wr-disc__note > span') as HTMLElement;
     expect([gapsCard()!.getAttribute('data-protection-gaps'), head().getAttribute('aria-expanded')]).toEqual(['open', 'true']);
+    // Something didn't pass: the line says how many, in red.
+    expect(note().textContent).toBe('2 fleet settings · 5 agent gaps · 3 didn’t pass');
+    expect([note().getAttribute('data-tone'), note().style.color]).toEqual(['bad', 'var(--bad)']);
     // The viewer can close it.
     await click(head());
     expect(head().getAttribute('aria-expanded')).toBe('false');
@@ -194,6 +198,8 @@ describe('Protection gaps: the card', () => {
     await mount(status(calm));
     expect([gapsCard()!.getAttribute('data-protection-gaps'), head().getAttribute('aria-expanded')]).toEqual(['closed', 'false']);
     expect(head().textContent).toBe('›Protection gaps1 fleet setting · 2 agent gaps');
+    // Gaps, but none that didn't pass: closed, and the line is amber (a warning, never hidden by the closed row).
+    expect([note().getAttribute('data-tone'), note().style.color]).toEqual(['warn', 'var(--warn-tx)']);
     expect(gapRows()).toHaveLength(0);
     await click(head());
     expect(gapRows()).toHaveLength(3);
@@ -256,6 +262,35 @@ describe('the reviews: one read for the line at the top and the row', () => {
     await flush();
     expect(row('Reviews')!.open).toBe(true);
     expect(row('Reviews')!.panel.hidden).toBe(false);
+  });
+
+  it('the -button form of the link (#reviews-button) opens it on arrival too', async () => {
+    api.reviewsList.mockResolvedValue({ fleetId: 'f1', reviews: SAMPLE_REVIEWS, limit: 50 });
+    history.replaceState(null, '', `${location.pathname}#reviews-button`);
+    await mount(body(async () => sampleView()));
+    await flush();
+    expect(row('Reviews')!.open).toBe(true);
+  });
+
+  it('another hash leaves it closed; a hash change to #reviews while on the page opens it, also after the viewer closed it', async () => {
+    api.reviewsList.mockResolvedValue({ fleetId: 'f1', reviews: SAMPLE_REVIEWS, limit: 50 });
+    history.replaceState(null, '', `${location.pathname}#tools-person-button`);
+    await mount(body(async () => sampleView()));
+    await flush();
+    expect(row('Reviews')!.open).toBe(false);
+    const go = async (hash: string) => {
+      history.replaceState(null, '', `${location.pathname}${hash}`);
+      await act(async () => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    };
+    await go('#reviews');
+    expect(row('Reviews')!.open).toBe(true);
+    await click(row('Reviews')!.head);
+    expect(row('Reviews')!.open).toBe(false);
+    await go('#reviews-button');
+    expect(row('Reviews')!.open).toBe(true);
+    // Leaving the page drops the listener: a later hash change reaches nothing.
+    act(() => root!.unmount()); root = null;
+    await go('#reviews');
   });
 
   it('while the read is out there is no line and the row says it is loading; a failure says so in red, with Try again', async () => {

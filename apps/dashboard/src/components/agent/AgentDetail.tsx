@@ -101,8 +101,8 @@ const shortDate = (iso: string) => formatInZone(iso, { month: 'short', day: 'num
  * runs), one health strip (amber and never collapsed while a problem is
  * open), then six rows that each say their value now: Recent runs (open on
  * arrival), then Now, Rules on this agent, Setup, How it connects, Recent
- * activity (closed). Picking a day on the Runs tile opens Recent runs on that day. Nothing about open or
- * closed is kept between visits. The header has one
+ * activity (closed). Picking a day on the Runs tile opens Recent runs on that
+ * day. Nothing about open or closed is kept between visits. The header has one
  * Pause / Resume button (Pause shows a toast with Undo) and a ⋯ menu with
  * Stop… and Remove…. Actions are not optimistic: the status reads
  * "Pausing…" / "Resuming…" until the engine reports it, and a failure stays
@@ -155,9 +155,9 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
   const [runs, setRuns] = useState<RecentRunsState>(preview ? preview.runsState ?? { kind: 'ok', runs: preview.runs ?? [] } : { kind: 'loading' });
   // Runs per day, the chart over Recent runs: its own read, so it never holds the page or the list back.
   const [days, setDays] = useState<RunDaysState>(preview ? preview.runDays ?? { kind: 'unsupported' } : { kind: 'loading' });
-  // Every row is closed to start with, for every agent; nothing about it is kept between visits.
+  // Recent runs is the page's main job and starts open (collapsed view Rev 1); every other row starts closed, for
+  // every agent. Nothing about it is kept between visits.
   const [setupOpen, setSetupOpen] = useState(false);
-  // Recent runs is the page's main job: open on arrival (Collapsed view Rev 1). The rest start closed.
   const [runsOpen, setRunsOpen] = useState(true);
   const [nowOpen, setNowOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
