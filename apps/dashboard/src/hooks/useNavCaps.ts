@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useSharedFleetAuth } from '@/hooks/useFleetAuth';
 import { usePacks } from '@/hooks/usePacks';
 import { ROUTES, isUnder } from '@/lib/routes';
 import type { PacksLoad } from '@/lib/packs';
 import type { NavCaps } from '@/components/nav-items';
+import { BusinessCaseOn } from '@/lib/business-case-nav';
 
 /**
  * Whether the nav offers Compliance checks (Rev 8, section 3). Shown when
@@ -103,5 +104,6 @@ export function useNavCaps(storedFleet: string | null, pageFleet?: string | null
   const sessionFleet = useSessionFleet(auth === null && pageFleet === undefined);
   const fleetId = auth ? (auth.status === 'authenticated' ? auth.fleetId : null) : pageFleet !== undefined ? pageFleet : (sessionFleet ?? storedFleet);
   const { load } = usePacks(fleetId);
-  return { compliance: complianceShown(load, isUnder(pathname, ROUTES.compliance)), dataRisk: dataRiskShown(load, isUnder(pathname, ROUTES.dataRisk)) };
+  const businessCase = useContext(BusinessCaseOn);
+  return { compliance: complianceShown(load, isUnder(pathname, ROUTES.compliance)), dataRisk: dataRiskShown(load, isUnder(pathname, ROUTES.dataRisk)), businessCase };
 }

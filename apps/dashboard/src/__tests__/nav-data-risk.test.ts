@@ -58,8 +58,8 @@ describe('the item', () => {
   });
 
   it('no other item moves: without it the nav is what it was', () => {
-    expect(navFor({ compliance: true, dataRisk: false }).flatMap((g) => g.items).map((i) => i.label)).toEqual(BEFORE);
-    expect(navFor({ compliance: true, dataRisk: true }).flatMap((g) => g.items).map((i) => i.label).filter((l) => l !== 'Data and Risk')).toEqual(BEFORE);
+    expect(navFor({ compliance: true, dataRisk: false, businessCase: false }).flatMap((g) => g.items).map((i) => i.label)).toEqual(BEFORE);
+    expect(navFor({ compliance: true, dataRisk: true, businessCase: false }).flatMap((g) => g.items).map((i) => i.label).filter((l) => l !== 'Data and Risk')).toEqual(BEFORE);
   });
 
   it('the rule: the owner (a read that answered or failed) and the page itself', () => {

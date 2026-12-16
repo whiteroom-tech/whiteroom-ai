@@ -92,7 +92,7 @@ export function ImportView({ signedIn, preview }: { signedIn: boolean; preview?:
     // The standard page body, as the list and plan pages: centred, padded 24px.
     <div className="wr-page-body wr-page-body--pad">
     <div className={css.page}>
-      {/* Signed in, the page sits under Performance and Cost like the other business case pages; signed out, there is nowhere to go back to yet. */}
+      {/* Signed in, the trail leads back to Business cases like the other business case pages; signed out, there is nowhere to go back to yet. */}
       {signedIn && <p className={css.crumbLine}><BusinessCaseCrumbs here="Save your business case" /></p>}
       <h1 className={css.pageTitle}>Save your business case</h1>
       {error && <Banner variant="error">{error}</Banner>}
@@ -138,11 +138,11 @@ function EstimateFacts({ e }: { e: Estimate }) {
     ['Cases per month', e.monthlyCases.toLocaleString('en-US')],
     ['Minutes per case today', min(e.beforeMin100)],
     ['Minutes per case with AI', min(e.afterMin100)],
-    ['Loaded hourly cost', money(BigInt(e.rateCents))],
+    ['Staff cost per hour', money(BigInt(e.rateCents))],
     ['Running cost a month', money(BigInt(e.monthlyCents))],
     ['Setup cost', money(BigInt(e.setupCents))],
     ['Potential net, year one', money(r.netCapacityCents, true)],
-    ['Capacity ROI', r.capacityRoiTenths === null ? 'No cost entered' : `${tenths(r.capacityRoiTenths, true)}%`],
+    ['Return if all freed time were savings', r.capacityRoiTenths === null ? 'No cost entered' : `${tenths(r.capacityRoiTenths, true)}%`],
   ];
   return <>
     <Tiles r={r} before={null} after={null} />

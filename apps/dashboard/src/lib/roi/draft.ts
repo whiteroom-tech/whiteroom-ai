@@ -4,7 +4,7 @@
 
 import { BPS_MAX, FIELDS, parseNumber, parseSignedMoney, REDUCTION_LIMIT, type NumericKey, type Preset } from './calc';
 import { wireText } from './format';
-import { checkTitle, CONTROL, type PlanDoc, type Scenario, type ScenarioKey, PLAN_SCHEMA, NOTES_MAX } from './plan';
+import { checkTitle, CONTROL, defaultTitle, type PlanDoc, type Scenario, type ScenarioKey, PLAN_SCHEMA, NOTES_MAX } from './plan';
 
 export type TextKey = NumericKey | 'reduction' | 'accBefore' | 'accAfter';
 
@@ -20,16 +20,24 @@ export interface Draft {
   scenarios: DraftScenario[];
 }
 
-interface FieldSpec { label: string; decimals: 0 | 2; money: boolean; help: string; unit?: string }
+interface FieldSpec { label: string; decimals: 0 | 2; money: boolean; help: string; /** The plain explanation behind the ⓘ. */ explain: string; unit?: string; /** Blank reads as 0. */ optional?: true }
 
 export const FIELD_SPECS: Record<NumericKey, FieldSpec> = {
-  monthlyCases: { label: 'Cases per month', decimals: 0, money: false, help: 'Enter a whole number from 1 to 10,000,000.' },
-  beforeMin100: { label: 'Minutes per case today', decimals: 2, money: false, help: 'Enter minutes from 0 to 1,440, with up to two decimals.', unit: 'min' },
-  afterMin100: { label: 'Minutes per case with AI', decimals: 2, money: false, help: 'Enter minutes from 0 to 1,440, with up to two decimals.', unit: 'min' },
-  rateCents: { label: 'Loaded hourly cost', decimals: 2, money: true, help: 'Enter an amount from $0 to $10,000, with up to two decimals.' },
-  monthlyCents: { label: 'Running cost a month', decimals: 2, money: true, help: 'Enter an amount from $0 to $100,000,000, with up to two decimals.' },
-  setupCents: { label: 'Setup cost', decimals: 2, money: true, help: 'Enter an amount from $0 to $1,000,000,000, with up to two decimals.' },
+  monthlyCases: { label: 'Cases per month', decimals: 0, money: false, help: 'Enter a whole number from 1 to 10,000,000.', explain: 'How many cases this work handles in a month, including the ones the agent hands back to people.' },
+  beforeMin100: { label: 'Minutes per case today', decimals: 2, money: false, help: 'Enter minutes from 0 to 1,440, with up to two decimals.', explain: 'Time people spend on one case today, including fixing mistakes.', unit: 'min' },
+  afterMin100: { label: 'Minutes per case with AI', decimals: 2, money: false, help: 'Enter minutes from 0 to 1,440, with up to two decimals.', explain: 'Time people still spend on one case with the agent: checking its work, fixing it and handling exceptions. It can be more than today.', unit: 'min' },
+  rateCents: { label: 'Staff cost per hour', decimals: 2, money: true, help: 'Enter an amount from $0 to $10,000, with up to two decimals.', explain: 'What an hour of the people doing this work costs you: pay plus benefits and overhead, averaged.' },
+  monthlyCents: { label: 'Running cost a month', decimals: 2, money: true, help: 'Enter an amount from $0 to $100,000,000, with up to two decimals.', explain: 'What the agent costs each month: AI model, hosting, tools, licences and the people who look after it.' },
+  setupCents: { label: 'Setup cost', decimals: 2, money: true, help: 'Enter an amount from $0 to $1,000,000,000, with up to two decimals.', explain: 'One-time cost to get started: building, connecting, testing and training. Leave blank if there is none; blank counts as $0.', optional: true },
 };
+
+/** What the optional fields mean, behind their ⓘ. */
+export const EXPLAIN = {
+  reduction: 'Spending that will really go down because of the agent, like fewer contractors, less overtime or less outsourcing. Saved time is not money until a bill gets smaller. Leave blank if you don’t know yet.',
+  acceptance: 'The share of cases that pass review without being redone, before and with the agent. Use the same rule for both. Used for cost per accepted case.',
+  workflow: 'The kind of work. It only sets the default name.',
+  name: 'Leave blank to use the workflow’s name.',
+} as const;
 
 export const REDUCTION_HELP = 'Enter an amount up to $100,000,000 either way, or leave it blank if unknown.';
 export const ACCEPTANCE_HELP = 'Enter both rates as percents from 0 to 100, or leave both blank.';
@@ -56,13 +64,13 @@ export function blankDraft(key: ScenarioKey = 'expected'): DraftScenario {
 
 export type ScenarioRead = { ok: true; scenario: Scenario } | { ok: false; errors: Partial<Record<TextKey | 'notes', string>> };
 
-/** The draft's fields read as a scenario, or what's wrong with each field. Blank is incomplete. */
+/** The draft's fields read as a scenario, or what's wrong with each field. A blank required field is incomplete; a blank setup cost is $0. */
 export function readScenario(d: DraftScenario): ScenarioRead {
   const errors: Partial<Record<TextKey | 'notes', string>> = {};
   const nums = {} as Record<NumericKey, number>;
   for (const [k] of FIELDS) {
     const spec = FIELD_SPECS[k];
-    const v = parseNumber(d.text[k], spec.decimals, spec.money);
+    const v = spec.optional && !d.text[k].trim() ? 0 : parseNumber(d.text[k], spec.decimals, spec.money);
     if (v === null || v < RANGE[k].min || v > RANGE[k].max) errors[k] = d.text[k].trim() ? spec.help : 'Enter a number.';
     else nums[k] = v;
   }
@@ -101,9 +109,14 @@ export function readScenario(d: DraftScenario): ScenarioRead {
   };
 }
 
+/** The name a plan saves under: the one typed, or the workflow's default when blank. */
+export function draftTitle(d: Draft): string {
+  return d.title.trim() || defaultTitle(d.scenarios[0]?.preset ?? 'custom');
+}
+
 /** The whole draft as a plan document, or null while any field or the title is invalid. */
 export function readDraft(d: Draft): PlanDoc | null {
-  const title = checkTitle(d.title);
+  const title = checkTitle(draftTitle(d));
   if (!title.ok) return null;
   const scenarios: Scenario[] = [];
   for (const s of d.scenarios) {

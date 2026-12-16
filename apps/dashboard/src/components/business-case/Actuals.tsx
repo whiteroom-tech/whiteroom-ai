@@ -259,14 +259,14 @@ function RecordForm({ planId, view, preview, onSaved }: { planId: string; view: 
     const cases = parseNumber(text.cases, 0);
     const accepted = text.accepted.trim() === '' ? null : parseNumber(text.accepted, 0);
     const h100 = parseNumber(text.hours, 2);
-    const other = text.other.trim() === '' ? null : parseNumber(text.other, 2, true);
+    const other = text.other.trim() === '' ? 0 : parseNumber(text.other, 2, true);
     const reduction = text.reduction.trim() === '' ? null : parseSignedMoney(text.reduction);
     const errors: Partial<Record<FieldKey, string>> = {};
     // The server's limits (checkMonthEntry), checked here so a refusal is never a field name.
     if (cases === null || cases > CASES_MAX) errors.cases = 'Enter a whole number of cases, up to 10,000,000.';
     if (text.accepted.trim() !== '' && (accepted === null || (cases !== null && accepted > cases))) errors.accepted = 'A whole number, no more than the cases handled.';
     if (h100 === null || h100 * 36 > HUMAN_SECONDS_MAX) errors.hours = 'Enter hours, like 410 or 410.5, up to 240,000,000.';
-    if (other === null || other > OTHER_COST_MAX) errors.other = 'Enter other running costs, like 4,500 (0 if none), up to $100,000,000.';
+    if (other === null || other > OTHER_COST_MAX) errors.other = 'Enter other running costs, like 4,500, up to $100,000,000, or leave blank if none.';
     if (text.reduction.trim() !== '' && (reduction === null || Math.abs(reduction) > REDUCTION_LIMIT)) errors.reduction = 'Enter an amount up to $100,000,000 either way, or leave blank if unknown.';
     const first = Object.values(errors)[0];
     if (first) return { error: first, entry: null };
@@ -319,7 +319,7 @@ function RecordForm({ planId, view, preview, onSaved }: { planId: string; view: 
         {field('cases', 'Cases handled by the agent workflow', 'You entered')}
         {field('accepted', 'Cases accepted', 'You entered', 'same definition as the plan, optional')}
         {field('hours', 'Human hours on those cases', 'You entered', 'incl. review and rework')}
-        {field('other', 'Other running costs ($)', 'You entered', planMonthly ? `Plan: ${planMonthly} a month, model cost included` : undefined)}
+        {field('other', 'Other running costs ($)', 'You entered', `optional; blank counts as $0${planMonthly ? ` · plan: ${planMonthly} a month, model cost included` : ''}`)}
         {field('reduction', 'Actual spending reduction ($)', 'You entered', 'optional; blank means unknown')}
       </div>
       {error && <p className={css.err} role="alert">{error}</p>}

@@ -1,11 +1,11 @@
 // Monthly actuals for a business case (Agent ROI MVP spec Rev 2.0 §6): the month keys, the
 // strict check of what a person enters for a month, and the report's maths against the forecast
-// frozen at link time. Pure, like calc.ts: no DOM, no I/O; the server, the page and the
-// Performance row all use it. Integer wire units and exact BigInt, rounded only at the end,
+// frozen at link time. Pure, like calc.ts: no DOM, no I/O; the server and the page both
+// use it. Integer wire units and exact BigInt, rounded only at the end,
 // half away from zero (calc.ts div). Missing numbers stay null, never zero.
 
 import { calculateScenario, div, REDUCTION_LIMIT, type ScenarioResult } from './calc';
-import { money, moneyCents } from './format';
+import { money } from './format';
 import type { Checked, Scenario } from './plan';
 
 const n = (v: number | bigint | string) => BigInt(v);
@@ -320,21 +320,6 @@ function leadLine(f: Scenario, latest: ReportRow, ytd: NonNullable<Report['ytd']
   return diff > ZERO
     ? { kind: 'ahead', text: `Ahead of plan by ${money(diff)}, ${ytd.label}.` }
     : { kind: 'behind', text: `Behind plan by ${money(-diff)}, ${ytd.label}.` };
-}
-
-/**
- * Performance → Cost's line for a linked business case (§6): the month that can be recorded
- * now, as recorded, or "not recorded yet". Quality and partial cost lead when they apply.
- */
-export function linkedLine(f: Scenario, month: string, row: MonthRecord | null): { line: string; tag: 'review_quality' | null } {
-  const mon = monthLabel(month);
-  if (!row) return { line: `${mon} not recorded yet`, tag: null };
-  const a = actualMeasures([row], f);
-  if (qualityFell(f, a.acceptanceBps)) return { line: `${mon}: quality fell. Review before expanding.`, tag: 'review_quality' };
-  if (row.costPartial) return { line: `${mon}: agent cost is partial`, tag: null };
-  if (a.costPerAcceptedCents === null) return { line: `${mon}: cost per accepted case unknown`, tag: null };
-  const plan = calculateScenario(f).costPerAcceptedProgramCents;
-  return { line: `${mon}: ${moneyCents(a.costPerAcceptedCents)} per accepted case (plan ${plan === null ? 'not set' : moneyCents(plan)})`, tag: null };
 }
 
 // ---------------------------------------------------------------------------

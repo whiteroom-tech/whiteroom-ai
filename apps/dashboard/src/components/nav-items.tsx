@@ -6,6 +6,8 @@ export const ICON_PATHS = {
   home: 'M3 11l9-8 9 8v10a1 1 0 01-1 1h-5v-7h-6v7H4a1 1 0 01-1-1z',
   runs: 'M4 6h16M4 12h16M4 18h10',
   performance: 'M13 2L3 14h9l-1 8 10-12h-9l1-8z',
+  // A briefcase: the business case for an agent.
+  businessCase: 'M4 7h16v12H4zM9 7V5h6v2M4 12h16',
   controls: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
   // A table in a frame with a warning mark: what each agent touches, and how risky it is.
   dataRisk: 'M4 5h16v14H4zM4 10h16M9 10v9M14.5 13.5v2M14.5 17.2v.01',
@@ -25,7 +27,7 @@ interface NavItem {
   tip: string;
   /** Shorter label for the phone tab bar, when the full one won't fit. */
   short?: string;
-  /** Extra paths that count as this page, e.g. old routes, or business cases under Performance and Cost. */
+  /** Extra paths that count as this page, e.g. old routes. */
   also?: string[];
   /** Shown only when the fleet can use it (NavCaps). */
   needs?: keyof NavCaps;
@@ -37,6 +39,8 @@ export interface NavCaps {
   compliance: boolean;
   /** Data and Risk: the viewer owns this fleet (its packs read went through or failed), or the page is open. */
   dataRisk: boolean;
+  /** Business case: WR_ROI_NAV is on with the planner (root layout, BusinessCaseOn). */
+  businessCase: boolean;
 }
 
 type NavGroup = { group: string | null; items: NavItem[] };
@@ -53,8 +57,9 @@ export const NAV: NavGroup[] = [
   {
     group: 'Monitor',
     items: [
-      { key: 'performance', href: ROUTES.performance, label: 'Performance and Cost', short: 'Performance', tip: 'Cost, savings, errors and unusual behaviour over time', also: [ROUTES.businessCase] },
+      { key: 'performance', href: ROUTES.performance, label: 'Performance and Cost', short: 'Performance', tip: 'Cost, savings, errors and unusual behaviour over time' },
       { key: 'runs', href: ROUTES.runs, label: 'Audit', tip: 'Every run by every agent, and the check and download of your audit trail' },
+      { key: 'businessCase', href: ROUTES.businessCase, label: 'Business case', tip: 'Will an agent pay for itself, and is it doing so', needs: 'businessCase' },
     ],
   },
   {

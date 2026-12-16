@@ -2,12 +2,12 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Banner, Button, SegmentedControl, StatCard, CardRow, SectionCard } from '@whiteroom/ui';
+import { Banner, Button, Hint, SegmentedControl, StatCard, CardRow, SectionCard } from '@whiteroom/ui';
 import { PageHeader } from '@/components/citadel/PageChrome';
 import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
 import { FieldSelect } from '@/app/(citadel)/controls/_components/pickers';
 import { calculateScenario, PRESETS, type NumericKey, type Preset, type ScenarioResult } from '@/lib/roi/calc';
-import { blankDraft, draftFrom, FIELD_SPECS, readDraft, readScenario, type Draft, type DraftScenario, type ScenarioRead, type TextKey } from '@/lib/roi/draft';
+import { blankDraft, draftFrom, draftTitle, EXPLAIN, FIELD_SPECS, readDraft, readScenario, type Draft, type DraftScenario, type ScenarioRead, type TextKey } from '@/lib/roi/draft';
 import { bpsPct, hours, money, moneyCents, tenths } from '@/lib/roi/format';
 import { NOTES_MAX, SCENARIO_KEYS, SCENARIO_LABEL, TITLE_MAX, WORKFLOW_LABEL, type PlanDoc, type ScenarioKey } from '@/lib/roi/plan';
 import { createPlanApi, failureText, planFile, planFileName, readPlanApi, savePlanApi, type PlanWire } from '@/lib/roi/client';
@@ -22,6 +22,8 @@ import css from './business-case.module.css';
 export const PRINT_LINE = 'Estimate based on supplied assumptions.';
 export const LEAVE_WARNING = 'You have unsaved changes to this business case. Leave without saving?';
 const NUMERIC_KEYS = Object.keys(FIELD_SPECS) as NumericKey[];
+/** The five numbers a result needs; everything else is optional. */
+const REQUIRED_KEYS = NUMERIC_KEYS.filter((k) => !FIELD_SPECS[k].optional);
 
 /** The draft of a saved plan, or of a new one (blank, or from an import). */
 function draftOf(plan: Pick<PlanWire, 'title' | 'scenarios'>): Draft {
@@ -134,7 +136,7 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
     setNotice('');
     if (!doc) {
       setTouched(new Set(draft.scenarios.flatMap((s) => [...NUMERIC_KEYS, 'reduction', 'accBefore', 'accAfter', 'notes'].map((k) => `${s.key}.${k}`))));
-      setError({ text: draft.title.trim() ? 'Some inputs need fixing before you can save. They are marked in Assumptions.' : 'Give the business case a name before you save.' });
+      setError({ text: 'Some inputs need fixing before you can save. They are marked in Assumptions.' });
       setOpen((o) => ({ ...o, assumptions: true }));
       return;
     }
@@ -169,7 +171,8 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
   }
 
   const download = () => { if (doc) saveBlob(planFile(doc), planFileName(doc.title)); };
-  const title = draft.title.trim() || 'New business case';
+  // A new plan with no name yet reads as new; it saves under the workflow's default name.
+  const title = draft.title.trim() || (saved ? draftTitle(draft) : 'New business case');
   const savedOn = saved ? new Date(saved.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : null;
 
   return (
@@ -183,14 +186,12 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
       <div className={`${css.scroll} wr-page-body wr-page-body--pad`}>
         <div className={css.page}>
           <p className={css.meta}>Private to you{savedOn ? ` · saved ${savedOn}` : ' · not saved yet'}{saved ? ` · revision ${saved.revision}` : ''}</p>
-          <h1 className={`${css.printOnly} ${css.pageTitle}`}>{title}</h1>
+          <h1 className={`${css.printOnly} ${css.pageTitle}`}>{draftTitle(draft)}</h1>
           <p className={`${css.printOnly} ${css.meta}`}>Calculation roi-v1 · USD · {PRINT_LINE}</p>
           {error && <Banner variant="error" actions={error.stale ? <><Button size={28} onClick={() => void reload()}>Reload</Button><Button size={28} onClick={() => void save(true)}>Save as copy</Button></> : undefined}>{error.text}</Banner>}
           {notice && <Banner variant="info" icon="check">{notice}</Banner>}
 
-          {expected && expectedInput ? <Tiles r={expected} before={expectedInput.acceptanceBeforeBps} after={expectedInput.acceptanceAfterBps} /> : (
-            <Banner variant="info">Enter the numbers in Assumptions to see the result.</Banner>
-          )}
+          {expected && expectedInput ? <Tiles r={expected} before={expectedInput.acceptanceBeforeBps} after={expectedInput.acceptanceAfterBps} /> : <EmptyTiles missing={!reads[0]?.ok && REQUIRED_KEYS.some((k) => k in (reads[0] as { errors: object }).errors)} />}
 
           <SectionCard id="bc-plan" title="Plan" className={css.plan}>
             <CardRow heading id="bc-assumptions-button" bodyId="bc-assumptions-panel" keepMounted label="Assumptions" open={open.assumptions} onToggle={() => setOpen((o) => ({ ...o, assumptions: !o.assumptions }))}
@@ -198,10 +199,9 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
               <div className={css.rowBody}>
                 <div className={css.form}>
                   <div className={`${css.field} ${css.wide}`}>
-                    <label htmlFor="bc-title">Name</label>
-                    <input id="bc-title" className={`wr-input ${css.input}`} value={draft.title} maxLength={TITLE_MAX} placeholder="Claims intake pilot"
-                      onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} aria-invalid={!draft.title.trim() && touched.has('title') ? true : undefined}
-                      onBlur={() => setTouched((t) => new Set(t).add('title'))} />
+                    <span className={css.labelRow}><label htmlFor="bc-title">Name</label><Hint text={EXPLAIN.name} size={12} /></span>
+                    <input id="bc-title" className={`wr-input ${css.input}`} value={draft.title} maxLength={TITLE_MAX} placeholder={draftTitle({ ...draft, title: '' })}
+                      onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} />
                   </div>
                 </div>
                 {draft.scenarios.length > 1 && (
@@ -241,7 +241,7 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
                 <CashByMonth draft={draft} results={results} />
               </div>
             </CardRow>
-            <p className="wr-cap wr-pcard__foot">Staff hours released are capacity, not cash. Cash needs a spending change you enter. Blank means unknown; zero means zero. Cost per accepted case covers labor and this plan&rsquo;s costs only.</p>
+            <p className="wr-cap wr-pcard__foot">Freed-up hours aren&rsquo;t money until spending goes down. A blank box means you don&rsquo;t know yet; 0 means zero.</p>
           </SectionCard>
           {saved && actuals && <Actuals planId={saved.id} view={actuals} savedAt={saved.updatedAt} preview={preview} />}
         </div>
@@ -268,22 +268,44 @@ function cashSummary(r: ScenarioResult): string {
 }
 
 export function Tiles({ r, before, after }: { r: ScenarioResult; before: number | null; after: number | null }) {
-  const roi = r.cashNetCents === null ? 'Enter the spending that falls to see cash' : r.cashRoiTenths === null ? 'No cost entered' : `${tenths(r.cashRoiTenths, true)}% cash ROI`;
+  const roi = r.cashNetCents === null ? 'Add the spending you’ll cut to see this' : r.cashRoiTenths === null ? 'No cost entered' : `${tenths(r.cashRoiTenths, true)}% cash ROI`;
   return <>
     {r.qualityFalls && before !== null && after !== null && (
       <Banner variant="warn">Accepted cases fall from {bpsPct(before)} to {bpsPct(after)} in this plan. Review quality before expanding.</Banner>
     )}
     <div className="wr-perf-stripbox">
     <div className="wr-perf-strip wr-perf-strip--4">
-      <StatCard variant="card" label="Net cash, year one" value={r.cashNetCents === null ? 'Unknown' : <span className={tone(r.cashNetCents)}>{money(r.cashNetCents, true)}</span>} sub={roi} />
-      <StatCard variant="card" label="Pays back" value={paybackText(r)} sub={`${money(r.investmentCents)} invested in year one`} />
-      <StatCard variant="card" label={hoursLabel(r)} value={hours(r.releasedHoursTenths)}
+      <StatCard variant="card" label="Net cash, year one" hint={TILE_HINT.cash} value={r.cashNetCents === null ? 'Unknown' : <span className={tone(r.cashNetCents)}>{money(r.cashNetCents, true)}</span>} sub={roi} />
+      <StatCard variant="card" label="Pays back" hint={TILE_HINT.payback} value={paybackText(r)} sub={`${money(r.investmentCents)} invested in year one`} />
+      <StatCard variant="card" label={hoursLabel(r)} hint={TILE_HINT.hours} value={hours(r.releasedHoursTenths)}
         sub={r.staffTimeUp ? `a month · costs ${money(-r.monthlyLaborValueCents)}` : `a month · worth ${money(r.monthlyLaborValueCents)}`} />
-      <StatCard variant="card" label="Cost per accepted case" value={r.costPerAcceptedProgramCents === null ? '—' : moneyCents(r.costPerAcceptedProgramCents)}
+      <StatCard variant="card" label="Cost per accepted case" hint={TILE_HINT.perCase} value={r.costPerAcceptedProgramCents === null ? '—' : moneyCents(r.costPerAcceptedProgramCents)}
         sub={r.costPerAcceptedBeforeCents === null ? (before === null ? 'Enter acceptance rates to see this' : 'No accepted cases before AI') : `from ${moneyCents(r.costPerAcceptedBeforeCents)} before AI`} />
     </div>
     </div>
   </>;
+}
+
+/** What each result tile means, behind its ⓘ. */
+const TILE_HINT = {
+  cash: 'What you save in year one, minus everything the agent costs in year one. Needs the spending you’ll cut.',
+  payback: 'The month when total savings catch up with total costs.',
+  hours: 'Hours people get back each month, and what that time is worth. It is freed-up time, not money, until spending goes down.',
+  perCase: 'Staff time plus the agent’s cost, divided by the cases that pass review. Needs the acceptance rates.',
+} as const;
+
+/** The four tiles before the five required numbers are in: same size, so the form doesn't move. */
+function EmptyTiles({ missing }: { missing: boolean }) {
+  const tiles: [string, string][] = [['Net cash, year one', TILE_HINT.cash], ['Pays back', TILE_HINT.payback], ['Staff hours released', TILE_HINT.hours], ['Cost per accepted case', TILE_HINT.perCase]];
+  return (
+    <div className="wr-perf-stripbox">
+      <div className="wr-perf-strip wr-perf-strip--4">
+        {tiles.map(([label, hint]) => (
+          <StatCard key={label} variant="card" label={label} hint={hint} value="—" sub={missing ? 'Fill in the five numbers in Assumptions' : 'Fix the marked inputs in Assumptions'} />
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function ScenarioInputs({ s, hidden, printTitle, errors, onText, onBlur, onPreset, onNotes }: {
@@ -297,15 +319,15 @@ function ScenarioInputs({ s, hidden, printTitle, errors, onText, onBlur, onPrese
   onNotes: (v: string) => void;
 }) {
   const id = (k: string) => `bc-${s.key}-${k}`;
-  const input = (k: TextKey, label: string, help?: string, placeholder?: string) => {
+  const input = (k: TextKey, label: string, explain: string) => {
     const err = errors.shown(k);
     return (
       <div className={css.field} key={k}>
-        <label htmlFor={id(k)}>{label}</label>
-        <input id={id(k)} className={`wr-input ${css.input}`} inputMode="decimal" autoComplete="off" value={s.text[k]} placeholder={placeholder}
-          aria-invalid={err ? true : undefined} aria-describedby={err ? `${id(k)}-err` : help ? `${id(k)}-help` : undefined}
+        <span className={css.labelRow}><label htmlFor={id(k)}>{label}</label><Hint text={explain} size={12} /></span>
+        <input id={id(k)} className={`wr-input ${css.input}`} inputMode="decimal" autoComplete="off" value={s.text[k]}
+          aria-invalid={err ? true : undefined} aria-describedby={err ? `${id(k)}-err` : undefined}
           onChange={(e) => onText(k, e.target.value)} onBlur={() => onBlur(k)} />
-        {err ? <span id={`${id(k)}-err`} className={css.err}>{err}</span> : help && <span id={`${id(k)}-help`} className={css.help}>{help}</span>}
+        {err && <span id={`${id(k)}-err`} className={css.err}>{err}</span>}
       </div>
     );
   };
@@ -315,30 +337,35 @@ function ScenarioInputs({ s, hidden, printTitle, errors, onText, onBlur, onPrese
     // Hidden scenarios stay in the page so print shows every scenario's inputs.
     <div className={hidden ? css.printOnly : undefined}>
       {printTitle && <h3 className={`${css.subTitle} ${css.printOnly}`}>{printTitle}</h3>}
+      <h4 className={css.groupTitle}>Needed for the result</h4>
       <div className={css.form}>
+        {REQUIRED_KEYS.map((k) => input(k, FIELD_SPECS[k].label + (FIELD_SPECS[k].money ? ' ($)' : ''), FIELD_SPECS[k].explain))}
+      </div>
+      <h4 className={css.groupTitle}>Optional <span className={css.optional}>each one makes the case stronger</span></h4>
+      <div className={css.form}>
+        {input('reduction', 'Spending you’ll cut a month ($)', EXPLAIN.reduction)}
+        {input('setupCents', 'Setup cost ($)', FIELD_SPECS.setupCents.explain)}
         <div className={css.field}>
-          <label htmlFor={id('preset')}>Workflow</label>
+          <span className={css.labelRow}><label htmlFor={id('preset')}>Workflow</label><Hint text={EXPLAIN.workflow} size={12} /></span>
           <FieldSelect id={id('preset')} label="Workflow" value={s.preset} onChange={(v) => onPreset(v as Preset)}>
             {PRESETS.map((p) => <option key={p} value={p}>{WORKFLOW_LABEL[p]}</option>)}
           </FieldSelect>
         </div>
-        {NUMERIC_KEYS.map((k) => input(k, FIELD_SPECS[k].label + (FIELD_SPECS[k].money ? ' ($)' : '')))}
-        {input('reduction', 'Spending that falls a month ($)', 'Payroll, overtime or outsourcing that actually falls. Leave blank if unknown.')}
         <div className={css.field}>
-          <span className={css.fieldLabel} id={id('acc')}>Accepted cases, before / with AI (%)</span>
+          <span className={css.labelRow}><span className={css.fieldLabel} id={id('acc')}>Accepted cases, before / with AI (%)</span><Hint text={EXPLAIN.acceptance} size={12} /></span>
           <div className={css.pair} role="group" aria-labelledby={id('acc')}>
             <input id={id('accBefore')} aria-label="Accepted before AI, percent" className={`wr-input ${css.input}`} inputMode="decimal" autoComplete="off" value={s.text.accBefore}
               aria-invalid={errors.shown('accBefore') ? true : undefined} onChange={(e) => onText('accBefore', e.target.value)} onBlur={() => onBlur('accBefore')} />
             <input id={id('accAfter')} aria-label="Accepted with AI, percent" className={`wr-input ${css.input}`} inputMode="decimal" autoComplete="off" value={s.text.accAfter}
               aria-invalid={errors.shown('accAfter') ? true : undefined} onChange={(e) => onText('accAfter', e.target.value)} onBlur={() => onBlur('accAfter')} />
           </div>
-          {accErr ? <span className={css.err}>{accErr}</span> : <span className={css.help}>Same definition for both. Optional.</span>}
+          {accErr && <span className={css.err}>{accErr}</span>}
         </div>
         <div className={`${css.field} ${css.wide}`}>
           <label htmlFor={id('notes')}>Notes</label>
           <textarea id={id('notes')} className={`wr-input ${css.input}`} value={s.notes} maxLength={NOTES_MAX} onChange={(e) => onNotes(e.target.value)} onBlur={() => onBlur('notes')}
             aria-invalid={notesErr ? true : undefined} aria-describedby={notesErr ? `${id('notes')}-err` : undefined} />
-          {notesErr ? <span id={`${id('notes')}-err`} className={css.err}>{notesErr}</span> : <span className={css.help}>Plain text, up to {NOTES_MAX} characters. No personal or claim data.</span>}
+          {notesErr ? <span id={`${id('notes')}-err`} className={css.err}>{notesErr}</span> : <span className={css.help}>Don&rsquo;t include personal or claim details.</span>}
         </div>
       </div>
     </div>
@@ -355,12 +382,12 @@ function ScenarioTable({ draft, results, reads }: { draft: Draft; results: Parti
   };
   type Row = [string, (r: ScenarioResult, k: ScenarioKey) => string];
   const rows: Row[] = [
-    ['Spending that falls a month', (_r, k) => reduction(k)],
+    ['Spending you’ll cut a month', (_r, k) => reduction(k)],
     ['Staff hours a month', (r) => `${hours(r.releasedHoursTenths)} ${r.staffTimeUp ? 'added' : 'released'}`],
-    ['Year-one investment', (r) => money(r.investmentCents)],
+    ['Total cost, year one', (r) => money(r.investmentCents)],
     ['Net cash, year one', cashText],
-    ['Cash ROI', cashRoiText],
-    ['Capacity ROI', (r) => (r.capacityRoiTenths === null ? 'No cost entered' : `${tenths(r.capacityRoiTenths, true)}%`)],
+    ['Return on cost', cashRoiText],
+    ['Return if all freed time were savings', (r) => (r.capacityRoiTenths === null ? 'No cost entered' : `${tenths(r.capacityRoiTenths, true)}%`)],
     ['Cost per accepted case', (r) => (r.costPerAcceptedProgramCents === null ? '—' : moneyCents(r.costPerAcceptedProgramCents))],
     ['Pays back', paybackText],
   ];

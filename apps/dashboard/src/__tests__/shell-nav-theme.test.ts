@@ -14,10 +14,10 @@ describe('nav matching', () => {
     expect(isNavActive('/runs', ROUTES.home, ['/fleet'])).toBe(false);
   });
 
-  it('lights Performance and Cost on every business case page (Agent ROI §6), and nothing else there', () => {
+  it('lights Business case on every business case page, and nothing else there', () => {
     const items = NAV.flatMap((g) => g.items);
     for (const path of ['/business-case', '/business-case/new', '/business-case/import', '/business-case/00000000-0000-4000-8000-000000000001']) {
-      expect(items.filter((i) => isNavActive(path, i.href, i.also)).map((i) => i.key)).toEqual(['performance']);
+      expect(items.filter((i) => isNavActive(path, i.href, i.also)).map((i) => i.key)).toEqual(['businessCase']);
     }
     expect(items.filter((i) => isNavActive('/business-cases', i.href, i.also))).toEqual([]);
   });

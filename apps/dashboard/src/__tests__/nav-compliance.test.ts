@@ -54,11 +54,17 @@ describe('the nav item’s rule', () => {
     for (const k of [{ kind: 'loading' }, { kind: 'hidden' }] as const) expect(complianceShown(k, true)).toBe(true);
   });
 
+  it('Business case sits last under Monitor, only where the planner is on', () => {
+    const monitor = (on: boolean) => navFor({ compliance: true, dataRisk: true, businessCase: on }).find((g) => g.group === 'Monitor')!.items.map((i) => [i.label, i.href]);
+    expect(monitor(true)).toEqual([['Performance and Cost', '/performance'], ['Audit', '/runs'], ['Business case', '/business-case']]);
+    expect(monitor(false)).toEqual([['Performance and Cost', '/performance'], ['Audit', '/runs']]);
+  });
+
   it('leaves the items out, and the empty Risk and Compliance heading with them', () => {
-    const off = navFor({ compliance: false, dataRisk: false });
+    const off = navFor({ compliance: false, dataRisk: false, businessCase: true });
     expect(off.map((g) => g.group)).toEqual([null, 'Monitor', 'Setup']);
-    expect(navFor({ compliance: false, dataRisk: true }).find((g) => g.group === 'Risk and Compliance')!.items.map((i) => i.key)).toEqual(['dataRisk']);
-    expect(navFor({ compliance: true, dataRisk: true })).toEqual(NAV);
+    expect(navFor({ compliance: false, dataRisk: true, businessCase: true }).find((g) => g.group === 'Risk and Compliance')!.items.map((i) => i.key)).toEqual(['dataRisk']);
+    expect(navFor({ compliance: true, dataRisk: true, businessCase: true })).toEqual(NAV);
     // Data and Risk is first in the group (nav-data-risk.test.ts).
     expect(NAV.find((g) => g.group === 'Risk and Compliance')!.items.map((i) => [i.label, i.href])).toEqual([['Data and Risk', '/data-risk'], ['Compliance checks', '/compliance']]);
     // Sandbox sits in Setup, first.

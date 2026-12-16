@@ -130,27 +130,27 @@ describe('editor: leaving with unsaved changes', () => {
   });
 });
 
-describe('breadcrumb: the business case pages sit under Performance and Cost', () => {
+describe('breadcrumb: the business case pages start at Business cases', () => {
   const crumbs = () => {
     const h1 = el.querySelector('h1, p');
     return { text: (el.querySelector('h1 > span, p > span')?.textContent ?? '').replace(/\s+/g, ' ').trim(), links: [...(h1?.parentElement ?? el).querySelectorAll('a.wr-crumb')].map((a) => [a.textContent, a.getAttribute('href')]) };
   };
   const SAVED = { id: '00000000-0000-4000-8000-000000000001', title: 'Claims intake pilot', workflow: 'claims', revision: 1, createdAt: '2026-12-15T15:00:00.000Z', updatedAt: '2026-12-15T15:00:00.000Z', scenarios: [{ key: 'expected' as const, estimate: { ...ESTIMATE }, monthlyLaborReductionCents: null, acceptanceBeforeBps: null, acceptanceAfterBps: null, notes: '' }] };
 
-  it('list: Performance and Cost / Business cases', async () => {
+  it('list: Business cases', async () => {
     await mount(h(PlanList, { plans: [], preview: true }));
-    expect(crumbs()).toEqual({ text: 'Performance and Cost/Business cases', links: [['Performance and Cost', '/performance']] });
+    expect(crumbs()).toEqual({ text: 'Business cases', links: [] });
   });
-  it('a plan: … / Business cases / its title; new: … / New business case', async () => {
+  it('a plan: Business cases / its title; new: Business cases / New business case', async () => {
     await mount(h(PlanEditor, { plan: SAVED, preview: true }));
-    expect(crumbs()).toEqual({ text: 'Performance and Cost/Business cases/Claims intake pilot', links: [['Performance and Cost', '/performance'], ['Business cases', '/business-case']] });
+    expect(crumbs()).toEqual({ text: 'Business cases/Claims intake pilot', links: [['Business cases', '/business-case']] });
     await act(async () => root?.unmount());
     await mount(h(PlanEditor, { plan: null, preview: true }));
-    expect(crumbs().text).toBe('Performance and Cost/Business cases/New business case');
+    expect(crumbs().text).toBe('Business cases/New business case');
   });
   it('import: the trail above its heading when signed in; none signed out', async () => {
     await mount(h(ImportView, { signedIn: true, preview: { kind: 'nothing' } }));
-    expect(crumbs()).toEqual({ text: 'Performance and Cost/Business cases/Save your business case', links: [['Performance and Cost', '/performance'], ['Business cases', '/business-case']] });
+    expect(crumbs()).toEqual({ text: 'Business cases/Save your business case', links: [['Business cases', '/business-case']] });
     expect(el.querySelector('h1')!.textContent).toBe('Save your business case');
     await act(async () => root?.unmount());
     await mount(h(ImportView, { signedIn: false, preview: { kind: 'nothing' } }));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  actualsReport, checkMonthEntry, coveredLabel, isCompletedMonth, lastCompletedMonth, linkedLine,
+  actualsReport, checkMonthEntry, coveredLabel, isCompletedMonth, lastCompletedMonth,
   monthLabel, monthWindow, parseMonth, partialText, recordableMonths, type MonthRecord,
 } from '@/lib/roi/actuals';
 import { scenarioFrom, type Scenario } from '@/lib/roi/plan';
@@ -150,17 +150,3 @@ describe('completeness and defaults', () => {
   });
 });
 
-describe('the Performance row’s line for a linked fleet', () => {
-  it('recorded: cost per accepted case against the plan (the spec’s example)', () => {
-    expect(linkedLine(PLAN, '2026-11', NOV)).toEqual({ line: 'Nov: $7.45 per accepted case (plan $7.45)', tag: null });
-  });
-  it('not recorded yet', () => {
-    expect(linkedLine(PLAN, '2026-11', null)).toEqual({ line: 'Nov not recorded yet', tag: null });
-  });
-  it('quality fell, then partial, lead; no accepted count: unknown, never $0', () => {
-    expect(linkedLine(PLAN, '2026-11', { ...NOV, accepted: 2700 })).toEqual({ line: 'Nov: quality fell. Review before expanding.', tag: 'review_quality' });
-    expect(linkedLine(PLAN, '2026-11', { ...NOV, costPartial: { unpriced: true, dropped: false, retention: false } }).line).toBe('Nov: agent cost is partial');
-    expect(linkedLine(PLAN, '2026-11', { ...NOV, accepted: null }).line).toBe('Nov: cost per accepted case unknown');
-    expect(linkedLine({ ...PLAN, acceptanceBeforeBps: null, acceptanceAfterBps: null }, '2026-11', NOV).line).toBe('Nov: $7.45 per accepted case (plan not set)');
-  });
-});

@@ -26,8 +26,6 @@ import { ALREADY_CHANGED_NOTICE, MARKED_FIXED_TOAST } from '@/lib/diagnosis/copy
 import { useDiagnosis } from '@/lib/diagnosis/useDiagnosis';
 import { statusLine } from '@/lib/diagnosis/model';
 import { fmtLatency, SpendByModel } from './perf-utils';
-import { BusinessCaseRow } from '@/components/business-case/BusinessCaseRow';
-import type { BusinessCaseMarker } from '@/lib/roi/marker';
 
 
 /** How a feedback click ended. `closed`: the recommendation had changed elsewhere, so nothing was applied. */
@@ -45,7 +43,7 @@ const REC_FILTER_DEBOUNCE_MS = 300;
 
 export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, govSavings, govCounts, savingsDays, agentIds, rangeLabel, fleetId, authKey, onSelectAgent, onSelectEvidence, onFeedback, feedbackLoading, feedbackError,
   recsExpanded = false, onRecsExpanded, runsHref = `${ROUTES.runs}?show=rules`,
-  workingHour = null, rules = null, unknownRules, byRuleId, usdByDay = null, cacheSaved = null, routeWatch = null, predictionApi, span = null, priorHourly = null, savedByDay = null, businessCase = null, startOpen = false }: {
+  workingHour = null, rules = null, unknownRules, byRuleId, usdByDay = null, cacheSaved = null, routeWatch = null, predictionApi, span = null, priorHourly = null, savedByDay = null, startOpen = false }: {
   data: PerformanceIndexResult; hourlyData: FleetHourlyResult | null;
   /** The last 7 days by hour, for By day's input per day; null when it couldn't be read. */
   weekHourly?: FleetHourlyResult | null;
@@ -90,8 +88,6 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
   priorHourly?: FleetHourlyResult | null;
   /** The range's "Saved by WhiteRoom" per local day, micros, from the audit read behind the Saved tile; null on older engines. */
   savedByDay?: Record<string, number> | null;
-  /** Cost's business case row, from the page's initial data (never fetched); null: no row. */
-  businessCase?: BusinessCaseMarker | null;
   /** Opens Savings, By rule, Model routing (and its nested rows) and Recommendations' closed row; Spend by model and Cost prediction stay closed. Tests and the preview only. */
   startOpen?: boolean;
 }) {
@@ -372,7 +368,6 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
         )}
         {/* Hourly cost is per agent, so it lives in Cost prediction; the fleet figure is that card's folded note. */}
         <CostPredictionSection key={fleetId} fleetId={fleetId} authKey={authKey} agentIds={agentIds} fleetHourly={workingHour} {...(predictionApi && { api: predictionApi })} />
-        <BusinessCaseRow marker={businessCase} />
       </SectionCard>
 
       <section aria-labelledby="agent-health-heading" className="wr-pgroup">

@@ -3,7 +3,7 @@ import type { Estimate } from '@/lib/roi/calc';
 import { actualsFailureText, failureText } from '@/lib/roi/client';
 import { blankDraft, draftFrom, readDraft, readScenario } from '@/lib/roi/draft';
 import { estimateFromJson, readFragment, toFragment } from '@/lib/roi/fragment';
-import { checkPlanDoc, planFromFile, scenarioFrom, type PlanDoc } from '@/lib/roi/plan';
+import { checkPlanDoc, defaultTitle, planFromFile, scenarioFrom, type PlanDoc } from '@/lib/roi/plan';
 
 // T2, T3 (Agent ROI MVP spec Rev 2.0 §11): the plan document is strict (unknown fields, wrong
 // types, out of range, extra scenarios), the `#e=` fragment is checked and size-capped, and a
@@ -103,8 +103,19 @@ describe('editor fields (T3)', () => {
     expect(!half.ok && half.errors.accAfter).toBeTruthy();
     const over = readScenario({ ...d, text: { ...d.text, accBefore: '101', accAfter: '90' } });
     expect(!over.ok && over.errors.accBefore).toBeTruthy();
-    expect(readDraft({ title: '', scenarios: [d] })).toBeNull();
+    // A blank name saves under the workflow's default name.
+    expect(readDraft({ title: '', scenarios: [d] })?.title).toBe(defaultTitle(EST.preset));
     expect(readDraft({ title: 'Plan', scenarios: [d] })?.scenarios[0].estimate).toEqual(EST);
+  });
+  it('only the five numbers are needed: a blank setup cost is $0, the rest stay unknown', () => {
+    const d = draftFrom(scenarioFrom(EST));
+    const r = readScenario({ ...d, text: { ...d.text, setupCents: '', reduction: '', accBefore: '', accAfter: '' } });
+    expect(r.ok && r.scenario.estimate.setupCents).toBe(0);
+    expect(r.ok && r.scenario.monthlyLaborReductionCents).toBeNull();
+    for (const k of ['monthlyCases', 'beforeMin100', 'afterMin100', 'rateCents', 'monthlyCents'] as const) {
+      const miss = readScenario({ ...d, text: { ...d.text, [k]: '' } });
+      expect(!miss.ok && miss.errors[k]).toBe('Enter a number.');
+    }
   });
   it('a pasted control character in notes is caught here, as the server would refuse it', () => {
     const d = draftFrom(scenarioFrom(EST));
