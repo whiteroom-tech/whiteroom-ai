@@ -4,8 +4,8 @@
 // closed row of agents calling without their own key. One read of the
 // engine's key_usage on page load; an engine without it shows none of this.
 
-import { useEffect, useMemo, useState } from 'react';
-import { DataTable, StatCard, Tag, type Column } from '@whiteroom/ui';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Button, DataTable, Skeleton, StatCard, Tag, type Column } from '@whiteroom/ui';
 import { SettingsCard } from '@/components/settings/SettingsCard';
 import { agentNamesGet, keyUsage, type FleetAuth } from '@/lib/whiteroom/client';
 import { agentDisplay, credentialWords } from '@/lib/agent-identity';
@@ -18,32 +18,66 @@ import css from './key-usage.module.css';
 
 type Names = Readonly<Record<string, string>> | null;
 
-/** What the preview and tests pass instead of reading: `usage: null` is an engine without key_usage, `error` a failed read. */
+/**
+ * What the preview and tests pass instead of reading: `usage: null` is an engine without key_usage,
+ * `error` a failed read, undefined a read still on its way. `now` keeps the preview's times fixed.
+ */
 export interface KeyUsagePreview {
-  usage: KeyUsageState;
+  usage: KeyUsageState | undefined;
   names?: Record<string, string>;
+  now?: number;
 }
 
-/** The usage (undefined while loading, null when the engine has none, `error` when the read failed) and agent names. */
-export function useKeyUsage(fleetId: string, preview?: KeyUsagePreview): { usage: KeyUsageState | undefined; names: Names } {
+export interface KeyUsageRead {
+  /** Undefined while loading, null when there's nothing to show (no key_usage, refused, signed out), `error` when the read failed. */
+  usage: KeyUsageState | undefined;
+  names: Names;
+  /** Asks again after a failed read. */
+  retry: () => void;
+  /** A retry is on its way (the failed read stays shown until it answers). */
+  retrying: boolean;
+}
+
+/** One key_usage read on page load, and again only when Retry asks. */
+export function useKeyUsage(fleetId: string, preview?: KeyUsagePreview): KeyUsageRead {
   const auth = useMemo<FleetAuth>(() => ({ fleetId }), [fleetId]);
   const [usage, setUsage] = useState<KeyUsageState | undefined>(preview ? preview.usage : undefined);
   const [names, setNames] = useState<Names>(preview?.names ?? null);
+  const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
   useEffect(() => {
     if (preview) return;
     let live = true;
     keyUsage(auth, KEY_USAGE_DAYS).then(async (u) => {
       if (!live) return;
       setUsage(u);
+      setRetrying(false);
       // Names only when there are agents to name.
       if (u && u !== 'error' && u.rows.some((r) => r.agentId)) {
         const n = await agentNamesGet(fleetId).catch(() => null);
         if (live) setNames(n);
       }
-    }, () => { if (live) setUsage('error'); });
+    }, () => {
+      // A sign-in that ran out (401): the page's other reads show nothing new for it either, so neither does this.
+      if (live) { setUsage(null); setRetrying(false); }
+    });
     return () => { live = false; };
-  }, [auth, fleetId, preview]);
-  return { usage, names };
+  }, [auth, fleetId, preview, attempt]);
+  const retry = useCallback(() => { setRetrying(true); setAttempt((n) => n + 1); }, []);
+  return { usage, names, retry, retrying };
+}
+
+/** The tile row's place while key usage loads, the same size, so what's under it doesn't move when it arrives. */
+export function KeyUsageTilesLoading() {
+  // Each placeholder sits on a no-break space, so it takes the real line's height. On a phone a time runs to two lines.
+  const tile = (label: string, longValue = false) => (
+    <StatCard variant="card" label={label} value={<span className={`${css.skel}${longValue ? ` ${css.skelTime}` : ''}`}>{'\u00a0'}<Skeleton width={56} height={28} /></span>} sub={<span className={`${css.skel} ${css.skelSub}`}>{'\u00a0'}<Skeleton width="60%" height={12} /></span>} />
+  );
+  return (
+    <div className={`wr-home-strip ${css.tiles}`} role="status" aria-label="Loading key usage">
+      {tile('Keys')}{tile('Agents calling')}{tile('On a shared key')}{tile('Last call', true)}
+    </div>
+  );
 }
 
 const WINDOW = `in ${KEY_USAGE_DAYS} days`;
@@ -84,7 +118,12 @@ export function KeyUsageTiles({ keys, usage, now = Date.now() }: { keys: Provide
 }
 
 /** "Keys and agents": one row per provider key, newest created first, with who used it. A failed read says so here only. */
-export function KeysAndAgentsCard({ keys, usage, names, now = Date.now() }: { keys: ProviderKey[]; usage: KeyUsage | 'error'; names: Names; now?: number }) {
+export function KeysAndAgentsCard({ keys, usage, names, now = Date.now(), onRetry, retrying = false }: {
+  keys: ProviderKey[]; usage: KeyUsage | 'error'; names: Names; now?: number;
+  /** After a failed read: asks again. */
+  onRetry?: () => void;
+  retrying?: boolean;
+}) {
   const rows = usage === 'error' ? [] : keyRollups(keys, usage);
   const columns: Column<KeyRollup>[] = [
     {
@@ -109,7 +148,10 @@ export function KeysAndAgentsCard({ keys, usage, names, now = Date.now() }: { ke
   return (
     <SettingsCard id="keys-agents" anchor title="Keys and agents" sub="Which of your agents called on each provider key.">
       {usage === 'error' ? (
-        <p className={css.line}>Couldn’t load key usage. Try again.</p>
+        <div className={css.retry}>
+          <p className={css.line}>Couldn’t load key usage.</p>
+          {onRetry && <Button size={28} onClick={onRetry} busy={retrying} busyLabel="Retrying…">Retry</Button>}
+        </div>
       ) : usage.rows.length === 0 ? (
         <p className={css.line}>No calls in the last {KEY_USAGE_DAYS} days.</p>
       ) : (

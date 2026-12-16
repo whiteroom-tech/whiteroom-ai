@@ -36,7 +36,7 @@ import { fmtDay } from '@/lib/format';
 import type { CredentialChange } from '@/lib/owner-credentials';
 import { RotateDialog, RotationResult } from './rotate';
 import { GatewayKeysCard } from './gateway-keys';
-import { KeyUsageTiles, KeysAndAgentsCard, SharedKeyAgentsCard, useKeyUsage, type KeyUsagePreview } from './key-usage';
+import { KeyUsageTiles, KeyUsageTilesLoading, KeysAndAgentsCard, SharedKeyAgentsCard, useKeyUsage, type KeyUsagePreview } from './key-usage';
 import { newestFirst } from '@/lib/key-usage';
 import { ConnectCaveat } from '@/components/ConnectCaveat';
 import type { PlanState } from '@/lib/plan-banner-shared';
@@ -576,7 +576,8 @@ export function Onboarding({ name, email, keyMask, fleetId, isNew, revealKey = r
   const roleMode = tab === 'aws' && bedrockMode === 'role';
   const urlState: ProxyUrlState = rotated ? { kind: 'none' } : proxyUrlState(tab, issued, keys, saved);
   // Which agent uses which key: shown once there are keys and the engine has key_usage; not after a rotation (the old token is gone).
-  const { usage, names } = useKeyUsage(fleetId, previewKeys ? (previewUsage ?? NO_KEY_USAGE) : undefined);
+  const { usage, names, retry, retrying } = useKeyUsage(fleetId, previewKeys ? (previewUsage ?? NO_KEY_USAGE) : undefined);
+  const usageNow = previewUsage?.now;
   const usageKeys = !rotated && keys && keys.length > 0 ? keys : null;
 
   async function toggleKey() {
@@ -606,7 +607,9 @@ export function Onboarding({ name, email, keyMask, fleetId, isNew, revealKey = r
             <Banner variant="info" icon="check">Welcome, {name}. Your account is ready: point an agent at WhiteRoom below and it appears on <a href={ROUTES.home} className="wr-link">Overview</a> on its first call.</Banner>
           )}
 
-          {usageKeys && usage && usage !== 'error' && <KeyUsageTiles keys={usageKeys} usage={usage} />}
+          {/* While the read is on its way the tiles' place is held, so the cards under them don't move. */}
+          {usageKeys && usage === undefined && <KeyUsageTilesLoading />}
+          {usageKeys && usage && usage !== 'error' && <KeyUsageTiles keys={usageKeys} usage={usage} now={usageNow} />}
 
           <SettingsCard id="point" anchor title="Point your agent at WhiteRoom">
             {/* One card, in the order it's done: what this is, the key, then the line that key gives back.
@@ -676,8 +679,8 @@ export function Onboarding({ name, email, keyMask, fleetId, isNew, revealKey = r
 
           {!rotated && roleMode && <BedrockRoleCard fleetId={fleetId} />}
 
-          {usageKeys && usage && <KeysAndAgentsCard keys={usageKeys} usage={usage} names={names} />}
-          {usageKeys && usage && usage !== 'error' && usage.rows.length > 0 && <SharedKeyAgentsCard usage={usage} names={names} />}
+          {usageKeys && usage && <KeysAndAgentsCard keys={usageKeys} usage={usage} names={names} now={usageNow} onRetry={retry} retrying={retrying} />}
+          {usageKeys && usage && usage !== 'error' && usage.rows.length > 0 && <SharedKeyAgentsCard usage={usage} names={names} now={usageNow} />}
 
           <SettingsCard id="fleet-key" title="Your WhiteRoom fleet key" sub="Only for CLI commands and API requests. Your agents use a proxy URL, not this key." right={!rotated ? <Button variant="danger" className="wr-btn--outline-bad" onClick={() => setRotating(true)}>Rotate&hellip;</Button> : undefined}>
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10 }}>

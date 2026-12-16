@@ -99,20 +99,8 @@ export interface KeyRollup {
   lastAt: string | null;
   /** No calls on it in the window. */
   unused: boolean;
-  /** A key tied to one agent whose calls came under another agent's name (null: no name found). */
-  otherAgents: (string | null)[];
-}
-
-/** The stored key a row's prefix belongs to: the longest matching prefix, either way round. */
-function matchKey(prefix: string, keys: readonly ProviderKey[]): ProviderKey | null {
-  let best: ProviderKey | null = null;
-  let bestLen = 0;
-  for (const k of keys) {
-    const kp = bareKeyPrefix(k.wrKey);
-    if (!kp) continue;
-    if ((prefix.startsWith(kp) || kp.startsWith(prefix)) && kp.length > bestLen) { best = k; bestLen = kp.length; }
-  }
-  return best;
+  /** A key tied to one agent whose calls came under another agent's name. */
+  otherAgents: string[];
 }
 
 function addUse(list: KeyAgentUse[], agentId: string | null, calls: number) {
@@ -130,10 +118,12 @@ export function keyRollups(keys: readonly ProviderKey[], usage: KeyUsage): KeyRo
   for (const k of keys) {
     stored.set(k, { key: k, prefix: bareKeyPrefix(k.wrKey), boundTo: k.agentId ?? null, usedBy: [], calls: 0, lastAt: null, unused: true, otherAgents: [] });
   }
+  // The engine records the proxy key's first 22 characters, which is list_keys' wrKey without its "...": an exact match only.
+  const byPrefix = new Map(keys.map((k) => [bareKeyPrefix(k.wrKey), k] as const));
   const removed = new Map<string, KeyRollup>();
   for (const row of usage.rows) {
     if (!row.keyPrefix) continue;
-    const k = matchKey(row.keyPrefix, keys);
+    const k = byPrefix.get(row.keyPrefix);
     let roll = k ? stored.get(k)! : removed.get(row.keyPrefix);
     if (!roll) {
       roll = { key: null, prefix: row.keyPrefix, boundTo: null, usedBy: [], calls: 0, lastAt: null, unused: true, otherAgents: [] };
@@ -143,7 +133,8 @@ export function keyRollups(keys: readonly ProviderKey[], usage: KeyUsage): KeyRo
     roll.calls += row.calls;
     roll.lastAt = later(roll.lastAt, row.lastAt);
     roll.unused = false;
-    if (roll.boundTo && row.agentId !== roll.boundTo && !roll.otherAgents.includes(row.agentId)) roll.otherAgents.push(row.agentId);
+    // A call with no name found isn't another agent: the engine records null when it can't tell.
+    if (roll.boundTo && row.agentId !== null && row.agentId !== roll.boundTo && !roll.otherAgents.includes(row.agentId)) roll.otherAgents.push(row.agentId);
   }
   const byCalls = (a: KeyAgentUse, b: KeyAgentUse) => b.calls - a.calls || byAgent(a.agentId, b.agentId);
   const all = [...stored.values(), ...removed.values()];

@@ -8,3 +8,8 @@
 .keyName { font-weight: 600; }
 .keyCell > .quiet { font-size: var(--fs-sm); }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.skel { position: relative; display: block; }
+.skel > div { position: absolute; left: 0; top: 50%; transform: translateY(-50%); }
+.retry { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+/* On a phone the tiles' captions, and the last call's time, run to two lines, so the placeholders hold two. */
+@media (max-width: 480px) { .skelSub, .skelTime { min-height: 2lh; } }

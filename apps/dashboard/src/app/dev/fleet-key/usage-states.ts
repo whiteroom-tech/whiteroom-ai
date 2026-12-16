@@ -4,7 +4,9 @@
 import type { KeyUsagePreview } from '@/app/fleet-key/key-usage';
 import type { KeyUsageRow } from '@/lib/key-usage';
 
-const at = (h: number) => new Date(Date.parse('2026-12-15T12:00:00Z') - h * 3_600_000).toISOString();
+/** The preview's clock, fixed so the server and browser draw the same times. */
+const NOW = Date.parse('2026-12-15T12:00:00Z');
+const at = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
 const usage = (rows: KeyUsageRow[], truncated = false) => ({ from: at(24 * 7), to: at(0), rows, truncated });
 const NAMES = { 'claims-intake': 'Claims intake', 'claims-triage': 'Claims triage' };
 
@@ -15,7 +17,7 @@ const CALM: KeyUsageRow[] = [
 ];
 
 export const PREVIEW_KEY_USAGE: Record<string, KeyUsagePreview> = {
-  calm: { usage: usage(CALM), names: NAMES },
+  calm: { usage: usage(CALM), names: NAMES, now: NOW },
   // Agents on the shared fleet key, the provider key alone, and one with no name found; another agent's name on the tied key.
   shared: {
     usage: usage([
@@ -26,14 +28,18 @@ export const PREVIEW_KEY_USAGE: Record<string, KeyUsagePreview> = {
       { keyPrefix: null, credential: 'fleet_key', agentId: null, calls: 2, lastAt: at(40) },
     ]),
     names: NAMES,
+    now: NOW,
   },
   // Calls on a key that's no longer in the list.
   removed: {
     usage: usage([...CALM, { keyPrefix: 'sk-wr-7e1f', credential: 'bound_key', agentId: 'claims-intake', calls: 18, lastAt: at(60) }], true),
     names: NAMES,
+    now: NOW,
   },
-  quiet: { usage: usage([]) },
+  quiet: { usage: usage([]), now: NOW },
   error: { usage: 'error' },
+  // The read still on its way: the tiles' place is held.
+  loading: { usage: undefined },
   // An engine without key_usage: the page as before.
   none: { usage: null },
 };
