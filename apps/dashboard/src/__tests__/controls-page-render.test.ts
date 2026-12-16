@@ -1907,9 +1907,13 @@ describe('Controls page, mockup suggestions and toasts', () => {
   it('two identical rules: Remove one takes the extra away at once, and Undo adds it back in Watch', async () => {
     api.created.push({ ...RULES[2], id: 'r3b' });
     created();
-    const m = await mount();
+    const m = await mount({ collapsed: true });
+    // A warning suggestion: Suggestions opens on arrival.
+    expect(m.el.querySelector('#gov-suggestions-button')!.getAttribute('aria-expanded')).toBe('true');
     expect(m.text()).toContain('Two identical spend caps (over $190 a day).');
     await m.click(m.button('Remove one'));
+    // Acting inside it never shuts the row under the pointer.
+    expect(m.el.querySelector('#gov-suggestions-button')!.getAttribute('aria-expanded')).toBe('true');
     expect(api.remove).toHaveBeenCalledWith('f1', 'r3b', 'k');
     expect(m.el.querySelector('.wr-toast')!.textContent).toContain('Duplicate Spend cap rule removed.');
     await m.click(m.button('Undo'));
@@ -3257,6 +3261,10 @@ describe('Controls: Repeated blocks and Old tool results', () => {
       await m.click(m.button('Add it in Watch'));
       expect(api.update).toHaveBeenCalledWith('f1', 'mr-more', { appliesTo: ['lead-agent', 'market-researcher'], ifVersion: 1 }, 'k');
       expect(card(m)!.textContent).not.toContain('more agent');
+      // The step is done (the trigger gone): the row stays open under the pointer (useRowOpen), and closes by hand.
+      expect(m.el.querySelector('#ctl-set-route')!.getAttribute('aria-expanded')).toBe('true');
+      await m.click(m.el.querySelector('#ctl-set-route') as HTMLButtonElement);
+      expect(m.el.querySelector('#ctl-set-route')!.getAttribute('aria-expanded')).toBe('false');
       m.root.unmount();
     });
 

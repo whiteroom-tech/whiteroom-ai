@@ -671,7 +671,7 @@ describe('the Footprint row (collapsed view)', () => {
   it('a tool with no guard opens it, and its line says so; Tools asked for, the Why line and the Register stay open', async () => {
     await mount({ agent: 'lead-agent-bench' });
     expect(head().getAttribute('aria-expanded')).toBe('true');
-    expect(line()).toBe('2 models · 2 tools · 0 places off the list · 1 unguarded');
+    expect(line()).toBe('2 models · 2 tools · 1 unguarded');
     expect(el.querySelector('[data-footprint]')!.textContent).toContain('Places its tools sent to');
     expect(el.querySelector('[data-why]')).not.toBeNull();
     expect(text()).toContain(TOOLS_CAPTION);
@@ -696,7 +696,7 @@ describe('the Footprint row (collapsed view)', () => {
   it('a calm footprint is a closed row that says its counts, opened from its button', async () => {
     await mount({ agent: 'doc-router' });
     expect(head().getAttribute('aria-expanded')).toBe('false');
-    expect(line()).toBe('1 model · 2 tools · 0 places off the list');
+    expect(line()).toBe('1 model · 2 tools');
     expect(el.querySelector('[data-footprint]')!.textContent).not.toContain('Places its tools sent to');
     await act(async () => { head().click(); });
     expect(head().getAttribute('aria-expanded')).toBe('true');
@@ -720,15 +720,36 @@ describe('the Footprint row (collapsed view)', () => {
     const f = { ...SAMPLE_FOOTPRINT, models: SAMPLE_FOOTPRINT.models.slice(0, 1), tools: guarded, destinations: SAMPLE_FOOTPRINT.destinations, modelsCut: true, toolsCut: true, destinationsCut: true };
     expect(view.footprintRow({ kind: 'ok', footprint: f })).toEqual({ line: '1+ model · 1+ tool · 1+ place off the list', attention: true, tone: 'warn' });
     expect(view.footprintRow({ kind: 'ok', footprint: { ...f, destinations: [], destinationsCut: false, modelsCut: false, toolsCut: false, mayBeIncomplete: true } }))
-      .toEqual({ line: '1 model · 1 tool · 0 places off the list · may be incomplete', attention: true, tone: 'warn' });
+      .toEqual({ line: '1 model · 1 tool · may be incomplete', attention: true, tone: 'warn' });
   });
 
   it('a failed footprint read on the page: the row is first in its card, open, red, with Try again', async () => {
     await mount({ agent: 'ria-client-chat' });
     const head = el.querySelector('[data-footprint] button.wr-disc') as HTMLButtonElement;
     expect([head.getAttribute('aria-expanded'), head.className]).toEqual(['true', 'wr-disc wr-disc--first']);
-    expect([line(), el.querySelector('[data-footprint-line]')!.getAttribute('data-tone')]).toEqual(['Couldn’t load', 'bad']);
+    expect([line(), el.querySelector('[data-footprint-line]')!.closest('.wr-disc__note')!.getAttribute('data-tone')]).toEqual(['Couldn’t load', 'bad']);
     expect(el.querySelector('[data-footprint]')!.textContent).toContain('Try again');
+  });
+
+  it('Try again never shuts the row under the pointer: it stays open through the read, and the keyboard is back on Try again', async () => {
+    await mount({ agent: 'ria-client-chat' });
+    const tryAgain = () => all('[data-footprint] button').find((b) => b.textContent === 'Try again');
+    tryAgain()!.focus();
+    await act(async () => { tryAgain()!.click(); });
+    // While the read is out: still open (it used to shut as "Loading…" isn't attention).
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    await settle();
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    expect(line()).toBe('Couldn’t load');
+    expect(document.activeElement).toBe(tryAgain());
+  });
+
+  it('the closed line is the table’s "Seen using" words, then what needs a look; no "0 places off the list"', async () => {
+    await mount({ agent: 'lead-agent-bench' });
+    const seen = view.seenUsingText({ kind: 'ok', footprint: { ...SAMPLE_FOOTPRINT, destinations: [] } });
+    expect(seen).not.toMatch(/places off the list/);
+    expect(view.footprintRow({ kind: 'ok', footprint: { ...SAMPLE_FOOTPRINT, destinations: [] } }).line.startsWith(seen!)).toBe(true);
+    expect(line()).not.toMatch(/\b0 places/);
   });
 
   it('footprintRow counts unguarded tools as the Gap does: only tools asked for, and none while rules are off', () => {
@@ -737,9 +758,9 @@ describe('the Footprint row (collapsed view)', () => {
     expect(view.footprintRow({ kind: 'ok', footprint: calm }).line).toMatch(/ · 3 unguarded$/);
     // Offered but never asked for, with no guard: not counted.
     const offeredOnly = { ...calm, tools: calm.tools.map((t) => ({ ...t, guards: t.requested > 0 ? ['blocked' as const] : [] })) };
-    expect(view.footprintRow({ kind: 'ok', footprint: offeredOnly })).toEqual({ line: '2 models · 5 tools · 0 places off the list', attention: false });
+    expect(view.footprintRow({ kind: 'ok', footprint: offeredOnly })).toEqual({ line: '2 models · 5 tools', attention: false });
     // Rules off: no tool reads as unguarded, so the row stays closed and plain.
-    expect(view.footprintRow({ kind: 'ok', footprint: { ...calm, rulesOn: false } })).toEqual({ line: '2 models · 5 tools · 0 places off the list', attention: false });
+    expect(view.footprintRow({ kind: 'ok', footprint: { ...calm, rulesOn: false } })).toEqual({ line: '2 models · 5 tools', attention: false });
   });
 });
 

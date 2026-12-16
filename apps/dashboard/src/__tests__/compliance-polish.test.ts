@@ -147,9 +147,10 @@ describe('Protection gaps: the card', () => {
 
   it('lists fleet settings first, then agent gaps, three lines, then "N more gaps", which opens the rest', async () => {
     await mount(status(many, { tools: h('div') }));
-    // The row's own heading (h3), then its two groups under it (h4).
-    expect([...gapsCard()!.querySelectorAll('h3')].map((x) => x.textContent)).toEqual(['›Protection gaps2 fleet settings · 5 agent gaps · 3 didn’t pass']);
-    expect([...gapsCard()!.querySelectorAll('h4')].map((x) => x.textContent)).toEqual(['Fleet settings', 'Agent gaps']);
+    // The row's own heading (h2, as its sibling sections), then its two groups under it (h3).
+    expect([...gapsCard()!.querySelectorAll('h2')].map((x) => x.textContent)).toEqual(['›Protection gaps2 fleet settings · 5 agent gaps · 3 didn’t pass']);
+    expect([...gapsCard()!.querySelectorAll('h3')].map((x) => x.textContent)).toEqual(['Fleet settings', 'Agent gaps']);
+    expect(gapsCard()!.querySelector('h4')).toBeNull();
     expect(gapsCard()!.getAttribute('aria-label')).toBe('Protection gaps');
     expect(gapRows().map((r) => r.getAttribute('data-gap'))).toEqual(['own_key_enforced', 'tools_tagged', 'tagged_tools_blocked']);
     const more = button('›4 more gaps')!;
@@ -179,11 +180,11 @@ describe('Protection gaps: the card', () => {
   it('opens by itself while a check didn’t pass; otherwise a closed row that says its counts, opened from its button', async () => {
     await mount(status(many));
     const head = () => gapsCard()!.querySelector('button.wr-disc') as HTMLButtonElement;
-    const note = () => head().querySelector('.wr-disc__note > span') as HTMLElement;
+    const note = () => head().querySelector('.wr-disc__note') as HTMLElement;
     expect([gapsCard()!.getAttribute('data-protection-gaps'), head().getAttribute('aria-expanded')]).toEqual(['open', 'true']);
     // Something didn't pass: the line says how many, in red.
     expect(note().textContent).toBe('2 fleet settings · 5 agent gaps · 3 didn’t pass');
-    expect([note().getAttribute('data-tone'), note().style.color]).toEqual(['bad', 'var(--bad)']);
+    expect([note().getAttribute('data-tone'), note().style.color]).toEqual(['bad', '']);
     // The viewer can close it.
     await click(head());
     expect(head().getAttribute('aria-expanded')).toBe('false');
@@ -199,7 +200,7 @@ describe('Protection gaps: the card', () => {
     expect([gapsCard()!.getAttribute('data-protection-gaps'), head().getAttribute('aria-expanded')]).toEqual(['closed', 'false']);
     expect(head().textContent).toBe('›Protection gaps1 fleet setting · 2 agent gaps');
     // Gaps, but none that didn't pass: closed, and the line is amber (a warning, never hidden by the closed row).
-    expect([note().getAttribute('data-tone'), note().style.color]).toEqual(['warn', 'var(--warn-tx)']);
+    expect([note().getAttribute('data-tone'), note().style.color]).toEqual(['warn', '']);
     expect(gapRows()).toHaveLength(0);
     await click(head());
     expect(gapRows()).toHaveLength(3);
@@ -237,9 +238,9 @@ describe('the reviews: one read for the line at the top and the row', () => {
     const reviews = row('Reviews')!;
     expect([reviews.summary, reviews.tone, reviews.open]).toEqual(['4 reviews · 1 needs action · 1 not approved · 1 approved with exceptions', 'bad', false]);
     expect(reviews.panel.querySelectorAll('[role="row"]')).toHaveLength(SAMPLE_REVIEWS.length + 1);
-    // The rows in order, last on the page.
+    // The rows in order, last on the page; Protection gaps (higher up) is an h2 row as they are.
     expect([...el.querySelectorAll('h2 > button[aria-controls]')].map((b) => b.querySelector('span:nth-child(2)')!.textContent))
-      .toEqual(['Regulations in this pack', 'Tools that need a person', 'Exam export', 'Reviews']);
+      .toEqual(['Protection gaps', 'Regulations in this pack', 'Tools that need a person', 'Exam export', 'Reviews']);
   });
 
   it('several need action: the line’s link opens the Reviews row; nothing opens before that', async () => {
@@ -255,16 +256,15 @@ describe('the reviews: one read for the line at the top and the row', () => {
     expect(row('Reviews')!.panel.hidden).toBe(false);
   });
 
-  it('a link from another page to the row (#reviews) opens it on arrival', async () => {
+  it('the bare #reviews (nothing links to it, no element has that id) leaves it closed', async () => {
     api.reviewsList.mockResolvedValue({ fleetId: 'f1', reviews: SAMPLE_REVIEWS, limit: 50 });
     history.replaceState(null, '', `${location.pathname}#reviews`);
     await mount(body(async () => sampleView()));
     await flush();
-    expect(row('Reviews')!.open).toBe(true);
-    expect(row('Reviews')!.panel.hidden).toBe(false);
+    expect(row('Reviews')!.open).toBe(false);
   });
 
-  it('the -button form of the link (#reviews-button) opens it on arrival too', async () => {
+  it('a link from another page to the row (#reviews-button) opens it on arrival', async () => {
     api.reviewsList.mockResolvedValue({ fleetId: 'f1', reviews: SAMPLE_REVIEWS, limit: 50 });
     history.replaceState(null, '', `${location.pathname}#reviews-button`);
     await mount(body(async () => sampleView()));
@@ -272,7 +272,7 @@ describe('the reviews: one read for the line at the top and the row', () => {
     expect(row('Reviews')!.open).toBe(true);
   });
 
-  it('another hash leaves it closed; a hash change to #reviews while on the page opens it, also after the viewer closed it', async () => {
+  it('another hash leaves it closed; a hash change to #reviews-button while on the page opens it, also after the viewer closed it', async () => {
     api.reviewsList.mockResolvedValue({ fleetId: 'f1', reviews: SAMPLE_REVIEWS, limit: 50 });
     history.replaceState(null, '', `${location.pathname}#tools-person-button`);
     await mount(body(async () => sampleView()));
@@ -282,10 +282,11 @@ describe('the reviews: one read for the line at the top and the row', () => {
       history.replaceState(null, '', `${location.pathname}${hash}`);
       await act(async () => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
     };
-    await go('#reviews');
+    await go('#reviews-button');
     expect(row('Reviews')!.open).toBe(true);
     await click(row('Reviews')!.head);
     expect(row('Reviews')!.open).toBe(false);
+    await go('#tools-person-button');
     await go('#reviews-button');
     expect(row('Reviews')!.open).toBe(true);
     // Leaving the page drops the listener: a later hash change reaches nothing.

@@ -73,3 +73,29 @@ describe('CardRow', () => {
     expect(body()).not.toBeNull();
   });
 });
+
+describe('the note’s tone and the heading level', () => {
+  it('tone puts data-tone on the note (styled once in globals.css), with no inline colour; none without it', async () => {
+    await render({ note: 'Couldn’t load', tone: 'bad' });
+    const note = () => el.querySelector('.wr-disc__note') as HTMLElement;
+    expect([note().getAttribute('data-tone'), note().getAttribute('style')]).toEqual(['bad', null]);
+    await render({ note: '2 need a look', tone: 'warn' });
+    expect(note().getAttribute('data-tone')).toBe('warn');
+    await render({ note: 'All fine' });
+    expect(note().hasAttribute('data-tone')).toBe(false);
+  });
+
+  it('heading: an h3 by default, an h2 with level 2', async () => {
+    await render({ heading: true });
+    expect(btn().parentElement!.tagName).toBe('H3');
+    await render({ heading: true, level: 2 });
+    expect(btn().parentElement!.tagName).toBe('H2');
+  });
+
+  it('globals.css styles the toned note as the agent page’s rows: amber or red, weight 600', async () => {
+    const { readFileSync } = await import('node:fs');
+    const css = readFileSync(`${process.cwd()}/src/app/globals.css`, 'utf8');
+    expect(css).toContain('.wr-disc__note[data-tone="warn"] { color: var(--warn); font-weight: 600; }');
+    expect(css).toContain('.wr-disc__note[data-tone="bad"] { color: var(--bad); font-weight: 600; }');
+  });
+});

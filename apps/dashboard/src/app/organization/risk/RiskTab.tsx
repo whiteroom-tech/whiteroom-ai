@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useRowOpen } from '@/hooks/useRowOpen';
 import Link from 'next/link';
 import { Button, DataTable, Panel, StatCard, StatusPill, type Column, type PillTone } from '@whiteroom/ui';
 import { counted } from '@/lib/format';
@@ -35,8 +36,7 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
   const [pick, setPick] = useState<RiskPick>(null);
   const [show, setShow] = useState<RiskShow>(pickShow(initialShow));
   const [more, setMore] = useState(false);
-  // The collapsed view: the grid opens by itself while any agent is high risk; Regulations starts closed. By hand wins.
-  const [gridChosen, setGridChosen] = useState<boolean | null>(null);
+  // The collapsed view: Regulations starts closed; the grid opens when an agent is high risk (useRowOpen, below).
   const [regsOpen, setRegsOpen] = useState(false);
 
   const scoped = useMemo(() => (fleet ? all.filter((a) => a.fleetId === fleet) : all), [all, fleet]);
@@ -62,7 +62,7 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
     setMore(false);
   };
 
-  const gridOpen = gridChosen ?? t.high > 0;
+  const [gridOpen, toggleGrid] = useRowOpen([], t.high > 0);
   const levelCounts = LEVELS.map((l) => [l, [...grid.values()].reduce((n, r) => n + r[l], 0)] as const);
   const gridLine = levelCounts.filter(([, n]) => n > 0).map(([l, n]) => `${n} ${LEVEL_LABEL[l].toLowerCase()}`).join(' · ') || 'No agents rated';
   const regGaps = regs.reduce((n, r) => n + r.gaps, 0);
@@ -115,7 +115,7 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
       )}
 
       <Disclosure id="org-risk-grid" title="Risk rating by fleet" summary={`${gridLine} · from agent registers`} tone={t.high > 0 ? 'bad' : undefined}
-        open={gridOpen} onToggle={() => setGridChosen(!gridOpen)} keepMounted={false}>
+        open={gridOpen} onToggle={toggleGrid} keepMounted={false}>
         <div style={{ overflowX: 'auto' }}>
           <table className="wr-org-heat">
             <caption className="wr-sr-only">Agents by fleet and risk rating. Pick a cell to list them.</caption>

@@ -194,7 +194,7 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
 
           <SectionCard id="bc-plan" title="Plan" className={css.plan}>
             <CardRow heading id="bc-assumptions-button" bodyId="bc-assumptions-panel" keepMounted label="Assumptions" open={open.assumptions} onToggle={() => setOpen((o) => ({ ...o, assumptions: !o.assumptions }))}
-              note={<span className={reads.some((r) => !r.ok) ? css.warnNote : undefined}>{expectedInput ? assumptionLine(expectedInput.estimate) : 'Not complete yet'}</span>}>
+              tone={reads.some((r) => !r.ok) ? 'warn' : undefined} note={expectedInput ? assumptionLine(expectedInput.estimate) : 'Not complete yet'}>
               <div className={css.rowBody}>
                 <div className={css.form}>
                   <div className={`${css.field} ${css.wide}`}>

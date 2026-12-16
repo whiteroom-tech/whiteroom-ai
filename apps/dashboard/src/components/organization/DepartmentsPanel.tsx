@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useRowOpen } from '@/hooks/useRowOpen';
 import { Button, Hint, Toggle } from '@whiteroom/ui';
 import { Disclosure } from '@/components/agent/Disclosure';
 import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
@@ -47,10 +48,9 @@ export function DepartmentsPanel({ departments, members, fleets, actions }: {
   actions: DepartmentActions;
 }) {
   const { pending, message, run } = useAction();
-  // Opens by itself while a department has no manager (the collapsed view's attention trigger); by hand wins.
+  // Opens when a department has no manager (the collapsed view's attention trigger; useRowOpen: never shut by itself).
   const unmanaged = departments.filter((d) => !d.people.some((p) => p.isManager)).length;
-  const [chosen, setChosen] = useState<boolean | null>(null);
-  const shown = chosen ?? unmanaged > 0;
+  const [shown, toggleShown, setShown] = useRowOpen([], unmanaged > 0);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [open, setOpen] = useState<string | null>(null);
@@ -65,11 +65,11 @@ export function DepartmentsPanel({ departments, members, fleets, actions }: {
       title="Departments"
       summary={summary}
       open={shown}
-      onToggle={() => setChosen(!shown)}
+      onToggle={toggleShown}
       flush
       actions={<>
         <Hint text={HINT} />
-        {!adding && <Button onClick={() => { setAdding(true); setChosen(true); }}>Add department</Button>}
+        {!adding && <Button onClick={() => { setAdding(true); setShown(true); }}>Add department</Button>}
       </>}
     >
       {adding && (

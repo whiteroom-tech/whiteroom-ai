@@ -39,6 +39,8 @@ import { whereFilterOptions, whereMatches, whereRowText, WHERE_TITLE } from '@/l
 import css from './industry-checks.module.css';
 import { INDUSTRY_CATALOG } from '@/lib/sandbox/industry/recommend';
 import { ReviewView, useReviewsSection } from '@/components/audit/Reviews';
+import { useRowOpen } from '@/hooks/useRowOpen';
+import { useLinkedSection } from '@/hooks/useLinkedSection';
 import { CHANGE_LIMITS } from '@/lib/reviews';
 import { PlanLine } from '@/components/audit/PlanLine';
 import { ChangeCell } from '@/components/audit/ChangeWatch';
@@ -193,13 +195,23 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
   );
 }
 
+/**
+ * The page's blocks down to Reviews, in the page's grid. A link to a block (…#reviews-button) lands on it as the
+ * blocks above it load and grow (useLinkedSection, as on Settings).
+ */
+function LinkedBlocks({ children }: { children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLinkedSection(box);
+  return <div ref={box} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start', minWidth: 0 }}>{children}</div>;
+}
+
 /** A reviewer's loaded pack with the fleet's reviews: one reviews read, kept across a pack switch. */
 function ReviewerChecks({ fleetId, packId, view, chooser }: { fleetId: string; packId: string; view: Extract<PackStatusView, { ok: true }>; chooser: React.ReactNode }) {
   const reviews = useReviewsSection(fleetId, { reviewFleet: fleetId, reviewer: true });
-  return <>
+  return <LinkedBlocks>
     <IndustryStatus key={packId} view={view} chooser={chooser} reviewFleet={fleetId} reviewsLine={reviews.line} />
     {reviews.row}
-  </>;
+  </LinkedBlocks>;
 }
 
 /** What the packs read came to: loading, hidden, couldn't load, or the view. */
@@ -256,7 +268,7 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
 
   if (!on) {
     return (
-      <>
+      <LinkedBlocks>
         <Panel title="Compliance checks" actions={chooser || undefined}>
           <div style={{ display: 'grid', gap: 10 }}>
             <p style={{ margin: 0, fontSize: 'var(--fs-md)' }}>Shows which controls are configured for {packNameInText(pack.name)} agents, each beside the rule it relates to. Turning it on adds and enforces no rule.</p>
@@ -265,13 +277,13 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
           </div>
         </Panel>
         {reviews.row}
-      </>
+      </LinkedBlocks>
     );
   }
 
   const view = status.view;
   return (
-    <>
+    <LinkedBlocks>
       {!view ? <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>
         : !view.ok ? (
           view.kind === 'error'
@@ -289,7 +301,7 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
         )}
       {failed}
       {reviews.row}
-    </>
+    </LinkedBlocks>
   );
 }
 
@@ -356,17 +368,16 @@ const GAPS_SHOWN = 3;
 /**
  * Protection gaps: every row that didn't pass, once, from the reply's checks.
  * `linkOf`: a gap's link to where it is fixed, or null (a reviewer gets none).
- * A closed row that says its counts (collapsed view Rev 1), open by itself
- * while any check didn't pass, until the viewer opens or closes it.
+ * A closed row that says its counts (collapsed view Rev 1), opened when a
+ * check didn't pass (useRowOpen: never shut by itself).
  */
 function ProtectionGaps({ checks, linkOf }: { checks: PackCheckResult[]; linkOf: (c: PackCheckResult) => ReturnType<typeof gapLink> }) {
   const [all, setAll] = useState(false);
-  const [picked, setPicked] = useState<boolean | null>(null);
   const { fleet, agent } = useMemo(() => protectionGaps(checks), [checks]);
   const total = fleet.length + agent.length;
-  if (total === 0) return null;
   const failed = checks.filter((c) => c.status === 'not_passed').length;
-  const open = picked ?? failed > 0;
+  const [open, toggle] = useRowOpen([], failed > 0);
+  if (total === 0) return null;
   const line = [
     fleet.length > 0 && counted(fleet.length, 'fleet setting'),
     agent.length > 0 && counted(agent.length, 'agent gap'),
@@ -396,13 +407,13 @@ function ProtectionGaps({ checks, linkOf }: { checks: PackCheckResult[]; linkOf:
   };
   return (
     <section aria-label="Protection gaps" className={css.gapsRow} data-protection-gaps={open ? 'open' : 'closed'}>
-      <CardRow heading id="protection-gaps-h" bodyId="protection-gaps-body" label="Protection gaps" open={open} onToggle={() => setPicked(!open)}
-        note={<span data-tone={failed > 0 ? 'bad' : 'warn'} style={{ color: failed > 0 ? 'var(--bad)' : 'var(--warn-tx)' }}>{line}</span>}>
+      <CardRow heading level={2} id="protection-gaps-h" bodyId="protection-gaps-body" label="Protection gaps" open={open} onToggle={toggle}
+        note={line} tone={failed > 0 ? 'bad' : 'warn'}>
         <div className={css.gaps}>
           <div id="protection-gaps-list">
           {groups.map((g) => (
             <div key={g.title}>
-              <h4 className={css.bucket}>{g.title}</h4>
+              <h3 className={css.bucket}>{g.title}</h3>
               <ul className={css.gapList}>{g.gaps.map(row)}</ul>
             </div>
           ))}

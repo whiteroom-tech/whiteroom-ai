@@ -109,28 +109,20 @@ export function seenUsingText(load: FootprintLoad): string | null {
 }
 
 /**
- * The Footprint row on Data and Risk (collapsed view Rev 1): its closed line, "2 models · 5 tools · 1 place off the
- * list", with "N unguarded" and "may be incomplete" when so, and whether it opens by itself: the footprint may be
- * incomplete, a tool asked for has no rule guarding it (as the Gap counts it: none while rules are off), a place is
+ * The Footprint row on Data and Risk (collapsed view Rev 1): its closed line, the table's "Seen using" words
+ * (seenUsingText), with "N unguarded" and "may be incomplete" when so, and whether it needs attention: the footprint may
+ * be incomplete, a tool asked for has no rule guarding it (as the Gap counts it: none while rules are off), a place is
  * off the list, or the read failed (its Try again is inside; said in red).
  */
 export function footprintRow(load: FootprintLoad): { line: string; attention: boolean; tone?: 'warn' | 'bad' } {
-  if (load.kind === 'loading') return { line: 'Loading…', attention: false };
-  if (load.kind === 'error') return { line: 'Couldn’t load', attention: true, tone: 'bad' };
-  if (load.kind === 'hidden') return { line: 'Not available', attention: false };
+  const seen = seenUsingText(load);
+  if (load.kind !== 'ok') return load.kind === 'error' ? { line: seen!, attention: true, tone: 'bad' } : { line: seen ?? 'Loading…', attention: false };
   const f = load.footprint;
-  // No calls read: nothing to count. A read that may be incomplete still says so, and opens.
-  if (f.calls.read === 0) return f.mayBeIncomplete ? { line: 'No calls yet · may be incomplete', attention: true, tone: 'warn' } : { line: 'No calls yet', attention: false };
-  const plus = (text: string, cut: boolean) => (cut ? text.replace(/^(\S+)/, '$1+') : text);
-  const unguarded = unguardedTools(f).length;
-  const parts = [
-    plus(n(f.models.length, 'model', 'models'), f.modelsCut),
-    plus(n(f.tools.length, 'tool', 'tools'), f.toolsCut),
-    plus(n(f.destinations.length, 'place off the list', 'places off the list'), f.destinationsCut),
-  ];
+  const unguarded = f.calls.read === 0 ? 0 : unguardedTools(f).length;
+  const parts = [seen!];
   if (unguarded > 0) parts.push(`${count(unguarded)} unguarded`);
   if (f.mayBeIncomplete) parts.push('may be incomplete');
-  const attention = f.mayBeIncomplete || unguarded > 0 || f.destinations.length > 0;
+  const attention = f.mayBeIncomplete || unguarded > 0 || (f.calls.read > 0 && f.destinations.length > 0);
   return attention ? { line: parts.join(' · '), attention, tone: 'warn' } : { line: parts.join(' · '), attention };
 }
 

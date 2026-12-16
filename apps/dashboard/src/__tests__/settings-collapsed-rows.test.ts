@@ -104,7 +104,11 @@ describe('Settings on a calm day', () => {
     const titles = [...m.el.querySelectorAll('h2.wr-disc__h')].map((x) => x.textContent?.replace('›', '').trim());
     expect(titles[0]).toMatch(/^Profile/);
     expect(m.el.querySelector('h3.wr-disc__h')).toBeNull();
-    expect(m.el.querySelector('section[aria-labelledby="settings-profile-title"] #settings-profile')).not.toBeNull();
+    // Each section is named by its title alone, not by the row's button (which also says its note).
+    const profile = m.el.querySelector('section[aria-labelledby="settings-profile-name"]')!;
+    expect(profile.querySelector('#settings-profile')).not.toBeNull();
+    expect(m.el.querySelector('#settings-profile-name')!.textContent).toBe('Profile');
+    expect(m.el.querySelector('#settings-profile-name')!.closest('button')!.id).toBe('settings-profile-title');
     expect(m.el.querySelector('#settings-delete-account')!.className).toMatch(/danger/);
   });
 

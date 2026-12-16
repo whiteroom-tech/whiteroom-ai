@@ -73,10 +73,11 @@ function RowCard({ id, anchor, title, sub, right, tone, level, row, children }: 
 }) {
   const [open, toggle] = useRowOpen([id, ...(row.anchors ?? [])], row.attention ?? false);
   return (
-    // A section as before, labelled by its row. The body stays in the page while closed, so what's typed in it (a new email, a webhook) is kept.
-    <section aria-labelledby={`${id}-title`}>
+    // A section as before, labelled by its title alone (the row's button also says its note). The body stays in the page
+    // while closed, so what's typed in it (a new email, a webhook) is kept.
+    <section aria-labelledby={`${id}-name`}>
       <CardRow cardId={anchor ? id : undefined} className={`${css.row}${tone === 'danger' ? ` ${css.danger}` : ''}`} heading level={level} id={`${id}-title`} bodyId={`${id}-body`} keepMounted
-        label={title} note={<span className={row.warn ? css.warn : undefined}>{row.note}</span>} open={open} onToggle={toggle}>
+        label={<span id={`${id}-name`}>{title}</span>} note={row.note} tone={row.warn ? 'warn' : undefined} open={open} onToggle={toggle}>
         {(sub || right) && (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px 16px', flexWrap: 'wrap' }}>
             {sub && <p className={`wr-scard__sub ${css.sub}`}>{sub}</p>}

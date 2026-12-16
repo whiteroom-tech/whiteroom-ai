@@ -8,6 +8,7 @@
  * detail: list prices, compared, measured, as closed rows that each say their line).
  */
 import { useId, useState, type ReactNode } from 'react';
+import { useRowOpen } from '@/hooks/useRowOpen';
 import Link from 'next/link';
 import type { GovernanceRule, RouteAgreement, RouteNet, RouteNetArm, RuleActionCounts, UnknownGovernanceRule } from '@/lib/whiteroom/types';
 import { RULE_LABELS, type GovernanceCounts } from '@/lib/governance';
@@ -89,8 +90,6 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
   startOpen?: boolean;
 }) {
   const top = topCaught(counts, byRuleId, rules, unknownRules, TOP_RULES);
-  // By hand wins; until then By rule follows enforceActed.
-  const [byRuleChosen, setByRuleChosen] = useState<boolean | null>(null);
   const stopped = counts ? stoppedTotal(counts) : 0;
   const alerts = counts?.toldYou ?? 0;
   const routedCalls = routeWatch?.routed?.calls ?? 0;
@@ -104,7 +103,8 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
   // The measured row is showing: the Enforce row's note points at that figure, not at an estimate.
   const measured = typeof routeWatch?.net?.savedMicros === 'number';
   const anyCaught = top.length > 0 || stopped + alerts > 0;
-  const byRuleOpen = byRuleChosen ?? (startOpen || enforceActed(top, stopped, alerts));
+  // Opens when an Enforce rule acted (useRowOpen: never shut by itself).
+  const [byRuleOpen, toggleByRule] = useRowOpen([], [startOpen, enforceActed(top, stopped, alerts)]);
   const extra = counts ? [
     counts.paused ? `${fmtCount(counts.paused)} paused` : '',
     counts.stopped ? `${fmtCount(counts.stopped)} stopped` : '',
@@ -132,7 +132,7 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
       {counts && !anyCaught && <p className="wr-cap wr-rules-empty">Nothing caught in this range.</p>}
       {counts && anyCaught && (
         <CardRow className="wr-rules-row" label="By rule" note={byRuleNote(top, stopped, alerts)}
-          open={byRuleOpen} onToggle={() => setByRuleChosen(!byRuleOpen)}>
+          open={byRuleOpen} onToggle={toggleByRule}>
           <div className="wr-rules-legend"><Legend items={rulesLegend([...top.map(caughtToken), ...(stopped + alerts > 0 ? ['chart-2' as const] : [])])} /></div>
           <div className="wr-rules-top">
             {top.map((r, i) => {
