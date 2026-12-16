@@ -4,7 +4,7 @@
 
 import { BPS_MAX, FIELDS, parseNumber, parseSignedMoney, REDUCTION_LIMIT, type NumericKey, type Preset } from './calc';
 import { wireText } from './format';
-import { checkTitle, type PlanDoc, type Scenario, type ScenarioKey, PLAN_SCHEMA, NOTES_MAX } from './plan';
+import { checkTitle, CONTROL, type PlanDoc, type Scenario, type ScenarioKey, PLAN_SCHEMA, NOTES_MAX } from './plan';
 
 export type TextKey = NumericKey | 'reduction' | 'accBefore' | 'accAfter';
 
@@ -85,6 +85,8 @@ export function readScenario(d: DraftScenario): ScenarioRead {
     before = pb ?? null; after = pa ?? null;
   }
   if (d.notes.length > NOTES_MAX) errors.notes = `Keep notes to ${NOTES_MAX} characters.`;
+  // The server's rule (plan.ts): a hidden character, usually pasted, can't be saved.
+  else if (CONTROL.test(d.notes)) errors.notes = 'Notes have a hidden character that can’t be saved. Retype the pasted text.';
   if (Object.keys(errors).length) return { ok: false, errors };
   return {
     ok: true,

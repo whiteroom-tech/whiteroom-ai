@@ -14,6 +14,7 @@ const { ImportView, SIGN_IN_FOR_IMPORT } = await import('@/components/business-c
 const { PlanEditor, LEAVE_WARNING } = await import('@/components/business-case/PlanEditor');
 const { PlanList } = await import('@/components/business-case/PlanList');
 const { toFragment, PENDING_ESTIMATE_KEY } = await import('@/lib/roi/fragment');
+const { summarize } = await import('@/lib/roi/results');
 
 const ESTIMATE = { version: 1, preset: 'claims', monthlyCases: 3000, beforeMin100: 1200, afterMin100: 600, rateCents: 5000, monthlyCents: 450000, setupCents: 1800000 } as const;
 
@@ -44,7 +45,7 @@ describe('import: the fragment hand-off', () => {
 
   it('a good link: into sessionStorage, off the address, then to sign-in', async () => {
     at(`#e=${toFragment(ESTIMATE)}`);
-    await mount(h(ImportView, { signedIn: false, signUpOpen: true }));
+    await mount(h(ImportView, { signedIn: false }));
     expect(JSON.parse(window.sessionStorage.getItem(PENDING_ESTIMATE_KEY) ?? 'null')).toEqual(ESTIMATE);
     expect(replaceState.mock.calls[0]?.slice(1)).toEqual(['', '/business-case/import']);
     expect(assign).toHaveBeenCalledWith(SIGN_IN_FOR_IMPORT);
@@ -54,7 +55,7 @@ describe('import: the fragment hand-off', () => {
     at(`#e=${toFragment(ESTIMATE)}`);
     const full = { getItem: () => null, removeItem: () => {}, clear: () => {}, setItem: () => { throw new Error('QuotaExceededError'); } };
     vi.spyOn(window, 'sessionStorage', 'get').mockReturnValue(full as unknown as Storage);
-    await mount(h(ImportView, { signedIn: false, signUpOpen: true }));
+    await mount(h(ImportView, { signedIn: false }));
     expect(replaceState).toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
     expect([...el.querySelectorAll('button')].map((b) => b.textContent)).toEqual(expect.arrayContaining([expect.stringMatching(/Download/)]));
@@ -62,7 +63,7 @@ describe('import: the fragment hand-off', () => {
 
   it('a bad link: off the address, nothing stored, no redirect, says so', async () => {
     at('#e=not-an-estimate');
-    await mount(h(ImportView, { signedIn: false, signUpOpen: true }));
+    await mount(h(ImportView, { signedIn: false }));
     expect(replaceState).toHaveBeenCalled();
     expect(window.sessionStorage.getItem(PENDING_ESTIMATE_KEY)).toBeNull();
     expect(assign).not.toHaveBeenCalled();
@@ -72,7 +73,7 @@ describe('import: the fragment hand-off', () => {
 
   it('signed in with numbers in this tab: shows them with Save privately and Discard; Discard clears them', async () => {
     window.sessionStorage.setItem(PENDING_ESTIMATE_KEY, JSON.stringify(ESTIMATE));
-    await mount(h(ImportView, { signedIn: true, signUpOpen: true }));
+    await mount(h(ImportView, { signedIn: true }));
     const buttons = [...el.querySelectorAll('button')].map((b) => b.textContent);
     expect(buttons).toEqual(expect.arrayContaining(['Save privately', 'Discard']));
     expect(replaceState).not.toHaveBeenCalled();
@@ -137,11 +138,30 @@ describe('breadcrumb: the business case pages sit under Performance and Cost', (
     expect(crumbs().text).toBe('Performance and Cost/Business cases/New business case');
   });
   it('import: the trail above its heading when signed in; none signed out', async () => {
-    await mount(h(ImportView, { signedIn: true, signUpOpen: true, preview: { kind: 'nothing' } }));
+    await mount(h(ImportView, { signedIn: true, preview: { kind: 'nothing' } }));
     expect(crumbs()).toEqual({ text: 'Performance and Cost/Business cases/Save your business case', links: [['Performance and Cost', '/performance'], ['Business cases', '/business-case']] });
     expect(el.querySelector('h1')!.textContent).toBe('Save your business case');
     await act(async () => root?.unmount());
-    await mount(h(ImportView, { signedIn: false, signUpOpen: true, preview: { kind: 'nothing' } }));
+    await mount(h(ImportView, { signedIn: false, preview: { kind: 'nothing' } }));
     expect(el.querySelectorAll('a.wr-crumb')).toHaveLength(0);
+  });
+});
+
+describe('saved dates are UTC days, so the server and the browser agree', () => {
+  const tz = process.env.TZ;
+  afterEach(() => { process.env.TZ = tz; });
+  // 8 pm in New York on Dec 15 is Dec 16 in UTC: the server (UTC) and a US browser must say the same day.
+  const AT = '2026-12-16T01:00:00.000Z';
+  const scenarios = [{ key: 'expected' as const, estimate: { ...ESTIMATE }, monthlyLaborReductionCents: null, acceptanceBeforeBps: null, acceptanceAfterBps: null, notes: '' }];
+  const PLAN = { id: '00000000-0000-4000-8000-000000000001', title: 'Claims intake pilot', workflow: 'claims', revision: 1, createdAt: AT, updatedAt: AT, scenarios };
+
+  it('the list and the editor show Dec 16 in a US time zone', async () => {
+    process.env.TZ = 'America/New_York';
+    expect(new Date(AT).toLocaleDateString('en-US', { day: 'numeric' })).toBe('15'); // the zone took effect
+    await mount(h(PlanList, { plans: [{ ...PLAN, summary: summarize(PLAN) }], preview: true }));
+    expect(el.textContent).toContain('saved Dec 16, 2026');
+    await act(async () => root?.unmount());
+    await mount(h(PlanEditor, { plan: PLAN, preview: true }));
+    expect(el.textContent).toContain('saved Dec 16, 2026');
   });
 });

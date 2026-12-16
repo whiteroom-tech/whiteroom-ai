@@ -33,12 +33,12 @@ const FREE = 'New here? Signing in creates your Free account and opens your Sand
 const TODAY = 'New here? Signing in creates your account and provisions your fleet.';
 
 /** The ImportView element inside the page's shell. */
-function importProps(el: ReactElement): { signedIn: boolean; signUpOpen: boolean } {
-  let found: { signedIn: boolean; signUpOpen: boolean } | null = null;
+function importProps(el: ReactElement): { signedIn: boolean } {
+  let found: { signedIn: boolean } | null = null;
   const walk = (n: unknown) => {
     if (!isValidElement(n)) return;
     const p = n.props as Record<string, unknown>;
-    if ('signUpOpen' in p) { found = p as unknown as { signedIn: boolean; signUpOpen: boolean }; return; }
+    if ('signedIn' in p) { found = p as unknown as { signedIn: boolean }; return; }
     const c = p.children;
     (Array.isArray(c) ? c : [c]).forEach(walk);
   };
@@ -69,7 +69,7 @@ describe('planner pages', () => {
   });
   it('import opens without a session; the planner is off where sign-up is not public Free (T5)', async () => {
     who.userId = null;
-    expect(importProps(await ImportPage())).toEqual({ signedIn: false, signUpOpen: true });
+    expect(importProps(await ImportPage())).toEqual({ signedIn: false });
     for (const mode of ['invite', 'off', '']) {
       vi.stubEnv('FREE_PLAN', mode);
       await expect(ImportPage()).rejects.toThrow('NEXT_NOT_FOUND');

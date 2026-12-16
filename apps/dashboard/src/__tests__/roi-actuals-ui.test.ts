@@ -24,13 +24,16 @@ const reads = vi.hoisted(() => ({ link: null as unknown, months: [] as unknown[]
 vi.mock('@/lib/roi/actuals-store', () => ({ getLink: vi.fn(async () => reads.link), listMonths: vi.fn(async () => reads.months) }));
 vi.mock('@/lib/roi/fleet-access', () => ({
   linkableFleets: vi.fn(async () => [{ id: 'fleet-a', label: 'Claims fleet' }]),
-  fleetAccess: vi.fn(async () => (reads.access === 'ok' ? { kind: 'ok', token: 't' } : { kind: reads.access })),
+  // The page checks access without a token: fleetAccess (which decrypts one) must not be called.
+  fleetAllowed: vi.fn(async () => (reads.access === 'ok' ? { kind: 'ok', owner: 'u1' } : { kind: reads.access })),
+  fleetAccess: vi.fn(async () => { throw new Error('fleetAccess reads a token; the page must not'); }),
 }));
 
 const { default: PlanPage } = await import('@/app/business-case/[id]/page');
 const { Actuals } = await import('@/components/business-case/Actuals');
 const { ACCESS_LOST, ACTUALS_FOOTER, LINK_SENTENCE } = await import('@/lib/roi/actuals');
 const { getLink } = await import('@/lib/roi/actuals-store');
+const { fleetAccess, fleetAllowed, linkableFleets } = await import('@/lib/roi/fleet-access');
 
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;|&rsquo;/g, '’').replace(/\s+/g, ' ').trim();
 const NOV = { month: '2026-11', agentCostMicros: '61200000', costPartial: null, cases: 3000, accepted: 2820, humanSeconds: 1_080_000, otherCostCents: 443_880, spendReductionCents: 700_000 };
@@ -68,6 +71,15 @@ describe('the plan page reads actuals on the server', () => {
     reads.access = 'denied';
     const a = actualsProp(await PlanPage({ params: Promise.resolve({ id: ID }) })) as Record<string, unknown>;
     expect(a).toMatchObject({ link: { fleetId: 'fleet-a', fleetLabel: 'Claims fleet', agentIds: ['claims-intake'] }, access: 'lost', months: [NOV], fleets: [{ id: 'fleet-a', label: 'Claims fleet' }] });
+    // Access is checked without reading the owner's token.
+    expect(fleetAllowed).toHaveBeenCalledWith('u1', 'fleet-a');
+    expect(fleetAccess).not.toHaveBeenCalled();
+  });
+  it('the fleet list can’t be read: fleets is null (unavailable), not an empty list', async () => {
+    reads.link = LINK;
+    vi.mocked(linkableFleets).mockRejectedValueOnce(new Error('db down'));
+    const a = actualsProp(await PlanPage({ params: Promise.resolve({ id: ID }) })) as Record<string, unknown>;
+    expect(a).toMatchObject({ fleets: null, access: 'ok', link: { fleetLabel: 'fleet-a' } });
   });
   it('a failed read: the page still opens, without Actuals; the warning carries no values', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -129,6 +141,18 @@ describe('the Actuals section', () => {
     expect(t).not.toContain('Save month');
     // Said once, in the banner.
     expect(t.split(ACCESS_LOST).length - 1).toBe(1);
+  });
+  it('fleets unavailable: says so with Try again, never “no fleet”', () => {
+    const t = text(render(view({ fleets: null })));
+    expect(t).toContain('Couldn’t load your fleets. Try again.');
+    expect(t).not.toContain('own or manage a fleet');
+    expect(text(render(view({ fleets: [] })))).toContain('You don’t own or manage a fleet yet.');
+    // Linked: Change stays available, so the picker can say what went wrong.
+    expect(render(linkedView({ fleets: null }))).not.toMatch(/<button[^>]*disabled[^>]*>Change fleet or agents/);
+  });
+  it('By month has one heading: the row’s', () => {
+    const html = render(linkedView({ months: [NOV] }));
+    expect(html).not.toMatch(/<h4[^>]*>By month<\/h4>/);
   });
   it('nothing recorded: a plain prompt, no lead', () => {
     const t = text(render(linkedView()));

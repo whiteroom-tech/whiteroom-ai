@@ -12,9 +12,9 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, replace:
 const store = vi.hoisted(() => ({ listPlans: vi.fn() }));
 vi.mock('@/lib/roi/store', () => ({ listPlans: store.listPlans }));
 // Monthly actuals: the owner's linked plans and their fleet access now.
-const actuals = vi.hoisted(() => ({ linkedPlans: vi.fn(), fleetAllowed: vi.fn() }));
+const actuals = vi.hoisted(() => ({ linkedPlans: vi.fn(), fleetAllowed: vi.fn(), managedFleetIds: vi.fn() }));
 vi.mock('@/lib/roi/actuals-store', () => ({ linkedPlans: actuals.linkedPlans }));
-vi.mock('@/lib/roi/fleet-access', () => ({ fleetAllowed: actuals.fleetAllowed }));
+vi.mock('@/lib/roi/fleet-access', () => ({ fleetAllowed: actuals.fleetAllowed, managedFleetIds: actuals.managedFleetIds }));
 vi.mock('@/lib/plan-retention', () => ({ planRetentionDays: async () => 30 }));
 // Every Link's props, to check that none of the row's links prefetch.
 const links = vi.hoisted(() => ({ seen: [] as Array<Record<string, unknown>> }));
@@ -48,6 +48,7 @@ beforeEach(() => {
   store.listPlans.mockReset().mockResolvedValue({ plans: [], next: null });
   actuals.linkedPlans.mockReset().mockResolvedValue([]);
   actuals.fleetAllowed.mockReset().mockResolvedValue({ kind: 'ok', owner: 'u1' });
+  actuals.managedFleetIds.mockReset().mockResolvedValue(['f2']);
   links.seen = [];
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -185,6 +186,21 @@ describe('linked business cases, read on the server (monthly actuals)', () => {
     expect(actuals.fleetAllowed.mock.calls.map((c) => c[1])).toEqual(['f1', 'f2']);
     expect(most).toBe(2);
   });
+  it('the managed fleets are read once for every fleet checked, and passed in', async () => {
+    actuals.linkedPlans.mockResolvedValue([linkedPlan('f1', null), linkedPlan('f2', null, { id: 'p2' }), linkedPlan('f3', null, { id: 'p3' })]);
+    await linkedCaseMarkers();
+    expect(actuals.managedFleetIds).toHaveBeenCalledTimes(1);
+    expect(actuals.fleetAllowed.mock.calls.map((c) => c[3])).toEqual([['f2'], ['f2'], ['f2']]);
+    // That read failing passes null: a fleet someone else owns is then uncheckable, not denied or allowed.
+    actuals.managedFleetIds.mockRejectedValueOnce(new Error('org lookup down'));
+    await linkedCaseMarkers();
+    expect(actuals.fleetAllowed.mock.calls.slice(3).map((c) => c[3])).toEqual([null, null, null]);
+    // Nothing linked: no lookup at all.
+    actuals.managedFleetIds.mockClear();
+    actuals.linkedPlans.mockResolvedValue([]);
+    expect(await linkedCaseMarkers()).toEqual({});
+    expect(actuals.managedFleetIds).not.toHaveBeenCalled();
+  });
   it('two plans on one fleet: the most recently saved; a failed read: null, nothing logged about it', async () => {
     actuals.linkedPlans.mockResolvedValue([linkedPlan('f1', null, { title: 'Newer' }), linkedPlan('f1', NOV, { id: 'p2', title: 'Older' })]);
     expect((await linkedCaseMarkers())!.f1).toMatchObject({ title: 'Newer' });
@@ -228,7 +244,7 @@ describe('the row', () => {
   });
   it('no plan: the row’s label and one quiet line to the business cases', () => {
     const html = row({ kind: 'none' });
-    expect(text(html)).toBe('Business case Is your AI agent paying for itself? Calculate ROI →');
+    expect(text(html)).toBe('Business case Is your agent paying for itself? Calculate ROI →');
     expect(html).toContain('href="/business-case"');
   });
   it('a plan: its title and headline, and View to the plan; quality adds Review quality', () => {

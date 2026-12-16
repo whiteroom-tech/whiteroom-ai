@@ -256,13 +256,15 @@ export interface Report {
   lead: Lead | null;
 }
 
-/** "Nov 2026", or "Sep–Nov 2026 · 3 months". */
+/** One year's months: "Nov 2026", "Sep–Nov 2026 · 3 months", or with a gap "Sep–Nov 2026 · 2 of 3 months". */
 export function coveredLabel(keys: string[]): string {
-  const sorted = [...keys].sort();
+  const sorted = [...new Set(keys)].sort();
   const first = sorted[0], last = sorted[sorted.length - 1];
   const year = parseMonth(last)!.year;
   if (sorted.length === 1) return monthLabel(last, true);
-  return `${monthLabel(first)}–${monthLabel(last)} ${year} · ${sorted.length} months`;
+  const span = parseMonth(last)!.month - parseMonth(first)!.month + 1;
+  const count = sorted.length === span ? `${span} months` : `${sorted.length} of ${span} months`;
+  return `${monthLabel(first)}–${monthLabel(last)} ${year} · ${count}`;
 }
 
 /**
@@ -353,8 +355,8 @@ export interface ActualsView {
   /** The person's access to the linked fleet now; 'unknown' when the check couldn't run. Null without a link. */
   access: 'ok' | 'lost' | 'unknown' | null;
   months: MonthWire[];
-  /** Fleets this person may link now (their own, then the ones they manage). */
-  fleets: { id: string; label: string }[];
+  /** Fleets this person may link now (their own, then the ones they manage). Null when they couldn't be read. */
+  fleets: { id: string; label: string }[] | null;
   /** Months that can be recorded, newest first. */
   recordable: string[];
 }

@@ -7,7 +7,7 @@ import { Banner, Button } from '@whiteroom/ui';
 import { calculateScenario, type Estimate } from '@/lib/roi/calc';
 import { estimateFromJson, PENDING_ESTIMATE_KEY, readFragment } from '@/lib/roi/fragment';
 import { money, tenths } from '@/lib/roi/format';
-import { defaultTitle, PLAN_SCHEMA, scenarioFrom, WORKFLOW_LABEL } from '@/lib/roi/plan';
+import { defaultTitle, FRAGMENT_MAX_BYTES, PLAN_SCHEMA, scenarioFrom, WORKFLOW_LABEL } from '@/lib/roi/plan';
 import { createPlanApi, failureText } from '@/lib/roi/client';
 import { saveBlob } from '@/lib/download';
 import { ROUTES } from '@/lib/routes';
@@ -18,7 +18,6 @@ import css from './business-case.module.css';
 
 export const SIGN_IN_FOR_IMPORT = `/sign-in?callbackUrl=${encodeURIComponent(ROUTES.businessCaseImport)}`;
 export const IN_ORIGINAL_TAB = 'Numbers from the calculator stay in the browser tab where you opened the link. If you signed in somewhere else, import the estimate file you downloaded, or start blank.';
-export const EXISTING_ACCOUNTS_ONLY = 'Signing in here is for existing WhiteRoom accounts. Download the estimate to keep it.';
 
 /** The pending estimate in this tab's sessionStorage, or null. */
 function pending(): Estimate | null {
@@ -40,11 +39,10 @@ export type ImportShown = { kind: 'reading' } | { kind: 'estimate'; estimate: Es
 
 /**
  * /business-case/import (MVP spec §4): the calculator's numbers arrive in `#e=`. They go to
- * sessionStorage and leave the address at once; without a session the page goes to sign-in
- * (only where a new sign-up is public Free; elsewhere it offers Download instead). Signed in,
- * the numbers show with Save privately and Discard. Nothing is sent until Save.
+ * sessionStorage and leave the address at once; without a session the page goes to sign-in.
+ * Signed in, the numbers show with Save privately and Discard. Nothing is sent until Save.
  */
-export function ImportView({ signedIn, signUpOpen, preview }: { signedIn: boolean; signUpOpen: boolean; preview?: ImportShown }) {
+export function ImportView({ signedIn, preview }: { signedIn: boolean; preview?: ImportShown }) {
   const router = useRouter();
   const [shown, setShown] = useState<ImportShown>(preview ?? { kind: 'reading' });
   const [busy, setBusy] = useState(false);
@@ -63,12 +61,12 @@ export function ImportView({ signedIn, signUpOpen, preview }: { signedIn: boolea
     // Storage refused the numbers (off, private mode, full): signing in would lose them, so stay and offer Download.
     const unkept = read.kind === 'estimate' && !estimate;
     if (!signedIn) {
-      if (signUpOpen && !bad && !unkept) { window.location.assign(SIGN_IN_FOR_IMPORT); return; }
+      if (!bad && !unkept) { window.location.assign(SIGN_IN_FOR_IMPORT); return; }
       setShown({ kind: 'signed_out', estimate: unkept ? read.estimate : estimate, bad });
       return;
     }
     setShown(estimate && !bad ? { kind: 'estimate', estimate } : { kind: 'nothing', bad });
-  }, [signedIn, signUpOpen, preview]);
+  }, [signedIn, preview]);
 
   async function save(estimate: Estimate) {
     if (preview) return;
@@ -82,7 +80,8 @@ export function ImportView({ signedIn, signUpOpen, preview }: { signedIn: boolea
   const discard = () => { keep(null); setShown({ kind: 'nothing' }); };
   const download = (e: Estimate) => saveBlob(new Blob([JSON.stringify(e, null, 2) + '\n'], { type: 'application/json' }), 'whiteroom-estimate.json');
   const fromFile = async (f: File) => {
-    const e = f.size <= 4096 ? estimateFromJson(await f.text()) : null;
+    // The fragment's limit: estimateFromJson refuses anything larger anyway.
+    const e = f.size <= FRAGMENT_MAX_BYTES ? estimateFromJson(await f.text()) : null;
     if (!e) { setError('That file is not a WhiteRoom estimate. Use the file the calculator downloaded.'); return; }
     setError(''); keep(e); setShown({ kind: 'estimate', estimate: e });
   };
@@ -100,7 +99,6 @@ export function ImportView({ signedIn, signUpOpen, preview }: { signedIn: boolea
 
       {shown.kind === 'signed_out' && <>
         {shown.bad && <Banner variant="warn">{badLine}</Banner>}
-        {!signUpOpen && <p className={css.lead}>{EXISTING_ACCOUNTS_ONLY}</p>}
         {shown.estimate && <EstimateFacts e={shown.estimate} />}
         <div className={css.actions}>
           <Link href={SIGN_IN_FOR_IMPORT} className="wr-btn wr-btn--primary wr-btn--h36">Sign in</Link>

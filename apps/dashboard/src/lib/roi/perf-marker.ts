@@ -2,7 +2,7 @@ import 'server-only';
 import { auth } from '@/auth';
 import { lastCompletedMonth, linkedLine } from './actuals';
 import { linkedPlans } from './actuals-store';
-import { fleetAllowed } from './fleet-access';
+import { fleetAllowed, managedFleetIds } from './fleet-access';
 import { roiActualsOn, roiPerfLineOn } from './flag';
 import { planHeadline } from './headline';
 import type { BusinessCaseMarker } from './marker';
@@ -35,12 +35,11 @@ export async function businessCaseMarker(): Promise<BusinessCaseMarker | null> {
 }
 
 /**
- * The business cases that track a fleet (monthly actuals, §6), one per fleet id, read once with
- * the page like businessCaseMarker: the page shows the current fleet's instead of the newest
- * plan's headline. Null while the row's flag or WR_ROI_ACTUALS is off, without a session, or if
- * the read fails. The person's own plans only, and only for a fleet they can still read now
- * (§7): access lost, or not checkable, leaves that fleet out. Several on one fleet: the most
- * recently saved (access is checked for that one only). Lines only: no inputs, months or costs beyond the line leave the server.
+ * The business cases that track a fleet (§6), one per fleet id, read once with the page: the
+ * row shows the current fleet's instead of the newest plan's headline. Null while the row's
+ * flag or WR_ROI_ACTUALS is off, without a session, or if the read fails. The person's own
+ * plans only, for fleets they can still read now (§7); lost or uncheckable access leaves that
+ * fleet out. Several on one fleet: the most recently saved. Only the line leaves the server.
  */
 export async function linkedCaseMarkers(): Promise<Record<string, BusinessCaseMarker> | null> {
   if (!roiPerfLineOn() || !roiActualsOn()) return null;
@@ -51,8 +50,10 @@ export async function linkedCaseMarkers(): Promise<Record<string, BusinessCaseMa
     // Newest first, so the first plan seen for a fleet is the one shown.
     const byFleet = new Map<string, (Awaited<ReturnType<typeof linkedPlans>>)[number]>();
     for (const p of await linkedPlans(userId, month)) if (p.link.forecast && !byFleet.has(p.link.fleetId)) byFleet.set(p.link.fleetId, p);
-    // Each fleet checked once, all at once, without reading any token.
-    const allowed = await Promise.all([...byFleet.keys()].map(async (f) => (await fleetAllowed(userId, f)).kind === 'ok'));
+    if (byFleet.size === 0) return {};
+    // The managed fleets read once for all of them; each fleet checked once, all at once, without reading any token.
+    const managed = await managedFleetIds(userId).catch(() => null);
+    const allowed = await Promise.all([...byFleet.keys()].map(async (f) => (await fleetAllowed(userId, f, undefined, managed)).kind === 'ok'));
     const out: Record<string, BusinessCaseMarker> = {};
     [...byFleet.values()].forEach((p, i) => {
       if (allowed[i]) out[p.link.fleetId] = { kind: 'linked', id: p.id, title: p.title, ...linkedLine(p.link.forecast!, month, p.month) };

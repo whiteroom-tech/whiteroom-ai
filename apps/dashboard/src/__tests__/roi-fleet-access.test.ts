@@ -22,10 +22,11 @@ vi.mock('@/lib/db', () => ({
   }),
 }));
 vi.mock('@/lib/control-auth', () => ({ fleetOwners: async (ids: string[]) => new Map([...state.owners].filter(([f]) => ids.includes(f))) }));
-vi.mock('@/lib/organizations', () => ({ getManagedOrgFleets: async () => state.managed }));
+const orgs = vi.hoisted(() => ({ calls: 0 }));
+vi.mock('@/lib/organizations', () => ({ getManagedOrgFleets: async () => { orgs.calls++; return state.managed; } }));
 vi.mock('@/lib/cred-seal', () => ({ readCred: (_c: string, _u: string, plain: string | null) => plain }));
 
-const { fleetAccess, linkableFleets } = await import('@/lib/roi/fleet-access');
+const { fleetAccess, fleetAllowed, linkableFleets } = await import('@/lib/roi/fleet-access');
 
 const row = (userId: string, fleetId: string, token: string, label: string | null = null, table = 'user_fleets') => ({ table, userId, fleetId, label, plain: token, sealed: null });
 
@@ -65,6 +66,17 @@ describe('fleetAccess', () => {
     state.fail = false;
     state.rows = state.rows.filter((r) => r.fleetId !== 'fleet-own');
     expect(await fleetAccess('u1', 'fleet-own')).toEqual({ kind: 'unavailable' });
+  });
+});
+
+describe('fleetAllowed with the managed fleets passed in', () => {
+  it('uses them instead of looking the org up again; null (that read failed) is unavailable for a fleet someone else owns', async () => {
+    orgs.calls = 0;
+    expect(await fleetAllowed('u1', 'fleet-team', undefined, ['fleet-team'])).toEqual({ kind: 'ok', owner: 'u9' });
+    expect(await fleetAllowed('u1', 'fleet-shared', undefined, ['fleet-team'])).toEqual({ kind: 'denied' });
+    expect(await fleetAllowed('u1', 'fleet-own', undefined, null)).toEqual({ kind: 'ok', owner: 'u1' });
+    expect(await fleetAllowed('u1', 'fleet-team', undefined, null)).toEqual({ kind: 'unavailable' });
+    expect(orgs.calls).toBe(0);
   });
 });
 

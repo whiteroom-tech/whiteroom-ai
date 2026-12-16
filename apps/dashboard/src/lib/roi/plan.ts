@@ -47,7 +47,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const onlyKeys = (o: Record<string, unknown>, allowed: readonly string[]) => Object.keys(o).find((k) => !allowed.includes(k));
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
 /** Control characters other than tab and newline; text is shown as text, so markup is harmless, but these never belong. */
-const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/;
+export const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/;
 /** Every control character: a title is one line. */
 const ANY_CONTROL = /[\u0000-\u001f\u007f]/;
 

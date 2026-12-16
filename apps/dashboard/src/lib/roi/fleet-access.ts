@@ -38,7 +38,8 @@ async function credentialRows(userIds: string[], q: Queryable, fleetId?: string)
 
 const tokenOf = (r: CredRow) => readCred(`${r.table}.fleet_token` as CredColumn, r.userId, r.plain, r.sealed);
 
-async function managedFleetIds(userId: string): Promise<string[]> {
+/** The fleets this person manages now (none while the org console is off), Sandbox left out. */
+export async function managedFleetIds(userId: string): Promise<string[]> {
   if (!orgConsoleOn()) return [];
   return (await getManagedOrgFleets(userId))?.fleetIds.filter((id) => !isSandboxFleetId(id)) ?? [];
 }
@@ -58,15 +59,21 @@ export async function linkableFleets(userId: string, q: Queryable = db()): Promi
 }
 
 /**
- * Whether this person may read `fleetId` now, and its owner, without reading any token: the
- * Performance row's check. A failed lookup is `unavailable`, never access.
+ * Whether this person may read `fleetId` now, and its owner, without reading any token. A failed
+ * lookup is `unavailable`, never access. `managed`: managedFleetIds already read, for a caller
+ * checking several fleets (null if that read failed); left out, it is read only when needed.
  */
-export async function fleetAllowed(userId: string, fleetId: string, q: Queryable = db()): Promise<{ kind: 'ok'; owner: string } | { kind: 'denied' } | { kind: 'unavailable' }> {
+export async function fleetAllowed(
+  userId: string, fleetId: string, q: Queryable = db(), managed?: readonly string[] | null,
+): Promise<{ kind: 'ok'; owner: string } | { kind: 'denied' } | { kind: 'unavailable' }> {
   if (!fleetId || fleetId.length > 256 || isSandboxFleetId(fleetId)) return { kind: 'denied' };
   try {
     const owner = (await fleetOwners([fleetId], q)).get(fleetId);
     if (!owner) return { kind: 'denied' };
-    if (owner !== userId && !(await managedFleetIds(userId)).includes(fleetId)) return { kind: 'denied' };
+    if (owner !== userId) {
+      if (managed === null) return { kind: 'unavailable' };
+      if (!(managed ?? (await managedFleetIds(userId))).includes(fleetId)) return { kind: 'denied' };
+    }
     return { kind: 'ok', owner };
   } catch {
     return { kind: 'unavailable' };

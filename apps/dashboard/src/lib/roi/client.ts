@@ -2,7 +2,8 @@
 // analytics. Answers are reduced to what the page acts on; a network failure is 'network'.
 
 import type { CostPartial, MonthEntry, MonthWire } from './actuals';
-import type { PlanDoc, Scenario } from './plan';
+import { FIELD_SPECS } from './draft';
+import { MAX_PLANS_PER_USER, type PlanDoc, type Scenario } from './plan';
 
 export interface PlanWire {
   id: string;
@@ -56,8 +57,10 @@ export const monthCostApi = (id: string, month: string) =>
 export const saveMonthApi = (id: string, month: string, entry: MonthEntry) =>
   call<MonthWire>(`${planUrl(id)}/months/${encodeURIComponent(month)}`, { method: 'PUT', body: JSON.stringify(entry) });
 
-/** What a failed actuals call says, plainly. */
-export function actualsFailureText(r: { status: number; code: string; field: string | null }): string {
+type Failure = { status: number; code: string; field: string | null };
+
+/** What a failed actuals call says, plainly: `read` for the agent list and a month's cost, `save` for linking and recording. */
+export function actualsFailureText(r: Failure, action: 'read' | 'save'): string {
   if (r.code === 'fleet_access') return 'You no longer have access to this fleet, so months can’t be recorded.';
   if (r.code === 'access_unavailable') return 'Couldn’t check your access to this fleet. Try again.';
   if (r.code === 'cost_unavailable') return 'WhiteRoom couldn’t read the agent cost for this month. Try again later.';
@@ -65,16 +68,46 @@ export function actualsFailureText(r: { status: number; code: string; field: str
   if (r.code === 'rate_limited') return 'Too many reads in a minute. Wait a moment, then try again.';
   if (r.code === 'not_linked') return 'This business case isn’t tracking a fleet any more. Reload the page.';
   if (r.code === 'invalid' && r.field?.startsWith('agentIds')) return 'One of these agents isn’t in this fleet any more. Pick again.';
-  return failureText(r);
+  if (r.code === 'unauthenticated') return action === 'read' ? 'Your session ended. Sign in again.' : 'Your session ended. Sign in again, then save.';
+  if (r.code === 'too_large') return 'This is too large to save.';
+  if (r.code === 'network' || r.code === 'not_found' || r.code === 'invalid') return failureText(r);
+  return action === 'read' ? 'Couldn’t read this from WhiteRoom. Try again.' : 'Could not save. Try again.';
+}
+
+/** Plain names for the fields a server check can refuse, by the last part of its path. */
+const FIELD_LABELS: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(FIELD_SPECS).map(([k, v]) => [k, v.label.toLowerCase()])),
+  title: 'the title',
+  notes: 'the notes',
+  scenarios: 'the scenarios',
+  monthlyLaborReductionCents: 'spending that falls a month',
+  acceptanceBeforeBps: 'accepted before AI',
+  acceptanceAfterBps: 'accepted with AI',
+  cases: 'cases handled',
+  accepted: 'cases accepted',
+  humanSeconds: 'human hours',
+  otherCostCents: 'other running costs',
+  spendReductionCents: 'actual spending reduction',
+  fleetId: 'the fleet',
+};
+
+/** "scenarios[0].estimate.monthlyCases" -> "cases per month"; null for a path with no plain name. */
+export function fieldLabel(field: string | null): string | null {
+  const last = field?.split('.').pop()?.replace(/\[\d+\]$/, '');
+  return last && Object.hasOwn(FIELD_LABELS, last) ? FIELD_LABELS[last] : null;
 }
 
 /** What a failed call says, plainly. */
-export function failureText(r: { status: number; code: string; field: string | null }): string {
+export function failureText(r: Failure): string {
   if (r.code === 'network') return 'Could not reach WhiteRoom. Check your connection and try again.';
-  if (r.code === 'plan_limit') return 'You have 20 business cases, the most you can keep. Delete one to save another.';
+  if (r.code === 'plan_limit') return `You have ${MAX_PLANS_PER_USER} business cases, the most you can keep. Delete one to save another.`;
   if (r.code === 'unauthenticated') return 'Your session ended. Sign in again, then save.';
   if (r.code === 'not_found') return 'This business case is no longer there. It may have been deleted in another tab.';
-  if (r.code === 'invalid') return r.field ? `Check this value: ${r.field}.` : 'Some numbers could not be read. Check them and try again.';
+  if (r.code === 'invalid') {
+    // Never the raw path: a plain name, or the general line.
+    const label = fieldLabel(r.field);
+    return label ? `Check ${label} and try again.` : 'Some numbers could not be read. Check them and try again.';
+  }
   if (r.code === 'too_large') return 'This business case is too large to save. Shorten the notes.';
   return 'Could not save. Try again.';
 }
