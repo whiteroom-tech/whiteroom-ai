@@ -21,12 +21,14 @@ vi.mock('@/lib/billing', () => ({ openBillingPortal: vi.fn(), startCheckout: vi.
 vi.mock('@/lib/plan-savings', () => ({ getMonthSavings: vi.fn(async () => null) }));
 vi.mock('@/hooks/useFleetAuth', () => ({ FleetAuthProvider: ({ children }: { children: React.ReactNode }) => children, useFleetAuth: () => ({ status: 'authenticated', fleetId: 'f' }) }));
 vi.mock('@/hooks/useViewerZone', () => ({ useViewerZone: () => 'UTC', useSavedViewerZone: () => null }));
+const client = vi.hoisted(() => ({ auditIntegrity: vi.fn(), verifyAudit: vi.fn() }));
+vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<object>()), auditIntegrity: client.auditIntegrity, verifyAudit: client.verifyAudit }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: React.ReactNode }) => children }));
 
 const { SettingsView } = await import('@/app/settings/settings-view');
 const { limitsFor } = await import('@/lib/plans');
 const { alertsLine } = await import('@/components/settings/AlertsSection');
-const { auditCheckStale } = await import('@/components/settings/AuditIntegritySection');
+const { AuditIntegritySection, auditCheckStale } = await import('@/components/settings/AuditIntegritySection');
 const { dataPrivacyLine } = await import('@/components/settings/DataPrivacySection');
 const { smallerContextLine } = await import('@/components/settings/SmallerHandoversSection');
 const { reviewersLine } = await import('@/components/settings/ReviewersSection');
@@ -91,6 +93,23 @@ describe('Settings on a calm day', () => {
     expect(m.el.textContent).toContain('Sign out everywhere');
   });
 
+  it('keeps each section a labelled h2 section, and Delete account its red card', async () => {
+    const m = await mount();
+    const titles = [...m.el.querySelectorAll('h2.wr-disc__h')].map((x) => x.textContent?.replace('›', '').trim());
+    expect(titles[0]).toMatch(/^Profile/);
+    expect(m.el.querySelector('h3.wr-disc__h')).toBeNull();
+    expect(m.el.querySelector('section[aria-labelledby="settings-profile-title"] #settings-profile')).not.toBeNull();
+    expect(m.el.querySelector('#settings-delete-account')!.className).toMatch(/danger/);
+  });
+
+  it('Profile says when it holds unsaved changes', async () => {
+    const m = await mount();
+    const input = m.el.querySelector('#name') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => { setter.call(input, 'B'); input.dispatchEvent(new Event('input', { bubbles: true })); });
+    expect(m.note('Profile')).toBe('A · UTC · unsaved changes');
+  });
+
   it('a row opens and closes by hand', async () => {
     const m = await mount();
     const btn = [...m.el.querySelectorAll('button.wr-disc')].find((b) => b.textContent?.includes('Smaller context')) as HTMLButtonElement;
@@ -116,6 +135,27 @@ describe('Settings: open when attention', () => {
   it('Audit trail opens when the last check is over a week old', async () => {
     const m = await mount({ samples: { audit: audit({ verifiedAt: new Date(Date.now() - 8 * DAY).toISOString() }) } });
     expect(m.rows()['Audit trail']).toBe(true);
+  });
+
+  it('Audit trail opens when a check fails, even after it was closed', async () => {
+    client.auditIntegrity.mockResolvedValue(audit());
+    client.verifyAudit.mockRejectedValue(new Error('down'));
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const root = createRoot(el);
+    await act(async () => { root.render(h(AuditIntegritySection as (p: { row: boolean }) => React.ReactNode, { row: true })); });
+    await act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
+    const toggle = el.querySelector('button.wr-disc') as HTMLButtonElement;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => { toggle.click(); });
+    const run = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Run check now') as HTMLButtonElement;
+    await act(async () => { toggle.click(); });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => { run.click(); });
+    await act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
+    expect(el.textContent).toContain('The check didn’t run. Try again.');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => { root.unmount(); });
   });
 
   it('Email address opens while a change waits on confirmation', async () => {
@@ -151,6 +191,10 @@ describe('Settings: a link opens the row it targets', () => {
     const link = [...m.el.querySelectorAll('nav a')].find((a) => a.textContent === 'Delete account') as HTMLAnchorElement;
     await act(async () => { link.click(); });
     expect(m.rows()['Delete account']).toBe(true);
+    // A click meant for another tab leaves the row as it is.
+    const smaller = [...m.el.querySelectorAll('nav a')].find((a) => a.textContent === 'Smaller context') as HTMLAnchorElement;
+    await act(async () => { smaller.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true })); });
+    expect(m.rows()['Smaller context']).toBe(false);
     const audit = [...m.el.querySelectorAll('nav a')].find((a) => a.textContent === 'Audit trail') as HTMLAnchorElement;
     await act(async () => { audit.click(); });
     expect(m.rows()['Audit trail']).toBe(true);
@@ -165,8 +209,10 @@ describe('row lines', () => {
     expect(smallerContextLine({ compression_mode: 'off', days: 14, cleared: [], items: {} })).toBe('Off');
     expect(reviewersLine(2, false, 1)).toBe('2 reviewers · You review 1 fleet');
     expect(reviewersLine(0, false, 0)).toBe('No reviewers yet');
-    expect(auditCheckStale(audit({ verifiedAt: null }))).toBe(true);
-    expect(auditCheckStale(audit({ headSeq: 0, verifiedAt: null }))).toBe(false);
+    // Never checked is a new fleet's first hour (the engine checks hourly): not stale, so a new account stays calm.
+    expect(auditCheckStale(audit({ verifiedAt: null }))).toBe(false);
+    expect(auditCheckStale(audit({ verifiedAt: new Date(Date.now() - 6 * DAY).toISOString() }))).toBe(false);
+    expect(auditCheckStale(audit({ verifiedAt: new Date(Date.now() - 8 * DAY).toISOString() }))).toBe(true);
   });
 });
 

@@ -44,6 +44,9 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
   const [busy, setBusy] = useState<'check' | 'export' | null>(null);
   const [note, setNote] = useState<{ tone: 'ok' | 'bad' | 'neutral'; text: string; check?: boolean } | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  // Failed checks and downloads so far: each opens Settings' row, even after it was closed.
+  const [failures, setFailures] = useState(0);
+  useEffect(() => { if (note?.tone === 'bad') setFailures((n) => n + 1); }, [note]);
   // The last check, for its report. Kept only for the fleet it ran on.
   const [report, setReport] = useState<{ fleetId: string; at: number; result: VerifyAuditResult; info: AuditIntegrity | null } | null>(null);
   // The report was saved: its own line, so the check's note (a problem found, say) stays.
@@ -201,7 +204,7 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
   // A recorded gap or a stale check opens the row: Run check now is inside.
   const attention = info.gaps.count > 0 || auditCheckStale(info);
   return (
-    <SettingsCard id="audit" title="Audit trail" sub={AUDIT_SUB} row={asRow({ note: tracked ? `${checked} · ${gaps}` : 'History tracking hasn’t started', warn: attention, attention })}>
+    <SettingsCard id="audit" title="Audit trail" sub={AUDIT_SUB} row={asRow({ note: tracked ? `${checked} · ${gaps}` : 'History tracking hasn’t started', warn: attention, attention: failures || attention })}>
       {tracked ? (
         <p id="audit-integrity-status" style={{ fontSize: 'var(--fs-md)', margin: '0 0 6px' }}><strong style={{ fontWeight: 600 }}>{checked}</strong> · {gaps}</p>
       ) : (
@@ -244,10 +247,11 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
 /** A check older than this reads as stale on Settings. */
 export const AUDIT_CHECK_STALE_MS = 7 * 86_400_000;
 
-/** The audit trail has events and its last complete check is missing or over a week old. */
+/** The audit trail's last complete check is over a week old. */
 export function auditCheckStale(i: AuditIntegrity, now: number = Date.now()): boolean {
-  if (i.mode !== 'sequenced' || i.headSeq <= 0) return false;
-  return !i.verifiedAt || now - Date.parse(i.verifiedAt) > AUDIT_CHECK_STALE_MS;
+  // Never checked is a new fleet's first hour (the engine checks hourly), not stale.
+  if (i.mode !== 'sequenced' || !i.verifiedAt) return false;
+  return now - Date.parse(i.verifiedAt) > AUDIT_CHECK_STALE_MS;
 }
 
 const AUDIT_SUB = 'Every event is linked to the one before it, so a changed or deleted event shows up when checked.';

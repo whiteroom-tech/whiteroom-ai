@@ -31,6 +31,9 @@ export function AlertsSection({ preview }: { preview?: AlertsStatus } = {}) {
   const [attempt, setAttempt] = useState(0);
   const [retrying, setRetrying] = useState(false);
   const retry = useRef(false);
+  // A failed save, test or removal so far: each opens the row, even after it was closed.
+  const [failures, setFailures] = useState(0);
+  const addFailure = () => setFailures((n) => n + 1);
 
   useEffect(() => {
     if (preview) return;
@@ -60,11 +63,11 @@ export function AlertsSection({ preview }: { preview?: AlertsStatus } = {}) {
   return (
     // No channel connected opens it: Connect is inside.
     <SettingsCard id="alerts" title="Alerts" sub={`A ${channels.length > 1 ? 'Slack or Teams' : 'Slack'} message when a rule alerts, pauses or stops an agent, or blocks a call you asked about. Each links to the run.`}
-      row={{ note: alertsLine(status), warn: !hasChannel(status), attention: !hasChannel(status) }}>
+      row={{ note: alertsLine(status), warn: !hasChannel(status), attention: failures || !hasChannel(status) }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {/* Each row takes only its own channel from a reply, so a late Slack reply can't undo a newer Teams change. */}
-        {channels.map((c) => <ChannelRow key={`${fleetId}:${c}`} fleetId={fleetId} channel={c} ending={status[c]?.ending ?? null} onStatus={(s) => setStatus((prev) => (prev ? { ...prev, [c]: s[c] } : s))} preview={!!preview} />)}
-        {status.health && <HealthRow key={fleetId} fleetId={fleetId} frequency={status.health.frequency} onStatus={(s) => setStatus((prev) => (prev ? { ...prev, health: s.health } : s))} preview={!!preview} />}
+        {channels.map((c) => <ChannelRow key={`${fleetId}:${c}`} fleetId={fleetId} channel={c} ending={status[c]?.ending ?? null} onStatus={(s) => setStatus((prev) => (prev ? { ...prev, [c]: s[c] } : s))} preview={!!preview} onFail={addFailure} />)}
+        {status.health && <HealthRow key={fleetId} fleetId={fleetId} frequency={status.health.frequency} onStatus={(s) => setStatus((prev) => (prev ? { ...prev, health: s.health } : s))} preview={!!preview} onFail={addFailure} />}
       </div>
     </SettingsCard>
   );
@@ -98,7 +101,7 @@ const browserZone = () => { try { return Intl.DateTimeFormat().resolvedOptions()
  * problems go to the channels above. Shown only on engines that have them.
  * Saved as soon as it changes, with the browser's zone for the 9am message.
  */
-function HealthRow({ fleetId, frequency, onStatus, preview = false }: { fleetId: string; frequency: HealthAlertFrequency; onStatus: (s: AlertsStatus) => void; preview?: boolean }) {
+function HealthRow({ fleetId, frequency, onStatus, preview = false, onFail }: { fleetId: string; frequency: HealthAlertFrequency; onStatus: (s: AlertsStatus) => void; preview?: boolean; onFail?: () => void }) {
   const [value, setValue] = useState(frequency);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -119,6 +122,7 @@ function HealthRow({ fleetId, frequency, onStatus, preview = false }: { fleetId:
     } catch (e) {
       setValue(before);
       setNote({ ok: false, text: e instanceof Error ? e.message : 'That didn’t save. Try again.' });
+      onFail?.();
     } finally {
       setBusy(false);
     }
@@ -136,7 +140,7 @@ function HealthRow({ fleetId, frequency, onStatus, preview = false }: { fleetId:
   );
 }
 
-function ChannelRow({ fleetId, channel, ending, onStatus, preview = false }: { fleetId: string; channel: AlertChannel; ending: string | null; onStatus: (s: AlertsStatus) => void; preview?: boolean }) {
+function ChannelRow({ fleetId, channel, ending, onStatus, preview = false, onFail }: { fleetId: string; channel: AlertChannel; ending: string | null; onStatus: (s: AlertsStatus) => void; preview?: boolean; onFail?: () => void }) {
   const c = CHANNELS[channel];
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState<'save' | 'test' | 'remove' | null>(null);
@@ -152,6 +156,7 @@ function ChannelRow({ fleetId, channel, ending, onStatus, preview = false }: { f
       setNote({ ok: true, text: done });
     } catch (e) {
       setNote({ ok: false, text: e instanceof Error ? e.message : 'That didn’t work. Try again.' });
+      onFail?.();
     } finally {
       setBusy(null);
     }

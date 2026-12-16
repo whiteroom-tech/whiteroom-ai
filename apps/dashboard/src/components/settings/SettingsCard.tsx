@@ -10,8 +10,8 @@ export type SettingsRow = {
   note: React.ReactNode;
   /** The line is a warning: shown in the warning colour. */
   warn?: boolean;
-  /** Opens on its own while true (something to act on inside), until closed by hand. */
-  attention?: boolean;
+  /** Opens on its own when it turns true (something to act on inside), or when a count of failures goes up. */
+  attention?: boolean | number;
   /** Other #ids that open it: a wrapper's or one inside its body. Its own `id` always does. */
   anchors?: string[];
 };
@@ -41,7 +41,7 @@ export function SettingsCard({ id, anchor = false, title, sub, right, tone = 'de
   row?: SettingsRow;
   children?: React.ReactNode;
 }) {
-  if (row) return <RowCard id={id} anchor={anchor} title={title} sub={sub} right={right} row={row}>{children}</RowCard>;
+  if (row) return <RowCard id={id} anchor={anchor} title={title} sub={sub} right={right} tone={tone} level={level} row={row}>{children}</RowCard>;
   const Heading = level === 3 ? 'h3' : 'h2';
   return (
     <section id={anchor ? id : undefined} className={`wr-panel wr-scard${tone === 'danger' ? ' wr-scard--danger' : ''}`} aria-labelledby={`${id}-title`}>
@@ -57,19 +57,22 @@ export function SettingsCard({ id, anchor = false, title, sub, right, tone = 'de
   );
 }
 
-function RowCard({ id, anchor, title, sub, right, row, children }: {
+function RowCard({ id, anchor, title, sub, right, tone, level, row, children }: {
   id: string;
   anchor: boolean;
+  tone: 'default' | 'danger';
+  level: 2 | 3;
   title: React.ReactNode;
   sub?: React.ReactNode;
   right?: React.ReactNode;
   row: SettingsRow;
   children?: React.ReactNode;
 }) {
-  const [open, toggle] = useRowOpen([id, ...(row.anchors ?? [])], !!row.attention);
+  const [open, toggle] = useRowOpen([id, ...(row.anchors ?? [])], row.attention ?? false);
   return (
-    // The body stays in the page while closed, so what's typed in it (a new email, a webhook) is kept.
-    <CardRow cardId={anchor ? id : undefined} className={css.row} heading id={`${id}-title`} bodyId={`${id}-body`} keepMounted
+    // A section as before, labelled by its row. The body stays in the page while closed, so what's typed in it (a new email, a webhook) is kept.
+    <section aria-labelledby={`${id}-title`}>
+    <CardRow cardId={anchor ? id : undefined} className={`${css.row}${tone === 'danger' ? ` ${css.danger}` : ''}`} heading level={level} id={`${id}-title`} bodyId={`${id}-body`} keepMounted
       label={title} note={<span className={row.warn ? css.warn : undefined}>{row.note}</span>} open={open} onToggle={toggle}>
       {(sub || right) && (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px 16px', flexWrap: 'wrap' }}>
@@ -79,5 +82,6 @@ function RowCard({ id, anchor, title, sub, right, row, children }: {
       )}
       {children}
     </CardRow>
+    </section>
   );
 }

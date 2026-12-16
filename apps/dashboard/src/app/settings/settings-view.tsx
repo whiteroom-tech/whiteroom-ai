@@ -248,7 +248,7 @@ function ProfileSection({
   const dirty = name !== (account.name ?? '') || timezone !== (account.timezone ?? '');
 
   return (
-    <Section title="Profile" description="How you appear across the dashboard" row={{ note: profileLine(account.name, account.timezone, browserZone) }}>
+    <Section title="Profile" description="How you appear across the dashboard" row={{ note: `${profileLine(account.name, account.timezone, browserZone)}${dirty ? ' · unsaved changes' : ''}`, warn: dirty }}>
       <div className="wr-settings-pair">
         <div>
           <label htmlFor="name" style={labelStyle}>Display name</label>
