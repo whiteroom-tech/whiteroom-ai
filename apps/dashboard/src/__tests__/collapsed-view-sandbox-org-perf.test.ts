@@ -31,7 +31,8 @@ describe('practice setup', () => {
     const n = rows.filter((r) => r.status === 'will_check').length;
     expect(M.planSummary(rows, est)).toBe(`${n} of ${rows.length} will be checked · about 40–60 calls (≈ $0.30–$0.45)`);
     expect(M.planSummary(rows, { ...est, cost: null })).toBe(`${n} of ${rows.length} will be checked · about 40–60 calls`);
-    expect(M.planSummary(rows, { ...est, billedBy: 'Azure' })).toBe(`${n} of ${rows.length} will be checked · never more than 132 calls`);
+    expect(M.planSummary(rows, { ...est, billedBy: 'Azure' })).toBe(`${n} of ${rows.length} will be checked · never more than 132 calls · billed by your Azure account`);
+    expect(M.planSummary(rows, { ...est, billedBy: 'AWS' })).toBe(`${n} of ${rows.length} will be checked · about 40–60 calls (≈ $0.30–$0.45 at Anthropic list prices)`);
   });
 
   it('Start test sits under step 1; What we’ll test and Industry are closed rows below it, each saying its value', () => {
@@ -44,7 +45,8 @@ describe('practice setup', () => {
     expect(html.match(/aria-expanded="false"/g)).toHaveLength(2);
     // Closed: the rows and the full cost line aren't drawn.
     expect(t).not.toContain('Never more than');
-    expect(html).not.toContain('id="practice-industry"');
+    // Industry stays mounted while closed (hidden), so reopening it doesn't read the tools again.
+    expect(html).toMatch(/<div id="[^"]+" hidden=""[^>]*><section[^>]*aria-labelledby="practice-industry-label"/);
   });
 
   it('an industry link opens the Industry row with the pick in its line', () => {

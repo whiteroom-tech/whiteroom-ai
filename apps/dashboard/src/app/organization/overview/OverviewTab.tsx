@@ -181,7 +181,7 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
               hint={['Pick a square or a group', 'Each square is one agent. Change Group by to watch them move, or Colour by to see risk, providers or what’s busy.']}
             />
           </div>
-          <Disclosure id="org-breakdown" title="Breakdown" summary={breakdownLine} open={breakdownOpen} onToggle={() => setBreakdownOpen((v) => !v)} keepMounted={false}>
+          <Disclosure id="org-breakdown" title="Breakdown" summary={breakdownLine} open={breakdownOpen} onToggle={() => setBreakdownOpen((v) => !v)}>
             <BreakdownBars agents={scoped} fleets={fleet ? [fleet] : fleetIds} down={down} metric={metric}
               onMetric={(v) => { setMetric(v); setPage(0); }} pick={pick} onPick={pickOrClear} label={label} />
           </Disclosure>

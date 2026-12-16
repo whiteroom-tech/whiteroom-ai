@@ -89,8 +89,10 @@ export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly,
   const agents = useMemo(() => (data ? pickableAgents(data, agentIds) : []), [data, agentIds]);
   const near = nearBudget(agents);
   const open = chosen ?? near.length > 0;
-  // Opened for an agent near its budget: that agent is shown first.
+  // Opened for an agent near its budget: that agent is shown first. The first agent shown is pinned (below),
+  // so a save or a poll that changes who is near the budget never switches the form to another agent.
   const agent = picked && agents.some((a) => a.agentId === picked) ? picked : near[0]?.agentId ?? defaultAgent(agents);
+  useEffect(() => { if (!picked && agent) setPicked(agent); }, [picked, agent]);
   const f = agents.find((a) => a.agentId === agent) ?? null;
 
   // The boxes show the picked agent's saved figures; a poll never overwrites what's being typed.
@@ -121,6 +123,8 @@ export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly,
   async function save() {
     if (!f) return;
     const name = f.agentId;
+    // The agent saved for stays shown, whatever the refreshed figures say about who is near the budget.
+    setPicked(name);
     if (usd.trim() !== '' && usdVal === null) { setError({ text: `Enter a daily budget in dollars, above 0 and up to ${fmtCount(MAX_AGENT_BUDGET_USD)}, or leave it empty.`, field: 'usd' }); return; }
     if (predicted && tok.trim() !== '' && tokVal === null) { setError({ text: `Enter a whole number of tokens, above 0 and up to ${fmtCount(MAX_AGENT_BUDGET_TOKENS)}, or leave it empty.`, field: 'tok' }); return; }
     const newTok = predicted ? (tok.trim() === '' ? null : tokVal) : undefined;

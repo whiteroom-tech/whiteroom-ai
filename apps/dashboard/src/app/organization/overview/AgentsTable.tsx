@@ -110,10 +110,12 @@ export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, di
   </>;
   if (row) {
     const high = rows.filter((a) => riskGroupOf(a, now) === 'high').length;
+    // A quick filter or a search narrows the count: the line says so, so it never reads as every agent.
+    const filtered = [quick !== 'all' && ` · ${QUICK.find(([v]) => v === quick)?.[1]}`, q.trim() && ` · matching “${q.trim()}”`].filter(Boolean).join('');
     return (
       <div id="org-agents">
         <Disclosure id="org-agents-row" title={title} tone={high > 0 ? 'bad' : undefined} open={row.open} onToggle={row.onToggle} flush keepMounted={false}
-          summary={`${rows.length} ${rows.length === 1 ? 'agent' : 'agents'}${high > 0 ? ` · ${high} high risk` : ''}`}>
+          summary={`${rows.length} ${rows.length === 1 ? 'agent' : 'agents'}${high > 0 ? ` · ${high} high risk` : ''}${filtered}`}>
           <div style={{ padding: '12px 16px 0' }}>{actions}</div>
           {body}
         </Disclosure>

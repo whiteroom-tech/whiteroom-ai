@@ -347,7 +347,7 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
         </div>
       </CardRow>
       {/* Optional. The recommendation is information only; a deep test of the agent sends the pick (Industry checks, Phase 2). */}
-      <CardRow heading className={p.row} label="Industry" note={industryNote} startOpen={startOpen || industryAsked}>
+      <CardRow heading keepMounted className={p.row} label="Industry" note={industryNote} startOpen={startOpen || industryAsked}>
         <IndustryRecommendation bare fleet={fleet} offered={caps?.industry?.packs.map((x) => x.id)} previewTools={previewTools !== undefined ? previewTools : preview ? [] : undefined} pick={industryPick} onPick={setIndustryPick}
           test={industry && (industry.ok ? `The deep test adds the industry test: ${industry.checks.join(', ')}.` : industry.why)} />
       </CardRow>

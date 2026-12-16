@@ -240,10 +240,13 @@ export function PastTests({ preview, previewOpen, previewShowAll, startOpen = fa
   );
 }
 
-/** Past tests' closed line: how many, and the newest one's result and date. */
+/** Past tests' closed line: how many, and the newest shown one's result and date; demos and tests that never started only count. */
 export function pastNote(all: Row[]): string {
-  const n = all.filter((r) => !hiddenByDefault(r)).length;
-  const newest = all.find((r) => !hiddenByDefault(r)) ?? all[0];
+  const visible = all.filter((r) => !hiddenByDefault(r));
+  const hidden = all.length - visible.length;
+  const more = hidden ? ` · ${hidden} more under Show all` : '';
+  const newest = visible[0];
+  if (!newest) return `Only demos and tests that never started${more}`;
   const shown = newest.test ? RESULT[pastResult(newest.test)] : practiceResult(newest.practice);
-  return `${n} ${n === 1 ? 'test' : 'tests'}${all.length > n ? ` (${all.length} with demos)` : ''} · latest ${shown?.label ?? 'ended'} ${ended(newest.at)}`;
+  return `${visible.length} ${visible.length === 1 ? 'test' : 'tests'} · latest ${shown?.label ?? 'ended'} ${ended(newest.at)}${more}`;
 }

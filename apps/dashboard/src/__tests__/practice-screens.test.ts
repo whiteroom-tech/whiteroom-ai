@@ -369,7 +369,7 @@ describe('the Sandbox screens practice tests are added to', () => {
     // A connection test shows its task count, as its detail does.
     expect(t).toMatch(/Oct 11, \d{1,2}:00 [ap]m Passed 4 Connection test/);
     expect(t).toMatch(/Passed 6 Connection test \(demo\)/);
-    expect(t).toContain('Past tests 5 tests (6 with demos)');
+    expect(t).toMatch(/Past tests 5 tests · latest .+ · 1 more under Show all/);
     expect(t).toContain('Show fewer');
     const open = renderToStaticMarkup(createElement(PastTests, { preview: sandboxOnly, practice: rows, previewOpen: PRACTICE_ROWS[0].id }));
     expect(text(open)).toMatch(/Practice test ended .* 12 of 12 checks passed .* WhiteRoom keeps each practice test’s full details for 7 days and its result for 30 days\. Open the result/);

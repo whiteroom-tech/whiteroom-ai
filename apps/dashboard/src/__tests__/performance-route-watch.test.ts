@@ -270,6 +270,19 @@ describe('Model routing on Performance', () => {
     expect(t).not.toContain('at list prices');
   });
 
+  it('By rule opened by its trigger and closed by hand stays closed when the figures refresh', async () => {
+    const el = document.createElement('div');
+    const root = createRoot(el);
+    const draw = (blocks: number) => act(async () => { root.render(h(RulesSummary, { counts: { ...COUNTS, blocks }, rules: [route('gr_route')], unavailable: false, routeWatch: null })); });
+    await draw(3);
+    const byRule = () => [...el.querySelectorAll<HTMLButtonElement>('.wr-rules-row > .wr-disc')].find((b) => b.textContent?.includes('By rule'))!;
+    expect(byRule().getAttribute('aria-expanded')).toBe('true');
+    await act(async () => { byRule().click(); });
+    await draw(5);
+    expect(byRule().getAttribute('aria-expanded')).toBe('false');
+    act(() => root.unmount());
+  });
+
   it('opened, routing’s own detail is closed: each closed row says its line, and its body is not drawn', async () => {
     const html = await inner({ calls: 41, unpricedCalls: 0, baselineMicros: 12_400_000, costMicros: 6_200_000, routed: { calls: 12, unpricedCalls: 0, baselineMicros: 8_000_000, costMicros: 3_000_000 }, net: { routed: { periods: 40, calls: 400, costMicros: 1 }, control: { periods: 30, calls: 300, costMicros: 1 }, unpricedPeriods: 0, savedMicros: 12_400_000 } });
     const t = text(html);

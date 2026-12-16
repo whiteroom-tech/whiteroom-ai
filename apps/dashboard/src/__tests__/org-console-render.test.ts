@@ -1203,6 +1203,8 @@ describe('org console, Controls and Risk', () => {
       // "Show these agents" (agents not told where they run) opens the table.
       act(() => btn((b) => b.textContent?.includes('Show these agents') ?? false).click());
       expect(expanded('org-agents-row')).toBe('true');
+      // Filtered: the line names the filter, so its count never reads as every agent.
+      expect(el.querySelector('#org-agents-row-button')!.textContent).toMatch(/ · Not told yet$/);
       act(() => root?.unmount()); root = null;
       render({ mine: mineFor('owner'), tab: 'overview', data: { ...data(), fleet: 'fleet-claims' }, agent: 'triage' }, { closed: true });
       expect(expanded('org-agents-row')).toBe('true');

@@ -6,6 +6,8 @@ import { isEmptyTest, PastTestDetail, PastTests as Closed, pastResult } from "@/
 // Past tests is a closed row (the collapsed view) unless empty: these render it opened, as startOpen does.
 const PastTests = (p: Parameters<typeof Closed>[0]) => createElement(Closed, { startOpen: true, ...p });
 
+const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
 describe("Past tests", () => {
   it("hides a test with nothing tested, no tasks and no report", () => {
     const html = renderToStaticMarkup(createElement(PastTests, { preview: [
@@ -73,7 +75,13 @@ describe("Past tests", () => {
       { sandboxId: "b", destroyedAt: "2026-10-13T10:00:00Z", overall: "fail", totalTasks: 1, isTrial: true },
     ] }));
     expect(closed).toContain('aria-expanded="false"');
-    expect(closed).toContain("1 test (2 with demos) · latest Passed");
+    expect(text(closed)).toMatch(/1 test · latest Passed .+ · 1 more under Show all/);
+    // Only demos: the line says so, never a count of 0 with a hidden demo's result.
+    const demos = renderToStaticMarkup(createElement(Closed, { preview: [
+      { sandboxId: "b", destroyedAt: "2026-10-13T10:00:00Z", overall: "pass", totalTasks: 1, isTrial: true },
+    ] }));
+    expect(text(demos)).toContain("Only demos and tests that never started · 1 more under Show all");
+    expect(text(demos)).not.toContain("latest");
     expect(closed).not.toContain('role="grid"');
     const empty = renderToStaticMarkup(createElement(Closed, { preview: [] }));
     expect(empty).toContain('aria-expanded="true"');

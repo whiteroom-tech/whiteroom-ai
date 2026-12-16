@@ -89,6 +89,8 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
   startOpen?: boolean;
 }) {
   const top = topCaught(counts, byRuleId, rules, unknownRules, TOP_RULES);
+  // By rule: open or closed by hand wins; until then it follows its trigger (open while a rule acted in Enforce).
+  const [byRuleChosen, setByRuleChosen] = useState<boolean | null>(null);
   const stopped = counts ? stoppedTotal(counts) : 0;
   const alerts = counts?.toldYou ?? 0;
   const routedCalls = routeWatch?.routed?.calls ?? 0;
@@ -102,6 +104,7 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
   // The measured row is showing: the Enforce row's note points at that figure, not at an estimate.
   const measured = typeof routeWatch?.net?.savedMicros === 'number';
   const anyCaught = top.length > 0 || stopped + alerts > 0;
+  const byRuleOpen = byRuleChosen ?? (startOpen || enforceActed(top, stopped, alerts));
   const extra = counts ? [
     counts.paused ? `${fmtCount(counts.paused)} paused` : '',
     counts.stopped ? `${fmtCount(counts.stopped)} stopped` : '',
@@ -129,7 +132,8 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
       {counts && !anyCaught && <p className="wr-cap wr-rules-empty">Nothing caught in this range.</p>}
       {counts && anyCaught && (
         // Opens while a rule acted for real in the range (Enforce: blocked, paused, stopped or alerted), never for Watch alone.
-        <CardRow key={enforceActed(top, stopped, alerts) ? 'acted' : 'calm'} className="wr-rules-row" label="By rule" note={byRuleNote(top, stopped, alerts)} startOpen={startOpen || enforceActed(top, stopped, alerts)}>
+        <CardRow className="wr-rules-row" label="By rule" note={byRuleNote(top, stopped, alerts)}
+          open={byRuleOpen} onToggle={() => setByRuleChosen(!byRuleOpen)}>
           <div className="wr-rules-legend"><Legend items={rulesLegend([...top.map(caughtToken), ...(stopped + alerts > 0 ? ['chart-2' as const] : [])])} /></div>
           <div className="wr-rules-top">
             {top.map((r, i) => {
@@ -195,12 +199,12 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
   );
 }
 
-/** By rule's closed line: the two rules that caught the most, each with its count, how many more are inside, then Blocked, paused or stopped and Alerts sent when non-zero. */
 /** By rule's attention trigger: a rule acted in Enforce in the range. "Would have acted" (Watch) is a normal day and never opens it. */
 export function enforceActed(top: Pick<CaughtRow, 'blocked'>[], stopped: number, alerts: number): boolean {
   return stopped > 0 || alerts > 0 || top.some((r) => r.blocked > 0);
 }
 
+/** By rule's closed line: the two rules that caught the most, each with its count, how many more are inside, then Blocked, paused or stopped and Alerts sent when non-zero. */
 export function byRuleNote(top: CaughtRow[], stopped: number, alerts: number): string {
   const said = top.slice(0, 2).map((r) => `${r.label} ${fmtCount(r.blocked + r.wouldBlock)}`);
   const more = top.length - said.length;

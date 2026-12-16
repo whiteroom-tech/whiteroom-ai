@@ -373,12 +373,13 @@ export function costLine(e: CallEstimate, runs: number): string {
 /**
  * What we'll test's closed line (the collapsed view): how many of the eight rows will be checked, and
  * the cost estimate costLine gives in full: "7 of 8 will be checked · about 40–60 calls (≈ $0.30–$0.45)".
- * On Azure, only the cap, as costLine.
+ * On Azure, only the cap and who bills it; on Bedrock, the price is Anthropic's list price, as costLine says.
  */
 export function planSummary(rows: Pick<RowPlan, 'status'>[], e: CallEstimate): string {
   const checked = rows.filter((r) => r.status === 'will_check').length;
-  const calls = e.billedBy === 'Azure' ? `never more than ${e.cap} calls`
-    : `about ${e.low}–${e.high} calls${e.cost ? ` (≈ ${dollars(e.cost[0])}–${dollars(e.cost[1])})` : ''}`;
+  const range = e.cost ? `${dollars(e.cost[0])}–${dollars(e.cost[1])}` : null;
+  const calls = e.billedBy === 'Azure' ? `never more than ${e.cap} calls · billed by your Azure account`
+    : `about ${e.low}–${e.high} calls${!range ? '' : e.billedBy === 'AWS' ? ` (≈ ${range} at Anthropic list prices)` : ` (≈ ${range})`}`;
   return `${checked} of ${rows.length} will be checked · ${calls}`;
 }
 

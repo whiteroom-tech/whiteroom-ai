@@ -224,3 +224,28 @@ describe('Cost prediction opens while an agent is near its budget (the collapsed
     act(() => near.root.unmount());
   });
 });
+
+describe('Cost prediction keeps its agent while who is near the budget changes', () => {
+  it('a save on the near agent keeps it shown; a poll that changes who is near doesn’t switch agent or clear what is typed', async () => {
+    const api = fakeApi(res([agent('a', { budgetUsd: 10, spentTodayUsd: 9 }), agent('b', { budgetUsd: 10, spentTodayUsd: 9.5 })]));
+    const m = await mount(api);
+    const select = () => (m.el.querySelector('select') as HTMLSelectElement).value;
+    expect(select()).toBe('a');
+    // A higher budget for a: only b is near it now, but a stays shown.
+    await m.type(m.inputs()[0], '100');
+    await act(async () => { m.button('Save for').click(); });
+    await m.flush();
+    expect(api.setBudget).toHaveBeenCalledWith('f1', 'a', 100, undefined, null);
+    expect(select()).toBe('a');
+    expect(m.inputs()[0].value).toBe('100');
+    // A poll in which a is near again and b isn't: the form stays on a, with what is typed.
+    await m.type(m.inputs()[0], '42');
+    api.list.mockResolvedValue(res([agent('a', { budgetUsd: 100, spentTodayUsd: 1 }), agent('b', { budgetUsd: 10, spentTodayUsd: 1 }), agent('c', { budgetUsd: 1, spentTodayUsd: 5 })]));
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await m.flush();
+    expect(api.list.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(select()).toBe('a');
+    expect(m.inputs()[0].value).toBe('42');
+    m.root.unmount();
+  });
+});
