@@ -206,8 +206,8 @@ describe('Cost prediction opens while an agent is near its budget (the collapsed
     const { nearBudget, nearBudgetNote } = await import('@/lib/cost-prediction');
     const list = [agent('a', { budgetUsd: 10, spentTodayUsd: 7.9 }), agent('b', { budgetUsd: 10, spentTodayUsd: 8 }), agent('c', { budgetUsd: 2, spentTodayUsd: 3 }), agent('d')];
     expect(nearBudget(list).map((a) => a.agentId)).toEqual(['b', 'c']);
-    expect(nearBudgetNote(list)).toBe('2 agents at 80%+ of today’s budget');
-    expect(nearBudgetNote([agent('d')])).toBeNull();
+    expect(nearBudgetNote(nearBudget(list))).toBe('2 agents at 80%+ of today’s budget');
+    expect(nearBudgetNote(nearBudget([agent('d')]))).toBeNull();
   });
 
   it('stays closed on a calm day; opens on the agent near its budget, says so in its line, and closes by hand', async () => {

@@ -96,10 +96,9 @@ export function nearBudget(agents: AgentBudgetForecast[]): AgentBudgetForecast[]
   return agents.filter((a) => a.budgetUsd != null && a.budgetUsd > 0 && a.spentTodayUsd >= 0.8 * a.budgetUsd);
 }
 
-/** The closed row's warning, when any agent is near or over its budget: "1 agent at 80%+ of today's budget". */
-export function nearBudgetNote(agents: AgentBudgetForecast[]): string | null {
-  const n = nearBudget(agents).length;
-  return n ? `${n} ${plural(n, 'agent')} at 80%+ of today’s budget` : null;
+/** The closed row's warning, from the agents nearBudget found: "1 agent at 80%+ of today's budget". */
+export function nearBudgetNote(near: readonly AgentBudgetForecast[]): string | null {
+  return near.length ? `${near.length} ${plural(near.length, 'agent')} at 80%+ of today’s budget` : null;
 }
 
 /** The closed row's note: how many agents have a budget. */

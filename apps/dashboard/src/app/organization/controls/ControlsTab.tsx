@@ -222,7 +222,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
       </Disclosure>
 
       <Disclosure id="org-controls-caught" title="What the controls caught" open={caughtOpen} onToggle={() => setCaughtOpen((v) => !v)} keepMounted={false}
-        summary={caughtLine(caught, winLabel)}>
+        summary={controlsCaughtLine(caught, winLabel)}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {caught.map(({ r, c }) => {
             const parts = [
@@ -260,7 +260,7 @@ export function ControlsTab({ data, orgFleets, windowDays, viewerId, consoleMode
 }
 
 /** What the controls caught, in one line: "12 blocked · 40 flagged · most by Spend cap · last 7 days". */
-export function caughtLine(caught: Array<{ r: Pick<ControlRow, 'label'>; c: { blocked?: number | null; flagged?: number | null } }>, winLabel: string): string {
+export function controlsCaughtLine(caught: Array<{ r: Pick<ControlRow, 'label'>; c: { blocked?: number | null; flagged?: number | null } }>, winLabel: string): string {
   const blocked = caught.reduce((n, { c }) => n + (c.blocked ?? 0), 0);
   const flagged = caught.reduce((n, { c }) => n + (c.flagged ?? 0), 0);
   const top = [...caught].sort((a, b) => ((b.c.blocked ?? 0) + (b.c.flagged ?? 0)) - ((a.c.blocked ?? 0) + (a.c.flagged ?? 0)))[0];

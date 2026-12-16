@@ -593,6 +593,15 @@ describe('org console, Overview', () => {
     expect(text()).not.toContain('Coming next');
   });
 
+  it('Breakdown’s closed line: an agent calling two providers counts once in the agents share, never the No calls bar', () => {
+    const d = overview();
+    const f = d.fleets[0] as Extract<(typeof d.fleets)[number], { exists: true }>;
+    // Both called agents use Anthropic, one also OpenAI: Anthropic is 2 of the 3 agents, not 2 of the 3 bars' agents.
+    f.agents = [...f.agents, { agentId: 'drafter', lastCallHour: '2026-12-12T09:00:00Z', models: [model('anthropic', 'claude-haiku-5-5', 5)] }];
+    render({ mine: mineFor('owner'), tab: 'overview', data: d, overviewV2: true }, { closed: true });
+    expect(el.querySelector('#org-breakdown-button')!.textContent).toBe('›BreakdownAnthropic 67% of agents · 2 providers');
+  });
+
   it('the agent panel counts its fleet’s Alert only controls apart from enforced ones', () => {
     const d = overview();
     const ctl = (ruleType: string, mode: GovMode) => ({ ruleType, mode, rules: 1, blocked: 0, flagged: 0, changed: 0 });
@@ -1196,7 +1205,8 @@ describe('org console, Controls and Risk', () => {
     it('Overview: Breakdown and the agent table are closed rows saying their value; the table opens on ?agent= and "Show these agents"', () => {
       render({ mine: mineFor('owner'), tab: 'overview', data: data(), overviewV2: true }, { closed: true });
       expect(expanded('org-breakdown')).toBe('false');
-      expect(el.querySelector('#org-breakdown-button')!.textContent).toMatch(/^›Breakdown.+% of agents · \d+ providers?$/);
+      // These agents made no calls: the line never leads with the No calls bar.
+      expect(el.querySelector('#org-breakdown-button')!.textContent).toBe('›BreakdownNothing to show for this window');
       expect(expanded('org-agents-row')).toBe('false');
       expect(el.querySelector('#org-agents-row-button')!.textContent).toMatch(/^›All agents\d+ agents? · \d+ high risk$/);
       expect(el.querySelector('[role="row"]')).toBeNull();

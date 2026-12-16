@@ -8,7 +8,7 @@ import {
   ADAPTER_EXPLAINER, ADAPTER_HELP_URL, callEstimate, CATALOG, cliAtLeast, CLI_VERSION, INDUSTRY_MIN_CLI, industryMinCli, choiceOf, CLOUD_MODEL_FIELD, controlCalls, costLine, defaultAgent, directChoice, DISCLAIMER, INDUSTRY_REFUSALS, isIndustryTask, KEY_REFUSALS, keyLine, keyOptions,
   planRows, planSummary, practiceBlock, PRACTICE_QUICK_SUMMARY, PRACTICE_SUMMARY, providerKeyLabel, SAMPLE_AGENT, usualMinutes, SAMPLE_MODELS, UNSUPPORTED_FLEET, WILL_CHECK, ROW_STATUS_LABEL, type PracticeKeyChoice, type Scenario,
 } from '@/lib/sandbox/practice/model';
-import type { PracticeCapabilities, PracticeControlCheck, PracticeProfile, PracticeSource, PracticeStart } from '@/lib/sandbox/practice/types';
+import type { PracticeCapabilities, PracticeProfile, PracticeSource, PracticeStart } from '@/lib/sandbox/practice/types';
 import { ROUTES } from '@/lib/routes';
 import { RowGroups, type RowItem } from './PreflightRows';
 import { IndustryRecommendation, type IndustryPick, type ToolsRead } from './IndustryRecommendation';
@@ -28,11 +28,7 @@ function KeyLine({ choice, fleet, sample, className }: { choice: PracticeKeyChoi
   return <p className={className}>{l.before}<code>{l.keyVar}</code>{l.after}</p>;
 }
 
-/** Step 2's rows: what each of the eight will do, from the catalog and the engine's planned control checks (null: couldn't be read). */
-export function planItems(controls: PracticeControlCheck[] | null, profile: PracticeProfile | null = null, sandbox = false): RowItem[] {
-  return itemsOf(planRows(controls, profile, sandbox));
-}
-
+/** Step 2's rows: what each of the eight will do, from the catalog and the engine's planned control checks. */
 function itemsOf(rows: ReturnType<typeof planRows>): RowItem[] {
   return rows.map((x) => ({
     row: x.row,
@@ -224,11 +220,11 @@ export function PracticeSetup({ fleet, data, busy, preview, previewCapabilities,
   const changeLink = <> · <button type="button" className={s.linkBtn} onClick={change}>Change</button></>;
   const keyChoices = options.keys.length + (options.direct ? 1 : 0);
   const plan = planRows(controls, sent, !!sandboxAgent);
-  // Industry's closed line: the pick, and whether the test plays it; else that it's optional.
+  // Industry's closed line: the pick, and whether the test plays it (why not is the line inside); else that it's optional.
   const pickedPack = industryPick.industry ? findPack(industryPick.industry) : undefined;
   const pickedType = pickedPack?.agentTypes.find((t) => t.id === industryPick.typeId);
   const industryNote = pickedPack
-    ? [pickedPack.name, pickedType?.label, industry && (industry.ok ? 'industry test included' : industry.why)].filter(Boolean).join(' · ')
+    ? [pickedPack.name, pickedType?.label, industry && (industry.ok ? 'industry test included' : 'industry test not included')].filter(Boolean).join(' · ')
     : 'Optional · none picked';
 
   return (

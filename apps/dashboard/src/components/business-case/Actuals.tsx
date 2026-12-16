@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Banner, Button, Tag, CardRow, SectionCard } from '@whiteroom/ui';
 import { FieldSelect, GroupPicker } from '@/app/(citadel)/controls/_components/pickers';
 import { div, parseNumber, parseSignedMoney } from '@/lib/roi/calc';
@@ -52,20 +52,16 @@ export function Actuals({ planId, view, savedAt, preview = false }: {
   const latest = view.recordable[0];
   const latestRecorded = latest ? months.some((m) => m.month === latest) : false;
   const done = () => { if (!preview) router.refresh(); };
-  // Arriving from Performance's business case row (#actuals) with months recorded: By month opens,
-  // so the comparison is on screen. Read once, after mount, so the server's markup (all closed)
-  // matches and a later change (a first month saved, a re-link) never reopens a row the person closed.
+  // Once, after mount (the server's markup is all closed; a later save or re-link never reopens a row the
+  // person closed): #actuals with months recorded opens By month; Record a month and Track actuals open while due.
   const hasMonths = !!link && months.length > 0;
-  const arrived = useRef(false);
   useEffect(() => {
-    if (arrived.current) return;
-    arrived.current = true;
     if (hasMonths && window.location.hash === '#actuals') setOpen((o) => ({ ...o, report: true }));
-    // Open while it needs attention (read once, after mount, like the arrival above: the clock is the browser's, the day of the month is UTC like the months themselves).
     const now = Date.now();
     if (recordMonthDue(view, months.map((m) => m.month), now)) setOpen((o) => ({ ...o, record: true }));
     if (trackActualsDue(view, savedAt, now)) setOpen((o) => ({ ...o, track: true }));
-  }, [hasMonths, view, months, savedAt]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- first paint's values only, on purpose (see above)
+  }, []);
 
   const leadWarn = report?.lead && (report.lead.kind === 'quality' || report.lead.kind === 'partial');
   return (

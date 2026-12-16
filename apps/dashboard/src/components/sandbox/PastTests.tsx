@@ -185,9 +185,9 @@ export function PastTests({ preview, previewOpen, previewShowAll, startOpen = fa
   const hidden = all.filter(hiddenByDefault).length;
   // A row opened from the list stays shown.
   const rows = showAll ? all : all.filter((r) => !hiddenByDefault(r) || r.key === open);
-  // A closed row (the collapsed view), open when there are none yet: its next step is the sample report.
   // The title's ⓘ text, as a quiet line in the row (a hint can't sit inside the row's button).
   const about = <p className="wr-cap" style={{ margin: '0 20px 12px' }}>{HELP.pastTests}</p>;
+  // A closed row (the collapsed view), open when there are none yet: its next step is the sample report.
   if (!all.length) {
     return (
       <CardRow key="empty" note="None yet" heading className={s.pastRow} label="Past tests" startOpen>
@@ -205,7 +205,7 @@ export function PastTests({ preview, previewOpen, previewShowAll, startOpen = fa
     requestAnimationFrame(() => table.current?.querySelectorAll<HTMLElement>('[role="row"][tabindex]')[i]?.focus());
   };
   return (
-    <CardRow key="list" note={pastNote(all)} heading className={s.pastRow} label="Past tests" startOpen={startOpen || !!previewOpen || !!previewShowAll}>
+    <CardRow key="list" note={pastNote(all, hidden)} heading className={s.pastRow} label="Past tests" startOpen={startOpen || !!previewOpen || !!previewShowAll}>
         {about}
         <div ref={table}>
           {rows.length === 0 && <p className={s.pastEmpty} style={{ padding: '16px 18px' }}>Only demos and tests that never started so far.</p>}
@@ -241,9 +241,8 @@ export function PastTests({ preview, previewOpen, previewShowAll, startOpen = fa
 }
 
 /** Past tests' closed line: how many, and the newest shown one's result and date; demos and tests that never started only count. */
-export function pastNote(all: Row[]): string {
+export function pastNote(all: Row[], hidden: number): string {
   const visible = all.filter((r) => !hiddenByDefault(r));
-  const hidden = all.length - visible.length;
   const more = hidden ? ` · ${hidden} more under Show all` : '';
   const newest = visible[0];
   if (!newest) return `Only demos and tests that never started${more}`;

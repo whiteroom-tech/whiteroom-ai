@@ -154,7 +154,7 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
 
       <Disclosure id="org-risk-regs" title="Regulations that apply" summary={regsLine} tone={regGaps > 0 ? 'warn' : undefined}
         open={regsOpen} onToggle={() => setRegsOpen((v) => !v)} keepMounted={false}>
-        <p style={{ margin: '0 0 8px', fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>By agent, from each fleet</p>
+        {regs.length > 0 && <p style={{ margin: '0 0 8px', fontSize: 'var(--fs-sm)', color: 'var(--tx3)' }}>By agent, from each fleet</p>}
         {regs.length === 0 ? (
           <p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>No fleet here has an industry pack on, so no regulation applies yet.</p>
         ) : regs.map((r) => {

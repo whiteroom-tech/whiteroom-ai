@@ -89,7 +89,7 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
   startOpen?: boolean;
 }) {
   const top = topCaught(counts, byRuleId, rules, unknownRules, TOP_RULES);
-  // By rule: open or closed by hand wins; until then it follows its trigger (open while a rule acted in Enforce).
+  // By hand wins; until then By rule follows enforceActed.
   const [byRuleChosen, setByRuleChosen] = useState<boolean | null>(null);
   const stopped = counts ? stoppedTotal(counts) : 0;
   const alerts = counts?.toldYou ?? 0;
@@ -131,7 +131,6 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
       </p>
       {counts && !anyCaught && <p className="wr-cap wr-rules-empty">Nothing caught in this range.</p>}
       {counts && anyCaught && (
-        // Opens while a rule acted for real in the range (Enforce: blocked, paused, stopped or alerted), never for Watch alone.
         <CardRow className="wr-rules-row" label="By rule" note={byRuleNote(top, stopped, alerts)}
           open={byRuleOpen} onToggle={() => setByRuleChosen(!byRuleOpen)}>
           <div className="wr-rules-legend"><Legend items={rulesLegend([...top.map(caughtToken), ...(stopped + alerts > 0 ? ['chart-2' as const] : [])])} /></div>

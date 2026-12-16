@@ -159,7 +159,7 @@ export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly,
 
   return (
     <div className="wr-pcard" style={{ overflow: 'hidden' }}>
-      <Disclosure label="Cost prediction" note={<>{predictionNote(fleetHourly, data ? budgetsNote(agents) : loadFailed ? 'couldn’t load, retrying' : undefined)}{near.length > 0 && <span style={{ color: 'var(--warn-tx)' }}> · {nearBudgetNote(agents)}</span>}</>} open={open} onToggle={() => setChosen(!open)} controls={bodyId} first>
+      <Disclosure label="Cost prediction" note={<>{predictionNote(fleetHourly, data ? budgetsNote(agents) : loadFailed ? 'couldn’t load, retrying' : undefined)}{near.length > 0 && <span style={{ color: 'var(--warn-tx)' }}> · {nearBudgetNote(near)}</span>}</>} open={open} onToggle={() => setChosen(!open)} controls={bodyId} first>
         <div className="wr-pred">
           {agents.length === 0 ? (
             <p className="wr-cap" style={{ margin: 0 }}>{data ? 'Agents show up here once they’ve made calls.' : loadFailed ? 'Couldn’t load the cost prediction. Retrying…' : 'Loading…'}</p>

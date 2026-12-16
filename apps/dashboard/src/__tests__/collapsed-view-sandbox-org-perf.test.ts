@@ -32,10 +32,11 @@ describe('practice setup', () => {
     const rows = M.planRows([], null);
     const est = { low: 40, high: 60, cap: 132, perRun: 132, cost: [0.3, 0.45] as [number, number], billedBy: null };
     const n = rows.filter((r) => r.status === 'will_check').length;
-    expect(M.planSummary(rows, est)).toBe(`${n} of ${rows.length} will be checked · about 40–60 calls (≈ $0.30–$0.45)`);
-    expect(M.planSummary(rows, { ...est, cost: null })).toBe(`${n} of ${rows.length} will be checked · about 40–60 calls`);
-    expect(M.planSummary(rows, { ...est, billedBy: 'Azure' })).toBe(`${n} of ${rows.length} will be checked · never more than 132 calls · billed by your Azure account`);
-    expect(M.planSummary(rows, { ...est, billedBy: 'AWS' })).toBe(`${n} of ${rows.length} will be checked · about 40–60 calls (≈ $0.30–$0.45 at Anthropic list prices)`);
+    expect(M.planSummary(rows, est)).toBe(`${n} of ${rows.length} will be checked · ${M.usualCalls(est)}`);
+    expect(M.planSummary(rows, est)).toBe(`${n} of ${rows.length} will be checked · usually 40–60 model calls (≈ $0.30–$0.45 at list price)`);
+    expect(M.planSummary(rows, { ...est, cost: null })).toBe(`${n} of ${rows.length} will be checked · usually 40–60 model calls`);
+    expect(M.planSummary(rows, { ...est, billedBy: 'Azure' })).toBe(`${n} of ${rows.length} will be checked · never more than 132 calls, billed by your Azure account`);
+    expect(M.planSummary(rows, { ...est, billedBy: 'AWS' })).toBe(`${n} of ${rows.length} will be checked · usually 40–60 model calls (approx. $0.30–$0.45 at Anthropic’s list prices), billed by your AWS account`);
   });
 
   it('Start test sits under step 1; What we’ll test and Industry are closed rows below it, each saying its value', () => {
@@ -43,7 +44,7 @@ describe('practice setup', () => {
     const t = text(html);
     expect(html.indexOf('>Start test<')).toBeLessThan(html.indexOf('2. What we’ll test'));
     expect(html.indexOf('2. What we’ll test')).toBeLessThan(html.indexOf('>Industry<'));
-    expect(t).toMatch(/2\. What we’ll test \d of 8 will be checked · about \d+–\d+ calls/);
+    expect(t).toMatch(/2\. What we’ll test \d of 8 will be checked · usually \d+–\d+ model calls/);
     expect(t).toContain('Industry Optional · none picked');
     expect(html.match(/aria-expanded="false"/g)).toHaveLength(2);
     // Closed: the rows and the full cost line aren't drawn.

@@ -10,7 +10,7 @@ import { tabHref } from '@/lib/org-console';
 import type { OrgWindow } from '@/lib/org-window';
 import type { OrgAuditEntry, OrgFleetRow } from '@/lib/organizations';
 import {
-  barsOf, buildMap, flowsOf, isColumnPick, riskStrip, RISK_GROUP_LABEL, samePick, tableRows, tiles,
+  barsOf, buildMap, flowsOf, NO_CALLS, isColumnPick, riskStrip, RISK_GROUP_LABEL, samePick, tableRows, tiles,
   type ColumnKey, type RiskGroup, type GroupBy, type Metric, type Pick, type Quick, type SortKey,
 } from '@/lib/org-overview';
 import { AlertTile, FleetChips, openInFleet, ScopeBanners, useOrgClock, useOrgScope, WINDOW_LABEL, type OrgTabData } from '../shared';
@@ -99,11 +99,13 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
     return openInFleet({ meta, viewerId, consoleMode, activeFleet, nameOf }, a.fleetId, `/agents/${encodeURIComponent(a.agentId ?? '')}`, 'Open it');
   };
   const extra: Record<string, string> = fleet ? { fleet } : {};
-  // Breakdown's closed line: the largest model provider's share, by the metric in use.
-  const topBars = v2 ? barsOf(scoped, 'provider', metric) : [];
-  const barsTotal = topBars.reduce((n, b) => n + b.v, 0);
-  const breakdownLine = topBars[0] && barsTotal > 0
-    ? `${topBars[0].key} ${Math.round((topBars[0].v / barsTotal) * 100)}% of ${metric === 'agents' ? 'agents' : metric === 'calls' ? 'calls' : 'spend'} · ${t.providers} ${t.providers === 1 ? 'provider' : 'providers'}`
+  // Breakdown's closed line: the largest model provider's share, by the metric in use, never the No calls bar.
+  // An agent calling two providers counts in both bars, so the agents share is out of the agents, not the bars' sum.
+  const topBars = v2 ? barsOf(scoped, 'provider', metric).filter((b) => b.key !== NO_CALLS) : [];
+  const top = topBars[0];
+  const share = !top ? 0 : metric === 'agents' ? top.agents / Math.max(1, scoped.length) : top.v / Math.max(1e-9, topBars.reduce((n, b) => n + b.v, 0));
+  const breakdownLine = top && share > 0
+    ? `${top.key} ${Math.round(share * 100)}% of ${metric === 'agents' ? 'agents' : metric === 'calls' ? 'calls' : 'spend'} · ${t.providers} ${t.providers === 1 ? 'provider' : 'providers'}`
     : 'Nothing to show for this window';
   // Stable, so the field (memo) skips renders the table's paging and sorting cause.
   // The live feed counts the fleets the field shows: the one picked, and only those the snapshot could read.
