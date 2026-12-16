@@ -15,7 +15,7 @@ function PackStatusUser() {
   return null;
 }
 
-/** `orgNoticeFor` / `orgBaselineFor` / `orgDepartmentFor`: the signed-in user's id when the org console / org baseline rules / departments are on (root layout), so the shell may ask for their notices. `businessCaseOn`: the planner is on, so the nav offers Business case. */
+/** `orgNoticeFor` / `orgBaselineFor` / `orgDepartmentFor`: the signed-in user's id when the org console / org baseline rules / departments are on (root layout), so the shell may ask for their notices. `businessCaseOn`: WR_ROI_NAV is on with the planner, so the nav offers Business case. */
 export function Providers({ children, session, timeZone = null, orgNoticeFor = null, orgBaselineFor = null, orgDepartmentFor = null, businessCaseOn = false }: { children: React.ReactNode; session: Session | null; timeZone?: string | null; orgNoticeFor?: string | null; orgBaselineFor?: string | null; orgDepartmentFor?: string | null; businessCaseOn?: boolean }) {
   // The account's saved zone, set before any page below renders so every day
   // and time is in it from the first paint. Quiet here (telling subscribers

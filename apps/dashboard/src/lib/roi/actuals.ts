@@ -1,7 +1,7 @@
 // Monthly actuals for a business case (Agent ROI MVP spec Rev 2.0 §6): the month keys, the
 // strict check of what a person enters for a month, and the report's maths against the forecast
-// frozen at link time. Pure, like calc.ts: no DOM, no I/O; the server, the page and the
-// Performance row all use it. Integer wire units and exact BigInt, rounded only at the end,
+// frozen at link time. Pure, like calc.ts: no DOM, no I/O; the server and the page both
+// use it. Integer wire units and exact BigInt, rounded only at the end,
 // half away from zero (calc.ts div). Missing numbers stay null, never zero.
 
 import { calculateScenario, div, REDUCTION_LIMIT, type ScenarioResult } from './calc';

@@ -9,7 +9,7 @@ import { getManagedOrgFleets } from '@/lib/organizations';
 // Which fleets a business case may read (Agent ROI MVP spec Rev 2.0 §7): one the person owns
 // now (the same owner rule as Controls, control-auth.ts fleetOwner), or one in the department
 // or organization they manage (getManagedOrgFleets, the org console's rule, only while the
-// console is on). Checked again on every link, month read, record and Performance marker.
+// console is on). Checked again on every link, month read and record.
 //
 // The engine reads go with the fleet owner's stored token, on the server only, as a fleet's
 // reviewer's do (fleet-reviewers.ts): a manager holds no token of their own. Nothing in a
