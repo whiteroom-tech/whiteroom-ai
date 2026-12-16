@@ -6,6 +6,7 @@
 //   - no key -> unauthenticated (e.g. token_login)
 
 import { complianceWords } from '@/lib/packs';
+import { KEY_USAGE_DAYS, parseKeyUsage, type KeyUsageState } from '@/lib/key-usage';
 import { readCodes } from '@/lib/where';
 import { checkSignature, type SignatureCheck, type TrustedKeys } from '@/lib/export-verify';
 import { BAD_SIGNATURE_TEXT, exportRefusal, LEFT_OUT_HEADER, leftOutOf, readSignedExport, type ExportRefusal, type LeftOut, type SignedExport } from '@/lib/industry-export';
@@ -248,7 +249,7 @@ export interface PostOptions {
  * Anything that changes something is never retried here, so don't add one.
  */
 const READ_ACTIONS: ReadonlySet<string> = new Set([
-  'token_login', 'list_fleets', 'fleet_report', 'check_watch', 'audit_log', 'list_keys', 'bedrock_role_status',
+  'token_login', 'list_fleets', 'fleet_report', 'check_watch', 'audit_log', 'list_keys', 'key_usage', 'bedrock_role_status',
   'performance_index', 'performance_agent', 'performance_evidence', 'performance_fleet_hourly',
   'performance_agent_scores', 'performance_agents_totals', 'performance_recommendations_list', 'performance_recommendations_get',
   'performance_live_feed', 'performance_recommendations_export', 'performance_cost_forecast',
@@ -605,6 +606,30 @@ function keyCall<T>(auth: FleetAuth, body: Record<string, unknown>): Promise<T> 
 
 export function listProviderKeys(auth: FleetAuth): Promise<ListKeysResult> {
   return keyCall<ListKeysResult>(auth, { action: 'list_keys' });
+}
+
+/**
+ * Which agent called on which key over the last `days` (1–30), production
+ * calls only. Dashboard only: it goes through the BFF's owner check, which
+ * adds the dashboard's service credential (as tools_seen does); the engine
+ * caches it for a few minutes.
+ * - null: nothing to show, the page stays as it was. An older engine's
+ *   "Unknown action." (400), a refusal (403: not the owner, or the engine
+ *   won't), or a reply this build can't read.
+ * - `error`: it couldn't be read just now (5xx, 429, 408, any other 4xx, or
+ *   no answer); the card offers Retry.
+ * - A sign-in that has run out (401) is thrown, as on the page's other reads.
+ */
+export async function keyUsage(auth: FleetAuth, days: number = KEY_USAGE_DAYS): Promise<KeyUsageState> {
+  try {
+    return parseKeyUsage(await keyCall<unknown>(auth, { action: 'key_usage', days: Math.min(30, Math.max(1, Math.round(days))) }));
+  } catch (e) {
+    if (!(e instanceof WhiteRoomApiError)) return 'error';
+    if (e.status === 401) throw e;
+    if (e.status === 403) return null;
+    if (e.status === 400 && /unknown action/i.test(e.reason ?? '')) return null;
+    return 'error';
+  }
 }
 
 export function storeProviderKey(

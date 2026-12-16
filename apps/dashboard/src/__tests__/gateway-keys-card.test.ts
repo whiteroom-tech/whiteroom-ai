@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { GatewayKeysCard, gatewayKeyLine, pastedKeyProblem } from '@/app/fleet-key/gateway-keys';
+import { GatewayKeysCard, gatewayKeyLine, newestGatewayKeysFirst, pastedKeyProblem } from '@/app/fleet-key/gateway-keys';
 
 const NOW = Date.parse('2026-11-25T12:00:00Z');
 const key = (kid: string, lastUsedAt: string | null) => ({ kid, addedAt: '2026-11-25T09:00:00Z', lastUsedAt });
@@ -21,8 +21,8 @@ describe('gateway signing keys card', () => {
   });
 
   it('lists each key by kid with when it was added and last used, and Revoke', () => {
-    expect(gatewayKeyLine(key('0000000000000a01', '2026-11-25T11:58:00Z'), NOW)).toBe('Added Nov 25 · Last used 2 min ago');
-    expect(gatewayKeyLine(key('0000000000000a01', null), NOW)).toBe('Added Nov 25 · Never used');
+    expect(gatewayKeyLine(key('0000000000000a01', '2026-11-25T11:58:00Z'), NOW)).toBe('Created Nov 25 · Last used 2 min ago');
+    expect(gatewayKeyLine(key('0000000000000a01', null), NOW)).toBe('Created Nov 25 · Never used');
     const html = card([key('0000000000000a01', null)]);
     expect(html).toContain('0000000000000a01');
     expect(html).toContain('Never used');
@@ -43,5 +43,13 @@ describe('gateway signing keys card', () => {
     expect(pastedKeyProblem(header('private').toLowerCase())).not.toBeNull();
     expect(pastedKeyProblem('-----BEGIN PUBLIC KEY-----\nMCowBQ\n-----END PUBLIC KEY-----')).toBeNull();
     expect(pastedKeyProblem('')).toBeNull();
+  });
+
+  it('lists keys newest created first', () => {
+    const older = { kid: '0000000000000a01', addedAt: '2026-11-20T10:00:00Z', lastUsedAt: null };
+    const newer = { kid: '0000000000000b02', addedAt: '2026-11-25T09:00:00Z', lastUsedAt: null };
+    expect(newestGatewayKeysFirst([older, newer]).map((k) => k.kid)).toEqual(['0000000000000b02', '0000000000000a01']);
+    const html = card([older, newer]);
+    expect(html.indexOf('0000000000000b02')).toBeLessThan(html.indexOf('0000000000000a01'));
   });
 });

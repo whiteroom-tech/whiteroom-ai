@@ -36,6 +36,8 @@ import { fmtDay } from '@/lib/format';
 import type { CredentialChange } from '@/lib/owner-credentials';
 import { RotateDialog, RotationResult } from './rotate';
 import { GatewayKeysCard } from './gateway-keys';
+import { KeyUsageTiles, KeyUsageTilesLoading, KeysAndAgentsCard, SharedKeyAgentsCard, useKeyUsage, type KeyUsagePreview } from './key-usage';
+import { newestFirst } from '@/lib/key-usage';
 import { ConnectCaveat } from '@/components/ConnectCaveat';
 import type { PlanState } from '@/lib/plan-banner-shared';
 import type { GatewayKey } from '@/lib/whiteroom/client';
@@ -45,6 +47,9 @@ const PREVIEW_GATEWAY_KEYS: GatewayKey[] = [
   { kid: '0000000000000a01', addedAt: '2026-11-20T10:00:00Z', lastUsedAt: '2026-11-25T09:58:00Z' },
   { kid: '0000000000000b02', addedAt: '2026-11-25T09:00:00Z', lastUsedAt: null },
 ];
+
+/** The preview's default: an engine without key_usage, so the page reads as before. */
+const NO_KEY_USAGE: KeyUsagePreview = { usage: null };
 
 /** AWS Bedrock has two unrelated ways in: a bearer key (Claude only, via Mantle) or a cross-account IAM role (any model, via WhiteRoom's native adapter). */
 type BedrockMode = 'api-key' | 'role';
@@ -189,12 +194,12 @@ function ByokCard({ fleetId, tab, issued, setIssued, onKeys, saved, setSaved, pr
           <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Loading connected keys&hellip;</p>
         ) : keys.length > 0 && (
           <ul className="wr-key-list">
-            {keys.map((k) => (
+            {newestFirst(keys).map((k) => (
               <li key={`${k.wrKey}-${k.createdAt}`}>
                 <div className="wr-key-row">
                   <span style={{ fontSize: 'var(--fs-sm)', fontWeight: 600 }}>{PROVIDER_LABELS[k.provider] ?? k.provider}</span>
                   <span style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>key ending {k.keyHint}</span>
-                  <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>added {fmtDay(k.createdAt)}</span>
+                  <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Created {fmtDay(k.createdAt)}</span>
                   <KeyScopeNote agentId={k.agentId} />
                   <span className="wr-key-endpoint" style={{ fontFamily: FONT_MONO, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }} title={k.endpoint}>{k.endpoint ?? ''}</span>
                   {k.pending && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Off, saving&hellip;</span>}
@@ -547,7 +552,11 @@ const PROVIDER_TABS: { value: ProviderTab; label: string; disabled?: boolean }[]
   { value: 'aws', label: 'AWS Bedrock' },
 ];
 
-export function Onboarding({ name, email, keyMask, fleetId, isNew, revealKey = revealFleetKey, notice, caveat, previewKeys }: Props & { previewKeys?: ProviderKey[] }) {
+export function Onboarding({ name, email, keyMask, fleetId, isNew, revealKey = revealFleetKey, notice, caveat, previewKeys, previewUsage }: Props & {
+  previewKeys?: ProviderKey[];
+  /** /dev/fleet-key and tests: key usage instead of the engine's read. Left out with previewKeys, it's an engine without key_usage. */
+  previewUsage?: KeyUsagePreview;
+}) {
   // The fleet key, once Reveal has read it from the server; null while hidden.
   const [shownKey, setShownKey] = useState<string | null>(null);
   const [keyBusy, setKeyBusy] = useState(false);
@@ -566,6 +575,11 @@ export function Onboarding({ name, email, keyMask, fleetId, isNew, revealKey = r
   // After a rotation the cards are hidden until the reload, so nothing is said about their URLs.
   const roleMode = tab === 'aws' && bedrockMode === 'role';
   const urlState: ProxyUrlState = rotated ? { kind: 'none' } : proxyUrlState(tab, issued, keys, saved);
+  // Which agent uses which key: shown once there are keys and the engine has key_usage; not after a rotation (the old token is gone).
+  const usageKeys = !rotated && keys && keys.length > 0 ? keys : null;
+  // Read only when it will be shown: no provider keys (onboarding) or after a rotation, nothing is asked.
+  const { usage, names, retry, retrying } = useKeyUsage(fleetId, !!usageKeys, previewKeys ? (previewUsage ?? NO_KEY_USAGE) : undefined);
+  const usageNow = previewUsage?.now;
 
   async function toggleKey() {
     if (shownKey) { setShownKey(null); return; }
@@ -593,6 +607,10 @@ export function Onboarding({ name, email, keyMask, fleetId, isNew, revealKey = r
           {isNew && (
             <Banner variant="info" icon="check">Welcome, {name}. Your account is ready: point an agent at WhiteRoom below and it appears on <a href={ROUTES.home} className="wr-link">Overview</a> on its first call.</Banner>
           )}
+
+          {/* While the read is on its way the tiles' place is held, so the cards under them don't move. */}
+          {usageKeys && usage === undefined && <KeyUsageTilesLoading />}
+          {usageKeys && usage && usage !== 'error' && <KeyUsageTiles keys={usageKeys} usage={usage} now={usageNow} />}
 
           <SettingsCard id="point" anchor title="Point your agent at WhiteRoom">
             {/* One card, in the order it's done: what this is, the key, then the line that key gives back.
@@ -662,7 +680,8 @@ export function Onboarding({ name, email, keyMask, fleetId, isNew, revealKey = r
 
           {!rotated && roleMode && <BedrockRoleCard fleetId={fleetId} />}
 
-          {!rotated && !roleMode && <GatewayKeysCard fleetId={fleetId} preview={previewKeys ? PREVIEW_GATEWAY_KEYS : undefined} />}
+          {usageKeys && usage && <KeysAndAgentsCard keys={usageKeys} usage={usage} names={names} now={usageNow} onRetry={retry} retrying={retrying} />}
+          {usageKeys && usage && usage !== 'error' && usage.rows.length > 0 && <SharedKeyAgentsCard usage={usage} names={names} now={usageNow} />}
 
           <SettingsCard id="fleet-key" title="Your WhiteRoom fleet key" sub="Only for CLI commands and API requests. Your agents use a proxy URL, not this key." right={!rotated ? <Button variant="danger" className="wr-btn--outline-bad" onClick={() => setRotating(true)}>Rotate&hellip;</Button> : undefined}>
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10 }}>
@@ -681,6 +700,8 @@ export function Onboarding({ name, email, keyMask, fleetId, isNew, revealKey = r
             </div>
             <RotateDialog kind="api-key" preview={!!previewKeys} open={rotating} onClose={() => setRotating(false)} onDone={(result) => { setRotating(false); setShownKey(null); setRotated(result); }} />
           </SettingsCard>
+
+          {!rotated && !roleMode && <GatewayKeysCard fleetId={fleetId} preview={previewKeys ? PREVIEW_GATEWAY_KEYS : undefined} />}
 
           <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)', display: 'flex', gap: 16, flexWrap: 'wrap' }}>
             <a href={SETUP_GUIDE_URL} className="wr-link">Setup guide</a>

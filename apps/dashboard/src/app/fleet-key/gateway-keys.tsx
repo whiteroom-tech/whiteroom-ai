@@ -23,9 +23,15 @@ export function pastedKeyProblem(text: string): string | null {
   return /PRIVATE KEY/i.test(text) ? 'That’s a private key. Don’t share it. Make a new pair.' : null;
 }
 
-/** "Added Nov 25 · Last used 2 min ago", or "Never used". */
+/** "Created Nov 25 · Last used 2 min ago", or "Never used". */
 export function gatewayKeyLine(k: GatewayKey, now = Date.now()): string {
-  return `Added ${fmtDay(k.addedAt, now)} · ${k.lastUsedAt ? `Last used ${timeAgo(k.lastUsedAt, now)}` : 'Never used'}`;
+  return `Created ${fmtDay(k.addedAt, now)} · ${k.lastUsedAt ? `Last used ${timeAgo(k.lastUsedAt, now)}` : 'Never used'}`;
+}
+
+/** Newest created first, like the provider keys; an unreadable date goes last. */
+export function newestGatewayKeysFirst(keys: readonly GatewayKey[]): GatewayKey[] {
+  const at = (k: GatewayKey) => { const t = Date.parse(k.addedAt); return Number.isFinite(t) ? t : -Infinity; };
+  return [...keys].sort((a, b) => at(b) - at(a));
 }
 
 /** The closed row's line: "2 keys · last used 21 days ago", "1 key · never used", or "None". */
@@ -130,7 +136,7 @@ export function GatewayKeysCard({ fleetId, preview }: {
           <p className="wr-gw__note">No gateway keys yet. Make one with <code style={{ fontFamily: FONT_MONO }}>{GATEWAY_KEY_COMMAND}</code>, then paste the public key here.</p>
         ) : (
           <ul className="wr-gw__list">
-            {keys.map((k) => (
+            {newestGatewayKeysFirst(keys).map((k) => (
               <li key={k.kid} className="wr-gw__row">
                 <span className="wr-gw__kid" style={{ fontFamily: FONT_MONO }}>{k.kid}</span>
                 <span className="wr-gw__when">{gatewayKeyLine(k)}</span>
