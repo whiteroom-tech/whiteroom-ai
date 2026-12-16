@@ -54,15 +54,18 @@ export function Actuals({ planId, view, savedAt, preview = false }: {
   const done = () => { if (!preview) router.refresh(); };
   // Record a month and Track actuals open when due (useRowOpen: nothing shuts a row by itself). Once, on arrival:
   // #actuals with months recorded opens By month (a month saved later, the hash still there, doesn't).
+  // "Due" depends on the clock, so it is read only after mount: the server's markup and the first client render are
+  // the same (all closed), and the rows open right after.
   const hasMonths = !!link && months.length > 0;
-  const now = Date.now();
+  const [now, setNow] = useState<number | null>(null);
   const [reportOpen, toggleReport, setReportOpen] = useRowOpen([]);
   useEffect(() => {
+    setNow(Date.now());
     if (hasMonths && window.location.hash === '#actuals') setReportOpen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- on arrival only, on purpose (see above)
   }, []);
-  const [recordOpen, toggleRecord] = useRowOpen([], recordMonthDue(view, months.map((m) => m.month), now));
-  const [trackOpen, toggleTrack, setTrackOpen] = useRowOpen([], trackActualsDue(view, savedAt, now));
+  const [recordOpen, toggleRecord] = useRowOpen([], now !== null && recordMonthDue(view, months.map((m) => m.month), now));
+  const [trackOpen, toggleTrack, setTrackOpen] = useRowOpen([], now !== null && trackActualsDue(view, savedAt, now));
 
   const leadWarn = report?.lead && (report.lead.kind === 'quality' || report.lead.kind === 'partial');
   return (

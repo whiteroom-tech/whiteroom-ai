@@ -266,3 +266,26 @@ describe('arriving from Performance (#actuals)', () => {
     expect(expanded('bc-report-button')).toBe('false');
   });
 });
+
+describe('the rows that open when due, and the first paint', () => {
+  it('the server’s markup and the first client render agree (all closed, no clock read), then Record a month opens', async () => {
+    const { renderToString } = await import('react-dom/server');
+    const { hydrateRoot } = await import('react-dom/client');
+    // Day 5 of the month, last month not recorded: Record a month is due.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-05T12:00:00Z'));
+    const v = view({ recordable: ['2026-11', '2026-10'] });
+    const html = renderToString(h(Actuals, { planId: ID, view: v }));
+    expect(html).toMatch(/<button[^>]*id="bc-record-button"[^>]*aria-expanded="false"/);
+    el = document.createElement('div');
+    el.innerHTML = html;
+    document.body.appendChild(el);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await act(async () => { root = hydrateRoot(el, h(Actuals, { planId: ID, view: v })); });
+    // No hydration mismatch; once mounted, the due row opens.
+    expect(errors.mock.calls.filter((c) => /hydrat/i.test(String(c[0])))).toEqual([]);
+    expect($('#bc-record-button').getAttribute('aria-expanded')).toBe('true');
+    errors.mockRestore();
+    vi.useRealTimers();
+  });
+});
