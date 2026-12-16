@@ -47,7 +47,7 @@ describe('Live feed, a closed row', () => {
     expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(button.getAttribute('aria-controls')).toBe('home-live-feed-panel');
     expect(text(button)).toBe('›Live feedWhat agents said and did. Kept 72 hours, not part of the audit record.');
-    expect(button.getAttribute('title')).toBe('Opens the private detail, with credentials removed. Nothing is loaded until you click.');
+    expect(button.getAttribute('title')).toBe('Shows full detail, credentials removed. Loads only when you open it.');
     // The ⓘ is beside the heading's button, never inside it.
     expect(button.querySelector('button')).toBeNull();
     expect(el.querySelector('[aria-label^="What is this?"]')).not.toBeNull();

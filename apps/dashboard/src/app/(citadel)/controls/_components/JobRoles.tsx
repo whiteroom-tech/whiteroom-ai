@@ -104,7 +104,7 @@ export function JobRolesPanel({ view, roles, rules, agents, busy, onView, onOpen
       </div>
       {roles.length === 0 && (
         <>
-          <p style={{ margin: 0 }}>A job role groups agents that do the same work, so one set of rules covers them all.</p>
+          <p style={{ margin: 0 }}>A job role groups agents that do the same work. Its rules cover them all.</p>
           <p className="ctl-cap" style={{ margin: 0 }}>Optional. Today’s rules keep working.</p>
         </>
       )}
@@ -286,7 +286,7 @@ function RoleDetail({ role, roles, rules, agents, busy, back, close, onOpenRule,
         title={mine.length ? `${role.name} can’t be deleted yet` : `Delete ${role.name}?`}
         tone={mine.length ? "neutral" : "danger"}
         body={mine.length ? (
-          <p style={{ margin: 0 }}>{mine.length} {mine.length === 1 ? "rule follows" : "rules follow"} it. Move each to another scope or remove it first, so no rule is dropped or widened by accident.</p>
+          <p style={{ margin: 0 }}>{mine.length} {mine.length === 1 ? "rule follows" : "rules follow"} it. Move each to another scope or remove it first.</p>
         ) : (<>
           <p style={{ margin: "0 0 8px" }}>{n ? `${n === 1 ? "Its agent is" : `Its ${n} agents are`} left with no job role: ${role.agents.map((a) => a.id).join(", ")}.` : "No agents are in it."} This can’t be undone.</p>
           {deleteError && <p className={css.err} role="alert">{deleteError}</p>}

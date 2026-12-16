@@ -41,7 +41,7 @@ describe('Settings as in the mockup', () => {
     // Profile and Audit trail are closed rows: title, its one-line value, then the sub-line in the body.
     expect(t).toContain('Profile A · Browser time zone (your local zone) How you appear across the dashboard');
     expect(t).toContain('Plan Limits apply to every fleet on the account');
-    expect(t).toMatch(/Audit trail 939 of 2,045 events checked \(45%\) · .{1,20} · nothing recorded missing Every event is linked to the one before it/);
+    expect(t).toMatch(/Audit trail 939 of 2,045 events checked \(45%\) · .{1,20} · nothing recorded missing Each event is linked to the one before it, so a check shows any change or deletion/);
     expect(t).not.toContain('Audit integrity');
     expect(t).toContain('Time zone');
     expect(t).toMatch(/Dates and days use your browser.{1,8}s time zone/);
@@ -59,7 +59,7 @@ describe('Settings as in the mockup', () => {
   });
 
   it('says when the fleet limit is reached', () => {
-    expect(view(1)).toContain('At the limit: another one is refused');
+    expect(view(1)).toContain('At the limit. New ones are refused.');
   });
 });
 

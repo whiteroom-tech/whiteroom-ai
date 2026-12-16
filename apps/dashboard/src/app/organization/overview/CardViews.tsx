@@ -31,7 +31,7 @@ export function FleetsView({ fleets, unavailable, agents, metric, label, onFleet
             <span className="wr-org-mono" style={{ display: 'block', fontWeight: 600, overflowWrap: 'anywhere' }}>{r.f}</span>
             <span style={{ display: 'block', fontSize: 'var(--fs-sm)', color: 'var(--tx3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label(r.f)}</span>
           </span>
-          {unavailable.has(r.f) ? <span style={{ color: 'var(--warn)', fontSize: 'var(--fs-sm)' }}>Not available right now</span> : <>
+          {unavailable.has(r.f) ? <span style={{ color: 'var(--warn)', fontSize: 'var(--fs-sm)' }}>Not available</span> : <>
           <SplitBar height={10} total={max} tabStop={false} label={`${r.f} by model provider`} format={(v) => metricText(metric, v, 0)}
             parts={PROVIDERS.filter((p) => r.byP.get(p)).map((p) => ({ label: p, value: r.byP.get(p)!, token: PROVIDER_TOKEN[p] }))} />
           <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>

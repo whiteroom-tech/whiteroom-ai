@@ -38,7 +38,7 @@ export function bedrockRoleRequest(roleArn: string, externalId: string, region: 
   if (!REGION_RE.test(reg)) return { ok: false, error: 'Region must look like a real AWS region, e.g. us-east-1.' };
   if (!EXTERNAL_ID_RE.test(ext)) {
     if (!EXTERNAL_ID_CHARSET_RE.test(ext)) return { ok: false, error: 'External ID can only contain letters, digits, and + = , . @ : / -.' };
-    if (ext.length < 20) return { ok: false, error: 'External ID must be at least 20 characters — use the generated one, or your own random value.' };
+    if (ext.length < 20) return { ok: false, error: 'External ID must be at least 20 characters. Use the generated one, or your own random value.' };
     return { ok: false, error: 'External ID must be 1224 characters or fewer.' };
   }
 

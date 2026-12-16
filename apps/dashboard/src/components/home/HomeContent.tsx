@@ -258,7 +258,7 @@ export function HomeContent({ fleetId, authKey, onAuthError, onUpdated, refreshS
       onUpdated?.(Date.now(), false, emptyRef.current);
     } catch (e) {
       if (stale()) return;
-      if (isAuthError(e)) { onAuthError?.('Session expired. Please sign in again.'); return; }
+      if (isAuthError(e)) { onAuthError?.('Session expired. Sign in again.'); return; }
       // Keep the last good data on screen and say so (README › Live updates).
       setFailing(true);
       onUpdated?.(null, true, emptyRef.current);

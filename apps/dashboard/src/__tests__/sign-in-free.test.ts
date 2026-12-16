@@ -16,7 +16,7 @@ const { SignInView, emailLinkError } = await import('@/app/sign-in/sign-in-view'
 const { signInDestination } = await import('@/lib/callback-url');
 const { signInviteCookie } = await import('@/lib/free-invite');
 
-const TODAY = 'New here? Signing in creates your account and provisions your fleet.';
+const TODAY = 'New here? Signing in creates your account and sets up your fleet.';
 const FREE = 'New here? Signing in creates your Free account and opens your Sandbox.';
 
 const html = async () => renderToStaticMarkup(await SignInPage());
@@ -89,6 +89,6 @@ describe('a failed email-link request', () => {
     expect(emailLinkError('AccessDenied')).toBe('That account is not allowed to sign in.');
   });
   it('asks anyone else to try again', () => {
-    expect(emailLinkError('Configuration')).toBe('Could not send the sign-in link. Please try again.');
+    expect(emailLinkError('Configuration')).toBe('Couldn’t send the sign-in link. Try again.');
   });
 });

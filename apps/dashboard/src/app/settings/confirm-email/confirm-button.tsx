@@ -28,7 +28,7 @@ export function ConfirmButton({
         if (res.ok && res.newEmail) {
           router.replace(`/settings/confirm-email?done=${encodeURIComponent(res.newEmail)}`);
         } else {
-          router.replace(`/settings/confirm-email?error=${encodeURIComponent(res.error ?? 'Could not confirm that email.')}`);
+          router.replace(`/settings/confirm-email?error=${encodeURIComponent(res.error ?? 'Couldn’t confirm that email.')}`);
         }
       }}
       style={{

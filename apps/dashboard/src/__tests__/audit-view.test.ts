@@ -281,7 +281,7 @@ describe('Audit trail view', () => {
   it('says so on an engine that can’t check the audit trail, where Settings hides the card', async () => {
     api.integrity.mockRejectedValue(new WhiteRoomApiError('HTTP 400', 400, 'Unknown action.'));
     const m = await mount(h(AuditTrailView));
-    expect(m.el.textContent).toContain('This engine can’t check the audit trail yet.');
+    expect(m.el.textContent).toContain('This WhiteRoom version can’t check the audit trail yet.');
     m.root.unmount();
     const s = await mount(h(AuditIntegritySection));
     expect(s.el.textContent).toBe('');

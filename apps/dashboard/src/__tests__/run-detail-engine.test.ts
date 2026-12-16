@@ -101,7 +101,7 @@ describe('run page when rule actions can’t be read', () => {
     const root = createRoot(el);
     await act(async () => { root.render(h(RunDetail, { fleetId: 'f1', runId: 'a~4' })); });
     await flush();
-    expect(el.textContent).toContain('Rule activity for this run couldn’t be read just now.');
+    expect(el.textContent).toContain('Couldn’t load rule activity for this run.');
     await act(async () => root.unmount());
     el.remove();
   });

@@ -69,7 +69,7 @@ export default function DashboardPage() {
     }
 
     void handleUser(session.user).catch(() => {
-      setProvisionError('Could not load your fleet. Please reload and try again.');
+      setProvisionError('Couldn’t load your fleet. Reload to try again.');
       setLoading(false);
     });
   }, [status, session, router]);

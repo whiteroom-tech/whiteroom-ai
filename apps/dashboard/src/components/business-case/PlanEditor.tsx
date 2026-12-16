@@ -136,7 +136,7 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
     setNotice('');
     if (!doc) {
       setTouched(new Set(draft.scenarios.flatMap((s) => [...NUMERIC_KEYS, 'reduction', 'accBefore', 'accAfter', 'notes'].map((k) => `${s.key}.${k}`))));
-      setError({ text: 'Some inputs need fixing before you can save. They are marked in Assumptions.' });
+      setError({ text: 'Fix the inputs marked in Assumptions before saving.' });
       setOpen((o) => ({ ...o, assumptions: true }));
       return;
     }
@@ -158,7 +158,7 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
     setDraft(nextDraft);
     setBaseline(JSON.stringify(nextDraft));
     dirtyRef.current = false;
-    setNotice(asCopy ? 'Saved as a copy. You are now editing the copy.' : 'Saved.');
+    setNotice(asCopy ? 'Saved as a copy. You’re now editing the copy.' : 'Saved.');
     if (!saved || asCopy || saved.id !== next.id) router.replace(`${ROUTES.businessCase}/${next.id}`);
   }
 
@@ -241,7 +241,7 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
                 <CashByMonth draft={draft} results={results} />
               </div>
             </CardRow>
-            <p className="wr-cap wr-pcard__foot">Freed-up hours aren&rsquo;t money until spending goes down. A blank box means you don&rsquo;t know yet; 0 means zero.</p>
+            <p className="wr-cap wr-pcard__foot">Freed-up hours aren&rsquo;t money until spending goes down. A blank box means you don&rsquo;t know yet. 0 means zero.</p>
           </SectionCard>
           {saved && actuals && <Actuals planId={saved.id} view={actuals} savedAt={saved.updatedAt} preview={preview} />}
         </div>
@@ -435,7 +435,7 @@ function CashByMonth({ draft, results }: { draft: Draft; results: Partial<Record
         </tbody>
       </table>
     </div>
-    <p className="wr-cap">Starts at minus the setup cost; each month adds the spending that falls, less the running cost.</p>
+    <p className="wr-cap">Starts at minus the setup cost. Each month adds the spending that falls, less the running cost.</p>
   </>;
 }
 

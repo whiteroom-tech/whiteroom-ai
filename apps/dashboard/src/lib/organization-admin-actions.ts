@@ -23,7 +23,7 @@ function refused(err: unknown): { ok: false; error: string } {
   if (err instanceof NotAdminError) return { ok: false, error: 'Not allowed.' };
   if (err instanceof OrgError) return { ok: false, error: err.message };
   console.error('[organizations] admin action failed');
-  return { ok: false, error: 'Something went wrong. Please try again.' };
+  return { ok: false, error: 'Something went wrong. Try again.' };
 }
 
 async function staff(orgId: unknown): Promise<MutationContext> {

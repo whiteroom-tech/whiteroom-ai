@@ -40,7 +40,7 @@ export const SANDBOX_LEAD = 'Test your agent before it goes live. Nothing here t
 /** Under "Try a sample agent" on the Connect step (spec sandbox-sample-agent §5.1). */
 export const SAMPLE_OFFER = 'Watch our sample agent go through the checks. About a minute, on our key.';
 /** Connecting your own key over the sample. */
-export const SAMPLE_REPLACE = 'This replaces the sample. Its calls and results are cleared; your rules stay.';
+export const SAMPLE_REPLACE = 'This replaces the sample and clears its calls and results. Your rules stay.';
 
 /** /dev/sandbox-v2: a fixed state instead of the engine. Actions change only the page. */
 export interface SandboxHomePreview {
@@ -519,7 +519,7 @@ export function SandboxHome({ fleet, preview, onUnavailable, planLine, secondary
       open={confirm === 'rotate'}
       tone="neutral"
       title="Get a new Sandbox URL?"
-      body="Your current Sandbox URL and key stop working at once. We’ll show the new ones, ready to copy."
+      body="Your current Sandbox URL and key stop working at once. We’ll show the new ones."
       confirmLabel="Get a new URL"
       busy={busy}
       onConfirm={() => void act('rotate')}
@@ -528,7 +528,7 @@ export function SandboxHome({ fleet, preview, onUnavailable, planLine, secondary
     <ConfirmDialog
       open={confirm === 'reset'}
       title="Reset your Sandbox?"
-      body="This clears its calls and check results. Your rules and key stay, so your agent keeps working."
+      body="This clears its calls and check results. Your rules and key stay."
       confirmLabel="Reset Sandbox"
       busy={busy}
       onConfirm={() => void act('reset')}
@@ -611,7 +611,7 @@ function RunOneCommand({ provider }: { provider: string }) {
 export function ReturnSetup({ prefix, busy, onNewUrl }: { prefix: string; busy: boolean; onNewUrl: () => void }) {
   return <>
     <p className={v.text}>
-      Your agent uses the Sandbox URL that starts with <span className={v.mono}>{prefix}</span>. Run it as you normally do and checks start by themselves.
+      Your agent uses the Sandbox URL that starts with <span className={v.mono}>{prefix}</span>. Run it as usual. Checks start on its first call.
     </p>
     <button type="button" className={v.linkButton} onClick={onNewUrl} disabled={busy}>Lost the URL? Get a new one</button>
   </>;

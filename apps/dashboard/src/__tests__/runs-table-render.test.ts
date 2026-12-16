@@ -453,7 +453,7 @@ describe('Runs › Export', () => {
     api.list.mockResolvedValueOnce({ runs: [run(1)], total: 1, cursor: null }).mockResolvedValue({ unsupported: true });
     m = await mount();
     await openAndDownload(m);
-    expect(m.text()).toContain('This engine can’t list runs yet, so there’s nothing to export.');
+    expect(m.text()).toContain('This WhiteRoom version can’t list runs yet, so there’s nothing to export.');
     m.root.unmount();
   });
 });

@@ -9,10 +9,10 @@ import { dayKey, viewerZone } from '@/lib/zone-time';
 export const SANDBOX_DAILY_CALLS = 1000;
 
 export { NETWORK_LINE } from '@/lib/plan-banner-shared';
-export const FREE_PAUSED_LINE = 'Sandbox isn’t taking new runs right now. Nothing you set up is lost. Try again later.';
-export const FREE_PAUSED_STOPPED = 'Stopped: Sandbox isn’t taking runs right now. Run it again later.';
+export const FREE_PAUSED_LINE = 'Sandbox isn’t taking new runs. Your setup is kept. Try again later.';
+export const FREE_PAUSED_STOPPED = 'Stopped: Sandbox isn’t taking runs. Run it again later.';
 export const SANDBOX_BUSY_LINE = 'Sandbox is busy. Try again in a moment.';
-export const DB_UNAVAILABLE_LINE = 'Sandbox can’t take calls right now. Try again in a moment.';
+export const DB_UNAVAILABLE_LINE = 'Sandbox can’t take calls. Try again in a moment.';
 export const SAMPLE_BUDGET_LINE = 'Our sample agent is done for today. You can still use your own key.';
 
 /** Busy answers: a read is retried quietly, a refused button press says SANDBOX_BUSY_LINE. */

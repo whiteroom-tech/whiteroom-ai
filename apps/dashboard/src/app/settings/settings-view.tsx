@@ -138,9 +138,9 @@ export function SettingsView({
   useLinkedSection(sections);
   const [banner, setBanner] = useState<Notice>(
     billingResult === 'success'
-      ? { tone: 'ok', text: 'Subscription active. It can take a moment for new limits to reach your fleets.' }
+      ? { tone: 'ok', text: 'Subscription active. New limits can take a moment to reach your fleets.' }
       : billingResult === 'cancelled'
-        ? { tone: 'bad', text: 'Checkout cancelled — nothing was charged.' }
+        ? { tone: 'bad', text: 'Checkout cancelled. You weren\'t charged.' }
         : null,
   );
 
@@ -518,7 +518,7 @@ function Meter({ label, used, limit, over }: { label: string; used: number; limi
       <div className="wr-settings-stat__num" style={{ color: over ? 'var(--warn)' : undefined }}>{used} / {limit}</div>
       {over
         ? <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 500, color: 'var(--warn)' }}>{over}</div>
-        : used >= limit && <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 500, color: 'var(--tx2)' }}>At the limit: another one is refused</div>}
+        : used >= limit && <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 500, color: 'var(--tx2)' }}>At the limit. New ones are refused.</div>}
     </div>
   );
 }
@@ -749,7 +749,7 @@ export function DangerSection({ account, closing, pending }: { account: AccountO
 
   const deleting = closing?.reason === 'deleted' ? closing : null;
   const keep = (
-    <Button variant="secondary" disabled={pending || busy} onClick={() => void act(cancelAccountDeletion, 'Could not keep the account.')}>
+    <Button variant="secondary" disabled={pending || busy} onClick={() => void act(cancelAccountDeletion, 'Couldn’t keep the account.')}>
       {busy ? 'Keeping…' : 'Keep my account'}
     </Button>
   );
@@ -775,7 +775,7 @@ export function DangerSection({ account, closing, pending }: { account: AccountO
       <Section title="Delete account" tone="danger" row={scheduledRow}>
         {text(<>{closingMessage(deleting, Date.now(), timeZone)} Until then you can {exportLink} or cancel. The audit trail is kept for {AUDIT_KEPT}.</>)}
         {errorLine}
-        <Button variant="secondary" disabled={pending || busy} onClick={() => void act(cancelAccountDeletion, 'Could not cancel the deletion.')}>
+        <Button variant="secondary" disabled={pending || busy} onClick={() => void act(cancelAccountDeletion, 'Couldn’t cancel the deletion.')}>
           {busy ? 'Cancelling…' : 'Cancel deletion'}
         </Button>
       </Section>
@@ -820,7 +820,7 @@ export function DangerSection({ account, closing, pending }: { account: AccountO
             <Button
               variant="danger-fill"
               disabled={!matches || busy}
-              onClick={() => void act(() => deleteAccount(confirm), 'Could not delete the account.')}
+              onClick={() => void act(() => deleteAccount(confirm), 'Couldn’t delete the account.')}
             >
               {busy ? 'Deleting…' : `Delete in ${CLOSE_WINDOW_DAYS} days`}
             </Button>

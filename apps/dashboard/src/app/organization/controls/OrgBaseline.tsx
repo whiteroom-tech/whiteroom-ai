@@ -146,7 +146,7 @@ export function OrgBaselineCard({ data, fleets, fleetIds, windowDays, actions = 
         <Panel title="Org baseline" actions={<span className="wr-orgb-cap">Rules every fleet in the org starts with</span>} bodyPadding={0}>
           <div className="wr-orgb-empty">
             <div style={{ fontSize: 'var(--fs-md)', fontWeight: 600 }}>No org rules yet.</div>
-            <p className="wr-orgb-hint" style={{ maxWidth: '62ch', margin: 0 }}>Set them once and every fleet gets them. They start in Watch, so nothing is blocked until you choose.</p>
+            <p className="wr-orgb-hint" style={{ maxWidth: '62ch', margin: 0 }}>Set them once and every fleet gets them. They start in Watch until you choose Enforce.</p>
             <Button variant="primary" size={36} onClick={() => setSheet(true)} disabled={cov.eligible.length === 0}>Set up baseline</Button>
             {cov.eligible.length === 0 && <p className="wr-orgb-hint" style={{ margin: 0 }}>Your members have no fleets to set rules on yet. Sandbox fleets never get org rules.</p>}
           </div>
@@ -344,7 +344,7 @@ function AttentionPanel({ attention, covered, actions, onRetried }: { attention:
   return (
     <div className="wr-orgb-side">
       <SideHead kick="Org baseline" title={attention.length ? 'Needs attention' : 'Every fleet is up to date'} />
-      {attention.length === 0 && <p className="wr-orgb-hint">{covered === 0 ? 'No fleet gets org rules right now.' : covered === 1 ? 'Your 1 fleet has every org rule.' : `All ${covered} fleets have every org rule.`}</p>}
+      {attention.length === 0 && <p className="wr-orgb-hint">{covered === 0 ? 'No fleet gets org rules yet.' : covered === 1 ? 'Your 1 fleet has every org rule.' : `All ${covered} fleets have every org rule.`}</p>}
       {attention.map((a) => <AttentionRow key={a.fleetId} a={a} what={attentionWhat(a)} retry={retry} />)}
       <p className="wr-orgb-hint">Pick a rule to change it. Before you choose Enforce, you’ll see what it would have done.</p>
     </div>
@@ -700,7 +700,7 @@ export function SetupSheet({ open, onClose, start: initial, eligible, excluded, 
         <div>
           <div className="wr-orgb-kick">Org baseline</div>
           <h2 id="orgb-sheet-title" className="wr-orgb-title" style={{ fontSize: 'var(--fs-xl)' }}>Rules every fleet starts with</h2>
-          <p className="wr-orgb-hint" style={{ margin: '6px 0 0' }}>All start in Watch: nothing is blocked until you choose Enforce.</p>
+          <p className="wr-orgb-hint" style={{ margin: '6px 0 0' }}>All start in Watch until you choose Enforce.</p>
         </div>
         {row('model_allowlist', <>
           {fields('model_allowlist')}

@@ -116,7 +116,7 @@ function HealthRow({ fleetId, frequency, onStatus, preview = false, onFail }: { 
     try {
       const s = await alertsSetHealth(fleetId, next, browserZone());
       // null: this engine doesn't have health check alerts, so nothing was saved.
-      if (!s) throw new Error('This engine doesn’t support health check alerts yet.');
+      if (!s) throw new Error('Health check alerts aren’t available on this WhiteRoom version yet.');
       onStatus(s);
       setNote({ ok: true, text: 'Saved.' });
     } catch (e) {

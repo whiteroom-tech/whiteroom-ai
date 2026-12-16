@@ -91,7 +91,7 @@ describe("Past tests", () => {
   it("says when there are no tests yet, and links the sample report (the demo, §7)", () => {
     const html = renderToStaticMarkup(createElement(PastTests, { preview: [] }));
     expect(html).toContain("No tests yet.");
-    expect(html).toContain('href="/sandbox/practice?demo=1">See a sample report</a> to see what you’ll get.');
+    expect(html).toContain('href="/sandbox/practice?demo=1">See a sample report</a>.');
   });
 
   it("shows only what history keeps, and says the rest isn't kept", () => {

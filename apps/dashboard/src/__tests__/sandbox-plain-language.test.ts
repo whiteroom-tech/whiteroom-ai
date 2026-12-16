@@ -43,7 +43,7 @@ describe('Sandbox plain language', () => {
     }) as unknown as Parameters<typeof checkGuidance>[2];
     const waiting = checkGuidance('core.handoff', 'waiting', live(0.5), 'anthropic');
     expect(waiting.detail).toBe('About 1:30 until the long-task check.');
-    expect(waiting.action).toBe('Keep your agent making calls. The check runs on its own.');
+    expect(waiting.action).toBe('Keep your agent making calls.');
     expect(checkGuidance('core.handoff', 'waiting', live(2), 'anthropic').detail).toBe('Ready for the long-task check. It happens on your agent’s next call.');
     expect(checkGuidance('core.resume', 'waiting', live(2), 'anthropic').detail).toBe('Happens after the long-task check.');
     for (const g of [waiting, checkGuidance('core.resume', 'waiting', live(2), 'anthropic')]) {

@@ -117,13 +117,13 @@ export function PracticeRunView({ run, code, keyChoice = null, now, busy, headin
     <div className={p.wrap}>
       <h2 ref={heading} className={s.pageTitle} tabIndex={-1} style={{ fontFamily: FONT_DISPLAY }}>{title}</h2>
       {run.lifecycle === 'draft' ? <>
-        <p className={s.pageSub}>On the computer where your agent runs. This page updates on its own once the test starts.</p>
+        <p className={s.pageSub}>On the computer where your agent runs. This page updates once the test starts.</p>
         <div className={s.card}>
           <TerminalSteps run={run} code={code} keyChoice={keyChoice} now={now} busy={busy} onNewCode={onNewCode} />
           <p className={s.small} role="status">Waiting for the CLI to start the test…</p>
         </div>
       </> : <>
-        {lost && <div className={s.error} role="alert">Lost contact with your computer. Check it’s awake and online, with the terminal still open. The test ends on its own after 5 minutes without contact.</div>}
+        {lost && <div className={s.error} role="alert">Lost contact with your computer. Check it’s awake and online, with the terminal still open. The test ends after 5 minutes without contact.</div>}
         <div className={s.card}>
           <p style={{ color: 'var(--tx)' }}>{run.lifecycle !== 'finalizing' ? progressLine(run, now) : allDone(run) ? 'Every practice task is done. The result shows here in a moment.' : 'Working out the result from the practice tasks that ran. It shows here in a moment.'}</p>
         </div>

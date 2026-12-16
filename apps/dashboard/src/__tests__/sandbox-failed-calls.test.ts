@@ -60,8 +60,8 @@ describe('failedCallsOf', () => {
 
 describe('failed call copy, per provider and status', () => {
   it('names the provider and the status', () => {
-    expect(failedCallsCheckDetail(failed(401), 'azure-openai')).toBe('1 call failed — Azure OpenAI refused the key (HTTP 401).');
-    expect(failedCallsCheckDetail(failed(403, 'upstream_error', 2), 'anthropic')).toBe('2 calls failed — Anthropic refused the key (HTTP 403).');
+    expect(failedCallsCheckDetail(failed(401), 'azure-openai')).toBe('1 call failed: Azure OpenAI refused the key (HTTP 401).');
+    expect(failedCallsCheckDetail(failed(403, 'upstream_error', 2), 'anthropic')).toBe('2 calls failed: Anthropic refused the key (HTTP 403).');
     expect(failedCallReason(failed(404), 'foundry')).toBe('Claude on Azure (Foundry) couldn’t find the model (HTTP 404)');
     expect(failedCallReason(failed(429), 'openai')).toBe('OpenAI hit a rate limit or quota (HTTP 429)');
     expect(failedCallReason(failed(502, 'upstream_unreachable'), 'bedrock-mantle')).toBe('AWS Bedrock couldn’t be reached');
@@ -113,7 +113,7 @@ describe('Checks › Your agent connects', () => {
 
   it('with failures and no call back: the failure and what to check', () => {
     const g = checkGuidance('core.connect', undefined, run({ failedCalls: failed(401, 'upstream_error', 2) }), 'azure-openai');
-    expect(g.detail).toBe('2 calls failed — Azure OpenAI refused the key (HTTP 401).');
+    expect(g.detail).toBe('2 calls failed: Azure OpenAI refused the key (HTTP 401).');
     expect(g.action).toMatch(/Azure OpenAI resource/);
     expect(g.failed).toBe(true);
   });
@@ -162,7 +162,7 @@ describe('the page, with a test whose calls fail', () => {
     expect(html).toContain('aria-label="Failed"');
     expect(html).toContain('Your agent’s call reached WhiteRoom, but Azure OpenAI refused it (HTTP 401): Invalid API key.');
     expect(html).toContain('aria-label="Calls failed"');
-    expect(html).toContain('2 calls failed — Azure OpenAI refused the key (HTTP 401).');
+    expect(html).toContain('2 calls failed: Azure OpenAI refused the key (HTTP 401).');
     expect(html).toContain('1 agent · 0 calls · 2 failed · newest first');
     expect(html).not.toContain('No calls yet.');
   });

@@ -78,9 +78,9 @@ export function OrganizationView({
             {!org && invitations.length === 0 && (
               <Panel title="You're not part of an organization">
                 <p style={{ fontSize: 'var(--fs-md)', color: 'var(--tx2)', margin: 0, maxWidth: '64ch' }}>
-                  Organizations let an enterprise team see every member&apos;s agent fleets in one place. They&apos;re set up
-                  by WhiteRoom for enterprise customers — if your company has one, ask its owner to invite you. To start
-                  one, contact <a href="mailto:sales@whiteroom.tech" style={{ color: 'var(--brand)' }}>sales@whiteroom.tech</a>.
+                  Organizations let an enterprise team see every member&apos;s agent fleets. WhiteRoom sets them up for
+                  enterprise customers. If your company has one, ask its owner to invite you. To start one,
+                  contact <a href="mailto:sales@whiteroom.tech" style={{ color: 'var(--brand)' }}>sales@whiteroom.tech</a>.
                 </p>
               </Panel>
             )}
@@ -164,7 +164,7 @@ export function LeavePanel() {
   return (
     <Panel
       title="Leave organization"
-      subtitle="Your fleets stay yours and keep running. The organization just stops being able to see them."
+      subtitle="Your fleets stay yours and keep running. The organization stops seeing them."
       action={
         <button
           disabled={pending}

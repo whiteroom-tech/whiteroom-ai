@@ -165,7 +165,7 @@ describe('requestEmailChange', () => {
   it('fails the same way for either kind of address when the email can\'t be sent', async () => {
     for (const taken of [false, true]) {
       vi.mocked(sendEmail).mockRejectedValueOnce(new Error('down'));
-      expect(await request(taken)).toEqual({ ok: false, error: 'Could not send the confirmation email.' });
+      expect(await request(taken)).toEqual({ ok: false, error: 'Couldn’t send the confirmation email.' });
     }
   });
 
@@ -180,7 +180,7 @@ describe('requestEmailChange', () => {
   it("doesn't count a request whose email couldn't be sent", async () => {
     for (let i = 0; i < EMAIL_CHANGES_PER_WINDOW + 2; i++) {
       vi.mocked(sendEmail).mockRejectedValueOnce(new Error('down'));
-      expect(await request(false)).toEqual({ ok: false, error: 'Could not send the confirmation email.' });
+      expect(await request(false)).toEqual({ ok: false, error: 'Couldn’t send the confirmation email.' });
     }
     expect(await request(false)).toEqual({ ok: true });
   });

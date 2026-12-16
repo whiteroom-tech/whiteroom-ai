@@ -159,7 +159,7 @@ export async function updateProfile(input: {
 
   const timezone = input.timezone?.trim() || null;
   if (timezone && !isValidTimezone(timezone)) {
-    return { ok: false, error: 'That is not a recognised timezone.' };
+    return { ok: false, error: 'That isn’t a known time zone.' };
   }
 
   await db().query(
@@ -230,7 +230,7 @@ export async function requestEmailChange(newEmailRaw: string): Promise<ActionRes
   const userId = await requireUserId();
   const newEmail = newEmailRaw.trim().toLowerCase();
 
-  if (!isValidEmail(newEmail)) return { ok: false, error: 'That does not look like an email address.' };
+  if (!isValidEmail(newEmail)) return { ok: false, error: 'That doesn’t look like an email address.' };
 
   const { rows: userRows } = await db().query(`SELECT email FROM users WHERE id = $1`, [userId]);
   const currentEmail: string | null = userRows[0]?.email ?? null;
@@ -284,7 +284,7 @@ export async function requestEmailChange(newEmailRaw: string): Promise<ActionRes
     // ever received.
     await db().query(`DELETE FROM email_change_requests WHERE user_id = $1 AND token_hash = $2`, [userId, hashToken(token)]);
     returnEmailChange(userId);
-    return { ok: false, error: 'Could not send the confirmation email.' };
+    return { ok: false, error: 'Couldn’t send the confirmation email.' };
   }
   // The current address hears about it too, so a borrowed session can't move
   // the account quietly. A failed notice never blocks the change.
@@ -380,7 +380,7 @@ export async function confirmEmailChange(token: string): Promise<
     return { ok: true, newEmail: req.new_email };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
-    return { ok: false, error: 'Could not confirm that email.' };
+    return { ok: false, error: 'Couldn’t confirm that email.' };
   } finally {
     client.release();
   }
@@ -447,7 +447,7 @@ export async function deleteAccount(confirmEmail: string): Promise<ActionResult>
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     console.error('[account] deletion failed:', err instanceof Error ? err.message : 'unknown error');
-    return { ok: false, error: 'Could not delete the account.' };
+    return { ok: false, error: 'Couldn’t delete the account.' };
   } finally {
     client.release();
   }
@@ -500,7 +500,7 @@ export async function cancelAccountDeletion(): Promise<ActionResult> {
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     console.error('[account] cancelling the deletion failed:', err instanceof Error ? err.message : 'unknown error');
-    return { ok: false, error: 'Could not cancel the deletion.' };
+    return { ok: false, error: 'Couldn’t cancel the deletion.' };
   } finally {
     client.release();
   }

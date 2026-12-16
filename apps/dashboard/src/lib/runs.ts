@@ -653,8 +653,8 @@ export function ruleActivityFooter(actions: RunRuleAction[]): string {
   const watch = actions.some((a) => a.mode !== 'enforce');
   const enforce = actions.some((a) => a.mode === 'enforce');
   if (watch && !enforce) return 'These rules are in Watch, so the calls went through.';
-  if (enforce && !watch) return 'These rules are set to Enforce, so they acted.';
-  return 'Rules in Watch let their calls through; rules set to Enforce acted.';
+  if (enforce && !watch) return 'These rules are in Enforce, so they acted.';
+  return 'Rules in Watch let their calls through. Rules in Enforce acted.';
 }
 
 /** The Rule activity header link: one rule opens itself in Controls, several open Controls. */

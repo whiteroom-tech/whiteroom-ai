@@ -143,7 +143,7 @@ export async function startCheckout(plan: string): Promise<UrlResult> {
       return { ok: false, error: 'Cancel the account deletion before choosing a plan.' };
     }
     if (hasLiveSubscription(await getSubscriptionRow(user.id))) {
-      return { ok: false, error: 'You already have a subscription — change plans from Manage billing.' };
+      return { ok: false, error: 'You already have a subscription. Change plans from Manage billing.' };
     }
     const customerId = await ensureCustomer(user.id, user.email);
     const base = appOrigin();
@@ -223,7 +223,7 @@ export async function openBillingPortal(): Promise<UrlResult> {
     userId = user.id;
     const sub = await getSubscriptionRow(user.id);
     if (!isStripeCustomerId(sub?.stripeCustomerId)) {
-      return { ok: false, error: 'No billing account yet — subscribe to a plan first.' };
+      return { ok: false, error: 'No billing account yet. Subscribe to a plan first.' };
     }
 
     const session = await stripe().billingPortal.sessions.create({
@@ -233,7 +233,7 @@ export async function openBillingPortal(): Promise<UrlResult> {
     return { ok: true, url: session.url };
   } catch (err) {
     // A customer from another Stripe account (or deleted) has no billing here yet.
-    if (isResourceMissing(err)) return { ok: false, error: 'No billing account yet — subscribe to a plan first.' };
+    if (isResourceMissing(err)) return { ok: false, error: 'No billing account yet. Subscribe to a plan first.' };
     logStripeFailure('billing portal', userId, err);
     return { ok: false, error: 'Could not open the billing portal.' };
   }

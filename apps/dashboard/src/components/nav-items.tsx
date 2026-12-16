@@ -50,7 +50,7 @@ export const NAV: NavGroup[] = [
   {
     group: null,
     items: [
-      { key: 'home', href: ROUTES.home, label: 'Overview', tip: 'Does anything need you, and what is the fleet doing right now', also: ['/fleet'] },
+      { key: 'home', href: ROUTES.home, label: 'Overview', tip: 'What needs you, and what the fleet is doing', also: ['/fleet'] },
       { key: 'controls', href: ROUTES.controls, label: 'Controls', tip: 'Rules for your agents, and what they do when one is broken' },
     ],
   },
@@ -58,8 +58,8 @@ export const NAV: NavGroup[] = [
     group: 'Monitor',
     items: [
       { key: 'performance', href: ROUTES.performance, label: 'Performance and Cost', short: 'Performance', tip: 'Cost, savings, errors and unusual behaviour over time' },
-      { key: 'runs', href: ROUTES.runs, label: 'Audit', tip: 'Every run by every agent, and the check and download of your audit trail' },
-      { key: 'businessCase', href: ROUTES.businessCase, label: 'Business case', tip: 'Will an agent pay for itself, and is it doing so', needs: 'businessCase' },
+      { key: 'runs', href: ROUTES.runs, label: 'Audit', tip: 'All agent runs, plus checking and downloading your audit trail' },
+      { key: 'businessCase', href: ROUTES.businessCase, label: 'Business case', tip: 'Whether an agent pays for itself, planned and actual', needs: 'businessCase' },
     ],
   },
   {

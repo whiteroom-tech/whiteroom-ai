@@ -315,7 +315,7 @@ function RouteNetRow({ net, startOpen }: { net: RouteNet; startOpen: boolean }) 
         </p>
       )}
       {leftOut > 0 && <p className="wr-cap">{savedMicros !== null ? 'Left out: agents whose jobs aren’t each sent as one run. ' : ''}Give every job its own x-whiteroom-run value to compare it.</p>}
-      <p className="wr-cap">What routed runs cost against runs left on the model asked for.{savedMicros !== null && ' It is in Saved in total, under Cost, and not in Saved by WhiteRoom.'}</p>
+      <p className="wr-cap">What routed runs cost against runs left on the model asked for.{savedMicros !== null && ' It counts in Saved in total, under Cost, not in Saved by WhiteRoom.'}</p>
     </CardRow>
   );
 }

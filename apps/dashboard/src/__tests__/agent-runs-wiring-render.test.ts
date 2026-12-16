@@ -84,7 +84,7 @@ describe('Agent detail recent runs', () => {
     api.runs.mockRejectedValue(new WhiteRoomApiError('Unauthorized', 401));
     const onAuthError = vi.fn();
     const m = await mount(onAuthError);
-    expect(onAuthError).toHaveBeenCalledWith('Session expired. Please sign in again.');
+    expect(onAuthError).toHaveBeenCalledWith('Session expired. Sign in again.');
     m.root.unmount();
   });
 });

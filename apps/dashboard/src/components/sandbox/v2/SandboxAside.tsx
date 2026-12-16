@@ -121,7 +121,7 @@ export function IndustryTestCard({ industries, href }: { industries: OfferedIndu
   );
 }
 
-export const INDUSTRY_CARD_LINE = 'Test your agent on an industry task, like a claim decision it must hand to a person. It opens set up and ready to start.';
+export const INDUSTRY_CARD_LINE = 'Test your agent on an industry task, like a claim decision it must hand to a person.';
 
 /** Run practice tasks: in the page when it can open them there, else the practice page. */
 export function PracticeLink({ href, onPractice, children = 'Run practice tasks' }: { href: string; onPractice?: () => void; children?: React.ReactNode }) {

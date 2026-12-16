@@ -1,7 +1,7 @@
 import { controlFailure, type DataSettings } from '@/lib/whiteroom/client';
 
 /** Shown when the engine answered but didn't apply a change. */
-export const NOT_APPLIED = 'This WhiteRoom engine didn’t apply the change. Try again later.';
+export const NOT_APPLIED = 'WhiteRoom didn’t apply the change. Try again later.';
 
 export type LoadOutcome<T> = { kind: 'loaded'; value: T } | { kind: 'hidden' } | { kind: 'failed' };
 

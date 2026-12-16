@@ -86,8 +86,8 @@ export function PlanList({ plans, preview = false }: { plans: ListedPlan[]; prev
     </PageHeader>
     <div className={`${css.scroll} wr-page-body wr-page-body--pad`}>
       <div className={css.page}>
-        <p className={css.lead}>Private to you. Will an agent pay for itself? Plan it here: hours released, year-one cash and when it pays back.</p>
-        {full && <Banner variant="info">You have {MAX_PLANS_PER_USER} business cases, the most you can keep. Delete one to add another; you can still download any of them.</Banner>}
+        <p className={css.lead}>Private to you. See if an agent pays for itself: hours released, year-one cash and when it pays back.</p>
+        {full && <Banner variant="info">You have {MAX_PLANS_PER_USER} business cases, the most you can keep. Delete one to add another. You can still download any of them.</Banner>}
         {error && <Banner variant="error">{error}</Banner>}
         <section className="wr-panel" aria-label="Business cases">
           {plans.length === 0 ? (

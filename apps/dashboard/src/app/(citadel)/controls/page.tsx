@@ -185,7 +185,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       openRuleRef.current(ruleParam);
     } else if (unknownRules.some((r) => r.id === ruleParam)) setOtherOpen(true);
     else if (skippedRules.some((r) => r.id === ruleParam)) setSkippedOpen(true);
-    else setNotice("That rule isn’t here any more; it may have been removed. Its changes are in Recent changes.");
+    else setNotice("That rule isn’t here any more. Its changes are in Recent changes.");
   }, [ruleParam, rules, unknownRules, skippedRules, listed]);
   const [draft, setDraft] = useState<RuleDraft | null>(null);
   const [saving, setSaving] = useState(false);
@@ -339,7 +339,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     if (failure === "refused") { setError((e as Error).message); return; }
     // The engine said why: show that, so the person knows what to change.
     if (e instanceof WhiteRoomApiError && e.reason) { const why = plain(e.reason); setError(`Couldn’t ${what}. ${why[0].toUpperCase()}${why.slice(1)}`); return; }
-    setError(`Couldn’t ${what}. Your last change may not have been saved — refreshed from the server.`);
+    setError(`Couldn’t ${what}. Your last change may not have saved, so your rules were reloaded.`);
   }, [onAuthError]);
 
   // Org baseline self-heal (spec §5.3): once per fleet opened, the server compares the org rules here with the org's.
@@ -589,7 +589,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       // It may or may not have saved (a timeout): read the list again so what shows is what's there.
       void fetchData();
       if (e instanceof WhiteRoomApiError && e.reason && e.status !== undefined && e.status < 500) return e.reason;
-      return "Couldn’t save this. The list was read again; check it before trying again.";
+      return "Couldn’t save this. The list was reloaded. Check it and try again.";
     } finally {
       setRoleBusy(false);
     }
@@ -647,7 +647,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       showToast(`${RULE_LABELS[saved.ruleType]} is back on for ${whoFor(saved.appliesTo)}.`);
       void fetchData();
     } catch (e) {
-      if (e instanceof WhiteRoomApiError && e.status === 409) setError("This rule changed somewhere else. It’s been reloaded: try again.");
+      if (e instanceof WhiteRoomApiError && e.status === 409) setError("This rule was changed elsewhere and has been reloaded. Try again.");
       else handleError(e, "turn the rule back on");
       void fetchData();
     } finally {
@@ -668,7 +668,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       showToast(`${RULE_LABELS[saved.ruleType]} will route ${agentId} again.`);
       void fetchData();
     } catch (e) {
-      if (e instanceof WhiteRoomApiError && e.status === 409) setError("This rule changed somewhere else. It’s been reloaded: try again.");
+      if (e instanceof WhiteRoomApiError && e.status === 409) setError("This rule was changed elsewhere and has been reloaded. Try again.");
       else handleError(e, "route the agent again");
       void fetchData();
     } finally {
@@ -700,7 +700,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       showToast(mode === "off" ? `${RULE_LABELS.model_route} is off.` : `${RULE_LABELS.model_route} is in ${MODE_LABEL[mode]}.`);
       void fetchData();
     } catch (e) {
-      if (e instanceof WhiteRoomApiError && e.status === 409) setError("A rule changed somewhere else. Your rules have been reloaded: try again.");
+      if (e instanceof WhiteRoomApiError && e.status === 409) setError("A rule was changed elsewhere, so your rules were reloaded. Try again.");
       else handleError(e, "change Model routing");
       void fetchData();
     } finally {
@@ -753,7 +753,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       if (undoBusy.current) return;
       const r = rules.find((x) => x.id === saved.id);
       if (!r) { showToast("That rule isn’t here any more, so there’s nothing to undo."); return; }
-      if (r.version !== saved.version) { showToast("This rule changed again since, so Undo left it as it is."); return; }
+      if (r.version !== saved.version) { showToast("This rule has changed since, so it wasn’t undone."); return; }
       undoBusy.current = true;
       setSaving(true);
       setError(null);
@@ -772,7 +772,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
         if (selectedRef.current === back.id) setDraft(draftFrom(back));
         showToast(`Undone. ${RULE_LABELS[back.ruleType]} is back to how it was (${modeTagText(back)}).`);
       } catch (e) {
-        if (e instanceof WhiteRoomApiError && e.status === 409) showToast("This rule changed again since, so Undo left it as it is.");
+        if (e instanceof WhiteRoomApiError && e.status === 409) showToast("This rule has changed since, so it wasn’t undone.");
         else handleError(e, "undo the change");
       } finally { undoBusy.current = false; setSaving(false); void fetchData(); }
     })());
@@ -790,7 +790,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     // Changed since it was added (edited, switched to Enforce, a teammate): Undo leaves that work alone.
     const now = rules.find((r) => r.id === ruleId);
     if (!now) { showToast("That rule isn’t here any more, so there’s nothing to undo."); return; }
-    if (now.version !== created.version) { showToast("This rule changed again since, so Undo left it as it is."); return; }
+    if (now.version !== created.version) { showToast("This rule has changed since, so it wasn’t undone."); return; }
     undoBusy.current = true;
     setSaving(true);
     setError(null);
@@ -800,7 +800,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       // delete is still removed (closing that needs a versioned delete on the engine).
       const fresh = (await governanceList(fleetId, authKey)).rules.find((r) => r.id === ruleId);
       if (!fresh) { showToast("That rule isn’t here any more, so there’s nothing to undo."); return; }
-      if (fresh.version !== created.version) { showToast("This rule changed again since, so Undo left it as it is."); return; }
+      if (fresh.version !== created.version) { showToast("This rule has changed since, so it wasn’t undone."); return; }
       await governanceDeleteRule(fleetId, ruleId, authKey);
       setRules((rs) => rs.filter((r) => r.id !== ruleId));
       if (selectedRef.current === ruleId) { setSelectedId(null); setDraft(null); }
@@ -828,7 +828,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       focusEditor.current = true;
       setSelectedId(created.id);
       setDraft(draftFrom(created));
-      showToast(`${RULE_LABELS[rule.ruleType]} is back, in Watch.${rule.mode === "enforce" ? " Turn on Enforce when you’re ready." : ""}`);
+      showToast(`${RULE_LABELS[rule.ruleType]} is back, in Watch.${rule.mode === "enforce" ? " It was in Enforce. Switch it back if you need to." : ""}`);
       void fetchData();
     } catch (e) {
       handleError(e, "add the rule back");
@@ -908,7 +908,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
     } catch (e) {
       if (e instanceof WhiteRoomApiError && e.status === 409) {
         // The edit was made on the old rule: it goes, so the next Save can't overwrite the other change.
-        setError("This rule changed somewhere else, so your edit wasn’t saved. It’s been reloaded: make your change again.");
+        setError("This rule was changed elsewhere, so your edit wasn’t saved. It’s been reloaded. Make your change again.");
         void fetchData().then((ok) => { if (ok && selectedRef.current === rule.id) { setDraft(null); dropKept(); } });
       } else {
         // A domain the engine refused (a public suffix, an IP address…), in the editor's plain words.
@@ -1034,7 +1034,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       }
     } catch (e) {
       // Nothing was saved, so an open editor on that allowlist keeps its edits.
-      if (e instanceof WhiteRoomApiError && e.status === 409) setError("Your Model allowlist changed somewhere else, so the suggestion wasn’t added. It’s been reloaded: try again.");
+      if (e instanceof WhiteRoomApiError && e.status === 409) setError("Your Model allowlist was changed elsewhere, so the suggestion wasn’t added. It’s been reloaded. Try again.");
       else handleError(e, "add the suggested allowlist");
     }
     // Busy until the list reloads and the suggestion goes, so a second click can't add another rule.
@@ -1209,11 +1209,11 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
 
   const skippedCard = skippedRules.length > 0 && (
     // The engine can't say which agents a rule it doesn't know covered, so these aren't filtered.
-    <Disclosure id="ctl-rules-skipped" title="Not running" summary={`${skippedRules.length} · Not running on this engine version${agentFilter ? " · For the whole fleet, whichever agent is picked." : ""}`} open={skippedOpen} onToggle={() => setSkippedOpen((v) => !v)} flush>
+    <Disclosure id="ctl-rules-skipped" title="Not running" summary={`${skippedRules.length} · Not running on this WhiteRoom version${agentFilter ? " · For the whole fleet, whichever agent is picked." : ""}`} open={skippedOpen} onToggle={() => setSkippedOpen((v) => !v)} flush>
       {skippedOpen && <div className={set.rows}>{skippedRules.map((r) => (
         <div key={r.id} className="ctl-row ctl-row--static">
           <span className="ctl-row__main"><span>{isKnownRuleType(r.ruleType) ? RULE_LABELS[r.ruleType] : UNKNOWN_RULE}</span></span>
-          <span className="ctl-cap">Not running on this engine version</span>
+          <span className="ctl-cap">Not running on this WhiteRoom version</span>
           {Object.hasOwn(MODE_LABEL, r.mode) && <span className="ctl-mtag is-off">{MODE_LABEL[r.mode as GovernanceRule["mode"]]}</span>}
         </div>
       ))}</div>}
@@ -1429,7 +1429,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                 {!hasLists ? (
                   <section className="wr-panel ctl-card ctl-state">
                     <h2 className="wr-panel__title ctl-card__title">No rules yet</h2>
-                    <p className="ctl-cap" style={{ margin: 0 }}>Add a rule to record what your agents do. New rules start in Watch, so nothing is blocked until you say so.</p>
+                    <p className="ctl-cap" style={{ margin: 0 }}>Add a rule to record what your agents do. New rules start in Watch, which only records.</p>
                     <Button variant="primary" onClick={() => guard(() => setAdding("open"))} style={{ alignSelf: "flex-start" }}>Add rule</Button>
                   </section>
                 ) : openLists}
@@ -1638,7 +1638,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
         title={dialog?.kind === "kwall" ? `Cover all agents with the ${keywordsShort(dialog.rule.params as KeywordParams)} rule?` : ""}
         body={dialog?.kind === "kwall" ? (
           <>
-            <p style={{ margin: "0 0 8px" }}>It will apply to all {agents.length} agents, in <strong>Watch</strong>. Nothing is blocked until you switch it to Enforce.</p>
+            <p style={{ margin: "0 0 8px" }}>It will apply to all {agents.length} agents, in <strong>Watch</strong>, which only records.</p>
             <p className="ctl-cap" style={{ margin: 0 }}>{dialog.rule.appliesTo === "all" ? "" : dialog.rule.appliesTo.join(", ")} {dialog.rule.appliesTo !== "all" && dialog.rule.appliesTo.length > 1 ? "keep their" : "keeps its"} own copy, so nothing changes for {dialog.rule.appliesTo !== "all" && dialog.rule.appliesTo.length > 1 ? "them" : "it"}.</p>
           </>
         ) : null}
@@ -1659,7 +1659,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       <ConfirmDialog
         open={dialog?.kind === "keyword"}
         title={dialog?.kind === "keyword" ? `Let this rule ${keywordVerb(dialog.next.response)} on incoming data?` : ""}
-        body={dialog?.kind === "keyword" ? <>{ruleSentenceText(dialog.next)} The agent can’t go on with that data in its run: it sends the same data again on every call. {appliesNow(dialog.next.appliesTo)}{canAct(dialog.next) && <span style={{ display: "block", marginTop: 8 }}>{UNNAMED_CALLS_REFUSED}</span>}</> : null}
+        body={dialog?.kind === "keyword" ? <>{ruleSentenceText(dialog.next)} The agent can’t go on with that data in its run. It sends the same data again on every call. {appliesNow(dialog.next.appliesTo)}{canAct(dialog.next) && <span style={{ display: "block", marginTop: 8 }}>{UNNAMED_CALLS_REFUSED}</span>}</> : null}
         confirmLabel={dialog?.kind === "keyword" && dialog.next.response === "pause" ? "Pause on incoming data" : "Block on incoming data"}
         confirmPhrase={dialog?.kind === "keyword" ? keywordPhrase(dialog.next.appliesTo, dialog.next.response) : "block"}
         busy={saving}

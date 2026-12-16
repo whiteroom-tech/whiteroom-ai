@@ -180,7 +180,7 @@ export function OverviewTab({ data, agent: agentParam = null, orgFleets, members
               onAgent={setAgentKey} onShowNotTold={showNotTold}
               onClear={() => { reset(); setOpen(new Set()); }}
               nameOf={nameOf} onShowTable={toTable}
-              hint={['Pick a square or a group', 'Each square is one agent. Change Group by to watch them move, or Colour by to see risk, providers or what’s busy.']}
+              hint={['Pick a square or a group', 'Each square is one agent. Use Group by and Colour by to see risk, providers or activity.']}
             />
           </div>
           <Disclosure id="org-breakdown" title="Breakdown" summary={breakdownLine} open={breakdownOpen} onToggle={() => setBreakdownOpen((v) => !v)}>

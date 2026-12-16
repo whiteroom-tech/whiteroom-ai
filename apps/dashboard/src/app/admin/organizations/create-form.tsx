@@ -40,8 +40,8 @@ export function CreateOrganizationForm() {
     >
       <div style={{ fontWeight: 700, fontSize: 'var(--fs-md)', marginBottom: 4 }}>New organization</div>
       <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)', margin: '0 0 12px' }}>
-        The owner must already have a WhiteRoom account. They can invite the rest of their team from the Organization
-        page in the dashboard, or you can add people here.
+        The owner needs a WhiteRoom account. They can invite their team from the Organization page, or you can
+        add people here.
       </p>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <input

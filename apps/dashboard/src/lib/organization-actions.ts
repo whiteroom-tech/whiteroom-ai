@@ -40,7 +40,7 @@ function refused(err: unknown): OrgResult {
   if (err instanceof NotAdminError || err instanceof OrgAccessError) return { ok: false, error: 'Not allowed.' };
   if (err instanceof OrgError) return { ok: false, error: err.message };
   console.error('[organizations] action failed');
-  return { ok: false, error: 'Something went wrong. Please try again.' };
+  return { ok: false, error: 'Something went wrong. Try again.' };
 }
 
 async function run(fn: () => Promise<unknown>): Promise<OrgResult> {

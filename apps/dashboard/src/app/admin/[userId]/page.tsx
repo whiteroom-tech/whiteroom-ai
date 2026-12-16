@@ -77,7 +77,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ user
           title="Fleets"
           subtitle={
             usageWindowDays === null
-              ? 'Live state is unavailable — the engine could not be reached.'
+              ? 'Couldn’t reach the engine, so live state isn’t shown.'
               : `Spend covers the last ${usageWindowDays} days.`
           }
         >

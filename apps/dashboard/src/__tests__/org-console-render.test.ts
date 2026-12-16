@@ -406,13 +406,13 @@ describe('org console, People and fleets', () => {
     // No window to name: the spend column says just Spend.
     expect([...fleets.closest('section')!.querySelectorAll('[role="columnheader"]')].map((c) => c.textContent)).toContain('Spend');
     expect(fleets.closest('section')!.getAttribute('data-tone')).toBe('warn');
-    expect(fleets.closest('section')!.querySelector('[aria-label*="the engine could not be reached"]')).not.toBeNull();
+    expect(fleets.closest('section')!.querySelector('[aria-label*="Couldn’t reach WhiteRoom"]')).not.toBeNull();
     expect(text()).toContain('Usage unavailable');
     // The three usage tiles say so instead of a 0; People and Fleets still count.
     const tile = (t: string) => [...el.querySelectorAll('section[aria-label="Totals"] > section')].find((x) => x.querySelector('h2')!.textContent === t)!;
     for (const t of ['Agents, now', 'Calls, last 7 days', 'Spend, last 7 days']) {
       expect(tile(t).querySelector('.wr-num')!.textContent).toBe('—');
-      expect(tile(t).textContent).toContain('Couldn’t reach the engine');
+      expect(tile(t).textContent).toContain('Couldn’t reach WhiteRoom');
       expect(tile(t).querySelector('.wr-split')).toBeNull();
     }
     expect(tile('People').querySelector('.wr-num')!.textContent).toBe('2');
@@ -448,7 +448,7 @@ describe('org console, People and fleets', () => {
     expect(rows()[0].querySelector('a')!.getAttribute('href')).toBe('/organization?tab=overview&w=30&fleet=fleet-claims');
     expect(rows()[0].querySelectorAll('[role="cell"]')[1].getAttribute('title')).toBe('ana@acme.test');
     expect(cells(rows()[1])).toEqual(['fleet-ops', 'Olu Ade', '2', 'Never seen', '$0.500']);
-    expect(cells(rows()[2])).toEqual(['fleet-new', 'Olu Ade', 'No activity recorded on the engine yet']);
+    expect(cells(rows()[2])).toEqual(['fleet-new', 'Olu Ade', 'No activity yet']);
     act(() => { filter.value = 'u2'; filter.dispatchEvent(new Event('change', { bubbles: true })); });
     expect(rows().map((r) => cells(r)[0])).toEqual(['fleet-claims']);
     // Closed again: no filter.
@@ -745,12 +745,12 @@ describe('org console, Overview', () => {
 
   it('says when a fleet is not available right now (acceptance 5)', () => {
     render({ mine: mineFor('admin'), tab: 'overview', data: overview(['fleet-claims']) });
-    expect(text()).toContain('1 fleet is not available right now');
+    expect(text()).toContain('1 fleet isn’t available');
     // Not counted, not drawn as an empty fleet.
     expect(text()).toContain('0 agents in 0 fleets');
     expect(btn((b) => b.classList.contains('wr-org-chip') && b.textContent!.startsWith('fleet-claims')).textContent).toContain('not available');
     act(() => radio('View', 'Fleets').click());
-    expect(el.querySelector('.wr-org-row')!.textContent).toContain('Not available right now');
+    expect(el.querySelector('.wr-org-row')!.textContent).toContain('Not available');
   });
 
   describe('agent field (WR_ORG_OVERVIEW_V2)', () => {
@@ -1165,7 +1165,7 @@ describe('org console, Controls and Risk', () => {
   it('Risk: a fleet that is not available says so in the heat grid, not a row of empty cells', () => {
     render({ mine: orgWith(), tab: 'risk', data: { ...twoFleets(), fleet: 'fleet-gone' } });
     const row = [...el.querySelectorAll('.wr-org-heat tbody tr')].map((r) => r.textContent);
-    expect(row).toEqual(['fleet-goneNot available right now']);
+    expect(row).toEqual(['fleet-goneNot available']);
     expect(el.querySelectorAll('.wr-org-heat__cell').length).toBe(0);
     expect(text()).toContain('in 0 fleets');
   });

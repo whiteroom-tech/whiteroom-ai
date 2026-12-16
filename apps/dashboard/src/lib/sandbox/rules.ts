@@ -124,7 +124,7 @@ export function rulesStateOf(data: unknown): SandboxRulesState | null {
 
 /** What the source line says, and whether to offer Copy again. */
 export function sourceLine(state: Pick<SandboxRulesState, 'source' | 'copiedAt' | 'productionChanged'> & Partial<Pick<SandboxRulesState, 'rules' | 'unshown'>>, now = Date.now()): { text: string; changed: string | null } {
-  if (state.source === 'ready_made') return { text: 'Ready-made set — easy to trip on a short run. All start in Watch.', changed: null };
+  if (state.source === 'ready_made') return { text: 'Ready-made set, easy to trip on a short run. All start in Watch.', changed: null };
   if (state.source === 'production_copy') {
     const day = state.copiedAt ? fmtDay(state.copiedAt, now) : '';
     const n = state.productionChanged;

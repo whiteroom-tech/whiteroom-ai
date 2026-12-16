@@ -52,7 +52,7 @@ export function UserControls({ userId, currentOverride }: { userId: string; curr
               borderRadius: 7, padding: '9px 11px', color: 'var(--tx)', fontSize: 'var(--fs-md)', fontFamily: 'inherit',
             }}
           >
-            <option value="">No override — follow Stripe</option>
+            <option value="">No override, follow Stripe</option>
             {OVERRIDE_PLAN_IDS.map((p) => (
               <option key={p} value={p}>{PLANS[p].name}</option>
             ))}
@@ -82,9 +82,8 @@ export function UserControls({ userId, currentOverride }: { userId: string; curr
       </div>
 
       <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx3)', margin: '10px 0 0', maxWidth: '62ch' }}>
-        A comp overrides Stripe in both directions and survives the next webhook. Re-sync is for
-        when a customer&apos;s limits don&apos;t match what they&apos;re paying for — the push is
-        best-effort and can miss during an engine deploy.
+        A comp overrides Stripe both ways and survives the next webhook. Use Re-sync when a
+        customer&apos;s limits don&apos;t match their plan. The push can fail during an engine deploy.
       </p>
 
       {message && (

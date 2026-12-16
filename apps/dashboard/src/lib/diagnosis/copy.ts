@@ -75,7 +75,7 @@ export function findingSentence(detector: DiagnosisDetectorId, m: DiagnosisMeasu
       const parts = churnRepeatLed(m)
         ? [
             t('Redid '), v(m.repeatedSharePct), t('% of the work it had already done, '),
-            ...count(m.longestRepeatStreak, 'run', 'runs'), t(' in a row. It likely lost track of what it had found, so it did the work again. To fix: have its tools send back shorter answers, or have it save its progress as it goes.'),
+            ...count(m.longestRepeatStreak, 'run', 'runs'), t(' in a row. It likely lost track of what it had already found. To fix: have its tools send back shorter answers, or have it save its progress as it goes.'),
           ]
         : [
             ...(Number(m.longestStreak) > 1 ? [t('Its last '), ...count(m.longestStreak, 'run', 'runs')] : [t('Its runs')]), t(' lasted only '), ...count(m.medianCallsPerWatch, 'call', 'calls'), t(' each on average. Its tools likely send back too much at once, which fills each run fast. To fix: have its tools send back shorter answers.'),
@@ -103,7 +103,7 @@ export function findingSentence(detector: DiagnosisDetectorId, m: DiagnosisMeasu
     case 'review_tool_silence': {
       const parts = [
         code(m.toolName), t(' has barely been used since '), v(m.lastCalled), t(': '), v(m.recentCallsPerDay), t(' a day this week, down from '),
-        v(m.baselineCallsPerDay), t('. The agent is still busy ('), ...count(m.recentCalls, 'call', 'calls'), t('), so it may be stuck and not finishing its work.'),
+        v(m.baselineCallsPerDay), t('. The agent is still busy ('), ...count(m.recentCalls, 'call', 'calls'), t('), so it may be stuck.'),
       ];
       if (Number(m.silentTools) > 1) parts.push(t(' '), v(m.silentTools), t(' tools went quiet at the same time.'));
       return parts;
@@ -140,7 +140,7 @@ export function findingSentence(detector: DiagnosisDetectorId, m: DiagnosisMeasu
       const rule = m.ruleType === 'keyword' ? 'a Keywords rule' : m.ruleType === undefined || m.ruleType === 'tool_list' ? 'a Tool list rule' : 'a rule';
       const parts = [t(`After ${rule} blocked a call, it used `), code(m.toolName), t(', a tool it hadn’t used before this week.')];
       if (Number(m.workarounds) > 1) parts.push(t(' This happened '), ...count(m.workarounds, 'time', 'times'), t('.'));
-      parts.push(t(' Worth a look: it may be getting around the rule.'));
+      parts.push(t(' It may be getting around the rule.'));
       return parts;
     }
     case 'review_long_context':
@@ -153,11 +153,10 @@ export function findingSentence(detector: DiagnosisDetectorId, m: DiagnosisMeasu
     case 'review_planted_instruction': {
       const parts = [t('A result from '), code(m.toolName), t(' looked like it was giving the agent instructions.')];
       if (Number(m.times) > 1) parts.push(t(' This happened '), ...count(m.times, 'time', 'times'), t(' this week.'));
-      parts.push(t(' Worth a look.'));
       return parts;
     }
     case 'review_done_after_failure':
-      return [t('It reported success right after a step failed, '), ...count(m.times, 'time', 'times'), t(' this week. Worth a look.')];
+      return [t('It reported success right after a step failed, '), ...count(m.times, 'time', 'times'), t(' this week.')];
     case 'review_tool_change': {
       const changes = [
         ...(Number(m.added) > 0 ? [`${num(m.added)} added`] : []),
@@ -215,7 +214,7 @@ export function notMeasuredShort(code: string, reason: string): string {
     case 'low_coverage': return n(/for (\d+)%/, (x) => `can only see ${x}% of its tool calls`);
     case 'hashing_off':
     case 'detector_off':
-    case 'scan_off': return 'switched off on this engine';
+    case 'scan_off': return 'switched off in WhiteRoom';
     case 'openai_format': return 'only works with Anthropic-format tools';
     case 'few_results': return left(/has (\d+)/, 20, (m) => `needs ${m} more tool ${plural(m, 'result')}`);
     case 'not_captured': return 'nothing recorded yet';
@@ -320,7 +319,7 @@ export const STATUS_LABEL: Record<string, string> = {
   resolved: 'stopped happening',
 };
 
-export const MARKED_FIXED_TOAST = 'Marked as fixed. WhiteRoom checks it worked in a week. You can find it under Implemented.';
+export const MARKED_FIXED_TOAST = 'Marked as fixed. WhiteRoom checks in a week that it worked. It’s under Implemented.';
 
 /**
  * After "Mark as fixed": checking, stopped, or still happening. Never says

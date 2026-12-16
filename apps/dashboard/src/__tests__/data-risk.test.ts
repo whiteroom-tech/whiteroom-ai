@@ -83,7 +83,7 @@ describe('loadRiskAgents', () => {
     expect(await loadRiskAgents('f1', 'insurance', plan)).toEqual({ kind: 'plan', error: 'On Individual and above.' });
     expect(plan.fleetReport).not.toHaveBeenCalled();
     // Hidden for any reason but the engine's "off" is not a reason to list agents.
-    const hidden = reads({ loadPackStatus: vi.fn(async (): Promise<PackStatusView> => ({ ok: false, kind: 'hidden', error: 'This engine has no compliance checks yet.' })) });
+    const hidden = reads({ loadPackStatus: vi.fn(async (): Promise<PackStatusView> => ({ ok: false, kind: 'hidden', error: 'This WhiteRoom version has no compliance checks yet.' })) });
     expect(await loadRiskAgents('f1', 'insurance', hidden)).toEqual({ kind: 'error' });
     expect(hidden.fleetReport).not.toHaveBeenCalled();
     expect(hidden.agentNamesGet).not.toHaveBeenCalled();

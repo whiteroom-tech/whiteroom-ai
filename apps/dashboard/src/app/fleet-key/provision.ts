@@ -29,7 +29,7 @@ const defaultActions: ProvisionActions = { upsertUserProvisioning, createFleet }
 
 /** The message the fleet-key page shows when provisioning fails. */
 export function provisioningError(reason: string): string {
-  return `Fleet provisioning failed: ${reason}`;
+  return `Couldn’t set up your fleet: ${reason}`;
 }
 
 /**

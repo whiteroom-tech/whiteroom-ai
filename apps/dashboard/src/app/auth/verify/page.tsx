@@ -42,7 +42,7 @@ export default async function VerifyPage({
       <div className="w-full max-w-sm text-center space-y-8">
         <div>
           <h1 className="text-3xl font-display font-bold tracking-tight">
-            {valid ? 'Confirm sign-in' : 'Something is missing'}
+            {valid ? 'Confirm sign-in' : 'Link is incomplete'}
           </h1>
           <p className="text-sm mt-2" style={{ color: 'var(--tx2)' }}>
             {valid ? (
@@ -50,7 +50,7 @@ export default async function VerifyPage({
                 You&apos;re signing in as <span style={{ color: 'var(--tx)' }}>{email}</span>.
               </>
             ) : (
-              'This link is incomplete. Request a new one to continue.'
+              'Request a new sign-in link to continue.'
             )}
           </p>
         </div>
@@ -68,7 +68,7 @@ export default async function VerifyPage({
                 </button>
               </form>
               <p className="text-xs" style={{ color: 'var(--tx2)' }}>
-                This link can only be used once and expires 24 hours after it was sent.
+                This link works once and expires 24 hours after it was sent.
               </p>
             </>
           ) : (

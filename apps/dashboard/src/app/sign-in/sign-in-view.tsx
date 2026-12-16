@@ -36,8 +36,8 @@ const ERRORS: Record<string, string> = {
   Verification: 'That sign-in link has expired or was already used. Enter your email to get a new one.',
   OAuthAccountNotLinked: 'That email is already registered with a different sign-in method. Use the one you signed up with.',
   AccessDenied: 'That account is not allowed to sign in.',
-  Configuration: 'Sign-in is temporarily unavailable. Please try again shortly.',
-  Default: 'Something went wrong signing you in. Please try again.',
+  Configuration: 'Sign-in is unavailable. Try again shortly.',
+  Default: 'Couldn’t sign you in. Try again.',
 };
 
 // Outcomes that land here deliberately, rather than failures. Settings
@@ -52,7 +52,7 @@ const OUTCOMES: Record<string, string> = {
  * deactivated (auth.ts signIn), so retrying won't help.
  */
 export function emailLinkError(code: string): string {
-  return code === 'AccessDenied' ? ERRORS.AccessDenied : 'Could not send the sign-in link. Please try again.';
+  return code === 'AccessDenied' ? ERRORS.AccessDenied : 'Couldn’t send the sign-in link. Try again.';
 }
 
 export interface SignInViewProps {
@@ -159,7 +159,7 @@ export function SignInView({ freeSignUp = false, landOnRoot = false, forBusiness
     try {
       await signIn('google', { callbackUrl: destination(landOnRoot) });
     } catch {
-      setError('Could not start sign-in. Please try again.');
+      setError('Couldn’t start sign-in. Try again.');
       setLoading(false);
     }
   }
@@ -200,7 +200,7 @@ export function SignInView({ freeSignUp = false, landOnRoot = false, forBusiness
         ? 'Sign in to your dashboard.'
         : freeSignUp
           ? 'New here? Signing in creates your Free account and opens your Sandbox.'
-          : 'New here? Signing in creates your account and provisions your fleet.';
+          : 'New here? Signing in creates your account and sets up your fleet.';
 
   return (
     <ThemedShell className="min-h-screen font-sans flex flex-col">

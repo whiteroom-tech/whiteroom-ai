@@ -27,7 +27,7 @@ export async function addUserFleet(
   if (!userId) return { ok: false, error: 'Not authenticated' };
 
   if (typeof label !== 'string' || label.trim().length === 0 || label.length > 120) {
-    return { ok: false, error: 'Fleet label must be between 1 and 120 characters.' };
+    return { ok: false, error: 'Keep the fleet label to 1–120 characters.' };
   }
   try {
     await verifyFleetOwnership(fleetToken, fleetId);
@@ -100,7 +100,7 @@ export async function addUserFleet(
     );
     if (linked.some((r) => readCred('user_fleets.fleet_token', userId, r.fleet_token, r.fleet_token_enc) === fleetToken)) {
       await client.query('ROLLBACK');
-      return { ok: false, error: 'Fleet already linked' };
+      return { ok: false, error: 'That fleet is already linked.' };
     }
 
     // Same per-fleet lock as provisioning, so a link and a provisioning of
@@ -121,8 +121,8 @@ export async function addUserFleet(
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     const code = (err as { code?: string }).code;
-    if (code === '23505') return { ok: false, error: 'Fleet already linked' };
-    return { ok: false, error: 'Failed to add fleet. Please try again.' };
+    if (code === '23505') return { ok: false, error: 'That fleet is already linked.' };
+    return { ok: false, error: 'Couldn’t add the fleet. Try again.' };
   } finally {
     client.release();
   }

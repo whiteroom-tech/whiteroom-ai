@@ -70,7 +70,7 @@ export function HomeFacts({ agents, holds, holdsKnown, flaggedToday, fleet, onRe
         {gone.map(([agentId, hold], i) => (
           <Fragment key={`gone-${agentId}`}>
             {held.length + i > 0 && ', '}
-            <span title={`Removed while ${hold.state}. If it registers again, its calls are refused until someone resumes it.`}>
+            <span title={`Removed while ${hold.state}. If it connects again, its calls are refused until someone resumes it.`}>
               <span style={{ fontFamily: FONT_MONO, fontSize: '.92em' }}>{agentId}</span> (removed, {hold.state})
             </span>
             {fleet && <> <button type="button" className="wr-facts__btn" disabled={resuming !== null} onClick={() => void resume(agentId)}>{resuming === agentId ? 'Resuming…' : 'Resume'}</button></>}

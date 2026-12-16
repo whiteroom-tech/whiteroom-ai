@@ -47,7 +47,7 @@ export type DialogEvent =
 export function dialogReducer(s: DialogState, e: DialogEvent): DialogState {
   switch (e.type) {
     case 'start': return { ...s, error: '' };
-    case 'unreachable': return { ...s, error: 'Couldn’t reach the dashboard. Nothing was changed; try again.' };
+    case 'unreachable': return { ...s, error: 'Couldn’t reach the dashboard. Nothing changed. Try again.' };
     case 'close': return s.unconfirmedKey ? { ...s, cloudKeys: null } : INITIAL_DIALOG;
     case 'answer': {
       const n = e.next;
@@ -84,7 +84,7 @@ function consequences(kind: RotationKind) {
       <li>Other WhiteRoom accounts that linked this fleet lose access. A Bedrock role connection is removed and has to be set up again.</li>
     </ul>
   ) : (
-    <p style={{ margin: 0 }}>Every proxy URL is replaced; the provider key behind each stays. Agents on old URLs fail until you update them. Your fleet key stays the same.</p>
+    <p style={{ margin: 0 }}>Every proxy URL is replaced. The provider key behind each stays. Agents on old URLs fail until you update them. Your fleet key stays the same.</p>
   );
 }
 

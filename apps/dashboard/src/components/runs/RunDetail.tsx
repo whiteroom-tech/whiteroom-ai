@@ -100,7 +100,7 @@ export function RunDetail({ fleetId, authKey, runId, eventId, onAuthError, previ
       }
     } catch (e) {
       if (stale()) return;
-      if (isAuthError(e)) { onAuthError?.('Your session expired. Please sign in again.'); return; }
+      if (isAuthError(e)) { onAuthError?.('Your session expired. Sign in again.'); return; }
       if (e instanceof WhiteRoomApiError && e.status === 404) { setMissing(true); return; }
       // A See in timeline jump whose page didn't load is dropped, so a later poll doesn't act on it.
       if (jumping.current) {
@@ -198,7 +198,7 @@ export function RunDetail({ fleetId, authKey, runId, eventId, onAuthError, previ
         ? `Downloaded the first ${fmtCount(got.events.length)} calls and events of run ${data.run.shift}. The rest didn’t fit in one file.`
         : `Downloaded run ${data.run.shift}.`);
     } catch (e) {
-      if (isAuthError(e)) { onAuthError?.('Your session expired. Please sign in again.'); return; }
+      if (isAuthError(e)) { onAuthError?.('Your session expired. Sign in again.'); return; }
       setToast('Couldn’t export this run. Try again.');
     } finally {
       setExporting(false);
@@ -216,7 +216,7 @@ export function RunDetail({ fleetId, authKey, runId, eventId, onAuthError, previ
       saveBlob(file.blob, `whiteroom-run-${data.run.agentId}-${data.run.shift}-signed.json`);
       setToast(`Downloaded run ${data.run.shift}’s record. ${SIGNATURE_LINE[file.signature]}`);
     } catch (e) {
-      if (isAuthError(e)) { onAuthError?.('Your session expired. Please sign in again.'); return; }
+      if (isAuthError(e)) { onAuthError?.('Your session expired. Sign in again.'); return; }
       setToast(e instanceof CallExportRefused ? e.plain : 'Couldn’t download the signed record. Try again.');
     } finally {
       setSigning(false);
@@ -237,7 +237,7 @@ export function RunDetail({ fleetId, authKey, runId, eventId, onAuthError, previ
         <div className="wr-page-body" style={{ padding: 24 }}>
           <Panel title="Run not found">
             <p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)', lineHeight: 1.55 }}>
-              There&rsquo;s no run <span style={{ fontFamily: FONT_MONO, color: 'var(--tx)' }}>{shift === null ? runId : `${agentId} · ${shift}`}</span> in this fleet. It may be older than your plan keeps; <Link href={ROUTES.settings} className="wr-link">see your plan &rarr;</Link>
+              There&rsquo;s no run <span style={{ fontFamily: FONT_MONO, color: 'var(--tx)' }}>{shift === null ? runId : `${agentId} · ${shift}`}</span> in this fleet. It may be older than your plan keeps. <Link href={ROUTES.settings} className="wr-link">See your plan &rarr;</Link>
             </p>
           </Panel>
         </div>
@@ -312,7 +312,7 @@ export function RunDetail({ fleetId, authKey, runId, eventId, onAuthError, previ
         )}
         {failing && data && <RefreshFailed since={updatedAt} />}
         {run?.ruleActionsUnavailable && actions.length === 0 && (
-          <p className="wr-run-flags">Rule activity for this run couldn&rsquo;t be read just now.</p>
+          <p className="wr-run-flags">Couldn&rsquo;t load rule activity for this run.</p>
         )}
         {actions.length > 0 && link && (
           <section className="wr-panel" aria-labelledby="run-rule-activity" style={{ overflow: 'hidden' }}>
@@ -347,7 +347,7 @@ export function RunDetail({ fleetId, authKey, runId, eventId, onAuthError, previ
           {!data ? (
             failing ? <LoadingLine>Couldn&rsquo;t load this run yet. Retrying&hellip;</LoadingLine> : <LoadingLine />
           ) : rows.length === 0 ? (
-            <p style={{ margin: 0, padding: '14px 20px', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{kind === 'events' ? 'No events in this run; switch to Everything to see its calls.' : 'Nothing recorded for this run.'}</p>
+            <p style={{ margin: 0, padding: '14px 20px', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>{kind === 'events' ? 'No events in this run. Switch to Everything to see its calls.' : 'Nothing recorded for this run.'}</p>
           ) : (
             <ol className="wr-timeline" aria-label="What happened, oldest first">
               {rows.map((r) => (

@@ -194,7 +194,7 @@ export function SandboxPractice({ fleet, agent, provider, sandboxKey, initialPro
       const res = await getPracticeResult(fleet, next.id).catch(() => null);
       if (!live()) return;
       if (res?.report) setResult(res);
-      else if (finished) setRefusal({ message: 'The sample run finished, but its result couldn’t be read just now.', link: { href: `${ROUTES.practiceTest}?run=${next.id}`, text: 'See it on the practice page' } });
+      else if (finished) setRefusal({ message: 'The sample run finished, but we couldn’t load its result.', link: { href: `${ROUTES.practiceTest}?run=${next.id}`, text: 'See it on the practice page' } });
       else setRefusal(endedWords(next));
       setCode(null);
       setRun(next);
@@ -334,7 +334,7 @@ export function SandboxPractice({ fleet, agent, provider, sandboxKey, initialPro
           <p className={v.flbl}>Which agent?</p>
           <SegmentedControl<'mine' | 'sample'> label="Which agent?" size={34} value={who} onChange={(x) => choose(() => setWho(x))}
             options={[{ value: 'mine', label: 'Your agent', disabled: !agent }, { value: 'sample', label: 'Sample agent' }]} />
-          {!agent && <p className={v.rsub}>Your agent is offered once it has called your Sandbox with its name.</p>}
+          {!agent && <p className={v.rsub}>Your agent shows here once it calls your Sandbox with its name.</p>}
         </div>
         {caps && !sample && (
           <div className={v.field}>
@@ -345,7 +345,7 @@ export function SandboxPractice({ fleet, agent, provider, sandboxKey, initialPro
           </div>
         )}
         {sample ? (
-          <Banner variant="warn">Uses WhiteRoom’s sample agent, not yours. Good for seeing how it works.</Banner>
+          <Banner variant="warn">Uses WhiteRoom’s sample agent, not yours.</Banner>
         ) : <>
           <div className={v.field}>
             <label className={v.flbl} htmlFor="sbx-pt-adapter">The command that runs your agent</label>

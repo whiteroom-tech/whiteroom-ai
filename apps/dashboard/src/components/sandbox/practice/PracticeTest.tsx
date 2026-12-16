@@ -167,7 +167,7 @@ export function PracticeTest({ preview }: { preview?: PracticePreview }) {
       // The check couldn't reach the server: the reload offer, as for any failed load.
       if (sessionFailed) throw new Error('session check failed');
       const f = sessionFleet;
-      if (!f) throw new PracticeError('Sign in and connect a fleet first: practice tests run on your fleet’s key and controls.', 401);
+      if (!f) throw new PracticeError('Sign in and connect a fleet first.', 401);
       if (!live) return;
       setFleet(f);
       const named = asked.current;

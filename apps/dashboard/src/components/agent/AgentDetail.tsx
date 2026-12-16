@@ -205,7 +205,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     setNamesOn(false);
     agentNamesGet(fleetId, authKey).then(
       (all) => { if (live) { setNamesOn(all !== null); setName(all?.[agentId] ?? null); } },
-      (e) => { if (live && isAuthError(e)) onAuthError?.('Session expired. Please sign in again.'); },
+      (e) => { if (live && isAuthError(e)) onAuthError?.('Session expired. Sign in again.'); },
     );
     return () => { live = false; };
   }, [fleetId, agentId, authKey, preview, onAuthError]);
@@ -290,7 +290,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
       setUpdatedAt(Date.now());
     } catch (e) {
       if (stale()) return;
-      if (isAuthError(e)) { onAuthError?.('Session expired. Please sign in again.'); return; }
+      if (isAuthError(e)) { onAuthError?.('Session expired. Sign in again.'); return; }
       if (!statusOk) triedAgain.current = { runs: false, days: false, week: false };
       setFailing(true);
     }
@@ -312,7 +312,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
       (res) => { if (!live) return; sideRead('runs', true); setRuns('unsupported' in res ? { kind: 'unsupported' } : { kind: 'ok', runs: res.runs }); },
       (e: unknown) => {
         if (!live) return;
-        if (isAuthError(e)) { onAuthError?.('Session expired. Please sign in again.'); return; }
+        if (isAuthError(e)) { onAuthError?.('Session expired. Sign in again.'); return; }
         sideRead('runs', false);
         setRuns((r) => (r.kind === 'ok' ? r : { kind: 'failed' }));
       },
@@ -330,7 +330,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
       (res) => { if (!live) return; sideRead('days', true); setDays(runDaysState(res)); },
       (e: unknown) => {
         if (!live) return;
-        if (isAuthError(e)) { onAuthError?.('Session expired. Please sign in again.'); return; }
+        if (isAuthError(e)) { onAuthError?.('Session expired. Sign in again.'); return; }
         sideRead('days', false);
         // A refresh that fails keeps the bars it had.
         setDays((d) => (d.kind === 'ok' ? d : { kind: 'failed' }));
@@ -354,7 +354,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
         (e: unknown) => {
           if (!live) return;
           setDiagnosis(null);
-          if (isAuthError(e)) onAuthError?.('Session expired. Please sign in again.');
+          if (isAuthError(e)) onAuthError?.('Session expired. Sign in again.');
         },
       );
     };
@@ -413,7 +413,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     const id = setInterval(tick, 2000);
     const giveUp = setTimeout(() => {
       setPending(null);
-      setActionError({ text: 'WhiteRoom accepted the request but hasn’t confirmed the new status yet. It may still change; refresh in a moment.', retry: refresh });
+      setActionError({ text: 'WhiteRoom accepted the request but hasn’t confirmed the new status yet. Refresh in a moment.', retry: refresh });
     }, 20_000);
     return () => { clearInterval(id); clearTimeout(giveUp); };
   }, [pending, refresh, tick]);
@@ -439,7 +439,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     } catch (e) {
       setPending(null);
       const failure = controlFailure(e);
-      if (failure === 'sign-out') { onAuthError?.('Session expired. Please sign in again.'); return; }
+      if (failure === 'sign-out') { onAuthError?.('Session expired. Sign in again.'); return; }
       setActionError(failure === 'refused'
         ? { text: (e as Error).message }
         : { text: `Couldn’t pause ${agentId}. ${e instanceof Error ? e.message : ''} Nothing changed.`, retry: pause });
@@ -459,7 +459,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     } catch (e) {
       setPending(null);
       const failure = controlFailure(e);
-      if (failure === 'sign-out') { onAuthError?.('Session expired. Please sign in again.'); return; }
+      if (failure === 'sign-out') { onAuthError?.('Session expired. Sign in again.'); return; }
       setActionError(failure === 'refused'
         ? { text: (e as Error).message }
         : { text: `Couldn’t stop ${agentId}. ${e instanceof Error ? e.message : ''} Nothing changed.`, retry: stop });
@@ -478,7 +478,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     } catch (e) {
       setPending(null);
       const failure = controlFailure(e);
-      if (failure === 'sign-out') { onAuthError?.('Session expired. Please sign in again.'); return; }
+      if (failure === 'sign-out') { onAuthError?.('Session expired. Sign in again.'); return; }
       setActionError(failure === 'refused'
         ? { text: (e as Error).message }
         : { text: `Couldn’t remove ${agentId}. ${e instanceof Error ? e.message : ''} Nothing changed.`, retry: remove });
@@ -505,7 +505,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     } catch (e) {
       setPending(null);
       const failure = controlFailure(e);
-      if (failure === 'sign-out') { onAuthError?.('Session expired. Please sign in again.'); return; }
+      if (failure === 'sign-out') { onAuthError?.('Session expired. Sign in again.'); return; }
       // The hold isn't the one this page showed (a Stop, or another pause, since): nothing changed, so show it as it is now.
       if (holdChanged(e)) { holdChangedAsk.current = true; refresh(); return; }
       setActionError(failure === 'refused'
@@ -520,7 +520,7 @@ export function AgentDetail({ fleetId, authKey, agentId, from, onAuthError, prev
     resumePlain: (expected) => void resume(false, expected),
     onClosed: (text) => { setToast({ text }); refresh(); },
     onFailure: (e) => {
-      if (controlFailure(e) === 'sign-out') onAuthError?.('Session expired. Please sign in again.');
+      if (controlFailure(e) === 'sign-out') onAuthError?.('Session expired. Sign in again.');
       else setActionError({ text: (e as Error).message });
     },
     returnFocus: () => resumeButton.current?.focus(),

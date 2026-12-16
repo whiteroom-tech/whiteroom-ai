@@ -54,7 +54,7 @@ export function ThisWeekCard({ days, loaded, failed, todayFailed = false }: { da
       title="Model calls per day"
       name="This week"
       headingLevel={3}
-      hint={`Model calls on each of the last 7 days, in your time zone. Today's bar is the Model calls figure above and moves with it.${anyFlagged ? ' A dot marks a day with flagged runs.' : ''}${splits ? ' In your time zone an hour can cross midnight: it counts on the day it starts, and the one that runs into today counts as today, as in the figures above.' : ''}`}
+      hint={`Model calls on each of the last 7 days, in your time zone. Today's bar matches the Model calls figure above.${anyFlagged ? ' A dot marks a day with flagged runs.' : ''}${splits ? ' An hour that crosses midnight in your time zone counts on the day it starts. The one that runs into today counts as today, as in the figures above.' : ''}`}
       legend={legend}
       table={{ columns, rows: days, rowKey: (d) => d.day }}
       state={state}

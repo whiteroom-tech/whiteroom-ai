@@ -90,7 +90,7 @@ describe('Sandbox rules', () => {
     const applied = calls().filter((c) => c.url.endsWith('/rules/ready-made'));
     expect(applied).toHaveLength(1);
     expect(applied[0].body).toEqual({ fleet: 'prod-eu', sandboxFleetId: SANDBOX_ID });
-    expect(text()).toContain('Ready-made set — easy to trip on a short run. All start in Watch.');
+    expect(text()).toContain('Ready-made set, easy to trip on a short run. All start in Watch.');
     expect(text()).toContain('Spend cap');
   });
 
@@ -265,7 +265,7 @@ describe('Sandbox rules: failures and races', () => {
     expect(document.querySelector('#sandbox-rules .wr-panel__count')?.textContent).toBe('Couldn’t load');
     await click('Try again');
     expect(count('/rules/ready-made')).toBe(2);
-    expect(text()).toContain('Ready-made set — easy to trip on a short run.');
+    expect(text()).toContain('Ready-made set, easy to trip on a short run.');
     expect(text()).toContain('Spend cap');
   });
 
@@ -287,10 +287,10 @@ describe('Sandbox rules: failures and races', () => {
     await click('Use the ready-made set');
     await click('Use the ready-made set');
     expect(count('/rules/ready-made')).toBe(1);
-    expect(text()).toContain('Ready-made set — easy to trip on a short run.');
+    expect(text()).toContain('Ready-made set, easy to trip on a short run.');
     await act(async () => { release(); });
     await flush();
-    expect(text()).toContain('Ready-made set — easy to trip on a short run.');
+    expect(text()).toContain('Ready-made set, easy to trip on a short run.');
     expect(text()).not.toContain('No rules in your Sandbox');
   });
 });
@@ -366,7 +366,7 @@ describe('Sandbox rules: loading and retry', () => {
     await click('Use the ready-made set');
     expect(count('/rules/ready-made')).toBe(1);
     expect(text()).not.toContain(LOADING);
-    expect(text()).toContain('Ready-made set — easy to trip on a short run.');
+    expect(text()).toContain('Ready-made set, easy to trip on a short run.');
     // The overtaken load lands last and changes nothing.
     await act(async () => { release(); });
     await flush();
@@ -393,7 +393,7 @@ describe('Sandbox rules: loading and retry', () => {
 
 describe('Sandbox rules: source line', () => {
   it('reads each source', () => {
-    expect(sourceLine({ source: 'ready_made', productionChanged: 0 }).text).toBe('Ready-made set — easy to trip on a short run. All start in Watch.');
+    expect(sourceLine({ source: 'ready_made', productionChanged: 0 }).text).toBe('Ready-made set, easy to trip on a short run. All start in Watch.');
     const copy = sourceLine({ source: 'production_copy', copiedAt: '2026-10-27T12:00:00.000Z', productionChanged: 2 }, Date.parse('2026-10-29T12:00:00Z'));
     expect(copy.text).toMatch(/^Copy of your production rules from Oct 2[67]$/);
     expect(copy.changed).toBe('Production has 2 newer changes');

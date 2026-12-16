@@ -128,7 +128,7 @@ describe('which fleet', () => {
   it('a stored key that can’t be read keeps its own message, before any home fleet is asked for', async () => {
     d.provisioning.mockResolvedValue({ ...noRow, apiKeyUnreadable: true });
     const opened = await openFleetKeyFor(EMAIL, deps());
-    expect(opened).toMatchObject({ kind: 'error', error: expect.stringContaining('Your agents are not affected.') });
+    expect(opened).toMatchObject({ kind: 'error', error: expect.stringContaining('Your agents aren’t affected.') });
     expect(d.ensureHomeFleet).not.toHaveBeenCalled();
     expect(d.newApiKey).not.toHaveBeenCalled();
   });
@@ -209,7 +209,7 @@ describe('create_fleet refused for an existing account', () => {
     d.registerAgent.mockRejectedValue(new Error('down'));
     d.claimFleet.mockResolvedValue({ fleetToken: 'wr_claimed' });
     d.upsertUserProvisioning.mockResolvedValue({ ok: false, code: 'fleet_taken', error: 'This fleet already belongs to another account.' });
-    expect(await openFleetKeyFor(EMAIL, deps())).toEqual({ kind: 'error', error: 'Fleet provisioning failed: This fleet already belongs to another account.' });
+    expect(await openFleetKeyFor(EMAIL, deps())).toEqual({ kind: 'error', error: 'Couldn’t set up your fleet: This fleet already belongs to another account.' });
     expect(d.setSession).not.toHaveBeenCalled();
   });
 });

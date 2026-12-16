@@ -208,7 +208,7 @@ export async function reviewedFleets(userId: string, q: Queryable = db(), limit 
  * Without the service secret the engine can't be told who the reviewer is, so
  * the owner's token is never used for them: refused before it's read.
  */
-export const NO_REVIEWER_SECRET: ControlDenial = { status: 503, error: 'Reviewers can’t open this fleet right now. Ask the fleet’s owner.' };
+export const NO_REVIEWER_SECRET: ControlDenial = { status: 503, error: 'Reviewers can’t open this fleet. Ask the fleet’s owner.' };
 export const reviewerSecretSet = (): boolean => !!process.env.WR_DASHBOARD_SERVICE_SECRET;
 
 export const NOT_REVIEWER: ControlDenial = { status: 403, error: 'You aren’t a reviewer of this fleet.' };

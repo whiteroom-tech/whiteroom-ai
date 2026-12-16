@@ -132,7 +132,7 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
       setRecCursor(res.cursor);
       setRecTotal(res.total);
     } catch {
-      if (!stale()) setRecError('Failed to load recommendations.');
+      if (!stale()) setRecError('Couldn’t load recommendations.');
     } finally {
       if (!stale()) setRecLoading(false);
     }

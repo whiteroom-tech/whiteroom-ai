@@ -288,7 +288,7 @@ describe('Controls: One key per agent, in Fleet settings and its closed row', ()
     const withSummary = (over: Record<string, unknown> | null) => ({ ...KEY, summary: over === null ? null : { ...KEY.summary, ...over } });
     fleet.readiness = null;
     for (const [key, line, sum] of [
-      [withSummary(null), 'The counts aren’t available right now.', 'Counts aren’t available right now'],
+      [withSummary(null), 'The counts aren’t available.', 'Counts aren’t available'],
       [withSummary({ recorded: false }), 'Calls aren’t recorded with their key yet. Counts start after the next update.', 'Calls aren’t recorded with their key yet'],
       [withSummary({ unboundCalls: 0, agents: [] }), 'Since Nov 20, every call came in on the agent’s own key.', 'Every call came in on the agent’s own key'],
       [withSummary({ truncated: true }), 'Since Nov 20, 4 calls came in without the agent’s own key.', '1 or more agents without their own key'],

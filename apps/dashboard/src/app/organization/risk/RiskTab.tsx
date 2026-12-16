@@ -126,7 +126,7 @@ export function RiskTab({ data, orgFleets, windowDays, show: initialShow }: {
               {cols.map((f) => down.has(f) ? (
                 <tr key={f}>
                   <th scope="row" title={nameOf(f)}>{nameOf(f)}</th>
-                  <td colSpan={LEVELS.length} style={{ color: 'var(--tx3)', fontSize: 'var(--fs-sm)' }}>Not available right now</td>
+                  <td colSpan={LEVELS.length} style={{ color: 'var(--tx3)', fontSize: 'var(--fs-sm)' }}>Not available</td>
                 </tr>
               ) : (
                 <tr key={f}>

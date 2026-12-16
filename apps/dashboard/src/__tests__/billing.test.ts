@@ -198,6 +198,6 @@ describe('openBillingPortal', () => {
 
   it('says there is no billing account yet when the stored customer is from another Stripe account', async () => {
     mocks.createPortal.mockRejectedValue(missing());
-    expect(await openBillingPortal()).toEqual({ ok: false, error: 'No billing account yet — subscribe to a plan first.' });
+    expect(await openBillingPortal()).toEqual({ ok: false, error: 'No billing account yet. Subscribe to a plan first.' });
   });
 });

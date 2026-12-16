@@ -46,7 +46,7 @@ interface Owner { userId: string; fleetId: string; token: string }
 /** The signed-in account's provisioned fleet and its token, if the account owns that fleet. */
 async function owner(): Promise<Owner | { error: string }> {
   // Checked before anything is sent, so a later throw always means the engine was asked.
-  if (!process.env.WR_DASHBOARD_SERVICE_SECRET) return { error: 'Key changes aren’t available on this dashboard right now. Nothing was changed.' };
+  if (!process.env.WR_DASHBOARD_SERVICE_SECRET) return { error: 'Key changes aren’t available on this dashboard. Nothing was changed.' };
   const session = await auth();
   const userId = session?.user?.id;
   if (!userId) return { error: 'Sign in to change this fleet’s keys.' };
@@ -77,7 +77,7 @@ function refused(status: number, json: Record<string, unknown>): CredentialChang
   if (status === 409 && Array.isArray(json.cloudIdentityKeys)) {
     return { ok: false, error: String(json.error ?? ''), cloudIdentityKeys: json.cloudIdentityKeys as CredentialKey[] };
   }
-  if (status === 503) return { ok: false, error: 'WhiteRoom is restarting. Nothing was changed; try again in a minute.' };
+  if (status === 503) return { ok: false, error: 'WhiteRoom is restarting. Nothing was changed. Try again in a minute.' };
   return { ok: false, error: typeof json.error === 'string' ? json.error : 'Couldn’t change the keys. Nothing was changed.' };
 }
 
@@ -162,7 +162,7 @@ async function recover(o: Owner, apiKey: string, answer: Record<string, unknown>
 /** The outcome is unknown: the new key goes back with the answer, so the owner holds it either way. */
 const unconfirmed = (apiKey: string): CredentialChange => ({
   ok: false,
-  error: 'WhiteRoom didn’t confirm the rotation. Check whether your old key still works: if it does, nothing changed and you can try again; if it doesn’t, the key below is your new one. Copy it now; it isn’t saved anywhere else.',
+  error: 'WhiteRoom didn’t confirm the rotation. If your old key still works, nothing changed and you can try again. If it doesn’t, the key below is your new one. Copy it now. It isn’t saved anywhere else.',
   unconfirmedApiKey: apiKey,
 });
 
@@ -230,6 +230,6 @@ export async function replaceProxyUrls(input: { disconnect: string[]; reissueClo
     return { ok: true, proxyKeys: keys(res.json.proxyKeys), disconnected: keys(res.json.disconnected), ...(proxyKeysSaved && { proxyKeysSaved }) };
   } catch {
     // The request went out, so the URLs may or may not have changed.
-    return { ok: false, error: 'WhiteRoom didn’t answer, so it isn’t known whether the URLs changed. If your agents’ proxy URLs stop working, replace them again to get new ones shown.' };
+    return { ok: false, error: 'WhiteRoom didn’t answer, so it’s unclear whether the URLs changed. If your agents’ proxy URLs stop working, replace them again to get new ones.' };
   }
 }

@@ -125,7 +125,7 @@ export async function changeAgentKeyMode(
     return { keepMode: false, note: { ok: false, text: changeFailureText(e, 'Couldn’t change it. Nothing changed. Try again.') } };
   }
   if (await reload()) return { keepMode: false, note: null };
-  return { keepMode: true, note: { ok: true, text: 'Saved. The counts couldn’t be refreshed; reload the page to see them.' } };
+  return { keepMode: true, note: { ok: true, text: 'Saved. Reload the page to see the new counts.' } };
 }
 
 /** Marks an agent retired (or not), then reads the card again. The note to show, or null. */
@@ -177,7 +177,7 @@ export function OneKeySetting({ data, note, readiness = null, busy = false, onCh
         </p>
         {note && !note.byAgent && noteLine(note)}
         {!s ? (
-          <p className="ctl-cap" style={{ margin: 0 }}>The counts aren’t available right now.</p>
+          <p className="ctl-cap" style={{ margin: 0 }}>The counts aren’t available.</p>
         ) : !s.recorded ? (
           <p className="ctl-cap" style={{ margin: 0 }}>Calls aren’t recorded with their key yet. Counts start after the next update.</p>
         ) : n === 0 ? (
@@ -236,7 +236,7 @@ export const ONE_KEY_BY_AGENT = 'One key per agent, by agent';
 export function oneKeySummary(data: AgentKeyRuleResult, readiness: AgentKeyReadiness | null): string {
   const s = data.summary;
   const unbound = s?.agents.filter((a) => a.unboundCalls > 0).length ?? 0;
-  const first = !s ? 'Counts aren’t available right now'
+  const first = !s ? 'Counts aren’t available'
     : !s.recorded ? 'Calls aren’t recorded with their key yet'
     : s.unboundCalls === 0 && (unbound === 0 || !s.truncated) ? 'Every call came in on the agent’s own key'
     // Calls counted with no agent listed for them: say that, never "0 agents".
@@ -277,7 +277,7 @@ export function OneKeyByAgent({ data, names, note = null, readiness = null, busy
     <div className={css.body}>
       {note?.byAgent && noteLine(note)}
       {!s ? (
-        <p className="ctl-cap">The counts aren’t available right now.</p>
+        <p className="ctl-cap">The counts aren’t available.</p>
       ) : !s.recorded ? (
         <p className="ctl-cap">Calls aren’t recorded with their key yet. Counts start after the next update.</p>
       ) : unbound.length === 0 ? (

@@ -25,7 +25,7 @@ export async function readIdentityMix(
     if (!live()) return;
     set({ kind: 'failed' });
     // An expired session signs out, as every other read on the page does.
-    if (isAuthError(e)) onAuthError?.('Session expired. Please sign in again.');
+    if (isAuthError(e)) onAuthError?.('Session expired. Sign in again.');
   }
 }
 

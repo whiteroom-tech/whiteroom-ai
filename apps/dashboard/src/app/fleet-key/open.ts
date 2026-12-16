@@ -29,8 +29,8 @@ export type FleetKeyOpen =
   /** `clearedFleet`: the home fleet that replaced a retired one before the error, so its line still shows after Retry. */
   | { kind: 'error'; error: string; clearedFleet?: string };
 
-export const FLEET_LOAD_ERROR = 'Could not load your fleet. Please reload and try again.';
-export const KEY_UNREADABLE_ERROR = 'We couldn’t load your fleet key right now. Your agents are not affected. Try again in a few minutes.';
+export const FLEET_LOAD_ERROR = 'Couldn’t load your fleet. Reload to try again.';
+export const KEY_UNREADABLE_ERROR = 'Couldn’t load your fleet key. Your agents aren’t affected. Try again in a few minutes.';
 
 /** "sk-wr-…7f3a": enough to recognise the key without showing it. */
 export function maskKey(key: string): string {

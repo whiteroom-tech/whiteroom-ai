@@ -196,7 +196,7 @@ describe('audit integrity', () => {
     await act(async () => { ctl.finish({ blob, events: null, signature: 'verified' }); });
     await flush();
     expect(api.save).toHaveBeenCalledWith(blob, expect.any(String));
-    expect(m.note()!.textContent).toBe('Downloaded the shorter signed export, with the most recent events only. WhiteRoom’s signature checks out.');
+    expect(m.note()!.textContent).toBe('Downloaded the shorter signed export (recent events only). WhiteRoom’s signature checks out.');
     m.root.unmount();
   });
 

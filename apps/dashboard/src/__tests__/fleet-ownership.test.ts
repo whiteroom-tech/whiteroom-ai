@@ -212,7 +212,7 @@ describe('server-side fleet ownership', () => {
       }
       return { rows: [] };
     });
-    expect(await addUserFleet('test-token', 'owned', 'Fleet', PLACEHOLDER_KEY)).toEqual({ ok: false, error: 'Fleet already linked' });
+    expect(await addUserFleet('test-token', 'owned', 'Fleet', PLACEHOLDER_KEY)).toEqual({ ok: false, error: 'That fleet is already linked.' });
     expect(mocks.query.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO user_fleets'))).toBe(false);
     expect(mocks.linked).not.toHaveBeenCalled();
     expect(await addUserFleet('other-token', 'owned', 'Fleet', PLACEHOLDER_KEY)).toEqual({ ok: true });

@@ -91,7 +91,7 @@ export function SmallerHandoversSection({ sample }: { sample?: CompressionPrevie
   }
 
   return (
-    <SettingsCard id="smaller-context" anchor title="Smaller context" sub="Changes that make each call cheaper, tried one at a time"
+    <SettingsCard id="smaller-context" anchor title="Smaller context" sub="Changes that make each call cheaper"
       row={{ note: smallerContextLine(preview), warn: !!note, attention: note }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <SegmentedControl label="Smaller context" value={preview.compression_mode} options={OPTIONS}
@@ -123,8 +123,8 @@ export function SmallerHandoversSection({ sample }: { sample?: CompressionPrevie
         open={confirmOn}
         title="Turn on smaller context?"
         body={preview.cleared.length
-          ? 'Changes that have passed testing start applying to what your agents receive from their next call. You can switch back to Preview or Off at any time.'
-          : 'No change has passed testing yet, so nothing changes for your agents. Each one applies once it passes.'}
+          ? 'Tested changes apply from your agents’ next call. You can switch back to Preview or Off at any time.'
+          : 'No change has passed testing yet. Each one applies once it passes.'}
         confirmLabel="Turn on"
         cancelLabel="Keep current setting"
         tone="neutral"

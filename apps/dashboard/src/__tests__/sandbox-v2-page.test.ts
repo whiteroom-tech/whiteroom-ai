@@ -321,7 +321,7 @@ describe('Sandbox v2 page', () => {
     const checkReads = () => calls().filter((c) => c.url.endsWith('/checks/status')).length;
     const before = checkReads();
     await click('Reset Sandbox…');
-    expect(text()).toContain('This clears its calls and check results. Your rules and key stay, so your agent keeps working.');
+    expect(text()).toContain('This clears its calls and check results. Your rules and key stay.');
     await click('Reset Sandbox');
     expect(calls().find((c) => c.url.endsWith('/reset'))?.body).toEqual({ fleet: 'prod-eu', sandboxFleetId: SANDBOX_ID });
     expect(text()).toContain('Sandbox reset. Its calls and check results are cleared.');
@@ -482,9 +482,9 @@ describe('Sandbox v2 page', () => {
   });
 
   it('a failed status read says so and offers Try again', async () => {
-    bff.mockImplementation(async () => Response.json({ error: 'The Sandbox couldn’t do that right now. Try again in a moment.' }, { status: 503 }));
+    bff.mockImplementation(async () => Response.json({ error: 'The Sandbox couldn’t do that. Try again in a moment.' }, { status: 503 }));
     await render({ fleet: 'prod-eu' });
-    expect(text()).toContain('The Sandbox couldn’t do that right now.');
+    expect(text()).toContain('The Sandbox couldn’t do that.');
     expect(button('Try again')).toBeDefined();
   });
 

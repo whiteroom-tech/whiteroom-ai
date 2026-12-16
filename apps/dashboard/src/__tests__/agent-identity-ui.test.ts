@@ -407,7 +407,7 @@ describe('One key per agent card', () => {
     expect(row(failed)).toMatch(/role="alert"[^>]*>Couldn’t change it\. Nothing changed\. Try again\./);
     expect(body(failed)).not.toContain('Couldn’t change it.');
     // A result that isn't a failure is a status, not an alert, in the same place.
-    const saved = { ok: true, text: 'Saved. The counts couldn’t be refreshed; reload the page to see them.', byAgent: true };
+    const saved = { ok: true, text: 'Saved. Reload the page to see the new counts.', byAgent: true };
     expect(body(saved)).toMatch(/role="status"[^>]*>Saved\./);
     expect(row(saved)).not.toContain('Saved.');
   });
@@ -424,7 +424,7 @@ describe('One key per agent card', () => {
     // No calls counted and no agent listed, even with the list cut short: nothing came in without a key.
     expect(oneKeySummary(data({ unboundCalls: 0, agents: [], truncated: true }), null)).toBe('Every call came in on the agent’s own key');
     expect(byAgent(data({ agents: [] }))).toContain('The agents behind these calls aren’t listed.');
-    expect(oneKeySummary({ applies: true, mode: 'off', since: null, summary: null }, null)).toBe('Counts aren’t available right now');
+    expect(oneKeySummary({ applies: true, mode: 'off', since: null, summary: null }, null)).toBe('Counts aren’t available');
     const r = ready({ blockers: [{ kind: 'agents_not_seen', agentIds: ['a2', 'a3'] }], retired: [{ agentId: 'old-bot', retiredAt: 'x', retiredBy: 'dashboard' }] });
     expect(oneKeySummary(data(), r)).toBe('2 agents without their own key · 2 not seen yet · Mark retired · 1 retired · Undo');
     // In Enforce the readiness lists aren't shown, so they aren't named.
@@ -440,7 +440,7 @@ describe('One key per agent card', () => {
   it('still offers the switch when the counts are missing', () => {
     const html = render({ applies: true, mode: 'off', since: null, summary: null });
     expect(html).toContain('One key per agent');
-    expect(html).toContain('The counts aren’t available right now.');
+    expect(html).toContain('The counts aren’t available.');
   });
 
   it('a change that saved but couldn’t be re-read keeps the card, with the new mode and a note', async () => {

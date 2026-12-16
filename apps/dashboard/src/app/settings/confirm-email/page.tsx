@@ -24,8 +24,8 @@ export default async function ConfirmEmailPage({
     return (
       <Shell heading="Email updated">
         <p style={text}>
-          Your account now signs in as <strong style={{ color: 'var(--tx)' }}>{params.done}</strong>. Every
-          existing session was signed out, so you&apos;ll need to sign in again with the new address.
+          Your account now signs in as <strong style={{ color: 'var(--tx)' }}>{params.done}</strong>. You&apos;ve
+          been signed out everywhere, so sign in again with the new address.
         </p>
         <Link href="/sign-in" style={linkButton}>Go to sign-in</Link>
       </Shell>
@@ -59,8 +59,8 @@ export default async function ConfirmEmailPage({
   return (
     <Shell heading="Confirm your new email">
       <p style={text}>
-        Clicking below moves your WhiteRoom account to this address. You&apos;ll be signed out everywhere
-        and will sign in with the new address from then on.
+        This moves your WhiteRoom account to this address. You&apos;ll be signed out everywhere and
+        will sign in with the new address.
       </p>
       <ConfirmButton token={params.token} action={confirm} />
     </Shell>
