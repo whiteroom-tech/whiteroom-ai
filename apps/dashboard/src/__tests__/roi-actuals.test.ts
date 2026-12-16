@@ -41,6 +41,9 @@ describe('months', () => {
     expect(recordableMonths(Date.UTC(2027, 1, 2), 4)).toEqual(['2027-01', '2026-12', '2026-11', '2026-10']);
     expect(coveredLabel(['2026-11'])).toBe('Nov 2026');
     expect(coveredLabel(['2026-11', '2026-09', '2026-10'])).toBe('Sep–Nov 2026 · 3 months');
+    // A missing month: never shown as a continuous range.
+    expect(coveredLabel(['2026-11', '2026-09'])).toBe('Sep–Nov 2026 · 2 of 3 months');
+    expect(coveredLabel(['2026-01', '2026-06', '2026-12'])).toBe('Jan–Dec 2026 · 3 of 12 months');
   });
 });
 

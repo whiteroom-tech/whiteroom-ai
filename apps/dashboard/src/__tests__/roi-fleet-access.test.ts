@@ -22,10 +22,11 @@ vi.mock('@/lib/db', () => ({
   }),
 }));
 vi.mock('@/lib/control-auth', () => ({ fleetOwners: async (ids: string[]) => new Map([...state.owners].filter(([f]) => ids.includes(f))) }));
-vi.mock('@/lib/organizations', () => ({ getManagedOrgFleets: async () => state.managed }));
+const orgs = vi.hoisted(() => ({ calls: 0 }));
+vi.mock('@/lib/organizations', () => ({ getManagedOrgFleets: async () => { orgs.calls++; return state.managed; } }));
 vi.mock('@/lib/cred-seal', () => ({ readCred: (_c: string, _u: string, plain: string | null) => plain }));
 
-const { fleetAccess, linkableFleets } = await import('@/lib/roi/fleet-access');
+const { fleetAccess, fleetAllowed, linkableFleets, ownerCredentialStored } = await import('@/lib/roi/fleet-access');
 
 const row = (userId: string, fleetId: string, token: string, label: string | null = null, table = 'user_fleets') => ({ table, userId, fleetId, label, plain: token, sealed: null });
 
@@ -65,6 +66,27 @@ describe('fleetAccess', () => {
     state.fail = false;
     state.rows = state.rows.filter((r) => r.fleetId !== 'fleet-own');
     expect(await fleetAccess('u1', 'fleet-own')).toEqual({ kind: 'unavailable' });
+  });
+});
+
+describe('fleetAllowed with the managed fleets passed in', () => {
+  it('uses the loader instead of looking the org up; only for a fleet someone else owns; a failed load is unavailable', async () => {
+    orgs.calls = 0;
+    const loader = vi.fn(async () => ['fleet-team']);
+    expect(await fleetAllowed('u1', 'fleet-own', undefined, loader)).toEqual({ kind: 'ok', owner: 'u1' });
+    expect(loader).not.toHaveBeenCalled();
+    expect(await fleetAllowed('u1', 'fleet-team', undefined, loader)).toEqual({ kind: 'ok', owner: 'u9' });
+    expect(await fleetAllowed('u1', 'fleet-shared', undefined, loader)).toEqual({ kind: 'denied' });
+    expect(await fleetAllowed('u1', 'fleet-team', undefined, async () => { throw new Error('down'); })).toEqual({ kind: 'unavailable' });
+    expect(orgs.calls).toBe(0);
+    // Without a loader, an owned fleet still needs no org lookup.
+    expect(await fleetAllowed('u1', 'fleet-own')).toEqual({ kind: 'ok', owner: 'u1' });
+    expect(orgs.calls).toBe(0);
+  });
+  it('ownerCredentialStored: whether a stored credential exists, without decrypting', async () => {
+    expect(await ownerCredentialStored('u1', 'fleet-own')).toBe(true);
+    state.rows = state.rows.filter((r) => r.fleetId !== 'fleet-own');
+    expect(await ownerCredentialStored('u1', 'fleet-own')).toBe(false);
   });
 });
 

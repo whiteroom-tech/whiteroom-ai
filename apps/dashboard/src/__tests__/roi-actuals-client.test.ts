@@ -139,6 +139,49 @@ describe('Record a month', () => {
     expect(api.monthCost).toHaveBeenCalledTimes(1);
   });
 
+  it('the server’s limits are checked here, in plain words, before anything is sent', async () => {
+    await mount(view());
+    await openRecord();
+    await type(input('cases'), '10,000,001');
+    await type(input('hours'), '300');
+    await type(input('other'), '0');
+    await click(button('Save month'));
+    expect(api.saveMonth).not.toHaveBeenCalled();
+    expect($('[role="alert"]').textContent).toBe('Enter a whole number of cases, up to 10,000,000.');
+    await type(input('cases'), '3000');
+    await type(input('hours'), '240,000,001');
+    await click(button('Save month'));
+    expect($('[role="alert"]').textContent).toBe('Enter hours, like 410 or 410.5, up to 240,000,000.');
+    await type(input('hours'), '300');
+    await type(input('other'), '100,000,000.01');
+    await click(button('Save month'));
+    expect($('[role="alert"]').textContent).toMatch(/up to \$100,000,000/);
+    await type(input('other'), '0');
+    await type(input('reduction'), '-100,000,001');
+    await click(button('Save month'));
+    expect($('[role="alert"]').textContent).toMatch(/up to \$100,000,000 either way/);
+    expect(api.saveMonth).not.toHaveBeenCalled();
+  });
+
+  it('a server refusal of a field names it in words, never its path', async () => {
+    api.saveMonth.mockResolvedValue({ ok: false, status: 422, code: 'invalid', field: 'humanSeconds' });
+    await mount(view());
+    await openRecord();
+    await type(input('cases'), '3000');
+    await type(input('hours'), '300');
+    await type(input('other'), '0');
+    await click(button('Save month'));
+    expect($('[role="alert"]').textContent).toBe('Check human hours and try again.');
+  });
+
+  it('a month’s cost that can’t be read says so as a read, not a save', async () => {
+    api.monthCost.mockResolvedValue({ ok: false, status: 500, code: 'error', field: null });
+    await mount(view());
+    await openRecord();
+    expect(el.textContent).toContain('Couldn’t read this from WhiteRoom. Try again.');
+    expect(el.textContent).not.toContain('Could not save');
+  });
+
   it('a refused save says why and keeps the inputs', async () => {
     api.saveMonth.mockResolvedValue({ ok: false, status: 409, code: 'not_linked', field: null });
     await mount(view());
@@ -171,6 +214,19 @@ describe('re-linking', () => {
     // Linked: the row closes, its line naming the fleet, and the keyboard stays on that row.
     expect($('#bc-track-button').getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe($('#bc-track-button'));
+  });
+
+  it('fleets unavailable: Change shows the error with Cancel, requests no agents, and Cancel goes back', async () => {
+    await mount(view({ fleets: null }));
+    await click($<HTMLButtonElement>('#bc-track-button'));
+    await click(button('Change fleet or agents'));
+    expect(el.textContent).toContain('Couldn’t load your fleets. Try again.');
+    expect(api.fleetAgents).not.toHaveBeenCalled();
+    await click(button('Try again'));
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    await click(button('Cancel'));
+    expect(el.textContent).toContain('Agents: claims-intake');
+    expect(el.textContent).not.toContain('Couldn’t load your fleets');
   });
 
   it('Cancel goes back without sending anything', async () => {

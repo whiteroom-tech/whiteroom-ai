@@ -44,7 +44,8 @@ export function ImportFileButton({ label, onFile, disabled }: { label: string; o
   </>;
 }
 
-const fmtDay = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+// UTC, so the server's markup and the browser's agree whatever the zone (as Actuals' shortDate).
+const fmtDay = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
 /** /business-case: the signed-in person's business cases, newest first (MVP spec §5 List). */
 export function PlanList({ plans, preview = false }: { plans: ListedPlan[]; preview?: boolean }) {

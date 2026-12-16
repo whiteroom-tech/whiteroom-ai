@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Estimate } from '@/lib/roi/calc';
+import { actualsFailureText, failureText } from '@/lib/roi/client';
 import { blankDraft, draftFrom, readDraft, readScenario } from '@/lib/roi/draft';
 import { estimateFromJson, readFragment, toFragment } from '@/lib/roi/fragment';
 import { checkPlanDoc, planFromFile, scenarioFrom, type PlanDoc } from '@/lib/roi/plan';
@@ -104,5 +105,39 @@ describe('editor fields (T3)', () => {
     expect(!over.ok && over.errors.accBefore).toBeTruthy();
     expect(readDraft({ title: '', scenarios: [d] })).toBeNull();
     expect(readDraft({ title: 'Plan', scenarios: [d] })?.scenarios[0].estimate).toEqual(EST);
+  });
+  it('a pasted control character in notes is caught here, as the server would refuse it', () => {
+    const d = draftFrom(scenarioFrom(EST));
+    const r = readScenario({ ...d, notes: 'pasted\u0007text' });
+    expect(!r.ok && r.errors.notes).toMatch(/hidden character/);
+    expect(readDraft({ title: 'Plan', scenarios: [{ ...d, notes: 'pasted\u0007text' }] })).toBeNull();
+    // Tabs and new lines are fine, as on the server.
+    expect(readScenario({ ...d, notes: 'line one\n\tline two' }).ok).toBe(true);
+  });
+});
+
+describe('failure messages are plain', () => {
+  const invalid = (field: string | null) => failureText({ status: 422, code: 'invalid', field });
+  it('a refused field is named in words, never by its path', () => {
+    expect(invalid('scenarios[0].notes')).toBe('Check the notes and try again.');
+    expect(invalid('scenarios[1].estimate.monthlyCases')).toBe('Check cases per month and try again.');
+    expect(invalid('title')).toBe('Check the title and try again.');
+    expect(invalid('humanSeconds')).toBe('Check human hours and try again.');
+    for (const f of ['scenarios[0].estimate', 'schemaVersion', 'constructor', null]) {
+      expect(invalid(f)).toBe('Some numbers could not be read. Check them and try again.');
+    }
+  });
+  it('the plan limit says the real limit', () => {
+    expect(failureText({ status: 409, code: 'plan_limit', field: null })).toMatch(/^You have 20 business cases/);
+  });
+  it('actuals: their own words for a read and a save', () => {
+    const r = (code: string) => ({ status: 500, code, field: null });
+    expect(actualsFailureText(r('error'), 'read')).toBe('Couldn’t read this from WhiteRoom. Try again.');
+    expect(actualsFailureText(r('error'), 'save')).toBe('Could not save. Try again.');
+    expect(actualsFailureText(r('unauthenticated'), 'read')).toBe('Your session ended. Sign in again.');
+    expect(actualsFailureText(r('unauthenticated'), 'save')).toBe('Your session ended. Sign in again, then save.');
+    expect(actualsFailureText(r('too_large'), 'save')).toBe('This is too large to save.');
+    expect(actualsFailureText(r('too_large'), 'save')).not.toMatch(/notes/);
+    expect(actualsFailureText({ status: 422, code: 'invalid', field: 'cases' }, 'save')).toBe('Check cases handled and try again.');
   });
 });
