@@ -41,7 +41,7 @@ describe('agent page layout', () => {
     });
     // The tiles, by their accessible names, in order, all before the first row.
     const tiles = [...el.querySelectorAll('[data-c5="tiles"] > section')].map((t) => t.getAttribute('aria-label'));
-    expect(tiles).toEqual(['Input saved', 'Score', 'Rule activity', 'Runs']);
+    expect(tiles).toEqual(['Input saved', 'Score', 'Control activity', 'Runs']);
     const rows = [...el.querySelectorAll<HTMLButtonElement>('button[id^="agent-"][id$="-button"][aria-expanded]')];
     expect(rows.map((b) => b.id)).toEqual(['agent-runs-button', 'agent-now-button', 'agent-rules-button', 'agent-setup-button', 'agent-connects-button', 'agent-activity-button']);
     expect(rows.map((b) => b.querySelector('span:nth-child(2)')?.textContent)).toEqual(['Recent runs', 'Now', 'Rules on this agent', 'Setup', 'How it connects', 'Recent activity']);

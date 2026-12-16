@@ -188,7 +188,7 @@ describe('the mark on a card', () => {
 });
 
 describe('the table', () => {
-  const EIGHT = ['Agent', 'Status', 'Last run', 'Input sent', 'Input saved, est.', 'Rule activity', 'Score', 'Actions'];
+  const EIGHT = ['Agent', 'Status', 'Last run', 'Input sent', 'Input saved, est.', 'Control activity', 'Score', 'Actions'];
 
   it('adds one column, Checks, after Score and before Actions, with the same mark', () => {
     expect(headOf(view(undefined, 'table'))).toEqual(EIGHT);

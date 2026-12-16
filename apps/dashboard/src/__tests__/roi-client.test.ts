@@ -71,6 +71,17 @@ describe('import: the fragment hand-off', () => {
     expect(el.textContent).not.toContain('existing WhiteRoom accounts');
   });
 
+  it('signed in, storage blocked: the numbers from the link still show with Save privately', async () => {
+    at(`#e=${toFragment(ESTIMATE)}`);
+    const blocked = () => { throw new Error('SecurityError'); };
+    vi.spyOn(window, 'sessionStorage', 'get').mockReturnValue({ getItem: blocked, setItem: blocked, removeItem: blocked, clear: () => {} } as unknown as Storage);
+    await mount(h(ImportView, { signedIn: true }));
+    expect(replaceState).toHaveBeenCalled();
+    expect([...el.querySelectorAll('button')].map((b) => b.textContent)).toEqual(expect.arrayContaining(['Save privately', 'Discard']));
+    expect(el.textContent).toContain('3,000');
+    expect(el.textContent).not.toContain('stay in the browser tab');
+  });
+
   it('signed in with numbers in this tab: shows them with Save privately and Discard; Discard clears them', async () => {
     window.sessionStorage.setItem(PENDING_ESTIMATE_KEY, JSON.stringify(ESTIMATE));
     await mount(h(ImportView, { signedIn: true }));

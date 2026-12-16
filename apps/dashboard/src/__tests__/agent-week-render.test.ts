@@ -23,10 +23,10 @@ describe('Last 7 days on the agent page', () => {
     // Each tile prints one number; the exact figures are in the chart's reading (and its hover and Table view).
     expect(t).toContain('Input saved 81% Without · with WhiteRoom');
     expect(html).toContain('aria-label="Input in the last 7 days. Input without WhiteRoom, est. 279K. With WhiteRoom 53.4K, 226K less (81%)."');
-    expect(t).toContain('Rule activity 2 blocked');
+    expect(t).toContain('Control activity 2 blocked');
     expect(t).toContain('58 would have acted');
     // Every tile's Table view is an icon button that names its tile.
-    for (const name of ['Input saved', 'Score', 'Rule activity']) expect(html).toContain(`aria-label="Table view: ${name}" title="Table view"`);
+    for (const name of ['Input saved', 'Score', 'Control activity']) expect(html).toContain(`aria-label="Table view: ${name}" title="Table view"`);
     // The ring shows the number and names it to screen readers; the words beside it don't repeat it.
     expect(html).toContain('aria-label="Score 8 out of 10"');
     expect(html).not.toMatch(/wr-score-ring"[^>]*aria-hidden/);
@@ -44,7 +44,7 @@ describe('Last 7 days on the agent page', () => {
     expect(t).toContain('(10 + 5.7) ÷ 2 = 7.85 → 8');
   });
 
-  it('links Rule activity to this agent’s runs with rule activity, only when there is some', () => {
+  it('links Control activity to this agent’s runs with rule activity, only when there is some', () => {
     const link = (rules?: { blocks: number; wouldBlocks: number }) => {
       const el = new Window().document.createElement('div');
       el.innerHTML = renderToStaticMarkup(h(AgentWeekCard, { fleetId: 'f', agentId: 'lead agent', preview: { rules } }));
@@ -61,7 +61,7 @@ describe('Last 7 days on the agent page', () => {
     const t = text(renderToStaticMarkup(h(AgentWeekCard, { fleetId: 'f', agentId: 'a', preview: {} })));
     expect(t).toContain('Input saved —');
     expect(t).toContain('Score —');
-    expect(t).toContain('Rule activity —');
+    expect(t).toContain('Control activity —');
     expect(t).not.toContain('How is the score');
   });
 
