@@ -17,8 +17,8 @@ import { fmtCost, fmtCount, partialMark, plural } from '@/lib/format';
 import { ROUTES } from '@/lib/routes';
 import { switchMode } from '@/lib/route-switch';
 import { MODE_LABEL } from '@/lib/vocab';
-import { Legend, MeterBar, type ChartToken, type LegendItem } from '@whiteroom/ui';
-import { CardRow, Disclosure, ModeTag, PerfCard } from './primitives';
+import { Legend, MeterBar, type ChartToken, type LegendItem, CardRow, Disclosure, SectionCard } from '@whiteroom/ui';
+import { ModeTag } from './primitives';
 
 /** How many rules the card lists. */
 export const TOP_RULES = 5;
@@ -114,7 +114,7 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
   const routing = !!(couldRoute || didRoute || agreement || net);
 
   return (
-    <PerfCard
+    <SectionCard
       id="perf-rules" title="Rules" className="wr-rules"
       aside={<><Link href={runsHref} className="wr-link">See in Audit →</Link> · <Link href={ROUTES.controls} className="wr-link">Manage in Controls →</Link></>}
     >
@@ -190,7 +190,7 @@ export function RulesSummary({ counts, byRuleId, rules, unknownRules, unavailabl
           {net && <RouteNetRow net={net} startOpen={startOpen} />}
         </CardRow>
       )}
-    </PerfCard>
+    </SectionCard>
   );
 }
 

@@ -2,8 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Banner, Button, Tag } from '@whiteroom/ui';
-import { CardRow, PerfCard } from '@/app/(citadel)/performance/_components/primitives';
+import { Banner, Button, Tag, CardRow, SectionCard } from '@whiteroom/ui';
 import { FieldSelect, GroupPicker } from '@/app/(citadel)/controls/_components/pickers';
 import { div, parseNumber, parseSignedMoney } from '@/lib/roi/calc';
 import {
@@ -48,7 +47,7 @@ export function Actuals({ planId, view, preview = false }: { planId: string; vie
 
   const leadWarn = report?.lead && (report.lead.kind === 'quality' || report.lead.kind === 'partial');
   return (
-    <PerfCard id="actuals" title="Actuals">
+    <SectionCard id="actuals" title="Actuals">
       {lost && <p className={`wr-cap wr-pgroup__note ${css.warnNote}`} role="status">{ACCESS_LOST}. Recorded months stay here; new months can&rsquo;t be recorded.</p>}
       {report?.lead && <p className={`wr-cap wr-pgroup__note${leadWarn ? ` ${css.warnNote}` : ''}`} role="status">{report.lead.text}</p>}
 
@@ -94,7 +93,7 @@ export function Actuals({ planId, view, preview = false }: { planId: string; vie
         </CardRow>
       )}
       <p className="wr-cap wr-pcard__foot">{ACTUALS_FOOTER}</p>
-    </PerfCard>
+    </SectionCard>
   );
 }
 

@@ -3,8 +3,8 @@
 import { useState, useCallback, useId } from 'react';
 import { fmtCost, fmtTokens } from '@/lib/format';
 import type { PerformanceModelSummary } from '@/lib/whiteroom/types';
-import { FONT_MONO } from '@whiteroom/ui';
-import { CARD, Disclosure } from './primitives';
+import { FONT_MONO, Disclosure } from '@whiteroom/ui';
+import { CARD } from './primitives';
 import { modelShares } from '@/lib/performance-overview';
 
 type SortDir = 'asc' | 'desc';

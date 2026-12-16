@@ -1,6 +1,6 @@
 /* Business cases (Agent ROI MVP spec Rev 2.0 §5): the list, the plan page and its print view.
    Laid out as Performance and Cost: the page body (wr-page-body--pad), a tile strip (wr-perf-strip),
-   then one card per section (PerfCard) of closed rows (CardRow); tables are wr-ptable. */
+   then one card per section (SectionCard) of closed rows (CardRow); tables are wr-ptable. */
 .printRoot { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
 .scroll { flex: 1; overflow: auto; min-height: 0; }
 .page { display: flex; flex-direction: column; gap: 16px; min-width: 0; }

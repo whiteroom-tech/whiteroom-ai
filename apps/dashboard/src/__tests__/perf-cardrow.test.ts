@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// CardRow and Disclosure (Performance primitives, the collapsed view's closed rows): the default
+// CardRow and Disclosure (@whiteroom/ui, the collapsed view's closed rows): the default
 // own state, the state held outside (`open` + `onToggle`), `keepMounted`, and `bodyId`.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement as h } from 'react';
@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { CardRow } = await import('@/app/(citadel)/performance/_components/primitives');
+const { CardRow } = await import('@whiteroom/ui');
 
 let root: Root | null = null;
 let el: HTMLElement;

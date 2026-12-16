@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { SegmentedControl, StatCard, TrendLine } from '@whiteroom/ui';
+import { SegmentedControl, StatCard, TrendLine, SectionCard } from '@whiteroom/ui';
 import { hasLine, priorWindow, savedLine, spanDays, tileLines, type DaySpan, tileLineLabel } from '@/lib/performance-charts';
 import { startOfDay } from '@/lib/zone-time';
 import { HELP } from '@/lib/metric-definitions';
@@ -19,7 +19,6 @@ import { PERF_MAX_DAYS, perfOldest } from '@/lib/performance-range';
 import { fmtLatency, SpendByModel } from '@/app/(citadel)/performance/_components/perf-utils';
 import { useFlaggedRuns } from '@/components/performance/UnusualBehaviour';
 import { AgentHealthCard, AgentHealthHeader, HealthByAgent, HealthChecks, HealthLoading } from '@/components/performance/AgentHealth';
-import { PerfCard } from '@/app/(citadel)/performance/_components/primitives';
 import type { DiagnosisState } from '@/lib/diagnosis/model';
 import { statusLine } from '@/lib/diagnosis/model';
 import type { AgentBudgetForecast, DiagnosisFinding, FleetDiagnosis, GovernanceRule, PerformanceModelSummary, RecommendationDetail, RunSummary } from '@/lib/whiteroom/types';
@@ -347,7 +346,7 @@ export function PerformancePreview() {
             </div>
           </section>
         )}
-        <PerfCard id="pv-cost" title="Cost">
+        <SectionCard id="pv-cost" title="Cost">
           {sample === 'problem' && <p className="wr-cap wr-pgroup__note" style={{ color: 'var(--warn-tx)' }}>12 calls {label} came from agents without a name: in these totals, but no agent’s.</p>}
           <SavingsRow key={`savings-${sample}-${startOpen}`} startOpen={startOpen}
             note={savingsNote({ unavailable: false, whiteRoomMicros: empty ? 0 : CARDS.savedMicros, partial: false, route: empty ? null : routeSaved(ROUTE), lessInput: empty ? '—' : rangeContextCard(CARDS.savedTokens, CARDS.usedTokens).value })}>
@@ -357,7 +356,7 @@ export function PerformancePreview() {
           {!empty && <SpendByModel models={MODELS} pricesNote={pricesFrom('2026-10-19')} trend={`spend per call ↓21% vs ${prior}`} stale={sample === 'problem' ? 'They are 9 days old.' : null} />}
           {!empty && <CostPredictionSection key={`pred-${sample}`} fleetId="acme-claims-prod" agentIds={null} fleetHourly={{ usdPerHour: CARDS.perHourMicros / 1_000_000, lookbackHours: 336 }} api={previewPredictionApi(sample === 'problem')} />}
           <BusinessCaseRow marker={CASE_MARKERS[caseSample]} />
-        </PerfCard>
+        </SectionCard>
         {!empty && (
           <>
             {sample === 'quiet'

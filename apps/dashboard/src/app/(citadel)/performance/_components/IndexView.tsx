@@ -16,7 +16,7 @@ import { HELP } from '@/lib/metric-definitions';
 import type { GovernanceRule, PerformanceIndexResult, RecommendationDetail, FleetHourlyResult, RuleActionCounts, UnknownGovernanceRule } from '@/lib/whiteroom/types';
 import type { GovernanceCounts } from '@/lib/governance';
 import { countTrend, inRange, latencyTrend, pctChange, perCallShort, perCallTrend, priorLabel, pricesFrom, inputByLocalDay, inputTokensOf, rangeContextCard, savedCaption, trendText } from '@/lib/performance-overview';
-import { StatCard, TrendLine } from '@whiteroom/ui';
+import { StatCard, TrendLine, SectionCard } from '@whiteroom/ui';
 import { hasLine, readDays, savedLine, tileLineLabel, tileLines, type DaySpan } from '@/lib/performance-charts';
 import type { WorkingHourRate } from '@/lib/performance-overview';
 import { CostPredictionSection, type CostPredictionApi } from './CostPrediction';
@@ -26,7 +26,6 @@ import { ALREADY_CHANGED_NOTICE, MARKED_FIXED_TOAST } from '@/lib/diagnosis/copy
 import { useDiagnosis } from '@/lib/diagnosis/useDiagnosis';
 import { statusLine } from '@/lib/diagnosis/model';
 import { fmtLatency, SpendByModel } from './perf-utils';
-import { PerfCard } from './primitives';
 import { BusinessCaseRow } from '@/components/business-case/BusinessCaseRow';
 import type { BusinessCaseMarker } from '@/lib/roi/marker';
 
@@ -352,7 +351,7 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
       </section>
 
       {/* The collapsed view: one card per section, each a header and closed one-line rows. */}
-      <PerfCard id="perf-cost" title="Cost">
+      <SectionCard id="perf-cost" title="Cost">
         {unnamed > 0 && (
           <p className="wr-cap wr-pgroup__note" style={{ color: 'var(--warn-tx)' }}>
             {fmtCount(unnamed)} {unnamed === 1 ? 'call' : 'calls'} {inRange(rangeLabel)} came from agents without a name: in these totals, but no agent’s.
@@ -374,7 +373,7 @@ export function IndexView({ data, hourlyData, weekHourly = null, auditFailed, go
         {/* Hourly cost is per agent, so it lives in Cost prediction; the fleet figure is that card's folded note. */}
         <CostPredictionSection key={fleetId} fleetId={fleetId} authKey={authKey} agentIds={agentIds} fleetHourly={workingHour} {...(predictionApi && { api: predictionApi })} />
         <BusinessCaseRow marker={businessCase} />
-      </PerfCard>
+      </SectionCard>
 
       <section aria-labelledby="agent-health-heading" className="wr-pgroup">
         {/* The report exports the history even without a current result, so it stays wherever either source is known. */}

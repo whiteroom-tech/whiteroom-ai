@@ -1,12 +1,11 @@
 'use client';
 
 import { useId, useState, type ReactNode } from 'react';
-import { ChartCard, GapArea, MarkKey, SplitBar, type LegendItem } from '@whiteroom/ui';
+import { ChartCard, GapArea, MarkKey, SplitBar, type LegendItem, CardRow, Disclosure } from '@whiteroom/ui';
 import type { DaySavings, RouteSaved } from '@/lib/analytics-metrics';
 import { dayLabel, fmtCost, fmtEnergy, fmtTokens, partialMark } from '@/lib/format';
 import { formatDayKey } from '@/lib/zone-time';
 import { fewerTokens, inRange, tokenTotals } from '@/lib/performance-overview';
-import { CardRow, Disclosure } from '@/app/(citadel)/performance/_components/primitives';
 
 const PLOT_H = 100;
 

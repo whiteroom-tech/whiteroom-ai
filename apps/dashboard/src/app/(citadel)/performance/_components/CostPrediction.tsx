@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Button, Hint, SelectChip, Toast } from '@whiteroom/ui';
+import { Button, Hint, SelectChip, Toast, Disclosure } from '@whiteroom/ui';
 import { agentBudgetSet, agentBudgetsGet, governanceCreateRule, governanceList } from '@/lib/whiteroom/client';
 import type { AgentBudgetsResult, GovernanceRule } from '@/lib/whiteroom/types';
 import { capRuleFor, existingCap, MAX_AGENT_BUDGET_USD, parseBudget, refusalText } from '@/lib/agent-budgets';
@@ -21,7 +21,6 @@ import {
 import { fmtCost, fmtCount } from '@/lib/format';
 import { ROUTES } from '@/lib/routes';
 import { usePoll } from '@/hooks/usePoll';
-import { Disclosure } from './primitives';
 import { predictionNote, type WorkingHourRate } from '@/lib/performance-overview';
 import { HELP } from '@/lib/metric-definitions';
 
