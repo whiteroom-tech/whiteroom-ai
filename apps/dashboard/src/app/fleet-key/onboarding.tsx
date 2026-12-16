@@ -119,7 +119,7 @@ function ByokCard({ fleetId, tab, issued, setIssued, onKeys, saved, setSaved, pr
     if (previewKeys) return 'Keys can’t be connected in the preview.';
     try {
       const result = await storeProviderKey(auth, req.key, req.endpoint, req.provider, req.boundAgent);
-      if (!result.success || !result.proxyUrl) return result.error || 'Could not connect that key.';
+      if (!result.success || !result.proxyUrl) return result.error || 'Couldn’t connect that key.';
       const provider = result.provider ?? req.provider ?? (req.key.startsWith('sk-ant-') ? 'anthropic' : 'openai');
       // Saved so it can be revealed again; if that fails, this is the one time it shows.
       const proxyKey = result.proxyKey ?? result.proxyUrl.split('/').pop() ?? '';
@@ -142,7 +142,7 @@ function ByokCard({ fleetId, tab, issued, setIssued, onKeys, saved, setSaved, pr
     try {
       const result = await deleteProviderKey(auth, prefix);
       if (!result.success && !result.pending) {
-        setRemoveError(result.error || 'Could not remove that key.'); return;
+        setRemoveError(result.error || 'Couldn’t remove that key.'); return;
       }
       // Off but not saved yet (pending): it stays in the list, marked, so it can be tried again.
       if (result.pending) setRemoveError(result.error || 'This key is off for now, but we couldn’t save that. Try again in a minute.');
@@ -403,7 +403,7 @@ function BedrockRoleCard({ fleetId }: { fleetId: string }) {
   async function connect(req: BedrockRoleRequest): Promise<string | null> {
     try {
       const result = await storeBedrockRole(auth, req);
-      if (!result.success) return result.error || 'Could not connect that role.';
+      if (!result.success) return result.error || 'Couldn’t connect that role.';
     } catch (e) {
       return e instanceof Error ? e.message : 'Network error.';
     }
@@ -416,7 +416,7 @@ function BedrockRoleCard({ fleetId }: { fleetId: string }) {
     setRemoveBusy(true); setRemoveError('');
     try {
       const result = await deleteBedrockRole(auth);
-      if (!result.success) { setRemoveError(result.error || 'Could not remove that role.'); return; }
+      if (!result.success) { setRemoveError(result.error || 'Couldn’t remove that role.'); return; }
     } catch (e) {
       setRemoveError(e instanceof Error ? e.message : 'Network error.'); return;
     } finally {

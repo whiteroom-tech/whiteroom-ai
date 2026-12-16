@@ -27,7 +27,7 @@ export async function downloadHealthReport(fleetId: string, diagnosis: FleetDiag
     if (e instanceof ControlDeniedError) return e.message;
     throw e;
   }
-  if (!read) return 'Health history isn’t available on this engine yet.';
+  if (!read) return 'Health history isn’t available on this WhiteRoom version yet.';
   const oldestActor = [...read.events].reverse().find((e) => e.actor);
   const actions = oldestActor ? await fetchControlActors(fleetId, oldestActor.at) : [];
   const fmt = (iso: string) => formatInZone(new Date(iso), { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });

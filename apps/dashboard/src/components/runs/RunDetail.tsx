@@ -100,7 +100,7 @@ export function RunDetail({ fleetId, authKey, runId, eventId, onAuthError, previ
       }
     } catch (e) {
       if (stale()) return;
-      if (isAuthError(e)) { onAuthError?.('Your session expired. Please sign in again.'); return; }
+      if (isAuthError(e)) { onAuthError?.('Your session expired. Sign in again.'); return; }
       if (e instanceof WhiteRoomApiError && e.status === 404) { setMissing(true); return; }
       // A See in timeline jump whose page didn't load is dropped, so a later poll doesn't act on it.
       if (jumping.current) {
@@ -198,7 +198,7 @@ export function RunDetail({ fleetId, authKey, runId, eventId, onAuthError, previ
         ? `Downloaded the first ${fmtCount(got.events.length)} calls and events of run ${data.run.shift}. The rest didn’t fit in one file.`
         : `Downloaded run ${data.run.shift}.`);
     } catch (e) {
-      if (isAuthError(e)) { onAuthError?.('Your session expired. Please sign in again.'); return; }
+      if (isAuthError(e)) { onAuthError?.('Your session expired. Sign in again.'); return; }
       setToast('Couldn’t export this run. Try again.');
     } finally {
       setExporting(false);
@@ -216,7 +216,7 @@ export function RunDetail({ fleetId, authKey, runId, eventId, onAuthError, previ
       saveBlob(file.blob, `whiteroom-run-${data.run.agentId}-${data.run.shift}-signed.json`);
       setToast(`Downloaded run ${data.run.shift}’s record. ${SIGNATURE_LINE[file.signature]}`);
     } catch (e) {
-      if (isAuthError(e)) { onAuthError?.('Your session expired. Please sign in again.'); return; }
+      if (isAuthError(e)) { onAuthError?.('Your session expired. Sign in again.'); return; }
       setToast(e instanceof CallExportRefused ? e.plain : 'Couldn’t download the signed record. Try again.');
     } finally {
       setSigning(false);

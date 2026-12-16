@@ -111,7 +111,7 @@ it('a ping that finds no session (another tab signed out) signs this tab out and
 
 // --- resetSession: the server's verdict ---
 
-async function reset() { await act(async () => { auth.resetSession('Your session expired. Please sign in again.'); }); await flush(); }
+async function reset() { await act(async () => { auth.resetSession('Your session expired. Sign in again.'); }); await flush(); }
 
 it('cleared (token rejected): signs out to setup, tells other tabs', async () => {
   await mount();
@@ -202,7 +202,7 @@ it('resetSession with no fleet known yet: plain sign-out (DELETE), to setup, and
   server.session = null; server.signedIn = true; // the page never got a fleet
   await mount();
   expect(auth.fleetId).toBeNull();
-  await act(async () => { auth.resetSession('Your session expired. Please sign in again.'); }); await flush();
+  await act(async () => { auth.resetSession('Your session expired. Sign in again.'); }); await flush();
   expect(plainDeletes()).toBe(1);
   expect(rechecks()).toBe(0);
   expect(auth.status).toBe('unauthenticated');

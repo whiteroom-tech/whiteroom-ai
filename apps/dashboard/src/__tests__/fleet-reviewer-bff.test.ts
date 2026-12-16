@@ -128,7 +128,7 @@ describe('a fleet’s reviewer through the BFF', () => {
     for (const b of READS_AND_SIGNOFF) {
       const res = await call(b);
       expect(res.status).toBe(503);
-      expect((await res.json()).error).toMatch(/Reviewers can’t open this fleet right now/);
+      expect((await res.json()).error).toMatch(/Reviewers can’t open this fleet\. Ask/);
     }
     expect(m.reviewerAccess).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();

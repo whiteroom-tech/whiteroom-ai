@@ -116,7 +116,7 @@ describe('Agent detail: Remove', () => {
     const onAuthError = vi.fn();
     const m = await mount({ onAuthError });
     await m.confirmRemove();
-    expect(onAuthError).toHaveBeenCalledWith('Session expired. Please sign in again.');
+    expect(onAuthError).toHaveBeenCalledWith('Session expired. Sign in again.');
     expect(m.el.textContent).not.toContain('Couldn’t remove');
     m.root.unmount();
   });

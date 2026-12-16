@@ -150,7 +150,7 @@ export function AgentActions({ agent, fleetId, authKey, onChanged, onAuthError, 
     } catch (e) {
       const failure = controlFailure(e);
       if (failure === 'sign-out') {
-        if (onAuthError) onAuthError('Session expired. Please sign in again.');
+        if (onAuthError) onAuthError('Session expired. Sign in again.');
         else setError('Your session expired. Reload the page to sign in again.');
         return;
       }
@@ -166,7 +166,7 @@ export function AgentActions({ agent, fleetId, authKey, onChanged, onAuthError, 
 
   function failed(e: unknown) {
     if (controlFailure(e) === 'sign-out') {
-      if (onAuthError) onAuthError('Session expired. Please sign in again.');
+      if (onAuthError) onAuthError('Session expired. Sign in again.');
       else setError('Your session expired. Reload the page to sign in again.');
     } else setError((e as Error).message);
   }

@@ -74,7 +74,7 @@ describe('Settings › Alerts › Health check alerts', () => {
     await choose(m.select()!, 'live');
     expect(m.select()!.value).toBe('daily');
     expect(m.text()).not.toContain('Saved.');
-    expect(m.text()).toContain('doesn’t support health check alerts');
+    expect(m.text()).toContain('Health check alerts aren’t available');
     m.root.unmount();
   });
 

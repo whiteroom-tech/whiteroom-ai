@@ -246,7 +246,7 @@ export function PerformancePage({ retentionDays }: {
       }
     } catch (e) {
       if (stale()) return;
-      if (isAuthError(e)) { resetSession('Your session expired. Please sign in again.'); return; }
+      if (isAuthError(e)) { resetSession('Your session expired. Sign in again.'); return; }
       setError('Couldn’t load performance data.');
     } finally {
       // Whichever read finishes newest ends the loading state, so a superseded
@@ -301,7 +301,7 @@ export function PerformancePage({ retentionDays }: {
       setEvidenceData(data);
     } catch (e) {
       if (stale()) return;
-      if (isAuthError(e)) { resetSession('Your session expired. Please sign in again.'); return; }
+      if (isAuthError(e)) { resetSession('Your session expired. Sign in again.'); return; }
       setError('Couldn’t load the evidence.');
     }
     finally { if (!stale()) setLoading(false); }

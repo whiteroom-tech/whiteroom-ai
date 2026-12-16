@@ -734,7 +734,7 @@ export function TestRunFlow({ previewUserId, previewPastTests, previewRun, previ
         setWsTab(connectionVerified(st) || st.expiresInSeconds === 0 ? 'results' : 'setup');
       }
       setLastUpdated(new Date());
-    }).catch(() => { if (!disposed) setError('Could not load your test. Check your connection and retry.'); })
+    }).catch(() => { if (!disposed) setError('Couldn’t load your test. Check your connection and retry.'); })
       .finally(() => { if (!disposed) setBooting(false); });
     return () => { disposed = true; };
   }, [session?.user?.id, pollTick, previewRun]);
@@ -847,7 +847,7 @@ export function TestRunFlow({ previewUserId, previewPastTests, previewRun, previ
       // The proxy key is returned once. It is kept like the sandbox token, for
       // this test only, and never put in the run data or analytics.
       const { proxyKey: issuedProxyKey, ...result } = created;
-      if (result.error || !result.sandboxId) throw new Error(result.error ?? 'Could not create your test.');
+      if (result.error || !result.sandboxId) throw new Error(result.error ?? 'Couldn’t create your test.');
       // Remembered only once the engine accepted it, so a reload shows the right code.
       safeSet(PROVIDER_STORAGE, provider); setLastUsed(provider);
       if (issuedProxyKey) {
@@ -884,7 +884,7 @@ export function TestRunFlow({ previewUserId, previewPastTests, previewRun, previ
   const recoverProxyKey = () => act(async () => {
     if (!run?.sandboxId) return;
     const r = await newProxyKey(run.sandboxId);
-    if (!r.proxyKey) throw new Error(r.error ?? 'Could not get a new proxy URL. Retry.');
+    if (!r.proxyKey) throw new Error(r.error ?? 'Couldn’t get a new proxy URL. Retry.');
     saveProxyKey(run.sandboxId, r.proxyKey);
     setShownKey({ sandboxId: run.sandboxId, proxyKey: r.proxyKey });
     announceProxyKeyRotation(run.sandboxId);
@@ -905,7 +905,7 @@ export function TestRunFlow({ previewUserId, previewPastTests, previewRun, previ
   const end = () => act(async () => {
     if (!run?.sandboxId) return;
     const result = await destroyRun(run.sandboxId);
-    if (result.error || !result.success) throw new Error(result.error ?? 'Could not end this test. Retry.');
+    if (result.error || !result.success) throw new Error(result.error ?? 'Couldn’t end this test. Retry.');
     ending.current = 'user';
     clearSandboxToken();
     setRun(null); setConfirmEnd(false); setPhase('start');

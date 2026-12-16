@@ -30,13 +30,13 @@ export function AuditViewSwitch({ view }: { view: AuditView }) {
 export function AuditTrailView() {
   const auth = useFleetAuth();
   if (auth.status !== 'authenticated') return <FleetLogin auth={auth} />;
-  const signOut = () => auth.resetSession('Your session expired. Please sign in again.');
+  const signOut = () => auth.resetSession('Your session expired. Sign in again.');
   return (
     <div className="wr-runs-page">
       <PageHeader title="Audit" fleetId={auth.fleetId} />
       <div className="wr-page-body wr-page-body--pad" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
         <div className="wr-runs-filters"><AuditViewSwitch view="trail" /></div>
-        <AuditIntegritySection checkReport unsupportedLine="This engine can’t check the audit trail yet." onAuthError={signOut} />
+        <AuditIntegritySection checkReport unsupportedLine="This WhiteRoom version can’t check the audit trail yet." onAuthError={signOut} />
         {auth.fleetId && <ComplianceEvents key={auth.fleetId} fleetId={auth.fleetId} onAuthError={signOut} />}
       </div>
     </div>

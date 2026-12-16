@@ -133,7 +133,7 @@ export async function createFreeUser(user: Omit<AdapterUser, 'id'>, now: Date = 
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     console.error('[signup] could not make the Free account:', err instanceof Error ? err.message : 'unknown error');
-    throw new Error('Could not create the account. Try again.');
+    throw new Error('Couldn’t create the account. Try again.');
   } finally {
     client.release();
   }

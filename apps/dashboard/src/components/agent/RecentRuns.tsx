@@ -173,7 +173,7 @@ function DayRuns({ day, count, agentId, loaded, fleetId, authKey, onAuthError, l
       (runs) => { if (live) setRead({ kind: 'ok', runs }); },
       (e: unknown) => {
         if (!live) return;
-        if (isAuthError(e)) { fns.current.onAuthError?.('Session expired. Please sign in again.'); return; }
+        if (isAuthError(e)) { fns.current.onAuthError?.('Session expired. Sign in again.'); return; }
         setRead({ kind: 'failed' });
       },
     );

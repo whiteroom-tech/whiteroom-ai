@@ -57,5 +57,5 @@ it('a rejected session on the hourly read goes to session recovery, even though 
   api.hourly.mockRejectedValue(new WhiteRoomApiError('Unauthorized', 401));
   await mount();
   expect(shown()).toBeNull();
-  expect(api.reset).toHaveBeenCalledWith('Your session expired. Please sign in again.');
+  expect(api.reset).toHaveBeenCalledWith('Your session expired. Sign in again.');
 });

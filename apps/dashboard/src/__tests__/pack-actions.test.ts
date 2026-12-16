@@ -18,7 +18,7 @@ const m = vi.hoisted(() => ({
 vi.mock('@/lib/fleet-reviewers', () => ({
   reviewerAccess: m.reviewerAccess,
   reviewerSecretSet: () => !!process.env.WR_DASHBOARD_SERVICE_SECRET,
-  NO_REVIEWER_SECRET: { status: 503, error: 'Reviewers can’t open this fleet right now. Ask the fleet’s owner.' }, ROLE_HEADER: 'x-wr-dashboard-role', REVIEWER_ROLE: 'reviewer',
+  NO_REVIEWER_SECRET: { status: 503, error: 'Reviewers can’t open this fleet. Ask the fleet’s owner.' }, ROLE_HEADER: 'x-wr-dashboard-role', REVIEWER_ROLE: 'reviewer',
   OWNER_MUST_REOPEN: 'The fleet’s owner needs to open this fleet again before reviewers can read it.',
 }));
 const holds = vi.hoisted(() => vi.fn(async (_userId: string, _fleetId: string) => false));
@@ -245,7 +245,7 @@ describe('loadPackStatus for a reviewer (Rev 10, N7)', () => {
     m.session = { user: { id: 'reviewer' } };
     m.token = null;
     delete process.env.WR_DASHBOARD_SERVICE_SECRET;
-    expect(await loadPackStatus('f1', 'insurance')).toEqual({ ok: false, kind: 'error', error: 'Reviewers can’t open this fleet right now. Ask the fleet’s owner.' });
+    expect(await loadPackStatus('f1', 'insurance')).toEqual({ ok: false, kind: 'error', error: 'Reviewers can’t open this fleet. Ask the fleet’s owner.' });
     expect(m.reviewerAccess).not.toHaveBeenCalled();
     expect(m.status).not.toHaveBeenCalled();
   });

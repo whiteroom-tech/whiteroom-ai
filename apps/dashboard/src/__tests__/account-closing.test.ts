@@ -350,7 +350,7 @@ describe('Delete account starts a 14-day window', () => {
   it('still succeeds when the engine push fails and the email throws; the push stays queued', async () => {
     setup({ owner: true });
     fetchMock.mockImplementation(async () => new Response('{}', { status: 500 }));
-    sendEmail.mockRejectedValueOnce(new Error('Could not send the email.'));
+    sendEmail.mockRejectedValueOnce(new Error('Couldn’t send the email.'));
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(await deleteAccount(EMAIL)).toEqual({ ok: true });
     expect(world.outboxPending).toBe(true);
@@ -390,7 +390,7 @@ describe('closing emails', () => {
   it('a send that failed does not hold back the next one', async () => {
     setup();
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    sendEmail.mockRejectedValueOnce(new Error('Could not send the email.'));
+    sendEmail.mockRejectedValueOnce(new Error('Couldn’t send the email.'));
     await sendClosingEmail('u1', { reason: 'deleted', closesAt: IN_14_DAYS });
     expect(world.user.closing_email_sent_at).toBeNull();
     await sendClosingEmail('u1', { reason: 'deleted', closesAt: IN_14_DAYS });
@@ -772,7 +772,7 @@ describe('the end of a deletion', () => {
     setup({ user: { closes_at: PAST, close_reason: 'deleted' }, soleOrgOwner: true });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    sendEmail.mockRejectedValueOnce(new Error('Could not send the email.'));
+    sendEmail.mockRejectedValueOnce(new Error('Couldn’t send the email.'));
     await finishDeletedAccounts();
     expect(sendEmail).toHaveBeenCalledTimes(1);
     expect(world.user.close_blocked_notified_at).toBeNull(); // not recorded: the send failed
@@ -824,7 +824,7 @@ describe('the end of a deletion', () => {
     setup({ user: { closes_at: PAST, close_reason: 'deleted' }, soleOrgOwner: true });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    sendEmail.mockRejectedValue(new Error('Could not send the email.'));
+    sendEmail.mockRejectedValue(new Error('Couldn’t send the email.'));
     for (let i = 1; i <= 4; i++) {
       await finishDeletedAccounts();
       expect(world.user.close_blocked_email_attempts).toBe(i);

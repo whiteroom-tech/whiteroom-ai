@@ -253,7 +253,7 @@ describe('Agent health › Download report', () => {
 
   it('says so, and downloads nothing, on an engine without history', async () => {
     api.history.mockResolvedValue(null);
-    expect(await downloadHealthReport('f', null)).toBe('Health history isn’t available on this engine yet.');
+    expect(await downloadHealthReport('f', null)).toBe('Health history isn’t available on this WhiteRoom version yet.');
     expect(api.download).not.toHaveBeenCalled();
   });
 
@@ -265,10 +265,10 @@ describe('Agent health › Download report', () => {
     await act(async () => { link().click(); });
     expect(link().textContent).toBe('Preparing…');
     expect(link().disabled).toBe(true);
-    await act(async () => { finish('Health history isn’t available on this engine yet.'); });
+    await act(async () => { finish('Health history isn’t available on this WhiteRoom version yet.'); });
     await flush();
     expect(link().textContent).toBe('Download report');
-    expect(m.el.querySelector('[role="alert"]')?.textContent).toBe('Health history isn’t available on this engine yet.');
+    expect(m.el.querySelector('[role="alert"]')?.textContent).toBe('Health history isn’t available on this WhiteRoom version yet.');
     m.root.unmount();
   });
 

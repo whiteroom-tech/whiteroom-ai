@@ -344,7 +344,7 @@ function AttentionPanel({ attention, covered, actions, onRetried }: { attention:
   return (
     <div className="wr-orgb-side">
       <SideHead kick="Org baseline" title={attention.length ? 'Needs attention' : 'Every fleet is up to date'} />
-      {attention.length === 0 && <p className="wr-orgb-hint">{covered === 0 ? 'No fleet gets org rules right now.' : covered === 1 ? 'Your 1 fleet has every org rule.' : `All ${covered} fleets have every org rule.`}</p>}
+      {attention.length === 0 && <p className="wr-orgb-hint">{covered === 0 ? 'No fleet gets org rules yet.' : covered === 1 ? 'Your 1 fleet has every org rule.' : `All ${covered} fleets have every org rule.`}</p>}
       {attention.map((a) => <AttentionRow key={a.fleetId} a={a} what={attentionWhat(a)} retry={retry} />)}
       <p className="wr-orgb-hint">Pick a rule to change it. Before you choose Enforce, you’ll see what it would have done.</p>
     </div>

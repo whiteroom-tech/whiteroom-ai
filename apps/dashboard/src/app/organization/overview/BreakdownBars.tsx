@@ -54,7 +54,7 @@ export function BreakdownBars({ agents, fleets, down, metric, onMetric, pick, on
                   {b.inferred > 0 && <Tag tone="muted">{b.inferred === b.agents ? 'Inferred' : `${b.inferred} inferred`}</Tag>}
                 </span>
               </span>
-              {b.down ? <span style={{ color: 'var(--warn)', fontSize: 'var(--fs-sm)' }}>Not available right now</span> : (
+              {b.down ? <span style={{ color: 'var(--warn)', fontSize: 'var(--fs-sm)' }}>Not available</span> : (
                 <SplitBar height={10} total={max} tabStop={false} label={`${b.key} by model provider`} format={(v) => metricText(metric, v, 0)}
                   parts={[...PROVIDERS.filter((p) => b.parts.get(p)).map((p) => ({ label: p, value: b.parts.get(p)!, token: PROVIDER_TOKEN[p] })),
                     ...(b.parts.get('none') ? [{ label: 'No calls', value: b.parts.get('none')!, token: 'chart-neutral' as const }] : [])]} />

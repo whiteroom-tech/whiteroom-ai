@@ -1209,11 +1209,11 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
 
   const skippedCard = skippedRules.length > 0 && (
     // The engine can't say which agents a rule it doesn't know covered, so these aren't filtered.
-    <Disclosure id="ctl-rules-skipped" title="Not running" summary={`${skippedRules.length} · Not running on this engine version${agentFilter ? " · For the whole fleet, whichever agent is picked." : ""}`} open={skippedOpen} onToggle={() => setSkippedOpen((v) => !v)} flush>
+    <Disclosure id="ctl-rules-skipped" title="Not running" summary={`${skippedRules.length} · Not running on this WhiteRoom version${agentFilter ? " · For the whole fleet, whichever agent is picked." : ""}`} open={skippedOpen} onToggle={() => setSkippedOpen((v) => !v)} flush>
       {skippedOpen && <div className={set.rows}>{skippedRules.map((r) => (
         <div key={r.id} className="ctl-row ctl-row--static">
           <span className="ctl-row__main"><span>{isKnownRuleType(r.ruleType) ? RULE_LABELS[r.ruleType] : UNKNOWN_RULE}</span></span>
-          <span className="ctl-cap">Not running on this engine version</span>
+          <span className="ctl-cap">Not running on this WhiteRoom version</span>
           {Object.hasOwn(MODE_LABEL, r.mode) && <span className="ctl-mtag is-off">{MODE_LABEL[r.mode as GovernanceRule["mode"]]}</span>}
         </div>
       ))}</div>}

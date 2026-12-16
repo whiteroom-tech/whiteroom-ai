@@ -95,7 +95,7 @@ export function EventFeedRuns() {
     } catch (e) {
       if (stale()) return;
       if (isAuthError(e)) {
-        resetSession('Your session expired. Please sign in again.');
+        resetSession('Your session expired. Sign in again.');
         return;
       }
       setFetchError(true);

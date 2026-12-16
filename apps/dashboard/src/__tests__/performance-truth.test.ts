@@ -211,7 +211,7 @@ it('Try again on a failed first load reads again', async () => {
 it.each([401, 403])('a %i on the overview calls resetSession', async (status) => {
   api.index.mockRejectedValue(new WhiteRoomApiError('Unauthorized', status));
   await mount();
-  expect(api.reset).toHaveBeenCalledWith('Your session expired. Please sign in again.');
+  expect(api.reset).toHaveBeenCalledWith('Your session expired. Sign in again.');
 });
 
 it('a 503 does not sign out; it shows the error and retries', async () => {
@@ -269,6 +269,6 @@ it('a 401 on a background poll (not a page load) also goes to session recovery',
   expect(api.reset).not.toHaveBeenCalled();
   api.index.mockRejectedValue(new WhiteRoomApiError('Unauthorized', 401));
   await advance(5 * 60_000); // the poll's next due read
-  expect(api.reset).toHaveBeenCalledWith('Your session expired. Please sign in again.');
+  expect(api.reset).toHaveBeenCalledWith('Your session expired. Sign in again.');
   expect(dimmed()).toBe(false);
 });

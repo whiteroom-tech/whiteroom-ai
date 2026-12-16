@@ -310,7 +310,7 @@ export function RunsTable({ preview, retentionDays, viewSwitch }: {
       setUpdatedAt(Date.now());
     } catch (e) {
       if (stale() || gen !== listGen.current) return;
-      if (isAuthError(e)) { resetSession('Your session expired. Please sign in again.'); return; }
+      if (isAuthError(e)) { resetSession('Your session expired. Sign in again.'); return; }
       // The old rows stay usable (not dimmed) under the refresh-failed note; the poll retries.
       setLoading(false);
       setFailing(true);
@@ -340,7 +340,7 @@ export function RunsTable({ preview, retentionDays, viewSwitch }: {
       setNextFor({ epoch: forEpoch, cursor: res.cursor });
       setTotal(res.total);
     } catch (e) {
-      if (isAuthError(e)) { resetSession('Your session expired. Please sign in again.'); return; }
+      if (isAuthError(e)) { resetSession('Your session expired. Sign in again.'); return; }
       if (epochNow.current === forEpoch) { setToast('Couldn’t load more runs. Try again.'); refresh(); }
     } finally {
       setMoreBusy(false);
@@ -369,7 +369,7 @@ export function RunsTable({ preview, retentionDays, viewSwitch }: {
       h = await runHours(fleetId, { day, agentId: agent === 'all' ? undefined : agent }, authKey);
     } catch (e) {
       // An expired session signs out here as the list would; anything else keeps the last counts.
-      if (!stale() && isAuthError(e)) resetSession('Your session expired. Please sign in again.');
+      if (!stale() && isAuthError(e)) resetSession('Your session expired. Sign in again.');
       return;
     }
     if (stale()) return;
@@ -394,7 +394,7 @@ export function RunsTable({ preview, retentionDays, viewSwitch }: {
     } catch (e) {
       // An expired session signs out as the list would; any other failed refresh keeps the last counts (they're extra).
       if (stale()) return;
-      if (isAuthError(e)) { resetSession('Your session expired. Please sign in again.'); return; }
+      if (isAuthError(e)) { resetSession('Your session expired. Sign in again.'); return; }
       setStripFailedFor(`${agent}|${stripEnd}`);
       return;
     }
@@ -441,7 +441,7 @@ export function RunsTable({ preview, retentionDays, viewSwitch }: {
           ? await collectRuns((cursor) => listRuns(fleetId, { fromDay, toDay, agentId, cursor, pageSize: 50, ...filter }, authKey), EXPORT_MAX_PAGES)
           : null;
       if (!got) return;
-      if ('unsupported' in got) { setExportError('This engine can’t list runs yet, so there’s nothing to export.'); return; }
+      if ('unsupported' in got) { setExportError('This WhiteRoom version can’t list runs yet, so there’s nothing to export.'); return; }
       const { runs: all, truncated } = got;
       downloadWorkbook(buildWorkbook([{ name: 'Runs', header: runsExportHeader(), rows: all.map((r) => runsExportRow(r, window.location.origin)) }]),
         `whiteroom-runs-${fromDay}-to-${toDay}${agentId ? `-${agentId}` : ''}${truncated ? `-newest-${all.length}` : ''}.xlsx`);
@@ -451,7 +451,7 @@ export function RunsTable({ preview, retentionDays, viewSwitch }: {
         ? `Downloaded the newest ${fmtCount(all.length)} runs for ${days}. ${agentId ? 'Pick a shorter range' : 'Pick one agent or a shorter range'} for the rest.`
         : `Downloaded ${counted(all.length, 'run')} for ${days} · ${agentId ?? 'all agents'} · times in ${zoneName()}.`);
     } catch (e) {
-      if (isAuthError(e)) { resetSession('Your session expired. Please sign in again.'); return; }
+      if (isAuthError(e)) { resetSession('Your session expired. Sign in again.'); return; }
       setExportError('Couldn’t export runs. Try again.');
     } finally {
       setExporting(false);
@@ -476,7 +476,7 @@ export function RunsTable({ preview, retentionDays, viewSwitch }: {
       setToast(`Downloaded ${counted(file.calls, 'call')}. ${SIGNATURE_LINE[file.signature]}`);
     } catch (e) {
       if (!current()) return;
-      if (isAuthError(e)) { resetSession('Your session expired. Please sign in again.'); return; }
+      if (isAuthError(e)) { resetSession('Your session expired. Sign in again.'); return; }
       setExportError(e instanceof CallExportRefused ? e.plain : 'Couldn’t download the signed log. Try again.');
     } finally {
       if (current()) setSigning(false);

@@ -168,14 +168,14 @@ describe('Org baseline card', () => {
   });
 
   it('setup: when leaving fleets out fails after the save, it says so and Start only retries that step', async () => {
-    acts.exclude.mockResolvedValueOnce({ ok: false, error: 'Something went wrong. Please try again.' });
+    acts.exclude.mockResolvedValueOnce({ ok: false, error: 'Something went wrong. Try again.' });
     tab(EMPTY);
     click(btn('Set up baseline'));
     click(btn('Change'));
     click(document.querySelector('.wr-orgb-fleetlist input'));
     click(btn('Start watching in 3 fleets'));
     await flush();
-    expect(text()).toContain('Rules saved, but the fleets you chose aren’t left out yet: Something went wrong. Please try again.');
+    expect(text()).toContain('Rules saved, but the fleets you chose aren’t left out yet: Something went wrong. Try again.');
     expect(document.querySelector('dialog.wr-orgb-sheet')!.hasAttribute('open')).toBe(true);
     click(btn('Leave out 1 fleet'));
     await flush();

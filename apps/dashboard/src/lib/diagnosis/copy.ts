@@ -214,7 +214,7 @@ export function notMeasuredShort(code: string, reason: string): string {
     case 'low_coverage': return n(/for (\d+)%/, (x) => `can only see ${x}% of its tool calls`);
     case 'hashing_off':
     case 'detector_off':
-    case 'scan_off': return 'switched off on this engine';
+    case 'scan_off': return 'switched off in WhiteRoom';
     case 'openai_format': return 'only works with Anthropic-format tools';
     case 'few_results': return left(/has (\d+)/, 20, (m) => `needs ${m} more tool ${plural(m, 'result')}`);
     case 'not_captured': return 'nothing recorded yet';

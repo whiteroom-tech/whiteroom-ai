@@ -750,7 +750,7 @@ describe('org console, Overview', () => {
     expect(text()).toContain('0 agents in 0 fleets');
     expect(btn((b) => b.classList.contains('wr-org-chip') && b.textContent!.startsWith('fleet-claims')).textContent).toContain('not available');
     act(() => radio('View', 'Fleets').click());
-    expect(el.querySelector('.wr-org-row')!.textContent).toContain('Not available right now');
+    expect(el.querySelector('.wr-org-row')!.textContent).toContain('Not available');
   });
 
   describe('agent field (WR_ORG_OVERVIEW_V2)', () => {
@@ -1165,7 +1165,7 @@ describe('org console, Controls and Risk', () => {
   it('Risk: a fleet that is not available says so in the heat grid, not a row of empty cells', () => {
     render({ mine: orgWith(), tab: 'risk', data: { ...twoFleets(), fleet: 'fleet-gone' } });
     const row = [...el.querySelectorAll('.wr-org-heat tbody tr')].map((r) => r.textContent);
-    expect(row).toEqual(['fleet-goneNot available right now']);
+    expect(row).toEqual(['fleet-goneNot available']);
     expect(el.querySelectorAll('.wr-org-heat__cell').length).toBe(0);
     expect(text()).toContain('in 0 fleets');
   });

@@ -33,7 +33,7 @@ vi.mock('@/lib/control-auth', () => ({
 vi.mock('@/lib/fleet-reviewers', () => ({
   reviewerAccess: m.reviewerAccess,
   reviewerSecretSet: () => !!process.env.WR_DASHBOARD_SERVICE_SECRET,
-  NO_REVIEWER_SECRET: { status: 503, error: 'Reviewers can’t open this fleet right now. Ask the fleet’s owner.' }, ROLE_HEADER: 'x-wr-dashboard-role', REVIEWER_ROLE: 'reviewer',
+  NO_REVIEWER_SECRET: { status: 503, error: 'Reviewers can’t open this fleet. Ask the fleet’s owner.' }, ROLE_HEADER: 'x-wr-dashboard-role', REVIEWER_ROLE: 'reviewer',
   OWNER_MUST_REOPEN: 'The fleet’s owner needs to open this fleet again before reviewers can read it.',
 }));
 vi.mock('@/lib/control-actions', () => ({ holdsFleet: m.holds }));

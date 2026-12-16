@@ -39,7 +39,7 @@ function refused(err: unknown): { ok: false; error: string; denied?: true } {
   if (err instanceof NotAdminError || err instanceof OrgAccessError) return { ok: false, error: 'Not allowed.' };
   if (err instanceof OrgError) return { ok: false, error: err.message };
   console.error('[org-baseline] action failed:', (err as Error)?.message);
-  return { ok: false, error: 'Something went wrong. Please try again.' };
+  return { ok: false, error: 'Something went wrong. Try again.' };
 }
 
 /** The caller's own org, when they're an owner or admin of it. Read fresh. */

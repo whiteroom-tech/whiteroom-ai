@@ -23,7 +23,7 @@ describe('scan flags', () => {
       'Open the calls to see what failed in upload_file and what the agent said after.',
       'Have the agent check a step worked before it reports the job done.',
     ]);
-    expect(notMeasuredShort('scan_off', 'This check isn’t turned on for this engine')).toBe('switched off on this engine');
+    expect(notMeasuredShort('scan_off', 'This check isn’t turned on for this engine')).toBe('switched off in WhiteRoom');
   });
 
   it('their evidence tables show the calls, with a dash or (none) when a list is empty', () => {

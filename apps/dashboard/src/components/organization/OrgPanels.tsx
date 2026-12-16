@@ -167,7 +167,7 @@ export function useAction() {
           setMessage({ tone: 'bad', text: res.error ?? 'Something went wrong.' });
         }
       } catch {
-        setMessage({ tone: 'bad', text: 'Something went wrong. Please try again.' });
+        setMessage({ tone: 'bad', text: 'Something went wrong. Try again.' });
       }
     });
   }

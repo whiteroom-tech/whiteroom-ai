@@ -30,6 +30,6 @@ export async function sendEmail(opts: {
   });
 
   if (!res.ok) {
-    throw new Error('Could not send the email.');
+    throw new Error('Couldn’t send the email.');
   }
 }

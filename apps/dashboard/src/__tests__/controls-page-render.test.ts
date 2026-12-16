@@ -592,12 +592,12 @@ describe('Controls page', () => {
     api.skipped = [{ id: 'rs1', ruleType: 'spend_cap', mode: 'enforce' }, { id: 'rs2', ruleType: 'from_a_newer_engine', mode: 'watch' }];
     m = await mount();
     // A closed row: its one line says how many and why, and the rules list once it is opened.
-    expect(m.summary('Not running')).toBe('2 · Not running on this engine version');
+    expect(m.summary('Not running')).toBe('2 · Not running on this WhiteRoom version');
     await m.openRow('Not running');
     const card = m.el.querySelector('#ctl-rules-skipped-panel')!;
     expect([...card.querySelectorAll('.ctl-row')].map((r) => r.textContent)).toEqual([
-      `${RULE_LABELS.spend_cap}Not running on this engine versionEnforce`,
-      'A rule this version can’t showNot running on this engine versionWatch',
+      `${RULE_LABELS.spend_cap}Not running on this WhiteRoom versionEnforce`,
+      'A rule this version can’t showNot running on this WhiteRoom versionWatch',
     ]);
     expect(m.summary('Not running')).not.toContain('whole fleet');
     // Plain rows: nothing to open or edit, and not counted among the working rules.
@@ -608,7 +608,7 @@ describe('Controls page', () => {
     api.skipped = [{ id: 'rs3', ruleType: 'spend_cap', mode: 'a_newer_mode' }];
     nav.params = new URLSearchParams('agent=lead-agent');
     m = await mount();
-    expect(m.summary('Not running')).toBe('1 · Not running on this engine version · For the whole fleet, whichever agent is picked.');
+    expect(m.summary('Not running')).toBe('1 · Not running on this WhiteRoom version · For the whole fleet, whichever agent is picked.');
     await m.openRow('Not running');
     expect(m.el.querySelector('#ctl-rules-skipped-panel .ctl-row')).toBeTruthy();
     expect(m.el.querySelector('#ctl-rules-skipped-panel .ctl-mtag')).toBeNull();

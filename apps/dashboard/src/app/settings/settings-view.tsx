@@ -749,7 +749,7 @@ export function DangerSection({ account, closing, pending }: { account: AccountO
 
   const deleting = closing?.reason === 'deleted' ? closing : null;
   const keep = (
-    <Button variant="secondary" disabled={pending || busy} onClick={() => void act(cancelAccountDeletion, 'Could not keep the account.')}>
+    <Button variant="secondary" disabled={pending || busy} onClick={() => void act(cancelAccountDeletion, 'Couldn’t keep the account.')}>
       {busy ? 'Keeping…' : 'Keep my account'}
     </Button>
   );
@@ -775,7 +775,7 @@ export function DangerSection({ account, closing, pending }: { account: AccountO
       <Section title="Delete account" tone="danger" row={scheduledRow}>
         {text(<>{closingMessage(deleting, Date.now(), timeZone)} Until then you can {exportLink} or cancel. The audit trail is kept for {AUDIT_KEPT}.</>)}
         {errorLine}
-        <Button variant="secondary" disabled={pending || busy} onClick={() => void act(cancelAccountDeletion, 'Could not cancel the deletion.')}>
+        <Button variant="secondary" disabled={pending || busy} onClick={() => void act(cancelAccountDeletion, 'Couldn’t cancel the deletion.')}>
           {busy ? 'Cancelling…' : 'Cancel deletion'}
         </Button>
       </Section>
@@ -820,7 +820,7 @@ export function DangerSection({ account, closing, pending }: { account: AccountO
             <Button
               variant="danger-fill"
               disabled={!matches || busy}
-              onClick={() => void act(() => deleteAccount(confirm), 'Could not delete the account.')}
+              onClick={() => void act(() => deleteAccount(confirm), 'Couldn’t delete the account.')}
             >
               {busy ? 'Deleting…' : `Delete in ${CLOSE_WINDOW_DAYS} days`}
             </Button>

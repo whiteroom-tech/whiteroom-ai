@@ -32,7 +32,7 @@ function refused(err: unknown): { ok: false; error: string } {
   // Deliberately identical to any other failure. Telling a non-admin that the
   // endpoint exists and merely refused them is more than they need to know.
   if (err instanceof NotAdminError) return { ok: false, error: 'Not allowed.' };
-  return { ok: false, error: 'Something went wrong. Please try again.' };
+  return { ok: false, error: 'Something went wrong. Try again.' };
 }
 
 /**
