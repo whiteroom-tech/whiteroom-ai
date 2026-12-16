@@ -65,7 +65,9 @@ export function ImportView({ signedIn, preview }: { signedIn: boolean; preview?:
       setShown({ kind: 'signed_out', estimate: unkept ? read.estimate : estimate, bad });
       return;
     }
-    setShown(estimate && !bad ? { kind: 'estimate', estimate } : { kind: 'nothing', bad });
+    // Signed in, numbers storage refused still show from the link itself.
+    const est = estimate ?? (read.kind === 'estimate' ? read.estimate : null);
+    setShown(est && !bad ? { kind: 'estimate', estimate: est } : { kind: 'nothing', bad });
   }, [signedIn, preview]);
 
   async function save(estimate: Estimate) {

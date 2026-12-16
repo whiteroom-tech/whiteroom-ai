@@ -80,7 +80,7 @@ describe('Last 7 days card, loading', () => {
     const hours = api.scores.mock.calls[0][1];
     expect(hours).toBeGreaterThanOrEqual(6 * 24);
     expect(hours).toBeLessThanOrEqual(7 * 24 + 2);
-    // Rule activity for this agent only, not the whole fleet.
+    // Control activity for this agent only, not the whole fleet.
     expect(api.rules.mock.calls[0][1]).toMatchObject({ agentId: 'Lead-Agent' });
     // Its calls' input over the same hours as the scores.
     expect(api.agent.mock.calls[0].slice(1, 3)).toEqual(['Lead-Agent', hours]);
@@ -88,7 +88,7 @@ describe('Last 7 days card, loading', () => {
     // 1,000 input sent plus 3,000 saved: 75% less.
     expect(text()).toContain('Input saved75%');
     expect(el.innerHTML).toContain('Input without WhiteRoom, est. 4K. With WhiteRoom 1K, 3K less (75%).');
-    expect(text()).toContain('Rule activity0');
+    expect(text()).toContain('Control activity0');
     // Table view lists the figures behind the tile, and the keyboard stays on its button.
     const tv = el.querySelector<HTMLButtonElement>('button[aria-label="Table view: Input saved"]')!;
     await act(async () => { tv.click(); });

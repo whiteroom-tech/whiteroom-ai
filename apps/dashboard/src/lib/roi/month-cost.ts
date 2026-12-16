@@ -37,6 +37,7 @@ async function readWindow(fleetId: string, token: string, agentIds: string[], fr
   ]);
   // Only an answer for exactly this window, for every agent asked, is a figure.
   if (!totals?.period || Date.parse(totals.period.start) !== from.getTime() || Date.parse(totals.period.end) !== to.getTime()) return null;
+  // The length check also refuses an agent answered twice, which the Map below would hide.
   if (!Array.isArray(totals.agents) || totals.agents.length !== agentIds.length) return null;
   if (!hourly || hourly.error || !Array.isArray(hourly.hourly)) return null;
   let costMicros = BigInt(0);

@@ -68,9 +68,10 @@ export function actualsFailureText(r: Failure, action: 'read' | 'save'): string 
   if (r.code === 'rate_limited') return 'Too many reads in a minute. Wait a moment, then try again.';
   if (r.code === 'not_linked') return 'This business case isn’t tracking a fleet any more. Reload the page.';
   if (r.code === 'invalid' && r.field?.startsWith('agentIds')) return 'One of these agents isn’t in this fleet any more. Pick again.';
-  if (r.code === 'unauthenticated') return action === 'read' ? 'Your session ended. Sign in again.' : 'Your session ended. Sign in again, then save.';
+  // A read has nothing to save, and a month has no notes to shorten: only these two differ from failureText.
+  if (r.code === 'unauthenticated' && action === 'read') return 'Your session ended. Sign in again.';
   if (r.code === 'too_large') return 'This is too large to save.';
-  if (r.code === 'network' || r.code === 'not_found' || r.code === 'invalid') return failureText(r);
+  if (r.code === 'network' || r.code === 'not_found' || r.code === 'invalid' || r.code === 'unauthenticated') return failureText(r);
   return action === 'read' ? 'Couldn’t read this from WhiteRoom. Try again.' : 'Could not save. Try again.';
 }
 

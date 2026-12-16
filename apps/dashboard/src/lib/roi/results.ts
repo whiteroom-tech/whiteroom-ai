@@ -34,7 +34,6 @@ export const TAG_LABEL: Record<PlanTag, string> = {
 export interface PlanSummary {
   /** Year-one net cash in cents, as a string; null = "Cash unknown". */
   yearOneCashCents: string | null;
-  capacityNetCents: string;
   tag: PlanTag;
 }
 
@@ -43,5 +42,5 @@ export function summarize(doc: Pick<PlanDoc, 'scenarios'>): PlanSummary {
   const tag: PlanTag = r.qualityFalls ? 'quality_falls'
     : r.cashNetCents === null ? 'plan_only'
     : r.cashNetCents >= BigInt(0) ? 'pays_back' : 'falls_short';
-  return { yearOneCashCents: r.cashNetCents === null ? null : r.cashNetCents.toString(), capacityNetCents: r.netCapacityCents.toString(), tag };
+  return { yearOneCashCents: r.cashNetCents === null ? null : r.cashNetCents.toString(), tag };
 }

@@ -121,7 +121,7 @@ export function SavedMeter({ agentId, value, max }: { agentId: string; value: nu
   return <MeterBar value={value} max={max} token="ok" label={`${agentId}, input saved, est.`} format={fmtTokens} interactive={false} />;
 }
 
-/** Rule activity in three parts (rule acted, would have acted, cheaper model), against the busiest agent's. */
+/** Control activity in three parts (rule acted, would have acted, cheaper model), against the busiest agent's. */
 export function RuleBar({ agentId, rules, max }: { agentId: string; rules: GovernanceTally; max: number }) {
   const p = ruleBarParts(rules);
   const own = p.acted + p.wouldAct + p.routed;
@@ -131,7 +131,7 @@ export function RuleBar({ agentId, rules, max }: { agentId: string; rules: Gover
     <span className={css.ruleTrack}>
       <span className={css.ruleFill} style={{ width: `${max > 0 ? Math.min(1, own / max) * 100 : 0}%` }}>
         <SplitBar
-          label={`${agentId}, rule activity`}
+          label={`${agentId}, control activity`}
           height={6}
           format={fmtCount}
           tabStop={false}

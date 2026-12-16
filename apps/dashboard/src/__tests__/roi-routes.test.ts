@@ -112,7 +112,7 @@ describe('plans', () => {
     const body = await res.json();
     expect(body).toMatchObject({ title: 'Claims intake pilot', workflow: 'claims', revision: 1 });
     expect(body.results.expected).toMatchObject({ cashNetCents: '1800000', cashRoiTenths: '250', costPerAcceptedBeforeCents: '1053', costPerAcceptedProgramCents: '745', qualityFalls: true });
-    expect(body.summary).toEqual({ yearOneCashCents: '1800000', capacityNetCents: '10800000', tag: 'quality_falls' });
+    expect(body.summary).toEqual({ yearOneCashCents: '1800000', tag: 'quality_falls' });
     await made('u2');
     const listed = await (await list(req('GET'))).json();
     expect(listed.plans.map((p: { id: string }) => p.id)).toEqual([body.id]);

@@ -11,7 +11,7 @@ import {
   type ActualsView, type Measures, type MonthWire, type ReportRow,
 } from '@/lib/roi/actuals';
 import { actualsFailureText, fleetAgentsApi, linkFleetApi, monthCostApi, saveMonthApi, type MonthCostWire } from '@/lib/roi/client';
-import { bpsPct, hours, money, moneyCents, wireText } from '@/lib/roi/format';
+import { bpsPct, hours, money, moneyCents, tenths, wireText } from '@/lib/roi/format';
 import css from './business-case.module.css';
 
 // The business case's Actuals section (Agent ROI MVP spec Rev 2.0 §6): Track actuals, the
@@ -22,7 +22,8 @@ import css from './business-case.module.css';
 const dash = '—';
 // A minus only when the hours shown aren't zero: -0.4 h shows as "0 h", never "−0 h".
 const signedHours = (tenths: bigint) => `${tenths <= BigInt(-5) ? '−' : ''}${hours(tenths)}`;
-const minutes = (h100: bigint | null) => (h100 === null ? dash : `${(Number(h100) / 100).toFixed(1)} min`);
+/** Hundredths of a minute to one decimal, half away from zero like every other figure here: 1215 -> "12.2 min". */
+export const minutes = (h100: bigint | null) => (h100 === null ? dash : `${tenths(div(h100, BigInt(10)))} min`);
 
 /** Record a month opens by itself (the collapsed view's attention trigger): in the first 10 days of a month, last month not recorded yet, on a linked plan with access. */
 export function recordMonthDue(view: Pick<ActualsView, 'link' | 'access' | 'recordable'>, recorded: readonly string[], now: number = Date.now()): boolean {

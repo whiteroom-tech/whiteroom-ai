@@ -31,7 +31,7 @@ vi.mock('@/lib/roi/fleet-access', () => ({
 }));
 
 const { default: PlanPage } = await import('@/app/business-case/[id]/page');
-const { Actuals } = await import('@/components/business-case/Actuals');
+const { Actuals, minutes } = await import('@/components/business-case/Actuals');
 const { ACCESS_LOST, ACTUALS_FOOTER, LINK_SENTENCE } = await import('@/lib/roi/actuals');
 const { getLink } = await import('@/lib/roi/actuals-store');
 const { fleetAccess, fleetAllowed, linkableFleets, ownerCredentialStored } = await import('@/lib/roi/fleet-access');
@@ -167,5 +167,14 @@ describe('the Actuals section', () => {
     expect(t).toContain('By month Nothing recorded yet');
     expect(t).toContain('Record a month Nov 2026 not recorded yet');
     expect(t).not.toMatch(/Ahead|Behind/);
+  });
+});
+
+describe('minutes per case', () => {
+  it('rounds half away from zero, exactly, like the other figures', () => {
+    expect(minutes(BigInt(1215))).toBe('12.2 min');
+    expect(minutes(BigInt(1225))).toBe('12.3 min');
+    expect(minutes(BigInt(1214))).toBe('12.1 min');
+    expect(minutes(null)).toBe('—');
   });
 });

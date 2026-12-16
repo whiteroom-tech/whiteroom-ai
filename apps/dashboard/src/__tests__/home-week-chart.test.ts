@@ -199,7 +199,7 @@ describe('Overview charts beside their figures', () => {
       // Its three parts are every count in the words, each as a share of this agent's own 70, whatever the busiest agent has.
       expect(bar).toHaveLength(2);
       const own = bar.find((b) => b.startsWith('code-reviewer'))!;
-      expect(own).toBe('code-reviewer, rule activity: Rule acted 3 (4%), Would have acted 60 (86%), Went to a cheaper model 7 (10%)');
+      expect(own).toBe('code-reviewer, control activity: Rule acted 3 (4%), Would have acted 60 (86%), Went to a cheaper model 7 (10%)');
       expect(bar.find((b) => b.startsWith('lead-agent'))).toContain('Went to a cheaper model 140 (100%)');
       // The bar's length is against the busiest agent's 140; it adds no tab stop.
       const fills = [...el.querySelectorAll('.wr-split')].map((b) => (b.parentElement as unknown as HTMLElement).getAttribute('style'));
@@ -227,7 +227,7 @@ describe('Overview charts beside their figures', () => {
 
   it('the table keeps its eight columns', () => {
     const heads = [...dom({ view: 'table' }).querySelectorAll('.wr-home-table th')].map((t) => text(t));
-    expect(heads).toEqual(['Agent', 'Status', 'Last run', 'Input sent', 'Input saved, est.', 'Rule activity', 'Score', 'Actions']);
+    expect(heads).toEqual(['Agent', 'Status', 'Last run', 'Input sent', 'Input saved, est.', 'Control activity', 'Score', 'Actions']);
   });
 
   it('an agent with nothing known has no bar: — stays —', () => {

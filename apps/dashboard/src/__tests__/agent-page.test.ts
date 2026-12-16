@@ -115,8 +115,8 @@ describe('the four tiles', () => {
     const t = text(html);
     expect(t).toContain('Input saved 35% Without · with WhiteRoom');
     expect(html).toContain('aria-label="Input in the last 7 days. Input without WhiteRoom, est. 638K. With WhiteRoom 412K, 226K less (35%)."');
-    expect(t).toContain('Rule activity 2 blocked');
-    expect(html).toContain('aria-label="Rule activity, last 7 days: Rule acted 2 (3%), Would have acted (Watch) 58 (97%)"');
+    expect(t).toContain('Control activity 2 blocked');
+    expect(html).toContain('aria-label="Control activity, last 7 days: Rule acted 2 (3%), Would have acted (Watch) 58 (97%)"');
     expect(t).toContain('Runs 22 runs');
     expect(html.match(/class="wr-bars__col/g)).toHaveLength(7);
     expect(t).toContain('72% of reported jobs succeeded');
@@ -133,7 +133,7 @@ describe('the four tiles', () => {
   it('an agent that has never made a call says so in every tile, with no chart and no Table view', () => {
     const none = { runs: { kind: 'ok' as const, runs: [] }, days: { kind: 'ok' as const, flaggedKnown: true, days: days.map((day) => ({ day, runs: 0, flagged: 0 })) } };
     const html = renderToStaticMarkup(h(AgentWeekCard, { fleetId: 'f', agentId: 'a', preview: { input: 0, saved: 0, rules: { blocks: 0, wouldBlocks: 0 } }, ...none, neverCalled: true }));
-    expect(text(html)).toBe(' Last 7 days Input saved No calls yet Score No calls yet Rule activity No calls yet Runs No calls yet ');
+    expect(text(html)).toBe(' Last 7 days Input saved No calls yet Score No calls yet Control activity No calls yet Runs No calls yet ');
     expect(html).not.toContain('Table view');
     expect(html).not.toContain('wr-chart');
     expect(html).not.toMatch(/\bNew\b/);
@@ -142,7 +142,7 @@ describe('the four tiles', () => {
   it('an established agent with a quiet week shows the week’s zeros, keeps jobs and Table view, and says no calls in the last 7 days', () => {
     const none = { runs: { kind: 'ok' as const, runs: [] }, days: { kind: 'ok' as const, flaggedKnown: true, days: days.map((day) => ({ day, runs: 0, flagged: 0 })) } };
     const html = renderToStaticMarkup(h(AgentWeekCard, { fleetId: 'f', agentId: 'a', preview: { input: 0, saved: 0, rules: { blocks: 0, wouldBlocks: 0 } }, ...none, jobs: { success: 5, failure: 0 } }));
-    expect(text(html)).toBe(' No calls in the last 7 days Input saved 0 Score — Rule activity 0 caught Runs 0 runs 100% of reported jobs succeeded ');
+    expect(text(html)).toBe(' No calls in the last 7 days Input saved 0 Score — Control activity 0 caught Runs 0 runs 100% of reported jobs succeeded ');
     expect(html).not.toContain('No calls yet');
     expect(html).toContain('aria-label="Table view: Runs"');
     expect(html).toContain('aria-label="Table view: Input saved"');
@@ -195,7 +195,7 @@ describe('the four tiles', () => {
     expect(await rows('Input saved')).toEqual([['Input without WhiteRoom, est.', '638K'], ['With WhiteRoom', '412K'], ['Saved', '226K less (35%)']]);
     expect(el.querySelector('[data-c5="tiles"] caption')?.textContent).toBe('Input saved, Last 7 days');
     expect(await rows('Score')).toEqual([['Score, out of 10', '8'], ['Clean calls', '10 of 10'], ['Speed', '5.7 of 10'], ['Cost', 'not scored']]);
-    expect(await rows('Rule activity')).toEqual([['Blocked', '2'], ['Would have acted', '58']]);
+    expect(await rows('Control activity')).toEqual([['Blocked', '2'], ['Would have acted', '58']]);
     const runRows = await rows('Runs');
     expect(runRows).toHaveLength(9);
     expect(runRows[4][1]).toBe('6 · 2 flagged');

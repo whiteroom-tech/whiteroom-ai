@@ -31,8 +31,11 @@ export function modeTagText(rule: { mode: RuleMode; response?: GovernanceRespons
   return rule.mode === 'enforce' ? ENFORCE_TAG[rule.response ?? 'block'] : MODE_LABEL[rule.mode];
 }
 
-/** The count of everything rules did or would have done. */
+/** The count of everything rules did or would have done in one run (Runs filter, Run detail). */
 export const RULE_ACTIVITY = 'Rule activity';
+
+/** The same count for an agent or the fleet over days: Overview's tile and agents column, an agent's Last 7 days. */
+export const CONTROL_ACTIVITY = 'Control activity';
 
 /**
  * Rule history text uses the engine's mode names ("Watch → Enforce", "… in

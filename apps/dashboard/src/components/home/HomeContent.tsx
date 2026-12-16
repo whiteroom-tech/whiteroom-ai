@@ -25,7 +25,7 @@ import {
 import { LiveFeedPanel } from './LiveFeedPanel';
 import { Disclosure } from '@/components/agent/Disclosure';
 import { dayLabel, fmtCount, fmtTokens, partialMark, plural, usd } from '@/lib/format';
-import { RULE_ACTIVITY } from '@/lib/vocab';
+import { CONTROL_ACTIVITY } from '@/lib/vocab';
 import { auditViewUrl } from '@/lib/audit-view';
 import { SectionHeader } from '@/components/citadel/PageChrome';
 import { AgentActions, type PageToast, type PageToasts } from '@/components/home/AgentActions';
@@ -425,7 +425,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
       <SectionHeader
         id="home-agents"
         title={<>Agents <span className="wr-home-count">{fmtCount(agents.length)}</span><Hint text={HELP.agents} /></>}
-        sub="Status now · tokens, savings, rule activity and score for the last 7 days."
+        sub="Status now · tokens, savings, control activity and score for the last 7 days."
         meta={<SegmentedControl<AgentsView> label="Agents view" value={view} onChange={onViewChange} options={[{ value: 'cards', label: 'Cards' }, { value: 'table', label: 'Table' }]} />}
       />
       {(finding || nameNote) && (
@@ -479,7 +479,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
               <tr>
                 <th scope="col">Agent</th><th scope="col">Status</th><th scope="col">Last run</th>
                 <th scope="col" className="is-num">Input sent</th><th scope="col" className="is-num">Input saved, est.</th>
-                <th scope="col">{RULE_ACTIVITY}</th><th scope="col">Score</th><ReadinessHead readiness={readiness} /><th scope="col" className="wr-home-table__act"><span className="wr-sr-only">Actions</span></th>
+                <th scope="col">{CONTROL_ACTIVITY}</th><th scope="col">Score</th><ReadinessHead readiness={readiness} /><th scope="col" className="wr-home-table__act"><span className="wr-sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
@@ -579,7 +579,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
               trend={hasTileTrend(tileDays, 'costUsd') ? <TileTrend days={tileDays} field="costUsd" /> : undefined}
             />
             <StatCard
-              variant="card" label="Control activity" hint={HELP.ruleActions}
+              variant="card" label={CONTROL_ACTIVITY} hint={HELP.ruleActions}
               value={todayRules ? fmtCount(tallyTotal(todayRules)) : '—'}
               sub={todayRules ? ruleOutcomes(todayRules, true) : 'not available yet'}
               subHref={todayRules && tallyTotal(todayRules) > 0 ? `${ROUTES.runs}?show=rules&day=${localDay()}` : undefined}

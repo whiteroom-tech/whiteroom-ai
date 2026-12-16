@@ -9,7 +9,7 @@ import { FieldSelect } from '@/app/(citadel)/controls/_components/pickers';
 import { calculateScenario, PRESETS, type NumericKey, type Preset, type ScenarioResult } from '@/lib/roi/calc';
 import { blankDraft, draftFrom, FIELD_SPECS, readDraft, readScenario, type Draft, type DraftScenario, type ScenarioRead, type TextKey } from '@/lib/roi/draft';
 import { bpsPct, hours, money, moneyCents, tenths } from '@/lib/roi/format';
-import { MAX_SCENARIOS, NOTES_MAX, SCENARIO_KEYS, SCENARIO_LABEL, TITLE_MAX, WORKFLOW_LABEL, type PlanDoc, type ScenarioKey } from '@/lib/roi/plan';
+import { NOTES_MAX, SCENARIO_KEYS, SCENARIO_LABEL, TITLE_MAX, WORKFLOW_LABEL, type PlanDoc, type ScenarioKey } from '@/lib/roi/plan';
 import { createPlanApi, failureText, planFile, planFileName, readPlanApi, savePlanApi, type PlanWire } from '@/lib/roi/client';
 import { saveBlob } from '@/lib/download';
 import { ROUTES } from '@/lib/routes';
@@ -225,7 +225,7 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
                 <ScenarioTable draft={draft} results={results} reads={reads} />
                 <div className={`${css.actions} ${css.noPrint}`}>
                   {(['conservative', 'upside'] as const).filter((k) => !draft.scenarios.some((s) => s.key === k)).map((k) => (
-                    <Button key={k} size={32} onClick={() => addScenario(k)} disabled={draft.scenarios.length >= MAX_SCENARIOS}>Add {SCENARIO_LABEL[k].toLowerCase()}</Button>
+                    <Button key={k} size={32} onClick={() => addScenario(k)}>Add {SCENARIO_LABEL[k].toLowerCase()}</Button>
                   ))}
                   {draft.scenarios.filter((s) => s.key !== 'expected').map((s) => (
                     <Button key={s.key} size={32} variant="ghost" onClick={() => setRemoveKey(s.key)}>Remove {SCENARIO_LABEL[s.key].toLowerCase()}</Button>

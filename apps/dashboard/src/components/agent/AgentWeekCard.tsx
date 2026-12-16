@@ -6,7 +6,7 @@ import { BarSeries, Button, MeterBar, ScoreRing, SplitBar, partPaint, useChartPo
 import { usePoll } from '@/hooks/usePoll';
 import { agentWeekFrom, loadWeekReads, WEEK_POLL_MS, type AgentWeek } from '@/lib/home-agents';
 import { dayLabel, fmtCount, fmtTokens } from '@/lib/format';
-import { RULE_ACTIVITY } from '@/lib/vocab';
+import { CONTROL_ACTIVITY } from '@/lib/vocab';
 import { outOfTen, scoreParts, scoreWorking, type ScorePart } from '@/lib/agent-scores';
 import { weekRuleWords, weekTokens } from '@/lib/agent-detail';
 import { tallyTotal } from '@/lib/governance';
@@ -178,7 +178,7 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
       </Tile>
 
       <Tile
-        label={RULE_ACTIVITY}
+        label={CONTROL_ACTIVITY}
         empty={none ?? (!ruleWords ? dash : undefined)}
         rows={(ruleWords ?? []).map((w): [string, React.ReactNode] => [w.word.charAt(0).toUpperCase() + w.word.slice(1), ruleLink(fmtCount(w.count))])}
       >
@@ -187,7 +187,7 @@ export function AgentWeekCard({ fleetId, authKey, agentId, preview, hasTaskType 
           {/* Hover only: its two counts are the caption under it, the one link to Audit. */}
           {rules && ruleTotal > 0 && (
             <SplitBar
-              label={`${RULE_ACTIVITY}, last 7 days`}
+              label={`${CONTROL_ACTIVITY}, last 7 days`}
               tabStop={false}
               format={fmtCount}
               parts={[
