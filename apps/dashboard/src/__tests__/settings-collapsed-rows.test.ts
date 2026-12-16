@@ -21,17 +21,22 @@ vi.mock('@/lib/billing', () => ({ openBillingPortal: vi.fn(), startCheckout: vi.
 vi.mock('@/lib/plan-savings', () => ({ getMonthSavings: vi.fn(async () => null) }));
 vi.mock('@/hooks/useFleetAuth', () => ({ FleetAuthProvider: ({ children }: { children: React.ReactNode }) => children, useFleetAuth: () => ({ status: 'authenticated', fleetId: 'f' }) }));
 vi.mock('@/hooks/useViewerZone', () => ({ useViewerZone: () => 'UTC', useSavedViewerZone: () => null }));
-const client = vi.hoisted(() => ({ auditIntegrity: vi.fn(), verifyAudit: vi.fn() }));
-vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<object>()), auditIntegrity: client.auditIntegrity, verifyAudit: client.verifyAudit }));
+const client = vi.hoisted(() => ({
+  auditIntegrity: vi.fn(), verifyAudit: vi.fn(), dataSettingsGet: vi.fn(), dataSettingsSet: vi.fn(), compressionPreview: vi.fn(), compressionModeSet: vi.fn(),
+  alertsGet: vi.fn(), alertsTest: vi.fn(), gatewayKeysGet: vi.fn(), gatewayKeyAdd: vi.fn(),
+}));
+vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<object>()), ...client }));
+const reviewers = vi.hoisted(() => ({ reviewersView: vi.fn(), fleetsIReview: vi.fn(), dropReviewer: vi.fn(), addReviewer: vi.fn() }));
+vi.mock('@/lib/reviewer-actions', () => reviewers);
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: React.ReactNode }) => children }));
 
 const { SettingsView } = await import('@/app/settings/settings-view');
 const { limitsFor } = await import('@/lib/plans');
-const { alertsLine } = await import('@/components/settings/AlertsSection');
+const { AlertsSection, alertsLine } = await import('@/components/settings/AlertsSection');
 const { AuditIntegritySection, auditCheckStale } = await import('@/components/settings/AuditIntegritySection');
-const { dataPrivacyLine } = await import('@/components/settings/DataPrivacySection');
-const { smallerContextLine } = await import('@/components/settings/SmallerHandoversSection');
-const { reviewersLine } = await import('@/components/settings/ReviewersSection');
+const { DataPrivacySection, dataPrivacyLine } = await import('@/components/settings/DataPrivacySection');
+const { SmallerHandoversSection, smallerContextLine } = await import('@/components/settings/SmallerHandoversSection');
+const { ReviewersSection, reviewersLine } = await import('@/components/settings/ReviewersSection');
 const { GatewayKeysCard, gatewayKeysNote } = await import('@/app/fleet-key/gateway-keys');
 
 type Samples = NonNullable<Parameters<typeof SettingsView>[0]['samples']>;
@@ -137,27 +142,6 @@ describe('Settings: open when attention', () => {
     expect(m.rows()['Audit trail']).toBe(true);
   });
 
-  it('Audit trail opens when a check fails, even after it was closed', async () => {
-    client.auditIntegrity.mockResolvedValue(audit());
-    client.verifyAudit.mockRejectedValue(new Error('down'));
-    const el = document.createElement('div');
-    document.body.appendChild(el);
-    const root = createRoot(el);
-    await act(async () => { root.render(h(AuditIntegritySection as (p: { row: boolean }) => React.ReactNode, { row: true })); });
-    await act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
-    const toggle = el.querySelector('button.wr-disc') as HTMLButtonElement;
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    await act(async () => { toggle.click(); });
-    const run = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Run check now') as HTMLButtonElement;
-    await act(async () => { toggle.click(); });
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    await act(async () => { run.click(); });
-    await act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
-    expect(el.textContent).toContain('The check didn’t run. Try again.');
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    await act(async () => { root.unmount(); });
-  });
-
   it('Email address opens while a change waits on confirmation', async () => {
     const m = await mount({ account: { pendingEmailChange: { newEmail: 'b@example.test', expiresAt: new Date(Date.now() + DAY).toISOString() } } });
     expect(m.rows()['Email address']).toBe(true);
@@ -241,5 +225,82 @@ describe('Fleet key: Gateway signing keys is a closed row', () => {
       expect(el.querySelector('#gateway-keys')?.textContent).toContain('None');
       await act(async () => { root.unmount(); });
     }
+  });
+});
+
+describe('a failure inside a closed row opens it', () => {
+  const settle = () => act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); });
+  const byText = (el: Element, t: string) => [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === t) as HTMLButtonElement;
+  const type = async (field: HTMLTextAreaElement, v: string) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+    await act(async () => { set.call(field, v); field.dispatchEvent(new Event('input', { bubbles: true })); });
+  };
+  const DOWN = new Error('down');
+  const cases: Array<{ name: string; setup: () => void; node: () => React.ReactElement; fail: (el: HTMLElement) => Promise<void>; says: string }> = [
+    {
+      name: 'Data and privacy: a save that failed',
+      setup: () => { client.dataSettingsGet.mockResolvedValue({ handover_persistence: true, content_capture: false, personal_data: 'keep', handover_max_age_hours: 72 }); client.dataSettingsSet.mockRejectedValue(DOWN); },
+      node: () => h(DataPrivacySection),
+      fail: async (el) => { await act(async () => { (el.querySelector('[role=switch][aria-label="Live feed"]') as HTMLButtonElement).click(); }); },
+      says: 'down',
+    },
+    {
+      name: 'Smaller context: a save that failed',
+      setup: () => { client.compressionPreview.mockResolvedValue({ compression_mode: 'dry_run', days: 14, cleared: [], items: {} }); client.compressionModeSet.mockRejectedValue(DOWN); },
+      node: () => h(SmallerHandoversSection),
+      fail: async (el) => { await act(async () => { ([...el.querySelectorAll('[role=radio]')].find((b) => b.textContent === 'Off') as HTMLButtonElement).click(); }); },
+      says: 'down',
+    },
+    {
+      name: 'Alerts: a test message that failed',
+      setup: () => { client.alertsGet.mockResolvedValue({ slack: { ending: 'x9Qa' }, teams: null }); client.alertsTest.mockRejectedValue(DOWN); },
+      node: () => h(AlertsSection),
+      fail: async (el) => { await act(async () => { byText(el, 'Send a test').click(); }); },
+      says: 'down',
+    },
+    {
+      name: 'Reviewers: a removal that failed',
+      setup: () => {
+        reviewers.reviewersView.mockResolvedValue({ ok: true, reviewers: [{ userId: 'r1', email: 'r@example.test', name: null, eligible: true }], candidates: [] });
+        reviewers.fleetsIReview.mockResolvedValue({ ok: true, fleets: [], listed: 0, total: 0 });
+        reviewers.dropReviewer.mockResolvedValue({ ok: false, error: 'Couldn’t remove them.' });
+      },
+      node: () => h(ReviewersSection),
+      fail: async (el) => { await act(async () => { byText(el, 'Remove').click(); }); },
+      says: 'Couldn’t remove them.',
+    },
+    {
+      name: 'Gateway signing keys: an add that failed',
+      setup: () => { client.gatewayKeysGet.mockResolvedValue({ keys: [], max: 2 }); client.gatewayKeyAdd.mockRejectedValue(DOWN); },
+      node: () => h(GatewayKeysCard, { fleetId: 'f' }),
+      fail: async (el) => { await type(el.querySelector('#gateway-key-text') as HTMLTextAreaElement, 'PUBLIC-KEY-PLACEHOLDER'); await act(async () => { byText(el, 'Add key').click(); }); },
+      says: 'The key wasn’t added',
+    },
+    {
+      name: 'Audit trail: a check that failed',
+      setup: () => { client.auditIntegrity.mockResolvedValue(audit()); client.verifyAudit.mockRejectedValue(DOWN); },
+      node: () => h(AuditIntegritySection as (p: { row: boolean }) => React.ReactNode, { row: true }),
+      fail: async (el) => { await act(async () => { byText(el, 'Run check now').click(); }); },
+      says: 'The check didn’t run',
+    },
+  ];
+
+  it.each(cases)('$name', async ({ setup, node, fail, says }) => {
+    setup();
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const root = createRoot(el);
+    await act(async () => { root.render(node()); });
+    await settle();
+    const toggle = el.querySelector('button.wr-disc') as HTMLButtonElement;
+    // Opened and closed by hand first: the failure still opens it.
+    await act(async () => { toggle.click(); });
+    await act(async () => { toggle.click(); });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await fail(el);
+    await settle();
+    expect(el.textContent).toContain(says);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => { root.unmount(); });
   });
 });

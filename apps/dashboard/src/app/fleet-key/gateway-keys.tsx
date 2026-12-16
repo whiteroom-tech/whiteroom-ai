@@ -33,8 +33,10 @@ export function gatewayKeysNote(keys: GatewayKey[] | null, loadError = false, no
   if (loadError) return 'Couldn’t load';
   if (keys === null) return 'Loading…';
   if (keys.length === 0) return 'None';
-  const last = keys.map((k) => k.lastUsedAt).filter((t): t is string => !!t).sort().pop();
-  return `${keys.length} ${keys.length === 1 ? 'key' : 'keys'} · ${last ? `last used ${timeAgo(last, now)}` : 'never used'}`;
+  // The latest by time, not by text: the engine's timestamps needn't share one format.
+  const times = keys.map((k) => (k.lastUsedAt ? Date.parse(k.lastUsedAt) : NaN)).filter((t) => Number.isFinite(t));
+  const last = times.length ? Math.max(...times) : null;
+  return `${keys.length} ${keys.length === 1 ? 'key' : 'keys'} · ${last !== null ? `last used ${timeAgo(last, now)}` : 'never used'}`;
 }
 
 export function GatewayKeysCard({ fleetId, preview }: {
