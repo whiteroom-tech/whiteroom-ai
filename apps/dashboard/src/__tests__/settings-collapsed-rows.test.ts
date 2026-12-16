@@ -178,6 +178,8 @@ describe('Settings: a link opens the row it targets', () => {
     expect(m.rows()['Delete account']).toBe(true);
     // A click meant for another tab leaves the row as it is.
     const smaller = [...m.el.querySelectorAll('nav a')].find((a) => a.textContent === 'Smaller context') as HTMLAnchorElement;
+    // A browser opens a cmd-click in a new tab; jsdom would follow the #link here and fire hashchange late, so stop that after the page's own listener has seen the click.
+    document.addEventListener('click', (e) => e.preventDefault(), { once: true });
     await act(async () => { smaller.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true })); });
     expect(m.rows()['Smaller context']).toBe(false);
     const audit = [...m.el.querySelectorAll('nav a')].find((a) => a.textContent === 'Audit trail') as HTMLAnchorElement;

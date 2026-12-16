@@ -70,43 +70,43 @@ export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, di
   ];
 
   const actions = (
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div role="group" aria-label="Show" className="wr-org-chips">
-            {QUICK.map(([v, label]) => (
-              <button key={v} type="button" className="wr-org-chip" aria-pressed={quick === v} onClick={() => onQuick(v)}>{label}</button>
-            ))}
-          </div>
-          <input type="search" className="wr-input" aria-label="Find an agent or model" placeholder="Find an agent or model" value={q} onChange={(e) => onSearch(e.target.value)} style={{ width: 210 }} />
-        </div>
+    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+      <div role="group" aria-label="Show" className="wr-org-chips">
+        {QUICK.map(([v, label]) => (
+          <button key={v} type="button" className="wr-org-chip" aria-pressed={quick === v} onClick={() => onQuick(v)}>{label}</button>
+        ))}
+      </div>
+      <input type="search" className="wr-input" aria-label="Find an agent or model" placeholder="Find an agent or model" value={q} onChange={(e) => onSearch(e.target.value)} style={{ width: 210 }} />
+    </div>
   );
   const body = <>
-      {grouping && (
-        <div style={{ padding: '12px 16px 4px' }}>
-          <SegmentedControl<GroupBy | 'none'> label="Group the table by" size={34} value={grouping.by} onChange={grouping.onBy}
-            options={[{ value: 'none', label: 'No grouping' }, ...(Object.keys(GROUP_BY_LABEL) as GroupBy[]).map((g) => ({ value: g, label: GROUP_BY_LABEL[g] }))]} />
-        </div>
-      )}
-      {grouping && grouping.by !== 'none' && rows.length > 0 ? (
-        <GroupedRows rows={rows} by={grouping.by} now={now} fleetOrder={grouping.fleetOrder} nameOf={grouping.nameOf} columns={columns} selected={selected} onOpen={onOpen} />
-      ) : (
-        <>
-          <div style={{ overflowX: 'auto' }}>
-            <div style={{ minWidth: 1080 }}>
-              <DataTable
-                caption="Agents"
-                columns={columns}
-                rows={shown.rows}
-                rowKey={(a) => a.key}
-                onOpen={(a) => onOpen(a.key)}
-                selectedKey={selected ?? undefined}
-                rowHeight={64}
-                empty={<span style={{ color: 'var(--tx2)' }}>No agents match. Clear the search or filters.</span>}
-              />
-            </div>
+    {grouping && (
+      <div style={{ padding: '12px 16px 4px' }}>
+        <SegmentedControl<GroupBy | 'none'> label="Group the table by" size={34} value={grouping.by} onChange={grouping.onBy}
+          options={[{ value: 'none', label: 'No grouping' }, ...(Object.keys(GROUP_BY_LABEL) as GroupBy[]).map((g) => ({ value: g, label: GROUP_BY_LABEL[g] }))]} />
+      </div>
+    )}
+    {grouping && grouping.by !== 'none' && rows.length > 0 ? (
+      <GroupedRows rows={rows} by={grouping.by} now={now} fleetOrder={grouping.fleetOrder} nameOf={grouping.nameOf} columns={columns} selected={selected} onOpen={onOpen} />
+    ) : (
+      <>
+        <div style={{ overflowX: 'auto' }}>
+          <div style={{ minWidth: 1080 }}>
+            <DataTable
+              caption="Agents"
+              columns={columns}
+              rows={shown.rows}
+              rowKey={(a) => a.key}
+              onOpen={(a) => onOpen(a.key)}
+              selectedKey={selected ?? undefined}
+              rowHeight={64}
+              empty={<span style={{ color: 'var(--tx2)' }}>No agents match. Clear the search or filters.</span>}
+            />
           </div>
-          {rows.length > PER && <Pager page={page} total={rows.length} per={PER} onPage={onPage} label="Agents" one="agent" anchorId="org-agents" />}
-        </>
-      )}
+        </div>
+        {rows.length > PER && <Pager page={page} total={rows.length} per={PER} onPage={onPage} label="Agents" one="agent" anchorId="org-agents" />}
+      </>
+    )}
   </>;
   const high = rows.filter((a) => riskGroupOf(a, now) === 'high').length;
   // A quick filter or a search narrows the count: the line says so, so it never reads as every agent.
