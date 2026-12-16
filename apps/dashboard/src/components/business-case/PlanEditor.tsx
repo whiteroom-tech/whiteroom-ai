@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/citadel/PageChrome';
 import { ConfirmDialog } from '@/components/citadel/ConfirmDialog';
 import { FieldSelect } from '@/app/(citadel)/controls/_components/pickers';
 import { calculateScenario, PRESETS, type NumericKey, type Preset, type ScenarioResult } from '@/lib/roi/calc';
-import { blankDraft, draftFrom, FIELD_SPECS, readDraft, readScenario, type Draft, type DraftScenario, type ScenarioRead, type TextKey } from '@/lib/roi/draft';
+import { blankDraft, draftFrom, draftTitle, FIELD_SPECS, readDraft, readScenario, type Draft, type DraftScenario, type ScenarioRead, type TextKey } from '@/lib/roi/draft';
 import { bpsPct, hours, money, moneyCents, tenths } from '@/lib/roi/format';
 import { NOTES_MAX, SCENARIO_KEYS, SCENARIO_LABEL, TITLE_MAX, WORKFLOW_LABEL, type PlanDoc, type ScenarioKey } from '@/lib/roi/plan';
 import { createPlanApi, failureText, planFile, planFileName, readPlanApi, savePlanApi, type PlanWire } from '@/lib/roi/client';
@@ -22,6 +22,8 @@ import css from './business-case.module.css';
 export const PRINT_LINE = 'Estimate based on supplied assumptions.';
 export const LEAVE_WARNING = 'You have unsaved changes to this business case. Leave without saving?';
 const NUMERIC_KEYS = Object.keys(FIELD_SPECS) as NumericKey[];
+/** The five numbers a result needs; everything else is optional. */
+const REQUIRED_KEYS = NUMERIC_KEYS.filter((k) => !FIELD_SPECS[k].optional);
 
 /** The draft of a saved plan, or of a new one (blank, or from an import). */
 function draftOf(plan: Pick<PlanWire, 'title' | 'scenarios'>): Draft {
@@ -134,7 +136,7 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
     setNotice('');
     if (!doc) {
       setTouched(new Set(draft.scenarios.flatMap((s) => [...NUMERIC_KEYS, 'reduction', 'accBefore', 'accAfter', 'notes'].map((k) => `${s.key}.${k}`))));
-      setError({ text: draft.title.trim() ? 'Some inputs need fixing before you can save. They are marked in Assumptions.' : 'Give the business case a name before you save.' });
+      setError({ text: 'Some inputs need fixing before you can save. They are marked in Assumptions.' });
       setOpen((o) => ({ ...o, assumptions: true }));
       return;
     }
@@ -169,7 +171,8 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
   }
 
   const download = () => { if (doc) saveBlob(planFile(doc), planFileName(doc.title)); };
-  const title = draft.title.trim() || 'New business case';
+  // A new plan with no name yet reads as new; it saves under the workflow's default name.
+  const title = draft.title.trim() || (saved ? draftTitle(draft) : 'New business case');
   const savedOn = saved ? new Date(saved.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : null;
 
   return (
@@ -188,9 +191,7 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
           {error && <Banner variant="error" actions={error.stale ? <><Button size={28} onClick={() => void reload()}>Reload</Button><Button size={28} onClick={() => void save(true)}>Save as copy</Button></> : undefined}>{error.text}</Banner>}
           {notice && <Banner variant="info" icon="check">{notice}</Banner>}
 
-          {expected && expectedInput ? <Tiles r={expected} before={expectedInput.acceptanceBeforeBps} after={expectedInput.acceptanceAfterBps} /> : (
-            <Banner variant="info">Enter the numbers in Assumptions to see the result.</Banner>
-          )}
+          {expected && expectedInput ? <Tiles r={expected} before={expectedInput.acceptanceBeforeBps} after={expectedInput.acceptanceAfterBps} /> : <EmptyTiles />}
 
           <SectionCard id="bc-plan" title="Plan" className={css.plan}>
             <CardRow heading id="bc-assumptions-button" bodyId="bc-assumptions-panel" keepMounted label="Assumptions" open={open.assumptions} onToggle={() => setOpen((o) => ({ ...o, assumptions: !o.assumptions }))}
@@ -198,10 +199,9 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
               <div className={css.rowBody}>
                 <div className={css.form}>
                   <div className={`${css.field} ${css.wide}`}>
-                    <label htmlFor="bc-title">Name</label>
-                    <input id="bc-title" className={`wr-input ${css.input}`} value={draft.title} maxLength={TITLE_MAX} placeholder="Claims intake pilot"
-                      onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} aria-invalid={!draft.title.trim() && touched.has('title') ? true : undefined}
-                      onBlur={() => setTouched((t) => new Set(t).add('title'))} />
+                    <label htmlFor="bc-title">Name <span className={css.optional}>optional</span></label>
+                    <input id="bc-title" className={`wr-input ${css.input}`} value={draft.title} maxLength={TITLE_MAX} placeholder={draftTitle({ ...draft, title: '' })}
+                      onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} />
                   </div>
                 </div>
                 {draft.scenarios.length > 1 && (
@@ -286,6 +286,19 @@ export function Tiles({ r, before, after }: { r: ScenarioResult; before: number 
   </>;
 }
 
+/** The four tiles before the five required numbers are in: same size, so the form doesn't move. */
+function EmptyTiles() {
+  return (
+    <div className="wr-perf-stripbox">
+      <div className="wr-perf-strip wr-perf-strip--4">
+        {['Net cash, year one', 'Pays back', 'Staff hours released', 'Cost per accepted case'].map((label) => (
+          <StatCard key={label} variant="card" label={label} value="—" sub="Fill in the five numbers in Assumptions" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function ScenarioInputs({ s, hidden, printTitle, errors, onText, onBlur, onPreset, onNotes }: {
   s: DraftScenario;
   hidden: boolean;
@@ -315,15 +328,20 @@ function ScenarioInputs({ s, hidden, printTitle, errors, onText, onBlur, onPrese
     // Hidden scenarios stay in the page so print shows every scenario's inputs.
     <div className={hidden ? css.printOnly : undefined}>
       {printTitle && <h3 className={`${css.subTitle} ${css.printOnly}`}>{printTitle}</h3>}
+      <h3 className={css.groupTitle}>Needed for the result</h3>
       <div className={css.form}>
+        {REQUIRED_KEYS.map((k) => input(k, FIELD_SPECS[k].label + (FIELD_SPECS[k].money ? ' ($)' : '')))}
+      </div>
+      <h3 className={css.groupTitle}>Optional <span className={css.optional}>each one makes the case stronger</span></h3>
+      <div className={css.form}>
+        {input('reduction', 'Spending that falls a month ($)', 'Payroll, overtime or outsourcing that actually falls. Needed for cash and payback; blank means unknown.')}
+        {input('setupCents', 'Setup cost ($)', 'One-time cost. Blank counts as $0.')}
         <div className={css.field}>
           <label htmlFor={id('preset')}>Workflow</label>
           <FieldSelect id={id('preset')} label="Workflow" value={s.preset} onChange={(v) => onPreset(v as Preset)}>
             {PRESETS.map((p) => <option key={p} value={p}>{WORKFLOW_LABEL[p]}</option>)}
           </FieldSelect>
         </div>
-        {NUMERIC_KEYS.map((k) => input(k, FIELD_SPECS[k].label + (FIELD_SPECS[k].money ? ' ($)' : '')))}
-        {input('reduction', 'Spending that falls a month ($)', 'Payroll, overtime or outsourcing that actually falls. Leave blank if unknown.')}
         <div className={css.field}>
           <span className={css.fieldLabel} id={id('acc')}>Accepted cases, before / with AI (%)</span>
           <div className={css.pair} role="group" aria-labelledby={id('acc')}>
@@ -332,7 +350,7 @@ function ScenarioInputs({ s, hidden, printTitle, errors, onText, onBlur, onPrese
             <input id={id('accAfter')} aria-label="Accepted with AI, percent" className={`wr-input ${css.input}`} inputMode="decimal" autoComplete="off" value={s.text.accAfter}
               aria-invalid={errors.shown('accAfter') ? true : undefined} onChange={(e) => onText('accAfter', e.target.value)} onBlur={() => onBlur('accAfter')} />
           </div>
-          {accErr ? <span className={css.err}>{accErr}</span> : <span className={css.help}>Same definition for both. Optional.</span>}
+          {accErr ? <span className={css.err}>{accErr}</span> : <span className={css.help}>Same definition for both. Needed for cost per accepted case.</span>}
         </div>
         <div className={`${css.field} ${css.wide}`}>
           <label htmlFor={id('notes')}>Notes</label>

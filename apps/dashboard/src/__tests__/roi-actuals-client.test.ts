@@ -74,17 +74,16 @@ describe('Record a month', () => {
     expect(el.textContent).toContain('$61.20');
   });
 
-  it('other running costs start blank and are required; the hint gives the plan’s monthly cost', async () => {
+  it('other running costs are optional: blank saves as $0; the hint gives the plan’s monthly cost', async () => {
     await mount(view());
     await openRecord();
     expect(input('other').value).toBe('');
     expect(el.textContent).toContain('Other running costs ($)');
-    expect($('#bc-m-other-src').textContent).toBe('You entered · Plan: $4,500 a month, model cost included');
+    expect($('#bc-m-other-src').textContent).toBe('You entered · optional; blank counts as $0 · plan: $4,500 a month, model cost included');
     await type(input('cases'), '3000');
     await type(input('hours'), '300');
     await click(button('Save month'));
-    expect(api.saveMonth).not.toHaveBeenCalled();
-    expect($('[role="alert"]').textContent).toMatch(/other running costs/i);
+    expect(api.saveMonth).toHaveBeenCalledWith(ID, '2026-11', { cases: 3000, accepted: null, humanSeconds: 1_080_000, otherCostCents: 0, spendReductionCents: null });
   });
 
   it('parses the inputs as typed: separators, decimals, a negative reduction, blanks as unknown', async () => {
