@@ -608,8 +608,11 @@ describe('rows don’t move under the pointer', () => {
 
     it('with no agent in the address, the detail opens on the first row with a gap once the order lands, not the first by name', async () => {
       const pending: Pending[] = [];
-      await mount({}, held(pending));
+      const reg: string[] = [];
+      await mount({}, (s) => { held(pending)(s); const real = s.readRegister; s.readRegister = (f, a) => { reg.push(a); return real(f, a); }; });
       const firstByName = view.byName(SAMPLES.map((x) => x.agent))[0];
+      // Nothing of the register is read before the order lands.
+      expect(reg).toEqual([]);
       // While loading: the first by name.
       expect(el.querySelector('[data-why] p')!.textContent).toMatch(new RegExp(`^${firstByName.name}:`));
       await landAll(pending);
@@ -624,6 +627,7 @@ describe('rows don’t move under the pointer', () => {
       expect(name).not.toBe(firstByName.name);
       expect(el.querySelector('[data-why] p')!.textContent).toMatch(new RegExp(`^${name}:`));
       // Its register is read once, for the agent the page lands on.
+      expect(reg).toEqual([SAMPLES.find((x) => x.agent.name === name)!.agent.agentId]);
       expect(el.querySelector('[data-why] p')!.textContent).toContain('your rating');
     });
 
