@@ -26,6 +26,7 @@ const { ReviewBodyView, ReviewView } = await import('@/components/audit/Reviews'
 const { reviewReportHtml } = await import('@/lib/review-report');
 const { reportFootprint, guardText, tagText, incompleteText, modelText, NOT_LABELED, SAW, toolLine } = await import('@/lib/footprint');
 const { REVIEW_STATES, SAMPLE_FOOTPRINT, sampleFootprint } = await import('@/app/dev/industry/review-samples');
+const { footprintRow } = await import('@/lib/data-risk-view');
 const { INDUSTRY_PLAN_LINE, PLAN_REQUIRED } = await import('@/lib/industry-plan-words');
 type Footprint = import('@/lib/whiteroom/types').AgentFootprint;
 
@@ -130,6 +131,69 @@ describe('the footprint block', () => {
     expect(tagText(['needs_person'])).toBe('Tagged: needs a person');
     expect(modelText({ ...SAMPLE_FOOTPRINT.models[0], requested: null, answered: null })).toBe('No model named');
     expect(modelText({ ...SAMPLE_FOOTPRINT.models[0], requested: 'm', answered: 'm' })).toBe('m');
+  });
+});
+
+describe('as a closed row (Data and Risk)', () => {
+  const head = () => el.querySelector('[data-footprint] button.wr-disc') as HTMLButtonElement;
+  const note = () => el.querySelector('[data-footprint-line]') as HTMLElement;
+  const row = (load: Parameters<typeof footprintRow>[0], first = false) => h(FootprintSection, { load, onRetry: retry, row: { ...footprintRow(load), first } });
+  const retry = vi.fn();
+
+  it('a failed read: open by itself, first in its card, "Couldn’t load" in red, and Try again inside', async () => {
+    await mount(row({ kind: 'error' }, true));
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    expect(head().className).toBe('wr-disc wr-disc--first');
+    expect([note().textContent, note().getAttribute('data-tone'), note().style.color]).toEqual(['Couldn’t load', 'bad', 'var(--bad)']);
+    expect(block()!.getAttribute('data-footprint-row')).toBe('open');
+    await act(async () => { ([...el.querySelectorAll('button')].find((b) => b.textContent === 'Try again') as HTMLButtonElement).click(); });
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('loading: closed, "Loading…" with no colour; opened, it says the footprint is loading', async () => {
+    await mount(row({ kind: 'loading' }));
+    expect(head().getAttribute('aria-expanded')).toBe('false');
+    expect(head().className).toBe('wr-disc');
+    expect([note().textContent, note().getAttribute('data-tone'), note().style.color]).toEqual(['Loading…', null, '']);
+    expect(text()).not.toContain('Loading the footprint…');
+    await act(async () => { head().click(); });
+    expect(text()).toContain('Loading the footprint…');
+  });
+
+  it('a calm read: closed, plain; one that needs a look: open, amber', async () => {
+    await mount(row(ok({ destinations: [], tools: SAMPLE_FOOTPRINT.tools.map((t) => ({ ...t, guards: ['blocked' as const] })) })));
+    expect(head().getAttribute('aria-expanded')).toBe('false');
+    expect([note().textContent, note().getAttribute('data-tone')]).toEqual(['2 models · 5 tools · 0 places off the list', null]);
+    act(() => root!.unmount()); el.remove();
+    await mount(row(ok()));
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    expect([note().getAttribute('data-tone'), note().style.color]).toEqual(['warn', 'var(--warn-tx)']);
+  });
+
+  it('the viewer’s open or close wins over the trigger once the read lands', async () => {
+    // Closed by the viewer while loading; the read lands needing a look: it stays closed.
+    await mount(row({ kind: 'loading' }));
+    await act(async () => { head().click(); });
+    await act(async () => { head().click(); });
+    expect(head().getAttribute('aria-expanded')).toBe('false');
+    await act(async () => { root!.render(row(ok())); });
+    expect(head().getAttribute('aria-expanded')).toBe('false');
+    act(() => root!.unmount()); el.remove();
+    // Left alone while loading: the landed read opens it by itself.
+    await mount(row({ kind: 'loading' }));
+    await act(async () => { root!.render(row(ok())); });
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('a hidden read draws nothing; without `row` the block is as on a review (its own heading, the limits list open)', async () => {
+    await mount(h(FootprintSection, { load: { kind: 'hidden' }, row: { line: 'Not available', attention: false } }));
+    expect(block()).toBeNull();
+    act(() => root!.unmount()); el.remove();
+    await mount(h(FootprintSection, { load: ok() }));
+    expect(el.querySelector('[data-footprint] h4')!.textContent).toBe('Footprint');
+    expect(el.querySelector('[data-footprint-limits]')).toBeNull();
+    expect(text()).toContain('What the footprint doesn’t show');
+    expect(el.querySelectorAll('[data-footprint] li').length).toBeGreaterThan(0);
   });
 });
 

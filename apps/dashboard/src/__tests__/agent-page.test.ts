@@ -255,10 +255,13 @@ describe('one click away', () => {
     expect(contactNow({ ok: false, error: 'x' })).toBeUndefined();
   });
 
-  it('Recent runs says the newest run, amber when it was flagged', () => {
+  it('Recent runs says the newest run, amber when it had any rule activity', () => {
     const flagged = { ...run(41, NOW), flags: [{ kind: 'repeat_calls', tool: 'search', count: 6 }] } as unknown as RunSummary;
     const watch = { ...run(41, NOW), wouldActCalls: 6 } as RunSummary;
-    expect(runsRowSummary({ kind: 'ok', runs: [watch, run(40, NOW - 3_600_000)] })).toEqual({ text: expect.stringMatching(/^Last run #41 · .+ · 6 would have acted$/), warn: false });
+    // A Watch rule that would have acted, or a block, is rule activity too: amber.
+    expect(runsRowSummary({ kind: 'ok', runs: [watch, run(40, NOW - 3_600_000)] })).toEqual({ text: expect.stringMatching(/^⚠ Last run #41 · .+ · 6 would have acted$/), warn: true });
+    expect(runsRowSummary({ kind: 'ok', runs: [{ ...run(41, NOW), blockedCalls: 2 } as RunSummary] })).toEqual({ text: expect.stringMatching(/^⚠ Last run #41 · .+ · Blocked 2 calls$/), warn: true });
+    expect(runsRowSummary({ kind: 'ok', runs: [{ ...run(41, NOW), failedCalls: 2 } as RunSummary] }).warn).toBe(false);
     expect(runsRowSummary({ kind: 'ok', runs: [run(40, NOW)] })).toEqual({ text: expect.stringMatching(/^Last run #40 · [^·]+$/), warn: false });
     const f = runsRowSummary({ kind: 'ok', runs: [flagged] });
     expect(f.warn).toBe(true);
@@ -268,7 +271,7 @@ describe('one click away', () => {
     expect(runsRowSummary({ kind: 'unsupported' }).text).toBe('Not available yet');
   });
 
-  it('the page keeps all six rows closed for every agent, a new one included; Setup is amber when Cost isn’t scored for want of a task type', async () => {
+  it('Recent runs starts open and the other five rows closed for every agent, a new one included; Setup is amber (and closed) when Cost isn’t scored for want of a task type', async () => {
     const mount = async (agent: Record<string, unknown>) => {
       const el = document.createElement('div');
       document.body.appendChild(el);
@@ -278,16 +281,20 @@ describe('one click away', () => {
       return { el, root, row };
     };
     const seen = await mount({ status: 'idle', govV1: true, currentShift: null, lastShift: { watchNumber: 2, tasksCompleted: 3, tokensUsed: 10, minutesWorked: 1 } });
-    // In this order, each a real button, none open.
+    // In this order, each a real button; only Recent runs, the page's main job, open.
     expect([...seen.el.querySelectorAll('h2 > button')].map((b) => [b.querySelector('span:nth-child(2)')?.textContent, b.getAttribute('aria-expanded')])).toEqual([
-      ['Recent runs', 'false'], ['Now', 'false'], ['Rules on this agent', 'false'], ['Setup', 'false'], ['How it connects', 'false'], ['Recent activity', 'false'],
+      ['Recent runs', 'true'], ['Now', 'false'], ['Rules on this agent', 'false'], ['Setup', 'false'], ['How it connects', 'false'], ['Recent activity', 'false'],
     ]);
     expect(seen.row('Rules on this agent').textContent).toContain('No rules are on');
     expect(seen.row('Setup').textContent).toContain('Task type not set, so Cost is not scored');
     expect(seen.row('Setup').closest('section')?.getAttribute('data-tone')).toBe('warn');
     expect(seen.row('Recent activity').textContent).toContain('Nothing yet for this agent.');
     // A row opens and closes from its button, and its body is the panel the button names.
-    for (const name of ['Recent runs', 'Now', 'Rules on this agent', 'Recent activity']) {
+    const runsPanel = () => document.getElementById(seen.row('Recent runs').getAttribute('aria-controls')!)!;
+    expect(runsPanel().hidden).toBe(false);
+    await act(async () => { seen.row('Recent runs').click(); });
+    expect(runsPanel().hidden).toBe(true);
+    for (const name of ['Now', 'Rules on this agent', 'Recent activity']) {
       const panel = () => document.getElementById(seen.row(name).getAttribute('aria-controls')!)!;
       expect(panel().hidden).toBe(true);
       await act(async () => { seen.row(name).click(); });
@@ -301,7 +308,7 @@ describe('one click away', () => {
     expect(seen.row('Setup').getAttribute('aria-expanded')).toBe('true');
     seen.root.unmount();
     const fresh = await mount({ status: 'idle', govV1: true, currentShift: null });
-    expect([...fresh.el.querySelectorAll('h2 > button')].every((b) => b.getAttribute('aria-expanded') === 'false')).toBe(true);
+    expect([...fresh.el.querySelectorAll('h2 > button')].map((b) => b.getAttribute('aria-expanded'))).toEqual(['true', 'false', 'false', 'false', 'false', 'false']);
     expect(fresh.row('Setup').textContent).toContain('Task type not set');
     expect(fresh.row('Setup').closest('section')?.getAttribute('data-tone')).toBe('warn');
     expect(fresh.row('Now').textContent).toContain('No runs yet.');
@@ -322,6 +329,9 @@ describe('one click away', () => {
       } }));
     });
     const row = el.querySelector('#agent-runs-button') as HTMLButtonElement;
+    // Open on arrival; closed by the viewer, a day's bar opens it again on that day.
+    expect(row.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => { row.click(); });
     expect(row.getAttribute('aria-expanded')).toBe('false');
     await act(async () => { (el.querySelectorAll('[data-c5="tiles"] .wr-bars__col')[6] as HTMLElement).click(); });
     expect(row.getAttribute('aria-expanded')).toBe('true');

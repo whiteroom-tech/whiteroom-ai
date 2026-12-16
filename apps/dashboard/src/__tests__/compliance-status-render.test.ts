@@ -202,7 +202,7 @@ describe('the question tiles', () => {
     expect(cited.getAttribute('aria-expanded')).toBe('true');
     // The page's order: header, status bar, tiles, gaps, table, then the closed rows.
     const order = [...el.children].map((c) => c.getAttribute('aria-label') ?? c.getAttribute('aria-labelledby'));
-    expect(order.slice(0, 5)).toEqual(['Industry', 'Agents by status', 'By question', 'protection-gaps-h', 'By agent']);
+    expect(order.slice(0, 5)).toEqual(['Industry', 'Agents by status', 'By question', 'Protection gaps', 'By agent']);
   });
 
   it('says 0 of 0 when none was evaluated, and never a count for a question with no answer yet', async () => {

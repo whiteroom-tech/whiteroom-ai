@@ -18,7 +18,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Banner, Button, DataTable, FONT_MONO, MeterBar, pageOf, Pager, Panel, SegmentedControl, SegmentStrip, SplitBar, StatusPill, StatusWord, Toggle, type ChartToken, type Column, type PillTone, type StripSegment } from '@whiteroom/ui';
+import { Banner, Button, CardRow, DataTable, FONT_MONO, MeterBar, pageOf, Pager, Panel, SegmentedControl, SegmentStrip, SplitBar, StatusPill, StatusWord, Toggle, type ChartToken, type Column, type PillTone, type StripSegment } from '@whiteroom/ui';
 import { useFleetAuth } from '@/hooks/useFleetAuth';
 import { AGENTS_PER_PAGE } from '@/lib/agent-paging';
 import { usePacks } from '@/hooks/usePacks';
@@ -356,12 +356,22 @@ const GAPS_SHOWN = 3;
 /**
  * Protection gaps: every row that didn't pass, once, from the reply's checks.
  * `linkOf`: a gap's link to where it is fixed, or null (a reviewer gets none).
+ * A closed row that says its counts (collapsed view Rev 1), open by itself
+ * while any check didn't pass, until the viewer opens or closes it.
  */
 function ProtectionGaps({ checks, linkOf }: { checks: PackCheckResult[]; linkOf: (c: PackCheckResult) => ReturnType<typeof gapLink> }) {
   const [all, setAll] = useState(false);
+  const [picked, setPicked] = useState<boolean | null>(null);
   const { fleet, agent } = useMemo(() => protectionGaps(checks), [checks]);
   const total = fleet.length + agent.length;
   if (total === 0) return null;
+  const failed = checks.filter((c) => c.status === 'not_passed').length;
+  const open = picked ?? failed > 0;
+  const line = [
+    fleet.length > 0 && counted(fleet.length, 'fleet setting'),
+    agent.length > 0 && counted(agent.length, 'agent gap'),
+    failed > 0 && `${failed.toLocaleString('en-US')} didn’t pass`,
+  ].filter(Boolean).join(' · ');
   const room = all ? total : GAPS_SHOWN;
   const groups = [
     { title: 'Fleet settings', gaps: fleet.slice(0, room) },
@@ -385,21 +395,25 @@ function ProtectionGaps({ checks, linkOf }: { checks: PackCheckResult[]; linkOf:
     );
   };
   return (
-    <section aria-labelledby="protection-gaps-h" className={`wr-panel ${css.gaps}`} data-protection-gaps>
-      <h2 id="protection-gaps-h" className={css.gapsTitle}>Protection gaps</h2>
-      <div id="protection-gaps-list">
-      {groups.map((g) => (
-        <div key={g.title}>
-          <h3 className={css.bucket}>{g.title}</h3>
-          <ul className={css.gapList}>{g.gaps.map(row)}</ul>
+    <section aria-label="Protection gaps" className={css.gapsRow} data-protection-gaps={open ? 'open' : 'closed'}>
+      <CardRow heading id="protection-gaps-h" bodyId="protection-gaps-body" label="Protection gaps" open={open} onToggle={() => setPicked(!open)}
+        note={<span data-tone={failed > 0 ? 'bad' : 'warn'} style={{ color: failed > 0 ? 'var(--bad)' : 'var(--warn-tx)' }}>{line}</span>}>
+        <div className={css.gaps}>
+          <div id="protection-gaps-list">
+          {groups.map((g) => (
+            <div key={g.title}>
+              <h4 className={css.bucket}>{g.title}</h4>
+              <ul className={css.gapList}>{g.gaps.map(row)}</ul>
+            </div>
+          ))}
+          </div>
+          {total > GAPS_SHOWN && (
+            <button type="button" className={css.cite} aria-expanded={all} aria-controls="protection-gaps-list" onClick={() => setAll((a) => !a)}>
+              <span className={css.chev} aria-hidden="true">›</span>{all ? 'Show fewer' : counted(total - GAPS_SHOWN, 'more gap')}
+            </button>
+          )}
         </div>
-      ))}
-      </div>
-      {total > GAPS_SHOWN && (
-        <button type="button" className={css.cite} aria-expanded={all} aria-controls="protection-gaps-list" onClick={() => setAll((a) => !a)}>
-          <span className={css.chev} aria-hidden="true">›</span>{all ? 'Show fewer' : counted(total - GAPS_SHOWN, 'more gap')}
-        </button>
-      )}
+      </CardRow>
     </section>
   );
 }
