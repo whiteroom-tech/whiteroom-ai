@@ -28,6 +28,15 @@ export function gatewayKeyLine(k: GatewayKey, now = Date.now()): string {
   return `Added ${fmtDay(k.addedAt, now)} · ${k.lastUsedAt ? `Last used ${timeAgo(k.lastUsedAt, now)}` : 'Never used'}`;
 }
 
+/** The closed row's line: "2 keys · last used 21 days ago", "1 key · never used", or "None". */
+export function gatewayKeysNote(keys: GatewayKey[] | null, loadError = false, now = Date.now()): string {
+  if (loadError) return 'Couldn’t load';
+  if (keys === null) return 'Loading…';
+  if (keys.length === 0) return 'None';
+  const last = keys.map((k) => k.lastUsedAt).filter((t): t is string => !!t).sort().pop();
+  return `${keys.length} ${keys.length === 1 ? 'key' : 'keys'} · ${last ? `last used ${timeAgo(last, now)}` : 'never used'}`;
+}
+
 export function GatewayKeysCard({ fleetId, preview }: {
   fleetId: string;
   /** /dev/fleet-key: sample keys, and nothing is fetched or changed. */
@@ -107,7 +116,8 @@ export function GatewayKeysCard({ fleetId, preview }: {
   const pasted = pastedKeyProblem(text);
 
   return (
-    <SettingsCard id="gateway-keys" anchor title="Gateway signing keys" sub="For agents behind one gateway: it signs each agent’s name, so they don’t each need a key.">
+    // A closed row (the collapsed view); an add or revoke that failed keeps it open.
+    <SettingsCard id="gateway-keys" anchor title="Gateway signing keys" row={{ note: gatewayKeysNote(keys, loadError), warn: loadError || !!error, attention: !!error }} sub="For agents behind one gateway: it signs each agent’s name, so they don’t each need a key.">
       <div className="wr-gw">
         {keys === null ? (
           <p className="wr-gw__note">Loading gateway keys&hellip;</p>

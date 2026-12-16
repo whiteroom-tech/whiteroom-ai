@@ -1,0 +1,199 @@
+// @vitest-environment happy-dom
+// Settings and Fleet key in the collapsed view (collapsed-view spec Rev 1, §2):
+// Plan stays open; every other Settings section is a closed row with its value
+// in one line, opening on its own only for something to act on inside (no alert
+// channel, an audit gap or stale check, an email change pending, a deletion
+// scheduled), and a link to its #id opens it. Fleet key: only Gateway signing keys is a row.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement as h } from 'react';
+import { createRoot } from 'react-dom/client';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), usePathname: () => '/settings' }));
+vi.mock('@/lib/account', () => ({
+  getAccountClosing: vi.fn(), cancelAccountDeletion: vi.fn(), deleteAccount: vi.fn(),
+  cancelEmailChange: vi.fn(), requestEmailChange: vi.fn(), signOutEverywhere: vi.fn(), unlinkProvider: vi.fn(), updateProfile: vi.fn(),
+}));
+vi.mock('@/auth', () => ({ auth: async () => null, signIn: vi.fn(), signOut: vi.fn(), handlers: {} }));
+vi.mock('next-auth/react', () => ({ useSession: () => ({ data: null }) }));
+vi.mock('@/lib/billing', () => ({ openBillingPortal: vi.fn(), startCheckout: vi.fn() }));
+vi.mock('@/lib/plan-savings', () => ({ getMonthSavings: vi.fn(async () => null) }));
+vi.mock('@/hooks/useFleetAuth', () => ({ FleetAuthProvider: ({ children }: { children: React.ReactNode }) => children, useFleetAuth: () => ({ status: 'authenticated', fleetId: 'f' }) }));
+vi.mock('@/hooks/useViewerZone', () => ({ useViewerZone: () => 'UTC', useSavedViewerZone: () => null }));
+vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: React.ReactNode }) => children }));
+
+const { SettingsView } = await import('@/app/settings/settings-view');
+const { limitsFor } = await import('@/lib/plans');
+const { alertsLine } = await import('@/components/settings/AlertsSection');
+const { auditCheckStale } = await import('@/components/settings/AuditIntegritySection');
+const { dataPrivacyLine } = await import('@/components/settings/DataPrivacySection');
+const { smallerContextLine } = await import('@/components/settings/SmallerHandoversSection');
+const { reviewersLine } = await import('@/components/settings/ReviewersSection');
+const { GatewayKeysCard, gatewayKeysNote } = await import('@/app/fleet-key/gateway-keys');
+
+type Samples = NonNullable<Parameters<typeof SettingsView>[0]['samples']>;
+type Account = Parameters<typeof SettingsView>[0]['account'];
+const DAY = 86_400_000;
+const ACCOUNT: Account = {
+  id: 'u', email: 'a@example.test', name: 'A', image: null, timezone: 'UTC', emailVerified: true,
+  methods: [{ id: 'm1', provider: 'google', accountRef: '1', canUnlink: false }], pendingEmailChange: null, fleetCount: 1,
+};
+const audit = (over: Partial<Samples['audit'] & object> = {}): NonNullable<Samples['audit']> => ({
+  fleetId: 'f', mode: 'sequenced', headSeq: 20, verifiedThroughSeq: 20, verifiedAt: new Date().toISOString(),
+  prunedBeforeTracking: false, legacyEvents: 0, gaps: { count: 0, recent: [] }, anchoring: { enabled: false }, ...over,
+});
+const CALM: Samples = {
+  data: { handover_persistence: true, content_capture: true, personal_data: 'keep', handover_max_age_hours: 72, handover_carry_forward_effective: 'same_run' },
+  smaller: { compression_mode: 'dry_run', days: 14, cleared: [], items: {} },
+  alerts: { slack: { ending: 'x9Qa' }, teams: null, health: { frequency: 'daily', tz: 'UTC' } },
+  audit: audit(),
+};
+
+async function mount(opts: { samples?: Partial<Samples>; account?: Partial<Account>; closing?: Parameters<typeof SettingsView>[0]['closing'] } = {}) {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  await act(async () => {
+    root.render(h(SettingsView, {
+      account: { ...ACCOUNT, ...opts.account }, closing: opts.closing ?? null, billingResult: null, purchasablePlans: ['starter', 'pro'],
+      entitlement: { plan: 'starter', planName: 'Individual', limits: limitsFor('starter'), subscription: null, trialEndsAt: new Date(Date.now() + 20 * DAY).toISOString(), onTrial: true, usage: { fleets: 1, agents: 2 } },
+      samples: { ...CALM, ...opts.samples },
+    }));
+  });
+  await act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
+  /** Each row's title and whether it's open. */
+  const rows = () => Object.fromEntries([...el.querySelectorAll('button.wr-disc')].map((b) => [b.querySelector('span:nth-child(2)')!.textContent, b.getAttribute('aria-expanded') === 'true']));
+  const note = (title: string) => [...el.querySelectorAll('button.wr-disc')].find((b) => b.querySelector('span:nth-child(2)')!.textContent === title)?.querySelector('.wr-disc__note')?.textContent;
+  return { el, root, rows, note };
+}
+
+beforeEach(() => {
+  document.body.innerHTML = '';
+  window.history.replaceState(null, '', '/settings');
+});
+
+describe('Settings on a calm day', () => {
+  it('keeps Plan open and every other section a closed row with its value', async () => {
+    const m = await mount();
+    expect(m.el.querySelector('#plan .wr-scard')).not.toBeNull();
+    expect(m.el.textContent).toContain('Compare plans');
+    expect(m.rows()).toEqual({
+      Profile: false, 'Data and privacy': false, 'Smaller context': false, Alerts: false, 'Audit trail': false,
+      'Email address': false, 'Sign-in methods': false, 'Active sessions': false, 'Delete account': false,
+    });
+    expect(m.note('Profile')).toBe('A · UTC');
+    expect(m.note('Alerts')).toBe('Slack …x9Qa · Health check alerts daily');
+    expect(m.note('Email address')).toBe('a@example.test · verified');
+    expect(m.note('Sign-in methods')).toBe('Google');
+    expect(m.note('Delete account')).toBe('Not scheduled');
+    // Nothing is lost: a closed row's body stays in the page, hidden.
+    expect(m.el.textContent).toContain('Sign out everywhere');
+  });
+
+  it('a row opens and closes by hand', async () => {
+    const m = await mount();
+    const btn = [...m.el.querySelectorAll('button.wr-disc')].find((b) => b.textContent?.includes('Smaller context')) as HTMLButtonElement;
+    await act(async () => { btn.click(); });
+    expect(m.rows()['Smaller context']).toBe(true);
+    await act(async () => { btn.click(); });
+    expect(m.rows()['Smaller context']).toBe(false);
+  });
+});
+
+describe('Settings: open when attention', () => {
+  it('Alerts opens with no channel connected, and says so', async () => {
+    const m = await mount({ samples: { alerts: { slack: null, teams: null } } });
+    expect(m.rows().Alerts).toBe(true);
+    expect(m.note('Alerts')).toBe('No channel connected');
+  });
+
+  it('Audit trail opens on a recorded gap', async () => {
+    const m = await mount({ samples: { audit: audit({ gaps: { count: 1, recent: [] } }) } });
+    expect(m.rows()['Audit trail']).toBe(true);
+  });
+
+  it('Audit trail opens when the last check is over a week old', async () => {
+    const m = await mount({ samples: { audit: audit({ verifiedAt: new Date(Date.now() - 8 * DAY).toISOString() }) } });
+    expect(m.rows()['Audit trail']).toBe(true);
+  });
+
+  it('Email address opens while a change waits on confirmation', async () => {
+    const m = await mount({ account: { pendingEmailChange: { newEmail: 'b@example.test', expiresAt: new Date(Date.now() + DAY).toISOString() } } });
+    expect(m.rows()['Email address']).toBe(true);
+    expect(m.note('Email address')).toBe('Change to b@example.test waiting on confirmation');
+  });
+
+  it('Delete account opens while a deletion is scheduled', async () => {
+    const m = await mount({ closing: { reason: 'deleted', closesAt: new Date(Date.now() + 3 * DAY).toISOString() } });
+    expect(m.rows()['Delete account']).toBe(true);
+    expect(m.note('Delete account')).toBe('Deletion scheduled');
+  });
+});
+
+describe('Settings: a link opens the row it targets', () => {
+  it.each([
+    ['#alerts', 'Alerts'], ['#audit-integrity', 'Audit trail'], ['#delete-account', 'Delete account'],
+    ['#settings-profile', 'Profile'], ['#data-privacy', 'Data and privacy'], ['#smaller-context', 'Smaller context'],
+    ['#settings-email-address', 'Email address'], ['#settings-email-address', 'Sign-in methods'],
+  ])('arriving on %s opens %s', async (hash, title) => {
+    window.history.replaceState(null, '', `/settings${hash}`);
+    const m = await mount();
+    expect(m.rows()[title]).toBe(true);
+  });
+
+  it('a jump link on the page opens its row, even when the address already has that #id', async () => {
+    window.history.replaceState(null, '', '/settings#delete-account');
+    const m = await mount();
+    const toggle = [...m.el.querySelectorAll('button.wr-disc')].find((b) => b.textContent?.includes('Delete account')) as HTMLButtonElement;
+    await act(async () => { toggle.click(); });
+    expect(m.rows()['Delete account']).toBe(false);
+    const link = [...m.el.querySelectorAll('nav a')].find((a) => a.textContent === 'Delete account') as HTMLAnchorElement;
+    await act(async () => { link.click(); });
+    expect(m.rows()['Delete account']).toBe(true);
+    const audit = [...m.el.querySelectorAll('nav a')].find((a) => a.textContent === 'Audit trail') as HTMLAnchorElement;
+    await act(async () => { audit.click(); });
+    expect(m.rows()['Audit trail']).toBe(true);
+  });
+});
+
+describe('row lines', () => {
+  it('say each value in one line', () => {
+    expect(alertsLine({ slack: { ending: 'aaaa' }, teams: { ending: 'bbbb' }, health: { frequency: 'live', tz: 'UTC' } })).toBe('Slack …aaaa · Teams …bbbb · Health check alerts as they happen');
+    expect(dataPrivacyLine({ handover_persistence: false, content_capture: false, personal_data: 'exclude', handover_max_age_hours: null } as never)).toBe('Progress not saved · Live feed off · Personal details removed');
+    expect(smallerContextLine({ compression_mode: 'on', days: 14, cleared: ['C1'], items: {} })).toBe('On · 1 change applies');
+    expect(smallerContextLine({ compression_mode: 'off', days: 14, cleared: [], items: {} })).toBe('Off');
+    expect(reviewersLine(2, false, 1)).toBe('2 reviewers · You review 1 fleet');
+    expect(reviewersLine(0, false, 0)).toBe('No reviewers yet');
+    expect(auditCheckStale(audit({ verifiedAt: null }))).toBe(true);
+    expect(auditCheckStale(audit({ headSeq: 0, verifiedAt: null }))).toBe(false);
+  });
+});
+
+describe('Fleet key: Gateway signing keys is a closed row', () => {
+  const NOW = Date.parse('2026-11-25T12:00:00Z');
+  it('says how many keys and when one was last used, or None', () => {
+    expect(gatewayKeysNote([], false, NOW)).toBe('None');
+    expect(gatewayKeysNote(null, false, NOW)).toBe('Loading…');
+    expect(gatewayKeysNote([], true, NOW)).toBe('Couldn’t load');
+    expect(gatewayKeysNote([
+      { kid: 'a', addedAt: '2026-11-20T00:00:00Z', lastUsedAt: '2026-11-25T11:58:00Z' },
+      { kid: 'b', addedAt: '2026-11-25T00:00:00Z', lastUsedAt: null },
+    ], false, NOW)).toBe('2 keys · last used 2 min ago');
+    expect(gatewayKeysNote([{ kid: 'b', addedAt: '2026-11-25T00:00:00Z', lastUsedAt: null }], false, NOW)).toBe('1 key · never used');
+  });
+
+  it('starts closed and opens on #gateway-keys', async () => {
+    for (const [path, open] of [['/fleet-key', 'false'], ['/fleet-key#gateway-keys', 'true']] as const) {
+      document.body.innerHTML = '';
+      window.history.replaceState(null, '', path);
+      const el = document.createElement('div');
+      document.body.appendChild(el);
+      const root = createRoot(el);
+      await act(async () => { root.render(h(GatewayKeysCard, { fleetId: 'f', preview: [] })); });
+      expect(el.querySelector('#gateway-keys button.wr-disc')?.getAttribute('aria-expanded')).toBe(open);
+      expect(el.querySelector('#gateway-keys')?.textContent).toContain('None');
+      await act(async () => { root.unmount(); });
+    }
+  });
+});

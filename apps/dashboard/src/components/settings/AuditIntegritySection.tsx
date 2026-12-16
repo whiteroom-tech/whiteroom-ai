@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@whiteroom/ui';
-import { SettingsCard } from '@/components/settings/SettingsCard';
+import { SettingsCard, type SettingsRow } from '@/components/settings/SettingsCard';
 import { auditIntegrity, isAuthError, verifyAudit, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { AuditExportProblem, buildAuditExport } from '@/lib/audit-export';
 import { SIGNATURE_LINE } from '@/lib/export-verify';
@@ -23,8 +23,10 @@ import { AUDIT_KEPT } from '@/lib/plans';
  * download, a rejected session reads as a failed try, and an engine without
  * the check hides the card. The check itself is shared by both.
  */
-export function AuditIntegritySection({ preview, checkReport = false, onAuthError, unsupportedLine }: {
+export function AuditIntegritySection({ preview, checkReport = false, onAuthError, unsupportedLine, row = false }: {
   preview?: AuditIntegrity;
+  /** Settings: a closed row (the collapsed view), open while a gap is recorded or the last check is stale. */
+  row?: boolean;
   /** Audit trail view: after a check, offer its report (result and integrity summary) as its own download. */
   checkReport?: boolean;
   /** A rejected session: the page signs out, as its own loads do. Left out, it reads as a failed try. */
@@ -88,10 +90,13 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
     return () => { live = false; };
   }, [fleetId, authStatus, preview]);
 
+  // Settings' closed row; #audit-integrity is the wrapper's id there.
+  const asRow = (r: Omit<SettingsRow, 'anchors'>): SettingsRow | undefined => (row ? { ...r, anchors: ['audit-integrity', 'audit-integrity-status'] } : undefined);
+
   if (unsupported) {
     if (!unsupportedLine) return null;
     return (
-      <SettingsCard id="audit" title="Audit trail" sub={AUDIT_SUB}>
+      <SettingsCard id="audit" title="Audit trail" sub={AUDIT_SUB} row={asRow({ note: unsupportedLine })}>
         <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', margin: 0 }}>{unsupportedLine}</p>
       </SettingsCard>
     );
@@ -102,7 +107,7 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
       ? 'Sign in to your fleet to download the audit trail.'
       : loadFailed ? 'Couldn’t load the audit trail. Reload the page to try again.' : 'Loading the audit trail…';
     return (
-      <SettingsCard id="audit" title="Audit trail" sub={AUDIT_SUB}>
+      <SettingsCard id="audit" title="Audit trail" sub={AUDIT_SUB} row={asRow({ note: line, warn: loadFailed })}>
         <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--tx2)', margin: 0 }}>{line}</p>
       </SettingsCard>
     );
@@ -193,8 +198,10 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
     ? 'nothing recorded missing'
     : `${info.gaps.count} ${plural(info.gaps.count, 'gap')} recorded where events may be missing`;
 
+  // A recorded gap or a stale check opens the row: Run check now is inside.
+  const attention = info.gaps.count > 0 || auditCheckStale(info);
   return (
-    <SettingsCard id="audit" title="Audit trail" sub={AUDIT_SUB}>
+    <SettingsCard id="audit" title="Audit trail" sub={AUDIT_SUB} row={asRow({ note: tracked ? `${checked} · ${gaps}` : 'History tracking hasn’t started', warn: attention, attention })}>
       {tracked ? (
         <p id="audit-integrity-status" style={{ fontSize: 'var(--fs-md)', margin: '0 0 6px' }}><strong style={{ fontWeight: 600 }}>{checked}</strong> · {gaps}</p>
       ) : (
@@ -232,6 +239,15 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
       {reportSaved && <p role="status" style={{ margin: '6px 0 0', fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Downloaded the audit check report.</p>}
     </SettingsCard>
   );
+}
+
+/** A check older than this reads as stale on Settings. */
+export const AUDIT_CHECK_STALE_MS = 7 * 86_400_000;
+
+/** The audit trail has events and its last complete check is missing or over a week old. */
+export function auditCheckStale(i: AuditIntegrity, now: number = Date.now()): boolean {
+  if (i.mode !== 'sequenced' || i.headSeq <= 0) return false;
+  return !i.verifiedAt || now - Date.parse(i.verifiedAt) > AUDIT_CHECK_STALE_MS;
 }
 
 const AUDIT_SUB = 'Every event is linked to the one before it, so a changed or deleted event shows up when checked.';

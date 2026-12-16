@@ -14,6 +14,14 @@ const OPTIONS: Array<{ value: CompressionMode; label: string }> = [
   { value: 'off', label: 'Off' }, { value: 'dry_run', label: 'Preview' }, { value: 'on', label: 'On' },
 ];
 
+/** The closed row's line: "Preview", "Off", or "On · 1 change applies". */
+export function smallerContextLine(p: CompressionPreview): string {
+  const mode = OPTIONS.find((o) => o.value === p.compression_mode)?.label ?? p.compression_mode;
+  if (p.compression_mode !== 'on') return mode;
+  const n = p.cleared.length;
+  return `${mode} · ${n === 0 ? 'no change applies yet' : `${n} ${n === 1 ? 'change applies' : 'changes apply'}`}`;
+}
+
 /**
  * Settings › Smaller context (compression spec §14.1): Off / Preview / On
  * for the signed-in fleet. Preview changes nothing and shows how often each
@@ -58,7 +66,7 @@ export function SmallerHandoversSection({ sample }: { sample?: CompressionPrevie
     if (!loadFailed) return null;
     const fleet = fleetId;
     return (
-      <SettingsCard id="smaller-context" anchor title="Smaller context">
+      <SettingsCard id="smaller-context" anchor title="Smaller context" row={{ note: 'Couldn’t load', warn: true, attention: true }}>
         <LoadFailed what="smaller context settings" busy={reloading} onRetry={() => { setReloading(true); void load(fleet).finally(() => setReloading(false)); }} />
       </SettingsCard>
     );
@@ -82,7 +90,8 @@ export function SmallerHandoversSection({ sample }: { sample?: CompressionPrevie
   }
 
   return (
-    <SettingsCard id="smaller-context" anchor title="Smaller context" sub="Changes that make each call cheaper, tried one at a time">
+    <SettingsCard id="smaller-context" anchor title="Smaller context" sub="Changes that make each call cheaper, tried one at a time"
+      row={{ note: smallerContextLine(preview), warn: !!note, attention: !!note }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <SegmentedControl label="Smaller context" value={preview.compression_mode} options={OPTIONS}
           onChange={(v) => {

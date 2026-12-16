@@ -49,7 +49,7 @@ export function AlertsSection({ preview }: { preview?: AlertsStatus } = {}) {
   if (!fleetId) return null;
   if (failed) {
     return (
-      <SettingsCard id="alerts" title="Alerts" sub="A Slack or Teams message when a rule alerts, pauses or stops an agent.">
+      <SettingsCard id="alerts" title="Alerts" sub="A Slack or Teams message when a rule alerts, pauses or stops an agent." row={{ note: 'Couldn’t load', warn: true, attention: true }}>
         <LoadFailed what="alert settings" busy={retrying} onRetry={() => { retry.current = true; setRetrying(true); setAttempt((n) => n + 1); }} />
       </SettingsCard>
     );
@@ -58,7 +58,9 @@ export function AlertsSection({ preview }: { preview?: AlertsStatus } = {}) {
   const channels: AlertChannel[] = status.teams === undefined ? ['slack'] : ['slack', 'teams'];
 
   return (
-    <SettingsCard id="alerts" title="Alerts" sub={`A ${channels.length > 1 ? 'Slack or Teams' : 'Slack'} message when a rule alerts, pauses or stops an agent, or blocks a call you asked about. Each links to the run.`}>
+    // No channel connected opens it: Connect is inside.
+    <SettingsCard id="alerts" title="Alerts" sub={`A ${channels.length > 1 ? 'Slack or Teams' : 'Slack'} message when a rule alerts, pauses or stops an agent, or blocks a call you asked about. Each links to the run.`}
+      row={{ note: alertsLine(status), warn: !hasChannel(status), attention: !hasChannel(status) }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {/* Each row takes only its own channel from a reply, so a late Slack reply can't undo a newer Teams change. */}
         {channels.map((c) => <ChannelRow key={`${fleetId}:${c}`} fleetId={fleetId} channel={c} ending={status[c]?.ending ?? null} onStatus={(s) => setStatus((prev) => (prev ? { ...prev, [c]: s[c] } : s))} preview={!!preview} />)}
@@ -66,6 +68,19 @@ export function AlertsSection({ preview }: { preview?: AlertsStatus } = {}) {
       </div>
     </SettingsCard>
   );
+}
+
+const HEALTH_LINE: Record<HealthAlertFrequency, string> = { daily: 'daily', weekly: 'weekly', live: 'as they happen', off: 'off' };
+
+/** A Slack or Teams webhook is saved. */
+export const hasChannel = (s: AlertsStatus) => !!(s.slack?.ending || s.teams?.ending);
+
+/** The closed row's line: "Slack …x9Qa · Health check alerts once a day", or "No channel connected". */
+export function alertsLine(s: AlertsStatus): string {
+  const connected = (['slack', 'teams'] as const).filter((c) => s[c]?.ending).map((c) => `${CHANNELS[c].short} …${s[c]!.ending}`);
+  if (connected.length === 0) return 'No channel connected';
+  const health = s.health ? HEALTH_LINE[s.health.frequency] : undefined;
+  return [...connected, ...(health ? [`Health check alerts ${health}`] : [])].join(' · ');
 }
 
 export const HEALTH_FREQUENCY_OPTIONS: Array<{ value: HealthAlertFrequency; label: string }> = [

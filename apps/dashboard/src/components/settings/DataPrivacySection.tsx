@@ -86,7 +86,7 @@ export function DataPrivacySection({ preview }: { preview?: DataSettings } = {})
     if (!loadFailed) return null;
     const fleet = fleetId;
     return (
-      <SettingsCard id="data-privacy" anchor title="Data and privacy">
+      <SettingsCard id="data-privacy" anchor title="Data and privacy" row={{ note: 'Couldn’t load', warn: true, attention: true }}>
         <LoadFailed what="data and privacy settings" busy={reloading} onRetry={() => { setReloading(true); void load(fleet).finally(() => setReloading(false)); }} />
       </SettingsCard>
     );
@@ -132,7 +132,9 @@ export function DataPrivacySection({ preview }: { preview?: DataSettings } = {})
   };
 
   return (
-    <SettingsCard id="data-privacy" anchor title="Data and privacy" sub="What WhiteRoom keeps for this fleet, and for how long. Credentials are always removed first.">
+    // A failed save (Try again) opens it.
+    <SettingsCard id="data-privacy" anchor title="Data and privacy" sub="What WhiteRoom keeps for this fleet, and for how long. Credentials are always removed first."
+      row={{ note: dataPrivacyLine(settings), warn: !!note, attention: !!note }}>
       <Row
         title="Save agents’ progress"
         text={settings.handover_persistence
@@ -218,6 +220,18 @@ export function DataPrivacySection({ preview }: { preview?: DataSettings } = {})
       />
     </SettingsCard>
   );
+}
+
+/** The closed row's line: "Progress kept 72 hours · Live feed on · Personal details kept". */
+export function dataPrivacyLine(s: DataSettings): string {
+  const progress = !s.handover_persistence ? 'Progress not saved'
+    : s.handover_max_age_hours != null ? `Progress kept ${ageLabel(s.handover_max_age_hours)}` : 'Progress saved';
+  return [
+    progress,
+    ...(s.named_only_notes === true ? ['Named agents only'] : []),
+    `Live feed ${s.content_capture ? 'on' : 'off'}`,
+    `Personal details ${s.personal_data === 'exclude' ? 'removed' : 'kept'}`,
+  ].join(' · ');
 }
 
 /** The engine refuses to turn the live feed on while personal details are removed (P0 #9). */
