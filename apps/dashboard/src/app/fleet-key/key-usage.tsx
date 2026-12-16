@@ -48,14 +48,15 @@ export function useKeyUsage(fleetId: string, enabled: boolean, preview?: KeyUsag
   const [names, setNames] = useState<Names>(preview?.names ?? null);
   const [attempt, setAttempt] = useState(0);
   const [retrying, setRetrying] = useState(false);
-  // Whether the read has gone: keys coming and going later don't ask again.
-  const asked = useRef(-1);
+  // The attempt whose answer was applied: keys coming and going later don't ask again. Marked on the
+  // answer, not the ask, so a read dropped on the way (keys gone, then back) is asked again.
+  const done = useRef(-1);
   useEffect(() => {
-    if (preview || !enabled || asked.current === attempt) return;
-    asked.current = attempt;
+    if (preview || !enabled || done.current === attempt) return;
     let live = true;
     keyUsage(auth, KEY_USAGE_DAYS).then(async (u) => {
       if (!live) return;
+      done.current = attempt;
       setUsage(u);
       setRetrying(false);
       // Names only when there are agents to name.
@@ -65,7 +66,7 @@ export function useKeyUsage(fleetId: string, enabled: boolean, preview?: KeyUsag
       }
     }, () => {
       // A sign-in that ran out (401): the page's other reads show nothing new for it either, so neither does this.
-      if (live) { setUsage(null); setRetrying(false); }
+      if (live) { done.current = attempt; setUsage(null); setRetrying(false); }
     });
     return () => { live = false; };
   }, [auth, fleetId, preview, enabled, attempt]);

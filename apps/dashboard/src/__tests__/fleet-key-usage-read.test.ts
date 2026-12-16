@@ -28,6 +28,7 @@ vi.mock('@/lib/whiteroom/client', async (orig) => ({
 }));
 
 const { Onboarding } = await import('@/app/fleet-key/onboarding');
+const { useKeyUsage } = await import('@/app/fleet-key/key-usage');
 
 async function mount() {
   const el = document.createElement('div');
@@ -76,6 +77,32 @@ describe('Fleet key: when key_usage is read', () => {
     await act(async () => { retry.click(); await new Promise((r) => setTimeout(r, 0)); });
     expect(api.usage).toHaveBeenCalledTimes(2);
     expect(el.textContent).toContain('No calls in the last 7 days.');
+    await act(async () => { root.unmount(); });
+  });
+
+  it('a read dropped on the way (keys gone, then back) is asked again, and its answer shown', async () => {
+    const pending: ((v: unknown) => void)[] = [];
+    api.usage.mockImplementation(() => new Promise((r) => { pending.push(r); }));
+    const seen: { usage: unknown }[] = [];
+    function Probe({ enabled }: { enabled: boolean }) { seen.push(useKeyUsage('f', enabled)); return null; }
+    const el = document.createElement('div');
+    const root = createRoot(el);
+    const empty = { from: null, to: null, truncated: false, rows: [] };
+    await act(async () => { root.render(h(Probe, { enabled: true })); });
+    expect(api.usage).toHaveBeenCalledTimes(1);
+    // Keys gone while the read is on its way, then back: the first answer is dropped, the read asked again.
+    await act(async () => { root.render(h(Probe, { enabled: false })); });
+    await act(async () => { pending[0](empty); });
+    expect(seen.at(-1)!.usage).toBeUndefined();
+    await act(async () => { root.render(h(Probe, { enabled: true })); });
+    expect(api.usage).toHaveBeenCalledTimes(2);
+    await act(async () => { pending[1](empty); });
+    expect(seen.at(-1)!.usage).toEqual(empty);
+    // Answered: keys coming and going again don't ask a third time.
+    await act(async () => { root.render(h(Probe, { enabled: false })); });
+    await act(async () => { root.render(h(Probe, { enabled: true })); });
+    expect(api.usage).toHaveBeenCalledTimes(2);
+    expect(seen.at(-1)!.usage).toEqual(empty);
     await act(async () => { root.unmount(); });
   });
 });
