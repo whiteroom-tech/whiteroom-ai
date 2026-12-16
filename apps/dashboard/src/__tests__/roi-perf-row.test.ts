@@ -226,9 +226,9 @@ describe('the row', () => {
     expect(row(null)).toBe('');
     expect(row(undefined)).toBe('');
   });
-  it('no plan: one quiet line to the business cases', () => {
+  it('no plan: the row’s label and one quiet line to the business cases', () => {
     const html = row({ kind: 'none' });
-    expect(text(html)).toBe('Is your AI agent paying for itself? Calculate ROI →');
+    expect(text(html)).toBe('Business case Is your AI agent paying for itself? Calculate ROI →');
     expect(html).toContain('href="/business-case"');
   });
   it('a plan: its title and headline, and View to the plan; quality adds Review quality', () => {
@@ -279,6 +279,6 @@ describe('in the Cost card (P7: only the one row added)', () => {
     expect(before).not.toContain('wr-bcrow');
     // On, the only difference is the one row.
     const on = view({ businessCase: { kind: 'none' } });
-    expect(on.replace(/<div class="wr-pcard wr-bcrow">.*?Calculate ROI →<\/a><\/span><\/div>/, '')).toBe(before);
+    expect(on.replace(/<div class="wr-pcard wr-bcrow"><span class="wr-bcrow__label">.*?Calculate ROI →<\/a><\/span><\/div>/, '')).toBe(before);
   });
 });
