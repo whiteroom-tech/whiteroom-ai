@@ -58,7 +58,6 @@ vi.mock('@/lib/roi/fleet-access', () => ({
     const k = fleets.access.get(fleetId) ?? 'denied';
     return k === 'ok' ? { kind: 'ok', token: 'tok-placeholder' } : { kind: k };
   }),
-  linkableFleets: vi.fn(async () => [...fleets.access].filter(([, k]) => k === 'ok').map(([id]) => ({ id, label: id }))),
 }));
 const engine = vi.hoisted(() => ({ cost: { kind: 'ok', costMicros: BigInt(61_200_000), partial: null } as unknown }));
 vi.mock('@/lib/roi/month-cost', () => ({
@@ -180,8 +179,10 @@ describe('linking a fleet (T8)', () => {
     await link.POST(req('POST', { fleetId: 'fleet-a', agentIds: ['claims-review'] }), ctx());
     expect(db.links.get(PLAN_ID)).toMatchObject({ agentIds: ['claims-review'], forecast: changed });
   });
-  it('GET lists the linkable fleets, or a fleet’s agents after the access check', async () => {
-    expect(await json(await link.GET(req('GET'), ctx()))).toEqual({ fleets: [{ id: 'fleet-a', label: 'fleet-a' }] });
+  it('GET lists a fleet’s agents after the access check; no fleet id is refused', async () => {
+    const none = await link.GET(req('GET'), ctx());
+    expect(none.status).toBe(422);
+    expect(await json(none)).toMatchObject({ code: 'invalid', field: 'fleetId' });
     expect(await json(await link.GET(req('GET', undefined, `http://app.test/api/roi/plans/${PLAN_ID}/link?fleetId=fleet-a`), ctx()))).toEqual({ agents: ['claims-intake', 'claims-review'] });
     const denied = await link.GET(req('GET', undefined, `http://app.test/api/roi/plans/${PLAN_ID}/link?fleetId=fleet-x`), ctx());
     expect(denied.status).toBe(403);
@@ -301,8 +302,6 @@ describe('engine-backed reads are limited per account', () => {
       expect(await json(res)).toMatchObject({ code: 'rate_limited' });
     }
     expect(readMonthCost).not.toHaveBeenCalled();
-    // The fleet list (no engine read) isn't counted.
-    expect((await link.GET(req('GET'), ctx())).status).toBe(200);
   });
 });
 

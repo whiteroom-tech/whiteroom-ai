@@ -100,20 +100,21 @@ describe('Home view', () => {
     report: REPORT(2), agents: [agent('lead-agent', 'idle'), agent('a-very-long-agent-name-that-must-not-be-cut-off', 'idle')], changes: [], today: { calls: 0, costUsd: 0 }, failing: false, view: null, onViewChange: () => {}, liveFeed: null, ...props,
   } as never));
 
-  it('says the day starts at the viewer’s midnight, and leads a quiet day with the week', () => {
-    const html = view({ week: { agents: {}, calls: 1234, costUsd: 3.17, partial: false, rules: tally({ wouldBlocks: 120 }) } });
+  it('says the day starts at the viewer’s midnight; a quiet day’s line is short, and the week’s figures are on the This week row', () => {
+    const html = view({ week: { agents: {}, calls: 1234, costUsd: 3.17, partial: false, rules: tally({ wouldBlocks: 120 }), days: {} } });
     expect(html).toMatch(/Today.*since 12:00 am/);
-    expect(textOf(html)).toContain('Quiet so far today. This week: $3.17 spent, rules would have acted 120 times. Open Audit');
+    expect(textOf(html)).toContain('Quiet today · Last 7 days');
+    expect(textOf(html)).toContain('model calls · $3.17 spent');
     // A lower bound says so.
-    expect(view({ week: { agents: {}, calls: 3, costUsd: 1, partial: true, rules: null } })).toContain('$1.00+ spent');
+    expect(view({ week: { agents: {}, calls: 3, costUsd: 1, partial: true, rules: null, days: {} } })).toContain('$1.00+ spent');
   });
 
   it('shows today’s rule activity, linking to those runs', () => {
     const html = view({ today: { calls: 5, costUsd: 0.1 }, todayRules: tally({ blocks: 2, wouldBlocks: 3 }) });
-    expect(html).toContain('Rule activity');
+    expect(html).toContain('Control activity');
     expect(html).toContain('2 blocked · 3 would have acted');
     expect(html).toContain('/runs?show=rules&amp;day=');
-    expect(html).not.toContain('Quiet so far today');
+    expect(html).not.toContain('Quiet today');
     expect(html).not.toContain('Smaller context');
   });
 

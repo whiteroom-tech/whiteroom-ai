@@ -134,7 +134,7 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
     setNotice('');
     if (!doc) {
       setTouched(new Set(draft.scenarios.flatMap((s) => [...NUMERIC_KEYS, 'reduction', 'accBefore', 'accAfter', 'notes'].map((k) => `${s.key}.${k}`))));
-      setError({ text: draft.title.trim() ? 'Some numbers need fixing before you can save. They are marked in Assumptions.' : 'Give the business case a name before you save.' });
+      setError({ text: draft.title.trim() ? 'Some inputs need fixing before you can save. They are marked in Assumptions.' : 'Give the business case a name before you save.' });
       setOpen((o) => ({ ...o, assumptions: true }));
       return;
     }
@@ -170,7 +170,7 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
 
   const download = () => { if (doc) saveBlob(planFile(doc), planFileName(doc.title)); };
   const title = draft.title.trim() || 'New business case';
-  const savedOn = saved ? new Date(saved.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : null;
+  const savedOn = saved ? new Date(saved.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : null;
 
   return (
     <div className={css.printRoot}>
@@ -249,7 +249,7 @@ export function PlanEditor({ plan, preview = false, actuals = null }: PlanEditor
       <div className={`${css.printOnly} ${css.footer}`}>{PRINT_LINE}</div>
 
       <ConfirmDialog open={removeKey !== null} tone="neutral" title={`Remove the ${removeKey ? SCENARIO_LABEL[removeKey].toLowerCase() : ''} scenario?`}
-        body="Its numbers go when you save. Expected and the other scenario stay." confirmLabel="Remove"
+        body={`Its numbers go when you save. ${draft.scenarios.length > 2 ? 'Expected and the other scenario stay.' : 'Expected stays.'}`} confirmLabel="Remove"
         onConfirm={() => removeKey && removeScenario(removeKey)} onCancel={() => setRemoveKey(null)} />
     </div>
   );
@@ -310,6 +310,7 @@ function ScenarioInputs({ s, hidden, printTitle, errors, onText, onBlur, onPrese
     );
   };
   const accErr = errors.shown('accBefore') ?? errors.shown('accAfter');
+  const notesErr = errors.shown('notes');
   return (
     // Hidden scenarios stay in the page so print shows every scenario's inputs.
     <div className={hidden ? css.printOnly : undefined}>
@@ -335,8 +336,9 @@ function ScenarioInputs({ s, hidden, printTitle, errors, onText, onBlur, onPrese
         </div>
         <div className={`${css.field} ${css.wide}`}>
           <label htmlFor={id('notes')}>Notes</label>
-          <textarea id={id('notes')} className={`wr-input ${css.input}`} value={s.notes} maxLength={NOTES_MAX} onChange={(e) => onNotes(e.target.value)} onBlur={() => onBlur('notes')} />
-          <span className={css.help}>Plain text, up to {NOTES_MAX} characters. No personal or claim data.</span>
+          <textarea id={id('notes')} className={`wr-input ${css.input}`} value={s.notes} maxLength={NOTES_MAX} onChange={(e) => onNotes(e.target.value)} onBlur={() => onBlur('notes')}
+            aria-invalid={notesErr ? true : undefined} aria-describedby={notesErr ? `${id('notes')}-err` : undefined} />
+          {notesErr ? <span id={`${id('notes')}-err`} className={css.err}>{notesErr}</span> : <span className={css.help}>Plain text, up to {NOTES_MAX} characters. No personal or claim data.</span>}
         </div>
       </div>
     </div>

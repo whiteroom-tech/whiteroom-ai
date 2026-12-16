@@ -27,7 +27,7 @@ export async function PUT(req: Request, { params }: Ctx) {
   if (limited) return limited;
   const cost = await monthCostOrFail(gate.link, gate.token, month);
   if ('error' in cost) return cost.error;
-  const saved = await saveMonth(who.userId, id, gate.link, month, entry.value, cost.cost, who.userId);
+  const saved = await saveMonth(who.userId, id, gate.link, month, entry.value, cost.cost);
   // The plan was linked again (another fleet or agents) or deleted while this was read.
   if (!saved) return fail(409, 'not_linked');
   return ok(monthToWire(saved));

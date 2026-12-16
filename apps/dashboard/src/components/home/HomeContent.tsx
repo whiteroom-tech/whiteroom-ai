@@ -12,7 +12,7 @@ import type { AgentHold, AgentInfo, FleetHourlyResult, FleetReport } from '@/lib
 import { usePoll } from '@/hooks/usePoll';
 import { safeGet, safeSet } from '@/lib/safe-storage';
 import { HELP } from '@/lib/metric-definitions';
-import { ROUTED_WORDS, tallyFromRuleActions, tallyTotal, type GovernanceTally } from '@/lib/governance';
+import { tallyFromRuleActions, tallyTotal, type GovernanceTally } from '@/lib/governance';
 import { AGENT_SORTS, attentionAfter, attentionAfterText, FIND_FROM, homeWeek, keepLastGood, loadWeekReads, weekFailures, shownAgents, TABLE_FROM, WEEK_POLL_MS, type AgentSort, type AgentWeek, type HomeWeek } from '@/lib/home-agents';
 import { CHANGE_TYPES, lastActiveDay, latestChanges, ruleOutcomes, type ChangeRow } from '@/lib/home-changes';
 import { auditLogByType } from '@/lib/batched-reads';
@@ -542,9 +542,12 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
   );
   const weekCalls = chartDays.reduce((n, d) => n + (d.calls ?? 0), 0);
   const weekFlagged = chartDays.reduce((n, d) => n + (d.flagged ?? 0), 0);
-  // Calls and flagged runs only: spend and rule activity are in the fact line and the tiles.
+  // "1,007 model calls · $15.90+ spent · 12 blocked · 4 flagged runs": the week's figures, each when known (one line
+  // beside Latest changes; would have acted is in the chart and on Performance).
   const weekLine = week === null ? 'Loading…' : !week.days ? 'Couldn’t load this week' : [
     `${fmtCount(weekCalls)} model ${plural(weekCalls, 'call')}`,
+    ...(week.costUsd !== null ? [`${usd(week.costUsd)}${partialMark(week.partial)} spent`] : []),
+    ...(week.rules?.blocks ? [`${fmtCount(week.rules.blocks)} blocked`] : []),
     ...(weekFlagged ? [`${fmtCount(weekFlagged)} flagged ${plural(weekFlagged, 'run')}`] : []),
   ].join(' · ');
   const weekRow = (
@@ -560,16 +563,9 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
         <section aria-labelledby="home-today" className="wr-home-today">
           <h2 id="home-today" className="wr-home-today__title">Today · since 12:00 am {zoneName()}{todayLeadMinutes() > 0 && <> · may include calls from up to {todayLeadMinutes()} minutes before midnight</>}</h2>
           <HomeFacts
-            agents={agents} holds={report.holds} holdsKnown={report.holds !== undefined} flaggedToday={flaggedToday} todayRules={todayRules}
+            agents={agents} holds={report.holds} holdsKnown={report.holds !== undefined} flaggedToday={flaggedToday}
             fleet={fleet?.preview ? undefined : fleet} onResumed={() => onActed?.()}
-            quiet={quiet && (
-              <>
-                Quiet so far today.
-                {lastActive && <> <strong>Last activity {dayLabel(lastActive.day)}:</strong> {fmtCount(lastActive.runs)} {plural(lastActive.runs, 'run')}.</>}
-                {week && weekSentence(week) && <> This week: {weekSentence(week)}.</>}
-                {' '}<Link prefetch={false} href={ROUTES.runs} className="wr-link">Open Audit &rarr;</Link>
-              </>
-            )}
+            quiet={quiet && <>Quiet today{lastActive && <> · last activity {dayLabel(lastActive.day)} ({fmtCount(lastActive.runs)} {plural(lastActive.runs, 'run')})</>}</>}
           />
           <div className={`wr-home-strip ${homeChartCss.strip ?? ''}`}>
             <StatCard variant="card" label="Agents working" hint={HELP.agentsWorking} value={working} suffix={`/ ${fmtCount(report.agentCount)}`} sub={stateSummary(agents) || ' '} />
@@ -583,7 +579,7 @@ export function HomeView({ report, agents, changes, changesFailing = false, flag
               trend={hasTileTrend(tileDays, 'costUsd') ? <TileTrend days={tileDays} field="costUsd" /> : undefined}
             />
             <StatCard
-              variant="card" label={RULE_ACTIVITY} hint={HELP.ruleActions}
+              variant="card" label="Control activity" hint={HELP.ruleActions}
               value={todayRules ? fmtCount(tallyTotal(todayRules)) : '—'}
               sub={todayRules ? ruleOutcomes(todayRules, true) : 'not available yet'}
               subHref={todayRules && tallyTotal(todayRules) > 0 ? `${ROUTES.runs}?show=rules&day=${localDay()}` : undefined}
@@ -657,27 +653,6 @@ function WeekLine({ agentId, w, max }: { agentId: string; w: AgentWeek; max: Age
 /** The saved figure's tooltip: what the tokens are worth at the agent's own prices, when the engine prices them. */
 function savedTitle(w: AgentWeek): string | undefined {
   return w.saved && w.savedUsd != null ? `${fmtTokens(w.saved)} input tokens saved, about ${usd(w.savedUsd)} at this agent's prices (est.)` : undefined;
-}
-
-/** "$3.17 spent, rules would have acted 120 times": the spend and the rules each when known; '' when neither is. */
-export function weekSentence(w: HomeWeek): string {
-  const parts: string[] = [];
-  if (w.costUsd !== null) parts.push(`${usd(w.costUsd)}${partialMark(w.partial)} spent`);
-  if (w.rules) parts.push(weekRules(w.rules));
-  return parts.join(', ');
-}
-
-/** The week's rules in a sentence: "rules would have acted 120 times" (times, not calls: two rules on one call count twice). */
-export function weekRules(t: GovernanceTally): string {
-  const calls = (n: number) => `${fmtCount(n)} ${plural(n, 'call')}`;
-  const bits: string[] = [];
-  if (t.blocks) bits.push(`blocked ${calls(t.blocks)}`);
-  if (t.wouldBlocks) bits.push(`would have acted ${fmtCount(t.wouldBlocks)} ${plural(t.wouldBlocks, 'time')}`);
-  if (bits.length) return `rules ${bits.join(' and ')}`;
-  const n = tallyTotal(t);
-  if (n) return `rules acted ${fmtCount(n)} ${plural(n, 'time')}`;
-  // Nothing caught, but calls did go to a cheaper model: that is activity, and the table below says it too.
-  return t.routed ? `${calls(t.routed)} ${ROUTED_WORDS}` : 'no rule activity';
 }
 
 /** Skeleton blocks at the final sizes while the first load runs; no spinner. */

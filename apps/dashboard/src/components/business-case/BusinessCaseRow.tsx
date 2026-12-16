@@ -16,7 +16,7 @@ export function BusinessCaseRow({ marker }: { marker: BusinessCaseMarker | null 
       <div className="wr-pcard wr-bcrow">
         <span className="wr-bcrow__label">Business case</span>
         <span className="wr-bcrow__note">
-          Is your AI agent paying for itself? <Link href={ROUTES.businessCase} prefetch={false} className="wr-link">Calculate ROI &rarr;</Link>
+          Is your agent paying for itself? <Link href={ROUTES.businessCase} prefetch={false} className="wr-link">Calculate ROI &rarr;</Link>
         </span>
       </div>
     );

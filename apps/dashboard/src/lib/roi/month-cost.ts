@@ -8,15 +8,13 @@ import { monthWindow, type CostPartial } from './actuals';
 // figure leaves out. Never a number for a read that didn't answer for exactly that window:
 // partial is labelled, and nothing is ever shown as $0 because it couldn't be read.
 //
-// Per-agent spend over a window comes from performance_agents_totals with from/to (its
-// agent_ids list is the linked agents). performance_index takes the window too, but sums the
-// whole fleet, so it can't say what these agents cost. An engine that reads
-// performance_agents_totals only by hours_back answers for its own window; the returned
-// period shows it, and the month is then "unavailable", never that window's figure.
-// Completeness: unpriced calls or a missing-spend bound per agent where the engine sends them
-// (engine PR 646), else the fleet's hours
-// (performance_fleet_hourly, the same window), so the label errs towards "partial". Dropped
-// calls are only known per fleet hour.
+// Per-agent spend comes from performance_agents_totals with from/to and the linked agent ids.
+// (performance_index takes a window too, but sums the whole fleet.) An engine that answers
+// for some other window is "unavailable" for the month, never that window's figure.
+//
+// Completeness: per-agent unpriced or missing-spend flags where the engine sends them, else
+// the fleet's hours (performance_fleet_hourly, same window), so the label leans to "partial".
+// Dropped calls are only known per fleet hour.
 
 export type MonthCost =
   | { kind: 'ok'; costMicros: bigint; partial: CostPartial | null }

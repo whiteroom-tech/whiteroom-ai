@@ -5,19 +5,19 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRowOpen } from '@/hooks/useRowOpen';
 import { Banner, Button, Tag, CardRow, SectionCard } from '@whiteroom/ui';
 import { FieldSelect, GroupPicker } from '@/app/(citadel)/controls/_components/pickers';
-import { div, parseNumber, parseSignedMoney } from '@/lib/roi/calc';
+import { div, parseNumber, parseSignedMoney, REDUCTION_LIMIT } from '@/lib/roi/calc';
 import {
-  ACCESS_LOST, ACTUALS_FOOTER, actualsReport, LINK_SENTENCE, monthFromWire, monthLabel, partialText,
+  ACCESS_LOST, ACTUALS_FOOTER, actualsReport, CASES_MAX, HUMAN_SECONDS_MAX, LINK_SENTENCE, OTHER_COST_MAX, monthFromWire, monthLabel, partialText,
   type ActualsView, type Measures, type MonthWire, type ReportRow,
 } from '@/lib/roi/actuals';
 import { actualsFailureText, fleetAgentsApi, linkFleetApi, monthCostApi, saveMonthApi, type MonthCostWire } from '@/lib/roi/client';
 import { bpsPct, hours, money, moneyCents, wireText } from '@/lib/roi/format';
 import css from './business-case.module.css';
 
-// The business case's Actuals section (Agent ROI MVP spec Rev 2.0 §6): Track actuals (link a
-// fleet and agents), the report by month and year to date, and Record a month. One card of
-// closed rows, as the plan's; each row starts closed and says its value in one line. Every figure comes from the server's read or the person's own entries;
-// anything missing reads as unknown or not entered, never $0.
+// The business case's Actuals section (Agent ROI MVP spec Rev 2.0 §6): Track actuals, the
+// report by month and year to date, and Record a month. One card of closed rows, each with
+// its value in one line. Figures come from the server or the person's own entries; anything
+// missing reads as unknown or not entered, never $0.
 
 const dash = '—';
 // A minus only when the hours shown aren't zero: -0.4 h shows as "0 h", never "−0 h".
@@ -33,7 +33,7 @@ export function recordMonthDue(view: Pick<ActualsView, 'link' | 'access' | 'reco
 /** Track actuals opens by itself: the plan was saved in the last 7 days, isn't linked, and there is a fleet to link. */
 export function trackActualsDue(view: Pick<ActualsView, 'link' | 'fleets'>, savedAt: string | undefined, now: number = Date.now()): boolean {
   const at = savedAt ? Date.parse(savedAt) : NaN;
-  return !view.link && view.fleets.length > 0 && Number.isFinite(at) && now - at <= 7 * 86_400_000;
+  return !view.link && !!view.fleets?.length && Number.isFinite(at) && now - at <= 7 * 86_400_000;
 }
 
 export function Actuals({ planId, view, savedAt, preview = false }: {
@@ -78,12 +78,15 @@ export function Actuals({ planId, view, savedAt, preview = false }: {
               <p className="wr-cap">Agents: {link.agentIds.join(', ')}</p>
               <p className="wr-cap">{LINK_SENTENCE}</p>
               <div className={`${css.actions} ${css.noPrint}`}>
-                <Button size={32} onClick={() => setRelinking(true)} disabled={view.fleets.length === 0}>Change fleet or agents</Button>
+                <Button size={32} onClick={() => setRelinking(true)} disabled={view.fleets?.length === 0}>Change fleet or agents</Button>
               </div>
             </>
+          ) : view.fleets === null ? (
+            // Not mounted, so no agent list is requested for a picker that can't be shown.
+            <FleetsUnavailable preview={preview} onCancel={link ? () => setRelinking(false) : undefined} />
           ) : (
             // Linked: the row closes, its one line now naming the fleet.
-            <LinkPicker planId={planId} view={view} relink={!!link} preview={preview} onCancel={link ? () => setRelinking(false) : undefined}
+            <LinkPicker planId={planId} view={view} fleets={view.fleets} relink={!!link} preview={preview} onCancel={link ? () => setRelinking(false) : undefined}
               onLinked={() => {
                 setRelinking(false); setTrackOpen(false);
                 // The button that was pressed is now hidden: keep the keyboard on the row it closed.
@@ -119,8 +122,8 @@ export function Actuals({ planId, view, savedAt, preview = false }: {
 // UTC, as the months are: the same date on the server and in the browser, whatever the zone.
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
-function LinkPicker({ planId, view, relink, preview, onCancel, onLinked }: {
-  planId: string; view: ActualsView; relink: boolean; preview: boolean; onCancel?: () => void; onLinked: () => void;
+function LinkPicker({ planId, view, fleets, relink, preview, onCancel, onLinked }: {
+  planId: string; view: ActualsView; fleets: NonNullable<ActualsView['fleets']>; relink: boolean; preview: boolean; onCancel?: () => void; onLinked: () => void;
 }) {
   const [fleetId, setFleetId] = useState(view.link?.fleetId ?? '');
   const [agents, setAgents] = useState<string[] | null>(null);
@@ -136,12 +139,12 @@ function LinkPicker({ planId, view, relink, preview, onCancel, onLinked }: {
     void fleetAgentsApi(planId, fleetId).then((r) => {
       if (!live) return;
       if (r.ok) setAgents(r.value.agents);
-      else setError(actualsFailureText(r));
+      else setError(actualsFailureText(r, 'read'));
     });
     return () => { live = false; };
   }, [planId, fleetId, preview]);
 
-  if (view.fleets.length === 0) return <p className="wr-cap">You don&rsquo;t own or manage a fleet yet.</p>;
+  if (fleets.length === 0) return <p className="wr-cap">You don&rsquo;t own or manage a fleet yet.</p>;
 
   const picked = agents ? agents.filter((a) => chosen.has(a)) : [];
 
@@ -151,7 +154,7 @@ function LinkPicker({ planId, view, relink, preview, onCancel, onLinked }: {
     setBusy(true);
     const r = await linkFleetApi(planId, fleetId, picked);
     setBusy(false);
-    if (r.ok) onLinked(); else setError(actualsFailureText(r));
+    if (r.ok) onLinked(); else setError(actualsFailureText(r, 'save'));
   }
 
   return (
@@ -161,7 +164,7 @@ function LinkPicker({ planId, view, relink, preview, onCancel, onLinked }: {
           <label htmlFor="bc-fleet">Fleet</label>
           <FieldSelect id="bc-fleet" label="Fleet" value={fleetId} onChange={(v) => { setFleetId(v); setChosen(new Set()); }}>
             <option value="">Choose a fleet</option>
-            {view.fleets.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+            {fleets.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
           </FieldSelect>
         </div>
         {fleetId && (
@@ -180,6 +183,20 @@ function LinkPicker({ planId, view, relink, preview, onCancel, onLinked }: {
       {error && <p className={css.err} role="alert">{error}</p>}
       <div className={css.actions}>
         <Button size={32} variant="primary" onClick={() => void submit()} busy={busy} busyLabel="Saving…" disabled={!fleetId || picked.length === 0}>Track actuals</Button>
+        {onCancel && <Button size={32} variant="ghost" onClick={onCancel}>Cancel</Button>}
+      </div>
+    </div>
+  );
+}
+
+/** The fleet list couldn't be read: say so, never "no fleets". Try again reads the page again. */
+function FleetsUnavailable({ preview, onCancel }: { preview: boolean; onCancel?: () => void }) {
+  const router = useRouter();
+  return (
+    <div className={`${css.stack} ${css.noPrint}`}>
+      <p className={css.err} role="alert">Couldn&rsquo;t load your fleets. Try again.</p>
+      <div className={css.actions}>
+        <Button size={32} onClick={() => { if (!preview) router.refresh(); }}>Try again</Button>
         {onCancel && <Button size={32} variant="ghost" onClick={onCancel}>Cancel</Button>}
       </div>
     </div>
@@ -226,7 +243,7 @@ function RecordForm({ planId, view, preview, onSaved }: { planId: string; view: 
     let live = true;
     void monthCostApi(planId, month).then((r) => {
       if (!live) return;
-      if (r.ok) setCost(r.value); else setCostError(actualsFailureText(r));
+      if (r.ok) setCost(r.value); else setCostError(actualsFailureText(r, 'read'));
     });
     return () => { live = false; };
   }, [planId, month, preview]);
@@ -241,11 +258,12 @@ function RecordForm({ planId, view, preview, onSaved }: { planId: string; view: 
     const other = text.other.trim() === '' ? null : parseNumber(text.other, 2, true);
     const reduction = text.reduction.trim() === '' ? null : parseSignedMoney(text.reduction);
     const errors: Partial<Record<FieldKey, string>> = {};
-    if (cases === null) errors.cases = 'Enter a whole number of cases.';
+    // The server's limits (checkMonthEntry), checked here so a refusal is never a field name.
+    if (cases === null || cases > CASES_MAX) errors.cases = 'Enter a whole number of cases, up to 10,000,000.';
     if (text.accepted.trim() !== '' && (accepted === null || (cases !== null && accepted > cases))) errors.accepted = 'A whole number, no more than the cases handled.';
-    if (h100 === null) errors.hours = 'Enter hours, like 410 or 410.5.';
-    if (other === null) errors.other = 'Enter other running costs, like 4,500 (0 if none).';
-    if (text.reduction.trim() !== '' && reduction === null) errors.reduction = 'Enter an amount, or leave blank if unknown.';
+    if (h100 === null || h100 * 36 > HUMAN_SECONDS_MAX) errors.hours = 'Enter hours, like 410 or 410.5, up to 240,000,000.';
+    if (other === null || other > OTHER_COST_MAX) errors.other = 'Enter other running costs, like 4,500 (0 if none), up to $100,000,000.';
+    if (text.reduction.trim() !== '' && (reduction === null || Math.abs(reduction) > REDUCTION_LIMIT)) errors.reduction = 'Enter an amount up to $100,000,000 either way, or leave blank if unknown.';
     const first = Object.values(errors)[0];
     if (first) return { error: first, entry: null };
     return { error: null, entry: { cases: cases!, accepted, humanSeconds: h100! * 36, otherCostCents: other!, spendReductionCents: reduction } };
@@ -259,7 +277,7 @@ function RecordForm({ planId, view, preview, onSaved }: { planId: string; view: 
     setBusy(true);
     const res = await saveMonthApi(planId, month, r.entry);
     setBusy(false);
-    if (!res.ok) { setError(actualsFailureText(res)); return; }
+    if (!res.ok) { setError(actualsFailureText(res, 'save')); return; }
     setNotice(`${monthLabel(month, true)} saved.`);
     onSaved();
   }
@@ -344,7 +362,6 @@ function ReportTables({ rows, ytd }: { rows: ReportRow[]; ytd: NonNullable<Retur
         </tbody>
       </table>
     </div>
-    <h4 className={css.subTitle}>By month</h4>
     <div className="wr-tablebox">
       <table className={`wr-ptable ${css.ptable}`}>
         <caption className="wr-sr-only">Each recorded month against the plan</caption>

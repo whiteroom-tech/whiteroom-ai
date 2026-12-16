@@ -86,7 +86,7 @@ export async function listMonths(ownerId: string, planId: string): Promise<Month
  */
 export async function saveMonth(
   ownerId: string, planId: string, readFor: { fleetId: string; agentIds: string[] }, month: string, entry: MonthEntry,
-  cost: { costMicros: bigint; partial: CostPartial | null }, recordedBy: string,
+  cost: { costMicros: bigint; partial: CostPartial | null },
 ): Promise<MonthRecord | null> {
   if (!isPlanId(planId)) return null;
   const { rows } = await db().query<MonthRow>(
@@ -103,7 +103,7 @@ export async function saveMonth(
      SELECT ${MONTH_COLUMNS} FROM saved m`,
     [planId, ownerId, readFor.fleetId, monthDate(month), cost.costMicros.toString(), cost.partial ? JSON.stringify(cost.partial) : null,
       entry.cases, entry.accepted, String(entry.humanSeconds), String(entry.otherCostCents),
-      entry.spendReductionCents === null ? null : String(entry.spendReductionCents), recordedBy, readFor.agentIds],
+      entry.spendReductionCents === null ? null : String(entry.spendReductionCents), ownerId, readFor.agentIds],
   );
   return rows[0] ? toMonth(rows[0]) : null;
 }

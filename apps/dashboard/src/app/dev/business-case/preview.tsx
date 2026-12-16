@@ -46,7 +46,7 @@ const ACTUALS: Record<'actuals-new' | 'actuals' | 'actuals-partial' | 'actuals-l
 // Renders as a signed-in person without a real session: nothing is fetched or saved.
 export function BusinessCasePreview({ state }: { state: BusinessCaseState }) {
   if (state === 'import-signed-out') {
-    return <ThemedShell><ImportView signedIn={false} signUpOpen={false} preview={{ kind: 'signed_out', estimate: CLAIMS }} /></ThemedShell>;
+    return <ThemedShell><ImportView signedIn={false} preview={{ kind: 'signed_out', estimate: CLAIMS }} /></ThemedShell>;
   }
   return (
     <AppShell>
@@ -58,7 +58,7 @@ export function BusinessCasePreview({ state }: { state: BusinessCaseState }) {
       {state === 'sandbox' && <SandboxOpensLater opensAt="2026-12-16T05:30:00.000Z" businessCases />}
       {(state === 'import' || state === 'import-nothing') && (
         <div style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
-          <ImportView signedIn signUpOpen preview={state === 'import' ? { kind: 'estimate', estimate: CLAIMS } : { kind: 'nothing' }} />
+          <ImportView signedIn preview={state === 'import' ? { kind: 'estimate', estimate: CLAIMS } : { kind: 'nothing' }} />
         </div>
       )}
     </AppShell>

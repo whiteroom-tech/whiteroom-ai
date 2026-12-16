@@ -3,11 +3,11 @@
 // manage it), and every agent must be one of that fleet's. The Expected scenario as saved is
 // frozen as the forecast; linking again sets a new one. Behind WR_ROI_ACTUALS.
 //
-// GET: the fleets this person may link (no query), or one fleet's agents (?fleetId=), for the picker.
+// GET ?fleetId=: that fleet's agents, for the picker.
 import { isEngineAgentId } from '@/lib/engine-agent-id';
 import { MAX_LINKED_AGENTS } from '@/lib/roi/actuals';
 import { linkPlan } from '@/lib/roi/actuals-store';
-import { fleetAccess, linkableFleets } from '@/lib/roi/fleet-access';
+import { fleetAccess } from '@/lib/roi/fleet-access';
 import { actualsUser, engineReadLimit, fail, ok, readJson } from '@/lib/roi/http';
 import { fleetAgentIds } from '@/lib/roi/month-cost';
 import { getPlan } from '@/lib/roi/store';
@@ -25,7 +25,6 @@ export async function GET(req: Request, { params }: Ctx) {
   if ('error' in who) return who.error;
   if (!(await getPlan(who.userId, (await params).id))) return fail(404, 'not_found');
   const fleetId = new URL(req.url).searchParams.get('fleetId');
-  if (fleetId === null) return ok({ fleets: await linkableFleets(who.userId).catch(() => []) });
   if (!isFleetId(fleetId)) return fail(422, 'invalid', 'fleetId');
   const access = await fleetAccess(who.userId, fleetId);
   if (access.kind === 'denied') return fail(403, 'fleet_access', 'fleetId');
