@@ -7,7 +7,7 @@ import type { KeyUsageRow } from '@/lib/key-usage';
 /** The preview's clock, fixed so the server and browser draw the same times. */
 const NOW = Date.parse('2026-12-15T12:00:00Z');
 const at = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
-const usage = (rows: KeyUsageRow[], truncated = false) => ({ from: at(24 * 7), to: at(0), rows, truncated });
+const usage = (rows: KeyUsageRow[], truncated = false) => ({ rows, truncated });
 const NAMES = { 'claims-intake': 'Claims intake', 'claims-triage': 'Claims triage' };
 
 /** Each agent on its own key or a key for any agent; the Azure key unused. */
@@ -30,7 +30,7 @@ export const PREVIEW_KEY_USAGE: Record<string, KeyUsagePreview> = {
     names: NAMES,
     now: NOW,
   },
-  // Calls on a key that's no longer in the list.
+  // Calls on a key that's no longer in the list, with the engine's rows cut (truncated: true).
   removed: {
     usage: usage([...CALM, { keyPrefix: 'sk-wr-7e1f', credential: 'bound_key', agentId: 'claims-intake', calls: 18, lastAt: at(60) }], true),
     names: NAMES,

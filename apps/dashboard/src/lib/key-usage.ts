@@ -2,7 +2,7 @@
 // key_usage read gives one row per key, credential and agent over the last
 // days; this reads it tolerantly and rolls it up per provider key.
 
-import { IDENTITY_CREDENTIALS, UNBOUND_CREDENTIALS, type IdentityCredential, type UnboundCredential } from '@/lib/agent-identity';
+import { identityCredential, isUnboundCredential, type IdentityCredential, type UnboundCredential } from '@/lib/agent-identity';
 import type { ProviderKey } from '@/lib/whiteroom/types';
 
 /** The window Fleet key asks for, in days. */
@@ -20,8 +20,6 @@ export interface KeyUsageRow {
 }
 
 export interface KeyUsage {
-  from: string | null;
-  to: string | null;
   rows: KeyUsageRow[];
   /** The engine left rows out (it keeps the busiest KEY_USAGE_MAX_ROWS). */
   truncated: boolean;
@@ -43,7 +41,7 @@ export const bareKeyPrefix = (p: string) => p.replace(/[.…]+$/, '');
  */
 export function parseKeyUsage(res: unknown): KeyUsage | null {
   if (!res || typeof res !== 'object') return null;
-  const r = res as { from?: unknown; to?: unknown; rows?: unknown; truncated?: unknown; unavailable?: unknown };
+  const r = res as { rows?: unknown; truncated?: unknown; unavailable?: unknown };
   if (r.unavailable === true || !Array.isArray(r.rows)) return null;
   const rows = r.rows.flatMap((raw): KeyUsageRow[] => {
     const row = raw as Partial<Record<keyof KeyUsageRow, unknown>> | null;
@@ -52,16 +50,11 @@ export function parseKeyUsage(res: unknown): KeyUsage | null {
     if (typeof row.calls !== 'number' || !Number.isFinite(row.calls) || row.calls <= 0) return [];
     if (row.keyPrefix != null && typeof row.keyPrefix !== 'string') return [];
     const prefix = typeof row.keyPrefix === 'string' ? bareKeyPrefix(row.keyPrefix) : '';
-    const credential = (IDENTITY_CREDENTIALS as readonly unknown[]).includes(row.credential) ? row.credential as IdentityCredential : 'other';
+    const credential = identityCredential(row.credential);
     const lastAt = typeof row.lastAt === 'string' && Number.isFinite(Date.parse(row.lastAt)) ? row.lastAt : null;
     return [{ keyPrefix: prefix || null, credential, agentId: row.agentId || null, calls: Math.round(row.calls), lastAt }];
   });
-  return {
-    from: typeof r.from === 'string' ? r.from : null,
-    to: typeof r.to === 'string' ? r.to : null,
-    rows,
-    truncated: r.truncated === true,
-  };
+  return { rows, truncated: r.truncated === true };
 }
 
 const time = (t: string | null | undefined) => (t ? Date.parse(t) : NaN);
@@ -76,9 +69,9 @@ function later(a: string | null, b: string | null): string | null {
   return time(b) > time(a) ? b : a;
 }
 
-/** Provider keys newest created first; an unreadable date goes last. */
-export function newestFirst<K extends Pick<ProviderKey, 'createdAt'>>(keys: readonly K[]): K[] {
-  const at = (k: K) => { const t = time(k.createdAt); return Number.isFinite(t) ? t : -Infinity; };
+/** Keys newest created first (provider keys by `createdAt`, gateway keys by `addedAt`); an unreadable date goes last. */
+export function newestFirst<K>(keys: readonly K[], createdAt: (k: K) => string): K[] {
+  const at = (k: K) => { const t = time(createdAt(k)); return Number.isFinite(t) ? t : -Infinity; };
   return [...keys].sort((a, b) => at(b) - at(a));
 }
 
@@ -97,8 +90,6 @@ export interface KeyRollup {
   usedBy: KeyAgentUse[];
   calls: number;
   lastAt: string | null;
-  /** No calls on it in the window. */
-  unused: boolean;
   /** A key tied to one agent whose calls came under another agent's name. */
   otherAgents: string[];
 }
@@ -116,7 +107,7 @@ function addUse(list: KeyAgentUse[], agentId: string | null, calls: number) {
 export function keyRollups(keys: readonly ProviderKey[], usage: KeyUsage): KeyRollup[] {
   const stored = new Map<ProviderKey, KeyRollup>();
   for (const k of keys) {
-    stored.set(k, { key: k, prefix: bareKeyPrefix(k.wrKey), boundTo: k.agentId ?? null, usedBy: [], calls: 0, lastAt: null, unused: true, otherAgents: [] });
+    stored.set(k, { key: k, prefix: bareKeyPrefix(k.wrKey), boundTo: k.agentId ?? null, usedBy: [], calls: 0, lastAt: null, otherAgents: [] });
   }
   // The engine records the proxy key's first 22 characters, which is list_keys' wrKey without its "...": an exact match only.
   const byPrefix = new Map(keys.map((k) => [bareKeyPrefix(k.wrKey), k] as const));
@@ -126,13 +117,12 @@ export function keyRollups(keys: readonly ProviderKey[], usage: KeyUsage): KeyRo
     const k = byPrefix.get(row.keyPrefix);
     let roll = k ? stored.get(k)! : removed.get(row.keyPrefix);
     if (!roll) {
-      roll = { key: null, prefix: row.keyPrefix, boundTo: null, usedBy: [], calls: 0, lastAt: null, unused: true, otherAgents: [] };
+      roll = { key: null, prefix: row.keyPrefix, boundTo: null, usedBy: [], calls: 0, lastAt: null, otherAgents: [] };
       removed.set(row.keyPrefix, roll);
     }
     addUse(roll.usedBy, row.agentId, row.calls);
     roll.calls += row.calls;
     roll.lastAt = later(roll.lastAt, row.lastAt);
-    roll.unused = false;
     // A call with no name found isn't another agent: the engine records null when it can't tell.
     if (roll.boundTo && row.agentId !== null && row.agentId !== roll.boundTo && !roll.otherAgents.includes(row.agentId)) roll.otherAgents.push(row.agentId);
   }
@@ -140,7 +130,7 @@ export function keyRollups(keys: readonly ProviderKey[], usage: KeyUsage): KeyRo
   const all = [...stored.values(), ...removed.values()];
   for (const r of all) r.usedBy.sort(byCalls);
   return [
-    ...newestFirst(keys).map((k) => stored.get(k)!),
+    ...newestFirst(keys, (k) => k.createdAt).map((k) => stored.get(k)!),
     ...[...removed.values()].sort((a, b) => b.calls - a.calls || a.prefix.localeCompare(b.prefix)),
   ];
 }
@@ -153,13 +143,11 @@ export interface SharedKeyAgent {
   lastAt: string | null;
 }
 
-const isUnbound = (c: IdentityCredential): c is UnboundCredential => (UNBOUND_CREDENTIALS as readonly string[]).includes(c);
-
 /** Agents with calls that didn't come on their own key (what "One key per agent" counts as unbound), most calls first. */
 export function sharedKeyAgents(usage: KeyUsage): SharedKeyAgent[] {
   const by = new Map<string | null, { calls: number; lastAt: string | null; creds: Map<UnboundCredential, number> }>();
   for (const row of usage.rows) {
-    if (!isUnbound(row.credential)) continue;
+    if (!isUnboundCredential(row.credential)) continue;
     const a = by.get(row.agentId) ?? { calls: 0, lastAt: null, creds: new Map() };
     a.calls += row.calls;
     a.lastAt = later(a.lastAt, row.lastAt);
@@ -179,18 +167,15 @@ export interface KeyUsageTotals {
   agentsCalling: number;
   /** Agents with a call that didn't come on their own key. */
   onSharedKey: number;
-  sharedCalls: number;
   /** The newest call. */
   lastAt: string | null;
   calls: number;
 }
 
 export function keyUsageTotals(usage: KeyUsage): KeyUsageTotals {
-  const shared = sharedKeyAgents(usage);
   return {
     agentsCalling: new Set(usage.rows.map((r) => r.agentId)).size,
-    onSharedKey: shared.length,
-    sharedCalls: shared.reduce((s, a) => s + a.calls, 0),
+    onSharedKey: sharedKeyAgents(usage).length,
     lastAt: usage.rows.reduce<string | null>((t, r) => later(t, r.lastAt), null),
     calls: usage.rows.reduce((s, r) => s + r.calls, 0),
   };

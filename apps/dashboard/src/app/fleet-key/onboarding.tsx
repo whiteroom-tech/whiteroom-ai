@@ -194,7 +194,7 @@ function ByokCard({ fleetId, tab, issued, setIssued, onKeys, saved, setSaved, pr
           <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' }}>Loading connected keys&hellip;</p>
         ) : keys.length > 0 && (
           <ul className="wr-key-list">
-            {newestFirst(keys).map((k) => (
+            {newestFirst(keys, (k) => k.createdAt).map((k) => (
               <li key={`${k.wrKey}-${k.createdAt}`}>
                 <div className="wr-key-row">
                   <span style={{ fontSize: 'var(--fs-sm)', fontWeight: 600 }}>{PROVIDER_LABELS[k.provider] ?? k.provider}</span>
@@ -575,9 +575,8 @@ export function Onboarding({ name, email, keyMask, fleetId, isNew, revealKey = r
   // After a rotation the cards are hidden until the reload, so nothing is said about their URLs.
   const roleMode = tab === 'aws' && bedrockMode === 'role';
   const urlState: ProxyUrlState = rotated ? { kind: 'none' } : proxyUrlState(tab, issued, keys, saved);
-  // Which agent uses which key: shown once there are keys and the engine has key_usage; not after a rotation (the old token is gone).
+  // Which agent uses which key: read and shown only with provider keys, and not after a rotation (the old token is gone).
   const usageKeys = !rotated && keys && keys.length > 0 ? keys : null;
-  // Read only when it will be shown: no provider keys (onboarding) or after a rotation, nothing is asked.
   const { usage, names, retry, retrying } = useKeyUsage(fleetId, !!usageKeys, previewKeys ? (previewUsage ?? NO_KEY_USAGE) : undefined);
   const usageNow = previewUsage?.now;
 

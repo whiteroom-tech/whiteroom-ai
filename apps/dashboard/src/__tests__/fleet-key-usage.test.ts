@@ -24,13 +24,13 @@ const KEYS: ProviderKey[] = [
   { wrKey: 'sk-wr-cccc3333...', provider: 'anthropic', keyHint: '91aa', createdAt: '2026-10-28T10:00:00Z', agentId: 'claims-triage' },
 ];
 const row = (r: Partial<KeyUsageRow>): KeyUsageRow => ({ keyPrefix: 'sk-wr-aaaa1111', credential: 'bound_key', agentId: 'claims-intake', calls: 1, lastAt: at(1), ...r });
-const usage = (rows: KeyUsageRow[], truncated = false): KeyUsage => ({ from: at(168), to: at(0), rows, truncated });
+const usage = (rows: KeyUsageRow[], truncated = false): KeyUsage => ({ rows, truncated });
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 describe('parseKeyUsage', () => {
   it('reads the engine’s reply', () => {
     const u = parseKeyUsage({ fleetId: 'f1', days: 7, from: 'a', to: 'b', truncated: false, rows: [{ keyPrefix: 'sk-wr-aaaa1111', credential: 'fleet_key', agentId: 'x', calls: 3, lastAt: '2026-12-15T10:00:00Z' }] });
-    expect(u).toEqual({ from: 'a', to: 'b', truncated: false, rows: [{ keyPrefix: 'sk-wr-aaaa1111', credential: 'fleet_key', agentId: 'x', calls: 3, lastAt: '2026-12-15T10:00:00Z' }] });
+    expect(u).toEqual({ truncated: false, rows: [{ keyPrefix: 'sk-wr-aaaa1111', credential: 'fleet_key', agentId: 'x', calls: 3, lastAt: '2026-12-15T10:00:00Z' }] });
   });
 
   it('shows an unknown credential as other, keeps a null agent, and drops malformed rows', () => {
@@ -75,28 +75,17 @@ describe('keyUsage (client)', () => {
     expect(DASHBOARD_ONLY_ACTIONS.has('key_usage')).toBe(true);
   });
 
-  it('asks for 7 days, and an older engine’s refusal or a 403 leaves the page as it was', async () => {
+  it('asks for the days it’s given', async () => {
     const { keyUsage } = await import('@/lib/whiteroom/client');
     const fetch = reply(200, { rows: [] });
-    expect(await keyUsage({ fleetId: 'f1' })).toEqual({ from: null, to: null, rows: [], truncated: false });
-    const sent = JSON.parse(fetch.mock.calls[0][1]?.body as string);
-    expect(sent).toMatchObject({ action: 'key_usage', fleet_id: 'f1', days: 7 });
-    reply(400, { error: 'Unknown action.' });
-    expect(await keyUsage({ fleetId: 'f1' })).toBeNull();
-    reply(403, { error: 'This action is only available from the WhiteRoom dashboard.' });
-    expect(await keyUsage({ fleetId: 'f1' })).toBeNull();
+    expect(await keyUsage({ fleetId: 'f1' }, 7)).toEqual({ rows: [], truncated: false });
+    expect(JSON.parse(fetch.mock.calls[0][1]?.body as string)).toMatchObject({ action: 'key_usage', fleet_id: 'f1', days: 7 });
   });
 
   it('a sign-in that ran out (401) is thrown, as on the page’s other reads, never shown as a failed read', async () => {
     const { keyUsage } = await import('@/lib/whiteroom/client');
     reply(401, { error: 'Unauthorized' });
-    await expect(keyUsage({ fleetId: 'f1' })).rejects.toMatchObject({ status: 401 });
-  });
-
-  it('a 503 is a failed read, said in the card', async () => {
-    const { keyUsage } = await import('@/lib/whiteroom/client');
-    reply(503, { error: 'Key usage couldn’t be read. Try again in a minute.' });
-    expect(await keyUsage({ fleetId: 'f1' })).toBe('error');
+    await expect(keyUsage({ fleetId: 'f1' }, 7)).rejects.toMatchObject({ status: 401 });
   });
 
   it('only an unknown action or a refusal means not available; a busy or timed-out engine is a failed read', async () => {
@@ -108,19 +97,20 @@ describe('keyUsage (client)', () => {
       [408, { error: 'Request timeout.' }, 'error'],
       [400, { error: 'days must be a whole number from 1 to 30.' }, 'error'],
       [500, { error: 'boom' }, 'error'],
+      [503, { error: 'Key usage couldn’t be read. Try again in a minute.' }, 'error'],
     ];
     for (const [status, body, want] of cases) {
       reply(status, body);
-      expect(await keyUsage({ fleetId: 'f1' }), `${status} ${JSON.stringify(body)}`).toBe(want);
+      expect(await keyUsage({ fleetId: 'f1' }, 7), `${status} ${JSON.stringify(body)}`).toBe(want);
     }
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network'); }));
-    expect(await keyUsage({ fleetId: 'f1' })).toBe('error');
+    expect(await keyUsage({ fleetId: 'f1' }, 7)).toBe('error');
   });
 });
 
 describe('rollup', () => {
   it('sorts keys newest created first, an unreadable date last', () => {
-    expect(newestFirst([...KEYS, { ...KEYS[0], createdAt: 'x' }]).map((k) => k.keyHint)).toEqual(['b7e1', '91aa', '4f2c', '4f2c']);
+    expect(newestFirst([...KEYS, { ...KEYS[0], createdAt: 'x' }], (k) => k.createdAt).map((k) => k.keyHint)).toEqual(['b7e1', '91aa', '4f2c', '4f2c']);
   });
 
   it('rolls calls up per key: who used it, last used, unused keys, removed keys last', () => {
@@ -133,7 +123,7 @@ describe('rollup', () => {
     ]));
     expect(rolls.map(keyLabel)).toEqual(['OpenAI …b7e1', 'Anthropic …91aa', 'Anthropic …4f2c', 'Removed key sk-wr-dead0000…']);
     const [openai, tied, any, gone] = rolls;
-    expect(openai.unused).toBe(true);
+    expect(openai.calls).toBe(0);
     expect(usedByLine(openai, null)).toBe('None');
     expect(any.usedBy).toEqual([{ agentId: 'claims-intake', calls: 412 }, { agentId: 'triage', calls: 3 }]);
     expect(usedByLine(any, { 'claims-intake': 'Claims intake' })).toBe('Claims intake 412 · triage 3');
@@ -159,7 +149,7 @@ describe('rollup', () => {
     ]));
     expect(tied.otherAgents).toEqual([]);
     expect(usedByLine(tied, null)).toBe('claims-triage 9 · Unnamed agent 1');
-    const t = text(renderToStaticMarkup(h(KeysAndAgentsCard, { keys: KEYS, names: null, now: NOW, usage: usage([row({ keyPrefix: 'sk-wr-cccc3333', agentId: null, calls: 1 })]) })));
+    const t = text(renderToStaticMarkup(h(KeysAndAgentsCard, { onRetry: () => {}, keys: KEYS, names: null, now: NOW, usage: usage([row({ keyPrefix: 'sk-wr-cccc3333', agentId: null, calls: 1 })]) })));
     expect(t).not.toContain('Used by other agents');
   });
 
@@ -168,7 +158,7 @@ describe('rollup', () => {
       row({ keyPrefix: 'sk-wr-aaaa', calls: 2 }),
       row({ keyPrefix: 'sk-wr-aaaa1111x', calls: 3 }),
     ]));
-    expect(rolls.find((r) => r.key?.keyHint === '4f2c')!.unused).toBe(true);
+    expect(rolls.find((r) => r.key?.keyHint === '4f2c')!.calls).toBe(0);
     expect(rolls.filter((r) => !r.key).map(keyLabel)).toEqual(['Removed key sk-wr-aaaa1111x…', 'Removed key sk-wr-aaaa…']);
   });
 
@@ -184,7 +174,7 @@ describe('rollup', () => {
       { agentId: 'policy-qa', calls: 54, lastAt: at(2), credentials: ['fleet_key', 'none'] },
       { agentId: null, calls: 2, lastAt: at(0.5), credentials: ['session'] },
     ]);
-    expect(keyUsageTotals(u)).toEqual({ agentsCalling: 4, onSharedKey: 2, sharedCalls: 56, lastAt: at(0.5), calls: 459 });
+    expect(keyUsageTotals(u)).toEqual({ agentsCalling: 4, onSharedKey: 2, lastAt: at(0.5), calls: 459 });
     expect(sharedNote(sharedKeyAgents(u))).toBe('2 agents · 56 calls in 7 days');
     expect(sharedNote([])).toBe('None in 7 days');
   });
@@ -196,8 +186,8 @@ describe('cards', () => {
     const html = renderToStaticMarkup(h(KeyUsageTiles, { keys: KEYS, now: NOW, usage: usage([row({ calls: 3, lastAt: at(2) }), row({ keyPrefix: null, credential: 'fleet_key', agentId: 'qa', calls: 1, lastAt: at(5) })]) }));
     const t = text(html);
     expect(t).toContain('Keys 3 1 tied to one agent');
-    expect(t).toContain('Agents calling 2 in 7 days');
-    expect(t).toContain('On a shared key 1 without their own key');
+    expect(t).toContain('Agents calling 2 In 7 days');
+    expect(t).toContain('On a shared key 1 Without their own key');
     expect(t).toContain('2 hours ago');
     expect(t).toMatch(/Last call \d{1,2}:\d{2} [ap]m 2 hours ago/);
     expect(html).toMatch(/class="[^"]*warn[^"]*">1</);
@@ -207,7 +197,7 @@ describe('cards', () => {
   });
 
   it('Keys and agents: each key with created date, tied to, used by, last used and its flags', () => {
-    const t = text(renderToStaticMarkup(h(KeysAndAgentsCard, { keys: KEYS, names: { 'claims-triage': 'Claims triage' }, now: NOW, usage: usage([
+    const t = text(renderToStaticMarkup(h(KeysAndAgentsCard, { onRetry: () => {}, keys: KEYS, names: { 'claims-triage': 'Claims triage' }, now: NOW, usage: usage([
       row({ calls: 412 }),
       row({ keyPrefix: 'sk-wr-cccc3333', credential: 'signed_name', agentId: 'fraud-check', calls: 7 }),
       row({ keyPrefix: 'sk-wr-dead0000', calls: 5 }),
@@ -219,20 +209,20 @@ describe('cards', () => {
     expect(t).toContain('Removed key sk-wr-dead0000… — claims-intake 5');
     expect(t.indexOf('…b7e1')).toBeLessThan(t.indexOf('…91aa'));
     expect(t.indexOf('…4f2c')).toBeLessThan(t.indexOf('Removed key'));
-    expect(t).not.toContain('Showing the busiest');
+    expect(t).not.toContain('busiest');
   });
 
   it('rows cut (truncated): said under the table, and no key is called unused', () => {
-    const t = text(renderToStaticMarkup(h(KeysAndAgentsCard, { keys: KEYS, names: null, now: NOW, usage: usage([row({ calls: 412 })], true) })));
-    expect(t).toContain('Showing the busiest 500.');
+    const t = text(renderToStaticMarkup(h(KeysAndAgentsCard, { onRetry: () => {}, keys: KEYS, names: null, now: NOW, usage: usage([row({ calls: 412 })], true) })));
+    expect(t).toContain('Counted from the 500 busiest key–agent pairs only.');
     expect(t).not.toContain('Not used in 7 days');
   });
 
   it('tiles: no calls say so, not that every agent has its own key', () => {
     const t = text(renderToStaticMarkup(h(KeyUsageTiles, { keys: KEYS, now: NOW, usage: usage([]) })));
     expect(t).toContain('On a shared key — No calls in 7 days');
-    expect(t).toContain('Agents calling 0 in 7 days');
-    expect(t).toContain('Last call None in 7 days');
+    expect(t).toContain('Agents calling 0 In 7 days');
+    expect(t).toContain('Last call None In 7 days');
     expect(t).not.toContain('Every agent');
   });
 
@@ -240,25 +230,25 @@ describe('cards', () => {
     const some = text(renderToStaticMarkup(h(KeyUsageTiles, { keys: KEYS, now: NOW, usage: usage([
       row({ calls: 9 }), row({ keyPrefix: null, credential: 'fleet_key', agentId: 'qa', calls: 2 }),
     ], true) })));
-    expect(some).toContain('Agents calling 2+ in 7 days');
-    expect(some).toContain('On a shared key 1+ without their own key');
-    expect(some).toContain('among the busiest 500');
+    expect(some).toContain('Agents calling 2+ In 7 days');
+    expect(some).toContain('On a shared key 1+ Without their own key');
+    expect(some).toContain('Of the 500 busiest key–agent pairs');
     const none = text(renderToStaticMarkup(h(KeyUsageTiles, { keys: KEYS, now: NOW, usage: usage([row({ calls: 9 })], true) })));
-    expect(none).toContain('On a shared key 0+ among the busiest 500');
+    expect(none).toContain('On a shared key 0+ Of the 500 busiest key–agent pairs');
     expect(none).not.toContain('Every agent');
   });
 
   it('the closed row with rows cut: lower bounds, and no claim about every agent', () => {
     const cut = usage([row({ keyPrefix: null, credential: 'fleet_key', agentId: 'qa', calls: 2 })], true);
     expect(sharedNote(sharedKeyAgents(cut), true)).toBe('1+ agents · 2+ calls in 7 days');
-    expect(sharedNote([], true)).toBe('None among the busiest 500');
+    expect(sharedNote([], true)).toBe('None in the 500 busiest key–agent pairs');
     const t = text(renderToStaticMarkup(h(SharedKeyAgentsCard, { names: null, now: NOW, usage: usage([row({})], true) })));
-    expect(t).toContain('None among the busiest 500.');
+    expect(t).toContain('None in the 500 busiest key–agent pairs.');
     expect(t).not.toContain('Every agent');
   });
 
   it('Keys and agents: no calls, and a failed read said in the card only', () => {
-    expect(text(renderToStaticMarkup(h(KeysAndAgentsCard, { keys: KEYS, names: null, usage: usage([]) })))).toContain('No calls in the last 7 days.');
+    expect(text(renderToStaticMarkup(h(KeysAndAgentsCard, { keys: KEYS, names: null, usage: usage([]), onRetry: () => {} })))).toContain('No calls in 7 days.');
     const error = renderToStaticMarkup(h(KeysAndAgentsCard, { keys: KEYS, names: null, usage: 'error', onRetry: () => {} }));
     expect(text(error)).toContain('Couldn’t load key usage.');
     expect(error).toMatch(/<button[^>]*>Retry<\/button>/);
@@ -314,7 +304,7 @@ describe('the page', () => {
 
   it('quiet: tiles and "No calls", no closed row; error: the card says so, nothing else new', () => {
     const quiet = page(PREVIEW_KEY_USAGE.quiet);
-    expect(quiet).toContain('No calls in the last 7 days.');
+    expect(quiet).toContain('No calls in 7 days.');
     expect(quiet).not.toContain('Agents without their own key');
     const error = page(PREVIEW_KEY_USAGE.error);
     expect(error).toContain('Couldn’t load key usage.');
