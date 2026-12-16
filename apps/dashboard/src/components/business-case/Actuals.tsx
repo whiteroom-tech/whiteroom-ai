@@ -80,9 +80,12 @@ export function Actuals({ planId, view, savedAt, preview = false }: {
                 <Button size={32} onClick={() => setRelinking(true)} disabled={view.fleets?.length === 0}>Change fleet or agents</Button>
               </div>
             </>
+          ) : view.fleets === null ? (
+            // Not mounted, so no agent list is requested for a picker that can't be shown.
+            <FleetsUnavailable preview={preview} onCancel={link ? () => setRelinking(false) : undefined} />
           ) : (
             // Linked: the row closes, its one line now naming the fleet.
-            <LinkPicker planId={planId} view={view} relink={!!link} preview={preview} onCancel={link ? () => setRelinking(false) : undefined}
+            <LinkPicker planId={planId} view={view} fleets={view.fleets} relink={!!link} preview={preview} onCancel={link ? () => setRelinking(false) : undefined}
               onLinked={() => {
                 setRelinking(false); setOpen((o) => ({ ...o, track: false }));
                 // The button that was pressed is now hidden: keep the keyboard on the row it closed.
@@ -118,8 +121,8 @@ export function Actuals({ planId, view, savedAt, preview = false }: {
 // UTC, as the months are: the same date on the server and in the browser, whatever the zone.
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
-function LinkPicker({ planId, view, relink, preview, onCancel, onLinked }: {
-  planId: string; view: ActualsView; relink: boolean; preview: boolean; onCancel?: () => void; onLinked: () => void;
+function LinkPicker({ planId, view, fleets, relink, preview, onCancel, onLinked }: {
+  planId: string; view: ActualsView; fleets: NonNullable<ActualsView['fleets']>; relink: boolean; preview: boolean; onCancel?: () => void; onLinked: () => void;
 }) {
   const [fleetId, setFleetId] = useState(view.link?.fleetId ?? '');
   const [agents, setAgents] = useState<string[] | null>(null);
@@ -140,8 +143,7 @@ function LinkPicker({ planId, view, relink, preview, onCancel, onLinked }: {
     return () => { live = false; };
   }, [planId, fleetId, preview]);
 
-  if (view.fleets === null) return <FleetsUnavailable preview={preview} />;
-  if (view.fleets.length === 0) return <p className="wr-cap">You don&rsquo;t own or manage a fleet yet.</p>;
+  if (fleets.length === 0) return <p className="wr-cap">You don&rsquo;t own or manage a fleet yet.</p>;
 
   const picked = agents ? agents.filter((a) => chosen.has(a)) : [];
 
@@ -161,7 +163,7 @@ function LinkPicker({ planId, view, relink, preview, onCancel, onLinked }: {
           <label htmlFor="bc-fleet">Fleet</label>
           <FieldSelect id="bc-fleet" label="Fleet" value={fleetId} onChange={(v) => { setFleetId(v); setChosen(new Set()); }}>
             <option value="">Choose a fleet</option>
-            {view.fleets.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+            {fleets.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
           </FieldSelect>
         </div>
         {fleetId && (
@@ -187,13 +189,14 @@ function LinkPicker({ planId, view, relink, preview, onCancel, onLinked }: {
 }
 
 /** The fleet list couldn't be read: say so, never "no fleets". Try again reads the page again. */
-function FleetsUnavailable({ preview }: { preview: boolean }) {
+function FleetsUnavailable({ preview, onCancel }: { preview: boolean; onCancel?: () => void }) {
   const router = useRouter();
   return (
     <div className={`${css.stack} ${css.noPrint}`}>
       <p className={css.err} role="alert">Couldn&rsquo;t load your fleets. Try again.</p>
       <div className={css.actions}>
         <Button size={32} onClick={() => { if (!preview) router.refresh(); }}>Try again</Button>
+        {onCancel && <Button size={32} variant="ghost" onClick={onCancel}>Cancel</Button>}
       </div>
     </div>
   );

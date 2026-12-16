@@ -216,6 +216,19 @@ describe('re-linking', () => {
     expect(document.activeElement).toBe($('#bc-track-button'));
   });
 
+  it('fleets unavailable: Change shows the error with Cancel, requests no agents, and Cancel goes back', async () => {
+    await mount(view({ fleets: null }));
+    await click($<HTMLButtonElement>('#bc-track-button'));
+    await click(button('Change fleet or agents'));
+    expect(el.textContent).toContain('Couldn’t load your fleets. Try again.');
+    expect(api.fleetAgents).not.toHaveBeenCalled();
+    await click(button('Try again'));
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    await click(button('Cancel'));
+    expect(el.textContent).toContain('Agents: claims-intake');
+    expect(el.textContent).not.toContain('Couldn’t load your fleets');
+  });
+
   it('Cancel goes back without sending anything', async () => {
     await mount(view());
     await click($<HTMLButtonElement>('#bc-track-button'));

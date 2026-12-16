@@ -186,19 +186,17 @@ describe('linked business cases, read on the server (monthly actuals)', () => {
     expect(actuals.fleetAllowed.mock.calls.map((c) => c[1])).toEqual(['f1', 'f2']);
     expect(most).toBe(2);
   });
-  it('the managed fleets are read once for every fleet checked, and passed in', async () => {
+  it('the managed fleets are read at most once, and only when a fleet is someone else’s', async () => {
+    // As fleetAllowed does: f1 is the viewer's own; any other fleet asks the shared loader.
+    actuals.fleetAllowed.mockImplementation(async (_u: string, f: string, _q: unknown, managed: () => Promise<string[]>) =>
+      (f === 'f1' || (await managed()).includes(f) ? { kind: 'ok', owner: 'u1' } : { kind: 'denied' }));
     actuals.linkedPlans.mockResolvedValue([linkedPlan('f1', null), linkedPlan('f2', null, { id: 'p2' }), linkedPlan('f3', null, { id: 'p3' })]);
-    await linkedCaseMarkers();
+    expect(Object.keys((await linkedCaseMarkers())!)).toEqual(['f1', 'f2']);
     expect(actuals.managedFleetIds).toHaveBeenCalledTimes(1);
-    expect(actuals.fleetAllowed.mock.calls.map((c) => c[3])).toEqual([['f2'], ['f2'], ['f2']]);
-    // That read failing passes null: a fleet someone else owns is then uncheckable, not denied or allowed.
-    actuals.managedFleetIds.mockRejectedValueOnce(new Error('org lookup down'));
-    await linkedCaseMarkers();
-    expect(actuals.fleetAllowed.mock.calls.slice(3).map((c) => c[3])).toEqual([null, null, null]);
-    // Nothing linked: no lookup at all.
+    // All owned: no org lookup at all.
     actuals.managedFleetIds.mockClear();
-    actuals.linkedPlans.mockResolvedValue([]);
-    expect(await linkedCaseMarkers()).toEqual({});
+    actuals.linkedPlans.mockResolvedValue([linkedPlan('f1', null)]);
+    expect(Object.keys((await linkedCaseMarkers())!)).toEqual(['f1']);
     expect(actuals.managedFleetIds).not.toHaveBeenCalled();
   });
   it('two plans on one fleet: the most recently saved; a failed read: null, nothing logged about it', async () => {

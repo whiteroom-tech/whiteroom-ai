@@ -27,13 +27,14 @@ vi.mock('@/lib/roi/fleet-access', () => ({
   // The page checks access without a token: fleetAccess (which decrypts one) must not be called.
   fleetAllowed: vi.fn(async () => (reads.access === 'ok' ? { kind: 'ok', owner: 'u1' } : { kind: reads.access })),
   fleetAccess: vi.fn(async () => { throw new Error('fleetAccess reads a token; the page must not'); }),
+  ownerCredentialStored: vi.fn(async () => true),
 }));
 
 const { default: PlanPage } = await import('@/app/business-case/[id]/page');
 const { Actuals } = await import('@/components/business-case/Actuals');
 const { ACCESS_LOST, ACTUALS_FOOTER, LINK_SENTENCE } = await import('@/lib/roi/actuals');
 const { getLink } = await import('@/lib/roi/actuals-store');
-const { fleetAccess, fleetAllowed, linkableFleets } = await import('@/lib/roi/fleet-access');
+const { fleetAccess, fleetAllowed, linkableFleets, ownerCredentialStored } = await import('@/lib/roi/fleet-access');
 
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;|&rsquo;/g, '’').replace(/\s+/g, ' ').trim();
 const NOV = { month: '2026-11', agentCostMicros: '61200000', costPartial: null, cases: 3000, accepted: 2820, humanSeconds: 1_080_000, otherCostCents: 443_880, spendReductionCents: 700_000 };
@@ -73,6 +74,13 @@ describe('the plan page reads actuals on the server', () => {
     expect(a).toMatchObject({ link: { fleetId: 'fleet-a', fleetLabel: 'Claims fleet', agentIds: ['claims-intake'] }, access: 'lost', months: [NOV], fleets: [{ id: 'fleet-a', label: 'Claims fleet' }] });
     // Access is checked without reading the owner's token.
     expect(fleetAllowed).toHaveBeenCalledWith('u1', 'fleet-a');
+    expect(fleetAccess).not.toHaveBeenCalled();
+  });
+  it('the owner’s credential no longer stored: access unknown, not ok', async () => {
+    reads.link = LINK;
+    vi.mocked(ownerCredentialStored).mockResolvedValueOnce(false);
+    expect(actualsProp(await PlanPage({ params: Promise.resolve({ id: ID }) }))).toMatchObject({ access: 'unknown' });
+    expect(ownerCredentialStored).toHaveBeenLastCalledWith('u1', 'fleet-a');
     expect(fleetAccess).not.toHaveBeenCalled();
   });
   it('the fleet list can’t be read: fleets is null (unavailable), not an empty list', async () => {

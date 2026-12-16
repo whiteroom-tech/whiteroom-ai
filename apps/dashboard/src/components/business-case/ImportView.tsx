@@ -80,7 +80,6 @@ export function ImportView({ signedIn, preview }: { signedIn: boolean; preview?:
   const discard = () => { keep(null); setShown({ kind: 'nothing' }); };
   const download = (e: Estimate) => saveBlob(new Blob([JSON.stringify(e, null, 2) + '\n'], { type: 'application/json' }), 'whiteroom-estimate.json');
   const fromFile = async (f: File) => {
-    // The fragment's limit: estimateFromJson refuses anything larger anyway.
     const e = f.size <= FRAGMENT_MAX_BYTES ? estimateFromJson(await f.text()) : null;
     if (!e) { setError('That file is not a WhiteRoom estimate. Use the file the calculator downloaded.'); return; }
     setError(''); keep(e); setShown({ kind: 'estimate', estimate: e });

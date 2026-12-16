@@ -60,24 +60,26 @@ export async function linkableFleets(userId: string, q: Queryable = db()): Promi
 
 /**
  * Whether this person may read `fleetId` now, and its owner, without reading any token. A failed
- * lookup is `unavailable`, never access. `managed`: managedFleetIds already read, for a caller
- * checking several fleets (null if that read failed); left out, it is read only when needed.
+ * lookup is `unavailable`, never access. The managed fleets are read only for a fleet someone
+ * else owns, through `managed` when given (a caller checking several fleets shares one read).
  */
 export async function fleetAllowed(
-  userId: string, fleetId: string, q: Queryable = db(), managed?: readonly string[] | null,
+  userId: string, fleetId: string, q: Queryable = db(), managed: () => Promise<readonly string[]> = () => managedFleetIds(userId),
 ): Promise<{ kind: 'ok'; owner: string } | { kind: 'denied' } | { kind: 'unavailable' }> {
   if (!fleetId || fleetId.length > 256 || isSandboxFleetId(fleetId)) return { kind: 'denied' };
   try {
     const owner = (await fleetOwners([fleetId], q)).get(fleetId);
     if (!owner) return { kind: 'denied' };
-    if (owner !== userId) {
-      if (managed === null) return { kind: 'unavailable' };
-      if (!(managed ?? (await managedFleetIds(userId))).includes(fleetId)) return { kind: 'denied' };
-    }
+    if (owner !== userId && !(await managed()).includes(fleetId)) return { kind: 'denied' };
     return { kind: 'ok', owner };
   } catch {
     return { kind: 'unavailable' };
   }
+}
+
+/** Whether the owner's credential for the fleet is still stored. Nothing is decrypted. */
+export async function ownerCredentialStored(owner: string, fleetId: string, q: Queryable = db()): Promise<boolean> {
+  return (await credentialRows([owner], q, fleetId)).some((r) => !!(r.plain || r.sealed));
 }
 
 /**

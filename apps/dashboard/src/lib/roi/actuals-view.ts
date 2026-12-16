@@ -1,7 +1,7 @@
 import 'server-only';
 import { monthToWire, recordableMonths, type ActualsView } from './actuals';
 import { getLink, listMonths } from './actuals-store';
-import { fleetAllowed, linkableFleets } from './fleet-access';
+import { fleetAllowed, linkableFleets, ownerCredentialStored } from './fleet-access';
 import { roiActualsOn } from './flag';
 
 /**
@@ -29,8 +29,8 @@ async function readView(userId: string, planId: string): Promise<ActualsView> {
   ]);
   // A stored forecast that no longer passes the checks: shown as not linked, so it can be linked again.
   const linked = link && link.forecast ? { ...link, forecast: link.forecast } : null;
-  // Only whether access holds: no token is read to show the page.
-  const access = linked ? await fleetAllowed(userId, linked.fleetId) : null;
+  // Whether access holds, and the owner's credential is still stored: nothing is decrypted to show the page.
+  const access = linked ? await accessNow(userId, linked.fleetId) : null;
   return {
     link: linked && {
       fleetId: linked.fleetId,
@@ -39,9 +39,17 @@ async function readView(userId: string, planId: string): Promise<ActualsView> {
       linkedAt: linked.linkedAt,
       forecast: linked.forecast,
     },
-    access: access === null ? null : access.kind === 'ok' ? 'ok' : access.kind === 'denied' ? 'lost' : 'unknown',
+    access,
     months: months.map(monthToWire),
     fleets,
     recordable: recordableMonths(),
   };
+}
+
+async function accessNow(userId: string, fleetId: string): Promise<'ok' | 'lost' | 'unknown'> {
+  const allowed = await fleetAllowed(userId, fleetId);
+  if (allowed.kind === 'denied') return 'lost';
+  if (allowed.kind === 'unavailable') return 'unknown';
+  // No stored credential: a month's cost can't be read, so access can't be confirmed.
+  return (await ownerCredentialStored(allowed.owner, fleetId).catch(() => false)) ? 'ok' : 'unknown';
 }

@@ -50,10 +50,11 @@ export async function linkedCaseMarkers(): Promise<Record<string, BusinessCaseMa
     // Newest first, so the first plan seen for a fleet is the one shown.
     const byFleet = new Map<string, (Awaited<ReturnType<typeof linkedPlans>>)[number]>();
     for (const p of await linkedPlans(userId, month)) if (p.link.forecast && !byFleet.has(p.link.fleetId)) byFleet.set(p.link.fleetId, p);
-    if (byFleet.size === 0) return {};
-    // The managed fleets read once for all of them; each fleet checked once, all at once, without reading any token.
-    const managed = await managedFleetIds(userId).catch(() => null);
-    const allowed = await Promise.all([...byFleet.keys()].map(async (f) => (await fleetAllowed(userId, f, undefined, managed)).kind === 'ok'));
+    // Each fleet checked once, all at once, without reading any token. The managed fleets are
+    // read at most once, and only if some fleet is someone else's.
+    let managed: Promise<string[]> | undefined;
+    const loadManaged = () => (managed ??= managedFleetIds(userId));
+    const allowed = await Promise.all([...byFleet.keys()].map(async (f) => (await fleetAllowed(userId, f, undefined, loadManaged)).kind === 'ok'));
     const out: Record<string, BusinessCaseMarker> = {};
     [...byFleet.values()].forEach((p, i) => {
       if (allowed[i]) out[p.link.fleetId] = { kind: 'linked', id: p.id, title: p.title, ...linkedLine(p.link.forecast!, month, p.month) };

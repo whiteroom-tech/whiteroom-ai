@@ -104,7 +104,6 @@ export function failureText(r: Failure): string {
   if (r.code === 'unauthenticated') return 'Your session ended. Sign in again, then save.';
   if (r.code === 'not_found') return 'This business case is no longer there. It may have been deleted in another tab.';
   if (r.code === 'invalid') {
-    // Never the raw path: a plain name, or the general line.
     const label = fieldLabel(r.field);
     return label ? `Check ${label} and try again.` : 'Some numbers could not be read. Check them and try again.';
   }
