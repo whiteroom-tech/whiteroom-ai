@@ -61,29 +61,18 @@ gcloud run services update-traffic whiteroom-dashboard \
   --to-revisions=<revision-name>=100 --region=europe-west1 --project=whiteroom-eu
 ```
 
-## When EU turns on FREE_PLAN=invite (step 4.10)
+## Free plan
 
-The Free invite link needs `FREE_INVITE_CODE`, kept in Secret Manager (this
-repo is public). It isn't in `cloudbuild-dashboard-eu.yaml` yet, so routine
-deploys don't depend on the secret. Without it, no invite link works (the
-dashboard treats a missing code as "no invite").
+EU runs `FREE_PLAN=public` (set in `cloudbuild-dashboard-eu.yaml`): every new
+sign-up starts on Free, and the business case planner needs it on. No invite
+code is used, so `FREE_INVITE_CODE` isn't deployed.
 
-1. Create the secret (any hard-to-guess value; change it to close the link):
-
-   ```sh
-   printf '%s' "$(openssl rand -hex 12)" | gcloud secrets create whiteroom-dashboard-free-invite-code \
-     --data-file=- --replication-policy=user-managed --locations=europe-west1 --project=whiteroom-eu
-   ```
-
-2. In `cloudbuild-dashboard-eu.yaml`, append it to the end of the `--set-secrets=` list:
-
-   ```
-   ...,WR_CRED_ENCRYPTION_KEY=whiteroom-dashboard-cred-key:1,FREE_INVITE_CODE=whiteroom-dashboard-free-invite-code:latest \
-   ```
-
-   and add `|FREE_PLAN=invite` to the end of `--set-env-vars`. Both flags
-   replace the whole list on every deploy, so edit the file rather than the
-   service.
+To go back to invite-only, create a `whiteroom-dashboard-free-invite-code`
+secret in `whiteroom-eu` (any hard-to-guess value), append
+`FREE_INVITE_CODE=whiteroom-dashboard-free-invite-code:latest` to the file's
+`--set-secrets=` list and change `FREE_PLAN=public` to `FREE_PLAN=invite`.
+That also turns the business case off. Both flags replace the whole list on
+every deploy, so edit the file rather than the service.
 
 ## Database migrations
 
