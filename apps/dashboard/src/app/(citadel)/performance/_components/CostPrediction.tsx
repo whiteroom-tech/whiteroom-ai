@@ -9,6 +9,7 @@
  * Watch.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useRowOpen } from '@/hooks/useRowOpen';
 import Link from 'next/link';
 import { Button, Hint, SelectChip, Toast, Disclosure } from '@whiteroom/ui';
 import { agentBudgetSet, agentBudgetsGet, governanceCreateRule, governanceList } from '@/lib/whiteroom/client';
@@ -54,8 +55,6 @@ export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly,
   const [data, setData] = useState<AgentBudgetsResult | null>(null);
   const [unsupported, setUnsupported] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
-  // Open or closed by hand wins; until then it opens while an agent is at 80%+ of today's budget.
-  const [chosen, setChosen] = useState<boolean | null>(startOpen ? true : null);
   const [picked, setPicked] = useState('');
   const [usd, setUsd] = useState('');
   const [tok, setTok] = useState('');
@@ -88,7 +87,8 @@ export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly,
 
   const agents = useMemo(() => (data ? pickableAgents(data, agentIds) : []), [data, agentIds]);
   const near = nearBudget(agents);
-  const open = chosen ?? near.length > 0;
+  // Opens when an agent reaches 80%+ of today's budget (useRowOpen: a save that clears it never shuts the row).
+  const [open, toggle] = useRowOpen([], [startOpen, near.length > 0]);
   // Opened for an agent near its budget: that agent is shown first, following each poll until the person picks an
   // agent, types or saves. From then on it is pinned (`picked`), so nothing typed is ever switched away.
   const agent = picked && agents.some((a) => a.agentId === picked) ? picked : near[0]?.agentId ?? defaultAgent(agents);
@@ -159,7 +159,7 @@ export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly,
 
   return (
     <div className="wr-pcard" style={{ overflow: 'hidden' }}>
-      <Disclosure label="Cost prediction" note={<>{predictionNote(fleetHourly, data ? budgetsNote(agents) : loadFailed ? 'couldn’t load, retrying' : undefined)}{near.length > 0 && <span style={{ color: 'var(--warn-tx)' }}> · {nearBudgetNote(near)}</span>}</>} open={open} onToggle={() => setChosen(!open)} controls={bodyId} first>
+      <Disclosure label="Cost prediction" note={<>{predictionNote(fleetHourly, data ? budgetsNote(agents) : loadFailed ? 'couldn’t load, retrying' : undefined)}{near.length > 0 && <span style={{ color: 'var(--warn-tx)' }}> · {nearBudgetNote(near)}</span>}</>} open={open} onToggle={toggle} controls={bodyId} first>
         <div className="wr-pred">
           {agents.length === 0 ? (
             <p className="wr-cap" style={{ margin: 0 }}>{data ? 'Agents show up here once they’ve made calls.' : loadFailed ? 'Couldn’t load the cost prediction. Retrying…' : 'Loading…'}</p>

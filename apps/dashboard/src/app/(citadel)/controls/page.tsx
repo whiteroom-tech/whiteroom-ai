@@ -8,13 +8,16 @@
 // change ends in a toast with Undo.
 
 import { RecentChanges } from "./_components/RecentChanges";
+// Two row components: the page's sections are the agent page's Disclosure (a card per row); a row inside a card
+// (Fleet settings' Model routing and One key per agent) is @whiteroom/ui's, named FoldRow here so the two don't share a name.
 import { Disclosure } from "@/components/agent/Disclosure";
+import { useRowOpen } from "@/hooks/useRowOpen";
 import { undoFor, type Undo } from "@/lib/rule-history";
 import { MODE_LABEL, modeTagText } from '@/lib/vocab';
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Banner, Button, Disclosure as Row, FONT_MONO, Icon, Toast } from "@whiteroom/ui";
+import { Banner, Button, Disclosure as FoldRow, FONT_MONO, Icon, Toast } from "@whiteroom/ui";
 import { plural } from "@/lib/format";
 import { LiveStatus, PageHeader } from "@/components/citadel/PageChrome";
 import { SuggestionDraft } from "./_components/SuggestionDraft";
@@ -184,17 +187,15 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const [saving, setSaving] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [adding, setAdding] = useState<"closed" | "open" | "busy">("closed");
-  // The closed rows under Fleet settings: each starts closed, and opens only when its heading is pressed.
+  // Closed rows (Off and not set up, Other rules, Not running, and the by-agent rows of Model routing and One key per agent):
+  // each starts closed and opens when its heading is pressed, or when a link to a rule it holds arrives.
   const [offOpen, setOffOpen] = useState(false);
   const [otherOpen, setOtherOpen] = useState(false);
   const [skippedOpen, setSkippedOpen] = useState(false);
   const [routeOpen, setRouteOpen] = useState(false);
   const [keyOpen, setKeyOpen] = useState(false);
-  // The collapsed view: Suggestions and each Fleet settings row start closed unless they need attention
-  // (a warning suggestion, a pending step); null: not pressed yet, so it follows that. Rules by job role starts closed.
-  const [suggOpen, setSuggOpen] = useState<boolean | null>(null);
-  const [routeSetOpen, setRouteSetOpen] = useState<boolean | null>(null);
-  const [keySetOpen, setKeySetOpen] = useState<boolean | null>(null);
+  // The collapsed view: Suggestions and each Fleet settings row start closed and open when they need attention (a warning
+  // suggestion, a pending step: useRowOpen, further down). Rules by job role starts closed.
   const [rolesOpen, setRolesOpen] = useState(false);
   // One key per agent, read once for its setting's row and its closed row; the reads start once the rules are in.
   const oneKey = useOneKeyPerAgent({ fleetId, authKey, onAuthError, enabled: listed });
@@ -208,9 +209,9 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const showToast = useCallback((message: string, undo?: () => void) => setToastState({ id: ++toastId.current, message, undo }), []);
   /** "Also covered by N rules for all agents", while one agent is picked. */
   const [alsoOpen, setAlsoOpen] = useState(false);
-  // Rules for all agents starts open. Rules for specific agents is a closed row (null: not pressed yet).
+  // Rules for all agents starts open. Rules for specific agents is a closed row.
   const [allOpen, setAllOpen] = useState(true);
-  const [ownOpen, setOwnOpen] = useState<boolean | null>(null);
+  const [ownOpen, setOwnOpen] = useState(false);
   /** Each agent's average daily spend (14 days), for a spend cap on specific agents; null: couldn't read. */
   const [agentSpend, setAgentSpend] = useState<Record<string, { perDay: number; days: number } | null>>({});
   /** Each agent's calls since a rule's last change, for the Enforce confirm's "every call" warning. */
@@ -1091,7 +1092,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const suggestionCount = kwGaps.length + dups.length + (overlap ? 1 : 0) + (allowlistSuggestion ? 1 : 0) + (suggestions.noCaching ? 1 : 0);
   // The warning-type ones (the amber triangle): Suggestions opens for these alone.
   const suggestionWarnings = kwGaps.length + dups.length + (overlap ? 1 : 0);
-  const suggestionsShown = suggOpen ?? suggestionWarnings > 0;
+  const [suggestionsShown, toggleSugg] = useRowOpen([], suggestionWarnings > 0);
 
   // Each covered agent's own daily spend, beside a dollars-a-day cap for specific agents.
   const spendAgents = draft && draft.ruleType === "spend_cap" && (draft.params as SpendCapParams).unit === "dollars" && (draft.params as SpendCapParams).scope === "day" && draft.appliesTo !== "all"
@@ -1235,7 +1236,6 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const ownMeters = rowMeters(groups.byAgent.flatMap((g) => g.rules), countCtx);
   const ownEnforce = groups.byAgent.flatMap((g) => g.rules).filter((r) => r.mode === "enforce").length;
   const ownWords = groups.byAgent.length ? `Only ${groups.byAgent.map((g) => g.agent).join(", ")} ${groups.byAgent.length > 1 ? "have" : "has"} extra rules${ownEnforce ? ` · ${ownEnforce} ${MODE_LABEL.enforce}` : ""}` : "No agent has extra rules.";
-  const ownShown = ownOpen ?? false;
   const rolesCard = (() => {
     if (!roles) return null;
     const mine = agentFilter ? roleOfAgent(roles, agentFilter) : null;
@@ -1272,8 +1272,8 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   const closedLists = (
     <>
       {!agentFilter && (
-        <Disclosure id="ctl-rules-own" title="Rules for specific agents" summary={ownWords} open={ownShown} onToggle={() => setOwnOpen(!ownShown)} flush={groups.byAgent.length > 0}>
-          {ownShown && (groups.byAgent.length ? (
+        <Disclosure id="ctl-rules-own" title="Rules for specific agents" summary={ownWords} open={ownOpen} onToggle={() => setOwnOpen((v) => !v)} flush={groups.byAgent.length > 0}>
+          {ownOpen && (groups.byAgent.length ? (
             <div className={set.rows}>
               <MeterColumn signature={groups.byAgent.map((g) => `${g.agent}=${meterKey(g.rules, ownMeters)}`).join("/")}>{groups.byAgent.map((g) => (
                 <div key={g.agent}>
@@ -1300,16 +1300,11 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
   // Each setting is a closed row that says its mode now; it opens when it has a step waiting.
   const routeMode = routeRow ? switchMode(rules) : null;
   const routeMore = routeMode && routeMode !== "off" ? agentsAdded(switchSteps(routeMode, routePlan, rules), rules).length : 0;
-  const routeSetShown = routeSetOpen ?? routeMore > 0;
+  const [routeSetShown, toggleRouteSet] = useRowOpen([], routeMore > 0);
   const keyData = oneKey.data;
   const keyReady = keyData?.mode === "watch" && !!oneKey.readiness?.ready;
-  const keySetShown = keySetOpen ?? keyReady;
+  const [keySetShown, toggleKeySet] = useRowOpen([], keyReady);
   const keyUnbound = keyData?.summary?.recorded ? keyData.summary.unboundCalls : 0;
-  // Once a row has opened for attention it stays open: acting inside it (Add them, Enforce) clears the trigger, and the row
-  // shouldn't shut under the pointer. Suggestions likewise, after Remove one.
-  useEffect(() => { if (routeSetOpen === null && routeMore > 0) setRouteSetOpen(true); }, [routeSetOpen, routeMore]);
-  useEffect(() => { if (keySetOpen === null && keyReady) setKeySetOpen(true); }, [keySetOpen, keyReady]);
-  useEffect(() => { if (suggOpen === null && suggestionWarnings > 0) setSuggOpen(true); }, [suggOpen, suggestionWarnings]);
   const keyNote = keyData ? [`now ${MODE_LABEL[keyData.mode]}`, ...(keyUnbound > 0 ? [`${keyUnbound.toLocaleString("en-US")} ${plural(keyUnbound, "call")} without own key`] : []), ...(keyReady ? ["Enforce ready"] : [])].join(" · ") : "";
 
   const lead = leadCounts(shown);
@@ -1331,18 +1326,18 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
       </div>
       <div className={set.fold}>
         {routeRow && (
-          <Row heading id="ctl-set-route" controls="ctl-set-route-body" label={RULE_LABELS.model_route}
+          <FoldRow heading id="ctl-set-route" controls="ctl-set-route-body" label={RULE_LABELS.model_route}
             note={`now ${routeNowWord(routeMode)}${routeMore ? ` · ${routeMore} more ${plural(routeMore, "agent")} can be added` : ""}`}
-            open={routeSetShown} onToggle={() => setRouteSetOpen(!routeSetShown)}>
+            open={routeSetShown} onToggle={toggleRouteSet}>
             <RouteSwitch rules={rules} plan={routePlan} routeEnforce={routeEnforce} busy={saving}
               onSwitch={(m) => guard(() => void switchRouting(m))} onChoose={() => guard(chooseRouting)} />
-          </Row>
+          </FoldRow>
         )}
         {keyRow && (
-          <Row heading id="ctl-set-key" controls="ctl-set-key-body" label="One key per agent" note={keyNote}
-            open={keySetShown} onToggle={() => setKeySetOpen(!keySetShown)}>
+          <FoldRow heading id="ctl-set-key" controls="ctl-set-key-body" label="One key per agent" note={keyNote}
+            open={keySetShown} onToggle={toggleKeySet}>
             <OneKeySetting data={oneKey.data} note={oneKey.note} readiness={oneKey.readiness} busy={oneKey.busy} onChange={oneKey.change} />
-          </Row>
+          </FoldRow>
         )}
       </div>
     </section>
@@ -1401,7 +1396,7 @@ function ControlsContent({ fleetId, authKey, onAuthError }: { fleetId: string; a
                 {suggestionCount > 0 && (
                   <Disclosure id="gov-suggestions" title="Suggestions" flush tone={suggestionWarnings ? "warn" : undefined}
                     summary={`${suggestionCount}${suggestionWarnings ? ` · ${suggestionWarnings} ${plural(suggestionWarnings, "warning")}` : ""}`}
-                    open={suggestionsShown} onToggle={() => setSuggOpen(!suggestionsShown)}>
+                    open={suggestionsShown} onToggle={toggleSugg}>
                     {kwGaps.map((r) => suggestion(`kw:${r.id}`, warnIcon,
                       <>{keywordsShort(r.params as KeywordParams)} rule covers only {r.appliesTo === "all" ? "" : r.appliesTo.length > 2 ? `${r.appliesTo.length} agents` : r.appliesTo.join(", ")} ({r.appliesTo === "all" ? 0 : r.appliesTo.length} of {agents.length}).</>,
                       <Button onClick={() => guard(() => setDialog({ kind: "kwall", rule: r }))} disabled={saving}>Cover all agents…</Button>))}

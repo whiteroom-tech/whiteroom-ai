@@ -147,9 +147,10 @@ describe('Protection gaps: the card', () => {
 
   it('lists fleet settings first, then agent gaps, three lines, then "N more gaps", which opens the rest', async () => {
     await mount(status(many, { tools: h('div') }));
-    // The row's own heading (h3), then its two groups under it (h4).
-    expect([...gapsCard()!.querySelectorAll('h3')].map((x) => x.textContent)).toEqual(['›Protection gaps2 fleet settings · 5 agent gaps · 3 didn’t pass']);
-    expect([...gapsCard()!.querySelectorAll('h4')].map((x) => x.textContent)).toEqual(['Fleet settings', 'Agent gaps']);
+    // The row's own heading (h2, as its sibling sections), then its two groups under it (h3).
+    expect([...gapsCard()!.querySelectorAll('h2')].map((x) => x.textContent)).toEqual(['›Protection gaps2 fleet settings · 5 agent gaps · 3 didn’t pass']);
+    expect([...gapsCard()!.querySelectorAll('h3')].map((x) => x.textContent)).toEqual(['Fleet settings', 'Agent gaps']);
+    expect(gapsCard()!.querySelector('h4')).toBeNull();
     expect(gapsCard()!.getAttribute('aria-label')).toBe('Protection gaps');
     expect(gapRows().map((r) => r.getAttribute('data-gap'))).toEqual(['own_key_enforced', 'tools_tagged', 'tagged_tools_blocked']);
     const more = button('›4 more gaps')!;
@@ -179,11 +180,11 @@ describe('Protection gaps: the card', () => {
   it('opens by itself while a check didn’t pass; otherwise a closed row that says its counts, opened from its button', async () => {
     await mount(status(many));
     const head = () => gapsCard()!.querySelector('button.wr-disc') as HTMLButtonElement;
-    const note = () => head().querySelector('.wr-disc__note > span') as HTMLElement;
+    const note = () => head().querySelector('.wr-disc__note') as HTMLElement;
     expect([gapsCard()!.getAttribute('data-protection-gaps'), head().getAttribute('aria-expanded')]).toEqual(['open', 'true']);
     // Something didn't pass: the line says how many, in red.
     expect(note().textContent).toBe('2 fleet settings · 5 agent gaps · 3 didn’t pass');
-    expect([note().getAttribute('data-tone'), note().style.color]).toEqual(['bad', 'var(--bad)']);
+    expect([note().getAttribute('data-tone'), note().style.color]).toEqual(['bad', '']);
     // The viewer can close it.
     await click(head());
     expect(head().getAttribute('aria-expanded')).toBe('false');
@@ -199,7 +200,7 @@ describe('Protection gaps: the card', () => {
     expect([gapsCard()!.getAttribute('data-protection-gaps'), head().getAttribute('aria-expanded')]).toEqual(['closed', 'false']);
     expect(head().textContent).toBe('›Protection gaps1 fleet setting · 2 agent gaps');
     // Gaps, but none that didn't pass: closed, and the line is amber (a warning, never hidden by the closed row).
-    expect([note().getAttribute('data-tone'), note().style.color]).toEqual(['warn', 'var(--warn-tx)']);
+    expect([note().getAttribute('data-tone'), note().style.color]).toEqual(['warn', '']);
     expect(gapRows()).toHaveLength(0);
     await click(head());
     expect(gapRows()).toHaveLength(3);
@@ -237,9 +238,9 @@ describe('the reviews: one read for the line at the top and the row', () => {
     const reviews = row('Reviews')!;
     expect([reviews.summary, reviews.tone, reviews.open]).toEqual(['4 reviews · 1 needs action · 1 not approved · 1 approved with exceptions', 'bad', false]);
     expect(reviews.panel.querySelectorAll('[role="row"]')).toHaveLength(SAMPLE_REVIEWS.length + 1);
-    // The rows in order, last on the page.
+    // The rows in order, last on the page; Protection gaps (higher up) is an h2 row as they are.
     expect([...el.querySelectorAll('h2 > button[aria-controls]')].map((b) => b.querySelector('span:nth-child(2)')!.textContent))
-      .toEqual(['Regulations in this pack', 'Tools that need a person', 'Exam export', 'Reviews']);
+      .toEqual(['Protection gaps', 'Regulations in this pack', 'Tools that need a person', 'Exam export', 'Reviews']);
   });
 
   it('several need action: the line’s link opens the Reviews row; nothing opens before that', async () => {

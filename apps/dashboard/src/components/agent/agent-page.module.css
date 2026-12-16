@@ -98,7 +98,7 @@
 /* The rows: each a button that says its value now. */
 .rows { display: grid; gap: 12px; }
 .dzH { margin: 0; font: inherit; }
-.dzb { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; width: 100%; min-height: 56px; padding: 14px 18px; border: 0; background: none; color: var(--tx); font: inherit; text-align: left; cursor: pointer; border-radius: inherit; }
+.dzb { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; width: 100%; min-height: 56px; padding: 14px 20px; border: 0; background: none; color: var(--tx); font: inherit; text-align: left; cursor: pointer; border-radius: inherit; }
 .dzb:hover { background: var(--sunk); }
 .dzb:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .chev { display: inline-block; width: 12px; font-size: var(--fs-card); font-weight: 600; transition: transform .15s; }
@@ -111,7 +111,7 @@
 /* A row with controls that show while closed: they sit beside the heading and wrap under it when there is no room. */
 .dzHead { display: flex; flex-wrap: wrap; align-items: center; }
 .dzHead > .dzH { flex: 1 1 320px; min-width: 0; }
-.dzActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 18px; }
+.dzActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 20px; }
 .dzActions:empty { display: none; }
 .dz { overflow: hidden; scroll-margin-top: calc(var(--wr-menu-h, 0px) + 12px); }
 .dzBody { border-top: 1px solid var(--line); padding: 16px 18px; }

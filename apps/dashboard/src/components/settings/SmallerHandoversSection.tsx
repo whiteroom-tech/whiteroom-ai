@@ -40,8 +40,6 @@ export function SmallerHandoversSection({ sample }: { sample?: CompressionPrevie
   const [loadFailed, setLoadFailed] = useState(false);
   const [reloading, setReloading] = useState(false);
   // Failed saves so far: each one opens the row, even after it was closed.
-  const [failures, setFailures] = useState(0);
-  useEffect(() => { if (note) setFailures((n) => n + 1); }, [note]);
   // The fleet on screen now: a save that finishes after a fleet switch is dropped.
   const current = useRef(fleetId);
   current.current = fleetId;
@@ -94,7 +92,7 @@ export function SmallerHandoversSection({ sample }: { sample?: CompressionPrevie
 
   return (
     <SettingsCard id="smaller-context" anchor title="Smaller context" sub="Changes that make each call cheaper, tried one at a time"
-      row={{ note: smallerContextLine(preview), warn: !!note, attention: failures }}>
+      row={{ note: smallerContextLine(preview), warn: !!note, attention: note }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <SegmentedControl label="Smaller context" value={preview.compression_mode} options={OPTIONS}
           onChange={(v) => {

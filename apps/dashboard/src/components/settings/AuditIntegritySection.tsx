@@ -45,8 +45,6 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
   const [note, setNote] = useState<{ tone: 'ok' | 'bad' | 'neutral'; text: string; check?: boolean } | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   // Failed checks and downloads so far: each opens Settings' row, even after it was closed.
-  const [failures, setFailures] = useState(0);
-  useEffect(() => { if (note?.tone === 'bad') setFailures((n) => n + 1); }, [note]);
   // The last check, for its report. Kept only for the fleet it ran on.
   const [report, setReport] = useState<{ fleetId: string; at: number; result: VerifyAuditResult; info: AuditIntegrity | null } | null>(null);
   // The report was saved: its own line, so the check's note (a problem found, say) stays.
@@ -206,7 +204,7 @@ export function AuditIntegritySection({ preview, checkReport = false, onAuthErro
   const stale = auditCheckStale(info);
   const attention = gapFound || stale;
   return (
-    <SettingsCard id="audit" title="Audit trail" sub={AUDIT_SUB} row={asRow({ note: tracked ? `${checked} · ${gaps}` : 'History tracking hasn’t started', warn: attention, attention: [failures, gapFound, stale] })}>
+    <SettingsCard id="audit" title="Audit trail" sub={AUDIT_SUB} row={asRow({ note: tracked ? `${checked} · ${gaps}` : 'History tracking hasn’t started', warn: attention, attention: [note?.tone === 'bad' && note.text, gapFound, stale] })}>
       {tracked ? (
         <p id="audit-integrity-status" style={{ fontSize: 'var(--fs-md)', margin: '0 0 6px' }}><strong style={{ fontWeight: 600 }}>{checked}</strong> · {gaps}</p>
       ) : (

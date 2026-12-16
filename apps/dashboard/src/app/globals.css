@@ -805,6 +805,9 @@ a.wr-agent-name:hover { color: var(--brand); text-decoration: underline; }
 .wr-disc[aria-expanded="true"] .wr-disc__chev { transform: rotate(90deg); }
 .wr-disc > :nth-child(2) { white-space: nowrap; }
 .wr-disc__note { flex: 1 1 300px; min-width: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); overflow-wrap: anywhere; }
+/* A note that needs a look (the `tone` prop), as the agent page's rows say it: amber or red, bolder. */
+.wr-disc__note[data-tone="warn"] { color: var(--warn); font-weight: 600; }
+.wr-disc__note[data-tone="bad"] { color: var(--bad); font-weight: 600; }
 .wr-disc__body { border-top: 1px solid var(--line); padding-top: 16px; }
 /* A row that stands for a section keeps a heading around its button (heading navigation). */
 .wr-disc__h { margin: 0; font: inherit; }
@@ -1446,7 +1449,7 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 }
 .wr-home-table__name:hover { text-decoration: underline; }
 .wr-home-table__score { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-sm); white-space: nowrap; }
-.wr-home-changes { overflow: hidden; min-width: 0; box-shadow: var(--card-shadow, none); }
+.wr-home-changes { overflow: hidden; min-width: 0; }
 .wr-home-changes__sub { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); }
 /* The owner sits on the name's line, quieter than the name. */
 .wr-home-table__owner { font-size: var(--fs-sm); font-weight: 500; color: var(--tx3); white-space: nowrap; }
