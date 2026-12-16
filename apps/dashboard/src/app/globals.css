@@ -1513,9 +1513,9 @@ section[aria-labelledby="run-what-happened"] .wr-panel__title, section[aria-labe
 .wr-org-mono { font-family: var(--font-mono); }
 @media (prefers-reduced-motion: reduce) { .wr-org-rib { transition: none; } }
 /* Org Overview, Controls and Risk on a phone: long panel titles and filter rows wrap. */
-.wr-org-cols .wr-panel__title, #org-agents .wr-panel__title, #org-risk-list .wr-panel__title { white-space: normal; }
+.wr-org-cols .wr-panel__title, #org-risk-list .wr-panel__title { white-space: normal; }
 @media (max-width: 720px) {
-  .wr-org-cols .wr-panel__actions, #org-agents .wr-panel__actions, #org-risk-list .wr-panel__actions { flex: 1 1 100%; min-width: 0; }
+  .wr-org-cols .wr-panel__actions, #org-risk-list .wr-panel__actions { flex: 1 1 100%; min-width: 0; }
   #org-agents input[type='search'] { width: 100% !important; }
 }
 

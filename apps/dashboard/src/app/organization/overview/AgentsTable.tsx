@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { DataTable, MeterBar, pageOf, Pager, Panel, SegmentedControl, type Column } from '@whiteroom/ui';
+import { DataTable, MeterBar, pageOf, Pager, SegmentedControl, type Column } from '@whiteroom/ui';
 import { fmtCost, fmtCount } from '@/lib/format';
 import { groupKeyOf, GROUP_BY_LABEL, lastCallText, riskGroupOf, type GroupBy, type OverviewAgent, type Quick, type SortKey } from '@/lib/org-overview';
 import { groupsOf } from '@/lib/org-field';
@@ -30,7 +30,7 @@ export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, di
   /** Group by (agent field spec §3.4), shared with the field; absent: today's flat table. */
   grouping?: { by: GroupBy | 'none'; onBy: (g: GroupBy | 'none') => void; fleetOrder: readonly string[]; nameOf: (fleetId: string) => string };
   /** A closed row (the collapsed view): its line says how many, the filters and search sit inside it. */
-  row?: { open: boolean; onToggle: () => void };
+  row: { open: boolean; onToggle: () => void };
 }) {
   const shown = pageOf(rows, page, PER);
   const head = (k: SortKey, label: string) => (
@@ -108,24 +108,17 @@ export function AgentsTable({ title, rows, quick, onQuick, q, onSearch, sort, di
         </>
       )}
   </>;
-  if (row) {
-    const high = rows.filter((a) => riskGroupOf(a, now) === 'high').length;
-    // A quick filter or a search narrows the count: the line says so, so it never reads as every agent.
-    const filtered = [quick !== 'all' && ` · ${QUICK.find(([v]) => v === quick)?.[1]}`, q.trim() && ` · matching “${q.trim()}”`].filter(Boolean).join('');
-    return (
-      <div id="org-agents">
-        <Disclosure id="org-agents-row" title={title} tone={high > 0 ? 'bad' : undefined} open={row.open} onToggle={row.onToggle} flush keepMounted={false}
-          summary={`${rows.length} ${rows.length === 1 ? 'agent' : 'agents'}${high > 0 ? ` · ${high} high risk` : ''}${filtered}`}>
-          <div style={{ padding: '12px 16px 0' }}>{actions}</div>
-          {body}
-        </Disclosure>
-      </div>
-    );
-  }
+  const high = rows.filter((a) => riskGroupOf(a, now) === 'high').length;
+  // A quick filter or a search narrows the count: the line says so, so it never reads as every agent.
+  const filtered = [quick !== 'all' && ` · ${QUICK.find(([v]) => v === quick)?.[1]}`, q.trim() && ` · matching “${q.trim()}”`].filter(Boolean).join('');
   return (
-    <Panel id="org-agents" title={title} count={rows.length} bodyPadding={0} actions={actions}>
-      {body}
-    </Panel>
+    <div id="org-agents">
+      <Disclosure id="org-agents-row" title={title} tone={high > 0 ? 'bad' : undefined} open={row.open} onToggle={row.onToggle} flush keepMounted={false}
+        summary={`${rows.length} ${rows.length === 1 ? 'agent' : 'agents'}${high > 0 ? ` · ${high} high risk` : ''}${filtered}`}>
+        <div style={{ padding: '12px 16px 0' }}>{actions}</div>
+        {body}
+      </Disclosure>
+    </div>
   );
 }
 

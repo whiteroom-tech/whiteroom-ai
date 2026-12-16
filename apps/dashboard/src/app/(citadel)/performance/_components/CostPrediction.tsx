@@ -89,10 +89,9 @@ export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly,
   const agents = useMemo(() => (data ? pickableAgents(data, agentIds) : []), [data, agentIds]);
   const near = nearBudget(agents);
   const open = chosen ?? near.length > 0;
-  // Opened for an agent near its budget: that agent is shown first. The first agent shown is pinned (below),
-  // so a save or a poll that changes who is near the budget never switches the form to another agent.
+  // Opened for an agent near its budget: that agent is shown first, following each poll until the person picks an
+  // agent, types or saves. From then on it is pinned (`picked`), so nothing typed is ever switched away.
   const agent = picked && agents.some((a) => a.agentId === picked) ? picked : near[0]?.agentId ?? defaultAgent(agents);
-  useEffect(() => { if (!picked && agent) setPicked(agent); }, [picked, agent]);
   const f = agents.find((a) => a.agentId === agent) ?? null;
 
   // The boxes show the picked agent's saved figures; a poll never overwrites what's being typed.
@@ -174,7 +173,7 @@ export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly,
                 <label className="wr-pred__field" htmlFor={usdId}>
                   <span className="wr-lbl">Daily budget ($)</span>
                   <input id={usdId} className="wr-input" inputMode="decimal" value={usd} placeholder="e.g. 20"
-                    onChange={(e) => { setUsd(e.target.value); if (error) setError(null); }}
+                    onChange={(e) => { setPicked(agent); setUsd(e.target.value); if (error) setError(null); }}
                     aria-invalid={error?.field === 'usd' || undefined} aria-describedby={error?.field === 'usd' ? errId : undefined} />
                   <span className="wr-cap">{byUsd != null ? `${allowsText(byUsd, unit)} a day` : usdVal != null ? noRate : `Enter a budget to see how many ${unit}s it allows.`}</span>
                 </label>
@@ -182,7 +181,7 @@ export function CostPredictionSection({ fleetId, authKey, agentIds, fleetHourly,
                   <label className="wr-pred__field" htmlFor={tokId}>
                     <span className="wr-lbl">Token limit <span className="wr-cap" style={{ fontWeight: 400 }}>a day, optional</span></span>
                     <input id={tokId} className="wr-input" inputMode="numeric" value={tok} placeholder="e.g. 10000000"
-                      onChange={(e) => { setTok(e.target.value); if (error) setError(null); }}
+                      onChange={(e) => { setPicked(agent); setTok(e.target.value); if (error) setError(null); }}
                       aria-invalid={error?.field === 'tok' || undefined} aria-describedby={error?.field === 'tok' ? errId : undefined} />
                     <span className="wr-cap">{byTokens != null ? `${allowsText(byTokens, unit)} a day` : tokVal != null ? noRate : `Enter a token limit to see how many ${unit}s it allows.`}</span>
                   </label>

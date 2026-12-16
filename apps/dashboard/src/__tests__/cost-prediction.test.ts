@@ -249,3 +249,17 @@ describe('Cost prediction keeps its agent while who is near the budget changes',
     m.root.unmount();
   });
 });
+
+describe('Cost prediction follows the near agent until the person interacts', () => {
+  it('a calm first load, then a poll that puts b near its budget: the row opens on b', async () => {
+    const api = fakeApi(res([agent('a', { budgetUsd: 10, spentTodayUsd: 1 }), agent('b', { budgetUsd: 10, spentTodayUsd: 1 })]));
+    const m = await mount(api);
+    expect(m.button('Cost prediction').getAttribute('aria-expanded')).toBe('false');
+    api.list.mockResolvedValue(res([agent('a', { budgetUsd: 10, spentTodayUsd: 1 }), agent('b', { budgetUsd: 10, spentTodayUsd: 9 })]));
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await m.flush();
+    expect(m.button('Cost prediction').getAttribute('aria-expanded')).toBe('true');
+    expect((m.el.querySelector('select') as HTMLSelectElement).value).toBe('b');
+    m.root.unmount();
+  });
+});
