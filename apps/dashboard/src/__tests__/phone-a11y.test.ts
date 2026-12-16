@@ -25,6 +25,7 @@ vi.mock('@/lib/account', () => ({ getAccountClosing: async () => null, cancelAcc
 
 const { PhoneTabBar, TABS, MORE } = await import('@/components/PhoneTabBar');
 const { NAV } = await import('@/components/nav-items');
+const { BusinessCaseOn } = await import('@/lib/business-case-nav');
 const { AppShell } = await import('@/components/AppShell');
 const { SegmentedControl } = await import('@whiteroom/ui');
 const { AgentActions } = await import('@/components/home/AgentActions');
@@ -61,6 +62,14 @@ describe('phone tab bar', () => {
     expect(more.className).toContain('is-active');
     expect(more.getAttribute('aria-expanded')).toBe('false');
     expect(more.getAttribute('aria-controls')).toBe('wr-main-nav');
+  });
+
+  it('a business case page lights More only while Business case is in the menu (WR_ROI_NAV)', async () => {
+    nav.path = '/business-case/new';
+    await render(h(PhoneTabBar, { menuOpen: false, onMore: () => {} }));
+    expect(el.querySelector('button')!.className).not.toContain('is-active');
+    await render(h(BusinessCaseOn.Provider, { value: true }, h(PhoneTabBar, { menuOpen: false, onMore: () => {} })));
+    expect(el.querySelector('button')!.className).toContain('is-active');
   });
 
   it('More toggles the menu, and nothing else reads as current while it is open', async () => {

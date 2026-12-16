@@ -1,9 +1,11 @@
 'use client';
 
+import { useContext } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { isNavActive } from '@/lib/routes';
 import { NAV, NavIcon, type NavKey } from '@/components/nav-items';
+import { BusinessCaseOn } from '@/lib/business-case-nav';
 
 /**
  * On phones, the four pages people check most sit in the tab bar, in the
@@ -23,7 +25,9 @@ export const MORE = ITEMS.filter((i) => !TAB_KEYS.includes(i.key));
  */
 export function PhoneTabBar({ menuOpen, onMore }: { menuOpen: boolean; onMore: () => void }) {
   const pathname = usePathname();
-  const moreActive = MORE.some((i) => isNavActive(pathname, i.href, i.also));
+  // A hidden item (Business case with WR_ROI_NAV off) isn't in the menu, so its page doesn't light More.
+  const businessCase = useContext(BusinessCaseOn);
+  const moreActive = MORE.some((i) => (businessCase || i.key !== 'businessCase') && isNavActive(pathname, i.href, i.also));
   return (
     <nav className="wr-tabbar" aria-label="Main pages">
       {TABS.map((item) => {
