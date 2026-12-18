@@ -108,12 +108,14 @@ describe('the owner', () => {
     await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2 }));
     await click(button('All (5)'));
     const sections = [...el.querySelectorAll('[data-section]')];
-    expect(sections.map((s) => s.querySelector('h3')!.textContent)).toEqual(['CC1Control environment1 of 2 reviewed', 'CC2Communication and information0 of 1 reviewed', 'CC3Risk assessment0 of 1 reviewed', 'CC6Access0 of 1 reviewed', 'CC7System operations0 of 1 reviewed']);
+    expect(sections.map((s) => s.querySelector('h3')!.textContent)).toEqual(['CC1 Control environment 1 of 2 reviewed', 'CC2 Communication and information 0 of 1 reviewed', 'CC3 Risk assessment 0 of 1 reviewed', 'CC6 Access 0 of 1 reviewed', 'CC7 System operations 0 of 1 reviewed']);
     expect([...sections[0].querySelectorAll('[id^="request-"]')].map((b) => b.id)).toEqual(['request-CC1.1', 'request-CC1.2']);
     // A closed row: its state, why, who owns it, and a mark when WhiteRoom has facts for it.
     expect(row('CC1.2')!.textContent).toBe('›CC1.2 OversightIncomplete · No control written yet · Suggested owner: Security');
     expect(row('CC6.3')!.textContent).toContain('Owner: Dana Lee · Due Dec 22, 2026');
-    expect(row('CC6.3')!.textContent).toMatch(/1 WhiteRoom fact$/);
+    expect(row('CC6.3')!.textContent).toMatch(/2026 1 WhiteRoom fact$/);
+    // A section's rows sit one heading level under it.
+    expect(row('CC1.2')!.parentElement!.tagName).toBe('H4');
     // The filter for them, counted like the others.
     await click(button('WhiteRoom facts (2)'));
     expect([...el.querySelectorAll('[data-section] [id^="request-"]')].map((b) => b.id)).toEqual(['request-CC2.1', 'request-CC6.3']);
@@ -161,6 +163,26 @@ describe('the owner', () => {
     expect(button('Edit', body())).toBeTruthy();
     // One read: the request's reply holds the page's new numbers too.
     expect(api.evidenceGet.mock.calls.slice(reads)).toEqual([['f1', 'soc2', 'CC6.3']]);
+  });
+
+  it('only the newest read lands: a row’s slow read after a save never puts an older page back', async () => {
+    api.evidenceControlSave.mockResolvedValue(undefined);
+    await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2, criterion: 'CC6.3' }));
+    await click(button('Edit', el.querySelector('[data-request-detail="CC6.3"]')!));
+    // The row's read after the save is slow.
+    let land!: (v: ReturnType<typeof sampleEvidence>) => void;
+    api.evidenceGet.mockImplementationOnce(() => new Promise((ok) => { land = ok; }));
+    await click(button('Save', el.querySelector('[data-request-detail="CC6.3"]')!));
+    // Meanwhile a refused download reads the page again, and that newer read says 3 of 5.
+    api.evidenceExport.mockResolvedValue({ ok: false, reason: 'changed', text: 'Something was saved while the download was being made. Download again.' });
+    api.evidenceGet.mockResolvedValueOnce(sampleEvidence((v) => { v.counts = { ...v.counts, reviewed: 3 }; }));
+    await click(button('Download for your auditor'));
+    await click(button('Download'));
+    expect(text()).toContain('Reviewed by your reviewer3 of 5');
+    // The slow read lands last with the older numbers: the page keeps the newer ones.
+    await act(async () => { land({ ...sampleEvidence(), request: sampleDetail('CC6.3') }); });
+    await flush();
+    expect(text()).toContain('Reviewed by your reviewer3 of 5');
   });
 
   it('never saves over someone else’s control: a stale save offers Reload, not Save', async () => {
@@ -218,7 +240,7 @@ describe('the owner', () => {
     expect(el.querySelector('[role="alert"]')).toBeNull();
     expect(name().value).toBe('Northstar claims and payouts');
     await click(button('Save'));
-    // The save still names the revision the form was opened on, so the engine refuses it as stale: revision 4 is never overwritten unseen.
+    // The save still names the revision the form was opened on (the engine refuses that as stale), never the reloaded one.
     expect(api.evidenceScopeSave.mock.calls[1][2]).toMatchObject({ baseRev: 3, agentsHash: 'b'.repeat(64), body: { systemName: 'Northstar claims and payouts' } });
   });
 

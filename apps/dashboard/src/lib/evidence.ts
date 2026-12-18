@@ -167,19 +167,19 @@ const SECTION_NAMES: Record<string, Record<string, string>> = {
     CC6: 'Access', CC7: 'System operations', CC8: 'Change management', CC9: 'Risk mitigation',
   },
 };
-export interface EvidenceSection<T> { id: string; name: string | null; rows: T[] }
+interface EvidenceSection<T> { id: string; name: string | null; rows: T[] }
 
-/** Rows under their sections, in the catalog's order. */
+/** Rows under their sections, each section where its first row stands. A row whose id has no first part is a section of its own. */
 export function bySection<T extends { id: string }>(framework: string, rows: readonly T[]): Array<EvidenceSection<T>> {
-  const out: Array<EvidenceSection<T>> = [];
+  const out = new Map<string, EvidenceSection<T>>();
   for (const r of rows) {
     const dot = r.id.indexOf('.');
     const id = dot > 0 ? r.id.slice(0, dot) : r.id;
-    const last = out[out.length - 1];
-    if (last?.id === id) last.rows.push(r);
-    else out.push({ id, name: SECTION_NAMES[framework]?.[id] ?? null, rows: [r] });
+    const section = out.get(id);
+    if (section) section.rows.push(r);
+    else out.set(id, { id, name: SECTION_NAMES[framework]?.[id] ?? null, rows: [r] });
   }
-  return out;
+  return [...out.values()];
 }
 
 /** A closed row's line: why it is in its state. */

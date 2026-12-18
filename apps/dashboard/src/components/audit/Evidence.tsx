@@ -55,6 +55,7 @@ function saveFailure(e: unknown, fallback: string): Failure {
 
 type Failure = { text: string; stale: boolean; code?: string };
 type Read = typeof evidenceGet;
+type PageView = { ticket: () => number; show: (view: EvidenceView, ticket: number) => void };
 /** A reviewer's probe reply already shown once: a later mount reads again, so it never shows that reply's old counts. */
 const shownOnce = new WeakSet<EvidenceView>();
 
@@ -82,9 +83,15 @@ function useEvidence(fleetId: string, framework: string, read: Read, initial?: E
     if (first.current) { first.current = false; shownOnce.add(fresh!); return; }
     void load();
   }, [load, fresh]);
-  /** A view a request's own read brought back after a save: shown as is, and any read still out is dropped. */
-  const show = useCallback((view: EvidenceView) => { asks.current += 1; setState({ key: `${fleetId}/${framework}`, load: { kind: 'ok', view } }); }, [fleetId, framework]);
-  return { load: state.key === key ? state.load : { kind: 'loading' } as EvidenceLoad, reload: load, show };
+  /**
+   * A request's own read after a save brings the whole view back, so the page shows it without reading again.
+   * `ticket` is taken before that read and `show` lands it only if nothing asked since: like the page's own reads, only the newest lands.
+   */
+  const page = useMemo<PageView>(() => ({
+    ticket: () => ++asks.current,
+    show: (view, ticket) => { if (ticket === asks.current && current.current === `${fleetId}/${framework}`) setState({ key: `${fleetId}/${framework}`, load: { kind: 'ok', view } }); },
+  }), [fleetId, framework]);
+  return { load: state.key === key ? state.load : { kind: 'loading' } as EvidenceLoad, reload: load, page };
 }
 
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
@@ -98,7 +105,7 @@ export function EvidencePanel({ fleetId, framework, chooser = null, reviewer = f
   criterion?: string | null;
   initial?: EvidenceView; read?: Read;
 }) {
-  const { load, reload, show } = useEvidence(fleetId, framework.id, read, initial);
+  const { load, reload, page } = useEvidence(fleetId, framework.id, read, initial);
   const [editing, setEditing] = useState(false);
   const view = load.kind === 'ok' ? load.view : null;
   const on = view?.scope && view.scope.status !== 'draft';
@@ -115,7 +122,7 @@ export function EvidencePanel({ fleetId, framework, chooser = null, reviewer = f
         ? <ScopeEditor fleetId={fleetId} view={view} onReload={() => reload(true)} onDone={() => { setEditing(false); void reload(); }} onCancel={() => setEditing(false)} />
         : !on
           ? <NotSetUp view={view} reviewer={reviewer} onSet={() => setEditing(true)} />
-          : <EvidenceOn fleetId={fleetId} view={view} reviewer={reviewer} startOpen={criterion} onEditScope={() => setEditing(true)} onChanged={() => void reload(true)} onView={show} read={read} />)}
+          : <EvidenceOn fleetId={fleetId} view={view} reviewer={reviewer} startOpen={criterion} onEditScope={() => setEditing(true)} onChanged={() => void reload(true)} onView={page} read={read} />)}
     </div>
   );
 }
@@ -143,7 +150,7 @@ function Tile({ title, big, children }: { title: string; big: React.ReactNode; c
 
 function EvidenceOn({ fleetId, view, reviewer, startOpen, onEditScope, onChanged, onView, read }: {
   /** `onChanged`: read the page again, keeping what shows if that fails. `onView`: a newer view a row already read. */
-  fleetId: string; view: EvidenceView; reviewer: boolean; startOpen: string | null; onEditScope: () => void; onChanged: () => void; onView: (v: EvidenceView) => void; read: Read;
+  fleetId: string; view: EvidenceView; reviewer: boolean; startOpen: string | null; onEditScope: () => void; onChanged: () => void; onView: PageView; read: Read;
 }) {
   const c = view.counts, scope = view.scope!;
   const cov = coverageLines(view.coverage);
@@ -214,7 +221,7 @@ function ScopeCard({ view, reviewer, onEdit }: { view: EvidenceView; reviewer: b
 
 type Filter = 'attention' | 'facts' | 'all';
 
-function Requests({ fleetId, view, reviewer, startOpen, onChanged, onView, read }: { fleetId: string; view: EvidenceView; reviewer: boolean; startOpen: string | null; onChanged: () => void; onView: (v: EvidenceView) => void; read: Read }) {
+function Requests({ fleetId, view, reviewer, startOpen, onChanged, onView, read }: { fleetId: string; view: EvidenceView; reviewer: boolean; startOpen: string | null; onChanged: () => void; onView: PageView; read: Read }) {
   const [filter, setFilter] = useState<Filter>('attention');
   const [open, setOpen] = useState<string | null>(startOpen);
   const id = useId();
@@ -230,22 +237,26 @@ function Requests({ fleetId, view, reviewer, startOpen, onChanged, onView, read 
   const all = view.requests.filter((r) => !r.own);
   const total = view.counts.total, attention = all.filter(mine).length, withFacts = all.filter((r) => r.live.length > 0).length;
   // Sections only when the whole catalog's ids make some worth a heading: more than one, and not one per row.
-  const whole = bySection(view.framework.id, all).length;
-  const sections = whole > 1 && whole < all.length ? bySection(view.framework.id, catalog) : [];
-  // Each section's count is of the whole catalog, whatever the filter shows.
-  const reviewedOf = (section: string) => { const rows = all.filter((r) => r.id.startsWith(`${section}.`)); return `${rows.filter((r) => r.state === 'reviewed').length} of ${rows.length} reviewed`; };
+  const whole = bySection(view.framework.id, all);
+  const sections = whole.length > 1 && whole.length < all.length ? bySection(view.framework.id, catalog) : [];
+  // Each section's count is of the whole catalog, whatever the filter shows, and of what the tiles count: a row marked not applicable is in neither.
+  const reviewedOf = (section: string) => {
+    const rows = (whole.find((s) => s.id === section)?.rows ?? []).filter((r) => r.state !== 'not_applicable');
+    return `${rows.filter((r) => r.state === 'reviewed').length} of ${rows.length} reviewed`;
+  };
   // The address's request: the keyboard lands on its row.
   useEffect(() => { if (startOpen) document.getElementById(`request-${startOpen}`)?.focus(); }, [startOpen]);
-  const line = (r: EvidenceRequest, first: boolean) => {
+  /** `under`: the row sits under a section's heading, one level down. */
+  const line = (r: EvidenceRequest, first: boolean, under = false) => {
     const why = whyLine(r, view.facts, reviewer), who = r.owner ?? r.ownerRole;
     return (
-      <Disclosure key={r.id} first={first} heading id={`request-${r.id}`} label={<><span className={css.rid}>{requestIdWords(r.id)}</span> <span className={css.rtitle}>{r.title}</span></>}
+      <Disclosure key={r.id} first={first} heading level={under ? 4 : 3} id={`request-${r.id}`} label={<><span className={css.rid}>{requestIdWords(r.id)}</span> <span className={css.rtitle}>{r.title}</span></>}
         note={<>
           <span className={css.state} data-tone={STATE_TONE[r.state]}>{STATE_LABEL[r.state]}</span>
           {why && <> · {why}</>}
           {who && <> · {r.owner ? 'Owner' : 'Suggested owner'}: {who}</>}
           {r.dueDate && <> · Due {dayWords(r.dueDate)}</>}
-          {r.live.length > 0 && <span className={css.tag}>{counted(r.live.length, 'WhiteRoom fact')}</span>}
+          {r.live.length > 0 && <> <span className={css.tag}>{counted(r.live.length, 'WhiteRoom fact')}</span></>}
         </>}
         open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} controls={`${id}-${r.id}`}>
         <RequestBody fleetId={fleetId} framework={view.framework.id} request={r} view={view} reviewer={reviewer} known={known} onChanged={onChanged} onView={onView} read={read} />
@@ -264,12 +275,12 @@ function Requests({ fleetId, view, reviewer, startOpen, onChanged, onView, read 
       {shown.length === 0 && <p className={css.empty}>{filter === 'facts' ? 'WhiteRoom has no facts for these requests.' : reviewer ? 'Nothing is waiting for you.' : 'Nothing needs attention.'}</p>}
       {sections.length === 0 ? catalog.map((r, i) => line(r, i === 0 && !note)) : sections.map((sec) => (
         <section key={sec.id} data-section={sec.id}>
-          <h3 className={css.group}><span className={css.rid}>{sec.id}</span>{sec.name}<span>{reviewedOf(sec.id)}</span></h3>
-          {sec.rows.map((r) => line(r, false))}
+          <h3 className={css.group}><span className={css.rid}>{sec.id}</span> {sec.name} <span>{reviewedOf(sec.id)}</span></h3>
+          {sec.rows.map((r) => line(r, false, true))}
         </section>
       ))}
       {own.length > 0 && <h3 className={css.group}>Your own requests <span>{countsLine(view.ownCounts) || 'None'} · counted on their own</span></h3>}
-      {own.map((r) => line(r, false))}
+      {own.map((r) => line(r, false, true))}
     </Panel>
   );
 }
@@ -278,7 +289,7 @@ function Requests({ fleetId, view, reviewer, startOpen, onChanged, onView, read 
 
 function RequestBody({ fleetId, framework, request, view, reviewer, known, onChanged, onView, read }: {
   fleetId: string; framework: string; request: EvidenceRequest; view: EvidenceView; reviewer: boolean;
-  known: React.MutableRefObject<Record<string, string>>; onChanged: () => void; onView: (v: EvidenceView) => void; read: Read;
+  known: React.MutableRefObject<Record<string, string>>; onChanged: () => void; onView: PageView; read: Read;
 }) {
   const [detail, setDetail] = useState<EvidenceRequestDetail | 'error' | null>(null);
   const [names, setNames] = useState<Record<string, string>>(() => known.current);
@@ -291,11 +302,13 @@ function RequestBody({ fleetId, framework, request, view, reviewer, known, onCha
   /** `saved`: after a save here. The reply holds the whole page's new numbers too, so the page shows it without a second read. */
   const load = useCallback(async (saved = false) => {
     const n = ++asks.current;
+    const ticket = saved ? page.current.onView.ticket() : 0;
     try {
       const whole = await read(fleetId, framework, request.id);
+      // The page takes it even if this row has closed or asked again: it is the newest read of the page unless the ticket says otherwise.
+      if (saved) page.current.onView.show(whole, ticket);
       if (n !== asks.current) return;
       const got = whole.request!;
-      if (saved) page.current.onView(whole);
       setDetail(got);
       const ids = [...new Set([got.control?.preparedBy, ...got.decisions.map((d) => d.actor)].filter((x): x is string => !!x))];
       // Asked only for people not named yet.
