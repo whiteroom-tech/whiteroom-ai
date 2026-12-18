@@ -9,7 +9,7 @@ import type { PacksGetResult } from '@/lib/whiteroom/types';
 import { newSigner } from './support/export-engine';
 import { sampleEvidence, samplePacket } from './support/evidence-sample';
 
-const { evidenceExport, evidenceGet, evidenceReview, packsGet } = await import('@/lib/whiteroom/client');
+const { evidenceControlSave, evidenceExport, evidenceGet, evidenceReview, evidenceScopeSave, packsGet } = await import('@/lib/whiteroom/client');
 
 const signer = newSigner();
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -48,6 +48,33 @@ describe('reading evidence_get', () => {
     await evidenceReview('f1', 'soc2', { id: 'CC2.1', controlVersion: 2, factsDigest: 'd'.repeat(64), lastDecisionId: 7 }, 'accepted');
     expect(sent[1]).toMatchObject({ last_decision_id: 7, outcome: 'accepted' });
     expect(sent[1]).not.toHaveProperty('reason');
+  });
+});
+
+describe('the owner’s saves', () => {
+  it('sends a scope in the engine’s field names, with the revision and agent list it was edited from', async () => {
+    const v = sampleEvidence();
+    const sent = world({ success: true, changed: true, rev: 4, digest: 'e'.repeat(64) });
+    await evidenceScopeSave('f1', 'soc2', { baseRev: 3, agentsHash: v.agents.hash, body: v.scope!.body, out: v.scope!.agentsOut, status: 'on' });
+    const b = v.scope!.body;
+    expect(sent[0]).toEqual({
+      action: 'evidence_scope_save', fleet_id: 'f1', framework: 'soc2', base_rev: 3, agents_hash: v.agents.hash, status: 'on', out: v.scope!.agentsOut,
+      scope: { system_name: b.systemName, service: b.service, target_date: b.targetDate, providers: b.providers, own_requests: b.ownRequests, review_days: null, not_applicable: [] },
+    });
+    // The same scope again: saved nothing, and no error.
+    world({ success: true, changed: false, rev: 3, digest: 'e'.repeat(64) });
+    await expect(evidenceScopeSave('f1', 'soc2', { baseRev: 3, agentsHash: v.agents.hash, body: b, out: [], status: 'on' })).resolves.toBeUndefined();
+    world({ success: true });
+    await expect(evidenceScopeSave('f1', 'soc2', { baseRev: 3, agentsHash: v.agents.hash, body: b, out: [], status: 'on' })).rejects.toThrow(/Unexpected evidence_scope_save reply/);
+  });
+
+  it('sends a control in the engine’s field names, on the version it was edited from', async () => {
+    const body = { description: 'Tools that move money are blocked.', frequency: 'Monthly', owner: 'Dana Lee', dueDate: '2026-12-22', reliesOn: ['tagged_tools_blocked'], refs: [{ label: 'Permissions report', id: 'REC-1041', date: '2026-12-09' }] };
+    const sent = world({ success: true, criterion: 'CC6.3', version: 2 });
+    await evidenceControlSave('f1', 'soc2', 'CC6.3', 1, body);
+    expect(sent[0]).toEqual({ action: 'evidence_control_save', fleet_id: 'f1', framework: 'soc2', criterion: 'CC6.3', base_version: 1, description: body.description, frequency: 'Monthly', owner: 'Dana Lee', due_date: '2026-12-22', relies_on: ['tagged_tools_blocked'], refs: body.refs });
+    world({ success: true });
+    await expect(evidenceControlSave('f1', 'soc2', 'CC6.3', 1, body)).rejects.toThrow(/Unexpected evidence_control_save reply/);
   });
 });
 

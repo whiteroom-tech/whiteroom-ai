@@ -284,7 +284,7 @@ function RequestBody({ fleetId, framework, request, view, reviewer, onChanged }:
   const closed = view.scope!.status !== 'on';
   const done = () => { setEditing(false); setAsk(null); onChanged(); void load(); };
   const canDecide = reviewer && !closed && control !== null && detail.factsDigest !== null;
-  const canAccept = canDecide && detail.state !== 'gap' && detail.state !== 'incomplete' && detail.state !== 'reviewed';
+  const canAccept = canDecide && (detail.state === 'awaiting_review' || detail.state === 'stale');
   return (
     <div className={css.detail} data-request-detail={request.id}>
       {detail.reasons.length > 0 && <ul className={css.reasons}>{detail.reasons.map((r, i) => <li key={i}>{reasonText(r, view.facts)}</li>)}</ul>}

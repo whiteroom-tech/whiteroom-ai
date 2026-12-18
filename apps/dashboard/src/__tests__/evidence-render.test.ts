@@ -114,6 +114,20 @@ describe('the owner', () => {
     expect(input.body).toEqual(sampleEvidence().scope!.body);
   });
 
+  it('saves a control with what was typed on the version shown, then closes the form and reads again', async () => {
+    api.evidenceControlSave.mockResolvedValue(undefined);
+    await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2, criterion: 'CC6.3' }));
+    const body = () => el.querySelector('[data-request-detail="CC6.3"]')!;
+    await click(button('Edit', body()));
+    const reads = api.evidenceGet.mock.calls.length;
+    await click(button('Save', body()));
+    expect(api.evidenceControlSave).toHaveBeenCalledWith('f1', 'soc2', 'CC6.3', 1, sampleDetail('CC6.3').control!.body);
+    expect(button('Save', body())).toBeUndefined();
+    expect(button('Edit', body())).toBeTruthy();
+    // One read of the list and one of the request.
+    expect(api.evidenceGet.mock.calls.slice(reads)).toEqual([['f1', 'soc2'], ['f1', 'soc2', 'CC6.3']]);
+  });
+
   it('never saves over someone else’s control: a stale save offers Reload, not Save', async () => {
     api.evidenceControlSave.mockRejectedValue(new WhiteRoomApiError('HTTP 409', 409, 'Someone else changed this.', 'stale_version'));
     await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2, criterion: 'CC6.3' }));
@@ -173,6 +187,13 @@ describe('a reviewer', () => {
     expect(document.body.textContent).toContain('You are accepting the control and the evidence as shown now.');
     await click([...document.querySelectorAll('dialog button')].find((b) => b.textContent === 'Accept'));
     expect(api.evidenceReview).toHaveBeenCalledWith('f1', 'soc2', expect.objectContaining({ id: 'CC2.1', controlVersion: 1, factsDigest: 'd'.repeat(64), lastDecisionId: null }), 'accepted', undefined);
+  });
+
+  it('is offered Accept only on a request awaiting a decision', async () => {
+    api.evidenceGet.mockImplementation(async (_f: string, _fw: string, criterion?: string) => (criterion ? { ...sampleEvidence(), request: sampleDetail(criterion, { state: 'not_applicable' }) } : sampleEvidence()));
+    await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2, reviewer: true, criterion: 'CC2.1' }));
+    expect(el.querySelector('[data-request-detail="CC2.1"]')).not.toBeNull();
+    expect(button('Accept', el.querySelector('[data-request-detail="CC2.1"]')!)).toBeUndefined();
   });
 
   it('can return a request that isn’t ready, with a reason, but not accept it', async () => {
