@@ -18,7 +18,9 @@ const m = vi.hoisted(() => ({
   fleet: 'f1' as string | null,
 }));
 vi.mock('@/lib/agent-register-actions', () => ({ loadAgentRegister: async () => ({ ok: false, kind: 'hidden', error: 'test' }), saveAgentRegister: async () => ({ ok: false, error: 'test' }) }));
-vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), reviewsList: async (fleetId: string) => ({ fleetId, reviews: [], limit: 50 }) }));
+vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()),
+  // No evidence framework is offered in these tests: a reviewer's probe for one gets no answer.
+  evidenceGet: async () => { throw new Error('not offered'); }, reviewsList: async (fleetId: string) => ({ fleetId, reviews: [], limit: 50 }) }));
 vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: async () => ({}) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: m.replace }), usePathname: () => '/runs', useSearchParams: () => new URLSearchParams('') }));
 vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: m.fleet ? 'authenticated' : 'unauthenticated', fleetId: m.fleet }) }));

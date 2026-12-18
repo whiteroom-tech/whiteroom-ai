@@ -5,7 +5,7 @@
 // second time here. A plain module: no server-only imports.
 
 import { ROUTES } from '@/lib/routes';
-import { safeGet, safeSet } from '@/lib/safe-storage';
+import { safeGet, safeRemove, safeSet } from '@/lib/safe-storage';
 import { AREA_LABEL, type Area } from '@/lib/agent-register';
 import type {
   CounselReviewedOn, PackAgentItem, PackAgentType, PackCheckResult, PackCheckStatus, PackEvidence, PackLine, PackLinesTitle, PackQuestionResult, SignoffCoverage, PackRef, PackSource, PacksGetResult, PackStatusResult,
@@ -81,6 +81,24 @@ const packPickKey = (fleetId: string) => `wr_pack_pick:${fleetId}`;
 export const storedPackPick = (fleetId: string): string | null => safeGet(packPickKey(fleetId));
 /** Keeps a pick on Compliance checks for this fleet, for Home and Data & Risk to follow. */
 export const savePackPick = (fleetId: string, packId: string): void => safeSet(packPickKey(fleetId), packId);
+
+const frameworkPickKey = (fleetId: string) => `wr_framework_pick:${fleetId}`;
+/**
+ * The evidence framework (SOC 2) Compliance checks shows instead of an
+ * industry pack, or null. `asked` (the address, or a click) wins: a framework
+ * the fleet is offered shows, and an industry pack means none. With nothing
+ * asked, the framework last picked for this fleet in this browser, while it is
+ * still offered. Kept under its own key, apart from the pack pick Home and
+ * Data & Risk follow, and never passed to pickPack.
+ */
+export function pickFramework(data: PacksGetResult, asked: string | null, stored: string | null = null): { id: string; name: string } | null {
+  const list = data.frameworks ?? [];
+  if (asked) return list.find((f) => f.id === asked) ?? (offered(data, asked) ? null : list.find((f) => f.id === stored) ?? null);
+  return list.find((f) => f.id === stored) ?? null;
+}
+export const storedFrameworkPick = (fleetId: string): string | null => safeGet(frameworkPickKey(fleetId));
+/** Keeps a framework pick for this fleet; null (an industry pack was picked) clears it. */
+export const saveFrameworkPick = (fleetId: string, id: string | null): void => (id === null ? safeRemove(frameworkPickKey(fleetId)) : safeSet(frameworkPickKey(fleetId), id));
 
 const offered = (data: PacksGetResult, id: string | null): id is string => !!id && data.available.some((p) => p.id === id);
 const isOn = (data: PacksGetResult, id: string | null): id is string => offered(data, id) && data.on.some((o) => o.packId === id);

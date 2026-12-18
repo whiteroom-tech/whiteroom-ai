@@ -9,8 +9,8 @@ import 'server-only';
 import { fleetContacts } from '@/lib/agent-contacts';
 import { MAX_SENT_CONTACTS } from '@/lib/packs';
 
-/** The review actions whose rows include the contact row. */
-export const REVIEW_CONTACT_ACTIONS: ReadonlySet<string> = new Set(['review_get', 'review_signoff']);
+/** The actions whose rows include the contact row: a review's, and a framework's evidence (its agent_contact fact). */
+export const REVIEW_CONTACT_ACTIONS: ReadonlySet<string> = new Set(['review_get', 'review_signoff', 'evidence_get', 'evidence_review', 'evidence_export']);
 
 /**
  * The body with the server's ineligible_contacts for `fleetId` (its owner's

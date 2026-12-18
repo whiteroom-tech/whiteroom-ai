@@ -19,7 +19,9 @@ vi.mock('@/lib/review-actions', () => ({ reviewSignerNames: async () => ({}) }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/runs', useSearchParams: () => new URLSearchParams('') }));
 vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authenticated', fleetId: 'f1' }) }));
 vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
-vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), reviewsList: async (fleetId: string) => ({ fleetId, reviews: [], limit: 50 }), ...api }));
+vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()),
+  // No evidence framework is offered in these tests: a reviewer's probe for one gets no answer.
+  evidenceGet: async () => { throw new Error('not offered'); }, reviewsList: async (fleetId: string) => ({ fleetId, reviews: [], limit: 50 }), ...api }));
 
 const { AuditViewSwitch } = await import('@/components/audit/AuditTrailView');
 const { IndustryChecksBody, IndustryStatus, ReviewerIndustryView } = await import('@/components/audit/IndustryChecks');

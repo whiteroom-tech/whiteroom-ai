@@ -34,6 +34,10 @@
 // owner's: this route sends the hash stored with the entry, never the
 // browser's, and marks the entry noted once the engine accepts.
 //
+// A framework's evidence (SOC 2 evidence spec Rev 1.4.1): the owner's five
+// actions, and a reviewer's read and decision. Its contact fact is judged on
+// the owner's stored contacts, added here as for a review.
+//
 // The exam export (pack_export, Phase 4) is the owner's too (P4-2): the
 // browser names only the pack, and this route sends every register entry the
 // engine has recorded for the fleet, as stored, so each hashes to what the
@@ -63,6 +67,7 @@ import { REVIEW_CONTACT_ACTIONS, withReviewContacts } from '@/lib/review-contact
 import { industryPlanAllows, PLAN_GATED_ACTIONS } from '@/lib/industry-plan';
 import { INDUSTRY_PLAN_LINE, INDUSTRY_PLAN_LINE_REVIEWER, PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import { afterRegisterNoted, REGISTER_NOTED, registerNotedBody } from '@/lib/agent-register-noted';
+import { EVIDENCE_EXPORT } from '@/lib/evidence';
 import { LEFT_OUT_HEADER, leftOutHeader, namedBadEntry, PACK_EXPORT, PACK_EXPORT_TIMEOUT_MS, packExportBody } from '@/lib/industry-export-body';
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -214,7 +219,8 @@ export async function POST(req: Request) {
   try {
     upstream = await fetch(`${PROXY_URL}/api/white-room`, {
       method: 'POST',
-      signal: AbortSignal.timeout(allowed?.action === PACK_EXPORT ? PACK_EXPORT_TIMEOUT_MS : 15_000),
+      // The two signed downloads scan the fleet's agents afresh, so they get the longer wait.
+      signal: AbortSignal.timeout(allowed?.action === PACK_EXPORT || allowed?.action === EVIDENCE_EXPORT ? PACK_EXPORT_TIMEOUT_MS : 15_000),
       redirect: 'error',
       cache: 'no-store',
       headers,

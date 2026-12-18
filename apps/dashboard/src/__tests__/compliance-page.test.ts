@@ -20,6 +20,8 @@ vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => auth.value }));
 vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: api.read }));
 vi.mock('@/lib/whiteroom/client', async (orig) => ({
   ...(await orig<typeof import('@/lib/whiteroom/client')>()),
+  // No evidence framework is offered in these tests: a reviewer's probe for one gets no answer.
+  evidenceGet: async () => { throw new Error('not offered'); },
   reviewsList: async (fleetId: string) => ({ fleetId, reviews: [], limit: 50 }),
   reviewGet: api.reviewGet,
   packsGet: api.packsGet,

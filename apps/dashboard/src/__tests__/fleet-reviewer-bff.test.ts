@@ -70,8 +70,8 @@ const READS_AND_SIGNOFF = [
 ];
 
 describe('a fleet’s reviewer through the BFF', () => {
-  it('is allowed exactly five actions', () => {
-    expect([...REVIEWER_ACTIONS].sort()).toEqual(['agent_footprint', 'pack_status', 'review_get', 'review_signoff', 'reviews_list']);
+  it('is allowed exactly seven actions', () => {
+    expect([...REVIEWER_ACTIONS].sort()).toEqual(['agent_footprint', 'evidence_get', 'evidence_review', 'pack_status', 'review_get', 'review_signoff', 'reviews_list']);
   });
 
   it('reaches the review reads, sign-off and pack_status for their fleet with the owner’s token, the secret and their own id', async () => {
@@ -323,6 +323,62 @@ describe('a fleet’s reviewer through the BFF', () => {
       const { INDUSTRY_PLANS } = await import('@/lib/industry-plan-words');
       expect([...INDUSTRY_PLANS]).toEqual(['starter', 'pro', 'enterprise']);
       expect(await industryPlanAllows('owner')).toBe(true);
+    });
+  });
+
+  // SOC 2 evidence (spec Rev 1.4.1): a reviewer reads it and decides; the scope, a control and the download are the owner's.
+  describe('a framework’s evidence', () => {
+    const REVIEW = { action: 'evidence_review', fleet_id: 'f1', framework: 'soc2', criterion: 'CC1.3', control_version: 2, facts_digest: 'd'.repeat(64), last_decision_id: 4, outcome: 'accepted' };
+    beforeEach(() => { plan.mockReset().mockResolvedValue(true); });
+
+    it('reads and decides as the reviewer, with a numeric control version and the owner’s contacts', async () => {
+      expect((await call({ action: 'evidence_get', fleet_id: 'f1', framework: 'soc2', criterion: 'CC1.3', ineligible_contacts: ['made-up'], scope: { x: 1 } })).status).toBe(200);
+      expect(JSON.parse(sent().body)).toEqual({ action: 'evidence_get', fleet_id: 'f1', framework: 'soc2', criterion: 'CC1.3', ineligible_contacts: ['a-gone'] });
+      expect((await call({ ...REVIEW, reason: 'ok', status: 'on' })).status).toBe(200);
+      const { headers, body } = sent();
+      expect(JSON.parse(body)).toEqual({ ...REVIEW, reason: 'ok', ineligible_contacts: ['a-gone'] });
+      expect(headers).toMatchObject({ 'x-wr-dashboard-secret': 'dash-secret', 'x-wr-dashboard-user': 'reviewer', 'x-wr-dashboard-role': 'reviewer' });
+    });
+
+    it('refuses a decision whose numbers aren’t numbers, or that names no request', async () => {
+      for (const bad of [{ ...REVIEW, control_version: '2' }, { ...REVIEW, last_decision_id: null }, { ...REVIEW, control_version: 1.5 }, { ...REVIEW, criterion: undefined }, { ...REVIEW, framework: undefined }]) {
+        fetchMock.mockClear();
+        expect((await call(bad)).status).toBe(403);
+        expect(fetchMock).not.toHaveBeenCalled();
+      }
+    });
+
+    it('never sends a reviewer’s scope save, control save or download', async () => {
+      for (const action of ['evidence_scope_save', 'evidence_control_save', 'evidence_export']) {
+        // With no fleet session of their own, and with one for another fleet: refused either way.
+        expect((await call({ action, fleet_id: 'f1', framework: 'soc2' })).status).toBe(401);
+        m.cookie = 'tok-f9';
+        expect((await call({ action, fleet_id: 'f1', framework: 'soc2' })).status).toBe(403);
+        m.cookie = null;
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('is on the fleet owner’s plan, for the owner and a reviewer alike', async () => {
+      plan.mockResolvedValueOnce(false);
+      const res = await call({ action: 'evidence_get', fleet_id: 'f1', framework: 'soc2' });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ reason: 'plan_required' });
+      m.session = { user: { id: 'owner' } };
+      m.cookie = 'tok-f1';
+      plan.mockResolvedValueOnce(false);
+      expect(await (await call({ action: 'evidence_export', fleet_id: 'f1', framework: 'soc2', scope_rev: 1 })).json()).toMatchObject({ reason: 'plan_required' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('sends the owner’s five as the owner, with the stored contacts where a fact needs them', async () => {
+      m.session = { user: { id: 'owner' } };
+      m.cookie = 'tok-f1';
+      expect((await call({ action: 'evidence_export', fleet_id: 'f1', framework: 'soc2', scope_rev: 3, ineligible_contacts: ['made-up'] })).status).toBe(200);
+      expect(JSON.parse(sent().body)).toEqual({ action: 'evidence_export', fleet_id: 'f1', framework: 'soc2', scope_rev: 3, ineligible_contacts: ['a-gone'] });
+      expect(sent().headers).not.toHaveProperty('x-wr-dashboard-role');
+      expect((await call({ action: 'evidence_scope_save', fleet_id: 'f1', framework: 'soc2', base_rev: 0 })).status).toBe(200);
+      expect(JSON.parse(sent().body)).not.toHaveProperty('ineligible_contacts');
     });
   });
 });

@@ -43,6 +43,6 @@ export function _forgetPlans(): void { kept.clear(); }
 
 /**
  * The BFF actions gated on the plan: the reviews' reads, link and sign-off, pack_status, the footprint the review shows,
- * noting the agent register, the exam export (P4-1), Audit trail's compliance events, and where an agent operates. review_create stays free (Start a review).
+ * noting the agent register, the exam export (P4-1), Audit trail's compliance events, where an agent operates, and a framework's evidence. review_create stays free (Start a review).
  */
-export const PLAN_GATED_ACTIONS: ReadonlySet<string> = new Set(['reviews_list', 'review_get', 'review_link', 'review_signoff', 'pack_status', 'agent_footprint', 'agent_footprints', 'agent_register_noted', 'pack_export', 'compliance_events', 'agent_jurisdictions_get', 'agent_jurisdictions_set']);
+export const PLAN_GATED_ACTIONS: ReadonlySet<string> = new Set(['reviews_list', 'review_get', 'review_link', 'review_signoff', 'pack_status', 'agent_footprint', 'agent_footprints', 'agent_register_noted', 'pack_export', 'compliance_events', 'agent_jurisdictions_get', 'agent_jurisdictions_set', 'evidence_get', 'evidence_scope_save', 'evidence_control_save', 'evidence_review', 'evidence_export']);
