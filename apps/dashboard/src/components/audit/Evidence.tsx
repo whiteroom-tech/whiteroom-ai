@@ -21,7 +21,7 @@ import { PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import { ControlDeniedError, evidenceControlSave, evidenceExport, evidenceGet, evidenceReview, evidenceScopeSave, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { evidenceReportHtml } from '@/lib/evidence-report';
 import {
-  activityNote, bySection, COUNTED_STATES, countsLine, coverageLines, DOWNLOAD_FAILED, FACT_STATUS, incompleteWhy, KNOWN_AGENTS_LINE, MANAGEMENT_LINE, needsAttention, packetFileName, providerDecided, providerDecision,
+  activityNote, bySection, COUNTED_STATES, countsLine, coverageLines, DOWNLOAD_FAILED, FACT_STATUS, incompleteWhy, KNOWN_AGENTS_LINE, limitsOf, MANAGEMENT_LINE, needsAttention, packetFileName, providerDecided, providerDecision,
   reasonText, requestIdWords, STATE_LABEL, STATE_TONE, utcTime, whyLine,
   type CountedState, type EvidenceControl, type EvidenceProvider, type EvidenceRequest, type EvidenceRequestDetail, type EvidenceScopeBody, type EvidenceView, type SignedPacket,
 } from '@/lib/evidence';
@@ -48,7 +48,7 @@ function saveFailure(e: unknown, fallback: string): Failure {
   const stale = code === 'stale_rev' || code === 'agents_changed' || code === 'stale_version' || code === 'changed';
   if (e instanceof ControlDeniedError) return { text: e.message, stale, code };
   // The server route's own limit, not the engine's.
-  if (e instanceof WhiteRoomApiError && e.status === 413) return { text: 'That is too much to save at once. Leave fewer agents out, or shorten their reasons.', stale, code };
+  if (e instanceof WhiteRoomApiError && e.status === 413) return { text: 'That is too much to save at once. Leave fewer agents out, or give them one short shared reason.', stale, code };
   const named = e instanceof WhiteRoomApiError && e.reason && code && code !== 'bad_scope' && code !== 'bad_control';
   return { text: named ? e.reason! : fallback, stale, code };
 }
@@ -187,9 +187,17 @@ function EvidenceOn({ fleetId, view, reviewer, startOpen, onEditScope, onChanged
   );
 }
 
+/** Agents the scope's editor draws at once; the rest are found by its search. */
+const LISTED = 200;
+/** Agents the scope's card names; the rest are counted. */
+const NAMED = 30;
+
 function ScopeCard({ view, reviewer, onEdit }: { view: EvidenceView; reviewer: boolean; onEdit: () => void }) {
   const scope = view.scope!, b = scope.body, fw = view.framework;
   const [open, setOpen] = useState<string | null>(null);
+  // A long list names NAMED agents until asked for them all: a reviewer has no other place to read it.
+  const [all, setAll] = useState(false);
+  const named = all ? Infinity : NAMED;
   const id = useId();
   const fresh = view.agents.new;
   const undecided = b.providers.filter((p) => !providerDecided(p)).length;
@@ -206,8 +214,10 @@ function ScopeCard({ view, reviewer, onEdit }: { view: EvidenceView; reviewer: b
       )}
       {row('service', 'Service', b.systemName, undefined, <p style={body}>{b.service}</p>)}
       {row('agents', 'Agents', [`${scope.agentsIn.length.toLocaleString('en-US')} in scope`, scope.agentsOut.length > 0 && `${scope.agentsOut.length.toLocaleString('en-US')} left out`].filter(Boolean).join(' · '), undefined, <>
-        <p style={body}>In scope: {view.agents.in.map((a, i) => <span key={a.id}>{i > 0 && ', '}{a.name ? `${a.name} ` : ''}<span className={css.mono}>{a.id}</span></span>)}</p>
-        {scope.agentsOut.length > 0 && <ul className={`${css.list} ${css.plain}`}>{scope.agentsOut.map((a) => <li key={a.id}>Left out: <span className={css.mono}>{a.id}</span>. Reason: {a.reason}</li>)}</ul>}
+        <p style={body}>In scope: {view.agents.in.slice(0, named).map((a, i) => <span key={a.id}>{i > 0 && ', '}{a.name ? `${a.name} ` : ''}<span className={css.mono}>{a.id}</span></span>)}{view.agents.in.length > named && ` and ${(view.agents.in.length - named).toLocaleString('en-US')} more`}</p>
+        {scope.agentsOut.length > 0 && <ul className={`${css.list} ${css.plain}`}>{scope.agentsOut.slice(0, named).map((a) => <li key={a.id}>Left out: <span className={css.mono}>{a.id}</span>. Reason: {a.reason}</li>)}</ul>}
+        {scope.agentsOut.length > named && <p style={cap}>{(scope.agentsOut.length - named).toLocaleString('en-US')} more left out.</p>}
+        {!all && (view.agents.in.length > NAMED || scope.agentsOut.length > NAMED) && <div><Button size={28} onClick={() => setAll(true)}>Show all {(view.agents.in.length + scope.agentsOut.length).toLocaleString('en-US')} agents</Button></div>}
         <p style={cap}>{KNOWN_AGENTS_LINE}</p>
       </>)}
       {row('providers', 'Providers', b.providers.length === 0 ? 'None listed' : `${b.providers.length} listed · ${undecided ? `${undecided} not decided` : 'all decided'}`, undecided ? 'warn' : undefined,
@@ -526,13 +536,13 @@ const today = () => new Date().toISOString().slice(0, 10);
 const twice = (ids: string[]) => new Set(ids).size !== ids.length;
 
 /** One agent in the scope's list. Memoized: a fleet can list 2,000, and typing one reason redraws only its row. `reason` undefined: in scope. */
-const AgentRow = memo(function AgentRow({ id, name, isNew, reason, onChange }: { id: string; name: string | null; isNew: boolean; reason: string | undefined; onChange: (id: string, reason: string | undefined) => void }) {
+const AgentRow = memo(function AgentRow({ id, name, isNew, reason, max, onChange }: { id: string; name: string | null; isNew: boolean; reason: string | undefined; max: number; onChange: (id: string, reason: string | undefined) => void }) {
   const left = reason !== undefined;
   return (
     <li>
       <span className={css.agentName}>{name && <>{name} </>}<span className={css.mono}>{id}</span>{isNew && <StatusPill label="New" tone="warn" />}</span>
       <label className={css.check}><input type="checkbox" aria-label={`${id} in scope`} checked={!left} onChange={(e) => onChange(id, e.target.checked ? undefined : '')} /><span>In scope</span></label>
-      {left && <input className="wr-input" aria-label={`Why ${id} is left out`} placeholder="Why it is left out" maxLength={100} value={reason} onChange={(e) => onChange(id, e.target.value)} />}
+      {left && <input className="wr-input" aria-label={`Why ${id} is left out`} placeholder="Why it is left out" maxLength={max} value={reason} onChange={(e) => onChange(id, e.target.value)} />}
     </li>
   );
 });
@@ -563,21 +573,59 @@ function ScopeEditor({ fleetId, view, onReload, onDone, onCancel }: { fleetId: s
     return [...byId].map(([id, name]) => ({ id, name })).sort((x, y) => x.id.localeCompare(y.id));
   }, [view.agents, scope]);
   // Marked New only against a saved scope: on first set-up every agent would be.
-  const fresh = new Set(view.scope ? view.agents.new ?? [] : []);
-  const inCount = agents.filter((a) => !(a.id in out)).length;
+  const fresh = useMemo(() => new Set(view.scope ? view.agents.new ?? [] : []), [view.scope, view.agents.new]);
+  const lim = limitsOf(view);
+  const inCount = agents.filter((a) => !(a.id in out)).length, outCount = agents.length - inCount;
+  // The list: what the search and the choice show, drawn LISTED at a time.
+  const [find, setFind] = useState('');
+  const [show, setShow] = useState<'all' | 'in' | 'out'>('all');
+  const [sharedReason, setSharedReason] = useState('');
+  const noReasonYet = (id: string) => id in out && !out[id].trim();
+  /** Agents unticked one at a time in this edit: they keep their place at the top while a reason is typed. */
+  const [unticked, setUnticked] = useState<ReadonlySet<string>>(() => new Set());
+  /**
+   * An agent unticked here, or new to the scope, stays at the top whatever
+   * the search and the choice say: neither can be lost past the rows drawn or
+   * behind a filter, and a row doesn't move while its reason is typed.
+   */
+  const shown = useMemo(() => {
+    const q = find.trim().toLowerCase();
+    const first = (a: { id: string }) => (a.id in out && (unticked.has(a.id) || !out[a.id].trim())) || fresh.has(a.id);
+    const fits = agents.filter((a) => !first(a) && (show === 'all' || (show === 'out') === (a.id in out)) && (!q || a.id.toLowerCase().includes(q) || !!a.name?.toLowerCase().includes(q)));
+    return [...agents.filter(first), ...fits];
+  }, [agents, find, show, out, fresh, unticked]);
+  const missing = agents.filter((a) => noReasonYet(a.id)).length;
+  // The shown agents the shared reason would reach: those in scope, and those left out with no reason yet. A typed reason is never replaced.
+  const toLeave = shown.filter((a) => !out[a.id]?.trim()).length, toPutBack = shown.filter((a) => a.id in out).length;
+  /** What was left out before the last change to all shown, for Undo. */
+  const [before, setBefore] = useState<Record<string, string> | null>(null);
+  /** Every agent shown, not only those drawn: left out under one reason, or put back. */
+  const setShown = (reason: string | undefined) => {
+    setBefore(out);
+    setOut((o) => {
+      const n = { ...o };
+      for (const a of shown) { if (reason === undefined) delete n[a.id]; else if (!n[a.id]?.trim()) n[a.id] = reason; }
+      return n;
+    });
+  };
   const days = reviewDays.trim() === '' ? null : Number(reviewDays);
   // A draft needs this too: an agent left out with no reason would be saved as in scope.
-  const noReason = Object.values(out).some((r) => !r.trim()) ? 'Give a reason for each agent left out.' : null;
+  const noReason = missing > 0 ? `Give a reason for ${missing === 1 ? 'the agent' : `each of the ${missing.toLocaleString('en-US')} agents`} left out without one. ${missing === 1 ? 'It is' : 'They are'} at the top of the list.` : null;
+  // What is wrong with the agents: said on their step as well as before a save.
+  const agentProblem = inCount === 0 ? 'Put at least one agent in scope.'
+    : inCount > lim.agentsIn ? `A scope holds at most ${lim.agentsIn.toLocaleString('en-US')} agents. Leave ${(inCount - lim.agentsIn).toLocaleString('en-US')} out.`
+    : outCount > lim.agentsOut ? `At most ${lim.agentsOut.toLocaleString('en-US')} agents can be left out. Put ${(outCount - lim.agentsOut).toLocaleString('en-US')} back in scope.`
+    : noReason;
   const problem = !systemName.trim() || !service.trim() || !targetDate ? 'Add the system name, what the service does and a target date.'
-    : inCount === 0 ? 'Put at least one agent in scope.'
-    : inCount > 500 ? `A scope holds at most 500 agents. Leave ${(inCount - 500).toLocaleString('en-US')} out.`
-    : noReason ? noReason
+    : agentProblem ? agentProblem
     : providers.some((p) => !p.name.trim()) ? 'Name each provider, or remove it.'
     : twice(providers.map((p) => p.name.trim().toLowerCase())) ? 'List each provider once.'
     : twice(own.map((o) => o.id.trim())) ? 'Give each of your own requests its own id.'
     : own.some((o) => !/^[A-Za-z0-9_.-]{1,40}$/.test(o.id) || !o.title.trim()) ? 'Each of your own requests needs an id (letters, digits, dot, dash, underscore) and a title.'
     : days !== null && (!Number.isInteger(days) || days < 1 || days > 730) ? 'Review again after a whole number of days, from 1 to 730.'
     : null;
+
+  const said = step === 2 || wasOn ? problem : step === 1 ? agentProblem : noReason;
 
   async function save(status: 'draft' | 'on' | 'off') {
     if (busy) return;
@@ -592,7 +640,7 @@ function ScopeEditor({ fleetId, view, onReload, onDone, onCancel }: { fleetId: s
       notApplicable: b?.notApplicable ?? [],
     };
     try {
-      await evidenceScopeSave(fleetId, view.framework.id, { baseRev: openedRev, agentsHash: view.agents.hash, body: next, out: Object.entries(out).filter(([, r]) => r.trim()).map(([id, reason]) => ({ id, reason: reason.trim() })), status });
+      await evidenceScopeSave(fleetId, view.framework.id, { baseRev: openedRev, agentsHash: view.agents.hash, body: next, out: Object.entries(out).filter(([, r]) => r.trim()).map(([id, reason]) => ({ id, reason: reason.trim() })), status, grouped: view.limits !== undefined });
       onDone();
     } catch (e) {
       setFailed(saveFailure(e, 'Couldn’t save the scope. Nothing changed. Check each step and try again.'));
@@ -601,7 +649,12 @@ function ScopeEditor({ fleetId, view, onReload, onDone, onCancel }: { fleetId: s
   }
   const setProvider = (i: number, p: EvidenceProvider) => setProviders(providers.map((x, k) => (k === i ? p : x)));
   /** `reason` undefined: back in scope. */
-  const setAgent = useCallback((id: string, reason: string | undefined) => setOut((o) => { const n = { ...o }; if (reason === undefined) delete n[id]; else n[id] = reason; return n; }), []);
+  const setAgent = useCallback((id: string, reason: string | undefined) => {
+    // A change by hand ends Undo: it would take that change back too.
+    setBefore(null);
+    if (reason === '') setUnticked((u) => new Set(u).add(id));
+    setOut((o) => { const n = { ...o }; if (reason === undefined) delete n[id]; else n[id] = reason; return n; });
+  }, []);
   return (
     <Panel title={wasOn || off ? 'Edit scope' : 'Set scope'} count={scope?.status === 'draft' ? 'Draft saved' : undefined}>
       <div className={css.form} data-scope-step={step}>
@@ -616,12 +669,26 @@ function ScopeEditor({ fleetId, view, onReload, onDone, onCancel }: { fleetId: s
         )}
         {step === 1 && (
           <>
-            <p style={cap}>WhiteRoom knows {counted(agents.length, 'agent')} on this fleet: registered, or seen calling in the last 30 days. Leave one out only with a reason.</p>
+            <p style={cap}>WhiteRoom knows {agents.length.toLocaleString('en-US')} {agents.length === 1 ? 'agent' : 'agents'} on this fleet: registered, or seen calling in the last 30 days. Leave one out only with a reason.</p>
             {view.agents.new === null && <p className={css.alert} data-tone="warn">The agent scan was cut short, so WhiteRoom couldn’t check for new agents.</p>}
-            <ul className={css.agents} aria-label="Agents">
-              {agents.map((a) => <AgentRow key={a.id} id={a.id} name={a.name} isNew={fresh.has(a.id)} reason={out[a.id]} onChange={setAgent} />)}
-            </ul>
-            <p style={cap}>{inCount.toLocaleString('en-US')} in scope · {(agents.length - inCount).toLocaleString('en-US')} left out · at most 500 in scope</p>
+            {/* A long list: find agents, then decide on all of them at once. */}
+            {(agents.length > 20 || find !== '' || show !== 'all') && (
+              <div className={css.bulk} data-agent-tools>
+                <input className="wr-input" type="search" aria-label="Find agents" placeholder="Find agents by name or id" value={find} onChange={(e) => setFind(e.target.value)} />
+                <SegmentedControl<'all' | 'in' | 'out'> label="Show agents" size={26} value={show} onChange={setShow} options={[{ value: 'all', label: 'All' }, { value: 'in', label: 'In scope' }, { value: 'out', label: 'Left out' }]} />
+                <input className="wr-input" aria-label="One reason for all shown" placeholder="One reason for all shown" maxLength={lim.outReason} value={sharedReason} onChange={(e) => setSharedReason(e.target.value)} />
+                <Button size={32} disabled={!sharedReason.trim() || toLeave === 0} onClick={() => setShown(sharedReason.trim())}>Leave out {toLeave.toLocaleString('en-US')} shown</Button>
+                <Button size={32} variant="ghost" disabled={toPutBack === 0} onClick={() => setShown(undefined)}>Put {toPutBack.toLocaleString('en-US')} back</Button>
+                {before && <Button size={32} variant="ghost" onClick={() => { setOut(before); setBefore(null); }}>Undo</Button>}
+              </div>
+            )}
+            {shown.length === 0 ? <p style={cap}>No agent matches.</p> : (
+              <ul className={css.agents} aria-label="Agents">
+                {shown.slice(0, LISTED).map((a) => <AgentRow key={a.id} id={a.id} name={a.name} isNew={fresh.has(a.id)} reason={out[a.id]} max={lim.outReason} onChange={setAgent} />)}
+              </ul>
+            )}
+            {shown.length > LISTED && <p style={cap}>Showing the first {LISTED} of {shown.length.toLocaleString('en-US')}. Find agents to see the others. Leave out and Put back act on all {shown.length.toLocaleString('en-US')}.</p>}
+            <p style={cap}>{inCount.toLocaleString('en-US')} in scope · {outCount.toLocaleString('en-US')} left out · at most {lim.agentsIn.toLocaleString('en-US')} in scope</p>
           </>
         )}
         {step === 2 && (
@@ -666,7 +733,7 @@ function ScopeEditor({ fleetId, view, onReload, onDone, onCancel }: { fleetId: s
         </div>
         {wasOn && <p style={cap}>Saving a change sends every reviewed request back to your reviewer.</p>}
         {!wasOn && step === 2 && <p style={cap}>Turning it on changes no rule.</p>}
-        {(step === 2 || wasOn ? problem : noReason) && <p style={cap} data-scope-problem>{step === 2 || wasOn ? problem : noReason}</p>}
+        {said && <p style={cap} data-scope-problem>{said}</p>}
         {failed && (
           <p role="alert" className={css.alert}>
             {failed.code === 'stale_rev' ? 'Someone else changed the scope. Reload to see it; what you typed here won’t be kept.' : failed.text}
@@ -680,7 +747,7 @@ function ScopeEditor({ fleetId, view, onReload, onDone, onCancel }: { fleetId: s
           {(step === 2 || wasOn) && <Button variant="primary" size={36} busy={busy === 'on'} busyLabel="Saving…" disabled={!!problem || (!!busy && busy !== 'on')} onClick={() => void save('on')}>{wasOn ? 'Save' : 'Turn on'}</Button>}
           {!wasOn && !off && <Button size={36} busy={busy === 'draft'} busyLabel="Saving…" disabled={!!noReason || (!!busy && busy !== 'draft')} onClick={() => void save('draft')}>Save draft</Button>}
           <Button size={36} variant="ghost" disabled={!!busy} onClick={onCancel}>Cancel</Button>
-          {wasOn && <Button size={36} variant="ghost" className={css.off} busy={busy === 'off'} busyLabel="Turning off…" disabled={!!busy && busy !== 'off'} onClick={() => void save('off')}>Turn off</Button>}
+          {wasOn && <Button size={36} variant="ghost" className={css.off} busy={busy === 'off'} busyLabel="Turning off…" disabled={!!noReason || (!!busy && busy !== 'off')} onClick={() => void save('off')}>Turn off</Button>}
         </div>
       </div>
     </Panel>

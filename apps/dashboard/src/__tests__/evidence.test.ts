@@ -2,7 +2,7 @@
 // engine's reply, the words about it, which body the Pack chooser picks, the
 // packet's signature check in the browser, and the auditor's readable report.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { activityNote, bySection, countsLine, coverageLines, incompleteWhy, needsAttention, packetFileName, packetRefusal, readEvidence, readSignedPacket, reasonText, requestIdWords, whyLine } from '@/lib/evidence';
+import { activityNote, bySection, countsLine, groupedOut, limitsOf, coverageLines, incompleteWhy, needsAttention, packetFileName, packetRefusal, readEvidence, readSignedPacket, reasonText, requestIdWords, whyLine } from '@/lib/evidence';
 import { evidenceReportHtml } from '@/lib/evidence-report';
 import { pickFramework, pickPack } from '@/lib/packs';
 import type { PacksGetResult } from '@/lib/whiteroom/types';
@@ -83,6 +83,31 @@ describe('the owner’s saves', () => {
     expect(sent[0]).toEqual({ action: 'evidence_control_save', fleet_id: 'f1', framework: 'soc2', criterion: 'CC6.3', base_version: 1, description: body.description, frequency: 'Monthly', owner: 'Dana Lee', due_date: '2026-12-22', relies_on: ['tagged_tools_blocked'], refs: body.refs });
     world({ success: true });
     await expect(evidenceControlSave('f1', 'soc2', 'CC6.3', 1, body)).rejects.toThrow(/Unexpected evidence_control_save reply/);
+  });
+});
+
+describe('a large fleet', () => {
+  it('reads the engine’s limits, and an earlier engine’s as they were', () => {
+    expect(limitsOf(sampleEvidence())).toEqual({ agentsIn: 500, agentsOut: 1500, outReason: 100 });
+    const v = readEvidence({ ...sampleEvidence(), limits: { agentsIn: 2000, agentsOut: 2000, outReason: 100 } }, 'f1')!;
+    expect(limitsOf(v).agentsIn).toBe(2000);
+    expect(readEvidence({ ...sampleEvidence(), limits: { agentsIn: 'many' } }, 'f1')).toBeNull();
+    // A limit of nothing would leave no reason typeable.
+    expect(readEvidence({ ...sampleEvidence(), limits: { agentsIn: 2000, agentsOut: 2000, outReason: 0 } }, 'f1')).toBeNull();
+  });
+
+  it('sends agents that share a reason as one entry, only to an engine that takes it', async () => {
+    expect(groupedOut([{ id: 'a', reason: 'Retired' }, { id: 'b', reason: 'Test agent' }, { id: 'c', reason: 'Retired' }])).toEqual([{ ids: ['a', 'c'], reason: 'Retired' }, { id: 'b', reason: 'Test agent' }]);
+    const v = sampleEvidence();
+    const out = Array.from({ length: 1500 }, (_, i) => ({ id: `claims-agent-${i}`, reason: 'Retired with the old claims system' }));
+    const sent = world({ success: true, changed: true, rev: 4 });
+    await evidenceScopeSave('f1', 'soc2', { baseRev: 3, agentsHash: v.agents.hash, body: v.scope!.body, out, status: 'on', grouped: true });
+    expect(sent[0].out).toEqual([{ ids: out.map((a) => a.id), reason: 'Retired with the old claims system' }]);
+    // 1,500 agents left out for one reason fit the server route's 64 KB limit; one entry each would not.
+    expect(JSON.stringify(sent[0]).length).toBeLessThan(64 * 1024);
+    expect(JSON.stringify(out).length).toBeGreaterThan(64 * 1024);
+    await evidenceScopeSave('f1', 'soc2', { baseRev: 3, agentsHash: v.agents.hash, body: v.scope!.body, out: out.slice(0, 2), status: 'on' });
+    expect(sent[1].out).toEqual(out.slice(0, 2));
   });
 });
 
@@ -178,7 +203,7 @@ describe('the packet in the browser', () => {
 
   it('says why a download was refused', async () => {
     world({ error: 'The packet is too large to download.', reason: 'export_too_large', detail: ['agents'] }, 413);
-    expect(await evidenceExport('f1', 'soc2', 3)).toEqual({ ok: false, reason: 'export_too_large', text: 'The scope holds more than 500 agents, so it can’t be downloaded. Leave some out.' });
+    expect(await evidenceExport('f1', 'soc2', 3)).toEqual({ ok: false, reason: 'export_too_large', text: 'The scope holds more agents than a download can, so it can’t be downloaded. Leave some out.' });
     world({ error: 'This changed since you opened it. Reload and try again.', reason: 'changed' }, 409);
     expect(await evidenceExport('f1', 'soc2', 3)).toMatchObject({ ok: false, reason: 'changed', text: 'Something was saved while the download was being made. Download again.' });
     world({ error: 'Another download is running. Try again in a minute.', reason: 'export_busy' }, 429);

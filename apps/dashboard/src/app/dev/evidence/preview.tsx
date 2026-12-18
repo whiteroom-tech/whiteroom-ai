@@ -11,6 +11,7 @@ import type { EvidenceCounts, EvidenceFact, EvidenceRequest, EvidenceView } from
 /**
  * The SOC 2 view on made-up data. ?role=reviewer: as a fleet's reviewer.
  * ?state=first: before a scope is saved. ?open=<request id>: that row open.
+ * ?agents=<n>: a fleet of that many agents (2 to 5,000), for the scope's long list.
  * Saves go to the real route, which a preview has none of, so they fail.
  */
 const FLEET = 'sample-fleet';
@@ -57,17 +58,19 @@ function counts(rows: EvidenceRequest[]): EvidenceCounts {
   return c;
 }
 
-function sample(first: boolean, criterion?: string): EvidenceView {
-  const rows = requests(), named = AGENTS.map((id, i) => ({ id, name: i % 2 ? null : id.replace(/-/g, ' ') }));
+function sample(first: boolean, criterion: string | undefined, many: number): EvidenceView {
+  const ids = many > 0 ? Array.from({ length: many }, (_, i) => `${AGENTS[i % AGENTS.length]}-${String(i).padStart(4, '0')}`) : AGENTS;
+  const rows = requests(), named = ids.map((id, i) => ({ id, name: i % 2 ? null : id.replace(/-/g, ' ') }));
   const one = criterion ? rows.find((r) => r.id === criterion) : undefined;
   return {
     fleetId: FLEET,
     framework: { id: 'soc2', name: 'SOC 2', categories: [{ id: 'CC', label: 'Security' }], requests: 33, withFacts: 7, vendor: { name: 'WhiteRoom', line: 'WhiteRoom’s controls are documented and it is preparing for a SOC 2 Type 1 report. No report has been issued.' } },
     scope: first ? null : {
-      rev: 2, status: 'on', createdBy: 'owner', createdAt: '2026-12-10T09:00:00.000Z', agentsIn: AGENTS.slice(0, 5), agentsOut: [{ id: AGENTS[5], reason: 'Test agent, no production tools' }],
+      rev: 2, status: 'on', createdBy: 'owner', createdAt: '2026-12-10T09:00:00.000Z', agentsIn: ids.slice(0, -1), agentsOut: [{ id: ids[ids.length - 1], reason: 'Test agent, no production tools' }],
       body: { systemName: 'Sample claims service', service: 'Takes in claims and prepares payouts for a person to approve.', targetDate: '2026-12-31', providers: [{ name: 'Anthropic', subservice: true, method: 'carve_out', note: '' }], ownRequests: [{ id: 'VND-1', title: 'Vendor review is current' }], reviewDays: null, notApplicable: [] },
     },
-    agents: { expected: named, hash: 'a'.repeat(64), new: [], in: named.slice(0, 5) },
+    agents: { expected: named, hash: 'a'.repeat(64), new: [], in: named.slice(0, -1) },
+    limits: { agentsIn: 2000, agentsOut: 2000, outReason: 100 },
     settingsReadAt: '2026-12-18T15:04:00.000Z', agentsScannedAt: '2026-12-18T15:00:00.000Z',
     coverage: { windowDays: 30, callsNotRecorded: 0, unnamedCalls: 0, recordingOn: true, scanLimitHit: false, scanTimedOut: false, retiredSeenCalling: [], knownAgents: { status: 'reconciled', why: [] }, activity: { status: 'no_gaps_found', why: [] } },
     counts: counts(rows.filter((r) => !r.own)), ownCounts: counts(rows.filter((r) => r.own)),
@@ -85,7 +88,8 @@ function sample(first: boolean, criterion?: string): EvidenceView {
 export function EvidencePreview() {
   const q = useSearchParams();
   const reviewer = q.get('role') === 'reviewer', first = q.get('state') === 'first';
-  const read = useCallback(async (_fleet: string, _framework: string, criterion?: string) => sample(first, criterion), [first]);
+  const n = Math.floor(Number(q.get('agents')) || 0), many = n < 2 ? 0 : Math.min(5000, n);
+  const read = useCallback(async (_fleet: string, _framework: string, criterion?: string) => sample(first, criterion, many), [first, many]);
   const chooser = (
     <PackChooser packs={[{ id: 'insurance', name: 'Insurance' }, { id: 'investment', name: 'Investment firms' }]} frameworks={[{ id: 'soc2', name: 'SOC 2' }]} value="soc2" onChange={() => {}} />
   );
@@ -94,7 +98,7 @@ export function EvidencePreview() {
       <div className="wr-runs-page">
         <PageHeader title="Compliance checks" fleetId={FLEET} badge={reviewer ? <span className="wr-agent-cap">Reviewer</span> : undefined} />
         <div className="wr-page-body wr-page-body--pad" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
-          <EvidencePanel key={`${reviewer}/${first}`} fleetId={FLEET} framework={{ id: 'soc2', name: 'SOC 2' }} chooser={chooser} reviewer={reviewer} criterion={q.get('open')} read={read} />
+          <EvidencePanel key={`${reviewer}/${first}/${many}`} fleetId={FLEET} framework={{ id: 'soc2', name: 'SOC 2' }} chooser={chooser} reviewer={reviewer} criterion={q.get('open')} read={read} />
         </div>
       </div>
     </AppShell>

@@ -66,6 +66,9 @@
 .steps button { min-height: 32px; padding: 4px 12px; border: 1px solid var(--line2); border-radius: 99px; background: none; font: inherit; font-size: var(--fs-sm); color: var(--tx2); cursor: pointer; }
 .steps button[aria-current="step"] { border-color: var(--brand); color: var(--tx); font-weight: 600; background: var(--brand-dim); }
 .steps button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* A long list's tools: find, choose, and decide on all shown at once. */
+.bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bulk :global(.wr-input) { flex: 1 1 200px; min-width: 0; }
 .agents { margin: 0; padding: 0; list-style: none; max-height: 360px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
 .agents li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 12px; border-top: 1px solid var(--line); }
 .agents li:first-child { border-top: 0; }

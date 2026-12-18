@@ -9,7 +9,7 @@ import { complianceWords } from '@/lib/packs';
 import { parseKeyUsage, type KeyUsageState } from '@/lib/key-usage';
 import { readCodes } from '@/lib/where';
 import { checkSignature, type SignatureCheck, type TrustedKeys } from '@/lib/export-verify';
-import { BAD_PACKET_SIGNATURE, EVIDENCE_EXPORT, PACKET_KIND, PACKET_SCHEMA, packetRefusal, readEvidence, readSignedPacket, type EvidenceControl, type EvidenceRequestDetail, type EvidenceScopeBody, type EvidenceView, type SignedPacket } from '@/lib/evidence';
+import { BAD_PACKET_SIGNATURE, EVIDENCE_EXPORT, groupedOut, PACKET_KIND, PACKET_SCHEMA, packetRefusal, readEvidence, readSignedPacket, type EvidenceControl, type EvidenceRequestDetail, type EvidenceScopeBody, type EvidenceView, type SignedPacket } from '@/lib/evidence';
 import { BAD_SIGNATURE_TEXT, exportRefusal, LEFT_OUT_HEADER, leftOutOf, readSignedExport, type ExportRefusal, type LeftOut, type SignedExport } from '@/lib/industry-export';
 import { AGENT_KEY_MODES, IDENTITY_NAME_SOURCES, identityCredential, isUnboundCredential, type AgentKeyMode, type AgentKeyReadiness, type AgentKeyRuleResult, type IdentityMixRow, type ReadinessBlocker, type UnboundCredential } from '@/lib/agent-identity';
 import type {
@@ -2272,13 +2272,17 @@ export async function evidenceGet(fleetId: string, framework: string, criterion?
 }
 
 /** What a scope save sends: the body, the agents left out, and the revision and agent list it was edited from. */
-export interface EvidenceScopeInput { baseRev: number; agentsHash: string; body: EvidenceScopeBody; out: Array<{ id: string; reason: string }>; status: 'draft' | 'on' | 'off' }
+export interface EvidenceScopeInput {
+  baseRev: number; agentsHash: string; body: EvidenceScopeBody; out: Array<{ id: string; reason: string }>; status: 'draft' | 'on' | 'off';
+  /** The engine takes agents that share a reason as one entry (it says its limits): a long list is sent that way. */
+  grouped?: boolean;
+}
 
 /** Saves a scope revision. Owner only. The same scope again saves nothing and is no error. */
 export async function evidenceScopeSave(fleetId: string, framework: string, input: EvidenceScopeInput): Promise<void> {
   const b = input.body;
   const r = await apiCall<{ success?: unknown; changed?: unknown; rev?: unknown }>({
-    action: 'evidence_scope_save', fleet_id: fleetId, framework, base_rev: input.baseRev, agents_hash: input.agentsHash, status: input.status, out: input.out,
+    action: 'evidence_scope_save', fleet_id: fleetId, framework, base_rev: input.baseRev, agents_hash: input.agentsHash, status: input.status, out: input.grouped ? groupedOut(input.out) : input.out,
     scope: { system_name: b.systemName, service: b.service, target_date: b.targetDate, providers: b.providers, own_requests: b.ownRequests, review_days: b.reviewDays, not_applicable: b.notApplicable },
   });
   if (r?.success !== true || typeof r.changed !== 'boolean' || !num(r.rev)) throw unreadable('evidence_scope_save');
