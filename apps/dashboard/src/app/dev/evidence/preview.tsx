@@ -11,7 +11,7 @@ import type { EvidenceCounts, EvidenceFact, EvidenceRequest, EvidenceView } from
 /**
  * The SOC 2 view on made-up data. ?role=reviewer: as a fleet's reviewer.
  * ?state=first: before a scope is saved. ?open=<request id>: that row open.
- * ?agents=<n>: a fleet of that many agents (up to 5,000), for the scope's long list.
+ * ?agents=<n>: a fleet of that many agents (2 to 5,000), for the scope's long list.
  * Saves go to the real route, which a preview has none of, so they fail.
  */
 const FLEET = 'sample-fleet';
@@ -88,7 +88,7 @@ function sample(first: boolean, criterion: string | undefined, many: number): Ev
 export function EvidencePreview() {
   const q = useSearchParams();
   const reviewer = q.get('role') === 'reviewer', first = q.get('state') === 'first';
-  const many = Math.min(5000, Math.max(0, Math.floor(Number(q.get('agents')) || 0)));
+  const n = Math.floor(Number(q.get('agents')) || 0), many = n < 2 ? 0 : Math.min(5000, n);
   const read = useCallback(async (_fleet: string, _framework: string, criterion?: string) => sample(first, criterion, many), [first, many]);
   const chooser = (
     <PackChooser packs={[{ id: 'insurance', name: 'Insurance' }, { id: 'investment', name: 'Investment firms' }]} frameworks={[{ id: 'soc2', name: 'SOC 2' }]} value="soc2" onChange={() => {}} />

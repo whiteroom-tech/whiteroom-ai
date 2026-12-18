@@ -581,17 +581,19 @@ function ScopeEditor({ fleetId, view, onReload, onDone, onCancel }: { fleetId: s
   const [show, setShow] = useState<'all' | 'in' | 'out'>('all');
   const [sharedReason, setSharedReason] = useState('');
   const noReasonYet = (id: string) => id in out && !out[id].trim();
+  /** Agents unticked one at a time in this edit: they keep their place at the top while a reason is typed. */
+  const [unticked, setUnticked] = useState<ReadonlySet<string>>(() => new Set());
   /**
-   * An agent left out with no reason yet, or new to the scope, stays at the
-   * top whatever the search and the choice say: neither can be lost past the
-   * rows drawn or behind a filter.
+   * An agent unticked here, or new to the scope, stays at the top whatever
+   * the search and the choice say: neither can be lost past the rows drawn or
+   * behind a filter, and a row doesn't move while its reason is typed.
    */
   const shown = useMemo(() => {
     const q = find.trim().toLowerCase();
-    const first = (a: { id: string }) => (a.id in out && !out[a.id].trim()) || fresh.has(a.id);
+    const first = (a: { id: string }) => (a.id in out && (unticked.has(a.id) || !out[a.id].trim())) || fresh.has(a.id);
     const fits = agents.filter((a) => !first(a) && (show === 'all' || (show === 'out') === (a.id in out)) && (!q || a.id.toLowerCase().includes(q) || !!a.name?.toLowerCase().includes(q)));
     return [...agents.filter(first), ...fits];
-  }, [agents, find, show, out, fresh]);
+  }, [agents, find, show, out, fresh, unticked]);
   const missing = agents.filter((a) => noReasonYet(a.id)).length;
   // The shown agents the shared reason would reach: those in scope, and those left out with no reason yet. A typed reason is never replaced.
   const toLeave = shown.filter((a) => !out[a.id]?.trim()).length, toPutBack = shown.filter((a) => a.id in out).length;
@@ -647,7 +649,12 @@ function ScopeEditor({ fleetId, view, onReload, onDone, onCancel }: { fleetId: s
   }
   const setProvider = (i: number, p: EvidenceProvider) => setProviders(providers.map((x, k) => (k === i ? p : x)));
   /** `reason` undefined: back in scope. */
-  const setAgent = useCallback((id: string, reason: string | undefined) => setOut((o) => { const n = { ...o }; if (reason === undefined) delete n[id]; else n[id] = reason; return n; }), []);
+  const setAgent = useCallback((id: string, reason: string | undefined) => {
+    // A change by hand ends Undo: it would take that change back too.
+    setBefore(null);
+    if (reason === '') setUnticked((u) => new Set(u).add(id));
+    setOut((o) => { const n = { ...o }; if (reason === undefined) delete n[id]; else n[id] = reason; return n; });
+  }, []);
   return (
     <Panel title={wasOn || off ? 'Edit scope' : 'Set scope'} count={scope?.status === 'draft' ? 'Draft saved' : undefined}>
       <div className={css.form} data-scope-step={step}>

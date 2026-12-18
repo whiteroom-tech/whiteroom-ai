@@ -337,11 +337,22 @@ describe('the owner', () => {
     // The shared reason fills it and the ten found, and leaves the reason typed by hand alone.
     await type(el.querySelector('input[aria-label="One reason for all shown"]'), 'Retired');
     await click(button('Leave out 11 shown'));
+    expect(button('Undo')).toBeDefined();
+    // Another unticked by hand keeps its row, first, while its reason is typed, though the list shows agents in scope that match "agent-2".
+    await type(el.querySelector('input[aria-label="Find agents"]'), 'agent-0');
+    await act(async () => { (el.querySelector('input[aria-label="agent-05 in scope"]') as HTMLInputElement).click(); });
+    await type(el.querySelector('input[aria-label="Why agent-05 is left out"]'), 'S');
+    expect(rows().slice(0, 2)).toEqual(['agent-05 in scope', 'agent-17 in scope']);
+    await type(el.querySelector('input[aria-label="Why agent-05 is left out"]'), 'Sandbox only');
+    expect(el.querySelector('input[aria-label="Why agent-05 is left out"]')).not.toBeNull();
+    // A change by hand ends Undo: it would have taken that change back too.
+    expect(button('Undo')).toBeUndefined();
     await click(button('Save'));
     const out = api.evidenceScopeSave.mock.calls[0][2].out as Array<{ id: string; reason: string }>;
     expect(out.find((a) => a.id === 'agent-17')).toEqual({ id: 'agent-17', reason: 'Retired' });
+    expect(out.find((a) => a.id === 'agent-05')).toEqual({ id: 'agent-05', reason: 'Sandbox only' });
     expect(out.find((a) => a.id === 'agent-00')).toEqual({ id: 'agent-00', reason: 'Typed by hand' });
-    expect(out).toHaveLength(12);
+    expect(out).toHaveLength(13);
   });
 
   it('says a new agent needs a decision', async () => {
