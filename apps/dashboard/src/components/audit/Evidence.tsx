@@ -21,7 +21,7 @@ import { PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import { ControlDeniedError, evidenceControlSave, evidenceExport, evidenceGet, evidenceReview, evidenceScopeSave, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { evidenceReportHtml } from '@/lib/evidence-report';
 import {
-  activityNote, bySection, COUNTED_STATES, countsLine, coverageLines, DOWNLOAD_FAILED, FACT_STATUS, incompleteWhy, KNOWN_AGENTS_LINE, MANAGEMENT_LINE, needsAttention, packetFileName, providerDecided, providerDecision,
+  activityNote, bySection, COUNTED_STATES, countsLine, coverageLines, DOWNLOAD_FAILED, FACT_STATUS, incompleteWhy, KNOWN_AGENTS_LINE, limitsOf, MANAGEMENT_LINE, needsAttention, packetFileName, providerDecided, providerDecision,
   reasonText, requestIdWords, STATE_LABEL, STATE_TONE, utcTime, whyLine,
   type CountedState, type EvidenceControl, type EvidenceProvider, type EvidenceRequest, type EvidenceRequestDetail, type EvidenceScopeBody, type EvidenceView, type SignedPacket,
 } from '@/lib/evidence';
@@ -48,7 +48,7 @@ function saveFailure(e: unknown, fallback: string): Failure {
   const stale = code === 'stale_rev' || code === 'agents_changed' || code === 'stale_version' || code === 'changed';
   if (e instanceof ControlDeniedError) return { text: e.message, stale, code };
   // The server route's own limit, not the engine's.
-  if (e instanceof WhiteRoomApiError && e.status === 413) return { text: 'That is too much to save at once. Leave fewer agents out, or shorten their reasons.', stale, code };
+  if (e instanceof WhiteRoomApiError && e.status === 413) return { text: 'That is too much to save at once. Give the agents left out one short shared reason, or leave fewer out.', stale, code };
   const named = e instanceof WhiteRoomApiError && e.reason && code && code !== 'bad_scope' && code !== 'bad_control';
   return { text: named ? e.reason! : fallback, stale, code };
 }
@@ -187,6 +187,11 @@ function EvidenceOn({ fleetId, view, reviewer, startOpen, onEditScope, onChanged
   );
 }
 
+/** Agents the scope's editor draws at once; the rest are found by its search. */
+const LISTED = 200;
+/** Agents the scope's card names; the rest are counted. */
+const NAMED = 30;
+
 function ScopeCard({ view, reviewer, onEdit }: { view: EvidenceView; reviewer: boolean; onEdit: () => void }) {
   const scope = view.scope!, b = scope.body, fw = view.framework;
   const [open, setOpen] = useState<string | null>(null);
@@ -206,8 +211,10 @@ function ScopeCard({ view, reviewer, onEdit }: { view: EvidenceView; reviewer: b
       )}
       {row('service', 'Service', b.systemName, undefined, <p style={body}>{b.service}</p>)}
       {row('agents', 'Agents', [`${scope.agentsIn.length.toLocaleString('en-US')} in scope`, scope.agentsOut.length > 0 && `${scope.agentsOut.length.toLocaleString('en-US')} left out`].filter(Boolean).join(' · '), undefined, <>
-        <p style={body}>In scope: {view.agents.in.map((a, i) => <span key={a.id}>{i > 0 && ', '}{a.name ? `${a.name} ` : ''}<span className={css.mono}>{a.id}</span></span>)}</p>
-        {scope.agentsOut.length > 0 && <ul className={`${css.list} ${css.plain}`}>{scope.agentsOut.map((a) => <li key={a.id}>Left out: <span className={css.mono}>{a.id}</span>. Reason: {a.reason}</li>)}</ul>}
+        <p style={body}>In scope: {view.agents.in.slice(0, NAMED).map((a, i) => <span key={a.id}>{i > 0 && ', '}{a.name ? `${a.name} ` : ''}<span className={css.mono}>{a.id}</span></span>)}{view.agents.in.length > NAMED && ` and ${(view.agents.in.length - NAMED).toLocaleString('en-US')} more`}</p>
+        {scope.agentsOut.length > 0 && <ul className={`${css.list} ${css.plain}`}>{scope.agentsOut.slice(0, NAMED).map((a) => <li key={a.id}>Left out: <span className={css.mono}>{a.id}</span>. Reason: {a.reason}</li>)}</ul>}
+        {scope.agentsOut.length > NAMED && <p style={cap}>{(scope.agentsOut.length - NAMED).toLocaleString('en-US')} more left out.</p>}
+        {(view.agents.in.length > NAMED || scope.agentsOut.length > NAMED) && <p style={cap}>The download lists every agent.</p>}
         <p style={cap}>{KNOWN_AGENTS_LINE}</p>
       </>)}
       {row('providers', 'Providers', b.providers.length === 0 ? 'None listed' : `${b.providers.length} listed · ${undecided ? `${undecided} not decided` : 'all decided'}`, undecided ? 'warn' : undefined,
@@ -526,13 +533,13 @@ const today = () => new Date().toISOString().slice(0, 10);
 const twice = (ids: string[]) => new Set(ids).size !== ids.length;
 
 /** One agent in the scope's list. Memoized: a fleet can list 2,000, and typing one reason redraws only its row. `reason` undefined: in scope. */
-const AgentRow = memo(function AgentRow({ id, name, isNew, reason, onChange }: { id: string; name: string | null; isNew: boolean; reason: string | undefined; onChange: (id: string, reason: string | undefined) => void }) {
+const AgentRow = memo(function AgentRow({ id, name, isNew, reason, max, onChange }: { id: string; name: string | null; isNew: boolean; reason: string | undefined; max: number; onChange: (id: string, reason: string | undefined) => void }) {
   const left = reason !== undefined;
   return (
     <li>
       <span className={css.agentName}>{name && <>{name} </>}<span className={css.mono}>{id}</span>{isNew && <StatusPill label="New" tone="warn" />}</span>
       <label className={css.check}><input type="checkbox" aria-label={`${id} in scope`} checked={!left} onChange={(e) => onChange(id, e.target.checked ? undefined : '')} /><span>In scope</span></label>
-      {left && <input className="wr-input" aria-label={`Why ${id} is left out`} placeholder="Why it is left out" maxLength={100} value={reason} onChange={(e) => onChange(id, e.target.value)} />}
+      {left && <input className="wr-input" aria-label={`Why ${id} is left out`} placeholder="Why it is left out" maxLength={max} value={reason} onChange={(e) => onChange(id, e.target.value)} />}
     </li>
   );
 });
@@ -564,13 +571,30 @@ function ScopeEditor({ fleetId, view, onReload, onDone, onCancel }: { fleetId: s
   }, [view.agents, scope]);
   // Marked New only against a saved scope: on first set-up every agent would be.
   const fresh = new Set(view.scope ? view.agents.new ?? [] : []);
-  const inCount = agents.filter((a) => !(a.id in out)).length;
+  const lim = limitsOf(view);
+  const inCount = agents.filter((a) => !(a.id in out)).length, outCount = agents.length - inCount;
+  // The list: what the search and the choice show, drawn LISTED at a time.
+  const [find, setFind] = useState('');
+  const [show, setShow] = useState<'all' | 'in' | 'out'>('all');
+  const [sharedReason, setSharedReason] = useState('');
+  const shown = useMemo(() => {
+    const q = find.trim().toLowerCase();
+    return agents.filter((a) => (show === 'all' || (show === 'out') === (a.id in out)) && (!q || a.id.toLowerCase().includes(q) || !!a.name?.toLowerCase().includes(q)));
+  }, [agents, find, show, out]);
+  const shownIn = shown.filter((a) => !(a.id in out)).length;
+  /** Every agent shown, not only those drawn: left out under one reason, or put back. */
+  const setShown = (reason: string | undefined) => setOut((o) => {
+    const n = { ...o };
+    for (const a of shown) { if (reason === undefined) delete n[a.id]; else if (!(a.id in n)) n[a.id] = reason; }
+    return n;
+  });
   const days = reviewDays.trim() === '' ? null : Number(reviewDays);
   // A draft needs this too: an agent left out with no reason would be saved as in scope.
   const noReason = Object.values(out).some((r) => !r.trim()) ? 'Give a reason for each agent left out.' : null;
   const problem = !systemName.trim() || !service.trim() || !targetDate ? 'Add the system name, what the service does and a target date.'
     : inCount === 0 ? 'Put at least one agent in scope.'
-    : inCount > 500 ? `A scope holds at most 500 agents. Leave ${(inCount - 500).toLocaleString('en-US')} out.`
+    : inCount > lim.agentsIn ? `A scope holds at most ${lim.agentsIn.toLocaleString('en-US')} agents. Leave ${(inCount - lim.agentsIn).toLocaleString('en-US')} out.`
+    : outCount > lim.agentsOut ? `At most ${lim.agentsOut.toLocaleString('en-US')} agents can be left out. Put ${(outCount - lim.agentsOut).toLocaleString('en-US')} back in scope.`
     : noReason ? noReason
     : providers.some((p) => !p.name.trim()) ? 'Name each provider, or remove it.'
     : twice(providers.map((p) => p.name.trim().toLowerCase())) ? 'List each provider once.'
@@ -592,7 +616,7 @@ function ScopeEditor({ fleetId, view, onReload, onDone, onCancel }: { fleetId: s
       notApplicable: b?.notApplicable ?? [],
     };
     try {
-      await evidenceScopeSave(fleetId, view.framework.id, { baseRev: openedRev, agentsHash: view.agents.hash, body: next, out: Object.entries(out).filter(([, r]) => r.trim()).map(([id, reason]) => ({ id, reason: reason.trim() })), status });
+      await evidenceScopeSave(fleetId, view.framework.id, { baseRev: openedRev, agentsHash: view.agents.hash, body: next, out: Object.entries(out).filter(([, r]) => r.trim()).map(([id, reason]) => ({ id, reason: reason.trim() })), status, grouped: view.limits !== undefined });
       onDone();
     } catch (e) {
       setFailed(saveFailure(e, 'Couldn’t save the scope. Nothing changed. Check each step and try again.'));
@@ -616,12 +640,25 @@ function ScopeEditor({ fleetId, view, onReload, onDone, onCancel }: { fleetId: s
         )}
         {step === 1 && (
           <>
-            <p style={cap}>WhiteRoom knows {counted(agents.length, 'agent')} on this fleet: registered, or seen calling in the last 30 days. Leave one out only with a reason.</p>
+            <p style={cap}>WhiteRoom knows {agents.length.toLocaleString('en-US')} {agents.length === 1 ? 'agent' : 'agents'} on this fleet: registered, or seen calling in the last 30 days. Leave one out only with a reason.</p>
             {view.agents.new === null && <p className={css.alert} data-tone="warn">The agent scan was cut short, so WhiteRoom couldn’t check for new agents.</p>}
-            <ul className={css.agents} aria-label="Agents">
-              {agents.map((a) => <AgentRow key={a.id} id={a.id} name={a.name} isNew={fresh.has(a.id)} reason={out[a.id]} onChange={setAgent} />)}
-            </ul>
-            <p style={cap}>{inCount.toLocaleString('en-US')} in scope · {(agents.length - inCount).toLocaleString('en-US')} left out · at most 500 in scope</p>
+            {/* A long list: find agents, then decide on all of them at once. */}
+            {agents.length > 20 && (
+              <div className={css.bulk} data-agent-tools>
+                <input className="wr-input" type="search" aria-label="Find agents" placeholder="Find agents by name or id" value={find} onChange={(e) => setFind(e.target.value)} />
+                <SegmentedControl<'all' | 'in' | 'out'> label="Show agents" size={26} value={show} onChange={setShow} options={[{ value: 'all', label: 'All' }, { value: 'in', label: 'In scope' }, { value: 'out', label: 'Left out' }]} />
+                <input className="wr-input" aria-label="One reason for all shown" placeholder="One reason for all shown" maxLength={lim.outReason} value={sharedReason} onChange={(e) => setSharedReason(e.target.value)} />
+                <Button size={32} disabled={!sharedReason.trim() || shownIn === 0} onClick={() => setShown(sharedReason.trim())}>Leave out {shownIn.toLocaleString('en-US')} shown</Button>
+                <Button size={32} variant="ghost" disabled={shownIn === shown.length} onClick={() => setShown(undefined)}>Put {(shown.length - shownIn).toLocaleString('en-US')} back</Button>
+              </div>
+            )}
+            {shown.length === 0 ? <p style={cap}>No agent matches.</p> : (
+              <ul className={css.agents} aria-label="Agents">
+                {shown.slice(0, LISTED).map((a) => <AgentRow key={a.id} id={a.id} name={a.name} isNew={fresh.has(a.id)} reason={out[a.id]} max={lim.outReason} onChange={setAgent} />)}
+              </ul>
+            )}
+            {shown.length > LISTED && <p style={cap}>Showing the first {LISTED} of {shown.length.toLocaleString('en-US')}. Find agents to see the others.</p>}
+            <p style={cap}>{inCount.toLocaleString('en-US')} in scope · {outCount.toLocaleString('en-US')} left out · at most {lim.agentsIn.toLocaleString('en-US')} in scope</p>
           </>
         )}
         {step === 2 && (

@@ -260,6 +260,53 @@ describe('the owner', () => {
     expect(api.evidenceScopeSave.mock.calls[1][2]).toMatchObject({ baseRev: 3, agentsHash: 'b'.repeat(64), body: { systemName: 'Northstar claims and payouts' } });
   });
 
+  it('a long agent list: finds agents, leaves all shown out under one reason, and holds the save to the engine’s limits', async () => {
+    api.evidenceScopeSave.mockResolvedValue(undefined);
+    const many = Array.from({ length: 300 }, (_, i) => ({ id: `${i < 250 ? 'claims' : 'legacy'}-agent-${String(i).padStart(3, '0')}`, name: null }));
+    api.evidenceGet.mockResolvedValue(sampleEvidence((v) => { v.agents.expected = many; v.agents.in = many; v.scope!.agentsIn = many.map((a) => a.id); v.scope!.agentsOut = []; v.limits = { agentsIn: 260, agentsOut: 2000, outReason: 100 }; }));
+    await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2 }));
+    // The scope's card names the first 30 and counts the rest.
+    await click([...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Agents300 in scope')));
+    expect(text()).toContain('claims-agent-029 and 270 more');
+    expect(text()).toContain('The download lists every agent.');
+    await click(button('Edit scope'));
+    await click(button('2. Agents'));
+    // Drawn 200 at a time, with the engine's limit said.
+    expect(el.querySelectorAll('ul[aria-label="Agents"] > li')).toHaveLength(200);
+    expect(text()).toContain('Showing the first 200 of 300. Find agents to see the others.');
+    expect(text()).toContain('300 in scope · 0 left out · at most 260 in scope');
+    expect(el.querySelector('[data-scope-problem]')?.textContent).toBe('A scope holds at most 260 agents. Leave 40 out.');
+    expect(button('Save')!.disabled).toBe(true);
+    // Find the 50 legacy agents and leave them all out with one reason.
+    await type(el.querySelector('input[aria-label="Find agents"]'), 'legacy');
+    expect(el.querySelectorAll('ul[aria-label="Agents"] > li')).toHaveLength(50);
+    expect(button('Leave out 50 shown')!.disabled).toBe(true);
+    await type(el.querySelector('input[aria-label="One reason for all shown"]'), 'Retired with the old claims system');
+    await click(button('Leave out 50 shown'));
+    expect(text()).toContain('250 in scope · 50 left out · at most 260 in scope');
+    expect(el.querySelector('[data-scope-problem]')).toBeNull();
+    await click(button('Save'));
+    const sent = api.evidenceScopeSave.mock.calls[0][2];
+    expect(sent.grouped).toBe(true);
+    expect(sent.out).toHaveLength(50);
+    expect(sent.out[0]).toEqual({ id: 'legacy-agent-250', reason: 'Retired with the old claims system' });
+  });
+
+  it('puts all shown back in scope, on an earlier engine’s limits', async () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ id: `agent-${String(i).padStart(2, '0')}`, name: null }));
+    api.evidenceGet.mockResolvedValue(sampleEvidence((v) => { v.agents.expected = many; v.agents.in = many.slice(10); v.scope!.agentsIn = many.slice(10).map((a) => a.id); v.scope!.agentsOut = many.slice(0, 10).map((a) => ({ id: a.id, reason: 'Test agent' })); }));
+    await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2 }));
+    await click(button('Edit scope'));
+    await click(button('2. Agents'));
+    // An engine from before it said its limits: the ones it had.
+    expect(text()).toContain('20 in scope · 10 left out · at most 500 in scope');
+    await click(button('Left out', el.querySelector('[data-agent-tools]')!));
+    expect(el.querySelectorAll('ul[aria-label="Agents"] > li')).toHaveLength(10);
+    await click(button('Put 10 back'));
+    expect(text()).toContain('30 in scope · 0 left out');
+    expect(text()).toContain('No agent matches.');
+  });
+
   it('says a new agent needs a decision', async () => {
     api.evidenceGet.mockResolvedValue(sampleEvidence((v) => { v.agents.new = ['new-bot']; }));
     await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2 }));

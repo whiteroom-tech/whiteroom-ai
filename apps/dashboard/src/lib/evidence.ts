@@ -62,6 +62,19 @@ export interface EvidenceCoverage {
   knownAgents: { status: 'reconciled' | 'not_reconciled'; why: string[] };
   activity: { status: 'no_gaps_found' | 'incomplete'; why: string[] };
 }
+/** What a scope save is held to. */
+export interface EvidenceLimits { agentsIn: number; agentsOut: number; outReason: number }
+/** An engine from before it said its limits: the ones it had. */
+const EARLIER_LIMITS: EvidenceLimits = { agentsIn: 500, agentsOut: 1500, outReason: 100 };
+export const limitsOf = (v: Pick<EvidenceView, 'limits'>): EvidenceLimits => v.limits ?? EARLIER_LIMITS;
+
+/** The agents left out, as a save sends them to an engine that says its limits: those sharing a reason go as one entry, so a long list stays short on the wire. */
+export function groupedOut(out: ReadonlyArray<{ id: string; reason: string }>): Array<{ id: string; reason: string } | { ids: string[]; reason: string }> {
+  const byReason = new Map<string, string[]>();
+  for (const a of out) byReason.set(a.reason, [...(byReason.get(a.reason) ?? []), a.id]);
+  return [...byReason].map(([reason, ids]) => (ids.length === 1 ? { id: ids[0], reason } : { ids, reason }));
+}
+
 export interface EvidenceView {
   fleetId: string;
   framework: { id: string; name: string; categories: Array<{ id: string; label: string }>; requests: number; withFacts: number; vendor: { name: string; line: string } };
@@ -75,6 +88,8 @@ export interface EvidenceView {
     new: string[] | null;
     in: Array<{ id: string; name: string | null }>;
   };
+  /** Left out by an engine from before it said them; read with limitsOf. */
+  limits?: EvidenceLimits;
   settingsReadAt: string; agentsScannedAt: string;
   coverage: EvidenceCoverage;
   counts: EvidenceCounts; ownCounts: EvidenceCounts;
@@ -107,6 +122,7 @@ export function readEvidence(v: unknown, fleetId: string): EvidenceView | null {
     && (v.scope === null || isScope(v.scope))
     && obj(agents) && str(agents.hash) && list(agents.expected, isNamed) && list(agents.in, isNamed) && (agents.new === null || list(agents.new, str))
     && str(v.settingsReadAt) && str(v.agentsScannedAt)
+    && (v.limits === undefined || (obj(v.limits) && num(v.limits.agentsIn) && num(v.limits.agentsOut) && num(v.limits.outReason)))
     && obj(cov) && obj(cov.knownAgents) && list(cov.knownAgents.why, str) && obj(cov.activity) && list(cov.activity.why, str) && list(cov.retiredSeenCalling, str)
     && isCounts(v.counts) && isCounts(v.ownCounts)
     && list(v.facts, (f) => obj(f) && str(f.check) && str(f.label) && str(f.status) && list(f.limits, str))
@@ -321,7 +337,7 @@ export function packetRefusal(status: number, body: unknown): { reason: string; 
   const said = obj(body) && str(body.error) && body.error.length <= 300 ? body.error : null;
   if (reason === 'export_too_large') {
     const agents = obj(body) && Array.isArray(body.detail) && body.detail.includes('agents');
-    return { reason, text: agents ? 'The scope holds more than 500 agents, so it can’t be downloaded. Leave some out.' : 'The file would be over 2 MB, so it can’t be downloaded. Shorten the longest controls or references.' };
+    return { reason, text: agents ? 'The scope holds more agents than a download can, so it can’t be downloaded. Leave some out.' : 'The file would be too large to download. Shorten the longest controls or references.' };
   }
   if (reason === 'changed') return { reason, text: 'Something was saved while the download was being made. Download again.' };
   return { reason, text: status >= 400 && status < 500 && said ? said : DOWNLOAD_FAILED };
