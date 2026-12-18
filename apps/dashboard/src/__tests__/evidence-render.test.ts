@@ -98,13 +98,17 @@ describe('the owner', () => {
   });
 
   it('before it is on: two sentences with the catalog’s numbers, and Set scope', async () => {
-    api.evidenceGet.mockResolvedValue(sampleEvidence((v) => { v.scope = null; v.requests = []; v.facts = []; }));
+    api.evidenceGet.mockResolvedValue(sampleEvidence((v) => { v.scope = null; v.requests = []; v.facts = []; v.agents.new = v.agents.expected.map((a) => a.id); }));
     await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2 }));
     expect(text()).toContain('WhiteRoom has facts for 7 of the 33 Security criteria. The other 26 need your own records.');
     expect(button('Download for your auditor')).toBeUndefined();
     await click(button('Set scope'));
     expect(text()).toContain('1. Service and date');
     expect(button('Save draft')).toBeTruthy();
+    // First set-up: no agent is marked New, since all of them would be.
+    await click(button('Next'));
+    expect(text()).toContain('claims-assistant');
+    expect(text()).not.toContain('New');
   });
 
   it('saves a scope with what was typed, the revision it was edited from and the agents left out', async () => {
