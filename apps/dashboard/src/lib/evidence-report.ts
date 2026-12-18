@@ -8,7 +8,7 @@ import { esc, REPORT_CSP, REPORT_STYLE } from '@/lib/sandbox/practice/report';
 import { when } from '@/lib/review-report';
 import { dayWords } from '@/lib/where';
 import {
-  COUNTED_STATES, coverageLines, FACT_STATUS, incompleteWhy, MANAGEMENT_LINE, providerDecision, reasonText, STATE_LABEL, STATE_TONE,
+  COUNTED_STATES, coverageLines, FACT_STATUS, incompleteWhy, MANAGEMENT_LINE, providerDecision, reasonText, requestIdWords, STATE_LABEL, STATE_TONE,
   type EvidenceCounts, type EvidenceCoverage, type EvidenceFact, type PacketRequest, type SignedPacket,
 } from '@/lib/evidence';
 
@@ -41,7 +41,7 @@ function requestHtml(r: PacketRequest, facts: readonly EvidenceFact[]): string {
   const c = r.control;
   const mapped = r.facts.map((m) => ({ m, f: facts.find((x) => x.check === m.check) })).filter((x): x is { m: PacketRequest['facts'][number]; f: EvidenceFact } => !!x.f);
   return `<div class="card" data-request="${esc(r.id)}">
-<h3><code>${esc(r.id)}</code> ${esc(r.title)} ${stateMark(r.state)}</h3>
+<h3><code>${esc(requestIdWords(r.id))}</code> ${esc(r.title)} ${stateMark(r.state)}</h3>
 ${r.reasons.length ? `<ul>${r.reasons.map((x) => `<li>${esc(reasonText(x, facts))}</li>`).join('')}</ul>` : ''}
 <dl>
 <dt>The control</dt>

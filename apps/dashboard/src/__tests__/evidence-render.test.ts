@@ -86,8 +86,13 @@ describe('the owner', () => {
     await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2, criterion: 'CC6.3' }));
     expect(api.evidenceGet).toHaveBeenCalledWith('f1', 'soc2', 'CC6.3');
     const body = el.querySelector('[data-request-detail="CC6.3"]')!;
-    expect(body.textContent).toContain('Tagged tools are covered by a Block tools rule: Not passed · claims-assistant');
-    expect(body.textContent).toContain('It can’t show whether a payout happened.');
+    // One fact: its result and name, then who fails it, the fix and what it can't show, each on its own line.
+    const fact = body.querySelector('[data-fact="tagged_tools_blocked"]')!;
+    expect([...fact.children].map((c) => c.textContent)[0]).toBe('Not passedTagged tools are covered by a Block tools rule');
+    expect([...fact.children].map((c) => c.textContent).slice(1)).toEqual([
+      'send_payout isn’t blocked.', '1 agent: claims-assistant', 'To fix: Add the tools to a Block tools rule.',
+      'Limits: WhiteRoom withholds the model’s reply. It can’t show whether a payout happened.',
+    ]);
     expect(body.textContent).toContain('Every tool that can move money is tagged and blocked.');
     expect(body.textContent).toContain('Written by Sam Lee');
     expect(body.textContent).toContain('Permissions report · REC-1041 · Dec 9, 2026');
@@ -95,6 +100,28 @@ describe('the owner', () => {
     expect(button('Edit', body)).toBeTruthy();
     expect(button('Accept', body)).toBeUndefined();
     expect(button('Return', body)).toBeUndefined();
+  });
+
+  it('lists the catalog under its sections, each with its own count, and marks the rows WhiteRoom has facts for', async () => {
+    // As the engine sends them: in the catalog's order.
+    api.evidenceGet.mockResolvedValue(sampleEvidence((v) => { v.requests.sort((a, b) => Number(a.own) - Number(b.own) || a.id.localeCompare(b.id)); v.requests.splice(1, 0, { ...v.requests[0], id: 'CC1.2', title: 'Oversight', state: 'incomplete', reasons: [{ code: 'no_control' }], controlVersion: 0 }); }));
+    await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2 }));
+    await click(button('All (5)'));
+    const sections = [...el.querySelectorAll('[data-section]')];
+    expect(sections.map((s) => s.querySelector('h3')!.textContent)).toEqual(['CC1 Control environment 1 of 2 reviewed', 'CC2 Communication and information 0 of 1 reviewed', 'CC3 Risk assessment 0 of 1 reviewed', 'CC6 Access 0 of 1 reviewed', 'CC7 System operations 0 of 1 reviewed']);
+    expect([...sections[0].querySelectorAll('[id^="request-"]')].map((b) => b.id)).toEqual(['request-CC1.1', 'request-CC1.2']);
+    // A closed row: its state, why, who owns it, and a mark when WhiteRoom has facts for it.
+    expect(row('CC1.2')!.textContent).toBe('›CC1.2 OversightIncomplete · No control written yet · Suggested owner: Security');
+    expect(row('CC6.3')!.textContent).toContain('Owner: Dana Lee · Due Dec 22, 2026');
+    expect(row('CC6.3')!.textContent).toMatch(/2026 1 WhiteRoom fact$/);
+    // A section's rows sit one heading level under it.
+    expect(row('CC1.2')!.parentElement!.tagName).toBe('H4');
+    // The filter for them, counted like the others.
+    await click(button('WhiteRoom facts (2)'));
+    expect([...el.querySelectorAll('[data-section] [id^="request-"]')].map((b) => b.id)).toEqual(['request-CC2.1', 'request-CC6.3']);
+    // The owner's own request never carries its engine mark.
+    await click(button('All (5)'));
+    expect(row('own:VND-1')!.textContent).toContain('VND-1 Vendor review is current');
   });
 
   it('before it is on: two sentences with the catalog’s numbers, and Set scope', async () => {
@@ -134,8 +161,44 @@ describe('the owner', () => {
     expect(api.evidenceControlSave).toHaveBeenCalledWith('f1', 'soc2', 'CC6.3', 1, sampleDetail('CC6.3').control!.body);
     expect(button('Save', body())).toBeUndefined();
     expect(button('Edit', body())).toBeTruthy();
-    // One read of the list and one of the request.
-    expect(api.evidenceGet.mock.calls.slice(reads)).toEqual([['f1', 'soc2'], ['f1', 'soc2', 'CC6.3']]);
+    // One read: the request's reply holds the page's new numbers too.
+    expect(api.evidenceGet.mock.calls.slice(reads)).toEqual([['f1', 'soc2', 'CC6.3']]);
+  });
+
+  it('only the newest read lands: a row’s slow read after a save never puts an older page back', async () => {
+    api.evidenceControlSave.mockResolvedValue(undefined);
+    await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2, criterion: 'CC6.3' }));
+    await click(button('Edit', el.querySelector('[data-request-detail="CC6.3"]')!));
+    // The row's read after the save is slow.
+    let land!: (v: ReturnType<typeof sampleEvidence>) => void;
+    api.evidenceGet.mockImplementationOnce(() => new Promise((ok) => { land = ok; }));
+    await click(button('Save', el.querySelector('[data-request-detail="CC6.3"]')!));
+    // Meanwhile a refused download reads the page again, and that newer read says 3 of 5.
+    api.evidenceExport.mockResolvedValue({ ok: false, reason: 'changed', text: 'Something was saved while the download was being made. Download again.' });
+    api.evidenceGet.mockResolvedValueOnce(sampleEvidence((v) => { v.counts = { ...v.counts, reviewed: 3 }; }));
+    await click(button('Download for your auditor'));
+    await click(button('Download'));
+    expect(text()).toContain('Reviewed by your reviewer3 of 5');
+    // The slow read lands last with the older numbers: the page keeps the newer ones.
+    await act(async () => { land({ ...sampleEvidence(), request: sampleDetail('CC6.3') }); });
+    await flush();
+    expect(text()).toContain('Reviewed by your reviewer3 of 5');
+  });
+
+  it('reads the page on its own when the row’s read after a save fails, and keeps what shows if that fails too', async () => {
+    api.evidenceControlSave.mockResolvedValue(undefined);
+    await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2, criterion: 'CC6.3' }));
+    await click(button('Edit', el.querySelector('[data-request-detail="CC6.3"]')!));
+    const reads = api.evidenceGet.mock.calls.length;
+    // The row's read fails, then the page's own read fails too.
+    api.evidenceGet.mockRejectedValueOnce(new Error('down')).mockRejectedValueOnce(new Error('down'));
+    await click(button('Save', el.querySelector('[data-request-detail="CC6.3"]')!));
+    expect(api.evidenceGet.mock.calls.slice(reads)).toEqual([['f1', 'soc2', 'CC6.3'], ['f1', 'soc2']]);
+    // The row says it couldn't load; the tiles and the list stay.
+    expect(text()).toContain('Couldn’t load this request.');
+    expect(text()).not.toContain('Couldn’t load SOC 2 evidence');
+    expect(text()).toContain('Reviewed by your reviewer1 of 5');
+    expect(row('CC6.3')).not.toBeNull();
   });
 
   it('never saves over someone else’s control: a stale save offers Reload, not Save', async () => {
@@ -187,11 +250,13 @@ describe('the owner', () => {
     await click(button('Reload'));
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Couldn’t reload. Try again.');
     expect(name().value).toBe('Northstar claims and payouts');
-    api.evidenceGet.mockResolvedValueOnce(sampleEvidence((v) => { v.agents.hash = 'b'.repeat(64); }));
+    // Another owner saved the scope meanwhile: the reload brings revision 4.
+    api.evidenceGet.mockResolvedValueOnce(sampleEvidence((v) => { v.agents.hash = 'b'.repeat(64); v.scope!.rev = 4; }));
     await click(button('Reload'));
     expect(el.querySelector('[role="alert"]')).toBeNull();
     expect(name().value).toBe('Northstar claims and payouts');
     await click(button('Save'));
+    // The save still names the revision the form was opened on (the engine refuses that as stale), never the reloaded one.
     expect(api.evidenceScopeSave.mock.calls[1][2]).toMatchObject({ baseRev: 3, agentsHash: 'b'.repeat(64), body: { systemName: 'Northstar claims and payouts' } });
   });
 
@@ -288,9 +353,10 @@ describe('the Pack chooser', () => {
     api.reviewsList.mockResolvedValue({ fleetId: 'f1', reviews: [], limit: 50 });
     savePackPick('f1', 'insurance');
     await mount(body());
-    const group = el.querySelector('[role="group"], [role="radiogroup"]')!;
-    expect(group.getAttribute('aria-label')).toBe('Pack');
-    expect([...group.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Insurance', 'SOC 2']);
+    // Regulation packs and frameworks each have their own named group.
+    const groups = [...el.querySelectorAll('[role="group"], [role="radiogroup"]')].slice(0, 2);
+    expect(groups.map((g) => [g.getAttribute('aria-label'), ...[...g.querySelectorAll('button')].map((b) => b.textContent)])).toEqual([['Regulations', 'Insurance'], ['Frameworks', 'SOC 2']]);
+    const group = groups[1];
     // An industry pack is chosen: no evidence call.
     expect(api.evidenceGet).not.toHaveBeenCalled();
     api.reviewsList.mockClear();
@@ -340,6 +406,24 @@ describe('download for your auditor', () => {
     expect(text()).toContain('WhiteRoom’s signature checks out.');
     expect(text()).toContain('Incomplete:');
     expect(button('Save signed file')).toBeTruthy();
+  });
+
+  it('says so when the report can’t be saved, and Save report tries again', async () => {
+    const { file, signed } = samplePacket(signer);
+    const run = vi.fn(async () => ({ ok: true as const, file, signed, signature: 'verified' as const }));
+    // The browser lets the signed file through and refuses the report, twice.
+    let refuse = 2;
+    const save = vi.fn((blob: Blob) => { if (blob.type === 'text/html' && refuse-- > 0) throw new Error('blocked'); });
+    const complete = sampleEvidence((v) => { v.counts = { gap: 0, incomplete: 0, stale: 0, awaiting_review: 0, reviewed: 5, total: 5 }; v.ownCounts = { gap: 0, incomplete: 0, stale: 0, awaiting_review: 0, reviewed: 1, total: 1 }; v.coverage.activity = { status: 'no_gaps_found', why: [] }; });
+    await mount(h(DownloadForAuditor, { fleetId: 'f1', view: complete, onChanged: () => {}, run, save }));
+    await click(button('Download for your auditor'));
+    const failed = 'The report couldn’t be saved. Use Save report.';
+    expect(text()).toContain(failed);
+    await click(button('Save report'));
+    expect(text()).toContain(failed);
+    await click(button('Save report'));
+    expect(text()).not.toContain(failed);
+    expect(save.mock.calls.filter(([b]) => (b as Blob).type === 'text/html')).toHaveLength(3);
   });
 
   it('saves nothing when the download is refused, and reads the page again when something changed', async () => {

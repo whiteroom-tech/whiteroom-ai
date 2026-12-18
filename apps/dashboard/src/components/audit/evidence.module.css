@@ -16,21 +16,32 @@
 .empty { margin: 0; padding: 16px 20px; font-size: var(--fs-md); color: var(--tx2); }
 .rowBody { padding: 0 20px 16px 44px; display: grid; gap: 8px; }
 .list { margin: 0; padding-left: 18px; font-size: var(--fs-md); display: grid; gap: 4px; overflow-wrap: anywhere; }
-.list strong[data-tone="ok"] { color: var(--ok); }
-.list strong[data-tone="bad"] { color: var(--bad); }
-.list strong[data-tone="warn"] { color: var(--warn-tx); }
 .mono { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 
 /* A request's row: its id, then its title, which may wrap. */
 .requests :global(.wr-disc) > :nth-child(2) { white-space: normal; text-align: left; max-width: calc(100% - 24px); }
 .rid { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: var(--fs-sm); color: var(--tx2); margin-right: 6px; }
 .rtitle { font-weight: 600; }
-.ownHead { margin: 0; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--sunk); font-size: var(--fs-sm); font-weight: 600; }
-.ownHead span { margin-left: 8px; font-weight: 500; color: var(--tx2); }
+/* A section of the catalog, or the owner's own requests: its name, then its count. */
+.group { margin: 0; padding: 10px 20px; border-top: 1px solid var(--line); background: var(--sunk); font-size: var(--fs-sm); font-weight: 600; }
+.requests section:first-child > .group, .warnLine + section > .group { border-top: 0; }
+.group > span:last-child { margin-left: 8px; font-weight: 500; color: var(--tx2); }
+/* A closed row's state: the one coloured word on the line. */
+.state { font-weight: 600; }
+.state[data-tone="bad"] { color: var(--bad); }
+.state[data-tone="warn"] { color: var(--warn); }
+.state[data-tone="ok"] { color: var(--ok); }
+.tag { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 99px; background: var(--brand-dim); color: var(--tx); font-weight: 600; white-space: nowrap; }
 
 .detail { padding: 0 20px 18px 44px; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px 28px; }
 .detail section { min-width: 0; display: grid; gap: 6px; align-content: start; }
 .detail h4 { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--tx2); }
+.wide { grid-column: 1 / -1; }
+/* One fact: its result and name, then who fails it, the fix and its limits, each on a line. */
+.facts { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; font-size: var(--fs-md); }
+.facts li { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.factHead { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-weight: 600; }
+.plain { padding-left: 0; list-style: none; }
 .reasons { grid-column: 1 / -1; margin: 0; padding-left: 18px; font-size: var(--fs-sm); color: var(--warn-tx); }
 
 .form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
@@ -66,6 +77,8 @@
 .download { display: grid; gap: 6px; justify-items: end; margin-left: auto; max-width: 100%; text-align: right; }
 .download .btns { justify-content: flex-end; }
 
+/* The filter's three choices wrap inside the card's head on a narrow screen. */
+@media (max-width: 720px) { .requests :global(.wr-panel__actions) { flex: 1 1 100%; min-width: 0; } }
 @media (max-width: 640px) {
   .rowBody, .detail { padding-left: 20px; }
   .download { justify-items: start; text-align: left; margin-left: 0; }

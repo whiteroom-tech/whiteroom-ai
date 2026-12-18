@@ -28,8 +28,8 @@ export function Disclosure({ label, note, tone, open, onToggle, controls, first 
   id?: string;
   /** The row stands for a section: its button sits in a heading (h3, or h2 with `level`), so heading navigation still finds it while closed. */
   heading?: boolean;
-  /** With `heading`: the heading's level. Default 3 (a row inside a section); 2 for a row that is a page's section itself. */
-  level?: 2 | 3;
+  /** With `heading`: the heading's level. Default 3 (a row inside a section); 2 for a row that is a page's section itself; 4 for a row under a section's own h3. */
+  level?: 2 | 3 | 4;
   /** The body stays in the page while closed (hidden), so its typing is kept and print can show it. Default false: drawn only while open. */
   keepMounted?: boolean;
   children: React.ReactNode;
@@ -43,7 +43,7 @@ export function Disclosure({ label, note, tone, open, onToggle, controls, first 
   );
   return (
     <>
-      {heading ? (level === 2 ? <h2 className="wr-disc__h">{button}</h2> : <h3 className="wr-disc__h">{button}</h3>) : button}
+      {heading ? (level === 2 ? <h2 className="wr-disc__h">{button}</h2> : level === 4 ? <h4 className="wr-disc__h">{button}</h4> : <h3 className="wr-disc__h">{button}</h3>) : button}
       <div id={controls} hidden={!open} className="wr-disc__body">{(open || keepMounted) && children}</div>
     </>
   );

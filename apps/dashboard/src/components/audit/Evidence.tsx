@@ -4,9 +4,9 @@
 // owner sets a scope, describes a control for each request and downloads the
 // signed packet with a readable report; a reviewer of the fleet reads the same
 // rows and accepts or returns them. Every state, count and coverage result is
-// the engine's (evidence_get), read again after each save. Nothing here is
-// named for SOC 2: the framework's id and name come in, and its rows and
-// numbers come from the engine's catalog.
+// the engine's (evidence_get), read again after each save. The framework's id
+// and name come in, and its rows and numbers come from the engine's catalog;
+// the scope's provider words are SOC 2's.
 
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Banner, Button, Disclosure, Panel, SegmentedControl, SegmentStrip, StatusPill, type ChartToken } from '@whiteroom/ui';
@@ -21,8 +21,8 @@ import { PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import { ControlDeniedError, evidenceControlSave, evidenceExport, evidenceGet, evidenceReview, evidenceScopeSave, WhiteRoomApiError } from '@/lib/whiteroom/client';
 import { evidenceReportHtml } from '@/lib/evidence-report';
 import {
-  activityNote, COUNTED_STATES, countsLine, coverageLines, FACT_STATUS, incompleteWhy, KNOWN_AGENTS_LINE, MANAGEMENT_LINE, needsAttention, packetFileName, providerDecided, providerDecision,
-  reasonText, STATE_LABEL, STATE_TONE, utcTime, whyLine,
+  activityNote, bySection, COUNTED_STATES, countsLine, coverageLines, DOWNLOAD_FAILED, FACT_STATUS, incompleteWhy, KNOWN_AGENTS_LINE, MANAGEMENT_LINE, needsAttention, packetFileName, providerDecided, providerDecision,
+  reasonText, requestIdWords, STATE_LABEL, STATE_TONE, utcTime, whyLine,
   type CountedState, type EvidenceControl, type EvidenceProvider, type EvidenceRequest, type EvidenceRequestDetail, type EvidenceScopeBody, type EvidenceView, type SignedPacket,
 } from '@/lib/evidence';
 import css from './evidence.module.css';
@@ -48,13 +48,14 @@ function saveFailure(e: unknown, fallback: string): Failure {
   const stale = code === 'stale_rev' || code === 'agents_changed' || code === 'stale_version' || code === 'changed';
   if (e instanceof ControlDeniedError) return { text: e.message, stale, code };
   // The server route's own limit, not the engine's.
-  if (e instanceof WhiteRoomApiError && e.status === 413) return { text: 'That is too much to save at once. Shorten the reasons for the agents left out.', stale, code };
+  if (e instanceof WhiteRoomApiError && e.status === 413) return { text: 'That is too much to save at once. Leave fewer agents out, or shorten their reasons.', stale, code };
   const named = e instanceof WhiteRoomApiError && e.reason && code && code !== 'bad_scope' && code !== 'bad_control';
   return { text: named ? e.reason! : fallback, stale, code };
 }
 
 type Failure = { text: string; stale: boolean; code?: string };
 type Read = typeof evidenceGet;
+type PageView = { ticket: () => number; show: (view: EvidenceView, ticket: number) => void };
 /** A reviewer's probe reply already shown once: a later mount reads again, so it never shows that reply's old counts. */
 const shownOnce = new WeakSet<EvidenceView>();
 
@@ -82,7 +83,15 @@ function useEvidence(fleetId: string, framework: string, read: Read, initial?: E
     if (first.current) { first.current = false; shownOnce.add(fresh!); return; }
     void load();
   }, [load, fresh]);
-  return { load: state.key === key ? state.load : { kind: 'loading' } as EvidenceLoad, reload: load };
+  /**
+   * A request's own read after a save brings the whole view back, so the page shows it without reading again.
+   * `ticket` is taken before that read and `show` lands it only if nothing asked since: like the page's own reads, only the newest lands.
+   */
+  const page = useMemo<PageView>(() => ({
+    ticket: () => ++asks.current,
+    show: (view, ticket) => { if (ticket === asks.current && current.current === `${fleetId}/${framework}`) setState({ key: `${fleetId}/${framework}`, load: { kind: 'ok', view } }); },
+  }), [fleetId, framework]);
+  return { load: state.key === key ? state.load : { kind: 'loading' } as EvidenceLoad, reload: load, page };
 }
 
 const cap = { margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
@@ -96,7 +105,7 @@ export function EvidencePanel({ fleetId, framework, chooser = null, reviewer = f
   criterion?: string | null;
   initial?: EvidenceView; read?: Read;
 }) {
-  const { load, reload } = useEvidence(fleetId, framework.id, read, initial);
+  const { load, reload, page } = useEvidence(fleetId, framework.id, read, initial);
   const [editing, setEditing] = useState(false);
   const view = load.kind === 'ok' ? load.view : null;
   const on = view?.scope && view.scope.status !== 'draft';
@@ -104,7 +113,7 @@ export function EvidencePanel({ fleetId, framework, chooser = null, reviewer = f
     <div className={css.page} data-evidence={load.kind}>
       <div className={css.top}>
         {chooser}
-        {view && on && !reviewer && !editing && <DownloadForAuditor fleetId={fleetId} view={view} onChanged={() => void reload()} />}
+        {view && on && !reviewer && !editing && <DownloadForAuditor fleetId={fleetId} view={view} onChanged={() => void reload(true)} />}
       </div>
       {load.kind === 'loading' && <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>}
       {load.kind === 'error' && <Banner variant="error" actions={<Button size={28} onClick={() => void reload()}>Try again</Button>}>Couldn’t load {framework.name} evidence.</Banner>}
@@ -113,7 +122,7 @@ export function EvidencePanel({ fleetId, framework, chooser = null, reviewer = f
         ? <ScopeEditor fleetId={fleetId} view={view} onReload={() => reload(true)} onDone={() => { setEditing(false); void reload(); }} onCancel={() => setEditing(false)} />
         : !on
           ? <NotSetUp view={view} reviewer={reviewer} onSet={() => setEditing(true)} />
-          : <EvidenceOn fleetId={fleetId} view={view} reviewer={reviewer} startOpen={criterion} onEditScope={() => setEditing(true)} onChanged={() => void reload()} />)}
+          : <EvidenceOn fleetId={fleetId} view={view} reviewer={reviewer} startOpen={criterion} onEditScope={() => setEditing(true)} onChanged={() => void reload(true)} onView={page} read={read} />)}
     </div>
   );
 }
@@ -139,8 +148,9 @@ function Tile({ title, big, children }: { title: string; big: React.ReactNode; c
   return <section className={`wr-panel ${css.tile}`}><h2 className={css.tileTitle}>{title}</h2><div className={css.big}>{big}</div>{children}</section>;
 }
 
-function EvidenceOn({ fleetId, view, reviewer, startOpen, onEditScope, onChanged }: {
-  fleetId: string; view: EvidenceView; reviewer: boolean; startOpen: string | null; onEditScope: () => void; onChanged: () => void;
+function EvidenceOn({ fleetId, view, reviewer, startOpen, onEditScope, onChanged, onView, read }: {
+  /** `onChanged`: read the page again, keeping what shows if that fails. `onView`: a newer view a row already read. */
+  fleetId: string; view: EvidenceView; reviewer: boolean; startOpen: string | null; onEditScope: () => void; onChanged: () => void; onView: PageView; read: Read;
 }) {
   const c = view.counts, scope = view.scope!;
   const cov = coverageLines(view.coverage);
@@ -172,7 +182,7 @@ function EvidenceOn({ fleetId, view, reviewer, startOpen, onEditScope, onChanged
       </div>
       <p style={cap}>{MANAGEMENT_LINE}</p>
       <ScopeCard view={view} reviewer={reviewer} onEdit={onEditScope} />
-      <Requests fleetId={fleetId} view={view} reviewer={reviewer} startOpen={startOpen} onChanged={onChanged} />
+      <Requests fleetId={fleetId} view={view} reviewer={reviewer} startOpen={startOpen} onChanged={onChanged} onView={onView} read={read} />
     </>
   );
 }
@@ -197,7 +207,7 @@ function ScopeCard({ view, reviewer, onEdit }: { view: EvidenceView; reviewer: b
       {row('service', 'Service', b.systemName, undefined, <p style={body}>{b.service}</p>)}
       {row('agents', 'Agents', [`${scope.agentsIn.length.toLocaleString('en-US')} in scope`, scope.agentsOut.length > 0 && `${scope.agentsOut.length.toLocaleString('en-US')} left out`].filter(Boolean).join(' · '), undefined, <>
         <p style={body}>In scope: {view.agents.in.map((a, i) => <span key={a.id}>{i > 0 && ', '}{a.name ? `${a.name} ` : ''}<span className={css.mono}>{a.id}</span></span>)}</p>
-        {scope.agentsOut.length > 0 && <ul className={css.list}>{scope.agentsOut.map((a) => <li key={a.id}>Left out: <span className={css.mono}>{a.id}</span>. Reason: {a.reason}</li>)}</ul>}
+        {scope.agentsOut.length > 0 && <ul className={`${css.list} ${css.plain}`}>{scope.agentsOut.map((a) => <li key={a.id}>Left out: <span className={css.mono}>{a.id}</span>. Reason: {a.reason}</li>)}</ul>}
         <p style={cap}>{KNOWN_AGENTS_LINE}</p>
       </>)}
       {row('providers', 'Providers', b.providers.length === 0 ? 'None listed' : `${b.providers.length} listed · ${undecided ? `${undecided} not decided` : 'all decided'}`, undecided ? 'warn' : undefined,
@@ -209,58 +219,96 @@ function ScopeCard({ view, reviewer, onEdit }: { view: EvidenceView; reviewer: b
   );
 }
 
-function Requests({ fleetId, view, reviewer, startOpen, onChanged }: { fleetId: string; view: EvidenceView; reviewer: boolean; startOpen: string | null; onChanged: () => void }) {
-  const [filter, setFilter] = useState<'attention' | 'all'>('attention');
+type Filter = 'attention' | 'facts' | 'all';
+
+function Requests({ fleetId, view, reviewer, startOpen, onChanged, onView, read }: { fleetId: string; view: EvidenceView; reviewer: boolean; startOpen: string | null; onChanged: () => void; onView: PageView; read: Read }) {
+  const [filter, setFilter] = useState<Filter>('attention');
   const [open, setOpen] = useState<string | null>(startOpen);
   const id = useId();
+  // People already named, kept across rows: opening the next row asks only for someone new.
+  const known = useRef<Record<string, string>>({});
   const mine = (r: EvidenceRequest) => (reviewer ? r.state === 'awaiting_review' || r.state === 'stale' : r.state !== 'reviewed' && r.state !== 'not_applicable');
+  const fits = (r: EvidenceRequest) => filter === 'all' || (filter === 'facts' ? r.live.length > 0 : mine(r));
   // The row the address names shows whatever the filter.
-  const shown = view.requests.filter((r) => filter === 'all' || mine(r) || r.id === open);
+  const shown = view.requests.filter((r) => fits(r) || r.id === open);
   const catalog = shown.filter((r) => !r.own), own = shown.filter((r) => r.own);
   const note = activityNote(view.coverage);
   // The filter's numbers are the catalog's, as the tiles' are: the owner's own requests are counted on their own line.
-  const total = view.counts.total, attention = view.requests.filter((r) => !r.own && mine(r)).length;
+  const all = view.requests.filter((r) => !r.own);
+  const total = view.counts.total, attention = all.filter(mine).length, withFacts = all.filter((r) => r.live.length > 0).length;
+  // Sections only when the whole catalog's ids make some worth a heading: more than one, and not one per row.
+  const whole = bySection(view.framework.id, all);
+  const sections = whole.length > 1 && whole.length < all.length ? bySection(view.framework.id, catalog) : [];
+  // Each section's count is of the whole catalog, whatever the filter shows, and of what the tiles count: a row marked not applicable is in neither.
+  const reviewedOf = (section: string) => {
+    const rows = (whole.find((s) => s.id === section)?.rows ?? []).filter((r) => r.state !== 'not_applicable');
+    return `${rows.filter((r) => r.state === 'reviewed').length} of ${rows.length} reviewed`;
+  };
   // The address's request: the keyboard lands on its row.
   useEffect(() => { if (startOpen) document.getElementById(`request-${startOpen}`)?.focus(); }, [startOpen]);
-  const line = (r: EvidenceRequest, first: boolean) => {
-    const meta = [STATE_LABEL[r.state], whyLine(r, view.facts, reviewer), r.owner ?? r.ownerRole, r.dueDate && `Due ${dayWords(r.dueDate)}`].filter(Boolean).join(' · ');
-    const tone = STATE_TONE[r.state];
+  /** `under`: the row sits under a section's heading, one level down. */
+  const line = (r: EvidenceRequest, first: boolean, under = false) => {
+    const why = whyLine(r, view.facts, reviewer), who = r.owner ?? r.ownerRole;
     return (
-      <Disclosure key={r.id} first={first} heading id={`request-${r.id}`} label={<><span className={css.rid}>{r.own ? r.id.slice(4) : r.id}</span> <span className={css.rtitle}>{r.title}</span></>}
-        note={meta} tone={tone === 'bad' || tone === 'warn' ? tone : undefined} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} controls={`${id}-${r.id}`}>
-        <RequestBody fleetId={fleetId} framework={view.framework.id} request={r} view={view} reviewer={reviewer} onChanged={onChanged} />
+      <Disclosure key={r.id} first={first} heading level={under ? 4 : 3} id={`request-${r.id}`} label={<><span className={css.rid}>{requestIdWords(r.id)}</span> <span className={css.rtitle}>{r.title}</span></>}
+        note={<>
+          <span className={css.state} data-tone={STATE_TONE[r.state]}>{STATE_LABEL[r.state]}</span>
+          {why && <> · {why}</>}
+          {who && <> · {r.owner ? 'Owner' : 'Suggested owner'}: {who}</>}
+          {r.dueDate && <> · Due {dayWords(r.dueDate)}</>}
+          {r.live.length > 0 && <> <span className={css.tag}>{counted(r.live.length, 'WhiteRoom fact')}</span></>}
+        </>}
+        open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} controls={`${id}-${r.id}`}>
+        <RequestBody fleetId={fleetId} framework={view.framework.id} request={r} view={view} reviewer={reviewer} known={known} onChanged={onChanged} onView={onView} read={read} />
       </Disclosure>
     );
   };
   return (
     <Panel title="Evidence requests" count={`${catalog.length.toLocaleString('en-US')} shown`} bodyPadding={0} className={css.requests}
-      actions={<SegmentedControl<'attention' | 'all'> label="Show" size={26} value={filter} onChange={setFilter}
-        options={[{ value: 'attention', label: `${reviewer ? 'Awaiting your review' : 'Needs attention'} (${attention})` }, { value: 'all', label: `All (${total})` }]} />}>
+      actions={<SegmentedControl<Filter> label="Show" size={26} value={filter} onChange={setFilter}
+        options={[
+          { value: 'attention', label: `${reviewer ? 'Awaiting your review' : 'Needs attention'} (${attention})` },
+          ...(withFacts > 0 ? [{ value: 'facts' as const, label: `WhiteRoom facts (${withFacts})` }] : []),
+          { value: 'all', label: `All (${total})` },
+        ]} />}>
       {note && <p className={css.warnLine} data-activity-note>{note}</p>}
-      {shown.length === 0 && <p className={css.empty}>{reviewer ? 'Nothing is waiting for you.' : 'Nothing needs attention.'}</p>}
-      {catalog.map((r, i) => line(r, i === 0 && !note))}
-      {own.length > 0 && <h3 className={css.ownHead}>Your own requests <span>{countsLine(view.ownCounts) || 'None'} · counted on their own</span></h3>}
-      {own.map((r) => line(r, false))}
+      {shown.length === 0 && <p className={css.empty}>{filter === 'facts' ? 'WhiteRoom has no facts for these requests.' : reviewer ? 'Nothing is waiting for you.' : 'Nothing needs attention.'}</p>}
+      {sections.length === 0 ? catalog.map((r, i) => line(r, i === 0 && !note)) : sections.map((sec) => (
+        <section key={sec.id} data-section={sec.id}>
+          <h3 className={css.group}><span className={css.rid}>{sec.id}</span> {sec.name} <span>{reviewedOf(sec.id)}</span></h3>
+          {sec.rows.map((r) => line(r, false, true))}
+        </section>
+      ))}
+      {own.length > 0 && <h3 className={css.group}>Your own requests <span>{countsLine(view.ownCounts) || 'None'} · counted on their own</span></h3>}
+      {own.map((r) => line(r, false, true))}
     </Panel>
   );
 }
 
 // ── One request ───────────────────────────────────────────────────────────
 
-function RequestBody({ fleetId, framework, request, view, reviewer, onChanged }: {
-  fleetId: string; framework: string; request: EvidenceRequest; view: EvidenceView; reviewer: boolean; onChanged: () => void;
+function RequestBody({ fleetId, framework, request, view, reviewer, known, onChanged, onView, read }: {
+  fleetId: string; framework: string; request: EvidenceRequest; view: EvidenceView; reviewer: boolean;
+  known: React.MutableRefObject<Record<string, string>>; onChanged: () => void; onView: PageView; read: Read;
 }) {
   const [detail, setDetail] = useState<EvidenceRequestDetail | 'error' | null>(null);
-  const [names, setNames] = useState<Record<string, string>>({});
-  const known = useRef<Record<string, string>>({});
+  const [names, setNames] = useState<Record<string, string>>(() => known.current);
   const [editing, setEditing] = useState(false);
   const [ask, setAsk] = useState<'accepted' | 'returned' | null>(null);
   const asks = useRef(0);
-  const load = useCallback(async () => {
+  // The page's own callbacks change each render; the read below must not start again because of that.
+  const page = useRef({ onView, onChanged });
+  page.current = { onView, onChanged };
+  /** `saved`: after a save here. The reply holds the whole page's new numbers too, so the page shows it without a second read. */
+  const load = useCallback(async (saved = false) => {
     const n = ++asks.current;
+    const ticket = saved ? page.current.onView.ticket() : 0;
     try {
-      const got = (await evidenceGet(fleetId, framework, request.id)).request!;
+      const whole = await read(fleetId, framework, request.id);
+      // The page takes it even if this row has closed or asked again: it is the newest read of the page unless the ticket says otherwise.
+      if (saved) page.current.onView.show(whole, ticket);
       if (n !== asks.current) return;
+      const got = whole.request!;
       setDetail(got);
       const ids = [...new Set([got.control?.preparedBy, ...got.decisions.map((d) => d.actor)].filter((x): x is string => !!x))];
       // Asked only for people not named yet.
@@ -271,43 +319,50 @@ function RequestBody({ fleetId, framework, request, view, reviewer, onChanged }:
         if (n === asks.current) setNames(known.current);
       }
     } catch {
-      if (n === asks.current) setDetail('error');
+      if (n !== asks.current) return;
+      setDetail('error');
+      // The page's numbers still need the save: read on its own.
+      if (saved) page.current.onChanged();
     }
-  }, [fleetId, framework, request.id]);
+  }, [fleetId, framework, request.id, known, read]);
   useEffect(() => { void load(); }, [load]);
   if (detail === null) return <p className={css.rowBody} style={cap}>Loading…</p>;
   if (detail === 'error') return <div className={css.rowBody}><Banner variant="error" actions={<Button size={28} onClick={() => { setDetail(null); void load(); }}>Try again</Button>}>Couldn’t load this request.</Banner></div>;
   const who = (id: string) => names[id] ?? 'Someone';
   const facts = view.facts.filter((f) => request.live.includes(f.check));
-  const limits = [...new Set(facts.flatMap((f) => f.limits))];
   const control = detail.control, last = detail.decisions[0];
   const closed = view.scope!.status !== 'on';
-  const done = () => { setEditing(false); setAsk(null); onChanged(); void load(); };
+  const done = () => { setEditing(false); setAsk(null); void load(true); };
   const canDecide = reviewer && !closed && control !== null && detail.factsDigest !== null;
   const canAccept = canDecide && (detail.state === 'awaiting_review' || detail.state === 'stale');
   return (
     <div className={css.detail} data-request-detail={request.id}>
-      {detail.reasons.length > 0 && <ul className={css.reasons}>{detail.reasons.map((r, i) => <li key={i}>{reasonText(r, view.facts)}</li>)}</ul>}
-      <section>
+      {/* The closed row already says the first reason. */}
+      {detail.reasons.length > 1 && <ul className={css.reasons}>{detail.reasons.map((r, i) => <li key={i}>{reasonText(r, view.facts)}</li>)}</ul>}
+      <section className={facts.length ? css.wide : undefined}>
         <h4>What WhiteRoom saw</h4>
-        {facts.length === 0 ? <p style={cap}>WhiteRoom has no record for this. Use your own.</p> : (
-          <ul className={css.list}>{facts.map((f) => (
-            <li key={f.check}>
-              {f.label}: <strong data-tone={f.status === 'passed' ? 'ok' : f.status === 'not_passed' || f.status === 'not_set_up' ? 'bad' : 'warn'}>{FACT_STATUS[f.status] ?? f.status}</strong>
-              {control && !control.body.reliesOn.includes(f.check) && <span style={{ color: 'var(--tx2)' }}> · the control doesn’t rely on it</span>}
-              {f.agents && f.agents.notPassed.length > 0 && <> · {f.agents.notPassed.map((a, i) => <span key={a}>{i > 0 && ', '}<span className={css.mono}>{a}</span></span>)}{f.agents.more > 0 && ` and ${f.agents.more.toLocaleString('en-US')} more`}</>}
-              {f.status !== 'passed' && f.fix && !reviewer && <span style={{ color: 'var(--tx2)' }}> {f.fix}</span>}
-            </li>
-          ))}</ul>
+        {facts.length === 0 ? <p style={cap}>WhiteRoom has no record for this. It sees only the calls that pass through it. Use your own records.</p> : (
+          <ul className={css.facts}>{facts.map((f) => {
+            const failing = f.agents ? f.agents.notPassed.length + f.agents.more : 0;
+            return (
+              <li key={f.check} data-fact={f.check}>
+                <p className={css.factHead}>
+                  <StatusPill label={FACT_STATUS[f.status] ?? f.status} tone={f.status === 'passed' ? 'ok' : f.status === 'not_passed' || f.status === 'not_set_up' ? 'bad' : 'warn'} />
+                  <span>{f.label}</span>
+                  {control && !control.body.reliesOn.includes(f.check) && <span style={{ ...cap, fontWeight: 500 }}>The control doesn’t rely on it</span>}
+                </p>
+                {f.status !== 'passed' && f.reason && <p style={cap}>{f.reason}</p>}
+                {f.agents && failing > 0 && <p style={cap}>{counted(failing, 'agent')}: {f.agents.notPassed.map((a, i) => <span key={a}>{i > 0 && ', '}<span className={css.mono}>{a}</span></span>)}{f.agents.more > 0 && ` and ${f.agents.more.toLocaleString('en-US')} more`}</p>}
+                {f.status !== 'passed' && f.fix && !reviewer && <p style={cap}>To fix: {f.fix}</p>}
+                {f.limits.length > 0 && <p style={cap}>Limits: {f.limits.join(' ')}</p>}
+              </li>
+            );
+          })}</ul>
         )}
       </section>
       <section>
-        <h4>What WhiteRoom can’t see</h4>
-        {limits.length ? <ul className={css.list}>{limits.map((l) => <li key={l}>{l}</li>)}</ul> : <p style={cap}>Everything outside the calls that pass through it.</p>}
-      </section>
-      <section>
         <h4>{reviewer ? 'The control' : 'Your control'}</h4>
-        {editing ? <ControlEditor fleetId={fleetId} framework={framework} detail={detail} facts={facts} onSaved={done} onCancel={() => setEditing(false)} onReload={() => { setEditing(false); onChanged(); void load(); }} />
+        {editing ? <ControlEditor fleetId={fleetId} framework={framework} detail={detail} facts={facts} onSaved={done} onCancel={() => setEditing(false)} onReload={() => { setEditing(false); void load(true); }} />
           : control ? (
             <>
               <p style={body}>{control.body.description}</p>
@@ -319,7 +374,7 @@ function RequestBody({ fleetId, framework, request, view, reviewer, onChanged }:
       {!editing && (
         <section>
           <h4>{reviewer ? 'The owner’s records' : 'Your records'}</h4>
-          {control?.body.refs.length ? <ul className={css.list}>{control.body.refs.map((x, i) => <li key={i}>{x.label}{x.id && <> · <span className={css.mono}>{x.id}</span></>}{x.date && ` · ${dayWords(x.date)}`}</li>)}</ul>
+          {control?.body.refs.length ? <ul className={`${css.list} ${css.plain}`}>{control.body.refs.map((x, i) => <li key={i}>{x.label}{x.id && <> · <span className={css.mono}>{x.id}</span></>}{x.date && ` · ${dayWords(x.date)}`}</li>)}</ul>
             : <p style={cap}>None yet.</p>}
           <p style={cap}>References are text. WhiteRoom doesn’t fetch or hold the documents.</p>
         </section>
@@ -341,7 +396,7 @@ function RequestBody({ fleetId, framework, request, view, reviewer, onChanged }:
         )}
       </section>
       {request.procedure && <section><h4>What to check</h4><p style={body}>{request.procedure}</p></section>}
-      {ask && <DecisionDialog fleetId={fleetId} framework={framework} detail={detail} outcome={ask} onDone={done} onCancel={() => setAsk(null)} onStale={() => { setAsk(null); onChanged(); void load(); }} />}
+      {ask && <DecisionDialog fleetId={fleetId} framework={framework} detail={detail} outcome={ask} onDone={done} onCancel={() => setAsk(null)} onStale={() => { setAsk(null); void load(true); }} />}
     </div>
   );
 }
@@ -498,6 +553,8 @@ function ScopeEditor({ fleetId, view, onReload, onDone, onCancel }: { fleetId: s
   const [busy, setBusy] = useState<'draft' | 'on' | 'off' | null>(null);
   const [failed, setFailed] = useState<Failure | null>(null);
   const moreId = useId();
+  // The revision this form was opened on. A reload after new agents brings a newer view; the save still names this one, so another owner's scope saved meanwhile is refused as stale, never overwritten.
+  const [openedRev] = useState(scope?.rev ?? 0);
   // Every agent the scope has decided or WhiteRoom expects, once, by id.
   const agents = useMemo(() => {
     const byId = new Map<string, string | null>();
@@ -535,7 +592,7 @@ function ScopeEditor({ fleetId, view, onReload, onDone, onCancel }: { fleetId: s
       notApplicable: b?.notApplicable ?? [],
     };
     try {
-      await evidenceScopeSave(fleetId, view.framework.id, { baseRev: scope?.rev ?? 0, agentsHash: view.agents.hash, body: next, out: Object.entries(out).filter(([, r]) => r.trim()).map(([id, reason]) => ({ id, reason: reason.trim() })), status });
+      await evidenceScopeSave(fleetId, view.framework.id, { baseRev: openedRev, agentsHash: view.agents.hash, body: next, out: Object.entries(out).filter(([, r]) => r.trim()).map(([id, reason]) => ({ id, reason: reason.trim() })), status });
       onDone();
     } catch (e) {
       setFailed(saveFailure(e, 'Couldn’t save the scope. Nothing changed. Check each step and try again.'));
@@ -647,6 +704,8 @@ export function DownloadForAuditor({ fleetId, view, onChanged, run = evidenceExp
 }) {
   const [state, setState] = useState<Download>({ kind: 'idle' });
   const titleId = useId();
+  /** False when the report couldn't be built or saved. */
+  const saveReport = (signed: SignedPacket) => { try { save(new Blob([evidenceReportHtml(signed)], { type: 'text/html' }), packetFileName(signed, 'html')); return true; } catch { return false; } };
   const cov = coverageLines(view.coverage);
   const open = needsAttention(view.counts) + needsAttention(view.ownCounts);
   const complete = open === 0 && cov.complete;
@@ -662,11 +721,9 @@ export function DownloadForAuditor({ fleetId, view, onChanged, run = evidenceExp
       }
       // The signed file, unchanged: what the engine signed is what is saved.
       save(new Blob([got.file], { type: 'application/json' }), packetFileName(got.signed, 'json'));
-      let reportFailed = false;
-      try { save(new Blob([evidenceReportHtml(got.signed)], { type: 'text/html' }), packetFileName(got.signed, 'html')); } catch { reportFailed = true; }
-      setState({ kind: 'done', file: got.file, signed: got.signed, signature: got.signature, reportFailed });
+      setState({ kind: 'done', file: got.file, signed: got.signed, signature: got.signature, reportFailed: !saveReport(got.signed) });
     } catch {
-      setState({ kind: 'refused', text: 'Couldn’t make the download. Try again.', reason: 'failed' });
+      setState({ kind: 'refused', text: DOWNLOAD_FAILED, reason: 'failed' });
     }
   }
   const why = [
@@ -678,7 +735,7 @@ export function DownloadForAuditor({ fleetId, view, onChanged, run = evidenceExp
     <div className={css.download} data-download={state.kind}>
       <div className={css.btns}>
         {state.kind === 'done' && <Button size={32} onClick={() => save(new Blob([state.file], { type: 'application/json' }), packetFileName(state.signed, 'json'))}>Save signed file</Button>}
-        {state.kind === 'done' && <Button size={32} onClick={() => save(new Blob([evidenceReportHtml(state.signed)], { type: 'text/html' }), packetFileName(state.signed, 'html'))}>Save report</Button>}
+        {state.kind === 'done' && <Button size={32} onClick={() => setState({ ...state, reportFailed: !saveReport(state.signed) })}>Save report</Button>}
         <Button variant="primary" size={32} busy={state.kind === 'busy'} busyLabel="Preparing…" onClick={() => (complete ? void download() : setState({ kind: 'ask' }))}>Download for your auditor</Button>
       </div>
       {state.kind === 'busy' && <p style={cap}>This can take up to half a minute.</p>}
