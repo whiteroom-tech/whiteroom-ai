@@ -7,7 +7,7 @@ import { evidenceReportHtml } from '@/lib/evidence-report';
 import { pickFramework, pickPack } from '@/lib/packs';
 import type { PacksGetResult } from '@/lib/whiteroom/types';
 import { newSigner } from './support/export-engine';
-import { sampleEvidence, samplePacket } from './support/evidence-sample';
+import { sampleDetail, sampleEvidence, samplePacket } from './support/evidence-sample';
 
 const { evidenceControlSave, evidenceExport, evidenceGet, evidenceReview, evidenceScopeSave, packsGet } = await import('@/lib/whiteroom/client');
 
@@ -39,6 +39,14 @@ describe('reading evidence_get', () => {
     expect((await evidenceGet('f1', 'soc2')).counts.total).toBe(5);
     expect(sent[0]).toEqual({ action: 'evidence_get', fleet_id: 'f1', framework: 'soc2' });
     await expect(evidenceGet('f1', 'soc2', 'CC6.3')).rejects.toThrow(/Unexpected evidence_get reply/);
+    // One request in full: read only when its control and decisions are whole, since the row draws from them.
+    const whole = sampleDetail('CC1.1');
+    world({ ...sampleEvidence(), request: whole });
+    expect((await evidenceGet('f1', 'soc2', 'CC1.1')).request).toEqual(whole);
+    for (const broken of [{ control: { ...whole.control!, body: { description: 'x' } } }, { decisions: [{ id: 4, outcome: 'accepted' }] }, { decisions: [{ ...whole.decisions[0], outcome: 'passed' }] }]) {
+      world({ ...sampleEvidence(), request: { ...whole, ...broken } });
+      await expect(evidenceGet('f1', 'soc2', 'CC1.1')).rejects.toThrow(/Unexpected evidence_get reply/);
+    }
   });
 
   it('sends a review with the numbers it was shown, and no last decision when there is none', async () => {
@@ -153,9 +161,10 @@ describe('the packet in the browser', () => {
     // Signed under the industry export's kind: not a packet at all.
     world(samplePacket(signer, (e) => e, 'industry_export').file);
     expect(await evidenceExport('f1', 'soc2', 3)).toMatchObject({ ok: false, reason: 'failed' });
-    // For another fleet than the one asked.
+    // For another fleet, or another scope revision, than the one asked.
     world(samplePacket(signer).file);
     expect(await evidenceExport('f2', 'soc2', 3)).toMatchObject({ ok: false, reason: 'failed' });
+    expect(await evidenceExport('f1', 'soc2', 4)).toMatchObject({ ok: false, reason: 'failed' });
   });
 
   it('says why a download was refused', async () => {

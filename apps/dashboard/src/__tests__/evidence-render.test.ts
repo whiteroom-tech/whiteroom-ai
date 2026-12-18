@@ -40,6 +40,12 @@ const flush = () => act(async () => { for (let i = 0; i < 12; i++) await Promise
 const text = () => el.textContent ?? '';
 const button = (label: string, within: ParentNode = document) => [...within.querySelectorAll('button')].find((b) => b.textContent === label) as HTMLButtonElement | undefined;
 const click = async (b: Element | undefined) => { expect(b, 'the button to click').toBeTruthy(); await act(async () => { (b as HTMLElement).click(); }); await flush(); };
+const type = (field: Element | null, value: string) => act(async () => {
+  const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(field, value);
+  field!.dispatchEvent(new Event('input', { bubbles: true }));
+});
+const dialogButton = (label: string) => [...document.querySelectorAll('dialog button')].find((b) => b.textContent === label) as HTMLButtonElement;
 const row = (id: string) => el.querySelector(`[id="request-${id}"]`) as HTMLButtonElement | null;
 
 beforeEach(() => {
@@ -151,6 +157,40 @@ describe('the owner', () => {
     expect(button('Save')?.disabled).toBe(true);
   });
 
+  it('closes the scope form on someone else’s save instead of saving over it', async () => {
+    api.evidenceScopeSave.mockRejectedValue(new WhiteRoomApiError('HTTP 409', 409, 'The scope changed.', 'stale_rev'));
+    await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2 }));
+    await click(button('Edit scope'));
+    await click(button('Save'));
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Someone else changed the scope. Reload to see it; what you typed here won’t be kept.');
+    const reads = api.evidenceGet.mock.calls.length;
+    await click(button('Reload'));
+    expect(api.evidenceScopeSave).toHaveBeenCalledTimes(1);
+    expect(button('Edit scope')).toBeTruthy();
+    expect(api.evidenceGet.mock.calls.length).toBe(reads + 1);
+  });
+
+  it('reads the agents again when a new one appeared, keeps what was typed, and saves on the new list', async () => {
+    api.evidenceScopeSave.mockRejectedValueOnce(new WhiteRoomApiError('HTTP 409', 409, 'A new agent appeared. Decide on it, then save.', 'agents_changed')).mockResolvedValue(undefined);
+    await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2 }));
+    await click(button('Edit scope'));
+    const name = () => el.querySelector('input[maxlength="100"]') as HTMLInputElement;
+    await type(name(), 'Northstar claims and payouts');
+    await click(button('Save'));
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('A new agent appeared. Decide on it, then save.');
+    // The reload fails once: the form and what was typed stay.
+    api.evidenceGet.mockRejectedValueOnce(new Error('down'));
+    await click(button('Reload'));
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Couldn’t reload. Try again.');
+    expect(name().value).toBe('Northstar claims and payouts');
+    api.evidenceGet.mockResolvedValueOnce(sampleEvidence((v) => { v.agents.hash = 'b'.repeat(64); }));
+    await click(button('Reload'));
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect(name().value).toBe('Northstar claims and payouts');
+    await click(button('Save'));
+    expect(api.evidenceScopeSave.mock.calls[1][2]).toMatchObject({ baseRev: 3, agentsHash: 'b'.repeat(64), body: { systemName: 'Northstar claims and payouts' } });
+  });
+
   it('says a new agent needs a decision', async () => {
     api.evidenceGet.mockResolvedValue(sampleEvidence((v) => { v.agents.new = ['new-bot']; }));
     await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2 }));
@@ -201,8 +241,11 @@ describe('a reviewer', () => {
     const body = el.querySelector('[data-request-detail="CC6.3"]')!;
     expect(button('Accept', body)).toBeUndefined();
     await click(button('Return', body));
-    const send = [...document.querySelectorAll('dialog button')].find((b) => b.textContent === 'Return') as HTMLButtonElement;
-    expect(send.disabled).toBe(true);
+    expect(dialogButton('Return').disabled).toBe(true);
+    await type(document.querySelector('dialog textarea'), '  Attach the permissions report.  ');
+    await click(dialogButton('Return'));
+    expect(api.evidenceReview).toHaveBeenCalledWith('f1', 'soc2', expect.objectContaining({ id: 'CC6.3', controlVersion: 1 }), 'returned', 'Attach the permissions report.');
+    expect(document.querySelector('dialog')).toBeNull();
   });
 
   it('is told when someone else decided first, and nothing is sent twice', async () => {

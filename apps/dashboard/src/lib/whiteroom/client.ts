@@ -9,7 +9,7 @@ import { complianceWords } from '@/lib/packs';
 import { parseKeyUsage, type KeyUsageState } from '@/lib/key-usage';
 import { readCodes } from '@/lib/where';
 import { checkSignature, type SignatureCheck, type TrustedKeys } from '@/lib/export-verify';
-import { BAD_PACKET_SIGNATURE, PACKET_KIND, PACKET_SCHEMA, packetRefusal, readEvidence, readSignedPacket, type EvidenceControl, type EvidenceRequestDetail, type EvidenceScopeBody, type EvidenceView, type SignedPacket } from '@/lib/evidence';
+import { BAD_PACKET_SIGNATURE, EVIDENCE_EXPORT, PACKET_KIND, PACKET_SCHEMA, packetRefusal, readEvidence, readSignedPacket, type EvidenceControl, type EvidenceRequestDetail, type EvidenceScopeBody, type EvidenceView, type SignedPacket } from '@/lib/evidence';
 import { BAD_SIGNATURE_TEXT, exportRefusal, LEFT_OUT_HEADER, leftOutOf, readSignedExport, type ExportRefusal, type LeftOut, type SignedExport } from '@/lib/industry-export';
 import { AGENT_KEY_MODES, IDENTITY_NAME_SOURCES, identityCredential, isUnboundCredential, type AgentKeyMode, type AgentKeyReadiness, type AgentKeyRuleResult, type IdentityMixRow, type ReadinessBlocker, type UnboundCredential } from '@/lib/agent-identity';
 import type {
@@ -2313,7 +2313,7 @@ export async function evidenceExport(fleetId: string, framework: string, scopeRe
   let res: Response;
   let file: string;
   try {
-    res = await postRaw({ action: 'evidence_export', fleet_id: fleetId, framework, scope_rev: scopeRev }, undefined, { timeoutMs: PACK_EXPORT_BROWSER_MS });
+    res = await postRaw({ action: EVIDENCE_EXPORT, fleet_id: fleetId, framework, scope_rev: scopeRev }, undefined, { timeoutMs: PACK_EXPORT_BROWSER_MS });
     file = await res.text();
   } catch {
     return { ok: false, ...packetRefusal(0, null) };
@@ -2322,7 +2322,9 @@ export async function evidenceExport(fleetId: string, framework: string, scopeRe
   try { parsed = JSON.parse(file); } catch { /* read as a failure below */ }
   if (!res.ok) return { ok: false, ...packetRefusal(res.status, parsed) };
   const signed = readSignedPacket(parsed);
-  if (!signed || signed.export.manifest.fleetId !== fleetId || signed.export.framework.id !== framework) return { ok: false, ...packetRefusal(0, null) };
+  // A signed packet for another fleet, framework or scope revision than the one asked isn't this download.
+  const m = signed?.export.manifest;
+  if (!signed || m?.fleetId !== fleetId || m.scopeRev !== scopeRev || signed.export.framework.id !== framework) return { ok: false, ...packetRefusal(0, null) };
   const exp = signed.export as unknown as Record<string, unknown>;
   const signature: SignatureCheck = 'kind' in exp || 'schema' in exp || 'signedAt' in exp ? 'bad'
     : await checkSignature({ kind: PACKET_KIND, schema: PACKET_SCHEMA, ...exp, signedAt: signed.signature.signedAt }, signed.signature, await trustedSigningKeys(fleetId));

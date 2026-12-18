@@ -67,6 +67,7 @@ import { REVIEW_CONTACT_ACTIONS, withReviewContacts } from '@/lib/review-contact
 import { industryPlanAllows, PLAN_GATED_ACTIONS } from '@/lib/industry-plan';
 import { INDUSTRY_PLAN_LINE, INDUSTRY_PLAN_LINE_REVIEWER, PLAN_REQUIRED } from '@/lib/industry-plan-words';
 import { afterRegisterNoted, REGISTER_NOTED, registerNotedBody } from '@/lib/agent-register-noted';
+import { EVIDENCE_EXPORT } from '@/lib/evidence';
 import { LEFT_OUT_HEADER, leftOutHeader, namedBadEntry, PACK_EXPORT, PACK_EXPORT_TIMEOUT_MS, packExportBody } from '@/lib/industry-export-body';
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -219,7 +220,7 @@ export async function POST(req: Request) {
     upstream = await fetch(`${PROXY_URL}/api/white-room`, {
       method: 'POST',
       // The two signed downloads scan the fleet's agents afresh, so they get the longer wait.
-      signal: AbortSignal.timeout(allowed?.action === PACK_EXPORT || allowed?.action === 'evidence_export' ? PACK_EXPORT_TIMEOUT_MS : 15_000),
+      signal: AbortSignal.timeout(allowed?.action === PACK_EXPORT || allowed?.action === EVIDENCE_EXPORT ? PACK_EXPORT_TIMEOUT_MS : 15_000),
       redirect: 'error',
       cache: 'no-store',
       headers,

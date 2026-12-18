@@ -96,6 +96,10 @@ const isScope = (s: unknown) => obj(s) && num(s.rev) && (s.status === 'draft' ||
   && Array.isArray(s.body.notApplicable) && list(s.agentsIn, str) && list(s.agentsOut, (a) => obj(a) && str(a.id) && str(a.reason));
 
 /** The evidence_get reply for `fleetId`, or null when it isn't one: a reply for another fleet, or one missing what the page reads. */
+const isDecision = (d: unknown) => obj(d) && num(d.id) && str(d.actor) && str(d.decidedAt) && (d.outcome === 'accepted' || d.outcome === 'returned');
+const isControl = (c: unknown) => obj(c) && num(c.version) && str(c.preparedBy) && str(c.createdAt) && obj(c.body)
+  && typeof c.body.description === 'string' && list(c.body.reliesOn, str) && list(c.body.refs, (r) => obj(r) && typeof r.label === 'string');
+
 export function readEvidence(v: unknown, fleetId: string): EvidenceView | null {
   if (!obj(v) || v.fleetId !== fleetId) return null;
   const { framework: fw, agents, coverage: cov, request } = v;
@@ -107,7 +111,7 @@ export function readEvidence(v: unknown, fleetId: string): EvidenceView | null {
     && isCounts(v.counts) && isCounts(v.ownCounts)
     && list(v.facts, (f) => obj(f) && str(f.check) && str(f.label) && str(f.status) && list(f.limits, str))
     && list(v.requests, isRequest)
-    && (request === undefined || (isRequest(request) && obj(request) && Array.isArray(request.decisions) && (request.control === null || (obj(request.control) && num(request.control.version) && obj(request.control.body)))));
+    && (request === undefined || (isRequest(request) && obj(request) && list(request.decisions, isDecision) && (request.control === null || isControl(request.control))));
   return ok ? v as unknown as EvidenceView : null;
 }
 
@@ -237,6 +241,8 @@ export const PACKET_FORMAT = 'evidence-packet/v1';
 /** What a packet's signature is made under. This build's own, never read from the file. */
 export const PACKET_KIND = 'evidence_packet';
 export const PACKET_SCHEMA = 1;
+/** The download's engine action: the server route gives it the longer wait. */
+export const EVIDENCE_EXPORT = 'evidence_export';
 
 const isPacketRequest = (r: unknown) => obj(r) && str(r.id) && str(r.title) && str(r.state) && Array.isArray(r.reasons) && Array.isArray(r.facts) && Array.isArray(r.decisions) && (r.control === null || obj(r.control));
 const tagged = (f: unknown) => obj(f) && str(f.tag) && 'value' in f;
