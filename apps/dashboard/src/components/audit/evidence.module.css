@@ -48,7 +48,8 @@
 .off { margin-left: auto; }
 .alert { margin: 0; font-size: var(--fs-sm); color: var(--bad); }
 .alert[data-tone="warn"] { color: var(--warn-tx); }
-.dialog { padding: 22px; display: flex; flex-direction: column; gap: 14px; }
+/* The download's question opens inside the right-aligned top row: its own text reads from the left. */
+.dialog { padding: 22px; display: flex; flex-direction: column; gap: 14px; text-align: left; }
 
 .steps { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
 .steps button { min-height: 32px; padding: 4px 12px; border: 1px solid var(--line2); border-radius: 99px; background: none; font: inherit; font-size: var(--fs-sm); color: var(--tx2); cursor: pointer; }

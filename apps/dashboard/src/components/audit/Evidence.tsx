@@ -505,7 +505,8 @@ function ScopeEditor({ fleetId, view, onReload, onDone, onCancel }: { fleetId: s
     for (const a of scope?.agentsOut ?? []) if (!byId.has(a.id)) byId.set(a.id, null);
     return [...byId].map(([id, name]) => ({ id, name })).sort((x, y) => x.id.localeCompare(y.id));
   }, [view.agents, scope]);
-  const fresh = new Set(view.agents.new ?? []);
+  // Marked New only against a saved scope: on first set-up every agent would be.
+  const fresh = new Set(view.scope ? view.agents.new ?? [] : []);
   const inCount = agents.filter((a) => !(a.id in out)).length;
   const days = reviewDays.trim() === '' ? null : Number(reviewDays);
   // A draft needs this too: an agent left out with no reason would be saved as in scope.
