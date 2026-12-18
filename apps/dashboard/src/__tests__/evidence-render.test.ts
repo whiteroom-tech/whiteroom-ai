@@ -185,6 +185,22 @@ describe('the owner', () => {
     expect(text()).toContain('Reviewed by your reviewer3 of 5');
   });
 
+  it('reads the page on its own when the row’s read after a save fails, and keeps what shows if that fails too', async () => {
+    api.evidenceControlSave.mockResolvedValue(undefined);
+    await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2, criterion: 'CC6.3' }));
+    await click(button('Edit', el.querySelector('[data-request-detail="CC6.3"]')!));
+    const reads = api.evidenceGet.mock.calls.length;
+    // The row's read fails, then the page's own read fails too.
+    api.evidenceGet.mockRejectedValueOnce(new Error('down')).mockRejectedValueOnce(new Error('down'));
+    await click(button('Save', el.querySelector('[data-request-detail="CC6.3"]')!));
+    expect(api.evidenceGet.mock.calls.slice(reads)).toEqual([['f1', 'soc2', 'CC6.3'], ['f1', 'soc2']]);
+    // The row says it couldn't load; the tiles and the list stay.
+    expect(text()).toContain('Couldn’t load this request.');
+    expect(text()).not.toContain('Couldn’t load SOC 2 evidence');
+    expect(text()).toContain('Reviewed by your reviewer1 of 5');
+    expect(row('CC6.3')).not.toBeNull();
+  });
+
   it('never saves over someone else’s control: a stale save offers Reload, not Save', async () => {
     api.evidenceControlSave.mockRejectedValue(new WhiteRoomApiError('HTTP 409', 409, 'Someone else changed this.', 'stale_version'));
     await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2, criterion: 'CC6.3' }));
@@ -390,6 +406,24 @@ describe('download for your auditor', () => {
     expect(text()).toContain('WhiteRoom’s signature checks out.');
     expect(text()).toContain('Incomplete:');
     expect(button('Save signed file')).toBeTruthy();
+  });
+
+  it('says so when the report can’t be saved, and Save report tries again', async () => {
+    const { file, signed } = samplePacket(signer);
+    const run = vi.fn(async () => ({ ok: true as const, file, signed, signature: 'verified' as const }));
+    // The browser lets the signed file through and refuses the report, twice.
+    let refuse = 2;
+    const save = vi.fn((blob: Blob) => { if (blob.type === 'text/html' && refuse-- > 0) throw new Error('blocked'); });
+    const complete = sampleEvidence((v) => { v.counts = { gap: 0, incomplete: 0, stale: 0, awaiting_review: 0, reviewed: 5, total: 5 }; v.ownCounts = { gap: 0, incomplete: 0, stale: 0, awaiting_review: 0, reviewed: 1, total: 1 }; v.coverage.activity = { status: 'no_gaps_found', why: [] }; });
+    await mount(h(DownloadForAuditor, { fleetId: 'f1', view: complete, onChanged: () => {}, run, save }));
+    await click(button('Download for your auditor'));
+    const failed = 'The report couldn’t be saved. Use Save report.';
+    expect(text()).toContain(failed);
+    await click(button('Save report'));
+    expect(text()).toContain(failed);
+    await click(button('Save report'));
+    expect(text()).not.toContain(failed);
+    expect(save.mock.calls.filter(([b]) => (b as Blob).type === 'text/html')).toHaveLength(3);
   });
 
   it('saves nothing when the download is refused, and reads the page again when something changed', async () => {
