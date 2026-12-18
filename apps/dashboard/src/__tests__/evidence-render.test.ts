@@ -62,7 +62,7 @@ describe('the owner', () => {
     expect(text()).toContain('Activity: 14 calls weren’t recorded');
     expect(text()).toContain('Prepared by management. Not a CPA opinion.');
     expect(text()).toContain('Target date Dec 31, 2026 · Settings read Dec 18, 3:04 PM UTC · Agents last scanned Dec 18, 3:00 PM UTC');
-    expect(el.querySelector('[data-activity-note]')?.textContent).toBe('In the last 30 days, 14 calls weren’t recorded. This changes no request’s state.');
+    expect(el.querySelector('[data-activity-note]')?.textContent).toBe('In the last 30 days, 14 calls weren’t recorded.');
     // Needs attention by default: the reviewed row isn't listed; the owner's own request is, under its own heading.
     expect(row('CC6.3')).not.toBeNull();
     expect(row('CC1.1')).toBeNull();
@@ -70,7 +70,9 @@ describe('the owner', () => {
     expect(button('Download for your auditor')).toBeTruthy();
     expect(button('Edit scope')).toBeTruthy();
     expect(text()).not.toMatch(/compliant/i);
-    await click(button('All (6)'));
+    // The filter counts what the tiles count: the catalog's requests.
+    expect(button('Needs attention (4)')).toBeTruthy();
+    await click(button('All (5)'));
     expect(row('CC1.1')).not.toBeNull();
   });
 
@@ -110,6 +112,29 @@ describe('the owner', () => {
     expect([fleet, fw]).toEqual(['f1', 'soc2']);
     expect(input).toMatchObject({ baseRev: 3, agentsHash: 'a'.repeat(64), status: 'on', out: [{ id: 'claims-sandbox-bot', reason: 'Test agent, no production tools' }] });
     expect(input.body).toEqual(sampleEvidence().scope!.body);
+  });
+
+  it('never saves over someone else’s control: a stale save offers Reload, not Save', async () => {
+    api.evidenceControlSave.mockRejectedValue(new WhiteRoomApiError('HTTP 409', 409, 'Someone else changed this.', 'stale_version'));
+    await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2, criterion: 'CC6.3' }));
+    const body = () => el.querySelector('[data-request-detail="CC6.3"]')!;
+    await click(button('Edit', body()));
+    await click(button('Save', body()));
+    expect(body().querySelector('[role="alert"]')?.textContent).toBe('Someone else changed this control. Reload to see it; what you typed here won’t be kept.');
+    expect(button('Save', body())).toBeUndefined();
+    await click(button('Reload', body()));
+    expect(api.evidenceControlSave).toHaveBeenCalledTimes(1);
+    expect(button('Edit', body())).toBeTruthy();
+  });
+
+  it('won’t save a draft that leaves an agent out with no reason', async () => {
+    await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2 }));
+    await click(button('Edit scope'));
+    await click(button('Next'));
+    const box = el.querySelector('input[aria-label="document-intake in scope"]') as HTMLInputElement;
+    await click(box);
+    expect(el.querySelector('[data-scope-problem]')?.textContent).toBe('Give a reason for each agent left out.');
+    expect(button('Save')?.disabled).toBe(true);
   });
 
   it('says a new agent needs a decision', async () => {
@@ -166,6 +191,15 @@ describe('a reviewer', () => {
     await click([...document.querySelectorAll('dialog button')].find((b) => b.textContent === 'Accept'));
     expect(document.querySelector('dialog [role="alert"]')?.textContent).toBe('This changed since you opened it. Reload and try again.');
     expect([...document.querySelectorAll('dialog button')].map((b) => b.textContent)).toEqual(['Close']);
+  });
+
+  it('is shown a reply handed in once only: a later mount reads again', async () => {
+    const initial = sampleEvidence();
+    await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2, reviewer: true, initial }));
+    expect(api.evidenceGet).not.toHaveBeenCalled();
+    act(() => root?.unmount());
+    await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2, reviewer: true, initial }));
+    expect(api.evidenceGet).toHaveBeenCalledTimes(1);
   });
 
   it('is offered SOC 2 when the fleet answers for it, beside the industry packs that are on', async () => {

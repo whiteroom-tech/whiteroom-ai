@@ -2274,25 +2274,23 @@ export async function evidenceGet(fleetId: string, framework: string, criterion?
 /** What a scope save sends: the body, the agents left out, and the revision and agent list it was edited from. */
 export interface EvidenceScopeInput { baseRev: number; agentsHash: string; body: EvidenceScopeBody; out: Array<{ id: string; reason: string }>; status: 'draft' | 'on' | 'off' }
 
-/** Saves a scope revision. Owner only. `changed` false: the same scope again, nothing saved. */
-export async function evidenceScopeSave(fleetId: string, framework: string, input: EvidenceScopeInput): Promise<{ changed: boolean; rev: number }> {
+/** Saves a scope revision. Owner only. The same scope again saves nothing and is no error. */
+export async function evidenceScopeSave(fleetId: string, framework: string, input: EvidenceScopeInput): Promise<void> {
   const b = input.body;
   const r = await apiCall<{ success?: unknown; changed?: unknown; rev?: unknown }>({
     action: 'evidence_scope_save', fleet_id: fleetId, framework, base_rev: input.baseRev, agents_hash: input.agentsHash, status: input.status, out: input.out,
     scope: { system_name: b.systemName, service: b.service, target_date: b.targetDate, providers: b.providers, own_requests: b.ownRequests, review_days: b.reviewDays, not_applicable: b.notApplicable },
   });
   if (r?.success !== true || typeof r.changed !== 'boolean' || !num(r.rev)) throw unreadable('evidence_scope_save');
-  return { changed: r.changed, rev: r.rev };
 }
 
 /** Saves a new version of a request's control. Owner only. */
-export async function evidenceControlSave(fleetId: string, framework: string, criterion: string, baseVersion: number, c: EvidenceControl['body']): Promise<number> {
+export async function evidenceControlSave(fleetId: string, framework: string, criterion: string, baseVersion: number, c: EvidenceControl['body']): Promise<void> {
   const r = await apiCall<{ success?: unknown; version?: unknown }>({
     action: 'evidence_control_save', fleet_id: fleetId, framework, criterion, base_version: baseVersion,
     description: c.description, frequency: c.frequency, owner: c.owner, due_date: c.dueDate, relies_on: c.reliesOn, refs: c.refs,
   });
   if (r?.success !== true || !num(r.version)) throw unreadable('evidence_control_save');
-  return r.version;
 }
 
 /** A reviewer's decision on a request as evidence_get showed it. Refused (409 changed) when anything it was made on moved. */

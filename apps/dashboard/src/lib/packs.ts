@@ -346,12 +346,11 @@ export function reviewHref(agentId: string, packId: string, fleet?: string): str
  * goes through. `pack`: the industry shown; `fleet`: a reviewer's, for the
  * fleet they review; `review`: one review's page. Empty values are left out.
  */
-export function complianceHref({ pack, fleet, review, criterion }: { pack?: string | null; fleet?: string | null; review?: string | null; criterion?: string | null } = {}): string {
+export function complianceHref({ pack, fleet, review }: { pack?: string | null; fleet?: string | null; review?: string | null } = {}): string {
   const sp = new URLSearchParams();
   if (review) sp.set('review', review);
   if (fleet) sp.set('fleet', fleet);
   if (pack) sp.set('pack', pack);
-  if (criterion) sp.set('criterion', criterion);
   const qs = sp.toString();
   return qs ? `${ROUTES.compliance}?${qs}` : ROUTES.compliance;
 }

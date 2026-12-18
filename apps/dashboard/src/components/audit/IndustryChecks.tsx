@@ -49,7 +49,7 @@ import { ExamExportPanel } from '@/components/audit/ExamExport';
 import { PackRegulations } from '@/components/audit/PackRegulations';
 import { EvidencePanel } from '@/components/audit/Evidence';
 import { EVIDENCE_FRAMEWORKS, type EvidenceView } from '@/lib/evidence';
-import { evidenceGet } from '@/lib/whiteroom/client';
+import { evidenceGet, WhiteRoomApiError } from '@/lib/whiteroom/client';
 
 // The status badge lives in its own file so the Sandbox can use it without this view's server actions.
 export { StatusBadge } from '@/components/audit/StatusBadge';
@@ -138,7 +138,7 @@ export function ReviewerIndustryView({ fleetId, asked, criterion = null, read = 
 }) {
   const router = useRouter();
   type Probe = { id: string; name: string; view: PackStatusView | null };
-  const [probe, setProbe] = useState<{ fleetId: string; views: Probe[]; frameworks: Array<{ id: string; name: string; view: EvidenceView }> } | null>(null);
+  const [probe, setProbe] = useState<{ fleetId: string; views: Probe[]; frameworks: Array<{ id: string; name: string; view?: EvidenceView }> } | null>(null);
   const current = useRef(fleetId);
   current.current = fleetId;
   const readOne = useCallback((asking: string, id: string) =>
@@ -154,8 +154,9 @@ export function ReviewerIndustryView({ fleetId, asked, criterion = null, read = 
         try {
           const view = await readEvidence(asking, f.id);
           return { id: f.id, name: view.framework.name, view };
-        } catch {
-          return null;
+        } catch (e) {
+          // Refused (not offered, not a reviewer, the plan, an older engine): not listed. A failure to reach it: listed, and its view says it couldn't load, with Try again.
+          return e instanceof WhiteRoomApiError && (e.status === undefined || e.status >= 500 || e.status === 429) ? { id: f.id, name: f.name, view: undefined } : null;
         }
       })),
     ]);

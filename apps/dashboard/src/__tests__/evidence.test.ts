@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { activityNote, countsLine, coverageLines, incompleteWhy, needsAttention, packetFileName, packetRefusal, readEvidence, readSignedPacket, reasonText, whyLine } from '@/lib/evidence';
 import { evidenceReportHtml } from '@/lib/evidence-report';
-import { complianceHref, pickFramework, pickPack } from '@/lib/packs';
+import { pickFramework, pickPack } from '@/lib/packs';
 import type { PacksGetResult } from '@/lib/whiteroom/types';
 import { newSigner } from './support/export-engine';
 import { sampleEvidence, samplePacket } from './support/evidence-sample';
@@ -102,10 +102,6 @@ describe('the Pack chooser’s pick', () => {
     expect(await packsGet('f1')).not.toHaveProperty('frameworks');
   });
 
-  it('links to one request', () => {
-    expect(complianceHref({ pack: 'soc2', criterion: 'CC6.3' })).toBe('/compliance?pack=soc2&criterion=CC6.3');
-    expect(complianceHref({ pack: 'soc2', criterion: 'CC6.3', fleet: 'f1' })).toBe('/compliance?fleet=f1&pack=soc2&criterion=CC6.3');
-  });
 });
 
 describe('the packet in the browser', () => {

@@ -186,7 +186,7 @@ export function activityNote(c: EvidenceCoverage): string | null {
 /** WhiteRoom can't see an agent that never calls through it: said on the page and in the report. */
 export const KNOWN_AGENTS_LINE = 'WhiteRoom knows the agents registered with it or seen calling through it. It can’t see an agent that never calls through it.';
 
-export const METHOD_LABEL: Record<string, string> = { inclusive: 'Inclusive', carve_out: 'Carve-out' };
+const METHOD_LABEL: Record<string, string> = { inclusive: 'Inclusive', carve_out: 'Carve-out' };
 /** A provider's decision in words; "Not decided" keeps the scope incomplete. */
 export function providerDecision(p: EvidenceProvider): string {
   if (p.subservice === false) return 'Not a subservice organization';
