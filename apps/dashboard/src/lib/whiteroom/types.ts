@@ -1234,7 +1234,11 @@ export type CounselReviewedOn = string | null | undefined;
 export interface SignoffCoverage { total: number; passed: number; incomplete: number; notChecked: number }
 /** A pack a fleet turned on, and the pack's version then. */
 export interface PackOn { packId: string; packVersion: number; turnedOnAt: string; turnedOnBy: string }
-export interface PacksGetResult { fleetId: string; available: PackSummary[]; on: PackOn[]; tags: string[] }
+export interface PacksGetResult {
+  fleetId: string; available: PackSummary[]; on: PackOn[]; tags: string[];
+  /** The evidence frameworks offered to the fleet (SOC 2), beside the industry packs. Unset or empty: none. */
+  frameworks?: Array<{ id: string; name: string }>;
+}
 
 /** One tag's whole tool list. `version` counts its changes; 0 before the first save. */
 export interface ToolTagList { tag: string; tools: string[]; version: number; updatedBy: string; updatedAt: string }

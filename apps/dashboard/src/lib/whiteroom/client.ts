@@ -9,6 +9,7 @@ import { complianceWords } from '@/lib/packs';
 import { parseKeyUsage, type KeyUsageState } from '@/lib/key-usage';
 import { readCodes } from '@/lib/where';
 import { checkSignature, type SignatureCheck, type TrustedKeys } from '@/lib/export-verify';
+import { BAD_PACKET_SIGNATURE, PACKET_KIND, PACKET_SCHEMA, packetRefusal, readEvidence, readSignedPacket, type EvidenceControl, type EvidenceRequestDetail, type EvidenceScopeBody, type EvidenceView, type SignedPacket } from '@/lib/evidence';
 import { BAD_SIGNATURE_TEXT, exportRefusal, LEFT_OUT_HEADER, leftOutOf, readSignedExport, type ExportRefusal, type LeftOut, type SignedExport } from '@/lib/industry-export';
 import { AGENT_KEY_MODES, IDENTITY_NAME_SOURCES, identityCredential, isUnboundCredential, type AgentKeyMode, type AgentKeyReadiness, type AgentKeyRuleResult, type IdentityMixRow, type ReadinessBlocker, type UnboundCredential } from '@/lib/agent-identity';
 import type {
@@ -1664,7 +1665,9 @@ export async function packsGet(fleetId: string, key?: string): Promise<PacksGetR
   if (!ok) throw unreadable('packs_get');
   // registerAreas: a list of ids or null; anything else (an older engine sends none) reads as null.
   const available = r.available!.map((p) => ({ id: p.id, version: p.version, name: p.name, registerAreas: strs(p.registerAreas) ? p.registerAreas : null }));
-  return { fleetId, available, on: r.on!, tags: r.tags! };
+  // frameworks: an older engine sends none, and a list that isn't one reads as none.
+  const frameworks = Array.isArray(r.frameworks) ? r.frameworks.filter((f): f is { id: string; name: string } => obj(f) && str(f.id) && str(f.name)).map((f) => ({ id: f.id, name: f.name })) : [];
+  return { fleetId, available, on: r.on!, tags: r.tags!, ...(frameworks.length > 0 && { frameworks }) };
 }
 
 /** Turns a pack on or off for the fleet. The owner's call. Turning one on creates and enforces no rule. */
@@ -2253,6 +2256,80 @@ export async function packExport(fleetId: string, packId: string): Promise<{ ok:
     : await checkSignature({ kind: 'industry_export', schema: 1, ...exp, signedAt: signed.signature.signedAt }, signed.signature, await trustedSigningKeys(fleetId));
   if (signature === 'bad') return { ok: false, reason: 'bad_signature', text: BAD_SIGNATURE_TEXT };
   return { ok: true, file, signed, signature, leftOut: leftOutOf(res.headers.get(LEFT_OUT_HEADER)) };
+}
+
+// -- Evidence for a framework (SOC 2 evidence spec Rev 1.4.1) --
+//
+// All five go through the BFF: the owner's, and for evidence_get and
+// evidence_review a reviewer's. A refusal throws with the engine's code
+// (WhiteRoomApiError.code) and its own words (.reason).
+
+/** A framework's evidence for the fleet; with `criterion`, that request in full too. */
+export async function evidenceGet(fleetId: string, framework: string, criterion?: string): Promise<EvidenceView> {
+  const view = readEvidence(await apiCall<unknown>({ action: 'evidence_get', fleet_id: fleetId, framework, ...(criterion && { criterion }) }), fleetId);
+  if (!view || (criterion !== undefined && view.request?.id !== criterion)) throw unreadable('evidence_get');
+  return view;
+}
+
+/** What a scope save sends: the body, the agents left out, and the revision and agent list it was edited from. */
+export interface EvidenceScopeInput { baseRev: number; agentsHash: string; body: EvidenceScopeBody; out: Array<{ id: string; reason: string }>; status: 'draft' | 'on' | 'off' }
+
+/** Saves a scope revision. Owner only. `changed` false: the same scope again, nothing saved. */
+export async function evidenceScopeSave(fleetId: string, framework: string, input: EvidenceScopeInput): Promise<{ changed: boolean; rev: number }> {
+  const b = input.body;
+  const r = await apiCall<{ success?: unknown; changed?: unknown; rev?: unknown }>({
+    action: 'evidence_scope_save', fleet_id: fleetId, framework, base_rev: input.baseRev, agents_hash: input.agentsHash, status: input.status, out: input.out,
+    scope: { system_name: b.systemName, service: b.service, target_date: b.targetDate, providers: b.providers, own_requests: b.ownRequests, review_days: b.reviewDays, not_applicable: b.notApplicable },
+  });
+  if (r?.success !== true || typeof r.changed !== 'boolean' || !num(r.rev)) throw unreadable('evidence_scope_save');
+  return { changed: r.changed, rev: r.rev };
+}
+
+/** Saves a new version of a request's control. Owner only. */
+export async function evidenceControlSave(fleetId: string, framework: string, criterion: string, baseVersion: number, c: EvidenceControl['body']): Promise<number> {
+  const r = await apiCall<{ success?: unknown; version?: unknown }>({
+    action: 'evidence_control_save', fleet_id: fleetId, framework, criterion, base_version: baseVersion,
+    description: c.description, frequency: c.frequency, owner: c.owner, due_date: c.dueDate, relies_on: c.reliesOn, refs: c.refs,
+  });
+  if (r?.success !== true || !num(r.version)) throw unreadable('evidence_control_save');
+  return r.version;
+}
+
+/** A reviewer's decision on a request as evidence_get showed it. Refused (409 changed) when anything it was made on moved. */
+export async function evidenceReview(fleetId: string, framework: string, seen: Pick<EvidenceRequestDetail, 'id' | 'controlVersion' | 'factsDigest' | 'lastDecisionId'>, outcome: 'accepted' | 'returned', reason?: string): Promise<void> {
+  const r = await apiCall<{ success?: unknown }>({
+    action: 'evidence_review', fleet_id: fleetId, framework, criterion: seen.id, control_version: seen.controlVersion, facts_digest: seen.factsDigest, outcome,
+    // Left out when the request has no decision: the BFF forwards a reviewer's fields by type, and null has none.
+    ...(seen.lastDecisionId !== null && { last_decision_id: seen.lastDecisionId }), ...(reason && { reason }),
+  });
+  if (r?.success !== true) throw unreadable('evidence_review');
+}
+
+/**
+ * The signed evidence packet (evidence_export). Owner only. `file` is the
+ * reply exactly as the engine signed it, to save unchanged. The signature is
+ * checked under the packet's own kind, so nothing else WhiteRoom signs can
+ * stand in for one. A refusal comes back as words to show, never thrown.
+ */
+export async function evidenceExport(fleetId: string, framework: string, scopeRev: number): Promise<{ ok: true; file: string; signed: SignedPacket; signature: Exclude<SignatureCheck, 'bad'> } | { ok: false; reason: string; text: string }> {
+  let res: Response;
+  let file: string;
+  try {
+    res = await postRaw({ action: 'evidence_export', fleet_id: fleetId, framework, scope_rev: scopeRev }, undefined, { timeoutMs: PACK_EXPORT_BROWSER_MS });
+    file = await res.text();
+  } catch {
+    return { ok: false, ...packetRefusal(0, null) };
+  }
+  let parsed: unknown = null;
+  try { parsed = JSON.parse(file); } catch { /* read as a failure below */ }
+  if (!res.ok) return { ok: false, ...packetRefusal(res.status, parsed) };
+  const signed = readSignedPacket(parsed);
+  if (!signed || signed.export.manifest.fleetId !== fleetId || signed.export.framework.id !== framework) return { ok: false, ...packetRefusal(0, null) };
+  const exp = signed.export as unknown as Record<string, unknown>;
+  const signature: SignatureCheck = 'kind' in exp || 'schema' in exp || 'signedAt' in exp ? 'bad'
+    : await checkSignature({ kind: PACKET_KIND, schema: PACKET_SCHEMA, ...exp, signedAt: signed.signature.signedAt }, signed.signature, await trustedSigningKeys(fleetId));
+  if (signature === 'bad') return { ok: false, reason: 'bad_signature', text: BAD_PACKET_SIGNATURE };
+  return { ok: true, file, signed, signature };
 }
 
 /** Signs a review off as the signed-in person. The engine recomputes the rows and may refuse (rows_not_passed, exception_missing…). */

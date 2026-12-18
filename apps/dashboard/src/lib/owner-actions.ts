@@ -76,16 +76,19 @@ export const DASHBOARD_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'agent_jurisdictions_get', 'agent_jurisdictions_set',
   // Which agent called on which provider key (Fleet key's Keys and agents): the owner's to read. Not a reviewer action.
   'key_usage',
+  // Evidence for a framework (SOC 2 evidence spec Rev 1.4.1): the owner's, and a reviewer's for the read and the decision (REVIEWER_ACTIONS).
+  'evidence_get', 'evidence_scope_save', 'evidence_control_save', 'evidence_review', 'evidence_export',
 ]);
 
 /**
  * The dashboard-only actions a fleet's reviewer may also send (N7): read the
  * reviews, the industry checks and a reviewed agent's footprint (the engine
- * wants the id of a review linked to that agent), and sign off as themselves. Nothing that
- * changes a rule, tag, key or review. The BFF and the server actions allow a
+ * wants the id of a review linked to that agent), sign off as themselves, and read a
+ * framework's evidence and accept or return a request in it. Nothing that
+ * changes a rule, tag, key, review, scope or control. The BFF and the server actions allow a
  * reviewer these and nothing else, for the fleets they review.
  */
-export const REVIEWER_ACTIONS: ReadonlySet<string> = new Set(['reviews_list', 'review_get', 'review_signoff', 'pack_status', 'agent_footprint']);
+export const REVIEWER_ACTIONS: ReadonlySet<string> = new Set(['reviews_list', 'review_get', 'review_signoff', 'pack_status', 'agent_footprint', 'evidence_get', 'evidence_review']);
 
 /**
  * Providers whose proxy keys run on the engine's own cloud identity: a leaked

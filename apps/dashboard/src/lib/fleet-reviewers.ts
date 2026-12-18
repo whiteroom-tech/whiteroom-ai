@@ -40,6 +40,9 @@ export const REVIEWER_FIELDS: Readonly<Record<string, readonly string[]>> = {
   review_signoff: ['fleet_id', 'review_id', 'outcome', 'exceptions'],
   pack_status: ['fleet_id', 'pack_id', 'agent_id'],
   agent_footprint: ['fleet_id', 'agent_id', 'review_id'],
+  // ineligible_contacts is added by the BFF (review-contacts.ts), as for a review.
+  evidence_get: ['fleet_id', 'framework', 'criterion'],
+  evidence_review: ['fleet_id', 'framework', 'criterion', 'control_version', 'facts_digest', 'last_decision_id', 'outcome', 'reason'],
 };
 
 /**
@@ -49,11 +52,14 @@ export const REVIEWER_FIELDS: Readonly<Record<string, readonly string[]>> = {
  */
 const REQUIRED_FIELDS: Readonly<Record<string, readonly string[]>> = {
   agent_footprint: ['agent_id', 'review_id'],
+  evidence_get: ['framework'],
+  evidence_review: ['framework', 'criterion', 'control_version', 'facts_digest', 'outcome'],
 };
 
 /** The type each forwarded field must have; a reviewer's body with any other is refused whole. */
-const FIELD_TYPE: Readonly<Record<string, 'string' | 'array'>> = {
+const FIELD_TYPE: Readonly<Record<string, 'string' | 'array' | 'number'>> = {
   fleet_id: 'string', review_id: 'string', outcome: 'string', exceptions: 'array', pack_id: 'string', agent_id: 'string',
+  framework: 'string', criterion: 'string', control_version: 'number', facts_digest: 'string', last_decision_id: 'number', reason: 'string',
 };
 
 /**
@@ -77,7 +83,8 @@ export function reviewerBody(body: string): string | null {
   for (const f of fields) {
     if (!Object.hasOwn(sent, f) || sent[f] === undefined) continue;
     const v = sent[f];
-    if (FIELD_TYPE[f] === 'array' ? !Array.isArray(v) : typeof v !== 'string') return null;
+    const type = FIELD_TYPE[f];
+    if (type === 'array' ? !Array.isArray(v) : type === 'number' ? !Number.isSafeInteger(v) : typeof v !== 'string') return null;
     out[f] = v;
   }
   return JSON.stringify(out);

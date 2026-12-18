@@ -20,6 +20,8 @@ vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
 vi.mock('@/lib/sandbox/industry/recommend', async (orig) => ({ ...(await orig<typeof import('@/lib/sandbox/industry/recommend')>()), INDUSTRY_CATALOG: { packs: [{ id: 'insurance', name: 'Insurance' }, { id: 'ria', name: 'RIA' }] } }));
 vi.mock('@/lib/whiteroom/client', async (orig) => ({
   ...(await orig<typeof import('@/lib/whiteroom/client')>()),
+  // No evidence framework is offered in these tests: a reviewer's probe for one gets no answer.
+  evidenceGet: async () => { throw new Error('not offered'); },
   reviewsList: async (fleetId: string) => ({ fleetId, reviews: [], limit: 50 }),
   toolTagsGet: async () => ({ fleetId: 'f1', tags: [] }), toolsSeen: async () => [], governanceList: async () => ({ fleetId: 'f1', rules: [], history: [] }),
 }));

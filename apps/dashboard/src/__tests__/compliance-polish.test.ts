@@ -17,7 +17,9 @@ vi.mock('@/hooks/useFleetAuth', () => ({ useFleetAuth: () => ({ status: 'authent
 vi.mock('@/lib/pack-actions', () => ({ loadPackStatus: vi.fn() }));
 vi.mock('@/lib/sandbox/industry/recommend', async (orig) => ({ ...(await orig<typeof import('@/lib/sandbox/industry/recommend')>()), INDUSTRY_CATALOG: { packs: [{ id: 'insurance', name: 'Insurance' }] } }));
 const api = vi.hoisted(() => ({ reviewsList: vi.fn(), toolTagsGet: vi.fn(), toolsSeen: vi.fn(), packExport: vi.fn() }));
-vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()), ...api }));
+vi.mock('@/lib/whiteroom/client', async (orig) => ({ ...(await orig<typeof import('@/lib/whiteroom/client')>()),
+  // No evidence framework is offered in these tests: a reviewer's probe for one gets no answer.
+  evidenceGet: async () => { throw new Error('not offered'); }, ...api }));
 
 const { IndustryChecksBody, IndustryStatus, ReviewerIndustryView } = await import('@/components/audit/IndustryChecks');
 const { ExamExportPanel } = await import('@/components/audit/ExamExport');

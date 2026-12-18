@@ -30,7 +30,7 @@ import { sharedPackStatus } from '@/lib/pack-status-shared';
 import { changeFailureText, packSet } from '@/lib/whiteroom/client';
 import type { PackAgentItem, PackCheckResult, PackSource, PacksGetResult } from '@/lib/whiteroom/types';
 import {
-  agentGapLink, agentGaps, agentRulesLine, gapLink, groupByQuestion, linesWrittenWords, noAreaNote, notLiveYet, PASSED_ROW_NOTE, pickPack, protectionGaps, savePackPick, storedPackPick, DRAFT_LABEL, isDraft, packNameInText, questionPendingNote, questionTileId, focusLinkTarget, refsShort, reviewHref, rowFix, scoreGap, scoreLine, STATUS_LABEL, STATUS_TONE,
+  agentGapLink, agentGaps, agentRulesLine, gapLink, groupByQuestion, linesWrittenWords, noAreaNote, notLiveYet, PASSED_ROW_NOTE, pickFramework, pickPack, protectionGaps, saveFrameworkPick, savePackPick, storedFrameworkPick, storedPackPick, DRAFT_LABEL, isDraft, packNameInText, questionPendingNote, questionTileId, focusLinkTarget, refsShort, reviewHref, rowFix, scoreGap, scoreLine, STATUS_LABEL, STATUS_TONE,
   MAX_SENT_CONTACTS, reviewFleetOf, reviewerIndustryHref, type PacksLoad, type ProtectionGap, type QuestionGroup,
 } from '@/lib/packs';
 import { counted } from '@/lib/format';
@@ -47,6 +47,9 @@ import { ChangeCell } from '@/components/audit/ChangeWatch';
 import { PackLines } from '@/components/audit/PackLines';
 import { ExamExportPanel } from '@/components/audit/ExamExport';
 import { PackRegulations } from '@/components/audit/PackRegulations';
+import { EvidencePanel } from '@/components/audit/Evidence';
+import { EVIDENCE_FRAMEWORKS, type EvidenceView } from '@/lib/evidence';
+import { evidenceGet } from '@/lib/whiteroom/client';
 
 // The status badge lives in its own file so the Sandbox can use it without this view's server actions.
 export { StatusBadge } from '@/components/audit/StatusBadge';
@@ -106,7 +109,7 @@ export function IndustryChecksView() {
   // A fleet the viewer reviews: no fleet session of theirs is needed, only their account (the server checks the grant).
   if (reviewFleet && auth.needs !== 'sign_in') {
     return reviewId ? <div className="wr-runs-page"><ReviewView key={`${reviewFleet}/${reviewId}`} fleetId={reviewFleet} reviewId={reviewId} reviewer /></div>
-      : <ReviewerIndustryView fleetId={reviewFleet} asked={search.get('pack')} />;
+      : <ReviewerIndustryView fleetId={reviewFleet} asked={search.get('pack')} criterion={search.get('criterion')} />;
   }
   if (auth.status !== 'authenticated') return <FleetLogin auth={auth} />;
   if (reviewId) return <div className="wr-runs-page"><ReviewView key={`${auth.fleetId}/${reviewId}`} fleetId={auth.fleetId!} reviewId={reviewId} /></div>;
@@ -114,7 +117,7 @@ export function IndustryChecksView() {
     <div className="wr-runs-page">
       <PageHeader title="Compliance checks" fleetId={auth.fleetId} />
       <div className="wr-page-body wr-page-body--pad" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, alignContent: 'start' }}>
-        <IndustryChecksBody key={auth.fleetId} fleetId={auth.fleetId!} load={packs.load} askedPack={search.get('pack')} onRetry={packs.retry} onPacks={(data, forFleet) => packs.set(forFleet, { kind: 'ok', data })} />
+        <IndustryChecksBody key={auth.fleetId} fleetId={auth.fleetId!} load={packs.load} askedPack={search.get('pack')} criterion={search.get('criterion')} onRetry={packs.retry} onPacks={(data, forFleet) => packs.set(forFleet, { kind: 'ok', data })} />
       </div>
     </div>
   );
@@ -125,14 +128,17 @@ export function IndustryChecksView() {
  * A reviewer can't read the owner's packs list (packs_get), so each pack the
  * dashboard's catalog knows is asked with pack_status, and only the ones the
  * fleet has on are offered. A pack the engine answers pack_not_offered for
- * (another region's) is left out as if the catalog didn't have it. The pack shown follows the address's `pack`. The
+ * (another region's) is left out as if the catalog didn't have it. Each evidence framework the dashboard knows (SOC 2) is asked
+ * with evidence_get the same way, and offered when it answers. The pack shown follows the address's `pack`. The
  * server decides whether the viewer reviews this fleet: anyone else gets its
  * refusal's words, not a view.
  */
-export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: { fleetId: string; asked: string | null; read?: typeof loadPackStatus }) {
+export function ReviewerIndustryView({ fleetId, asked, criterion = null, read = loadPackStatus, readEvidence = evidenceGet }: {
+  fleetId: string; asked: string | null; criterion?: string | null; read?: typeof loadPackStatus; readEvidence?: typeof evidenceGet;
+}) {
   const router = useRouter();
   type Probe = { id: string; name: string; view: PackStatusView | null };
-  const [probe, setProbe] = useState<{ fleetId: string; views: Probe[] } | null>(null);
+  const [probe, setProbe] = useState<{ fleetId: string; views: Probe[]; frameworks: Array<{ id: string; name: string; view: EvidenceView }> } | null>(null);
   const current = useRef(fleetId);
   current.current = fleetId;
   const readOne = useCallback((asking: string, id: string) =>
@@ -141,10 +147,21 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
   const load = useCallback(async () => {
     const asking = fleetId;
     setProbe(null);
-    const read = await Promise.all(INDUSTRY_CATALOG.packs.map(async (p) => ({ id: p.id, name: p.name, view: await readOne(asking, p.id) })));
+    const [read, evidence] = await Promise.all([
+      Promise.all(INDUSTRY_CATALOG.packs.map(async (p) => ({ id: p.id, name: p.name, view: await readOne(asking, p.id) }))),
+      // A framework that doesn't answer (not offered, not a reviewer, a failure) isn't offered here.
+      Promise.all(EVIDENCE_FRAMEWORKS.map(async (f) => {
+        try {
+          const view = await readEvidence(asking, f.id);
+          return { id: f.id, name: view.framework.name, view };
+        } catch {
+          return null;
+        }
+      })),
+    ]);
     const views = read.filter((v) => !(v.view && !v.view.ok && v.view.notOffered));
-    if (current.current === asking) setProbe({ fleetId: asking, views });
-  }, [fleetId, readOne]);
+    if (current.current === asking) setProbe({ fleetId: asking, views, frameworks: evidence.filter((f) => f !== null) });
+  }, [fleetId, readOne, readEvidence]);
   useEffect(() => { void load(); }, [load]);
   // Try again for one pack: only that pack is read again.
   const retryOne = useCallback(async (id: string) => {
@@ -165,13 +182,16 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
   // The address's pack is shown only if it's on; the first one on otherwise, only when the address names none.
   const askedProbe = asked ? views?.find((v) => v.id === asked) : undefined;
   const shown = asked ? on.find((v) => v.id === asked) : on[0];
+  const frameworks = probe?.fleetId === fleetId ? probe.frameworks : [];
+  // A framework shows when the address names it, or when no industry pack is on.
+  const framework = asked ? frameworks.find((f) => f.id === asked) : shown ? undefined : frameworks[0];
   // Nothing on and nothing failed: the server's own words (not a reviewer, the owner must reopen, none on).
   const refusal = views?.map((v) => v.view).find((v): v is Extract<PackStatusView, { ok: false }> => !!v && !v.ok && v.kind !== 'error');
-  const chooser = on.length > (shown ? 1 : 0) && (
-    <SegmentedControl<string> label="Industry" value={shown?.id ?? ''} size={26} onChange={(id) => router.replace(reviewerIndustryHref(fleetId, id))}
-      options={on.map((p) => ({ value: p.id, label: p.name }))} />
+  const chooser = on.length + frameworks.length > (shown || framework ? 1 : 0) && (
+    <SegmentedControl<string> label="Pack" value={framework?.id ?? shown?.id ?? ''} size={26} onChange={(id) => router.replace(reviewerIndustryHref(fleetId, id))}
+      options={[...on, ...frameworks].map((p) => ({ value: p.id, label: p.name }))} />
   );
-  const askedLine = asked && !shown && on.length > 0 && !(askedProbe && (askedProbe.view === null || (askedProbe.view && !askedProbe.view.ok && askedProbe.view.kind === 'error')))
+  const askedLine = asked && !shown && !framework && on.length > 0 && !(askedProbe && (askedProbe.view === null || (askedProbe.view && !askedProbe.view.ok && askedProbe.view.kind === 'error')))
     ? `${askedProbe?.name ?? asked} isn’t turned on for this fleet.` : null;
   return (
     <div className="wr-runs-page">
@@ -183,7 +203,8 @@ export function ReviewerIndustryView({ fleetId, asked, read = loadPackStatus }: 
               <Banner key={f.id} variant="error" actions={<Button size={28} onClick={() => void retryOne(f.id)}>Try again</Button>}>Couldn’t load the {f.name} checks.</Banner>
             ))}
             {pending.length > 0 && <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>}
-            {shown?.view?.ok ? <ReviewerChecks fleetId={fleetId} packId={shown.id} view={shown.view} chooser={chooser || null} />
+            {framework ? <EvidencePanel key={`${fleetId}/${framework.id}`} fleetId={fleetId} framework={framework} chooser={chooser || null} reviewer criterion={criterion} initial={framework.view} read={readEvidence} />
+              : shown?.view?.ok ? <ReviewerChecks fleetId={fleetId} packId={shown.id} view={shown.view} chooser={chooser || null} />
               : askedLine ? <Panel title="Compliance checks" actions={chooser || undefined}><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{askedLine}</p></Panel>
               : on.length === 0 && failed.length === 0 && pending.length === 0
                 ? <Panel title="Compliance checks"><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>{refusal?.error ?? 'Compliance checks aren’t available for this fleet.'}</p></Panel>
@@ -215,9 +236,9 @@ function ReviewerChecks({ fleetId, packId, view, chooser }: { fleetId: string; p
 }
 
 /** What the packs read came to: loading, hidden, couldn't load, or the view. */
-export function IndustryChecksBody({ fleetId, load, askedPack = null, onRetry, onPacks, read }: {
-  /** `askedPack`: the address's `pack`, shown first when the engine ships it. */
-  fleetId: string; load: PacksLoad; askedPack?: string | null; onRetry: () => void; onPacks: (data: PacksGetResult, fleetId: string) => void; read?: typeof loadPackStatus;
+export function IndustryChecksBody({ fleetId, load, askedPack = null, criterion = null, onRetry, onPacks, read }: {
+  /** `askedPack`: the address's `pack`, shown first when the engine ships it. `criterion`: with a framework, the request whose row starts open. */
+  fleetId: string; load: PacksLoad; askedPack?: string | null; criterion?: string | null; onRetry: () => void; onPacks: (data: PacksGetResult, fleetId: string) => void; read?: typeof loadPackStatus;
 }) {
   if (load.kind === 'loading') return <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>;
   if (load.kind === 'hidden') return <Panel title="Compliance checks"><p style={{ margin: 0, fontSize: 'var(--fs-md)', color: 'var(--tx2)' }}>Compliance checks aren’t available for this fleet.</p></Panel>;
@@ -226,17 +247,44 @@ export function IndustryChecksBody({ fleetId, load, askedPack = null, onRetry, o
   }
   // A list read for another fleet never reaches this one's view.
   if (load.data.fleetId !== fleetId) return <p className="wr-agent-cap" style={{ margin: 0 }}>Loading…</p>;
-  return <IndustryPacks fleetId={fleetId} data={load.data} asked={askedPack} onPacks={onPacks} read={read} />;
+  return <IndustryPacks fleetId={fleetId} data={load.data} asked={askedPack} criterion={criterion} onPacks={onPacks} read={read} />;
 }
 
-function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
-  fleetId: string; data: PacksGetResult; asked: string | null; onPacks: (d: PacksGetResult, fleetId: string) => void; read?: typeof loadPackStatus;
+/**
+ * The Pack chooser and the one body it picks: an industry pack's checks, or an
+ * evidence framework's (SOC 2). Only the chosen body is mounted, so a
+ * framework makes no pack_status or reviews call and a pack makes no evidence
+ * call. A framework's id never reaches pickPack, pack_set or pack_status.
+ */
+function IndustryPacks({ fleetId, data, asked: fromAddress, criterion, onPacks, read }: {
+  fleetId: string; data: PacksGetResult; asked: string | null; criterion: string | null; onPacks: (d: PacksGetResult, fleetId: string) => void; read?: typeof loadPackStatus;
 }) {
   const [asked, setAsked] = useState<string | null>(fromAddress);
   // A new pack in the address (sidebar or an alert link) while already on the page.
   const [lastFrom, setLastFrom] = useState(fromAddress);
   if (fromAddress !== lastFrom) { setLastFrom(fromAddress); setAsked(fromAddress); }
-  const packId = pickPack(data, asked, storedPackPick(fleetId));
+  const frameworks = data.frameworks ?? [];
+  const framework = pickFramework(data, asked, storedFrameworkPick(fleetId));
+  const packId = pickPack(data, framework ? null : asked, storedPackPick(fleetId));
+  const choose = (v: string) => {
+    const isFramework = frameworks.some((f) => f.id === v);
+    // A framework's pick has its own key, cleared by picking a pack: the pack pick Home and Data & Risk follow is left alone.
+    saveFrameworkPick(fleetId, isFramework ? v : null);
+    if (!isFramework) savePackPick(fleetId, v);
+    setAsked(v);
+  };
+  const chooser = data.available.length + frameworks.length > 1 && (
+    <SegmentedControl<string> label="Pack" value={framework?.id ?? packId} size={26} onChange={choose}
+      options={[...data.available, ...frameworks].map((p) => ({ value: p.id, label: p.name }))} />
+  );
+  if (framework) return <EvidencePanel key={`${fleetId}/${framework.id}`} fleetId={fleetId} framework={framework} chooser={chooser || null} criterion={criterion} />;
+  return <PackBody fleetId={fleetId} data={data} packId={packId} chooser={chooser || null} onPacks={onPacks} read={read} />;
+}
+
+/** One industry pack: its switch, its checks, the exam export and the fleet's reviews. */
+function PackBody({ fleetId, data, packId, chooser, onPacks, read }: {
+  fleetId: string; data: PacksGetResult; packId: string; chooser: React.ReactNode; onPacks: (d: PacksGetResult, fleetId: string) => void; read?: typeof loadPackStatus;
+}) {
   const pack = data.available.find((p) => p.id === packId)!;
   const on = data.on.some((o) => o.packId === packId);
   const status = usePackStatus(fleetId, packId, on, read);
@@ -259,10 +307,6 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, onPacks, read }: {
     setSwitching(false);
   }
 
-  const chooser = data.available.length > 1 && (
-    <SegmentedControl<string> label="Industry" value={packId} size={26} onChange={(v) => { savePackPick(fleetId, v); setAsked(v); }}
-      options={data.available.map((p) => ({ value: p.id, label: p.name }))} />
-  );
   const toggle = <Toggle checked={on} disabled={switching} label={`${pack.name} checks`} onChange={(v) => void turn(v)} />;
   const failed = note && <p role="alert" style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>{note}</p>;
 
