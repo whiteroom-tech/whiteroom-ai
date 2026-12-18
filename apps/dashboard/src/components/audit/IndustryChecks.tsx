@@ -189,8 +189,7 @@ export function ReviewerIndustryView({ fleetId, asked, criterion = null, read = 
   // Nothing on and nothing failed: the server's own words (not a reviewer, the owner must reopen, none on).
   const refusal = views?.map((v) => v.view).find((v): v is Extract<PackStatusView, { ok: false }> => !!v && !v.ok && v.kind !== 'error');
   const chooser = on.length + frameworks.length > (shown || framework ? 1 : 0) && (
-    <SegmentedControl<string> label="Pack" value={framework?.id ?? shown?.id ?? ''} size={26} onChange={(id) => router.replace(reviewerIndustryHref(fleetId, id))}
-      options={[...on, ...frameworks].map((p) => ({ value: p.id, label: p.name }))} />
+    <PackChooser packs={on} frameworks={frameworks} value={framework?.id ?? shown?.id ?? null} onChange={(id) => router.replace(reviewerIndustryHref(fleetId, id))} />
   );
   const askedLine = asked && !shown && !framework && on.length > 0 && !(askedProbe && (askedProbe.view === null || (askedProbe.view && !askedProbe.view.ok && askedProbe.view.kind === 'error')))
     ? `${askedProbe?.name ?? asked} isn’t turned on for this fleet.` : null;
@@ -251,6 +250,23 @@ export function IndustryChecksBody({ fleetId, load, askedPack = null, criterion 
   return <IndustryPacks fleetId={fleetId} data={load.data} asked={askedPack} criterion={criterion} onPacks={onPacks} read={read} />;
 }
 
+type Named = { id: string; name: string };
+
+/** The page's chooser. Regulation packs and evidence frameworks are different things, so with both on offer each kind gets its own named group. */
+export function PackChooser({ packs, frameworks, value, onChange }: { packs: readonly Named[]; frameworks: readonly Named[]; value: string | null; onChange: (id: string) => void }) {
+  const group = (label: string, list: readonly Named[]) => (
+    <SegmentedControl<string> label={label} size={26} value={list.some((p) => p.id === value) ? value : null} onChange={onChange} options={list.map((p) => ({ value: p.id, label: p.name }))} />
+  );
+  if (packs.length === 0 || frameworks.length === 0) return group('Pack', [...packs, ...frameworks]);
+  const cap = { fontSize: 'var(--fs-sm)', color: 'var(--tx2)' } as const;
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 20px' }}>
+      <span style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}><span style={cap} aria-hidden="true">Regulations</span>{group('Regulations', packs)}</span>
+      <span style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}><span style={cap} aria-hidden="true">Frameworks</span>{group('Frameworks', frameworks)}</span>
+    </div>
+  );
+}
+
 /**
  * The Pack chooser and the one body it picks: an industry pack's checks, or an
  * evidence framework's (SOC 2). Only the chosen body is mounted, so a
@@ -274,10 +290,7 @@ function IndustryPacks({ fleetId, data, asked: fromAddress, criterion, onPacks, 
     if (!isFramework) savePackPick(fleetId, v);
     setAsked(v);
   };
-  const chooser = data.available.length + frameworks.length > 1 && (
-    <SegmentedControl<string> label="Pack" value={framework?.id ?? packId} size={26} onChange={choose}
-      options={[...data.available, ...frameworks].map((p) => ({ value: p.id, label: p.name }))} />
-  );
+  const chooser = data.available.length + frameworks.length > 1 && <PackChooser packs={data.available} frameworks={frameworks} value={framework?.id ?? packId} onChange={choose} />;
   if (framework) return <EvidencePanel key={`${fleetId}/${framework.id}`} fleetId={fleetId} framework={framework} chooser={chooser || null} criterion={criterion} />;
   return <PackBody fleetId={fleetId} data={data} packId={packId} chooser={chooser || null} onPacks={onPacks} read={read} />;
 }

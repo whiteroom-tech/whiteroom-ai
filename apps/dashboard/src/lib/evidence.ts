@@ -153,6 +153,35 @@ export function reasonText(r: EvidenceReason, facts: readonly EvidenceFact[]): s
   }
 }
 
+/** A request's id as people read it: one of the owner's own has the engine's `own:` mark taken off. */
+export const requestIdWords = (id: string) => (id.startsWith('own:') ? id.slice(4) : id);
+
+/**
+ * A catalog's sections, by the first part of a request's id ("CC6" of
+ * "CC6.1"), named in our own words. A framework or section with no entry here
+ * shows the id part alone.
+ */
+const SECTION_NAMES: Record<string, Record<string, string>> = {
+  soc2: {
+    CC1: 'Control environment', CC2: 'Communication and information', CC3: 'Risk assessment', CC4: 'Monitoring', CC5: 'Control activities',
+    CC6: 'Access', CC7: 'System operations', CC8: 'Change management', CC9: 'Risk mitigation',
+  },
+};
+export interface EvidenceSection<T> { id: string; name: string | null; rows: T[] }
+
+/** Rows under their sections, in the catalog's order. */
+export function bySection<T extends { id: string }>(framework: string, rows: readonly T[]): Array<EvidenceSection<T>> {
+  const out: Array<EvidenceSection<T>> = [];
+  for (const r of rows) {
+    const dot = r.id.indexOf('.');
+    const id = dot > 0 ? r.id.slice(0, dot) : r.id;
+    const last = out[out.length - 1];
+    if (last?.id === id) last.rows.push(r);
+    else out.push({ id, name: SECTION_NAMES[framework]?.[id] ?? null, rows: [r] });
+  }
+  return out;
+}
+
 /** A closed row's line: why it is in its state. */
 export function whyLine(r: EvidenceRequest, facts: readonly EvidenceFact[], reviewer: boolean): string {
   if (r.reasons.length) return [reasonText(r.reasons[0], facts), r.reasons.length > 1 && `${r.reasons.length - 1} more`].filter(Boolean).join(' · ');
@@ -187,7 +216,7 @@ export function activityNote(c: EvidenceCoverage): string | null {
   return [said && `In the last ${c.windowDays} days, ${said}.`, cut].filter(Boolean).join(' ');
 }
 
-/** WhiteRoom can't see an agent that never calls through it: said on the page and in the report. */
+/** WhiteRoom can't see an agent that never calls through it: said where the scope lists its agents. */
 export const KNOWN_AGENTS_LINE = 'WhiteRoom knows the agents registered with it or seen calling through it. It can’t see an agent that never calls through it.';
 
 const METHOD_LABEL: Record<string, string> = { inclusive: 'Inclusive', carve_out: 'Carve-out' };
@@ -284,7 +313,7 @@ export function incompleteWhy(p: EvidencePacket): string[] {
 // ── A refused download ────────────────────────────────────────────────────
 
 export const BAD_PACKET_SIGNATURE = 'The file doesn’t match WhiteRoom’s signature, so it wasn’t saved. Try again.';
-const DOWNLOAD_FAILED = 'Couldn’t make the download. Try again.';
+export const DOWNLOAD_FAILED = 'Couldn’t make the download. Try again.';
 
 /** What a refused evidence_export says. `reason` is the engine's code, or `failed`. */
 export function packetRefusal(status: number, body: unknown): { reason: string; text: string } {

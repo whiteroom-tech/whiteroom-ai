@@ -2,7 +2,7 @@
 // engine's reply, the words about it, which body the Pack chooser picks, the
 // packet's signature check in the browser, and the auditor's readable report.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { activityNote, countsLine, coverageLines, incompleteWhy, needsAttention, packetFileName, packetRefusal, readEvidence, readSignedPacket, reasonText, whyLine } from '@/lib/evidence';
+import { activityNote, bySection, countsLine, coverageLines, incompleteWhy, needsAttention, packetFileName, packetRefusal, readEvidence, readSignedPacket, reasonText, requestIdWords, whyLine } from '@/lib/evidence';
 import { evidenceReportHtml } from '@/lib/evidence-report';
 import { pickFramework, pickPack } from '@/lib/packs';
 import type { PacksGetResult } from '@/lib/whiteroom/types';
@@ -87,6 +87,15 @@ describe('the owner’s saves', () => {
 });
 
 describe('the words', () => {
+  it('puts rows under their sections by the id’s first part, named where it knows the name', () => {
+    const rows = ['CC1.1', 'CC1.2', 'CC6.1', 'own:VND-1'].map((id) => ({ id }));
+    expect(bySection('soc2', rows).map((x) => [x.id, x.name, x.rows.length])).toEqual([['CC1', 'Control environment', 2], ['CC6', 'Access', 1], ['own:VND-1', null, 1]]);
+    // A framework it has no names for still groups, by the id part alone.
+    expect(bySection('other', rows)[0]).toMatchObject({ id: 'CC1', name: null });
+    expect(requestIdWords('own:VND-1')).toBe('VND-1');
+    expect(requestIdWords('CC1.1')).toBe('CC1.1');
+  });
+
   const v = sampleEvidence();
   it('counts by state in order, and never folds coverage into them', () => {
     expect(countsLine(v.counts)).toBe('1 gap · 1 incomplete · 1 stale · 1 awaiting review · 1 reviewed');

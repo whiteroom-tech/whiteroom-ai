@@ -86,8 +86,13 @@ describe('the owner', () => {
     await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2, criterion: 'CC6.3' }));
     expect(api.evidenceGet).toHaveBeenCalledWith('f1', 'soc2', 'CC6.3');
     const body = el.querySelector('[data-request-detail="CC6.3"]')!;
-    expect(body.textContent).toContain('Tagged tools are covered by a Block tools rule: Not passed · claims-assistant');
-    expect(body.textContent).toContain('It can’t show whether a payout happened.');
+    // One fact: its result and name, then who fails it, the fix and what it can't show, each on its own line.
+    const fact = body.querySelector('[data-fact="tagged_tools_blocked"]')!;
+    expect([...fact.children].map((c) => c.textContent)[0]).toBe('Not passedTagged tools are covered by a Block tools rule');
+    expect([...fact.children].map((c) => c.textContent).slice(1)).toEqual([
+      'send_payout isn’t blocked.', '1 agent: claims-assistant', 'To fix: Add the tools to a Block tools rule.',
+      'Limits: WhiteRoom withholds the model’s reply. It can’t show whether a payout happened.',
+    ]);
     expect(body.textContent).toContain('Every tool that can move money is tagged and blocked.');
     expect(body.textContent).toContain('Written by Sam Lee');
     expect(body.textContent).toContain('Permissions report · REC-1041 · Dec 9, 2026');
@@ -95,6 +100,26 @@ describe('the owner', () => {
     expect(button('Edit', body)).toBeTruthy();
     expect(button('Accept', body)).toBeUndefined();
     expect(button('Return', body)).toBeUndefined();
+  });
+
+  it('lists the catalog under its sections, each with its own count, and marks the rows WhiteRoom has facts for', async () => {
+    // As the engine sends them: in the catalog's order.
+    api.evidenceGet.mockResolvedValue(sampleEvidence((v) => { v.requests.sort((a, b) => Number(a.own) - Number(b.own) || a.id.localeCompare(b.id)); v.requests.splice(1, 0, { ...v.requests[0], id: 'CC1.2', title: 'Oversight', state: 'incomplete', reasons: [{ code: 'no_control' }], controlVersion: 0 }); }));
+    await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2 }));
+    await click(button('All (5)'));
+    const sections = [...el.querySelectorAll('[data-section]')];
+    expect(sections.map((s) => s.querySelector('h3')!.textContent)).toEqual(['CC1Control environment1 of 2 reviewed', 'CC2Communication and information0 of 1 reviewed', 'CC3Risk assessment0 of 1 reviewed', 'CC6Access0 of 1 reviewed', 'CC7System operations0 of 1 reviewed']);
+    expect([...sections[0].querySelectorAll('[id^="request-"]')].map((b) => b.id)).toEqual(['request-CC1.1', 'request-CC1.2']);
+    // A closed row: its state, why, who owns it, and a mark when WhiteRoom has facts for it.
+    expect(row('CC1.2')!.textContent).toBe('›CC1.2 OversightIncomplete · No control written yet · Suggested owner: Security');
+    expect(row('CC6.3')!.textContent).toContain('Owner: Dana Lee · Due Dec 22, 2026');
+    expect(row('CC6.3')!.textContent).toMatch(/1 WhiteRoom fact$/);
+    // The filter for them, counted like the others.
+    await click(button('WhiteRoom facts (2)'));
+    expect([...el.querySelectorAll('[data-section] [id^="request-"]')].map((b) => b.id)).toEqual(['request-CC2.1', 'request-CC6.3']);
+    // The owner's own request never carries its engine mark.
+    await click(button('All (5)'));
+    expect(row('own:VND-1')!.textContent).toContain('VND-1 Vendor review is current');
   });
 
   it('before it is on: two sentences with the catalog’s numbers, and Set scope', async () => {
@@ -134,8 +159,8 @@ describe('the owner', () => {
     expect(api.evidenceControlSave).toHaveBeenCalledWith('f1', 'soc2', 'CC6.3', 1, sampleDetail('CC6.3').control!.body);
     expect(button('Save', body())).toBeUndefined();
     expect(button('Edit', body())).toBeTruthy();
-    // One read of the list and one of the request.
-    expect(api.evidenceGet.mock.calls.slice(reads)).toEqual([['f1', 'soc2'], ['f1', 'soc2', 'CC6.3']]);
+    // One read: the request's reply holds the page's new numbers too.
+    expect(api.evidenceGet.mock.calls.slice(reads)).toEqual([['f1', 'soc2', 'CC6.3']]);
   });
 
   it('never saves over someone else’s control: a stale save offers Reload, not Save', async () => {
@@ -187,11 +212,13 @@ describe('the owner', () => {
     await click(button('Reload'));
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Couldn’t reload. Try again.');
     expect(name().value).toBe('Northstar claims and payouts');
-    api.evidenceGet.mockResolvedValueOnce(sampleEvidence((v) => { v.agents.hash = 'b'.repeat(64); }));
+    // Another owner saved the scope meanwhile: the reload brings revision 4.
+    api.evidenceGet.mockResolvedValueOnce(sampleEvidence((v) => { v.agents.hash = 'b'.repeat(64); v.scope!.rev = 4; }));
     await click(button('Reload'));
     expect(el.querySelector('[role="alert"]')).toBeNull();
     expect(name().value).toBe('Northstar claims and payouts');
     await click(button('Save'));
+    // The save still names the revision the form was opened on, so the engine refuses it as stale: revision 4 is never overwritten unseen.
     expect(api.evidenceScopeSave.mock.calls[1][2]).toMatchObject({ baseRev: 3, agentsHash: 'b'.repeat(64), body: { systemName: 'Northstar claims and payouts' } });
   });
 
@@ -288,9 +315,10 @@ describe('the Pack chooser', () => {
     api.reviewsList.mockResolvedValue({ fleetId: 'f1', reviews: [], limit: 50 });
     savePackPick('f1', 'insurance');
     await mount(body());
-    const group = el.querySelector('[role="group"], [role="radiogroup"]')!;
-    expect(group.getAttribute('aria-label')).toBe('Pack');
-    expect([...group.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Insurance', 'SOC 2']);
+    // Regulation packs and frameworks each have their own named group.
+    const groups = [...el.querySelectorAll('[role="group"], [role="radiogroup"]')].slice(0, 2);
+    expect(groups.map((g) => [g.getAttribute('aria-label'), ...[...g.querySelectorAll('button')].map((b) => b.textContent)])).toEqual([['Regulations', 'Insurance'], ['Frameworks', 'SOC 2']]);
+    const group = groups[1];
     // An industry pack is chosen: no evidence call.
     expect(api.evidenceGet).not.toHaveBeenCalled();
     api.reviewsList.mockClear();
