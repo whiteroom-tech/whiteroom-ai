@@ -92,6 +92,8 @@ describe('a large fleet', () => {
     const v = readEvidence({ ...sampleEvidence(), limits: { agentsIn: 2000, agentsOut: 2000, outReason: 100 } }, 'f1')!;
     expect(limitsOf(v).agentsIn).toBe(2000);
     expect(readEvidence({ ...sampleEvidence(), limits: { agentsIn: 'many' } }, 'f1')).toBeNull();
+    // A limit of nothing would leave no reason typeable.
+    expect(readEvidence({ ...sampleEvidence(), limits: { agentsIn: 2000, agentsOut: 2000, outReason: 0 } }, 'f1')).toBeNull();
   });
 
   it('sends agents that share a reason as one entry, only to an engine that takes it', async () => {

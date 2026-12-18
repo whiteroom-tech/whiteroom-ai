@@ -220,7 +220,7 @@ describe('the owner', () => {
     await click(button('Next'));
     const box = el.querySelector('input[aria-label="document-intake in scope"]') as HTMLInputElement;
     await click(box);
-    expect(el.querySelector('[data-scope-problem]')?.textContent).toBe('Give a reason for each agent left out.');
+    expect(el.querySelector('[data-scope-problem]')?.textContent).toBe('Give a reason for the agent left out without one. It is at the top of the list.');
     expect(button('Save')?.disabled).toBe(true);
   });
 
@@ -268,7 +268,10 @@ describe('the owner', () => {
     // The scope's card names the first 30 and counts the rest.
     await click([...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Agents300 in scope')));
     expect(text()).toContain('claims-agent-029 and 270 more');
-    expect(text()).toContain('The download lists every agent.');
+    // Asked, it names them all: a reviewer has no other place to read the list.
+    await click(button('Show all 300 agents'));
+    expect(text()).toContain('legacy-agent-299');
+    expect(text()).not.toContain(' more');
     await click(button('Edit scope'));
     await click(button('2. Agents'));
     // Drawn 200 at a time, with the engine's limit said.
@@ -305,6 +308,40 @@ describe('the owner', () => {
     await click(button('Put 10 back'));
     expect(text()).toContain('30 in scope · 0 left out');
     expect(text()).toContain('No agent matches.');
+    // One click took ten typed reasons: Undo brings them back.
+    await click(button('Undo'));
+    expect(text()).toContain('20 in scope · 10 left out');
+    expect((el.querySelector('input[aria-label="Why agent-00 is left out"]') as HTMLInputElement).value).toBe('Test agent');
+    expect(button('Undo')).toBeUndefined();
+  });
+
+  it('keeps an agent left out with no reason at the top, whatever is shown, and the shared reason reaches it', async () => {
+    api.evidenceScopeSave.mockResolvedValue(undefined);
+    const many = Array.from({ length: 30 }, (_, i) => ({ id: `agent-${String(i).padStart(2, '0')}`, name: null }));
+    api.evidenceGet.mockResolvedValue(sampleEvidence((v) => { v.agents.expected = many; v.agents.in = many.slice(1); v.scope!.agentsIn = many.slice(1).map((a) => a.id); v.scope!.agentsOut = [{ id: 'agent-00', reason: 'Typed by hand' }]; }));
+    await mount(h(EvidencePanel, { fleetId: 'f1', framework: SOC2 }));
+    await click(button('Edit scope'));
+    await click(button('2. Agents'));
+    const rows = () => [...el.querySelectorAll('ul[aria-label="Agents"] > li')].map((li) => li.querySelector('input[type="checkbox"]')!.getAttribute('aria-label'));
+    // Showing only agents in scope, one is unticked: it stays, first, with its reason box.
+    await click(button('In scope', el.querySelector('[data-agent-tools]')!));
+    await act(async () => { (el.querySelector('input[aria-label="agent-17 in scope"]') as HTMLInputElement).click(); });
+    expect(rows()[0]).toBe('agent-17 in scope');
+    expect(el.querySelector('input[aria-label="Why agent-17 is left out"]')).not.toBeNull();
+    // A search that doesn't match it keeps it too, and the message says where it is.
+    await type(el.querySelector('input[aria-label="Find agents"]'), 'agent-2');
+    expect(rows()).toEqual(['agent-17 in scope', ...Array.from({ length: 10 }, (_, i) => `agent-2${i} in scope`)]);
+    expect(el.querySelector('[data-scope-problem]')?.textContent).toBe('Give a reason for the agent left out without one. It is at the top of the list.');
+    expect(button('Save')!.disabled).toBe(true);
+    expect(button('Turn off')!.disabled).toBe(true);
+    // The shared reason fills it and the ten found, and leaves the reason typed by hand alone.
+    await type(el.querySelector('input[aria-label="One reason for all shown"]'), 'Retired');
+    await click(button('Leave out 11 shown'));
+    await click(button('Save'));
+    const out = api.evidenceScopeSave.mock.calls[0][2].out as Array<{ id: string; reason: string }>;
+    expect(out.find((a) => a.id === 'agent-17')).toEqual({ id: 'agent-17', reason: 'Retired' });
+    expect(out.find((a) => a.id === 'agent-00')).toEqual({ id: 'agent-00', reason: 'Typed by hand' });
+    expect(out).toHaveLength(12);
   });
 
   it('says a new agent needs a decision', async () => {

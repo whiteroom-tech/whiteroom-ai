@@ -71,7 +71,7 @@ export const limitsOf = (v: Pick<EvidenceView, 'limits'>): EvidenceLimits => v.l
 /** The agents left out, as a save sends them to an engine that says its limits: those sharing a reason go as one entry, so a long list stays short on the wire. */
 export function groupedOut(out: ReadonlyArray<{ id: string; reason: string }>): Array<{ id: string; reason: string } | { ids: string[]; reason: string }> {
   const byReason = new Map<string, string[]>();
-  for (const a of out) byReason.set(a.reason, [...(byReason.get(a.reason) ?? []), a.id]);
+  for (const a of out) { const ids = byReason.get(a.reason); if (ids) ids.push(a.id); else byReason.set(a.reason, [a.id]); }
   return [...byReason].map(([reason, ids]) => (ids.length === 1 ? { id: ids[0], reason } : { ids, reason }));
 }
 
@@ -122,7 +122,7 @@ export function readEvidence(v: unknown, fleetId: string): EvidenceView | null {
     && (v.scope === null || isScope(v.scope))
     && obj(agents) && str(agents.hash) && list(agents.expected, isNamed) && list(agents.in, isNamed) && (agents.new === null || list(agents.new, str))
     && str(v.settingsReadAt) && str(v.agentsScannedAt)
-    && (v.limits === undefined || (obj(v.limits) && num(v.limits.agentsIn) && num(v.limits.agentsOut) && num(v.limits.outReason)))
+    && (v.limits === undefined || (obj(v.limits) && [v.limits.agentsIn, v.limits.agentsOut, v.limits.outReason].every((n) => Number.isSafeInteger(n) && (n as number) >= 1)))
     && obj(cov) && obj(cov.knownAgents) && list(cov.knownAgents.why, str) && obj(cov.activity) && list(cov.activity.why, str) && list(cov.retiredSeenCalling, str)
     && isCounts(v.counts) && isCounts(v.ownCounts)
     && list(v.facts, (f) => obj(f) && str(f.check) && str(f.label) && str(f.status) && list(f.limits, str))
